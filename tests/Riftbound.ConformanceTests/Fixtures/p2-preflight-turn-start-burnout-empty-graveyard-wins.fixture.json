@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 2,
+  "fixtureId": "p2-preflight-turn-start-burnout-empty-graveyard-wins",
+  "description": "When turn start draw triggers burnout with an empty graveyard, burnout repeats until the opponent reaches the winning score and wins immediately.",
+  "source": "manual-pdf-faq-preflight",
+  "auditStatus": "RULE_AUDITED",
+  "rulesVersion": "rules-260330",
+  "faqVersion": "official-pdf-faq-set-2026-04-28",
+  "seed": 2603302012,
+  "rulesEvidence": [
+    {
+      "source": "《符文战场》核心规则_260330.pdf",
+      "locator": "p57 rule 413.4; p67-p68 rules 431.1-431.3",
+      "note": "抽牌不足时执行燃尽；若燃尽后主牌堆仍为空，尝试完成剩余抽牌会再次燃尽，直到对手达到获胜分并立即获胜。"
+    },
+    {
+      "source": "《符文战场》核心规则_260330.pdf",
+      "locator": "p31 rule 323.1; p67 rule 431.3.b",
+      "note": "清理会检查获胜分，但燃尽得分达到获胜条件时立即获胜，无需等待清理发生。"
+    }
+  ],
+  "roomId": "p2-preflight-burnout-win-room",
+  "players": ["P1", "P2"],
+  "initialState": {
+    "seed": 2603302012,
+    "turnNumber": 4,
+    "activePlayerId": "P2",
+    "turnPlayerId": "P2",
+    "phase": "TURN_START",
+    "timingState": "NEUTRAL_CLOSED",
+    "scores": {
+      "P1": 7,
+      "P2": 0
+    },
+    "runePools": {
+      "P1": { "mana": 0, "power": 0 },
+      "P2": { "mana": 0, "power": 0 }
+    },
+    "players": {
+      "P1": {
+        "mainDeck": ["P1-MAIN-001"],
+        "runeDeck": ["P1-RUNE-001", "P1-RUNE-002"],
+        "hand": [],
+        "base": [],
+        "battlefields": [],
+        "graveyard": [],
+        "banished": [],
+        "legendZone": ["P1-LEGEND-001"],
+        "championZone": ["P1-CHAMPION-001"]
+      },
+      "P2": {
+        "mainDeck": [],
+        "runeDeck": ["P2-RUNE-001", "P2-RUNE-002"],
+        "hand": [],
+        "base": [],
+        "battlefields": [],
+        "graveyard": [],
+        "banished": [],
+        "legendZone": ["P2-LEGEND-001"],
+        "championZone": ["P2-CHAMPION-001"]
+      }
+    }
+  },
+  "commands": [
+    {
+      "playerId": "P2",
+      "clientIntentId": "intent-p2-preflight-burnout-empty-graveyard",
+      "cmd": {
+        "cmdType": "PASS_PRIORITY"
+      }
+    }
+  ],
+  "expected": {
+    "finalTick": 1,
+    "eventKinds": [
+      "TURN_START_BEGAN",
+      "RUNES_CALLED",
+      "BURNOUT_APPLIED",
+      "MATCH_WON"
+    ],
+    "events": [
+      { "kind": "TURN_START_BEGAN" },
+      { "kind": "RUNES_CALLED" },
+      { "kind": "BURNOUT_APPLIED" },
+      { "kind": "MATCH_WON" }
+    ],
+    "promptActions": {
+      "P1": ["WAIT"],
+      "P2": ["WAIT"]
+    },
+    "finalState": {
+      "turnNumber": 4,
+      "activePlayerId": "P2",
+      "turnPlayerId": "P2",
+      "phase": "TURN_START",
+      "timingState": "NEUTRAL_CLOSED",
+      "winnerPlayerId": "P1",
+      "scores": {
+        "P1": 8,
+        "P2": 0
+      },
+      "runePools": {
+        "P1": { "mana": 0, "power": 0 },
+        "P2": { "mana": 0, "power": 0 }
+      }
+    },
+    "prompts": {
+      "P1": { "actionable": false, "actions": ["WAIT"] },
+      "P2": { "actionable": false, "actions": ["WAIT"] }
+    }
+  }
+}
