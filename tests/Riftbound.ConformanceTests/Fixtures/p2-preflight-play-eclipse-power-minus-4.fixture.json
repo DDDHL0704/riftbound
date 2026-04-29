@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "fixtureId": "p2-preflight-play-eclipse-power-minus-4",
-  "description": "Eclipse gives one unit -4 power until end of turn; the insight action is deferred.",
+  "description": "Eclipse gives one unit -4 power until end of turn and chooses not to recycle the insight card.",
   "source": "manual-pdf-faq-preflight",
   "auditStatus": "RULE_AUDITED",
   "rulesVersion": "rules-260330",
@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "UNL-063/219 月蚀",
-      "note": "官方卡面：费用 3；反应；让一名单位在本回合内战力 -4，然后进行洞察。本 fixture 覆盖战力修正基础分支；洞察的查看牌堆顶部并可选择回收路径暂缓。"
+      "note": "官方卡面：费用 3；反应；让一名单位在本回合内战力 -4，然后进行洞察。本 fixture 覆盖战力修正后不选择回收顶部牌的路径。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -124,7 +124,7 @@
           "sourceObjectId": "P1-SPELL-ECLIPSE",
           "cardNo": "UNL-063/219",
           "targetObjectIds": ["P2-UNIT-ECLIPSE-001"],
-          "effectKind": "ECLIPSE_POWER_MINUS_4_NO_INSIGHT"
+          "effectKind": "ECLIPSE_POWER_MINUS_4_OPTIONAL_INSIGHT"
         }
       },
       { "kind": "PRIORITY_PASSED" },
