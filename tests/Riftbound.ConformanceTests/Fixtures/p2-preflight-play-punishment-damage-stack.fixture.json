@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "fixtureId": "p2-preflight-play-punishment-damage-stack",
-  "description": "Playing the official spell Punishment pays cost, adds a stack item, passes FEPR priority, and resolves 3 damage to the target unit.",
+  "description": "Playing the official spell Punishment pays cost, adds a stack item, passes FEPR priority, resolves 3 damage to a battlefield unit, and marks it to be banished if destroyed this turn.",
   "source": "manual-pdf-faq-preflight",
   "auditStatus": "RULE_AUDITED",
   "rulesVersion": "rules-260330",
@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "UNL-007/219 惩戒",
-      "note": "官方卡面：费用 2；迅捷；对战场上的一名单位造成 3 点伤害。"
+      "note": "官方卡面：费用 2；迅捷；对战场上的一名单位造成 3 点伤害。如果该单位在本回合内被摧毁，则改为将其放逐。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -108,6 +108,7 @@
       "PRIORITY_PASSED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
+      "DESTROY_REPLACEMENT_EFFECT_APPLIED",
       "DAMAGE_APPLIED"
     ],
     "events": [
@@ -117,6 +118,14 @@
       { "kind": "PRIORITY_PASSED" },
       { "kind": "PRIORITY_PASSED" },
       { "kind": "STACK_ITEM_RESOLVED" },
+      {
+        "kind": "DESTROY_REPLACEMENT_EFFECT_APPLIED",
+        "payload": {
+          "sourceObjectId": "P1-SPELL-PUNISHMENT",
+          "targetObjectId": "P2-UNIT-001",
+          "effectId": "BANISH_IF_DESTROYED_THIS_TURN"
+        }
+      },
       { "kind": "DAMAGE_APPLIED" }
     ],
     "promptActions": {
@@ -147,7 +156,7 @@
       "cardObjects": {
         "P2-UNIT-001": {
           "damage": 3,
-          "untilEndOfTurnEffects": []
+          "untilEndOfTurnEffects": ["BANISH_IF_DESTROYED_THIS_TURN"]
         }
       }
     },

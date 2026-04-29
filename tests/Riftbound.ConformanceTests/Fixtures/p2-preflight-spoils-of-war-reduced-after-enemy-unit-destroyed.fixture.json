@@ -11,13 +11,13 @@
   "rulesEvidence": [
     {
       "source": "official/card-catalog.zh-CN.json",
-      "locator": "UNL-007/219 惩戒; OGN·144/298 以战养战",
-      "note": "官方卡面：惩戒对一名单位造成 3 点伤害；以战养战若本回合内有敌方单位被摧毁则费用减少 2，并抽两张牌。"
+      "locator": "OGN·229/298 复仇; OGN·144/298 以战养战",
+      "note": "官方卡面：复仇摧毁一名单位；以战养战若本回合内有敌方单位被摧毁则费用减少 2，并抽两张牌。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
       "locator": "p14-p15 rules 142-143; p31-p33 rules 323-324; p39-p42 rules 355-356; p57 rule 413.4; p62-p63 rule 428",
-      "note": "伤害达到战力会摧毁单位；同一回合后续打出法术可参考此前摧毁事件进行费用修正；抽牌按抽牌规则移动主牌堆顶牌。"
+      "note": "摧毁会移除场上单位并将其置入拥有者废牌堆；同一回合后续打出法术可参考此前摧毁事件进行费用修正；抽牌按抽牌规则移动主牌堆顶牌。"
     }
   ],
   "roomId": "p2-preflight-spoils-of-war-reduced-room",
@@ -34,14 +34,14 @@
       "P2": 0
     },
     "runePools": {
-      "P1": { "mana": 4, "power": 0 },
+      "P1": { "mana": 6, "power": 0 },
       "P2": { "mana": 0, "power": 0 }
     },
     "players": {
       "P1": {
         "mainDeck": ["P1-DRAW-001", "P1-DRAW-002"],
         "runeDeck": ["P1-RUNE-001", "P1-RUNE-002"],
-        "hand": ["P1-SPELL-PUNISHMENT", "P1-SPELL-SPOILS-OF-WAR"],
+        "hand": ["P1-SPELL-VENGEANCE", "P1-SPELL-SPOILS-OF-WAR"],
         "base": [],
         "battlefields": [],
         "graveyard": [],
@@ -72,24 +72,24 @@
   "commands": [
     {
       "playerId": "P1",
-      "clientIntentId": "intent-p2-preflight-spoils-reduced-punishment-play",
+      "clientIntentId": "intent-p2-preflight-spoils-reduced-vengeance-play",
       "cmd": {
         "cmdType": "PLAY_CARD",
-        "sourceObjectId": "P1-SPELL-PUNISHMENT",
-        "cardNo": "UNL-007/219",
+        "sourceObjectId": "P1-SPELL-VENGEANCE",
+        "cardNo": "OGN·229/298",
         "targetObjectIds": ["P2-UNIT-001"]
       }
     },
     {
       "playerId": "P1",
-      "clientIntentId": "intent-p2-preflight-spoils-reduced-punishment-p1-pass",
+      "clientIntentId": "intent-p2-preflight-spoils-reduced-vengeance-p1-pass",
       "cmd": {
         "cmdType": "PASS_PRIORITY"
       }
     },
     {
       "playerId": "P2",
-      "clientIntentId": "intent-p2-preflight-spoils-reduced-punishment-p2-pass",
+      "clientIntentId": "intent-p2-preflight-spoils-reduced-vengeance-p2-pass",
       "cmd": {
         "cmdType": "PASS_PRIORITY"
       }
@@ -128,7 +128,6 @@
       "PRIORITY_PASSED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
-      "DAMAGE_APPLIED",
       "UNIT_DESTROYED",
       "CARD_PLAYED",
       "COST_PAID",
@@ -146,7 +145,7 @@
         "sequence": 2,
         "payload": {
           "playerId": "P1",
-          "mana": 2
+          "mana": 4
         }
       },
       { "kind": "STACK_ITEM_ADDED" },
@@ -154,32 +153,22 @@
       { "kind": "PRIORITY_PASSED" },
       { "kind": "STACK_ITEM_RESOLVED" },
       {
-        "kind": "DAMAGE_APPLIED",
+        "kind": "UNIT_DESTROYED",
         "tick": 3,
         "sequence": 7,
         "payload": {
-          "sourceObjectId": "P1-SPELL-PUNISHMENT",
-          "targetObjectId": "P2-UNIT-001",
-          "damage": 3
-        }
-      },
-      {
-        "kind": "UNIT_DESTROYED",
-        "tick": 3,
-        "sequence": 8,
-        "payload": {
-          "sourceObjectId": "P1-SPELL-PUNISHMENT",
+          "sourceObjectId": "P1-SPELL-VENGEANCE",
           "targetObjectId": "P2-UNIT-001",
           "ownerPlayerId": "P2",
           "destroyedByPlayerId": "P1",
-          "reason": "LETHAL_DAMAGE"
+          "destinationZone": "GRAVEYARD"
         }
       },
       { "kind": "CARD_PLAYED" },
       {
         "kind": "COST_PAID",
         "tick": 4,
-        "sequence": 10,
+        "sequence": 9,
         "payload": {
           "playerId": "P1",
           "mana": 2,
@@ -194,7 +183,7 @@
       {
         "kind": "CARD_DRAWN",
         "tick": 6,
-        "sequence": 15,
+        "sequence": 14,
         "payload": {
           "playerId": "P1",
           "count": 2
@@ -223,7 +212,7 @@
         "P1": {
           "mainDeck": [],
           "hand": ["P1-DRAW-001", "P1-DRAW-002"],
-          "graveyard": ["P1-SPELL-PUNISHMENT", "P1-SPELL-SPOILS-OF-WAR"]
+          "graveyard": ["P1-SPELL-VENGEANCE", "P1-SPELL-SPOILS-OF-WAR"]
         },
         "P2": {
           "battlefields": [],
