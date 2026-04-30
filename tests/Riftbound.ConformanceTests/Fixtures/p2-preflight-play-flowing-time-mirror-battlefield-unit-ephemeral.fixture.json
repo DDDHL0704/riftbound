@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "fixtureId": "p2-preflight-play-flowing-time-mirror-battlefield-unit-ephemeral",
-  "description": "Flowing Time Mirror gives a battlefield unit the Ephemeral tag without exercising the equipment target branch.",
+  "description": "Flowing Time Mirror gives a battlefield unit the Ephemeral tag.",
   "source": "manual-pdf-faq-preflight",
   "auditStatus": "RULE_AUDITED",
   "rulesVersion": "rules-260330",
@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "OGN·180/298 逝水如镜",
-      "note": "官方卡面：费用 4；让一名战场上的单位或一件装备变为瞬息。本 fixture 覆盖战场单位目标路径；装备目标与下个回合开始阶段摧毁瞬息对象暂缓到装备对象和关键词清理模型。"
+      "note": "官方卡面：费用 4；让一名战场上的单位或一件装备变为瞬息。本 fixture 覆盖战场单位目标路径；装备目标由独立 fixture 覆盖，下个回合开始阶段摧毁瞬息对象暂缓到关键词清理模型。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -133,7 +133,7 @@
           "sourceObjectId": "P1-SPELL-FLOWING-TIME-MIRROR",
           "cardNo": "OGN·180/298",
           "targetObjectIds": ["P2-BATTLEFIELD-FLOWING-TIME-MIRROR-001"],
-          "effectKind": "FLOWING_TIME_MIRROR_BATTLEFIELD_UNIT_EPHEMERAL_NO_EQUIPMENT"
+          "effectKind": "FLOWING_TIME_MIRROR_UNIT_OR_EQUIPMENT_EPHEMERAL"
         }
       },
       { "kind": "PRIORITY_PASSED" },
