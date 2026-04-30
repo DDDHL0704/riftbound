@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "fixtureId": "p2-preflight-play-salvage-draw-no-equipment",
-  "description": "Salvage resolves the legal branch that destroys no equipment and then draws one card.",
+  "description": "Salvage resolves the legal branch that chooses no equipment and then draws one card.",
   "source": "manual-pdf-faq-preflight",
   "auditStatus": "RULE_AUDITED",
   "rulesVersion": "rules-260330",
@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "OGN·224/298 废物利用",
-      "note": "官方卡面：费用 2；迅捷；可以选择摧毁一件装备，然后抽一张牌。当前 fixture 锁定不选择装备目标的合法分支，只结算后续抽 1 张；装备目标与摧毁路径等装备模型落地后补。"
+      "note": "官方卡面：费用 2；迅捷；可以选择摧毁一件装备，然后抽一张牌。本 fixture 锁定不选择装备目标的合法分支，只结算后续抽 1 张。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -115,7 +115,7 @@
           "sourceObjectId": "P1-SPELL-SALVAGE",
           "cardNo": "OGN·224/298",
           "targetObjectIds": [],
-          "effectKind": "SALVAGE_DRAW_1_NO_EQUIPMENT_DESTROYED"
+          "effectKind": "SALVAGE_DESTROY_OPTIONAL_EQUIPMENT_DRAW_1"
         }
       },
       { "kind": "PRIORITY_PASSED" },
