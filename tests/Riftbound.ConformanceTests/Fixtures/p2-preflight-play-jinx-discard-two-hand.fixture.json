@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "OGN·030/298 金克丝",
-      "note": "官方卡面：费用 3；英雄单位；战力 4；急速；强攻2；当你打出我时，弃置两张手牌。当前 fixture 覆盖单位源牌入场和弃置另外两张己方手牌；急速和强攻战斗关键词暂缓。"
+      "note": "官方卡面：费用 3；英雄单位；战力 4；急速；强攻2；当你打出我时，弃置两张手牌。当前 fixture 覆盖单位源牌入场、关键词标签和弃置另外两张己方手牌；P4.56 fixture 覆盖急速 HASTE_READY 代表路径，强攻战斗修正暂缓。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -134,7 +134,7 @@
           "unitName": "金克丝",
           "destinationZone": "BASE",
           "power": 4,
-          "tags": ["CARD_TYPE:UNIT"]
+          "tags": ["CARD_TYPE:UNIT", "强攻2", "急速"]
         }
       },
       {
@@ -186,7 +186,7 @@
       "cardObjects": {
         "P1-UNIT-JINX": {
           "power": 4,
-          "tags": ["CARD_TYPE:UNIT"],
+          "tags": ["CARD_TYPE:UNIT", "强攻2", "急速"],
           "isExhausted": false
         }
       }
