@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "fixtureId": "p4-move-unit-command-premodel-rejected",
-  "description": "P4 rejects MOVE_UNIT until roam and battlefield movement are implemented.",
+  "description": "P4 rejects precise battlefield MOVE_UNIT when the ROAM optional cost is missing.",
   "source": "manual-pdf-faq-preflight",
   "auditStatus": "RULE_AUDITED",
   "rulesVersion": "rules-260330",
@@ -12,12 +12,12 @@
     {
       "source": "data/official/card-catalog.zh-CN.json",
       "locator": "SFD·235/221 亚索",
-      "note": "官方卡面含有游走和单回合第三次移动得分文本；本 fixture 只覆盖 P4 当前尚未实现精确战场移动时，MOVE_UNIT 不会被误接受。"
+      "note": "官方卡面含有游走和单回合第三次移动得分文本；本 fixture 只覆盖精确战场移动缺少 ROAM 支付项时，MOVE_UNIT 不会被误接受。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
       "locator": "p31-p33 rules 318-324; p39-p42 rules 355-356; p92-p105 keyword rules 800+",
-      "note": "跨战场移动需要多战场位置、移动权限、游走合法性和移动触发模型；这些系统未完成前，命令应显式拒绝且不支付费用、不移动对象、不改变战力、不加入结算链。"
+      "note": "P4.384 只接入带 ROAM 且来源拥有游走权限的精确战场间代表移动；缺少 ROAM 支付项时仍显式拒绝且不写事件、不移动对象、不改变战力、不加入结算链。"
     }
   ],
   "roomId": "p4-move-unit-command-premodel-rejected-room",
@@ -77,7 +77,7 @@
         "sourceObjectId": "P1-BATTLEFIELD-SFD-YASUO",
         "origin": "BATTLEFIELD:P1-LEFT",
         "destination": "BATTLEFIELD:P1-RIGHT",
-        "optionalCosts": ["ROAM"]
+        "optionalCosts": []
       }
     }
   ],
