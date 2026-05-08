@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "SFD·091/221 芭茹队长",
-      "note": "官方卡面：费用 3；单位；战力 3；当你打出我时，可选择抽一张牌或给我增益。当前 fixture 覆盖抽一张牌模式；自身增益分支暂缓。"
+      "note": "官方卡面：费用 3；单位；战力 3；当你打出我时，可选择抽一张牌或给我增益。本 fixture 覆盖抽一张牌模式；自身增益模式由 p2-preflight-play-buhru-captain-self-boon-mode 覆盖。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
