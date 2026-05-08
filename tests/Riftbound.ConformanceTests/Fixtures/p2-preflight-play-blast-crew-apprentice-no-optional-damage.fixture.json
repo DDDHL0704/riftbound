@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "SFD·013/221 爆破队学员",
-      "note": "官方卡面：费用 2；单位；战力 2；你可以选择支付 1 和红色作为打出我的额外费用；如果支付该额外费用，则对战场上的一名单位造成 2 点伤害。当前 fixture 覆盖普通主阶段从手牌打出且不支付该可选额外费用时的源单位入场；有色额外费用与伤害分支暂缓。"
+      "note": "官方卡面：费用 2；单位；战力 2；你可以选择支付 1 和红色作为打出我的额外费用；如果支付该额外费用，则对战场上的一名单位造成 2 点伤害。当前 fixture 覆盖普通主阶段从手牌打出且不支付该可选额外费用时的源单位入场；支付 1 与红色后的伤害分支由 p2-preflight-play-blast-crew-apprentice-optional-damage 覆盖。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -95,7 +95,7 @@
           "sourceObjectId": "P1-UNIT-BLAST-CREW-APPRENTICE",
           "cardNo": "SFD·013/221",
           "targetObjectIds": [],
-          "effectKind": "BLAST_CREW_APPRENTICE_PLAY_UNIT_NO_OPTIONAL_DAMAGE"
+          "effectKind": "BLAST_CREW_APPRENTICE_PLAY_UNIT_OPTIONAL_DAMAGE"
         }
       },
       { "kind": "PRIORITY_PASSED" },
