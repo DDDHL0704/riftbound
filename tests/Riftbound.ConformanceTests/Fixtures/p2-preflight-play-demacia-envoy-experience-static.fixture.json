@@ -95,6 +95,7 @@
       "timingState": "NEUTRAL_OPEN",
       "scores": { "P1": 0, "P2": 0 },
       "experience": { "P1": 1, "P2": 0 },
+      "untilEndOfTurnEffects": ["GAINED_EXPERIENCE_THIS_TURN:P1"],
       "runePools": {
         "P1": { "mana": 0, "power": 0 },
         "P2": { "mana": 0, "power": 0 }
