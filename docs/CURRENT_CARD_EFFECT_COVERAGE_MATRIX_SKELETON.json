@@ -192,6 +192,13 @@
         "triggerSourceEvents": "STARFALL_DAMAGE / STATE_BASED_CLEANUP / LETHAL_DAMAGE / UNIT_DESTROYED / FRIENDLY_DESTROYED / POWER_MODIFIED_UNTIL_END_OF_TURN for the verified visible Ghostly Centaur cleanup slice.",
         "triggerBoundary": "Visible surviving friendly Ghostly source enqueues; hidden/face-down/standby/opponent-controlled source and source also in cleanup removal set do not enqueue. Same-source multiple simultaneous friendly deaths are conservatively capped at one trigger and are not full-official.",
         "statusImpact": "freezeStatus/statusFlags/fullOfficial unchanged; fullOfficial remains false."
+      },
+      "stage4C12": {
+        "overlay": "Post-freeze Stage 4C-12 Resonant Soul state-based cleanup first-friendly-destroyed draw trigger enqueue overlay. Records verified Starfall lethal-damage cleanup path where visible surviving friendly Resonant Soul sees the owner first friendly unit destroyed this turn, queues a trigger, resolves it, and draws 1 card. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "FIRST_FRIENDLY_DESTROYED_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL for FU-c146331876 only; Viktor, Kogmaw, Karthus, and Undercover Agent remain unmarked.",
+        "triggerSourceEvents": "STARFALL_DAMAGE / STATE_BASED_CLEANUP / LETHAL_DAMAGE / UNIT_DESTROYED / FIRST_FRIENDLY_DESTROYED_THIS_TURN / CARD_DRAWN for the verified visible Resonant Soul cleanup slice.",
+        "triggerBoundary": "Visible surviving friendly Resonant source enqueues only when owner is not already in DestroyedUnitOwnerIdsThisTurn; hidden/face-down/standby/opponent-controlled source and source also in cleanup removal set do not enqueue. Per owner per cleanup pass uses first destroyed unit only and is not full-official for simultaneous multiple units.",
+        "statusImpact": "freezeStatus/statusFlags/fullOfficial unchanged; fullOfficial remains false."
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -209,7 +216,8 @@
     "stage4CBatch8ScoutingWarhawkCleanupTriggerEnqueue": "Stage 4C-8 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible Scouting Warhawk, creating a last-breath rune-call trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and RUNES_CALLED; hidden/face-down/standby Scouting Warhawk no-enqueue/no-rune guard is recorded.",
     "stage4CBatch9PoroCleanupTriggerEnqueue": "Stage 4C-9 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible Sad/Loyal Poro, evaluating the lonely/not-lonely condition, creating a draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN; hidden/face-down/standby Poro no-enqueue/no-draw guard is recorded.",
     "stage4CBatch10UnsungHeroCleanupTriggerEnqueue": "Stage 4C-10 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible base-zone Unsung Hero with CardObjectState.Power >= 5, creating a draw-two trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN x2; power < 5 and hidden/face-down/standby no-enqueue/no-draw guards are recorded.",
-    "stage4CBatch11GhostlyCentaurCleanupTriggerEnqueue": "Stage 4C-11 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Ghostly Centaur source seeing another friendly unit destroyed, creating a friendly-destroyed +2 power trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and POWER_MODIFIED_UNTIL_END_OF_TURN; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources and sources also in cleanup removal set."
+    "stage4CBatch11GhostlyCentaurCleanupTriggerEnqueue": "Stage 4C-11 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Ghostly Centaur source seeing another friendly unit destroyed, creating a friendly-destroyed +2 power trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and POWER_MODIFIED_UNTIL_END_OF_TURN; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources and sources also in cleanup removal set.",
+    "stage4CBatch12ResonantSoulCleanupTriggerEnqueue": "Stage 4C-12 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Resonant Soul source whose owner is not already in DestroyedUnitOwnerIdsThisTurn seeing the first friendly unit destroyed, creating a draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN 1; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources, source also in cleanup removal set, and owner already destroyed this turn."
   },
   "snapshotEntries": [
     {
@@ -56839,6 +56847,113 @@
           "complete battle initial stack rule matrix",
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
+      },
+      "stage4C12": {
+        "overlay": "4C-12 Resonant Soul state-based cleanup first-friendly-destroyed draw trigger enqueue",
+        "overlayStatus": "FIRST_FRIENDLY_DESTROYED_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "verifiedCardNo": "OGN·118/298",
+        "verifiedCardId": 31338,
+        "verifiedCardName": "残响之魂",
+        "officialTextParaphrase": "Once each turn, when your friendly unit is destroyed, draw 1 card.",
+        "supportingSourceCardNo": "OGN·029/298",
+        "supportingSourceCardId": 31236,
+        "supportingSourceCardName": "星落",
+        "registryEffectKind": "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT",
+        "triggerEffectKind": "RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1",
+        "supportingSourceEffectKind": "STARFALL_DAMAGE_3_TWICE",
+        "triggerSourceEvents": [
+          "STARFALL_DAMAGE",
+          "STATE_BASED_CLEANUP",
+          "LETHAL_DAMAGE",
+          "UNIT_DESTROYED",
+          "FIRST_FRIENDLY_DESTROYED_THIS_TURN",
+          "CARD_DRAWN"
+        ],
+        "runtimePath": [
+          "Starfall lethal damage",
+          "state-based cleanup LETHAL_DAMAGE",
+          "UNIT_DESTROYED",
+          "visible surviving friendly Resonant Soul source sees first friendly unit destroyed for owner this turn",
+          "RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1",
+          "TriggerQueue",
+          "ORDER_TRIGGERS",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "CARD_DRAWN 1"
+        ],
+        "triggerBoundary": {
+          "visibleSurvivingFriendlySourceEnqueues": true,
+          "destroyedUnitMustBeFriendlyToSourceOwner": true,
+          "ownerAlreadyInDestroyedUnitOwnerIdsThisTurnEnqueues": false,
+          "ownerAlreadyInDestroyedUnitOwnerIdsThisTurnDraws": false,
+          "sourceAlsoInCleanupRemovalSetEnqueues": false,
+          "perOwnerPerCleanupPassUsesFirstDestroyedUnitOnly": true,
+          "simultaneousMultipleUnitsFullOfficial": false,
+          "trueStackDestructionImmediateP79CompatibilityRemains": true,
+          "trueStackDestructionMigratedToQueuedPath": false,
+          "note": "4C-12 covers only the visible surviving friendly source state-based cleanup path when the owner is not already in DestroyedUnitOwnerIdsThisTurn. Per owner per cleanup pass uses the first destroyed unit only and is not full-official for simultaneous multiple units."
+        },
+        "visibilityBoundary": {
+          "visibleSurvivingFriendlyResonantSoulEnqueues": true,
+          "hiddenFaceDownStandbyOpponentControlledSourceEnqueues": false,
+          "hiddenFaceDownStandbyOpponentControlledSourceDrawsCards": false,
+          "metadataLeakGuard": true,
+          "note": "Hidden / face-down / standby / opponent-controlled Resonant Soul source does not enqueue, leak, or draw in this cleanup slice."
+        },
+        "excludedFunctionalUnits": [
+          {
+            "functionalUnitId": "FU-b5cb36a5c9",
+            "reason": "Viktor destroyed-unit token family is not covered by 4C-12 Resonant overlay."
+          },
+          {
+            "functionalUnitId": "FU-af8b05c294",
+            "reason": "Kogmaw AoE last-breath damage is not covered by 4C-12 Resonant overlay."
+          },
+          {
+            "functionalUnitId": "FU-ee1dfb3ed3",
+            "reason": "Karthus global last-breath extra trigger static is not covered by 4C-12 Resonant overlay."
+          },
+          {
+            "functionalUnitId": "FU-6a52b04cb2",
+            "reason": "Undercover Agent discard/draw last-breath is not covered by 4C-12 Resonant overlay."
+          }
+        ],
+        "blockerDelta": [
+          "FIRST_FRIENDLY_DESTROYED_STATE_BASED_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED",
+          "VISIBLE_SURVIVING_SOURCE_CHECK_PARTIALLY_REDUCED",
+          "OWNER_ALREADY_DESTROYED_THIS_TURN_NO_ENQUEUE_GUARD_RECORDED",
+          "SOURCE_IN_CLEANUP_REMOVAL_SET_NO_ENQUEUE_GUARD_RECORDED",
+          "HIDDEN_FACE_DOWN_STANDBY_OPPONENT_SOURCE_NO_ENQUEUE_GUARD_RECORDED",
+          "SIMULTANEOUS_MULTIPLE_UNITS_FIRST_ONLY_NOT_FULL_OFFICIAL"
+        ],
+        "statusImpact": {
+          "freezeStatusUnchanged": true,
+          "statusFlagsUnchanged": true,
+          "fullOfficialRemainsFalse": true,
+          "engineSupportNotCleared": true
+        },
+        "automatedTestEvidence": {
+          "focusedRealTriggerQueue": "passed 27/27",
+          "backendFullTests": "passed 3368/3368",
+          "frontendBuild": "passed",
+          "chromeSmoke": "passed",
+          "stage3Preflight": "passed",
+          "diffCheck": "passed",
+          "reportedBy": "A after 4C-12 implementation"
+        },
+        "fullOfficial": false,
+        "remainingBlockers": [
+          "complete trigger engine beyond visible Watchful/Honest/Warhawk/Poro/Unsung/Ghostly/Resonant cleanup slices",
+          "Viktor / Kogmaw / Karthus / Undercover Agent not covered by this overlay",
+          "simultaneous multiple units first-only full-official adjudication",
+          "true stack destruction queued migration for Resonant Soul",
+          "per-turn destroyed owner memory full reset matrix",
+          "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
+          "FAQ adjudication and regression tests",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E"
         ]
       }
     },
@@ -146842,6 +146957,22 @@
         "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 8,
         "nextPressureCandidateFunctionalUnits": 10,
         "fullOfficialUpgrades": 0
+      },
+      {
+        "stage": "4C-12",
+        "overlayRef": "stage4CBatch12ResonantSoulCleanupTriggerEnqueue",
+        "summary": "Starfall lethal damage -> state-based cleanup LETHAL_DAMAGE UNIT_DESTROYED -> visible surviving friendly Resonant Soul source whose owner is not already in DestroyedUnitOwnerIdsThisTurn sees the first friendly unit destroyed, then queues and resolves RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1 through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, TRIGGER_RESOLVED and CARD_DRAWN 1. Hidden/face-down/standby/opponent-controlled source, source also in cleanup removal set, and owner already destroyed this turn no-enqueue/no-draw metadata guards are recorded. Per owner per cleanup pass uses first destroyed unit only and is not full-official for simultaneous multiple units. Viktor/Kogmaw/Karthus/Undercover Agent are not covered. Counts/statuses/full-official coverage remain unchanged.",
+        "taggedFunctionalUnits": 1,
+        "verifiedFunctionalUnitIds": [
+          "FU-c146331876"
+        ],
+        "supportingSourceFunctionalUnitIds": [
+          "FU-56d6b01aa1"
+        ],
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 9,
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 9,
+        "nextPressureCandidateFunctionalUnits": 9,
+        "fullOfficialUpgrades": 0
       }
     ]
   },
@@ -157156,6 +157287,1036 @@
       "same-source multiple simultaneous friendly deaths full-official adjudication",
       "true stack destruction queued migration for Ghostly Centaur",
       "LayerEngine / effective temporary power duration cleanup matrix",
+      "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
+      "FAQ adjudication and regression tests",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E"
+    ],
+    "doesNotAuthorizeFullOfficial": true,
+    "doesNotAuthorize1009BatchImplementation": true,
+    "doesNotModifyCoreRules": true
+  },
+  "stage4CBatch12ResonantSoulCleanupTriggerEnqueue": {
+    "stage": "4C-12",
+    "updatedAt": "2026-05-10",
+    "scope": "Post-4B/4C-1/4C-2/4C-3/4C-4/4C-5/4C-6/4C-7/4C-8/4C-9/4C-10/4C-11 card coverage matrix overlay for Resonant Soul state-based cleanup first-friendly-destroyed draw trigger enqueue minimum slice. No card effects are implemented by E.",
+    "sourceSnapshotPolicy": "Uses frozen data/official 2026-04-27 official snapshot only; no live website crawl.",
+    "verifiedSnapshotEntry": {
+      "cardId": 31338,
+      "cardNo": "OGN·118/298",
+      "name": "残响之魂",
+      "functionalUnitId": "FU-c146331876",
+      "oracleEffectIds": [
+        "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+      ],
+      "triggerEffectKind": "RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1",
+      "officialTextParaphrase": "Once each turn, when your friendly unit is destroyed, draw 1 card.",
+      "triggerBoundary": {
+        "visibleSurvivingFriendlySourceEnqueues": true,
+        "destroyedUnitMustBeFriendlyToSourceOwner": true,
+        "ownerAlreadyInDestroyedUnitOwnerIdsThisTurnEnqueues": false,
+        "ownerAlreadyInDestroyedUnitOwnerIdsThisTurnDraws": false,
+        "sourceAlsoInCleanupRemovalSetEnqueues": false,
+        "perOwnerPerCleanupPassUsesFirstDestroyedUnitOnly": true,
+        "simultaneousMultipleUnitsFullOfficial": false,
+        "trueStackDestructionImmediateP79CompatibilityRemains": true,
+        "trueStackDestructionMigratedToQueuedPath": false,
+        "note": "4C-12 covers only the visible surviving friendly source state-based cleanup path when the owner is not already in DestroyedUnitOwnerIdsThisTurn. Per owner per cleanup pass uses the first destroyed unit only and is not full-official for simultaneous multiple units."
+      }
+    },
+    "supportingSourceSnapshotEntry": {
+      "cardId": 31236,
+      "cardNo": "OGN·029/298",
+      "name": "星落",
+      "functionalUnitId": "FU-56d6b01aa1",
+      "oracleEffectIds": [
+        "STARFALL_DAMAGE_3_TWICE"
+      ]
+    },
+    "backendChangeSummary": [
+      "Starfall lethal damage causes state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on a visible friendly unit",
+      "visible surviving friendly Resonant Soul source enqueues RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1 only when the owner is not already in DestroyedUnitOwnerIdsThisTurn",
+      "cleanup-created trigger enters TriggerQueue then ORDER_TRIGGERS, StackItems, priority pass, TRIGGER_RESOLVED and CARD_DRAWN 1",
+      "hidden / face-down / standby / opponent-controlled Resonant source is not enqueued, leaks no metadata, and draws no card",
+      "Resonant source also in the cleanup removal set does not enqueue",
+      "owner already in DestroyedUnitOwnerIdsThisTurn does not enqueue and draws no card",
+      "per owner per cleanup pass uses first destroyed unit only; simultaneous multiple units is not full-official",
+      "true stack destruction immediate P79 compatibility remains and is not migrated by 4C-12",
+      "Viktor / Kogmaw / Karthus / Undercover Agent are explicitly not covered"
+    ],
+    "triggerBoundary": {
+      "visibleSurvivingFriendlySourceEnqueues": true,
+      "destroyedUnitMustBeFriendlyToSourceOwner": true,
+      "ownerAlreadyInDestroyedUnitOwnerIdsThisTurnEnqueues": false,
+      "ownerAlreadyInDestroyedUnitOwnerIdsThisTurnDraws": false,
+      "sourceAlsoInCleanupRemovalSetEnqueues": false,
+      "perOwnerPerCleanupPassUsesFirstDestroyedUnitOnly": true,
+      "simultaneousMultipleUnitsFullOfficial": false,
+      "trueStackDestructionImmediateP79CompatibilityRemains": true,
+      "trueStackDestructionMigratedToQueuedPath": false,
+      "note": "4C-12 covers only the visible surviving friendly source state-based cleanup path when the owner is not already in DestroyedUnitOwnerIdsThisTurn. Per owner per cleanup pass uses the first destroyed unit only and is not full-official for simultaneous multiple units."
+    },
+    "visibilityBoundary": {
+      "visibleSurvivingFriendlyResonantSoulEnqueues": true,
+      "hiddenFaceDownStandbyOpponentControlledSourceEnqueues": false,
+      "hiddenFaceDownStandbyOpponentControlledSourceDrawsCards": false,
+      "metadataLeakGuard": true,
+      "note": "Hidden / face-down / standby / opponent-controlled Resonant Soul source does not enqueue, leak, or draw in this cleanup slice."
+    },
+    "excludedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-b5cb36a5c9",
+        "reason": "Viktor destroyed-unit token family is not covered by 4C-12 Resonant overlay."
+      },
+      {
+        "functionalUnitId": "FU-af8b05c294",
+        "reason": "Kogmaw AoE last-breath damage is not covered by 4C-12 Resonant overlay."
+      },
+      {
+        "functionalUnitId": "FU-ee1dfb3ed3",
+        "reason": "Karthus global last-breath extra trigger static is not covered by 4C-12 Resonant overlay."
+      },
+      {
+        "functionalUnitId": "FU-6a52b04cb2",
+        "reason": "Undercover Agent discard/draw last-breath is not covered by 4C-12 Resonant overlay."
+      }
+    ],
+    "testEvidence": {
+      "changedRuntimeFile": "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "changedTestFile": "tests/Riftbound.ConformanceTests/RealTriggerQueueTests.cs",
+      "focusedRealTriggerQueue": "passed 27/27",
+      "backendFullTests": "passed 3368/3368",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed",
+      "stage3Preflight": "passed",
+      "diffCheck": "passed",
+      "reportedBy": "A after 4C-12 implementation"
+    },
+    "statusImpact": {
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "resonantSoulStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "resonantSoulStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "starfallIsSupportingSourceOnly": true,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "note": "4C-12 reduces the state-based cleanup first-friendly-destroyed draw trigger enqueue blocker for visible FU-c146331876 only. It does not clear NEEDS_ENGINE_SUPPORT or grant full-official coverage."
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C12VerifiedFunctionalUnits": 1,
+      "stage4C12VerifiedSnapshotEntries": 1,
+      "supportingSourceSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 9,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 9,
+      "nextPressureCandidateFunctionalUnits": 9,
+      "fullOfficialUpgrades": 0
+    },
+    "batchVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "stage4C12OverlayStatus": "FIRST_FRIENDLY_DESTROYED_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "Once each turn, when your friendly unit is destroyed, draw 1 card.",
+        "triggerEffectKind": "RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1",
+        "triggerBoundary": {
+          "visibleSurvivingFriendlySourceEnqueues": true,
+          "destroyedUnitMustBeFriendlyToSourceOwner": true,
+          "ownerAlreadyInDestroyedUnitOwnerIdsThisTurnEnqueues": false,
+          "ownerAlreadyInDestroyedUnitOwnerIdsThisTurnDraws": false,
+          "sourceAlsoInCleanupRemovalSetEnqueues": false,
+          "perOwnerPerCleanupPassUsesFirstDestroyedUnitOnly": true,
+          "simultaneousMultipleUnitsFullOfficial": false,
+          "trueStackDestructionImmediateP79CompatibilityRemains": true,
+          "trueStackDestructionMigratedToQueuedPath": false,
+          "note": "4C-12 covers only the visible surviving friendly source state-based cleanup path when the owner is not already in DestroyedUnitOwnerIdsThisTurn. Per owner per cleanup pass uses the first destroyed unit only and is not full-official for simultaneous multiple units."
+        },
+        "runtimePath": [
+          "Starfall lethal damage",
+          "state-based cleanup LETHAL_DAMAGE",
+          "UNIT_DESTROYED",
+          "visible surviving friendly Resonant Soul source sees first friendly unit destroyed for owner this turn",
+          "RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1",
+          "TriggerQueue",
+          "ORDER_TRIGGERS",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "CARD_DRAWN 1"
+        ]
+      }
+    ],
+    "supportingSourceFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-56d6b01aa1",
+        "representativeCardNo": "OGN·029/298",
+        "representativeCardId": 31236,
+        "name": "星落",
+        "category": "法术",
+        "size": 1,
+        "riskScore": 13,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "STARFALL_DAMAGE_3_TWICE"
+        ],
+        "p0RuleDomains": [
+          "FEPR/Targeting/TimingWindows"
+        ],
+        "fullOfficial": false,
+        "supportingCardNo": "OGN·029/298",
+        "supportingRole": "Starfall lethal damage source for Resonant Soul state-based cleanup LETHAL_DAMAGE; not marked full-official by this overlay."
+      }
+    ],
+    "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-2",
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-3",
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-7",
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-11"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-12"
+        ]
+      }
+    ],
+    "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-11"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-12"
+        ]
+      }
+    ],
+    "nextPressureCandidateFunctionalUnits": {
+      "complexStateCleanupLastBreath": [
+        {
+          "functionalUnitId": "FU-af8b05c294",
+          "representativeCardNo": "OGN·190/298",
+          "name": "克格莫",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 26,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "rulesRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "effectKinds": [
+            "OGN_KOGMAW_LAST_BREATH_AOE_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 23,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "rulesRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "effectKinds": [
+            "OGN_KARTHUS_LAST_BREATH_STATIC_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-6a52b04cb2",
+          "representativeCardNo": "OGN·178/298",
+          "name": "卧底特工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 29,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p62"
+          ],
+          "effectKinds": [
+            "UNDERCOVER_AGENT_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-b829fb32b9",
+          "representativeCardNo": "UNL-153/219",
+          "name": "腐泥疏浚工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 40,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "MUDDY_DREDGER_LAST_BREATH_WARHAWK_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f67078d119",
+          "representativeCardNo": "UNL-067/219",
+          "name": "破败大鲨炮",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 17,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RUINED_SHARK_CANNON_LAST_BREATH_DAMAGE_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-16d3a6dd4e",
+          "representativeCardNo": "SFD·165/221",
+          "name": "戈拉斯克调酒师",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 69,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "rulesRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "effectKinds": [
+            "GLASC_BARTENDER_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "destroyedFriendlyDestroyed": [
+        {
+          "functionalUnitId": "FU-b5cb36a5c9",
+          "representativeCardNo": "ARC-006/006",
+          "name": "维克托",
+          "category": "英雄单位",
+          "size": 3,
+          "riskScore": 20,
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p50"
+          ],
+          "effectKinds": [
+            "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+            "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+            "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "highComplexityHoldback": [
+        {
+          "functionalUnitId": "FU-4e2e19359f",
+          "representativeCardNo": "UNL-179/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 77,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f9eb8c6f71",
+          "representativeCardNo": "UNL-179a/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 74,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_ALT_A_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        }
+      ]
+    },
+    "nextPressureCandidatePolicy": "Candidates are not marked implemented by 4C-12. Viktor, Kogmaw, Karthus, and Undercover Agent require separate overlays/tests. Resonant Soul cleanup overlay still does not grant full-official coverage.",
+    "nextBatchSuggestion": [
+      {
+        "order": 1,
+        "batch": "4C-13 Viktor destroyed non-minion token trigger",
+        "objective": "Verify surviving visible Viktor sees another friendly non-minion destroyed and creates a minion token, preserving shared-oracle/full-official boundaries.",
+        "seedFunctionalUnits": [
+          "FU-b5cb36a5c9"
+        ]
+      },
+      {
+        "order": 2,
+        "batch": "4C-14 complex last-breath holdbacks",
+        "objective": "Only after trigger/visibility/FAQ adjudication, consider Kogmaw/Karthus/Undercover Agent or other complex last-breath FUs.",
+        "seedFunctionalUnits": [
+          "FU-af8b05c294",
+          "FU-ee1dfb3ed3",
+          "FU-6a52b04cb2"
+        ]
+      }
+    ],
+    "stillMissingP0": [
+      "complete trigger engine beyond visible Watchful/Honest/Warhawk/Poro/Unsung/Ghostly/Resonant cleanup slices",
+      "Viktor / Kogmaw / Karthus / Undercover Agent not covered by this overlay",
+      "simultaneous multiple units first-only full-official adjudication",
+      "true stack destruction queued migration for Resonant Soul",
+      "per-turn destroyed owner memory full reset matrix",
       "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
       "FAQ adjudication and regression tests",
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
