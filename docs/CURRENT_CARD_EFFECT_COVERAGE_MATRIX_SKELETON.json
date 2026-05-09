@@ -141,6 +141,13 @@
         "triggerSourceEvents": "BATTLEFIELD_CONQUERED / PAYMENT_WINDOW_OPENED / PAY_COST / TRIGGER_PAYMENT_DECLINED / PAYMENT_WINDOW_CLOSED / EQUIPMENT_TOKEN_CREATED for the verified Treasure Pile slice only.",
         "blockerDelta": "Partial blocker reduction only; stage4B freezeStatus/statusFlags remain unchanged.",
         "remainingBlockers": "Complete PaymentEngine, other triggered costs, replacement/additional/alternative costs, state-based cleanup trigger payment, FAQ adjudication, and full-official coverage."
+      },
+      "stage4C5": {
+        "overlay": "Post-freeze Stage 4C-5 state-based cleanup trigger enqueue overlay. Records the verified Starfall lethal-damage cleanup path for visible Watchful Sentinel last-breath draw and the hidden/face-down/standby no-enqueue metadata-leak guard. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "STATE_BASED_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL for the verified FU only; next-pressure candidates must remain unmarked until separately tested.",
+        "triggerSourceEvents": "STARFALL_DAMAGE / STATE_BASED_CLEANUP / LETHAL_DAMAGE / UNIT_DESTROYED / LAST_BREATH / CARD_DRAW for the verified visible Watchful Sentinel slice.",
+        "visibilityBoundary": "Visible Watchful enqueues; hidden/face-down/standby Watchful does not enqueue and must not leak trigger metadata.",
+        "remainingBlockers": "Complete trigger engine, other last-breath/destroyed/friendly-destroyed FUs, hidden/face-down trigger original visibility modeling, FAQ adjudication/regression, full-official coverage, and formal 18-step E2E."
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -151,7 +158,8 @@
     "stage4CBatch1TriggerOrdering": "Stage 4C-1 overlay summary for APNAP ORDER_TRIGGERS conservative controller-block subset, battle initial stack representative test, hidden face-down standby trigger metadata redaction, affected FUs, status impact, and next-batch guidance.",
     "stage4CBatch2RealTriggerEnqueue": "Stage 4C-2 overlay summary for real Watchful Sentinel card-trigger enqueue from UNIT_DESTROYED through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN. Other trigger FUs are listed only as next-pressure candidates.",
     "stage4CBatch3LastBreathEnqueue": "Stage 4C-3 overlay summary for Honest Broker real last-breath enqueue from UNIT_DESTROYED through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and EQUIPMENT_TOKEN_CREATED. Other trigger FUs are listed only as next-pressure candidates.",
-    "stage4CBatch4TriggerPayment": "Stage 4C-4 overlay summary for SFD·220/221 trigger payment / decline from battlefield conquer through PAY_COST/TRIGGER_PAYMENT, optional decline, payment failure rejection, and Gold token creation on accepted payment. Other triggered-cost FUs are listed only as next-pressure candidates."
+    "stage4CBatch4TriggerPayment": "Stage 4C-4 overlay summary for SFD·220/221 trigger payment / decline from battlefield conquer through PAY_COST/TRIGGER_PAYMENT, optional decline, payment failure rejection, and Gold token creation on accepted payment. Other triggered-cost FUs are listed only as next-pressure candidates.",
+    "stage4CBatch5StateCleanupTriggerEnqueue": "Stage 4C-5 overlay summary for Starfall damage causing state-based cleanup LETHAL_DAMAGE on visible Watchful Sentinel, creating a last-breath draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN; hidden/face-down/standby Watchful no-enqueue guard is recorded."
   },
   "snapshotEntries": [
     {
@@ -54481,6 +54489,69 @@
           "state-based cleanup trigger enqueue",
           "FAQ adjudication and ruling-backed tests",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
+      },
+      "stage4C5": {
+        "overlay": "4C-5 state-based cleanup trigger enqueue",
+        "overlayStatus": "STATE_BASED_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "verifiedCardNo": "OGN·096/298",
+        "verifiedCardId": 31314,
+        "verifiedCardName": "警觉的哨兵",
+        "supportingSourceCardNo": "OGN·029/298",
+        "supportingSourceCardId": 31236,
+        "supportingSourceCardName": "星落",
+        "registryEffectKind": "WATCHFUL_SENTINEL_PLAY_UNIT",
+        "triggerEffectKind": "WATCHFUL_SENTINEL_LAST_BREATH_DRAW_1",
+        "supportingSourceEffectKind": "STARFALL_DAMAGE_3_TWICE",
+        "triggerSourceEvents": [
+          "STARFALL_DAMAGE",
+          "STATE_BASED_CLEANUP",
+          "LETHAL_DAMAGE",
+          "UNIT_DESTROYED",
+          "LAST_BREATH",
+          "CARD_DRAW"
+        ],
+        "runtimePath": [
+          "Starfall damage",
+          "state-based cleanup LETHAL_DAMAGE",
+          "visible Watchful Sentinel WATCHFUL_SENTINEL_LAST_BREATH_DRAW_1",
+          "TriggerQueue",
+          "ORDER_TRIGGERS",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "CARD_DRAWN"
+        ],
+        "visibilityBoundary": {
+          "visibleWatchfulEnqueues": true,
+          "hiddenFaceDownStandbyWatchfulEnqueues": false,
+          "metadataLeakGuard": true,
+          "note": "Hidden / face-down / standby Watchful Sentinel does not enqueue in this slice, preventing trigger-source metadata leakage."
+        },
+        "blockerDelta": [
+          "STATE_BASED_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED",
+          "VISIBLE_WATCHFUL_SENTINEL_LETHAL_DAMAGE_CLEANUP_LAST_BREATH_QUEUE_PATH_VERIFIED",
+          "HIDDEN_FACE_DOWN_STANDBY_WATCHFUL_NO_ENQUEUE_METADATA_LEAK_GUARD_VERIFIED"
+        ],
+        "automatedTests": {
+          "changedRuntimeFile": "src/Riftbound.Engine/CoreRuleEngine.cs",
+          "changedTestFile": "tests/Riftbound.ConformanceTests/RealTriggerQueueTests.cs",
+          "focusedRealTriggerQueue": "passed 4/4",
+          "backendFullTests": "passed 3346/3346",
+          "frontendBuild": "passed",
+          "chromeSmoke": "passed",
+          "stage3Preflight": "passed",
+          "reportedBy": "A after 4C-5 implementation"
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "remainingBlockers": [
+          "complete trigger engine beyond the visible Watchful Sentinel state-based cleanup slice",
+          "other last-breath / destroyed / friendly-destroyed functional units",
+          "hidden / face-down trigger original visibility modeling beyond the tested no-enqueue guard",
+          "FAQ adjudication and regression tests",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E"
         ]
       }
     },
@@ -145976,6 +146047,21 @@
         ],
         "cumulativeTriggerPaymentVerifiedFunctionalUnits": 1,
         "fullOfficialUpgrades": 0
+      },
+      {
+        "stage": "4C-5",
+        "overlayRef": "stage4CBatch5StateCleanupTriggerEnqueue",
+        "summary": "Starfall damage -> state-based cleanup LETHAL_DAMAGE -> visible Watchful Sentinel last-breath draw trigger enqueue path is verified through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, TRIGGER_RESOLVED and CARD_DRAWN. Hidden/face-down/standby Watchful no-enqueue metadata leak guard is recorded. Counts/statuses/full-official coverage remain unchanged.",
+        "taggedFunctionalUnits": 1,
+        "verifiedFunctionalUnitIds": [
+          "FU-67568b793d"
+        ],
+        "supportingSourceFunctionalUnitIds": [
+          "FU-56d6b01aa1"
+        ],
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 1,
+        "nextPressureCandidateFunctionalUnits": 12,
+        "fullOfficialUpgrades": 0
       }
     ]
   },
@@ -150406,5 +150492,584 @@
     "doesNotAuthorizeFullOfficial": true,
     "doesNotAuthorize1009BatchImplementation": true,
     "doesNotModifyOfficialSnapshot": true
+  },
+  "stage4CBatch5StateCleanupTriggerEnqueue": {
+    "stage": "4C-5",
+    "updatedAt": "2026-05-10",
+    "scope": "Post-4B/4C-1/4C-2/4C-3/4C-4 card coverage matrix overlay for state-based cleanup trigger enqueue minimum slice. No card effects are implemented by E.",
+    "sourceSnapshotPolicy": "Uses frozen data/official 2026-04-27 official snapshot only; no live website crawl.",
+    "verifiedSnapshotEntry": {
+      "cardId": 31314,
+      "cardNo": "OGN·096/298",
+      "name": "警觉的哨兵",
+      "functionalUnitId": "FU-67568b793d",
+      "oracleEffectIds": [
+        "WATCHFUL_SENTINEL_PLAY_UNIT"
+      ]
+    },
+    "supportingSourceSnapshotEntry": {
+      "cardId": 31236,
+      "cardNo": "OGN·029/298",
+      "name": "星落",
+      "functionalUnitId": "FU-56d6b01aa1",
+      "oracleEffectIds": [
+        "STARFALL_DAMAGE_3_TWICE"
+      ]
+    },
+    "backendChangeSummary": [
+      "Starfall damage causes state-based cleanup LETHAL_DAMAGE on a visible Watchful Sentinel",
+      "visible Watchful Sentinel creates WATCHFUL_SENTINEL_LAST_BREATH_DRAW_1 from the cleanup UNIT_DESTROYED path",
+      "cleanup-created trigger enters TriggerQueue then ORDER_TRIGGERS, StackItems, priority pass, TRIGGER_RESOLVED and CARD_DRAWN",
+      "hidden / face-down / standby Watchful Sentinel is not enqueued, preventing trigger metadata leakage"
+    ],
+    "visibilityBoundary": {
+      "visibleWatchfulEnqueues": true,
+      "hiddenFaceDownStandbyWatchfulEnqueues": false,
+      "metadataLeakGuard": true,
+      "note": "Hidden / face-down / standby Watchful Sentinel does not enqueue in this slice, preventing trigger-source metadata leakage."
+    },
+    "testEvidence": {
+      "changedRuntimeFile": "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "changedTestFile": "tests/Riftbound.ConformanceTests/RealTriggerQueueTests.cs",
+      "focusedRealTriggerQueue": "passed 4/4",
+      "backendFullTests": "passed 3346/3346",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed",
+      "stage3Preflight": "passed",
+      "reportedBy": "A after 4C-5 implementation"
+    },
+    "statusImpact": {
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "watchfulStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "watchfulStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "starfallIsSupportingSourceOnly": true,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "note": "4C-5 reduces the state-based cleanup trigger enqueue blocker for visible FU-67568b793d only. It does not clear NEEDS_ENGINE_SUPPORT / NEEDS_FAQ_REVIEW or grant full-official coverage."
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C5VerifiedFunctionalUnits": 1,
+      "stage4C5VerifiedSnapshotEntries": 1,
+      "supportingSourceSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 2,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 1,
+      "nextPressureCandidateFunctionalUnits": 12,
+      "fullOfficialUpgrades": 0
+    },
+    "batchVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "stage4C5OverlayStatus": "STATE_BASED_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "WATCHFUL_SENTINEL_LAST_BREATH_DRAW_1",
+        "runtimePath": [
+          "Starfall damage",
+          "state-based cleanup LETHAL_DAMAGE",
+          "visible Watchful Sentinel WATCHFUL_SENTINEL_LAST_BREATH_DRAW_1",
+          "TriggerQueue",
+          "ORDER_TRIGGERS",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "CARD_DRAWN"
+        ]
+      }
+    ],
+    "supportingSourceFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-56d6b01aa1",
+        "representativeCardNo": "OGN·029/298",
+        "name": "星落",
+        "category": "法术",
+        "size": 1,
+        "riskScore": 13,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "STARFALL_DAMAGE_3_TWICE"
+        ],
+        "p0RuleDomains": [
+          "FEPR/Targeting/TimingWindows"
+        ],
+        "fullOfficial": false,
+        "supportingCardNo": "OGN·029/298",
+        "supportingRole": "Starfall damage source for state-based cleanup LETHAL_DAMAGE; not marked full-official by this overlay."
+      }
+    ],
+    "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-2",
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-3"
+        ]
+      }
+    ],
+    "nextPressureCandidateFunctionalUnits": {
+      "stateCleanupLastBreath": [
+        {
+          "functionalUnitId": "FU-af8b05c294",
+          "representativeCardNo": "OGN·190/298",
+          "name": "克格莫",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 26,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "rulesRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "effectKinds": [
+            "OGN_KOGMAW_LAST_BREATH_AOE_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 23,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "rulesRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "effectKinds": [
+            "OGN_KARTHUS_LAST_BREATH_STATIC_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-6a52b04cb2",
+          "representativeCardNo": "OGN·178/298",
+          "name": "卧底特工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 29,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p62"
+          ],
+          "effectKinds": [
+            "UNDERCOVER_AGENT_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-16d3a6dd4e",
+          "representativeCardNo": "SFD·165/221",
+          "name": "戈拉斯克调酒师",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 69,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "rulesRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "effectKinds": [
+            "GLASC_BARTENDER_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-1701d1d89a",
+          "representativeCardNo": "SFD·167/221",
+          "name": "无名英雄",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 53,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p20"
+          ],
+          "rulesRefs": [
+            "SOUL-JFAQ-260114 p20"
+          ],
+          "effectKinds": [
+            "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "LayerEngine/ContinuousEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-b829fb32b9",
+          "representativeCardNo": "UNL-153/219",
+          "name": "腐泥疏浚工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 40,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "MUDDY_DREDGER_LAST_BREATH_WARHAWK_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f67078d119",
+          "representativeCardNo": "UNL-067/219",
+          "name": "破败大鲨炮",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 17,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RUINED_SHARK_CANNON_LAST_BREATH_DAMAGE_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "stateCleanupDestroyed": [
+        {
+          "functionalUnitId": "FU-b5cb36a5c9",
+          "representativeCardNo": "ARC-006/006",
+          "name": "维克托",
+          "category": "英雄单位",
+          "size": 3,
+          "riskScore": 20,
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p50"
+          ],
+          "effectKinds": [
+            "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+            "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+            "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-c146331876",
+          "representativeCardNo": "OGN·118/298",
+          "name": "残响之魂",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 32,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p50"
+          ],
+          "effectKinds": [
+            "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-0f2c4a3ea5",
+          "representativeCardNo": "UNL-068/219",
+          "name": "幽魂半人马",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 17,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "highComplexityHoldback": [
+        {
+          "functionalUnitId": "FU-4e2e19359f",
+          "representativeCardNo": "UNL-179/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 77,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f9eb8c6f71",
+          "representativeCardNo": "UNL-179a/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 74,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_ALT_A_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        }
+      ]
+    },
+    "nextPressureCandidatePolicy": "Candidates are not marked implemented by 4C-5. Add per-FU overlays only after targeted tests verify each state-based cleanup trigger enqueue path.",
+    "nextBatchSuggestion": [
+      {
+        "order": 1,
+        "batch": "4C-6 broaden state-based cleanup last-breath / destroyed enqueue",
+        "objective": "Generalize beyond visible Watchful Sentinel to other last-breath, destroyed, and friendly-destroyed trigger sources without changing full-official status.",
+        "seedFunctionalUnits": [
+          "FU-af8b05c294",
+          "FU-ee1dfb3ed3",
+          "FU-6a52b04cb2",
+          "FU-16d3a6dd4e",
+          "FU-1701d1d89a",
+          "FU-b5cb36a5c9",
+          "FU-c146331876",
+          "FU-0f2c4a3ea5"
+        ]
+      },
+      {
+        "order": 2,
+        "batch": "4C-7 hidden / face-down trigger original visibility model",
+        "objective": "Model official hidden/face-down trigger origin visibility beyond the tested no-enqueue metadata leak guard.",
+        "seedFunctionalUnits": [
+          "FU-67568b793d",
+          "FU-8dae5c40be",
+          "FU-f076dbf9ee",
+          "FU-7d0b8868b7"
+        ]
+      },
+      {
+        "order": 3,
+        "batch": "4C-8 FAQ adjudication and formal E2E guardrails",
+        "objective": "Adjudicate Watchful / cleanup trigger FAQ refs and prepare formal 18-step E2E prerequisites without marking READY.",
+        "seedFunctionalUnits": [
+          "FU-67568b793d",
+          "FU-af8b05c294",
+          "FU-ee1dfb3ed3",
+          "FU-16d3a6dd4e",
+          "FU-1701d1d89a"
+        ]
+      }
+    ],
+    "stillMissingP0": [
+      "complete trigger engine beyond the visible Watchful Sentinel state-based cleanup slice",
+      "other last-breath / destroyed / friendly-destroyed functional units",
+      "hidden / face-down trigger original visibility modeling beyond the tested no-enqueue guard",
+      "FAQ adjudication and regression tests",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E"
+    ],
+    "doesNotAuthorizeFullOfficial": true,
+    "doesNotAuthorize1009BatchImplementation": true,
+    "doesNotModifyCoreRules": true
   }
 }
