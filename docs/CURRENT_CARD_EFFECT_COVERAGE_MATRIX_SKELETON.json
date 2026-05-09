@@ -206,6 +206,14 @@
         "triggerSourceEvents": "TRUE_STACK_DESTRUCTION / NON_CLEANUP_UNIT_DESTROYED / UNIT_DESTROYED / TriggerQueue / ORDER_TRIGGERS or single-trigger auto-stack / TRIGGER_RESOLVED for the two migrated FUs.",
         "routeBoundary": "Cleanup paths remain covered by 4C-11 / 4C-12 and are excluded from the old stack helper to avoid duplicate enqueue. Old P79 immediate compatibility is removed/migrated for these two routes only. Same-source multiple simultaneous deaths full matrix remains missing.",
         "statusImpact": "freezeStatus/statusFlags/fullOfficial unchanged; cumulative real-trigger and cleanup-trigger FU counts remain 9/9 because 4C-13 does not add unique FU coverage."
+      },
+      "stage4C14": {
+        "overlay": "Post-freeze Stage 4C-14 Savage Jawfish trigger enqueue overlay. Records true stack UNIT_DESTROYED and Starfall lethal cleanup UNIT_DESTROYED paths into TriggerQueue / ORDER_TRIGGERS or single-trigger auto-stack / StackItems / priority-pass resolution and EXPERIENCE_GAINED +1. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "FRIENDLY_DESTROYED_STACK_AND_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL for FU-bd94334cc5 only; Viktor, Kogmaw, Karthus, and Undercover Agent remain unmarked.",
+        "triggerSourceEvents": "TRUE_STACK_UNIT_DESTROYED / STARFALL_LETHAL_CLEANUP_UNIT_DESTROYED / FRIENDLY_DESTROYED / TRIGGER_RESOLVED / EXPERIENCE_GAINED for the verified visible Savage Jawfish slice.",
+        "triggerBoundary": "Source must remain field, face-up, non-standby, same controller, and not destroyed/removal set. Same-source same-pass multi-destroy trigger multiplicity remains P1/TODO and is not full-official.",
+        "visibilityBoundary": "Hidden face-down / standby / opponent-controlled source does not enqueue, leak, or gain experience.",
+        "statusImpact": "freezeStatus/statusFlags/fullOfficial unchanged; cumulative real-trigger and cleanup-trigger FU counts increase to 10/10."
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -225,7 +233,8 @@
     "stage4CBatch10UnsungHeroCleanupTriggerEnqueue": "Stage 4C-10 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible base-zone Unsung Hero with CardObjectState.Power >= 5, creating a draw-two trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN x2; power < 5 and hidden/face-down/standby no-enqueue/no-draw guards are recorded.",
     "stage4CBatch11GhostlyCentaurCleanupTriggerEnqueue": "Stage 4C-11 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Ghostly Centaur source seeing another friendly unit destroyed, creating a friendly-destroyed +2 power trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and POWER_MODIFIED_UNTIL_END_OF_TURN; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources and sources also in cleanup removal set.",
     "stage4CBatch12ResonantSoulCleanupTriggerEnqueue": "Stage 4C-12 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Resonant Soul source whose owner is not already in DestroyedUnitOwnerIdsThisTurn seeing the first friendly unit destroyed, creating a draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN 1; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources, source also in cleanup removal set, and owner already destroyed this turn.",
-    "stage4CBatch13StackDestroyedTriggerMigration": "Stage 4C-13 overlay summary for true stack destruction non-cleanup UNIT_DESTROYED route migration on Ghostly Centaur and Resonant Soul; old P79 immediate compatibility is migrated to queue/priority semantics for these two FUs only."
+    "stage4CBatch13StackDestroyedTriggerMigration": "Stage 4C-13 overlay summary for true stack destruction non-cleanup UNIT_DESTROYED route migration on Ghostly Centaur and Resonant Soul; old P79 immediate compatibility is migrated to queue/priority semantics for these two FUs only.",
+    "stage4CBatch14SavageJawfishTriggerEnqueue": "Stage 4C-14 overlay summary for Savage Jawfish true stack and Starfall lethal cleanup friendly-destroyed trigger enqueue into EXPERIENCE_GAINED +1; does not grant full-official coverage."
   },
   "snapshotEntries": [
     {
@@ -115299,6 +115308,119 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C14": {
+        "overlay": "4C-14 Savage Jawfish friendly-destroyed stack and cleanup trigger enqueue",
+        "overlayStatus": "FRIENDLY_DESTROYED_STACK_AND_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "verifiedCardNo": "UNL-129/219",
+        "verifiedCardId": 34672,
+        "verifiedCardName": "凶残颚鱼",
+        "verifiedEnglishName": "Savage Jawfish",
+        "officialTextParaphrase": "When another friendly unit is destroyed, Savage Jawfish gains 1 experience.",
+        "registryEffectKind": "SAVAGE_JAWFISH_VANILLA_PLAY_UNIT",
+        "triggerEffectKind": "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+        "triggerSourceEvents": [
+          "TRUE_STACK_UNIT_DESTROYED",
+          "STARFALL_LETHAL_CLEANUP_UNIT_DESTROYED",
+          "FRIENDLY_DESTROYED",
+          "TRIGGER_QUEUE",
+          "EXPERIENCE_GAINED"
+        ],
+        "runtimePaths": {
+          "trueStack": [
+            "true stack UNIT_DESTROYED",
+            "visible same-controller Savage Jawfish source remains field, face-up, non-standby, not destroyed/removal set",
+            "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+            "TriggerQueue",
+            "ORDER_TRIGGERS or single-trigger auto-stack",
+            "StackItems",
+            "priority pass",
+            "TRIGGER_RESOLVED",
+            "EXPERIENCE_GAINED +1"
+          ],
+          "cleanup": [
+            "Starfall lethal cleanup UNIT_DESTROYED",
+            "visible same-controller Savage Jawfish source remains field, face-up, non-standby, not destroyed/removal set",
+            "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+            "TriggerQueue",
+            "ORDER_TRIGGERS or single-trigger auto-stack",
+            "StackItems",
+            "priority pass",
+            "TRIGGER_RESOLVED",
+            "EXPERIENCE_GAINED +1"
+          ]
+        },
+        "triggerBoundary": {
+          "visibleSourceMustRemainField": true,
+          "sourceMustBeFaceUp": true,
+          "sourceMustBeNonStandby": true,
+          "sourceMustHaveSameControllerAsDestroyedFriendlyUnit": true,
+          "sourceMustNotBeDestroyedOrInRemovalSet": true,
+          "destroyedUnitMustBeAnotherFriendlyUnit": true,
+          "trueStackUnitDestroyedRouteCovered": true,
+          "stateBasedCleanupUnitDestroyedRouteCovered": true,
+          "sameSourceSamePassMultiDestroyMultiplicityFullOfficial": false,
+          "sameSourceSamePassMultiDestroyMultiplicityTodo": "P1/TODO",
+          "note": "4C-14 covers one visible same-controller Savage Jawfish source on true stack and Starfall lethal cleanup UNIT_DESTROYED routes. Same-source same-pass multi-destroy trigger multiplicity remains P1/TODO and is not full-official."
+        },
+        "visibilityBoundary": {
+          "hiddenFaceDownStandbyOpponentControlledSourceEnqueues": false,
+          "hiddenFaceDownStandbyOpponentControlledSourceGainsExperience": false,
+          "metadataLeakGuard": true,
+          "note": "Hidden face-down / standby / opponent-controlled Savage Jawfish source does not enqueue, leak, or gain experience."
+        },
+        "excludedFunctionalUnits": [
+          {
+            "functionalUnitId": "FU-b5cb36a5c9",
+            "reason": "Not covered by 4C-14 Savage Jawfish overlay."
+          },
+          {
+            "functionalUnitId": "FU-af8b05c294",
+            "reason": "Not covered by 4C-14 Savage Jawfish overlay."
+          },
+          {
+            "functionalUnitId": "FU-ee1dfb3ed3",
+            "reason": "Not covered by 4C-14 Savage Jawfish overlay."
+          },
+          {
+            "functionalUnitId": "FU-6a52b04cb2",
+            "reason": "Not covered by 4C-14 Savage Jawfish overlay."
+          }
+        ],
+        "blockerDelta": [
+          "FRIENDLY_DESTROYED_TRUE_STACK_TRIGGER_ENQUEUE_PARTIALLY_REDUCED",
+          "FRIENDLY_DESTROYED_STATE_BASED_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED",
+          "VISIBLE_FIELD_FACE_UP_NON_STANDBY_SOURCE_CHECK_PARTIALLY_REDUCED",
+          "SAME_CONTROLLER_SOURCE_CHECK_PARTIALLY_REDUCED",
+          "SOURCE_DESTROYED_OR_REMOVAL_SET_NO_ENQUEUE_GUARD_RECORDED",
+          "HIDDEN_FACE_DOWN_STANDBY_OPPONENT_SOURCE_NO_ENQUEUE_GUARD_RECORDED",
+          "SAME_SOURCE_SAME_PASS_MULTI_DESTROY_MULTIPLICITY_REMAINS_TODO"
+        ],
+        "statusImpact": {
+          "freezeStatusUnchanged": true,
+          "statusFlagsUnchanged": true,
+          "fullOfficialRemainsFalse": true,
+          "engineSupportNotCleared": true
+        },
+        "automatedTestEvidence": {
+          "focusedRealTriggerQueue": "passed 33/33",
+          "backendFullTests": "passed 3374/3374",
+          "frontendBuild": "passed",
+          "chromeSmoke": "passed",
+          "stage3Preflight": "passed",
+          "diffCheck": "passed",
+          "reportedBy": "A after 4C-14 implementation"
+        },
+        "fullOfficial": false,
+        "remainingBlockers": [
+          "complete trigger engine beyond visible verified slices",
+          "same-source same-pass multi-destroy trigger multiplicity P1/TODO",
+          "Viktor / Kogmaw / Karthus / Undercover Agent not covered by this overlay",
+          "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
+          "FAQ adjudication and regression tests",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E"
+        ]
       }
     },
     {
@@ -147204,6 +147326,20 @@
         "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 9,
         "nextPressureCandidateFunctionalUnits": 9,
         "fullOfficialUpgrades": 0
+      },
+      {
+        "stage": "4C-14",
+        "overlayRef": "stage4CBatch14SavageJawfishTriggerEnqueue",
+        "summary": "Savage Jawfish true stack UNIT_DESTROYED and Starfall lethal cleanup UNIT_DESTROYED paths enqueue a friendly-destroyed experience trigger through TriggerQueue, ORDER_TRIGGERS or single-trigger auto-stack, StackItems, priority pass, TRIGGER_RESOLVED, and EXPERIENCE_GAINED +1. Source must remain field, face-up, non-standby, same controller, and not destroyed/removal set. Hidden face-down / standby / opponent-controlled source no-enqueue/no-leak/no-experience guards are recorded. Same-source same-pass multi-destroy multiplicity remains P1/TODO. Viktor/Kogmaw/Karthus/Undercover Agent are not covered. Full-official coverage remains unchanged.",
+        "taggedFunctionalUnits": 1,
+        "verifiedFunctionalUnitIds": [
+          "FU-bd94334cc5"
+        ],
+        "supportingSourceFunctionalUnitIds": [],
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 10,
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 10,
+        "nextPressureCandidateFunctionalUnits": 9,
+        "fullOfficialUpgrades": 0
       }
     ]
   },
@@ -159561,6 +159697,1053 @@
       "Viktor / Kogmaw / Karthus / Undercover Agent not covered by this overlay",
       "same-source / same-owner multiple simultaneous deaths full-official adjudication",
       "per-turn destroyed owner memory full reset matrix beyond tested Resonant route",
+      "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
+      "FAQ adjudication and regression tests",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E"
+    ],
+    "doesNotAuthorizeFullOfficial": true,
+    "doesNotAuthorize1009BatchImplementation": true,
+    "doesNotModifyCoreRules": true
+  },
+  "stage4CBatch14SavageJawfishTriggerEnqueue": {
+    "stage": "4C-14",
+    "updatedAt": "2026-05-10",
+    "scope": "Post-4B/4C-1..4C-13 card coverage matrix overlay for Savage Jawfish friendly-destroyed true stack and state-based cleanup trigger enqueue minimum slice. No card effects are implemented by E.",
+    "sourceSnapshotPolicy": "Uses frozen data/official 2026-04-27 official snapshot only; no live website crawl.",
+    "verifiedSnapshotEntry": {
+      "cardId": 34672,
+      "cardNo": "UNL-129/219",
+      "name": "凶残颚鱼",
+      "englishName": "Savage Jawfish",
+      "functionalUnitId": "FU-bd94334cc5",
+      "oracleEffectIds": [
+        "SAVAGE_JAWFISH_VANILLA_PLAY_UNIT"
+      ],
+      "triggerEffectKind": "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+      "officialTextParaphrase": "When another friendly unit is destroyed, Savage Jawfish gains 1 experience."
+    },
+    "backendChangeSummary": [
+      "true stack UNIT_DESTROYED and Starfall lethal cleanup UNIT_DESTROYED can create a Savage Jawfish friendly-destroyed experience trigger",
+      "visible same-controller Savage Jawfish source must remain field, face-up, non-standby, and not destroyed/removal set",
+      "trigger enters TriggerQueue then ORDER_TRIGGERS or single-trigger auto-stack, StackItems, priority pass, TRIGGER_RESOLVED, and EXPERIENCE_GAINED +1",
+      "hidden face-down / standby / opponent-controlled source is not enqueued, leaks no metadata, and gains no experience",
+      "same source same pass multi-destroy trigger multiplicity remains P1/TODO and is not full-official",
+      "Viktor / Kogmaw / Karthus / Undercover Agent are explicitly not covered"
+    ],
+    "runtimePaths": {
+      "trueStack": [
+        "true stack UNIT_DESTROYED",
+        "visible same-controller Savage Jawfish source remains field, face-up, non-standby, not destroyed/removal set",
+        "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+        "TriggerQueue",
+        "ORDER_TRIGGERS or single-trigger auto-stack",
+        "StackItems",
+        "priority pass",
+        "TRIGGER_RESOLVED",
+        "EXPERIENCE_GAINED +1"
+      ],
+      "cleanup": [
+        "Starfall lethal cleanup UNIT_DESTROYED",
+        "visible same-controller Savage Jawfish source remains field, face-up, non-standby, not destroyed/removal set",
+        "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+        "TriggerQueue",
+        "ORDER_TRIGGERS or single-trigger auto-stack",
+        "StackItems",
+        "priority pass",
+        "TRIGGER_RESOLVED",
+        "EXPERIENCE_GAINED +1"
+      ]
+    },
+    "triggerBoundary": {
+      "visibleSourceMustRemainField": true,
+      "sourceMustBeFaceUp": true,
+      "sourceMustBeNonStandby": true,
+      "sourceMustHaveSameControllerAsDestroyedFriendlyUnit": true,
+      "sourceMustNotBeDestroyedOrInRemovalSet": true,
+      "destroyedUnitMustBeAnotherFriendlyUnit": true,
+      "trueStackUnitDestroyedRouteCovered": true,
+      "stateBasedCleanupUnitDestroyedRouteCovered": true,
+      "sameSourceSamePassMultiDestroyMultiplicityFullOfficial": false,
+      "sameSourceSamePassMultiDestroyMultiplicityTodo": "P1/TODO",
+      "note": "4C-14 covers one visible same-controller Savage Jawfish source on true stack and Starfall lethal cleanup UNIT_DESTROYED routes. Same-source same-pass multi-destroy trigger multiplicity remains P1/TODO and is not full-official."
+    },
+    "visibilityBoundary": {
+      "hiddenFaceDownStandbyOpponentControlledSourceEnqueues": false,
+      "hiddenFaceDownStandbyOpponentControlledSourceGainsExperience": false,
+      "metadataLeakGuard": true,
+      "note": "Hidden face-down / standby / opponent-controlled Savage Jawfish source does not enqueue, leak, or gain experience."
+    },
+    "excludedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-b5cb36a5c9",
+        "representativeCardNo": "ARC-006/006",
+        "name": "维克托",
+        "reason": "Not covered by 4C-14 Savage Jawfish overlay."
+      },
+      {
+        "functionalUnitId": "FU-af8b05c294",
+        "representativeCardNo": "OGN·190/298",
+        "name": "克格莫",
+        "reason": "Not covered by 4C-14 Savage Jawfish overlay."
+      },
+      {
+        "functionalUnitId": "FU-ee1dfb3ed3",
+        "representativeCardNo": "OGN·236/298",
+        "name": "卡尔萨斯",
+        "reason": "Not covered by 4C-14 Savage Jawfish overlay."
+      },
+      {
+        "functionalUnitId": "FU-6a52b04cb2",
+        "representativeCardNo": "OGN·178/298",
+        "name": "卧底特工",
+        "reason": "Not covered by 4C-14 Savage Jawfish overlay."
+      }
+    ],
+    "testEvidence": {
+      "changedRuntimeFile": "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "changedTestFiles": [
+        "tests/Riftbound.ConformanceTests/RealTriggerQueueTests.cs",
+        "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs"
+      ],
+      "focusedRealTriggerQueue": "passed 33/33",
+      "backendFullTests": "passed 3374/3374",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed",
+      "stage3Preflight": "passed",
+      "diffCheck": "passed",
+      "reportedBy": "A after 4C-14 implementation"
+    },
+    "statusImpact": {
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "savageJawfishStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "savageJawfishStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "note": "4C-14 reduces true stack and state-based cleanup friendly-destroyed trigger enqueue blockers for visible FU-bd94334cc5 only. It does not clear NEEDS_ENGINE_SUPPORT or grant full-official coverage."
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C14VerifiedFunctionalUnits": 1,
+      "stage4C14VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 10,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 10,
+      "nextPressureCandidateFunctionalUnits": 9,
+      "fullOfficialUpgrades": 0
+    },
+    "batchVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-bd94334cc5",
+        "representativeCardNo": "UNL-129/219",
+        "representativeCardId": 34672,
+        "name": "凶残颚鱼",
+        "englishName": "Savage Jawfish",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "SAVAGE_JAWFISH_VANILLA_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C14OverlayStatus": "FRIENDLY_DESTROYED_STACK_AND_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "When another friendly unit is destroyed, Savage Jawfish gains 1 experience.",
+        "triggerEffectKind": "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+        "resultEvent": "EXPERIENCE_GAINED +1"
+      }
+    ],
+    "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-2",
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-3",
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-7",
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-11"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-12"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-bd94334cc5",
+        "representativeCardNo": "UNL-129/219",
+        "representativeCardId": 34672,
+        "name": "凶残颚鱼",
+        "englishName": "Savage Jawfish",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "SAVAGE_JAWFISH_VANILLA_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C14OverlayStatus": "FRIENDLY_DESTROYED_STACK_AND_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "When another friendly unit is destroyed, Savage Jawfish gains 1 experience.",
+        "triggerEffectKind": "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+        "resultEvent": "EXPERIENCE_GAINED +1",
+        "verifiedBy": [
+          "4C-14"
+        ]
+      }
+    ],
+    "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-11"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-12"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-bd94334cc5",
+        "representativeCardNo": "UNL-129/219",
+        "representativeCardId": 34672,
+        "name": "凶残颚鱼",
+        "englishName": "Savage Jawfish",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "SAVAGE_JAWFISH_VANILLA_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C14OverlayStatus": "FRIENDLY_DESTROYED_STACK_AND_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "When another friendly unit is destroyed, Savage Jawfish gains 1 experience.",
+        "triggerEffectKind": "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+        "resultEvent": "EXPERIENCE_GAINED +1",
+        "verifiedBy": [
+          "4C-14"
+        ]
+      }
+    ],
+    "nextPressureCandidateFunctionalUnits": {
+      "complexStateCleanupLastBreath": [
+        {
+          "functionalUnitId": "FU-af8b05c294",
+          "representativeCardNo": "OGN·190/298",
+          "name": "克格莫",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 26,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "rulesRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "effectKinds": [
+            "OGN_KOGMAW_LAST_BREATH_AOE_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 23,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "rulesRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "effectKinds": [
+            "OGN_KARTHUS_LAST_BREATH_STATIC_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-6a52b04cb2",
+          "representativeCardNo": "OGN·178/298",
+          "name": "卧底特工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 29,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p62"
+          ],
+          "effectKinds": [
+            "UNDERCOVER_AGENT_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-b829fb32b9",
+          "representativeCardNo": "UNL-153/219",
+          "name": "腐泥疏浚工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 40,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "MUDDY_DREDGER_LAST_BREATH_WARHAWK_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f67078d119",
+          "representativeCardNo": "UNL-067/219",
+          "name": "破败大鲨炮",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 17,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RUINED_SHARK_CANNON_LAST_BREATH_DAMAGE_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-16d3a6dd4e",
+          "representativeCardNo": "SFD·165/221",
+          "name": "戈拉斯克调酒师",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 69,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "rulesRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "effectKinds": [
+            "GLASC_BARTENDER_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "destroyedFriendlyDestroyed": [
+        {
+          "functionalUnitId": "FU-b5cb36a5c9",
+          "representativeCardNo": "ARC-006/006",
+          "name": "维克托",
+          "category": "英雄单位",
+          "size": 3,
+          "riskScore": 20,
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p50"
+          ],
+          "effectKinds": [
+            "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+            "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+            "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "highComplexityHoldback": [
+        {
+          "functionalUnitId": "FU-4e2e19359f",
+          "representativeCardNo": "UNL-179/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 77,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f9eb8c6f71",
+          "representativeCardNo": "UNL-179a/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 74,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_ALT_A_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        }
+      ]
+    },
+    "nextPressureCandidatePolicy": "Candidates are not marked implemented by 4C-14. Viktor, Kogmaw, Karthus, and Undercover Agent require separate overlays/tests. Savage Jawfish still does not grant full-official coverage.",
+    "nextBatchSuggestion": [
+      {
+        "order": 1,
+        "batch": "4C-15 Viktor destroyed non-minion token trigger",
+        "objective": "Verify surviving visible Viktor sees another friendly non-minion destroyed and creates a minion token, preserving shared-oracle/full-official boundaries.",
+        "seedFunctionalUnits": [
+          "FU-b5cb36a5c9"
+        ]
+      },
+      {
+        "order": 2,
+        "batch": "4C-16 complex last-breath holdbacks",
+        "objective": "Only after trigger/visibility/FAQ adjudication, consider Kogmaw/Karthus/Undercover Agent or other complex last-breath FUs.",
+        "seedFunctionalUnits": [
+          "FU-af8b05c294",
+          "FU-ee1dfb3ed3",
+          "FU-6a52b04cb2"
+        ]
+      }
+    ],
+    "stillMissingP0": [
+      "complete trigger engine beyond visible verified slices",
+      "Viktor / Kogmaw / Karthus / Undercover Agent not covered by this overlay",
+      "same-source same-pass multi-destroy trigger multiplicity P1/TODO",
       "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
       "FAQ adjudication and regression tests",
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
