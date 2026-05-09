@@ -127,6 +127,13 @@
         "triggerSourceEvents": "UNIT_DESTROYED / LAST_BREATH / CARD_DRAW for the verified Watchful Sentinel slice; other trigger families stay candidates.",
         "blockerDelta": "Partial blocker reduction only; stage4B freezeStatus/statusFlags remain unchanged.",
         "remainingBlockers": "Complete trigger engine, other last-breath families, trigger payment/decline, state-based cleanup trigger enqueue, FAQ adjudication, and full-official coverage."
+      },
+      "stage4C3": {
+        "overlay": "Post-freeze Stage 4C-3 last-breath real trigger enqueue overlay. Records the verified Honest Broker UNIT_DESTROYED -> last-breath create-gold trigger queue path. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "REAL_CARD_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL for verified FUs; next-pressure candidates must remain unmarked until separately tested.",
+        "triggerSourceEvents": "UNIT_DESTROYED / LAST_BREATH / EQUIPMENT_TOKEN_CREATED for the verified Honest Broker slice; other trigger families stay candidates.",
+        "blockerDelta": "Partial blocker reduction only; stage4B freezeStatus/statusFlags remain unchanged.",
+        "remainingBlockers": "Complete trigger engine, other last-breath/destroyed families, state-based cleanup trigger enqueue, trigger payment/decline, FAQ adjudication, and full-official coverage."
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -135,7 +142,8 @@
     "stage3DComplexPromptLifecycle": "Stage 3D overlay indexing functional units that depend on PAY_COST, ASSIGN_COMBAT_DAMAGE, ORDER_TRIGGERS, battlefield/control/conquer, and spell duel/battle. ORDER_TRIGGERS minimal runtime window is closed by B in 3D, but full lists remain dependency/evidence triage, not full-official implementation.",
     "stage4BCardCoverageFreeze": "Stage 4B frozen card coverage matrix: 2026-04-27 official snapshot, 1009 card entries, 811 functional units, exact collector identity, stage4B status counts, uncovered indexes, top risk, and suggested 4C batching. Does not authorize 4C implementation.",
     "stage4CBatch1TriggerOrdering": "Stage 4C-1 overlay summary for APNAP ORDER_TRIGGERS conservative controller-block subset, battle initial stack representative test, hidden face-down standby trigger metadata redaction, affected FUs, status impact, and next-batch guidance.",
-    "stage4CBatch2RealTriggerEnqueue": "Stage 4C-2 overlay summary for real Watchful Sentinel card-trigger enqueue from UNIT_DESTROYED through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN. Other trigger FUs are listed only as next-pressure candidates."
+    "stage4CBatch2RealTriggerEnqueue": "Stage 4C-2 overlay summary for real Watchful Sentinel card-trigger enqueue from UNIT_DESTROYED through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN. Other trigger FUs are listed only as next-pressure candidates.",
+    "stage4CBatch3LastBreathEnqueue": "Stage 4C-3 overlay summary for Honest Broker real last-breath enqueue from UNIT_DESTROYED through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and EQUIPMENT_TOKEN_CREATED. Other trigger FUs are listed only as next-pressure candidates."
   },
   "snapshotEntries": [
     {
@@ -92852,6 +92860,55 @@
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
         ]
+      },
+      "stage4C3": {
+        "overlay": "4C-3 last-breath real trigger enqueue",
+        "overlayStatus": "REAL_CARD_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "verifiedCardNo": "SFD·155/221",
+        "verifiedCardId": 33249,
+        "verifiedCardName": "诚实掮客",
+        "registryEffectKind": "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT",
+        "triggerEffectKind": "HONEST_BROKER_LAST_BREATH_CREATE_GOLD",
+        "triggerSourceEvents": [
+          "UNIT_DESTROYED",
+          "LAST_BREATH",
+          "EQUIPMENT_TOKEN_CREATED"
+        ],
+        "runtimePath": [
+          "UNIT_DESTROYED",
+          "TriggerQueue",
+          "ORDER_TRIGGERS prompt",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "EQUIPMENT_TOKEN_CREATED"
+        ],
+        "compatibilityBoundary": "Single Watchful Sentinel and single Honest Broker keep old immediate-resolution compatibility paths; multiple officialized last-breath triggers created together enter ORDER_TRIGGERS.",
+        "blockerDelta": [
+          "REAL_CARD_TRIGGER_ENQUEUE_PARTIALLY_REDUCED",
+          "HONEST_BROKER_UNIT_DESTROYED_LAST_BREATH_QUEUE_PATH_VERIFIED",
+          "MULTIPLE_OFFICIALIZED_LAST_BREATH_TRIGGERS_ENTER_ORDERING_WINDOW"
+        ],
+        "automatedTests": {
+          "changedRuntimeFile": "src/Riftbound.Engine/CoreRuleEngine.cs",
+          "changedTestFile": "tests/Riftbound.ConformanceTests/RealTriggerQueueTests.cs",
+          "focusedTests": "passed 13/13",
+          "backendFullTests": "passed 3339/3339",
+          "frontendBuild": "passed",
+          "chromeSmoke": "passed",
+          "stage3Preflight": "passed",
+          "reportedBy": "A after B 4C-3 implementation"
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "remainingBlockers": [
+          "complete trigger engine beyond the Watchful Sentinel / Honest Broker last-breath slices",
+          "other last-breath / destroyed / friendly-destroyed functional units",
+          "state-based cleanup trigger enqueue",
+          "trigger payment / decline / payment failure handling",
+          "FAQ adjudication and ruling-backed tests",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
       }
     },
     {
@@ -145831,6 +145888,18 @@
         ],
         "nextPressureCandidateFunctionalUnits": 24,
         "fullOfficialUpgrades": 0
+      },
+      {
+        "stage": "4C-3",
+        "overlayRef": "stage4CBatch3LastBreathEnqueue",
+        "summary": "Honest Broker UNIT_DESTROYED last-breath create-gold trigger enqueue path is verified through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, TRIGGER_RESOLVED and EQUIPMENT_TOKEN_CREATED. Counts/statuses/full-official coverage remain unchanged.",
+        "taggedFunctionalUnits": 1,
+        "verifiedFunctionalUnitIds": [
+          "FU-3acf92c924"
+        ],
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 2,
+        "nextPressureCandidateFunctionalUnits": 23,
+        "fullOfficialUpgrades": 0
       }
     ]
   },
@@ -149324,6 +149393,805 @@
       "other last-breath / destroyed-family functional units",
       "trigger payment / decline / payment failure handling",
       "state-based cleanup trigger enqueue",
+      "FAQ adjudication and ruling-backed tests",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage"
+    ],
+    "doesNotAuthorizeFullOfficial": true,
+    "doesNotAuthorize1009BatchImplementation": true,
+    "doesNotModifyCoreRules": true
+  },
+  "stage4CBatch3LastBreathEnqueue": {
+    "stage": "4C-3",
+    "updatedAt": "2026-05-09",
+    "scope": "Post-4B/4C-1/4C-2 card coverage matrix overlay for the Honest Broker last-breath real enqueue minimum batch. No card effects are implemented by E.",
+    "sourceSnapshotPolicy": "Uses frozen data/official 2026-04-27 official snapshot only; no live website crawl.",
+    "verifiedSnapshotEntry": {
+      "cardId": 33249,
+      "cardNo": "SFD·155/221",
+      "name": "诚实掮客",
+      "functionalUnitId": "FU-3acf92c924",
+      "oracleEffectIds": [
+        "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+      ]
+    },
+    "backendChangeSummary": [
+      "CoreRuleEngine extends HonestBrokerCardNo / HONEST_BROKER_LAST_BREATH_CREATE_GOLD into the real multi-trigger path",
+      "Honest Broker last-breath create-gold trigger enters TriggerQueue then ORDER_TRIGGERS prompt",
+      "legal ordering creates StackItems, priority pass resolves TRIGGER_RESOLVED / EQUIPMENT_TOKEN_CREATED",
+      "single Watchful Sentinel and single Honest Broker keep the old immediate-resolution compatibility paths",
+      "multiple officialized last-breath triggers created together enter the ordering window"
+    ],
+    "testEvidence": {
+      "changedRuntimeFile": "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "changedTestFile": "tests/Riftbound.ConformanceTests/RealTriggerQueueTests.cs",
+      "focusedTests": "passed 13/13",
+      "backendFullTests": "passed 3339/3339",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed",
+      "stage3Preflight": "passed",
+      "reportedBy": "A after B 4C-3 implementation"
+    },
+    "statusImpact": {
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "honestStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "honestStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "note": "4C-3 reduces the real last-breath enqueue blocker for FU-3acf92c924 only. It does not clear NEEDS_ENGINE_SUPPORT or grant full-official coverage."
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C3VerifiedFunctionalUnits": 1,
+      "stage4C3VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 2,
+      "cumulativeRealTriggerEnqueueVerifiedSnapshotEntries": 2,
+      "nextPressureCandidateFunctionalUnits": 23,
+      "fullOfficialUpgrades": 0
+    },
+    "batchVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C3OverlayStatus": "REAL_CARD_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "HONEST_BROKER_LAST_BREATH_CREATE_GOLD",
+        "runtimePath": [
+          "UNIT_DESTROYED",
+          "TriggerQueue",
+          "ORDER_TRIGGERS prompt",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "EQUIPMENT_TOKEN_CREATED"
+        ]
+      }
+    ],
+    "cumulativeVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": "4C-2",
+        "overlayStatus": "REAL_CARD_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "WATCHFUL_SENTINEL_LAST_BREATH_DRAW_1"
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": "4C-3",
+        "overlayStatus": "REAL_CARD_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "HONEST_BROKER_LAST_BREATH_CREATE_GOLD"
+      }
+    ],
+    "nextPressureCandidateFunctionalUnits": {
+      "destroyedFriendlyDestroyed": [
+        {
+          "functionalUnitId": "FU-b5cb36a5c9",
+          "representativeCardNo": "ARC-006/006",
+          "name": "维克托",
+          "category": "英雄单位",
+          "size": 3,
+          "riskScore": 20,
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+            "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+            "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-c146331876",
+          "representativeCardNo": "OGN·118/298",
+          "name": "残响之魂",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 32,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-0f2c4a3ea5",
+          "representativeCardNo": "UNL-068/219",
+          "name": "幽魂半人马",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 17,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "lastBreath": [
+        {
+          "functionalUnitId": "FU-6a52b04cb2",
+          "representativeCardNo": "OGN·178/298",
+          "name": "卧底特工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 29,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "UNDERCOVER_AGENT_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-af8b05c294",
+          "representativeCardNo": "OGN·190/298",
+          "name": "克格莫",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 26,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "effectKinds": [
+            "OGN_KOGMAW_LAST_BREATH_AOE_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 23,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "effectKinds": [
+            "OGN_KARTHUS_LAST_BREATH_STATIC_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-b829fb32b9",
+          "representativeCardNo": "UNL-153/219",
+          "name": "腐泥疏浚工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 40,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "MUDDY_DREDGER_LAST_BREATH_WARHAWK_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-16d3a6dd4e",
+          "representativeCardNo": "SFD·165/221",
+          "name": "戈拉斯克调酒师",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 69,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "effectKinds": [
+            "GLASC_BARTENDER_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-4e2e19359f",
+          "representativeCardNo": "UNL-179/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 77,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f9eb8c6f71",
+          "representativeCardNo": "UNL-179a/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 74,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_ALT_A_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-1701d1d89a",
+          "representativeCardNo": "SFD·167/221",
+          "name": "无名英雄",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 53,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p20"
+          ],
+          "effectKinds": [
+            "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "LayerEngine/ContinuousEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "onPlayRegisteredTrigger": [
+        {
+          "functionalUnitId": "FU-d5e1143438",
+          "representativeCardNo": "OGN·091/298",
+          "name": "竞技场勤务小队",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 3,
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "ARENA_SERVICE_CREW_EQUIPMENT_TRIGGER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-bf81341dd2",
+          "representativeCardNo": "OGN·103/298",
+          "name": "拉文布鲁姆学生",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 63,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p10",
+            "JFAQ-251023 p2",
+            "SOUL-JFAQ-260114 p10",
+            "SOUL-JFAQ-260114 p15"
+          ],
+          "effectKinds": [
+            "RAVENBLOOM_STUDENT_SPELL_TRIGGER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-e8d8846d73",
+          "representativeCardNo": "OGN·027/298",
+          "name": "德莱厄斯",
+          "category": "英雄单位",
+          "size": 2,
+          "riskScore": 26,
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "JFAQ-251023 p10"
+          ],
+          "effectKinds": [
+            "OGN_DARIUS_ALT_A_SECOND_CARD_TRIGGER_PLAY_UNIT",
+            "OGN_DARIUS_SECOND_CARD_TRIGGER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-808f8b89db",
+          "representativeCardNo": "ARC-005/006",
+          "name": "金克丝",
+          "category": "英雄单位",
+          "size": 3,
+          "riskScore": 29,
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "ARC_JINX_DISCARD_TRIGGER_STATIC_PLAY_UNIT",
+            "OGN_JINX_ALT_A_DISCARD_TRIGGER_PLAY_UNIT",
+            "OGN_JINX_DISCARD_TRIGGER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f18a49e06d",
+          "representativeCardNo": "OGS·006/024",
+          "name": "拉克丝",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 39,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "OGS_LUX_HIGH_COST_SPELL_TRIGGER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "category": "英雄单位",
+          "size": 3,
+          "riskScore": 66,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p21",
+            "SOUL-JFAQ-260114 p24",
+            "SOUL-OFAQ-260114 p19"
+          ],
+          "effectKinds": [
+            "SFD_049_APHELIOS_WEAPON_TRIGGER_PLAY_UNIT",
+            "SFD_APHELIOS_PLAY_UNIT",
+            "SFD_APHELIOS_PROMO_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "attackDefenseConquer": [
+        {
+          "functionalUnitId": "FU-661793867e",
+          "representativeCardNo": "OGN·130/298",
+          "name": "神射海盗",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 19,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "SHARPSHOOTER_PIRATE_ATTACK_TRIGGER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "BattleEngine/SpellDuelLifecycle/ASSIGN_COMBAT_DAMAGE"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-5cea85e7c3",
+          "representativeCardNo": "SFD·128/221",
+          "name": "狂热粉丝",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 62,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p4"
+          ],
+          "effectKinds": [
+            "FERVID_FAN_DEFENSE_TRIGGER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "BattleEngine/SpellDuelLifecycle/ASSIGN_COMBAT_DAMAGE",
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-422b450261",
+          "representativeCardNo": "SFD·170/221",
+          "name": "雷克塞",
+          "category": "英雄单位",
+          "size": 2,
+          "riskScore": 94,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p19",
+            "SOUL-OFAQ-260114 p4"
+          ],
+          "effectKinds": [
+            "SFD_170_REKSAI_ATTACK_REVEAL_PLAY_UNIT",
+            "SFD_170A_REKSAI_ATTACK_REVEAL_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "BattleEngine/SpellDuelLifecycle/ASSIGN_COMBAT_DAMAGE",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-7f4a387b92",
+          "representativeCardNo": "OGN·056/298",
+          "name": "自适应机器人",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 58,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "ADAPTIVE_ROBOT_CONQUER_BOON_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "BattleEngine/SpellDuelLifecycle/ASSIGN_COMBAT_DAMAGE",
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-c027639a3c",
+          "representativeCardNo": "OGN·035/298",
+          "name": "薇恩",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 70,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "OGN_VAYNE_ASSAULT3_CONQUER_RECALL_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "BattleEngine/SpellDuelLifecycle/ASSIGN_COMBAT_DAMAGE",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-3e9cb3904e",
+          "representativeCardNo": "OGN·112/298",
+          "name": "卡莎",
+          "category": "英雄单位",
+          "size": 2,
+          "riskScore": 67,
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "effectKinds": [
+            "OGN_KAISA_ALT_A_ROAM_CONQUER_SPELL_PLAY_UNIT",
+            "OGN_KAISA_ROAM_CONQUER_SPELL_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "BattleEngine/SpellDuelLifecycle/ASSIGN_COMBAT_DAMAGE",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        }
+      ]
+    },
+    "nextPressureCandidatePolicy": "Candidates are not marked implemented by 4C-3. Add per-FU overlays only after targeted tests verify each real card-trigger enqueue path.",
+    "nextBatchSuggestion": [
+      {
+        "order": 1,
+        "batch": "4C-4 expand destroyed / friendly-destroyed real enqueue",
+        "objective": "Generalize beyond Watchful Sentinel and Honest Broker into destroyed/friendly-destroyed trigger sources without changing full-official status.",
+        "seedFunctionalUnits": [
+          "FU-b5cb36a5c9",
+          "FU-c146331876",
+          "FU-0f2c4a3ea5"
+        ]
+      },
+      {
+        "order": 2,
+        "batch": "4C-5 state-based cleanup trigger enqueue",
+        "objective": "Verify cleanup/state-based destruction creates queued triggers at the official timing boundary.",
+        "seedFunctionalUnits": [
+          "FU-4e2e19359f",
+          "FU-f9eb8c6f71",
+          "FU-af8b05c294",
+          "FU-ee1dfb3ed3",
+          "FU-b829fb32b9"
+        ]
+      },
+      {
+        "order": 3,
+        "batch": "4C-6 trigger payment / decline / payment failure",
+        "objective": "Cover triggered costs, optional/declinable triggers, failed payment rollback, and prompt evidence.",
+        "seedFunctionalUnits": [
+          "FU-67c6b0186e",
+          "FU-c170628e3a",
+          "FU-b829fb32b9",
+          "FU-f18a49e06d"
+        ]
+      },
+      {
+        "order": 4,
+        "batch": "4C-7 attack / defense / conquer real trigger enqueue",
+        "objective": "Extend real enqueue coverage to battle/conquer event sources while preserving 4C-1 APNAP ordering legality.",
+        "seedFunctionalUnits": [
+          "FU-661793867e",
+          "FU-5cea85e7c3",
+          "FU-422b450261",
+          "FU-7f4a387b92",
+          "FU-c027639a3c",
+          "FU-3e9cb3904e"
+        ]
+      },
+      {
+        "order": 5,
+        "batch": "4C-8 FAQ adjudication for trigger families",
+        "objective": "Adjudicate PDF/FAQ references and add ruling-backed tests for trigger pressure FUs.",
+        "seedFunctionalUnits": [
+          "FU-67568b793d",
+          "FU-16d3a6dd4e",
+          "FU-bf81341dd2",
+          "FU-1701d1d89a",
+          "FU-af8b05c294",
+          "FU-ee1dfb3ed3"
+        ]
+      }
+    ],
+    "stillMissingP0": [
+      "complete trigger engine beyond the Watchful Sentinel / Honest Broker last-breath slices",
+      "other last-breath / destroyed / friendly-destroyed functional units",
+      "state-based cleanup trigger enqueue",
+      "trigger payment / decline / payment failure handling",
       "FAQ adjudication and ruling-backed tests",
       "1009 snapshot-entry / 811 functional-unit full-official coverage"
     ],
