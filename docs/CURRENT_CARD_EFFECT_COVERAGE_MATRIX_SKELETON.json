@@ -199,6 +199,13 @@
         "triggerSourceEvents": "STARFALL_DAMAGE / STATE_BASED_CLEANUP / LETHAL_DAMAGE / UNIT_DESTROYED / FIRST_FRIENDLY_DESTROYED_THIS_TURN / CARD_DRAWN for the verified visible Resonant Soul cleanup slice.",
         "triggerBoundary": "Visible surviving friendly Resonant source enqueues only when owner is not already in DestroyedUnitOwnerIdsThisTurn; hidden/face-down/standby/opponent-controlled source and source also in cleanup removal set do not enqueue. Per owner per cleanup pass uses first destroyed unit only and is not full-official for simultaneous multiple units.",
         "statusImpact": "freezeStatus/statusFlags/fullOfficial unchanged; fullOfficial remains false."
+      },
+      "stage4C13": {
+        "overlay": "Post-freeze Stage 4C-13 true stack destruction route migration overlay. Records non-cleanup UNIT_DESTROYED routes for Ghostly Centaur and Resonant Soul moving from old P79 immediate compatibility to TriggerQueue / ORDER_TRIGGERS or single-trigger auto-stack / StackItems / priority-pass resolution. It is route migration for already-covered FUs, not new unique FU coverage, and never grants full-official coverage.",
+        "overlayStatus": "TRUE_STACK_DESTRUCTION_TRIGGER_QUEUE_MIGRATED_NOT_FULL_OFFICIAL for FU-0f2c4a3ea5 and FU-c146331876 only; Viktor, Kogmaw, Karthus, and Undercover Agent remain unmarked.",
+        "triggerSourceEvents": "TRUE_STACK_DESTRUCTION / NON_CLEANUP_UNIT_DESTROYED / UNIT_DESTROYED / TriggerQueue / ORDER_TRIGGERS or single-trigger auto-stack / TRIGGER_RESOLVED for the two migrated FUs.",
+        "routeBoundary": "Cleanup paths remain covered by 4C-11 / 4C-12 and are excluded from the old stack helper to avoid duplicate enqueue. Old P79 immediate compatibility is removed/migrated for these two routes only. Same-source multiple simultaneous deaths full matrix remains missing.",
+        "statusImpact": "freezeStatus/statusFlags/fullOfficial unchanged; cumulative real-trigger and cleanup-trigger FU counts remain 9/9 because 4C-13 does not add unique FU coverage."
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -217,7 +224,8 @@
     "stage4CBatch9PoroCleanupTriggerEnqueue": "Stage 4C-9 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible Sad/Loyal Poro, evaluating the lonely/not-lonely condition, creating a draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN; hidden/face-down/standby Poro no-enqueue/no-draw guard is recorded.",
     "stage4CBatch10UnsungHeroCleanupTriggerEnqueue": "Stage 4C-10 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible base-zone Unsung Hero with CardObjectState.Power >= 5, creating a draw-two trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN x2; power < 5 and hidden/face-down/standby no-enqueue/no-draw guards are recorded.",
     "stage4CBatch11GhostlyCentaurCleanupTriggerEnqueue": "Stage 4C-11 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Ghostly Centaur source seeing another friendly unit destroyed, creating a friendly-destroyed +2 power trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and POWER_MODIFIED_UNTIL_END_OF_TURN; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources and sources also in cleanup removal set.",
-    "stage4CBatch12ResonantSoulCleanupTriggerEnqueue": "Stage 4C-12 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Resonant Soul source whose owner is not already in DestroyedUnitOwnerIdsThisTurn seeing the first friendly unit destroyed, creating a draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN 1; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources, source also in cleanup removal set, and owner already destroyed this turn."
+    "stage4CBatch12ResonantSoulCleanupTriggerEnqueue": "Stage 4C-12 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Resonant Soul source whose owner is not already in DestroyedUnitOwnerIdsThisTurn seeing the first friendly unit destroyed, creating a draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN 1; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources, source also in cleanup removal set, and owner already destroyed this turn.",
+    "stage4CBatch13StackDestroyedTriggerMigration": "Stage 4C-13 overlay summary for true stack destruction non-cleanup UNIT_DESTROYED route migration on Ghostly Centaur and Resonant Soul; old P79 immediate compatibility is migrated to queue/priority semantics for these two FUs only."
   },
   "snapshotEntries": [
     {
@@ -56955,6 +56963,110 @@
           "1009 snapshot-entry / 811 functional-unit full-official coverage",
           "formal 18-step E2E"
         ]
+      },
+      "stage4C13": {
+        "overlay": "4C-13 true stack destruction trigger queue migration",
+        "overlayStatus": "TRUE_STACK_DESTRUCTION_TRIGGER_QUEUE_MIGRATED_NOT_FULL_OFFICIAL",
+        "migrationType": "TRUE_STACK_DESTRUCTION_NON_CLEANUP_UNIT_DESTROYED_ROUTE_MIGRATION",
+        "verifiedCardNo": "OGN·118/298",
+        "verifiedCardId": 31338,
+        "verifiedCardName": "残响之魂",
+        "officialTextParaphrase": "Once each turn, when your friendly unit is destroyed, draw 1 card.",
+        "priorCleanupOverlay": "stage4C12",
+        "registryEffectKind": "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT",
+        "triggerEffectKind": "RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1",
+        "triggerSourceEvents": [
+          "TRUE_STACK_DESTRUCTION",
+          "NON_CLEANUP_UNIT_DESTROYED",
+          "UNIT_DESTROYED",
+          "TRIGGER_QUEUE",
+          "CARD_DRAWN"
+        ],
+        "runtimePath": [
+          "true stack destruction non-cleanup UNIT_DESTROYED",
+          "RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1",
+          "TriggerQueue",
+          "ORDER_TRIGGERS or single-trigger auto-stack",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "CARD_DRAWN 1"
+        ],
+        "routeBoundary": {
+          "trueStackDestructionMigratedToQueuedPath": true,
+          "nonCleanupUnitDestroyedRouteMigrated": true,
+          "cleanupPathStillCoveredByPriorOverlays": true,
+          "cleanupPathExcludedFromOldStackHelperToAvoidDuplicateEnqueue": true,
+          "oldP79ImmediateCompatibilityRemoved": true,
+          "p79AssertsQueuePrioritySemantics": true,
+          "singleTriggerAutoStackAllowed": true,
+          "noUniqueFunctionalUnitCoverageAdded": true,
+          "sameSourceMultipleSimultaneousDeathsFullMatrix": false,
+          "note": "4C-13 migrates only true stack destruction non-cleanup UNIT_DESTROYED routes for Ghostly Centaur and Resonant Soul. It does not add unique FU coverage, does not alter cleanup overlays, and does not close simultaneous-death or full trigger-engine matrices."
+        },
+        "visibilityBoundary": {
+          "visibleSurvivingFriendlySourceEnqueues": true,
+          "hiddenFaceDownStandbyOpponentControlledSourceEnqueues": false,
+          "hiddenFaceDownStandbyOpponentControlledSourceAppliesEffect": false,
+          "metadataLeakGuard": true,
+          "note": "Hidden / face-down / standby / opponent-controlled Ghostly Centaur or Resonant Soul source does not enqueue, leak, draw, or gain power on the migrated true-stack route."
+        },
+        "cleanupInteraction": {
+          "cleanupPathStillCoveredBy": "stage4C12",
+          "cleanupPathExcludedFromOldStackHelperToAvoidDuplicateEnqueue": true,
+          "duplicateEnqueueGuardRecorded": true
+        },
+        "excludedFunctionalUnits": [
+          {
+            "functionalUnitId": "FU-b5cb36a5c9",
+            "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+          },
+          {
+            "functionalUnitId": "FU-af8b05c294",
+            "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+          },
+          {
+            "functionalUnitId": "FU-ee1dfb3ed3",
+            "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+          },
+          {
+            "functionalUnitId": "FU-6a52b04cb2",
+            "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+          }
+        ],
+        "blockerDelta": [
+          "TRUE_STACK_DESTRUCTION_NON_CLEANUP_ROUTE_MIGRATED_FOR_THIS_FU",
+          "OLD_P79_IMMEDIATE_COMPATIBILITY_REMOVED_FOR_THIS_ROUTE",
+          "QUEUE_PRIORITY_SEMANTICS_ASSERTED_FOR_THIS_ROUTE",
+          "CLEANUP_ROUTE_DUPLICATE_ENQUEUE_GUARD_RECORDED",
+          "HIDDEN_FACE_DOWN_STANDBY_OPPONENT_SOURCE_NO_ENQUEUE_GUARD_RECORDED"
+        ],
+        "statusImpact": {
+          "freezeStatusUnchanged": true,
+          "statusFlagsUnchanged": true,
+          "fullOfficialRemainsFalse": true,
+          "engineSupportNotCleared": true,
+          "uniqueFunctionalUnitCoverageAdded": false
+        },
+        "automatedTestEvidence": {
+          "focusedRealTriggerQueue": "passed 30/30",
+          "backendFullTests": "passed 3370/3370",
+          "frontendBuild": "passed",
+          "chromeSmoke": "passed",
+          "stage3Preflight": "passed",
+          "diffCheck": "passed",
+          "reportedBy": "A after 4C-13 implementation"
+        },
+        "fullOfficial": false,
+        "remainingBlockers": [
+          "complete trigger engine beyond migrated Ghostly/Resonant true-stack routes and prior cleanup slices",
+          "Viktor / Kogmaw / Karthus / Undercover Agent not covered by this overlay",
+          "same-source / same-owner multiple simultaneous deaths full-official adjudication",
+          "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
+          "FAQ adjudication and regression tests",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E"
+        ]
       }
     },
     {
@@ -108639,6 +108751,110 @@
           "1009 snapshot-entry / 811 functional-unit full-official coverage",
           "formal 18-step E2E"
         ]
+      },
+      "stage4C13": {
+        "overlay": "4C-13 true stack destruction trigger queue migration",
+        "overlayStatus": "TRUE_STACK_DESTRUCTION_TRIGGER_QUEUE_MIGRATED_NOT_FULL_OFFICIAL",
+        "migrationType": "TRUE_STACK_DESTRUCTION_NON_CLEANUP_UNIT_DESTROYED_ROUTE_MIGRATION",
+        "verifiedCardNo": "UNL-068/219",
+        "verifiedCardId": 34601,
+        "verifiedCardName": "幽魂半人马",
+        "officialTextParaphrase": "When another friendly unit is destroyed, Ghostly Centaur gets +2 power this turn.",
+        "priorCleanupOverlay": "stage4C11",
+        "registryEffectKind": "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT",
+        "triggerEffectKind": "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_2",
+        "triggerSourceEvents": [
+          "TRUE_STACK_DESTRUCTION",
+          "NON_CLEANUP_UNIT_DESTROYED",
+          "UNIT_DESTROYED",
+          "TRIGGER_QUEUE",
+          "POWER_MODIFIED_UNTIL_END_OF_TURN"
+        ],
+        "runtimePath": [
+          "true stack destruction non-cleanup UNIT_DESTROYED",
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_2",
+          "TriggerQueue",
+          "ORDER_TRIGGERS or single-trigger auto-stack",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "POWER_MODIFIED_UNTIL_END_OF_TURN +2"
+        ],
+        "routeBoundary": {
+          "trueStackDestructionMigratedToQueuedPath": true,
+          "nonCleanupUnitDestroyedRouteMigrated": true,
+          "cleanupPathStillCoveredByPriorOverlays": true,
+          "cleanupPathExcludedFromOldStackHelperToAvoidDuplicateEnqueue": true,
+          "oldP79ImmediateCompatibilityRemoved": true,
+          "p79AssertsQueuePrioritySemantics": true,
+          "singleTriggerAutoStackAllowed": true,
+          "noUniqueFunctionalUnitCoverageAdded": true,
+          "sameSourceMultipleSimultaneousDeathsFullMatrix": false,
+          "note": "4C-13 migrates only true stack destruction non-cleanup UNIT_DESTROYED routes for Ghostly Centaur and Resonant Soul. It does not add unique FU coverage, does not alter cleanup overlays, and does not close simultaneous-death or full trigger-engine matrices."
+        },
+        "visibilityBoundary": {
+          "visibleSurvivingFriendlySourceEnqueues": true,
+          "hiddenFaceDownStandbyOpponentControlledSourceEnqueues": false,
+          "hiddenFaceDownStandbyOpponentControlledSourceAppliesEffect": false,
+          "metadataLeakGuard": true,
+          "note": "Hidden / face-down / standby / opponent-controlled Ghostly Centaur or Resonant Soul source does not enqueue, leak, draw, or gain power on the migrated true-stack route."
+        },
+        "cleanupInteraction": {
+          "cleanupPathStillCoveredBy": "stage4C11",
+          "cleanupPathExcludedFromOldStackHelperToAvoidDuplicateEnqueue": true,
+          "duplicateEnqueueGuardRecorded": true
+        },
+        "excludedFunctionalUnits": [
+          {
+            "functionalUnitId": "FU-b5cb36a5c9",
+            "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+          },
+          {
+            "functionalUnitId": "FU-af8b05c294",
+            "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+          },
+          {
+            "functionalUnitId": "FU-ee1dfb3ed3",
+            "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+          },
+          {
+            "functionalUnitId": "FU-6a52b04cb2",
+            "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+          }
+        ],
+        "blockerDelta": [
+          "TRUE_STACK_DESTRUCTION_NON_CLEANUP_ROUTE_MIGRATED_FOR_THIS_FU",
+          "OLD_P79_IMMEDIATE_COMPATIBILITY_REMOVED_FOR_THIS_ROUTE",
+          "QUEUE_PRIORITY_SEMANTICS_ASSERTED_FOR_THIS_ROUTE",
+          "CLEANUP_ROUTE_DUPLICATE_ENQUEUE_GUARD_RECORDED",
+          "HIDDEN_FACE_DOWN_STANDBY_OPPONENT_SOURCE_NO_ENQUEUE_GUARD_RECORDED"
+        ],
+        "statusImpact": {
+          "freezeStatusUnchanged": true,
+          "statusFlagsUnchanged": true,
+          "fullOfficialRemainsFalse": true,
+          "engineSupportNotCleared": true,
+          "uniqueFunctionalUnitCoverageAdded": false
+        },
+        "automatedTestEvidence": {
+          "focusedRealTriggerQueue": "passed 30/30",
+          "backendFullTests": "passed 3370/3370",
+          "frontendBuild": "passed",
+          "chromeSmoke": "passed",
+          "stage3Preflight": "passed",
+          "diffCheck": "passed",
+          "reportedBy": "A after 4C-13 implementation"
+        },
+        "fullOfficial": false,
+        "remainingBlockers": [
+          "complete trigger engine beyond migrated Ghostly/Resonant true-stack routes and prior cleanup slices",
+          "Viktor / Kogmaw / Karthus / Undercover Agent not covered by this overlay",
+          "same-source / same-owner multiple simultaneous deaths full-official adjudication",
+          "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
+          "FAQ adjudication and regression tests",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E"
+        ]
       }
     },
     {
@@ -146973,6 +147189,21 @@
         "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 9,
         "nextPressureCandidateFunctionalUnits": 9,
         "fullOfficialUpgrades": 0
+      },
+      {
+        "stage": "4C-13",
+        "overlayRef": "stage4CBatch13StackDestroyedTriggerMigration",
+        "summary": "true stack destruction non-cleanup UNIT_DESTROYED for Ghostly Centaur and Resonant Soul is migrated from old P79 immediate compatibility to TriggerQueue, ORDER_TRIGGERS or single-trigger auto-stack, StackItems, priority pass, TRIGGER_RESOLVED, and Ghostly power +2 / Resonant draw 1. Cleanup paths remain covered by 4C-11/4C-12 and are excluded from the old stack helper to avoid duplicate enqueue. Hidden/face-down/standby/opponent-controlled source no-enqueue/no-leak/no-effect guards are recorded. Viktor/Kogmaw/Karthus/Undercover Agent and simultaneous-death full matrix are not covered. Counts/statuses/full-official coverage remain unchanged.",
+        "routeUpgradedFunctionalUnits": 2,
+        "verifiedFunctionalUnitIds": [
+          "FU-0f2c4a3ea5",
+          "FU-c146331876"
+        ],
+        "supportingSourceFunctionalUnitIds": [],
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 9,
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 9,
+        "nextPressureCandidateFunctionalUnits": 9,
+        "fullOfficialUpgrades": 0
       }
     ]
   },
@@ -158317,6 +158548,1019 @@
       "simultaneous multiple units first-only full-official adjudication",
       "true stack destruction queued migration for Resonant Soul",
       "per-turn destroyed owner memory full reset matrix",
+      "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
+      "FAQ adjudication and regression tests",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E"
+    ],
+    "doesNotAuthorizeFullOfficial": true,
+    "doesNotAuthorize1009BatchImplementation": true,
+    "doesNotModifyCoreRules": true
+  },
+  "stage4CBatch13StackDestroyedTriggerMigration": {
+    "stage": "4C-13",
+    "updatedAt": "2026-05-10",
+    "scope": "Post-4B/4C-1..4C-12 card coverage matrix overlay for true stack destruction non-cleanup UNIT_DESTROYED route migration on Ghostly Centaur and Resonant Soul. This is route migration for already covered FUs; E implements no card effects.",
+    "sourceSnapshotPolicy": "Uses frozen data/official 2026-04-27 official snapshot only; no live website crawl.",
+    "routeMigrationPolicy": "No new unique FU coverage. 4C-13 records that two already-covered FUs now use queue/priority semantics on true stack destruction non-cleanup UNIT_DESTROYED routes.",
+    "routeUpgradedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C13OverlayStatus": "TRUE_STACK_DESTRUCTION_TRIGGER_QUEUE_MIGRATED_NOT_FULL_OFFICIAL",
+        "priorCleanupOverlay": "stage4C11",
+        "triggerEffectKind": "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_2",
+        "resolutionEvent": "POWER_MODIFIED_UNTIL_END_OF_TURN +2",
+        "officialTextParaphrase": "When another friendly unit is destroyed, Ghostly Centaur gets +2 power this turn.",
+        "runtimePath": [
+          "true stack destruction non-cleanup UNIT_DESTROYED",
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_2",
+          "TriggerQueue",
+          "ORDER_TRIGGERS or single-trigger auto-stack",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "POWER_MODIFIED_UNTIL_END_OF_TURN +2"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "stage4C13OverlayStatus": "TRUE_STACK_DESTRUCTION_TRIGGER_QUEUE_MIGRATED_NOT_FULL_OFFICIAL",
+        "priorCleanupOverlay": "stage4C12",
+        "triggerEffectKind": "RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1",
+        "resolutionEvent": "CARD_DRAWN 1",
+        "officialTextParaphrase": "Once each turn, when your friendly unit is destroyed, draw 1 card.",
+        "runtimePath": [
+          "true stack destruction non-cleanup UNIT_DESTROYED",
+          "RESONANT_SOUL_FIRST_FRIENDLY_DESTROYED_DRAW_1",
+          "TriggerQueue",
+          "ORDER_TRIGGERS or single-trigger auto-stack",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "CARD_DRAWN 1"
+        ]
+      }
+    ],
+    "backendChangeSummary": [
+      "true stack destruction non-cleanup UNIT_DESTROYED now routes Ghostly Centaur and Resonant Soul through TriggerQueue",
+      "ORDER_TRIGGERS prompt is used when ordering is needed; single-trigger cases may auto-stack before StackItems priority pass",
+      "priority pass resolves TRIGGER_RESOLVED into Ghostly power +2 or Resonant draw 1",
+      "cleanup paths remain covered by 4C-11/4C-12 and are excluded from the old stack helper to avoid duplicate enqueue",
+      "old P79 immediate compatibility is removed/migrated; P79 now asserts queue/priority semantics",
+      "hidden / face-down / standby / opponent-controlled source does not enqueue, leak, or apply effect",
+      "Viktor / Kogmaw / Karthus / Undercover Agent are explicitly not covered",
+      "same-source multiple simultaneous deaths full matrix remains missing"
+    ],
+    "routeBoundary": {
+      "trueStackDestructionMigratedToQueuedPath": true,
+      "nonCleanupUnitDestroyedRouteMigrated": true,
+      "cleanupPathStillCoveredByPriorOverlays": true,
+      "cleanupPathExcludedFromOldStackHelperToAvoidDuplicateEnqueue": true,
+      "oldP79ImmediateCompatibilityRemoved": true,
+      "p79AssertsQueuePrioritySemantics": true,
+      "singleTriggerAutoStackAllowed": true,
+      "noUniqueFunctionalUnitCoverageAdded": true,
+      "sameSourceMultipleSimultaneousDeathsFullMatrix": false,
+      "note": "4C-13 migrates only true stack destruction non-cleanup UNIT_DESTROYED routes for Ghostly Centaur and Resonant Soul. It does not add unique FU coverage, does not alter cleanup overlays, and does not close simultaneous-death or full trigger-engine matrices."
+    },
+    "visibilityBoundary": {
+      "visibleSurvivingFriendlySourceEnqueues": true,
+      "hiddenFaceDownStandbyOpponentControlledSourceEnqueues": false,
+      "hiddenFaceDownStandbyOpponentControlledSourceAppliesEffect": false,
+      "metadataLeakGuard": true,
+      "note": "Hidden / face-down / standby / opponent-controlled Ghostly Centaur or Resonant Soul source does not enqueue, leak, draw, or gain power on the migrated true-stack route."
+    },
+    "excludedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-b5cb36a5c9",
+        "representativeCardNo": "ARC-006/006",
+        "name": "维克托",
+        "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+      },
+      {
+        "functionalUnitId": "FU-af8b05c294",
+        "representativeCardNo": "OGN·190/298",
+        "name": "克格莫",
+        "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+      },
+      {
+        "functionalUnitId": "FU-ee1dfb3ed3",
+        "representativeCardNo": "OGN·236/298",
+        "name": "卡尔萨斯",
+        "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+      },
+      {
+        "functionalUnitId": "FU-6a52b04cb2",
+        "representativeCardNo": "OGN·178/298",
+        "name": "卧底特工",
+        "reason": "Not covered by 4C-13 stack-destroyed route migration overlay."
+      }
+    ],
+    "testEvidence": {
+      "changedRuntimeFile": "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "changedTestFiles": [
+        "tests/Riftbound.ConformanceTests/RealTriggerQueueTests.cs",
+        "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs"
+      ],
+      "focusedRealTriggerQueue": "passed 30/30",
+      "backendFullTests": "passed 3370/3370",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed",
+      "stage3Preflight": "passed",
+      "diffCheck": "passed",
+      "reportedBy": "A after 4C-13 implementation"
+    },
+    "statusImpact": {
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "ghostlyCentaurStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "ghostlyCentaurStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "resonantSoulStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "resonantSoulStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "uniqueFunctionalUnitCoverageAdded": 0,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnitsUnchanged": true,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnitsUnchanged": true,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "note": "4C-13 migrates true stack destruction queue/priority routes for two already-covered FUs. It does not clear NEEDS_ENGINE_SUPPORT, does not add unique FU coverage, and does not grant full-official coverage."
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C13RouteUpgradedFunctionalUnits": 2,
+      "stage4C13RouteUpgradedSnapshotEntries": 2,
+      "uniqueNewFunctionalUnitCoverage": 0,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 9,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 9,
+      "nextPressureCandidateFunctionalUnits": 9,
+      "fullOfficialUpgrades": 0
+    },
+    "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-2",
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-3",
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-7",
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-11"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-12"
+        ]
+      }
+    ],
+    "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-11"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-12"
+        ]
+      }
+    ],
+    "nextPressureCandidateFunctionalUnits": {
+      "complexStateCleanupLastBreath": [
+        {
+          "functionalUnitId": "FU-af8b05c294",
+          "representativeCardNo": "OGN·190/298",
+          "name": "克格莫",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 26,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "rulesRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "effectKinds": [
+            "OGN_KOGMAW_LAST_BREATH_AOE_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 23,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "rulesRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "effectKinds": [
+            "OGN_KARTHUS_LAST_BREATH_STATIC_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-6a52b04cb2",
+          "representativeCardNo": "OGN·178/298",
+          "name": "卧底特工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 29,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p62"
+          ],
+          "effectKinds": [
+            "UNDERCOVER_AGENT_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-b829fb32b9",
+          "representativeCardNo": "UNL-153/219",
+          "name": "腐泥疏浚工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 40,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "MUDDY_DREDGER_LAST_BREATH_WARHAWK_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f67078d119",
+          "representativeCardNo": "UNL-067/219",
+          "name": "破败大鲨炮",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 17,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RUINED_SHARK_CANNON_LAST_BREATH_DAMAGE_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-16d3a6dd4e",
+          "representativeCardNo": "SFD·165/221",
+          "name": "戈拉斯克调酒师",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 69,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "rulesRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "effectKinds": [
+            "GLASC_BARTENDER_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "destroyedFriendlyDestroyed": [
+        {
+          "functionalUnitId": "FU-b5cb36a5c9",
+          "representativeCardNo": "ARC-006/006",
+          "name": "维克托",
+          "category": "英雄单位",
+          "size": 3,
+          "riskScore": 20,
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p50"
+          ],
+          "effectKinds": [
+            "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+            "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+            "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "highComplexityHoldback": [
+        {
+          "functionalUnitId": "FU-4e2e19359f",
+          "representativeCardNo": "UNL-179/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 77,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f9eb8c6f71",
+          "representativeCardNo": "UNL-179a/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 74,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_ALT_A_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        }
+      ]
+    },
+    "nextPressureCandidatePolicy": "Candidates are not marked implemented by 4C-13. Viktor, Kogmaw, Karthus, and Undercover Agent require separate overlays/tests. Stack destruction migration for Ghostly/Resonant still does not grant full-official coverage.",
+    "nextBatchSuggestion": [
+      {
+        "order": 1,
+        "batch": "4C-14 Viktor destroyed non-minion token trigger",
+        "objective": "Verify surviving visible Viktor sees another friendly non-minion destroyed and creates a minion token, preserving shared-oracle/full-official boundaries.",
+        "seedFunctionalUnits": [
+          "FU-b5cb36a5c9"
+        ]
+      },
+      {
+        "order": 2,
+        "batch": "4C-15 complex last-breath holdbacks",
+        "objective": "Only after trigger/visibility/FAQ adjudication, consider Kogmaw/Karthus/Undercover Agent or other complex last-breath FUs.",
+        "seedFunctionalUnits": [
+          "FU-af8b05c294",
+          "FU-ee1dfb3ed3",
+          "FU-6a52b04cb2"
+        ]
+      }
+    ],
+    "stillMissingP0": [
+      "complete trigger engine beyond migrated Ghostly/Resonant true-stack routes and prior visible cleanup slices",
+      "Viktor / Kogmaw / Karthus / Undercover Agent not covered by this overlay",
+      "same-source / same-owner multiple simultaneous deaths full-official adjudication",
+      "per-turn destroyed owner memory full reset matrix beyond tested Resonant route",
       "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
       "FAQ adjudication and regression tests",
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
