@@ -134,6 +134,13 @@
         "triggerSourceEvents": "UNIT_DESTROYED / LAST_BREATH / EQUIPMENT_TOKEN_CREATED for the verified Honest Broker slice; other trigger families stay candidates.",
         "blockerDelta": "Partial blocker reduction only; stage4B freezeStatus/statusFlags remain unchanged.",
         "remainingBlockers": "Complete trigger engine, other last-breath/destroyed families, state-based cleanup trigger enqueue, trigger payment/decline, FAQ adjudication, and full-official coverage."
+      },
+      "stage4C4": {
+        "overlay": "Post-freeze Stage 4C-4 trigger payment / decline overlay. Records the verified SFD·220/221 battlefield-conquer optional payment window. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "TRIGGER_PAYMENT_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL for verified FUs; other triggered-cost candidates must remain unmarked until separately tested.",
+        "triggerSourceEvents": "BATTLEFIELD_CONQUERED / PAYMENT_WINDOW_OPENED / PAY_COST / TRIGGER_PAYMENT_DECLINED / PAYMENT_WINDOW_CLOSED / EQUIPMENT_TOKEN_CREATED for the verified Treasure Pile slice only.",
+        "blockerDelta": "Partial blocker reduction only; stage4B freezeStatus/statusFlags remain unchanged.",
+        "remainingBlockers": "Complete PaymentEngine, other triggered costs, replacement/additional/alternative costs, state-based cleanup trigger payment, FAQ adjudication, and full-official coverage."
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -143,7 +150,8 @@
     "stage4BCardCoverageFreeze": "Stage 4B frozen card coverage matrix: 2026-04-27 official snapshot, 1009 card entries, 811 functional units, exact collector identity, stage4B status counts, uncovered indexes, top risk, and suggested 4C batching. Does not authorize 4C implementation.",
     "stage4CBatch1TriggerOrdering": "Stage 4C-1 overlay summary for APNAP ORDER_TRIGGERS conservative controller-block subset, battle initial stack representative test, hidden face-down standby trigger metadata redaction, affected FUs, status impact, and next-batch guidance.",
     "stage4CBatch2RealTriggerEnqueue": "Stage 4C-2 overlay summary for real Watchful Sentinel card-trigger enqueue from UNIT_DESTROYED through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN. Other trigger FUs are listed only as next-pressure candidates.",
-    "stage4CBatch3LastBreathEnqueue": "Stage 4C-3 overlay summary for Honest Broker real last-breath enqueue from UNIT_DESTROYED through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and EQUIPMENT_TOKEN_CREATED. Other trigger FUs are listed only as next-pressure candidates."
+    "stage4CBatch3LastBreathEnqueue": "Stage 4C-3 overlay summary for Honest Broker real last-breath enqueue from UNIT_DESTROYED through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and EQUIPMENT_TOKEN_CREATED. Other trigger FUs are listed only as next-pressure candidates.",
+    "stage4CBatch4TriggerPayment": "Stage 4C-4 overlay summary for SFD·220/221 trigger payment / decline from battlefield conquer through PAY_COST/TRIGGER_PAYMENT, optional decline, payment failure rejection, and Gold token creation on accepted payment. Other triggered-cost FUs are listed only as next-pressure candidates."
   },
   "snapshotEntries": [
     {
@@ -99949,6 +99957,63 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C4": {
+        "stage": "4C-4",
+        "updatedAt": "2026-05-10",
+        "overlayStatus": "TRIGGER_PAYMENT_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "BATTLEFIELD_CONQUERED_PAY_1_CREATE_GOLD",
+        "paymentWindow": "TRIGGER_PAYMENT",
+        "commandType": "PAY_COST",
+        "legalPaymentChoiceIds": [
+          "SPEND_MANA:1",
+          "DECLINE"
+        ],
+        "runtimePathAccepted": [
+          "BATTLEFIELD_CONQUERED",
+          "PAYMENT_WINDOW_OPENED",
+          "PAY_COST(SPEND_MANA:1)",
+          "COST_PAID",
+          "BATTLEFIELD_TRIGGER_RESOLVED",
+          "EQUIPMENT_TOKEN_CREATED",
+          "PAYMENT_WINDOW_CLOSED"
+        ],
+        "runtimePathDeclined": [
+          "BATTLEFIELD_CONQUERED",
+          "PAYMENT_WINDOW_OPENED",
+          "PAY_COST(DECLINE)",
+          "TRIGGER_PAYMENT_DECLINED",
+          "PAYMENT_WINDOW_CLOSED"
+        ],
+        "validationEvidence": [
+          "wrong player rejected without mutation",
+          "unknown choice rejected without mutation",
+          "duplicate choice rejected without mutation",
+          "pay plus decline rejected without mutation",
+          "malformed payload rejected as INVALID_PAYLOAD without mutation",
+          "insufficient mana rejected as INSUFFICIENT_COST and keeps window open",
+          "stale hub prompt rejected as PROMPT_EXPIRED without broadcast mutation"
+        ],
+        "automatedTests": [
+          "TriggerPaymentTests.BattlefieldConquerGoldOpensTriggerPaymentPrompt",
+          "TriggerPaymentTests.BattlefieldConquerGoldTriggerPaymentAcceptedCreatesGoldAndClosesWindow",
+          "TriggerPaymentTests.BattlefieldConquerGoldTriggerPaymentDeclineClosesWindowWithoutCostOrToken",
+          "TriggerPaymentTests.BattlefieldConquerGoldTriggerPaymentRejectsInvalidChoicesWithoutMutation",
+          "TriggerPaymentTests.BattlefieldConquerGoldTriggerPaymentRejectsInsufficientManaAndKeepsWindow",
+          "ConformanceFixtureRunnerTests.P79BattlefieldConquerGoldOpensPaymentThenPaysOneToCreateDormantGold",
+          "GameHubJoinTests.P79BattlefieldConquerGoldSeedOffersBattlefieldDestinationAndCreatesGold"
+        ],
+        "faqEvidenceRefs": [
+          "JFAQ-251023 p2-p4 q2.5"
+        ],
+        "fullOfficial": false,
+        "fullOfficialBlockersRemain": [
+          "NEEDS_ENGINE_SUPPORT",
+          "complete PaymentEngine",
+          "other triggered-cost functional units",
+          "FAQ adjudication",
+          "1009/811 full-official coverage"
+        ]
       }
     },
     {
@@ -145900,6 +145965,17 @@
         "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 2,
         "nextPressureCandidateFunctionalUnits": 23,
         "fullOfficialUpgrades": 0
+      },
+      {
+        "stage": "4C-4",
+        "overlayRef": "stage4CBatch4TriggerPayment",
+        "summary": "SFD·220/221 battlefield-conquer optional trigger payment is verified through TRIGGER_PAYMENT/PAY_COST, decline, insufficient-payment rejection, accepted Gold creation, and stale prompt rejection. Counts/statuses/full-official coverage remain unchanged.",
+        "taggedFunctionalUnits": 1,
+        "verifiedFunctionalUnitIds": [
+          "FU-4694e33f45"
+        ],
+        "cumulativeTriggerPaymentVerifiedFunctionalUnits": 1,
+        "fullOfficialUpgrades": 0
       }
     ]
   },
@@ -150198,5 +150274,137 @@
     "doesNotAuthorizeFullOfficial": true,
     "doesNotAuthorize1009BatchImplementation": true,
     "doesNotModifyCoreRules": true
+  },
+  "stage4CBatch4TriggerPayment": {
+    "stage": "4C-4",
+    "updatedAt": "2026-05-10",
+    "scope": "Post-4B/4C-1/4C-2/4C-3 card coverage matrix overlay for the SFD·220/221 battlefield-conquer optional trigger payment minimum batch. No broad card effects are implemented by E.",
+    "sourceSnapshotPolicy": "Uses frozen data/official 2026-04-27 official snapshot only; no live website crawl.",
+    "verifiedSnapshotEntry": {
+      "cardId": 33319,
+      "cardNo": "SFD·220/221",
+      "name": "珍宝堆",
+      "functionalUnitId": "FU-4694e33f45",
+      "oracleEffectIds": [
+        "BATTLEFIELD_RULE_DOMAIN"
+      ],
+      "officialTextSummary": "When you conquer this battlefield, you may pay 1 to play a dormant Gold equipment token."
+    },
+    "backendChangeSummary": [
+      "CoreRuleEngine opens a TRIGGER_PAYMENT PendingPaymentState for SFD·220/221 after battlefield conquer instead of auto-paying immediately",
+      "PAY_COST accepts exactly one legal choice: SPEND_MANA:1 to pay and create Gold, or DECLINE to close without cost/token",
+      "wrong player, stale prompt, unknown choice, duplicate choice, pay plus decline, malformed payload, and insufficient mana paths reject without authoritative mutation",
+      "accepted payment writes COST_PAID, BATTLEFIELD_TRIGGER_RESOLVED, EQUIPMENT_TOKEN_CREATED, and PAYMENT_WINDOW_CLOSED events",
+      "decline writes TRIGGER_PAYMENT_DECLINED and PAYMENT_WINDOW_CLOSED events"
+    ],
+    "testEvidence": {
+      "changedRuntimeFile": "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "changedTestFiles": [
+        "tests/Riftbound.ConformanceTests/TriggerPaymentTests.cs",
+        "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+        "tests/Riftbound.ConformanceTests/GameHubJoinTests.cs"
+      ],
+      "changedFrontendFile": "src/Riftbound.DevUi/src/components/match/EventLog.tsx",
+      "focusedTriggerPaymentTests": "passed 11/11",
+      "focusedTriggerOrderingRegression": "passed 13/13",
+      "backendFullTests": "passed 3344/3344",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed",
+      "stage3Preflight": "passed after sequential rerun; first parallel attempt hit local API port contention",
+      "reportedBy": "A after B 4C-4 implementation and A frontend event-label unblock"
+    },
+    "statusImpact": {
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "treasurePileStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "treasurePileStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "note": "4C-4 reduces one triggered-cost payment blocker for FU-4694e33f45 only. It does not clear NEEDS_ENGINE_SUPPORT or grant full-official coverage."
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C4VerifiedFunctionalUnits": 1,
+      "stage4C4VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 2,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0
+    },
+    "batchVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-4694e33f45",
+        "representativeCardNo": "SFD·220/221",
+        "name": "珍宝堆",
+        "category": "战场",
+        "size": 1,
+        "riskScore": 49,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "effectKinds": [
+          "BATTLEFIELD_RULE_DOMAIN"
+        ],
+        "p0RuleDomains": [
+          "BattleEngine/SpellDuelLifecycle/ASSIGN_COMBAT_DAMAGE",
+          "FEPR/Targeting/TimingWindows",
+          "PaymentEngine/PAY_COST"
+        ],
+        "fullOfficial": false,
+        "stage4C4OverlayStatus": "TRIGGER_PAYMENT_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "BATTLEFIELD_CONQUERED_PAY_1_CREATE_GOLD",
+        "paymentWindow": "TRIGGER_PAYMENT"
+      }
+    ],
+    "nextPressureCandidateFunctionalUnits": {
+      "triggeredCosts": [
+        "FU-67c6b0186e",
+        "FU-c170628e3a",
+        "FU-b829fb32b9",
+        "FU-f18a49e06d",
+        "FU-05ce012700",
+        "FU-c027639a3c"
+      ],
+      "paymentEngineFamilies": [
+        "alternative/additional costs",
+        "replacement costs",
+        "triggered costs on stack items",
+        "state-based cleanup generated payment windows",
+        "FAQ-backed decline semantics across trigger families"
+      ]
+    },
+    "nextBatchSuggestion": [
+      {
+        "order": 1,
+        "batch": "4C-5 state-based cleanup trigger enqueue",
+        "objective": "Verify cleanup/state-based destruction creates queued triggers at the official timing boundary without granting full-official coverage."
+      },
+      {
+        "order": 2,
+        "batch": "4C-6 broaden triggered-cost payment windows",
+        "objective": "Extend TRIGGER_PAYMENT beyond SFD·220/221 only after targeted FU tests prove each official card path."
+      },
+      {
+        "order": 3,
+        "batch": "4C-7 attack / defense / conquer real trigger enqueue",
+        "objective": "Extend real enqueue coverage to battle/conquer event sources while preserving 4C-1 APNAP ordering legality."
+      }
+    ],
+    "stillMissingP0": [
+      "complete PaymentEngine beyond the SFD·220/221 TRIGGER_PAYMENT slice",
+      "other triggered-cost functional units and decline/payment-failure semantics",
+      "complete trigger engine and state-based cleanup trigger enqueue",
+      "FAQ adjudication and ruling-backed tests",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage"
+    ],
+    "doesNotAuthorizeFullOfficial": true,
+    "doesNotAuthorize1009BatchImplementation": true,
+    "doesNotModifyOfficialSnapshot": true
   }
 }
