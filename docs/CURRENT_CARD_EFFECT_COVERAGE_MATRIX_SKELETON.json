@@ -177,6 +177,14 @@
         "conditionBoundary": "Sad Poro requires no other friendly face-up non-standby unit at the same position. Loyal Poro requires another friendly face-up non-standby unit at the same position and that other friendly must not be in the current cleanup removal set. Simultaneous-death lonely adjudication remains not full-official.",
         "visibilityBoundary": "Visible base-zone Poro enqueues when its condition passes; hidden/face-down/standby Poro does not enqueue, draw, or leak trigger metadata.",
         "statusImpact": "freezeStatus/statusFlags/fullOfficial unchanged; fullOfficial remains false."
+      },
+      "stage4C10": {
+        "overlay": "Post-freeze Stage 4C-10 Unsung Hero state-based cleanup powerful last-breath draw-2 trigger enqueue overlay. Records verified Starfall lethal-damage cleanup path for visible base-zone Unsung Hero with CardObjectState.Power >= 5, queued trigger resolution, draw two, power < 5 no-enqueue guard, and hidden/face-down/standby no-enqueue guards. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "POWERFUL_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL for the verified FU only; next-pressure candidates must remain unmarked until separately tested.",
+        "triggerSourceEvents": "STARFALL_DAMAGE / STATE_BASED_CLEANUP / LETHAL_DAMAGE / UNIT_DESTROYED / LAST_BREATH / CARD_DRAWN_X2 for the verified visible Unsung Hero cleanup slice.",
+        "powerfulBoundary": "Only CardObjectState.Power >= 5 is represented in 4C-10. LayerEngine/effective power/temporary modifiers, battlefield objectLocation full matrix, and explicit destroy migration are outside the overlay.",
+        "visibilityBoundary": "Visible base-zone Unsung Hero enqueues when CardObjectState.Power >= 5; power < 5, hidden/face-down/standby does not enqueue, draw, or leak trigger metadata.",
+        "statusImpact": "freezeStatus/statusFlags/fullOfficial unchanged; fullOfficial remains false."
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -192,7 +200,8 @@
     "stage4CBatch6HonestCleanupTriggerEnqueue": "Stage 4C-6 overlay summary for Starfall damage causing state-based cleanup LETHAL_DAMAGE on visible Honest Broker, creating a last-breath Gold token trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and EQUIPMENT_TOKEN_CREATED; hidden/face-down/standby Honest Broker no-enqueue/no-token guard is recorded.",
     "stage4CBatch7ScoutingWarhawkTriggerEnqueue": "Stage 4C-7 overlay summary for Spirit Fire explicit destroy causing UNIT_DESTROYED on visible Scouting Warhawk, creating a last-breath rune-call trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and RUNES_CALLED; hidden/face-down/standby Scouting Warhawk no-enqueue/no-rune guard is recorded.",
     "stage4CBatch8ScoutingWarhawkCleanupTriggerEnqueue": "Stage 4C-8 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible Scouting Warhawk, creating a last-breath rune-call trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and RUNES_CALLED; hidden/face-down/standby Scouting Warhawk no-enqueue/no-rune guard is recorded.",
-    "stage4CBatch9PoroCleanupTriggerEnqueue": "Stage 4C-9 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible Sad/Loyal Poro, evaluating the lonely/not-lonely condition, creating a draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN; hidden/face-down/standby Poro no-enqueue/no-draw guard is recorded."
+    "stage4CBatch9PoroCleanupTriggerEnqueue": "Stage 4C-9 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible Sad/Loyal Poro, evaluating the lonely/not-lonely condition, creating a draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN; hidden/face-down/standby Poro no-enqueue/no-draw guard is recorded.",
+    "stage4CBatch10UnsungHeroCleanupTriggerEnqueue": "Stage 4C-10 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible base-zone Unsung Hero with CardObjectState.Power >= 5, creating a draw-two trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN x2; power < 5 and hidden/face-down/standby no-enqueue/no-draw guards are recorded."
   },
   "snapshotEntries": [
     {
@@ -94536,6 +94545,91 @@
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
         ]
+      },
+      "stage4C10": {
+        "overlay": "4C-10 Unsung Hero state-based cleanup powerful last-breath draw-2 trigger enqueue",
+        "overlayStatus": "POWERFUL_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "verifiedCardNo": "SFD·167/221",
+        "verifiedCardId": 33261,
+        "verifiedCardName": "无名英雄",
+        "officialTextParaphrase": "When destroyed, draw 2 if Unsung Hero was a powerful unit.",
+        "supportingSourceCardNo": "OGN·029/298",
+        "supportingSourceCardId": 31236,
+        "supportingSourceCardName": "星落",
+        "registryEffectKind": "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT",
+        "triggerEffectKind": "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_2",
+        "supportingSourceEffectKind": "STARFALL_DAMAGE_3_TWICE",
+        "triggerSourceEvents": [
+          "STARFALL_DAMAGE",
+          "STATE_BASED_CLEANUP",
+          "LETHAL_DAMAGE",
+          "UNIT_DESTROYED",
+          "LAST_BREATH",
+          "CARD_DRAWN_X2"
+        ],
+        "runtimePath": [
+          "Starfall lethal damage",
+          "state-based cleanup LETHAL_DAMAGE",
+          "UNIT_DESTROYED",
+          "visible base-zone Unsung Hero CardObjectState.Power >= 5",
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_2",
+          "TriggerQueue",
+          "ORDER_TRIGGERS",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "CARD_DRAWN x2"
+        ],
+        "powerfulBoundary": {
+          "representedCheck": "CardObjectState.Power >= 5",
+          "powerBelowFiveEnqueues": false,
+          "powerBelowFiveDrawsCards": false,
+          "layerEngineEffectivePowerCovered": false,
+          "temporaryModifierCovered": false,
+          "battlefieldObjectLocationMatrixCovered": false,
+          "explicitDestroyMigrated": false,
+          "note": "4C-10 deliberately uses CardObjectState.Power >= 5 as the minimum powerful check. It does not cover LayerEngine/effective power/temporary modifiers, the full battlefield objectLocation matrix, or explicit destroy migration."
+        },
+        "visibilityBoundary": {
+          "visibleBaseZoneUnsungHeroEnqueuesWhenPowerful": true,
+          "hiddenFaceDownStandbyUnsungHeroEnqueues": false,
+          "hiddenFaceDownStandbyUnsungHeroDrawsCards": false,
+          "metadataLeakGuard": true,
+          "note": "Hidden / face-down / standby Unsung Hero does not enqueue and does not draw in this cleanup slice, preventing trigger-source metadata leakage."
+        },
+        "blockerDelta": [
+          "POWERFUL_STATE_BASED_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED",
+          "VISIBLE_CARDOBJECTSTATE_POWER_CHECK_PARTIALLY_REDUCED",
+          "POWER_BELOW_5_NO_ENQUEUE_GUARD_RECORDED",
+          "HIDDEN_FACE_DOWN_STANDBY_NO_ENQUEUE_GUARD_RECORDED"
+        ],
+        "statusImpact": {
+          "freezeStatusUnchanged": true,
+          "statusFlagsUnchanged": true,
+          "fullOfficialRemainsFalse": true,
+          "faqReviewNotCleared": true,
+          "engineSupportNotCleared": true
+        },
+        "automatedTestEvidence": {
+          "focusedRealTriggerQueue": "passed 21/21",
+          "backendFullTests": "passed 3361/3361",
+          "frontendBuild": "passed",
+          "chromeSmoke": "passed",
+          "stage3Preflight": "passed",
+          "reportedBy": "A after 4C-10 implementation"
+        },
+        "fullOfficial": false,
+        "remainingBlockers": [
+          "complete trigger engine beyond visible Watchful/Honest/Warhawk/Poro/Unsung cleanup slices",
+          "LayerEngine / effective power / temporary modifier powerful adjudication",
+          "battlefield objectLocation full matrix",
+          "explicit destroy migration for Unsung Hero",
+          "other last-breath / destroyed / friendly-destroyed functional units",
+          "hidden / face-down trigger original visibility modeling beyond tested no-enqueue guards",
+          "FAQ adjudication and regression tests",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E"
+        ]
       }
     },
     {
@@ -146600,6 +146694,22 @@
         "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 6,
         "nextPressureCandidateFunctionalUnits": 12,
         "fullOfficialUpgrades": 0
+      },
+      {
+        "stage": "4C-10",
+        "overlayRef": "stage4CBatch10UnsungHeroCleanupTriggerEnqueue",
+        "summary": "Starfall lethal damage -> state-based cleanup LETHAL_DAMAGE UNIT_DESTROYED -> visible base-zone Unsung Hero with CardObjectState.Power >= 5 creates UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_2 through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, TRIGGER_RESOLVED and CARD_DRAWN x2. Power < 5 and hidden/face-down/standby Unsung Hero no-enqueue/no-draw metadata leak guards are recorded. LayerEngine/effective power/temporary modifiers, battlefield objectLocation full matrix, and explicit destroy migration remain outside the overlay. Counts/statuses/full-official coverage remain unchanged.",
+        "taggedFunctionalUnits": 1,
+        "verifiedFunctionalUnitIds": [
+          "FU-1701d1d89a"
+        ],
+        "supportingSourceFunctionalUnitIds": [
+          "FU-56d6b01aa1"
+        ],
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 7,
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 7,
+        "nextPressureCandidateFunctionalUnits": 11,
+        "fullOfficialUpgrades": 0
       }
     ]
   },
@@ -154958,6 +155068,963 @@
       "complete trigger engine beyond the visible Watchful / Honest Broker / Scouting Warhawk / Sad Poro / Loyal Poro slices",
       "other last-breath / destroyed / friendly-destroyed functional units",
       "simultaneous-death lonely-condition full-official adjudication",
+      "hidden / face-down trigger original visibility modeling beyond the tested no-enqueue guards",
+      "FAQ adjudication and regression tests",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E"
+    ],
+    "doesNotAuthorizeFullOfficial": true,
+    "doesNotAuthorize1009BatchImplementation": true,
+    "doesNotModifyCoreRules": true
+  },
+  "stage4CBatch10UnsungHeroCleanupTriggerEnqueue": {
+    "stage": "4C-10",
+    "updatedAt": "2026-05-10",
+    "scope": "Post-4B/4C-1/4C-2/4C-3/4C-4/4C-5/4C-6/4C-7/4C-8/4C-9 card coverage matrix overlay for Unsung Hero state-based cleanup powerful last-breath draw-2 real trigger enqueue minimum slice. No card effects are implemented by E.",
+    "sourceSnapshotPolicy": "Uses frozen data/official 2026-04-27 official snapshot only; no live website crawl.",
+    "verifiedSnapshotEntry": {
+      "cardId": 33261,
+      "cardNo": "SFD·167/221",
+      "name": "无名英雄",
+      "functionalUnitId": "FU-1701d1d89a",
+      "oracleEffectIds": [
+        "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+      ],
+      "triggerEffectKind": "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_2",
+      "officialTextParaphrase": "When destroyed, draw 2 if Unsung Hero was a powerful unit.",
+      "powerfulBoundary": {
+        "representedCheck": "CardObjectState.Power >= 5",
+        "powerBelowFiveEnqueues": false,
+        "powerBelowFiveDrawsCards": false,
+        "layerEngineEffectivePowerCovered": false,
+        "temporaryModifierCovered": false,
+        "battlefieldObjectLocationMatrixCovered": false,
+        "explicitDestroyMigrated": false,
+        "note": "4C-10 deliberately uses CardObjectState.Power >= 5 as the minimum powerful check. It does not cover LayerEngine/effective power/temporary modifiers, the full battlefield objectLocation matrix, or explicit destroy migration."
+      }
+    },
+    "supportingSourceSnapshotEntry": {
+      "cardId": 31236,
+      "cardNo": "OGN·029/298",
+      "name": "星落",
+      "functionalUnitId": "FU-56d6b01aa1",
+      "oracleEffectIds": [
+        "STARFALL_DAMAGE_3_TWICE"
+      ]
+    },
+    "backendChangeSummary": [
+      "Starfall lethal damage causes state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED on visible base-zone Unsung Hero",
+      "visible Unsung Hero enqueues UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_2 only when CardObjectState.Power >= 5",
+      "power < 5 does not enqueue and draws no cards",
+      "cleanup-created trigger enters TriggerQueue then ORDER_TRIGGERS, StackItems, priority pass, TRIGGER_RESOLVED and CARD_DRAWN x2",
+      "hidden / face-down / standby Unsung Hero is not enqueued and draws no cards, preventing trigger metadata leakage",
+      "LayerEngine/effective power/temporary modifiers, battlefield objectLocation full matrix, and explicit destroy migration remain outside this overlay"
+    ],
+    "powerfulBoundary": {
+      "representedCheck": "CardObjectState.Power >= 5",
+      "powerBelowFiveEnqueues": false,
+      "powerBelowFiveDrawsCards": false,
+      "layerEngineEffectivePowerCovered": false,
+      "temporaryModifierCovered": false,
+      "battlefieldObjectLocationMatrixCovered": false,
+      "explicitDestroyMigrated": false,
+      "note": "4C-10 deliberately uses CardObjectState.Power >= 5 as the minimum powerful check. It does not cover LayerEngine/effective power/temporary modifiers, the full battlefield objectLocation matrix, or explicit destroy migration."
+    },
+    "visibilityBoundary": {
+      "visibleBaseZoneUnsungHeroEnqueuesWhenPowerful": true,
+      "hiddenFaceDownStandbyUnsungHeroEnqueues": false,
+      "hiddenFaceDownStandbyUnsungHeroDrawsCards": false,
+      "metadataLeakGuard": true,
+      "note": "Hidden / face-down / standby Unsung Hero does not enqueue and does not draw in this cleanup slice, preventing trigger-source metadata leakage."
+    },
+    "testEvidence": {
+      "changedRuntimeFile": "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "changedTestFile": "tests/Riftbound.ConformanceTests/RealTriggerQueueTests.cs",
+      "focusedRealTriggerQueue": "passed 21/21",
+      "backendFullTests": "passed 3361/3361",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed",
+      "stage3Preflight": "passed",
+      "reportedBy": "A after 4C-10 implementation"
+    },
+    "statusImpact": {
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "unsungHeroStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "unsungHeroStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "starfallIsSupportingSourceOnly": true,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "note": "4C-10 reduces the state-based cleanup powerful last-breath draw-2 trigger enqueue blocker for visible FU-1701d1d89a only. It does not clear NEEDS_ENGINE_SUPPORT / NEEDS_FAQ_REVIEW or grant full-official coverage."
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C10VerifiedFunctionalUnits": 1,
+      "stage4C10VerifiedSnapshotEntries": 1,
+      "supportingSourceSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 7,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 7,
+      "nextPressureCandidateFunctionalUnits": 11,
+      "fullOfficialUpgrades": 0
+    },
+    "batchVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "stage4C10OverlayStatus": "POWERFUL_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "When destroyed, draw 2 if Unsung Hero was a powerful unit.",
+        "triggerEffectKind": "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_2",
+        "powerfulBoundary": {
+          "representedCheck": "CardObjectState.Power >= 5",
+          "powerBelowFiveEnqueues": false,
+          "powerBelowFiveDrawsCards": false,
+          "layerEngineEffectivePowerCovered": false,
+          "temporaryModifierCovered": false,
+          "battlefieldObjectLocationMatrixCovered": false,
+          "explicitDestroyMigrated": false,
+          "note": "4C-10 deliberately uses CardObjectState.Power >= 5 as the minimum powerful check. It does not cover LayerEngine/effective power/temporary modifiers, the full battlefield objectLocation matrix, or explicit destroy migration."
+        },
+        "runtimePath": [
+          "Starfall lethal damage",
+          "state-based cleanup LETHAL_DAMAGE",
+          "UNIT_DESTROYED",
+          "visible base-zone Unsung Hero CardObjectState.Power >= 5",
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_2",
+          "TriggerQueue",
+          "ORDER_TRIGGERS",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "CARD_DRAWN x2"
+        ]
+      }
+    ],
+    "supportingSourceFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-56d6b01aa1",
+        "representativeCardNo": "OGN·029/298",
+        "representativeCardId": 31236,
+        "name": "星落",
+        "category": "法术",
+        "size": 1,
+        "riskScore": 13,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "STARFALL_DAMAGE_3_TWICE"
+        ],
+        "p0RuleDomains": [
+          "FEPR/Targeting/TimingWindows"
+        ],
+        "fullOfficial": false,
+        "supportingCardNo": "OGN·029/298",
+        "supportingRole": "Starfall lethal damage source for Unsung Hero state-based cleanup LETHAL_DAMAGE; not marked full-official by this overlay."
+      }
+    ],
+    "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-2",
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-3",
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-7",
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      }
+    ],
+    "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      }
+    ],
+    "nextPressureCandidateFunctionalUnits": {
+      "complexStateCleanupLastBreath": [
+        {
+          "functionalUnitId": "FU-af8b05c294",
+          "representativeCardNo": "OGN·190/298",
+          "name": "克格莫",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 26,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "rulesRefs": [
+            "JFAQ-251023 p7"
+          ],
+          "effectKinds": [
+            "OGN_KOGMAW_LAST_BREATH_AOE_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "category": "英雄单位",
+          "size": 1,
+          "riskScore": 23,
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "rulesRefs": [
+            "BREAK-JFAQ-260416 p3"
+          ],
+          "effectKinds": [
+            "OGN_KARTHUS_LAST_BREATH_STATIC_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-6a52b04cb2",
+          "representativeCardNo": "OGN·178/298",
+          "name": "卧底特工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 29,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p62"
+          ],
+          "effectKinds": [
+            "UNDERCOVER_AGENT_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-b829fb32b9",
+          "representativeCardNo": "UNL-153/219",
+          "name": "腐泥疏浚工",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 40,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "MUDDY_DREDGER_LAST_BREATH_WARHAWK_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f67078d119",
+          "representativeCardNo": "UNL-067/219",
+          "name": "破败大鲨炮",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 17,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RUINED_SHARK_CANNON_LAST_BREATH_DAMAGE_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-16d3a6dd4e",
+          "representativeCardNo": "SFD·165/221",
+          "name": "戈拉斯克调酒师",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 69,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "rulesRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p7"
+          ],
+          "effectKinds": [
+            "GLASC_BARTENDER_LAST_BREATH_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "destroyedFriendlyDestroyed": [
+        {
+          "functionalUnitId": "FU-b5cb36a5c9",
+          "representativeCardNo": "ARC-006/006",
+          "name": "维克托",
+          "category": "英雄单位",
+          "size": 3,
+          "riskScore": 20,
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p50"
+          ],
+          "effectKinds": [
+            "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+            "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+            "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-c146331876",
+          "representativeCardNo": "OGN·118/298",
+          "name": "残响之魂",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 32,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [
+            "CORE-260330 p50"
+          ],
+          "effectKinds": [
+            "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "VisibilityFilter/RandomAndHiddenZones"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-0f2c4a3ea5",
+          "representativeCardNo": "UNL-068/219",
+          "name": "幽魂半人马",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 17,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects"
+          ],
+          "fullOfficial": false
+        }
+      ],
+      "highComplexityHoldback": [
+        {
+          "functionalUnitId": "FU-4e2e19359f",
+          "representativeCardNo": "UNL-179/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 77,
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        },
+        {
+          "functionalUnitId": "FU-f9eb8c6f71",
+          "representativeCardNo": "UNL-179a/219",
+          "name": "峡谷先锋",
+          "category": "单位",
+          "size": 1,
+          "riskScore": 74,
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "rulesRefs": [],
+          "effectKinds": [
+            "RIFT_HERALD_ALT_A_MOVE_LAST_BREATH_STATIC"
+          ],
+          "p0RuleDomains": [
+            "CleanupQueue/ReplacementEffects",
+            "FEPR/Targeting/TimingWindows",
+            "LayerEngine/ContinuousEffects",
+            "PaymentEngine/PAY_COST",
+            "VisibilityFilter/RandomAndHiddenZones",
+            "ZoneOwnership/ControlChange/Movement"
+          ],
+          "fullOfficial": false
+        }
+      ]
+    },
+    "nextPressureCandidatePolicy": "Candidates are not marked implemented by 4C-10. Add per-FU overlays only after targeted tests verify each queued trigger path. Unsung Hero cleanup overlay still does not grant full-official coverage.",
+    "nextBatchSuggestion": [
+      {
+        "order": 1,
+        "batch": "4C-11 destroyed / friendly-destroyed trigger families",
+        "objective": "Broaden beyond last-breath source destruction to destroyed and friendly-destroyed trigger sources, preserving NOT READY status.",
+        "seedFunctionalUnits": [
+          "FU-b5cb36a5c9",
+          "FU-c146331876",
+          "FU-0f2c4a3ea5"
+        ]
+      },
+      {
+        "order": 2,
+        "batch": "4C-12 hidden origin and simultaneous cleanup condition adjudication",
+        "objective": "Pressure hidden/face-down source visibility and simultaneous-death condition checks only after D/user FAQ adjudication.",
+        "seedFunctionalUnits": [
+          "FU-f8bfd5c6f9",
+          "FU-938b749c23",
+          "FU-0415e3b46d",
+          "FU-1701d1d89a"
+        ]
+      },
+      {
+        "order": 3,
+        "batch": "4C-13 complex last-breath holdbacks",
+        "objective": "Only after trigger/effective-power/visibility adjudication, consider Kogmaw/Karthus/Undercover Agent or other complex last-breath FUs.",
+        "seedFunctionalUnits": [
+          "FU-af8b05c294",
+          "FU-ee1dfb3ed3",
+          "FU-6a52b04cb2"
+        ]
+      }
+    ],
+    "stillMissingP0": [
+      "complete trigger engine beyond the visible Watchful / Honest Broker / Scouting Warhawk / Sad Poro / Loyal Poro / Unsung Hero slices",
+      "LayerEngine / effective power / temporary modifier powerful adjudication",
+      "battlefield objectLocation full matrix",
+      "explicit destroy migration for Unsung Hero",
+      "other last-breath / destroyed / friendly-destroyed functional units",
       "hidden / face-down trigger original visibility modeling beyond the tested no-enqueue guards",
       "FAQ adjudication and regression tests",
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
