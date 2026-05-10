@@ -299,7 +299,8 @@
           "statusImpact"
         ]
       },
-      "stage4C21": "Stage 4C-21 post-freeze overlay for Sunken Temple / SFD·218/221 / FU-05ce012700 authoritative TRIGGER_PAYMENT PAY_COST representative route. Does not change stage4B freezeStatus/statusFlags or fullOfficial."
+      "stage4C21": "Stage 4C-21 post-freeze overlay for Sunken Temple / SFD·218/221 / FU-05ce012700 authoritative TRIGGER_PAYMENT PAY_COST representative route. Does not change stage4B freezeStatus/statusFlags or fullOfficial.",
+      "stage4C22": "Stage 4C-22 post-freeze overlay for Muddy Dredger / UNL-153/219 / FU-b829fb32b9 visible face-up state-based cleanup last-breath trigger enqueue into UNL·T02 Warhawk token creation. Does not change stage4B freezeStatus/statusFlags or fullOfficial."
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
     "stage3BBattlefieldLifecycle": "Stage 3B overlay for Battlefield / Standby / Control / Conquer lifecycle and Central cleanup queue minimal officialization slice. This does not authorize core engine edits, READY, battle damage assignment, or full-official card coverage.",
@@ -378,6 +379,17 @@
     },
     "stage4CBatch21SunkenTempleTriggerPayment": {
       "summary": "Stage 4C-21 overlay summary for Sunken Temple conquer-with-powerful-unit TRIGGER_PAYMENT / PAY_COST representative route: accept pays 1 mana and draws 1, decline/no-powerful/no-mutation validations covered. This is not full-official coverage."
+    },
+    "stage4CBatch22MuddyDredgerCleanupTriggerEnqueue": {
+      "meaning": "Top-level Stage 4C-22 post-freeze overlay for Muddy Dredger visible face-up state-based cleanup last-breath trigger enqueue. It tags only FU-b829fb32b9 and leaves full-official upgrades at zero.",
+      "counts": [
+        "stage4C22VerifiedFunctionalUnits",
+        "stage4C22VerifiedSnapshotEntries",
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits",
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits",
+        "fullOfficialUpgrades",
+        "fullOfficialStillUncoveredFunctionalUnits"
+      ]
     }
   },
   "snapshotEntries": [
@@ -119310,6 +119322,57 @@
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
         ]
+      },
+      "stage4C22": {
+        "stage": "4C-22",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch22MuddyDredgerCleanupTriggerEnqueue",
+        "overlayStatus": "MUDDY_DREDGER_CLEANUP_LAST_BREATH_WARHAWK_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "MUDDY_DREDGER_LAST_BREATH_WARHAWK_STATIC",
+        "domain": "LAST_BREATH_STATE_BASED_CLEANUP",
+        "runtimePath": [
+          "STATE_BASED_CLEANUP_LETHAL_DAMAGE",
+          "UNIT_DESTROYED",
+          "VISIBLE_FACE_UP_MUDDY_DREDGER_SOURCE",
+          "TRIGGER_QUEUED",
+          "ORDER_TRIGGERS_OR_SINGLE_TRIGGER_AUTO_STACK",
+          "STACK_PRIORITY",
+          "TRIGGER_RESOLVED",
+          "UNIT_TOKEN_CREATED:UNL·T02",
+          "WARHAWK_TOKEN_IN_CONTROLLER_BASE"
+        ],
+        "validationEvidence": [
+          "visible face-up source queues and resolves the Last Breath trigger",
+          "resolved trigger creates one UNL·T02 Warhawk token in controller base",
+          "hidden / face-down / standby sources do not enqueue",
+          "invalid source no-enqueue guard preserves no-leak / no-mutation semantics"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "4C-22-Muddy-Dredger-cleanup-last-breath-warhawk",
+            "4C-22-Muddy-Dredger-hidden-face-down-standby-no-enqueue",
+            "4C-22-Muddy-Dredger-invalid-source-no-enqueue"
+          ],
+          "testNames": [
+            "RealTriggerQueueTests",
+            "Muddy Dredger focused trigger tests"
+          ],
+          "note": "Focused Muddy/RealTriggerQueue passed 52/52; backend full passed 3407/3407."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "true stack UNIT_DESTROYED Muddy Dredger route",
+          "complete trigger engine and simultaneous trigger multiplicity",
+          "full hidden / face-down / standby original source visibility model",
+          "Warhawk token full-official semantics beyond representative base creation",
+          "spellshield target tax full matrix",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E acceptance"
+        ]
       }
     },
     {
@@ -168421,6 +168484,188 @@
       "FAQ adjudication for SOUL-JFAQ-260114 p8 and SOUL-OFAQ-260114 p15",
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
       "formal 18-step E2E acceptance"
+    ]
+  },
+  "stage4CBatch22MuddyDredgerCleanupTriggerEnqueue": {
+    "stage": "4C-22",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "MUDDY_DREDGER_CLEANUP_LAST_BREATH_WARHAWK_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Muddy Dredger representative state-based cleanup Last Breath trigger enqueue evidence without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-b829fb32b9",
+        "representativeCardNo": "UNL-153/219",
+        "representativeCardId": 34701,
+        "cardNos": [
+          "UNL-153/219"
+        ],
+        "cardIds": [
+          34701
+        ],
+        "name": "腐泥疏浚工",
+        "effectKinds": [
+          "MUDDY_DREDGER_LAST_BREATH_WARHAWK_STATIC"
+        ],
+        "riskScore": 40,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ]
+        },
+        "stage4C22": {
+          "stage": "4C-22",
+          "updatedAt": "2026-05-10",
+          "overlayRef": "stage4CBatch22MuddyDredgerCleanupTriggerEnqueue",
+          "overlayStatus": "MUDDY_DREDGER_CLEANUP_LAST_BREATH_WARHAWK_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "triggerEffectKind": "MUDDY_DREDGER_LAST_BREATH_WARHAWK_STATIC",
+          "domain": "LAST_BREATH_STATE_BASED_CLEANUP",
+          "runtimePath": [
+            "STATE_BASED_CLEANUP_LETHAL_DAMAGE",
+            "UNIT_DESTROYED",
+            "VISIBLE_FACE_UP_MUDDY_DREDGER_SOURCE",
+            "TRIGGER_QUEUED",
+            "ORDER_TRIGGERS_OR_SINGLE_TRIGGER_AUTO_STACK",
+            "STACK_PRIORITY",
+            "TRIGGER_RESOLVED",
+            "UNIT_TOKEN_CREATED:UNL·T02",
+            "WARHAWK_TOKEN_IN_CONTROLLER_BASE"
+          ],
+          "validationEvidence": [
+            "visible face-up source queues and resolves the Last Breath trigger",
+            "resolved trigger creates one UNL·T02 Warhawk token in controller base",
+            "hidden / face-down / standby sources do not enqueue",
+            "invalid source no-enqueue guard preserves no-leak / no-mutation semantics"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+            "sourceScenarios": [
+              "4C-22-Muddy-Dredger-cleanup-last-breath-warhawk",
+              "4C-22-Muddy-Dredger-hidden-face-down-standby-no-enqueue",
+              "4C-22-Muddy-Dredger-invalid-source-no-enqueue"
+            ],
+            "testNames": [
+              "RealTriggerQueueTests",
+              "Muddy Dredger focused trigger tests"
+            ],
+            "note": "Focused Muddy/RealTriggerQueue passed 52/52; backend full passed 3407/3407."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+          "fullOfficial": false,
+          "fullOfficialUpgrades": 0,
+          "fullOfficialStillUncoveredFunctionalUnits": 811,
+          "remainingBlockers": [
+            "true stack UNIT_DESTROYED Muddy Dredger route",
+            "complete trigger engine and simultaneous trigger multiplicity",
+            "full hidden / face-down / standby original source visibility model",
+            "Warhawk token full-official semantics beyond representative base creation",
+            "spellshield target tax full matrix",
+            "1009 snapshot-entry / 811 functional-unit full-official coverage",
+            "formal 18-step E2E acceptance"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "Visible face-up Muddy Dredger destroyed by state-based cleanup queues its Last Breath trigger, resolves through stack priority, and creates one UNL·T02 Warhawk token in controller base.",
+      "runtimePath": [
+        "STATE_BASED_CLEANUP_LETHAL_DAMAGE",
+        "UNIT_DESTROYED",
+        "TRIGGER_QUEUED",
+        "ORDER_TRIGGERS_OR_SINGLE_TRIGGER_AUTO_STACK",
+        "STACK_PRIORITY",
+        "TRIGGER_RESOLVED",
+        "UNIT_TOKEN_CREATED:UNL·T02"
+      ],
+      "guardEvidence": [
+        "hidden source no enqueue / no leak",
+        "face-down source no enqueue / no leak",
+        "standby source no enqueue / no leak",
+        "invalid source no enqueue / no mutation"
+      ],
+      "notCovered": [
+        "true stack UNIT_DESTROYED Muddy Dredger route",
+        "complete last-breath trigger engine",
+        "complete Warhawk / spellshield target-tax matrix",
+        "complete hidden source visibility model",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C22VerifiedFunctionalUnits": 1,
+      "stage4C22VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "highPayoffCandidates": [
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "High-payoff Aphelios weapon-attachment trigger candidate retained for a later batch; not tagged by 4C-22."
+        }
+      ],
+      "triggeredCostCandidates": [
+        "FU-c170628e3a",
+        "FU-f18a49e06d",
+        "FU-c027639a3c"
+      ],
+      "complexLastBreathHoldbacks": [
+        "FU-ee1dfb3ed3"
+      ],
+      "note": "Muddy Dredger is the only FU tagged by 4C-22. Aphelios remains the next high-yield matrix candidate, not a completed 4C-22 slice."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "muddyDredgerStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "muddyDredgerStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "representativeImplementedTestedOverlay": true,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false
+    },
+    "remainingP0P1": [
+      "complete trigger engine beyond representative Last Breath slices",
+      "complete state-based cleanup trigger enqueue matrix and simultaneous trigger multiplicity",
+      "complete hidden / face-down / standby source visibility model",
+      "complete Warhawk token and spellshield target-tax matrix",
+      "complete PaymentEngine / triggered-cost candidates beyond current representative slices",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Aphelios / FU-67c6b0186e high-payoff 3-entry weapon attachment trigger candidate",
+      "Icevale Archer / FU-c170628e3a attack trigger payment target-selection candidate",
+      "Lux / FU-f18a49e06d high-cost spell temporary power candidate",
+      "Vayne / FU-c027639a3c conquer recall candidate"
     ]
   }
 }
