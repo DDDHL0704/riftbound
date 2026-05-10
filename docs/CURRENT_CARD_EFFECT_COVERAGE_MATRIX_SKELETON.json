@@ -4678,6 +4678,25 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C39": {
+        "stage": "4C-39",
+        "overlayRef": "stage4CBatch39ZhonyasHourglassPlayGuard",
+        "overlayStatus": "ZHONYAS_HOURGLASS_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "ZHONYAS_HOURGLASS_EQUIPMENT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+          "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "268/268 passed",
+          "backendFull": "pending A final verification",
+          "frontendBuildSmoke": "pending A final verification",
+          "note": "Stage 4C-39 records ultra-narrow representative Zhonya play-equipment guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open"
       }
     },
     {
@@ -53506,6 +53525,31 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C39": {
+        "stage": "4C-39",
+        "overlayRef": "stage4CBatch39ZhonyasHourglassPlayGuard",
+        "overlayStatus": "ZHONYAS_HOURGLASS_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "ZHONYAS_HOURGLASS_EQUIPMENT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+          "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "268/268 passed",
+          "backendFull": "pending A final verification",
+          "frontendBuildSmoke": "pending A final verification",
+          "note": "Stage 4C-39 records ultra-narrow representative Zhonya play-equipment guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "representative play-equipment route accepted",
+          "invalid source rejected without mutation or leak",
+          "invalid target rejected without mutation or leak",
+          "invalid cost rejected without mutation or leak"
+        ]
       }
     },
     {
@@ -170284,6 +170328,13 @@
         "triggerSourceEvents": "PLAY_EQUIPMENT:EDGE_OF_NIGHT / ZERO_EXPLICIT_TARGET_ROUTE / ASSEMBLE_PURPLE_VALID_ROUTE for the verified Edge of Night slice only.",
         "boundary": "Does not cover full standby immediate attach, complete hidden visibility, complete equipment layer/continuous-effect matrix, complete cost/payment matrix, FAQ adjudication, all equipment cards, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open."
+      },
+      "stage4C39": {
+        "overlay": "Post-freeze Stage 4C-39 Zhonyas Hourglass play-equipment guard overlay. Records the OGN-077/298 Zhonyas Hourglass ultra-narrow representative play-equipment guard baseline. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "ZHONYAS_HOURGLASS_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_EQUIPMENT:ZHONYAS_HOURGLASS for the verified Zhonya guard slice only.",
+        "boundary": "Does not cover full standby/reaction semantics, destroy replacement, recall interactions, equipment layer/continuous-effect matrix, FAQ adjudication, all equipment cards, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open."
       }
     }
   },
@@ -172735,6 +172786,193 @@
       "complete equipment layer / continuous-effect matrix",
       "complete cost/payment matrix",
       "FAQ adjudication for SOUL-OFAQ-260114 p10 and SOUL-OFAQ-260114 p9",
+      "all equipment cards",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch39ZhonyasHourglassPlayGuard": {
+    "stage": "4C-39",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "ZHONYAS_HOURGLASS_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Zhonya ultra-narrow representative play-equipment guard baseline without changing 4B freeze status, clearing FAQ/engine flags, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-fb79eea7fc",
+        "representativeCardNo": "OGN·077/298",
+        "representativeCardId": 31291,
+        "cardNos": [
+          "OGN·077/298"
+        ],
+        "cardIds": [
+          31291
+        ],
+        "snapshotEntries": 1,
+        "name": "中娅沙漏",
+        "effectKinds": [
+          "ZHONYAS_HOURGLASS_PLAY_EQUIPMENT"
+        ],
+        "riskScore": 110,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p15",
+            "SOUL-JFAQ-260114 p2",
+            "SOUL-JFAQ-260114 p23",
+            "SOUL-JFAQ-260114 p9",
+            "SOUL-OFAQ-260114 p8"
+          ]
+        },
+        "stage4C39": {
+          "stage": "4C-39",
+          "overlayRef": "stage4CBatch39ZhonyasHourglassPlayGuard",
+          "overlayStatus": "ZHONYAS_HOURGLASS_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "ZHONYAS_HOURGLASS_EQUIPMENT_PLAYED",
+            "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+            "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+            "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "268/268 passed",
+            "backendFull": "pending A final verification",
+            "frontendBuildSmoke": "pending A final verification",
+            "note": "Stage 4C-39 records ultra-narrow representative Zhonya play-equipment guard evidence only; no full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "representative play-equipment route accepted",
+            "invalid source rejected without mutation or leak",
+            "invalid target rejected without mutation or leak",
+            "invalid cost rejected without mutation or leak"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN-077/298 Zhonyas Hourglass plays through an ultra-narrow representative play-equipment guard route. Service-authoritative guards reject invalid source, invalid target, and invalid cost paths without mutation or leak.",
+      "runtimePath": [
+        "PLAY_EQUIPMENT:ZHONYAS_HOURGLASS",
+        "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+        "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+        "INVALID_SOURCE_TARGET_COST_GUARDS"
+      ],
+      "guardEvidence": [
+        "representative play-equipment route accepted",
+        "invalid source no mutation / no leak",
+        "invalid target no mutation / no leak",
+        "invalid cost no mutation / no leak"
+      ],
+      "notCovered": [
+        "full standby / reaction semantics",
+        "destroy replacement matrix",
+        "recall interactions",
+        "complete equipment layer / continuous-effect matrix",
+        "FAQ adjudication for Zhonya refs",
+        "all equipment cards",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "Aphelios / FU-67c6b0186e mode-choice / mode-memory route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C39VerifiedFunctionalUnits": 1,
+      "stage4C39VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeControlReadyTargetGuardVerifiedFunctionalUnits": 1,
+      "cumulativeOpponentTopUnitPlayGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentAssembleGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentPlayGuardVerifiedFunctionalUnits": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Zhonya is the only FU tagged by 4C-39."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "zhonyasStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "zhonyasStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "SOUL-JFAQ-260114 p15",
+        "SOUL-JFAQ-260114 p2",
+        "SOUL-JFAQ-260114 p23",
+        "SOUL-JFAQ-260114 p9",
+        "SOUL-OFAQ-260114 p8"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "pending A final verification"
+    },
+    "remainingP0P1": [
+      "full standby / reaction semantics",
+      "destroy replacement matrix",
+      "recall interactions",
+      "complete equipment layer / continuous-effect matrix",
+      "FAQ adjudication for Zhonya refs",
       "all equipment cards",
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
       "formal 18-step E2E acceptance"
