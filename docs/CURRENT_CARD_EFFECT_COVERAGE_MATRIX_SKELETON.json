@@ -307,6 +307,13 @@
         "triggerSourceEvents": "CONQUER / TRIGGER_PAYMENT / PAY_COST / RETURN_SELF_TO_OWNER_HAND for the verified visible face-up Vayne slice only.",
         "boundary": "Does not cover SFD reprint/promo family full-official, Assault3, active-entry, complete conquer/control-zone movement, or hidden/random full matrix.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      },
+      "stage4C25": {
+        "overlay": "Post-freeze Stage 4C-25 Icevale Archer attack payment target-selection overlay. Records the verified active start-battle task route where visible face-up UNL-065/219 Icevale attacks, uses preselected battlefieldTargetObjectIds for a same-battlefield face-up unit target, opens TRIGGER_PAYMENT / PAY_COST, and paying 1 gives the target -1 power this turn. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "ICEVALE_ARCHER_ATTACK_PAYMENT_TARGET_SELECTION_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "ACTIVE_START_BATTLE_TASK / ATTACK_DECLARED / BATTLEFIELD_TARGET_PRESELECTED / TRIGGER_PAYMENT / PAY_COST / TARGET_POWER_MODIFIED_UNTIL_END_OF_TURN:-1 for the verified Icevale Archer slice only.",
+        "boundary": "Does not cover complete attack/battle lifecycle, target prompt selection UI, full FEPR target legality, complete PaymentEngine, hidden/face-down/standby full matrix, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -109125,6 +109132,56 @@
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
         ]
+      },
+      "stage4C25": {
+        "stage": "4C-25",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch25IcevaleArcherAttackPaymentTargetSelection",
+        "overlayStatus": "ICEVALE_ARCHER_ATTACK_PAYMENT_TARGET_SELECTION_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "ICEVALE_ARCHER_ATTACK_PAYMENT_PLAY_UNIT",
+        "domain": "ATTACK_TRIGGER_PAYMENT_TARGET_SELECTION",
+        "runtimePath": [
+          "ACTIVE_START_BATTLE_TASK",
+          "VISIBLE_FACE_UP_ICEVALE_ARCHER_ATTACKS",
+          "BATTLEFIELD_TARGET_OBJECT_IDS_PRESELECTED",
+          "SAME_BATTLEFIELD_FACE_UP_UNIT_TARGET",
+          "TRIGGER_PAYMENT_OPENED:PAY_1",
+          "PAY_COST_ACCEPTED_OR_DECLINED",
+          "PAYMENT_ACCEPTED_TARGET_POWER_MODIFIED_UNTIL_END_OF_TURN:-1",
+          "PAYMENT_DECLINED_NO_MUTATION",
+          "INVALID_TARGET_OR_SOURCE_NO_PAYMENT_NO_MUTATION"
+        ],
+        "validationEvidence": [
+          "active start-battle task visible face-up Icevale attack opens TRIGGER_PAYMENT / PAY_COST pay-1 window when a same-battlefield face-up unit target was preselected",
+          "paying 1 gives the preselected target -1 power until end of turn",
+          "declining payment does not mutate target or resources",
+          "invalid target or invalid source does not open payment and does not mutate zones or power"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "4C-25-Icevale-Archer-attack-pay-one-target-minus-one",
+            "4C-25-Icevale-Archer-attack-payment-decline-no-mutation",
+            "4C-25-Icevale-Archer-invalid-target-source-no-payment-no-mutation"
+          ],
+          "testNames": [
+            "Icevale / AttackPayment / TriggerPayment / DeclareBattle focused coverage"
+          ],
+          "note": "Focused command passed 102/102: source scripts/dev-env.sh && dotnet test Riftbound.slnx --no-restore --filter \"FullyQualifiedName~Icevale|FullyQualifiedName~AttackPayment|FullyQualifiedName~TriggerPayment|FullyQualifiedName~DeclareBattle|FullyQualifiedName~Vayne|FullyQualifiedName~Lux\"."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "complete attack / battle lifecycle and ASSIGN_COMBAT_DAMAGE matrix",
+          "complete target prompt selection UI and FEPR target legality matrix",
+          "complete PaymentEngine / PAY_COST full matrix beyond pay-one representative route",
+          "complete hidden / face-down / standby source and target visibility model",
+          "complete cleanup / duration / modifier matrix",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E acceptance"
+        ]
       }
     },
     {
@@ -169064,6 +169121,153 @@
     "remainingP2": [
       "Aphelios / FU-67c6b0186e weapon attachment three-mode trigger candidate",
       "Icevale Archer / FU-c170628e3a attack trigger payment target-selection candidate"
+    ]
+  },
+  "stage4CBatch25IcevaleArcherAttackPaymentTargetSelection": {
+    "stage": "4C-25",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "ICEVALE_ARCHER_ATTACK_PAYMENT_TARGET_SELECTION_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Icevale Archer representative active start-battle attack trigger payment target-selection evidence without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-c170628e3a",
+        "representativeCardNo": "UNL-065/219",
+        "representativeCardId": 34598,
+        "cardNos": [
+          "UNL-065/219"
+        ],
+        "cardIds": [
+          34598
+        ],
+        "snapshotEntries": 1,
+        "name": "冰谷弓箭手",
+        "effectKinds": [
+          "ICEVALE_ARCHER_ATTACK_PAYMENT_PLAY_UNIT"
+        ],
+        "riskScore": 55,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ]
+        },
+        "stage4C25": {
+          "stage": "4C-25",
+          "overlayRef": "stage4CBatch25IcevaleArcherAttackPaymentTargetSelection",
+          "overlayStatus": "ICEVALE_ARCHER_ATTACK_PAYMENT_TARGET_SELECTION_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "ACTIVE_START_BATTLE_TASK",
+            "VISIBLE_FACE_UP_ICEVALE_ARCHER_ATTACKS",
+            "BATTLEFIELD_TARGET_OBJECT_IDS_PRESELECTED",
+            "SAME_BATTLEFIELD_FACE_UP_UNIT_TARGET",
+            "TRIGGER_PAYMENT_OPENED:PAY_1",
+            "PAYMENT_ACCEPTED_TARGET_POWER_MODIFIED_UNTIL_END_OF_TURN:-1",
+            "PAYMENT_DECLINED_NO_MUTATION",
+            "INVALID_TARGET_OR_SOURCE_NO_PAYMENT_NO_MUTATION"
+          ],
+          "guardEvidence": [
+            "decline payment no mutation",
+            "invalid target/source no payment / no mutation"
+          ],
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "Active start-battle task declares visible face-up UNL-065/219 Icevale Archer as attacker with battlefieldTargetObjectIds preselecting a same-battlefield face-up unit target. The route opens TRIGGER_PAYMENT / PAY_COST, paying 1 gives the target -1 power until end of turn, decline has no mutation, and invalid target/source guards reject without mutation.",
+      "runtimePath": [
+        "ACTIVE_START_BATTLE_TASK",
+        "ATTACK_DECLARED",
+        "BATTLEFIELD_TARGET_OBJECT_IDS_PRESELECTED",
+        "TRIGGER_PAYMENT",
+        "PAY_COST:1",
+        "TARGET_POWER_MODIFIED_UNTIL_END_OF_TURN:-1"
+      ],
+      "guardEvidence": [
+        "payment declined leaves resources and target power unchanged",
+        "invalid target does not open payment and does not mutate power",
+        "invalid source does not open payment and does not mutate battle state"
+      ],
+      "notCovered": [
+        "complete attack / battle lifecycle",
+        "complete target prompt selection UI",
+        "complete FEPR target legality and target-change matrix",
+        "complete PaymentEngine / PAY_COST full matrix",
+        "complete hidden / face-down / standby source and target visibility model",
+        "complete cleanup / duration / modifier matrix",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C25VerifiedFunctionalUnits": 1,
+      "stage4C25VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 4,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "highPayoffCandidates": [
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios weapon-attachment three-mode trigger candidate remains a later dedicated design batch; not tagged by 4C-25."
+        }
+      ],
+      "complexLastBreathHoldbacks": [
+        "FU-ee1dfb3ed3"
+      ],
+      "note": "Icevale Archer is the only FU tagged by 4C-25. Aphelios remains deferred because its three-mode weapon attachment trigger needs separate prompt/mode-memory design."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "icevaleStage4BStatusRemains": "IMPLEMENTED_TESTED",
+      "icevaleStage4BFlagsRemain": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "representativeImplementedTestedOverlay": true,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false
+    },
+    "remainingP0P1": [
+      "complete trigger engine and persistent TriggerQueue / ORDER_TRIGGERS semantics beyond this representative payment route",
+      "complete attack / battle lifecycle and ASSIGN_COMBAT_DAMAGE matrix",
+      "complete target prompt selection UI and FEPR target legality matrix",
+      "complete PaymentEngine / PAY_COST matrix beyond pay-one representative route",
+      "complete hidden / face-down / standby source and target visibility model",
+      "complete cleanup / duration / modifier matrix",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode trigger candidate"
     ]
   }
 }
