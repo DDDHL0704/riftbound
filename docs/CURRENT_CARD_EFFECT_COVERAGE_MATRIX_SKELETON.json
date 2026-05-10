@@ -9141,6 +9141,20 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C28": {
+        "stage": "4C-28",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch28BattleOrFlightMoveBattlefieldUnitToOwnerBase",
+        "overlayStatus": "BATTLE_OR_FLIGHT_MOVE_BATTLEFIELD_UNIT_TO_OWNER_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "BATTLE_OR_FLIGHT_SPELL_PLAYED",
+          "VALID_FACE_UP_BATTLEFIELD_UNIT_TARGET_SELECTED",
+          "TARGET_GUARD_HARDENED",
+          "MOVE_TARGET_TO_OWNER_BASE",
+          "INVALID_TARGET_NO_MOVE_NO_LEAK"
+        ],
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -62474,6 +62488,58 @@
           "complete APNAP multiplayer independent ordering beyond the 1v1 conservative controller-block subset",
           "complete battle initial stack rule matrix",
           "FAQ adjudication and ruling-backed tests for trigger interactions",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
+      },
+      "stage4C28": {
+        "stage": "4C-28",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch28BattleOrFlightMoveBattlefieldUnitToOwnerBase",
+        "overlayStatus": "BATTLE_OR_FLIGHT_MOVE_BATTLEFIELD_UNIT_TO_OWNER_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerEffectKinds": [
+          "BATTLE_OR_FLIGHT_MOVE_BATTLEFIELD_UNIT_TO_BASE"
+        ],
+        "domain": "TARGETED_BATTLEFIELD_UNIT_MOVE_TO_OWNER_BASE",
+        "runtimePath": [
+          "BATTLE_OR_FLIGHT_SPELL_PLAYED",
+          "VALID_FACE_UP_BATTLEFIELD_UNIT_TARGET_SELECTED",
+          "TARGET_GUARD_HARDENED",
+          "MOVE_TARGET_TO_OWNER_BASE",
+          "INVALID_OR_HIDDEN_TARGET_NO_MOVE_NO_LEAK",
+          "NON_BATTLEFIELD_OR_NON_UNIT_TARGET_REJECTED"
+        ],
+        "validationEvidence": [
+          "valid face-up battlefield unit target moves to its owner base",
+          "target guard rejects non-battlefield or non-unit targets without movement",
+          "hidden, face-down, standby, or otherwise invalid target does not leak or move",
+          "representative slice does not claim complete movement, battle, spell-duel, or FAQ closure"
+        ],
+        "faqEvidenceBoundary": {
+          "rulesRefsRemainOpen": [
+            "CORE-260330 p46",
+            "JFAQ-251023 p4",
+            "SOUL-JFAQ-260114 p12",
+            "SOUL-JFAQ-260114 p16"
+          ],
+          "faqRefsRemainOpen": [
+            "JFAQ-251023 p4",
+            "SOUL-JFAQ-260114 p12",
+            "SOUL-JFAQ-260114 p16"
+          ],
+          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "note": "4C-28 records representative runtime evidence and target guard hardening only; it does not resolve movement, battle, spell timing, or FAQ adjudication."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "complete spell-duel / battle lifecycle matrix",
+          "complete FEPR target selection and target legality matrix",
+          "complete ZoneOwnership / ControlChange / Movement matrix",
+          "complete hidden / face-down / standby target visibility model",
+          "complete PaymentEngine / PAY_COST full matrix where spell costs or replacement costs interact",
+          "FAQ adjudication for JFAQ-251023 p4, SOUL-JFAQ-260114 p12, and SOUL-JFAQ-260114 p16",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
         ]
       }
@@ -169434,6 +169500,13 @@
         "triggerSourceEvents": "TREASURE_HUNTER_MOVED / EQUIPMENT_TOKEN_CREATED:DORMANT_GOLD for the verified Treasure Hunter slice only.",
         "boundary": "Does not cover complete ZoneOwnership/ControlChange/Movement, all move-source families, full Gold equipment/token matrix, hidden/face-down/standby/opponent-controlled visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      },
+      "stage4C28": {
+        "overlay": "Post-freeze Stage 4C-28 Battle or Flight move battlefield unit to owner base overlay. Records the verified OGN-168/298 Battle or Flight representative route where a valid battlefield unit target moves to its owner base, with target guard hardening. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "BATTLE_OR_FLIGHT_MOVE_BATTLEFIELD_UNIT_TO_OWNER_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_SPELL:BATTLE_OR_FLIGHT / TARGET_BATTLEFIELD_UNIT / MOVE_TO_OWNER_BASE for the verified Battle or Flight slice only.",
+        "boundary": "Does not cover complete spell-duel/battle lifecycle, complete FEPR target selection, all movement/control-zone replacement semantics, hidden/random visibility matrix, FAQ closure, PaymentEngine full matrix, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
       }
     }
   },
@@ -169758,6 +169831,186 @@
     "remainingP2": [
       "Karthus / FU-ee1dfb3ed3 last-breath static route remains untagged/design-gated",
       "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch28BattleOrFlightMoveBattlefieldUnitToOwnerBase": {
+    "stage": "4C-28",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "BATTLE_OR_FLIGHT_MOVE_BATTLEFIELD_UNIT_TO_OWNER_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Battle or Flight representative targeted battlefield-unit movement to owner base and target guard hardening without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-813144e7d4",
+        "representativeCardNo": "OGN·168/298",
+        "representativeCardId": 31398,
+        "cardNos": [
+          "OGN·168/298"
+        ],
+        "cardIds": [
+          31398
+        ],
+        "snapshotEntries": 1,
+        "name": "战或逃",
+        "effectKinds": [
+          "BATTLE_OR_FLIGHT_MOVE_BATTLEFIELD_UNIT_TO_BASE"
+        ],
+        "riskScore": 91,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ]
+        },
+        "stage4C28": {
+          "stage": "4C-28",
+          "overlayRef": "stage4CBatch28BattleOrFlightMoveBattlefieldUnitToOwnerBase",
+          "overlayStatus": "BATTLE_OR_FLIGHT_MOVE_BATTLEFIELD_UNIT_TO_OWNER_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "BATTLE_OR_FLIGHT_SPELL_PLAYED",
+            "VALID_FACE_UP_BATTLEFIELD_UNIT_TARGET_SELECTED",
+            "TARGET_GUARD_HARDENED",
+            "MOVE_TARGET_TO_OWNER_BASE",
+            "INVALID_TARGET_NO_MOVE_NO_LEAK"
+          ],
+          "guardEvidence": [
+            "non-battlefield or non-unit target rejected",
+            "hidden/face-down/standby/invalid target no movement and no leak",
+            "target guard hardening does not claim full FEPR target matrix"
+          ],
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN-168/298 Battle or Flight resolves against a valid face-up battlefield unit target and moves that target to its owner base. Target guard hardening rejects non-battlefield, non-unit, hidden, face-down, standby, or otherwise invalid targets without movement or information leak.",
+      "runtimePath": [
+        "PLAY_SPELL:BATTLE_OR_FLIGHT",
+        "TARGET_FACE_UP_BATTLEFIELD_UNIT",
+        "TARGET_GUARD_HARDENED",
+        "MOVE_TARGET_TO_OWNER_BASE"
+      ],
+      "guardEvidence": [
+        "valid battlefield unit target moves to owner base",
+        "non-battlefield target does not move",
+        "non-unit target does not move",
+        "hidden, face-down, standby, or invalid target does not leak or move"
+      ],
+      "notCovered": [
+        "complete spell-duel / battle lifecycle",
+        "complete FEPR target selection and target-change matrix",
+        "complete ZoneOwnership / ControlChange / Movement matrix",
+        "complete hidden / face-down / standby target visibility model",
+        "complete PaymentEngine / PAY_COST full matrix",
+        "FAQ adjudication for JFAQ-251023 p4, SOUL-JFAQ-260114 p12, and SOUL-JFAQ-260114 p16",
+        "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+        "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+        "Edge of Night / FU-804412488c equipment route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C28VerifiedFunctionalUnits": 1,
+      "stage4C28VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-00ee09c2cc",
+          "representativeCardNo": "SFD·202/221",
+          "name": "恶意收购",
+          "snapshotEntries": 1,
+          "note": "Hostile Takeover remains deferred because gain-control plus ready enemy battlefield unit legality is broader than the 4C-28 movement guard slice."
+        },
+        {
+          "functionalUnitId": "FU-b05eda44ce",
+          "representativeCardNo": "OGN·025/298",
+          "name": "暴怒冲动",
+          "snapshotEntries": 1,
+          "note": "Berserk Impulse remains deferred due to opponent top-unit hidden-zone and spell/battle complexity."
+        },
+        {
+          "functionalUnitId": "FU-804412488c",
+          "representativeCardNo": "SFD·139/221",
+          "name": "夜之锋刃",
+          "snapshotEntries": 1,
+          "note": "Edge of Night remains deferred due to equipment, layer, targeting, and FAQ complexity."
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains untagged/design-gated for last-breath static extra-trigger semantics."
+        }
+      ],
+      "note": "Battle or Flight is the only FU tagged by 4C-28."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "battleOrFlightStage4BStatusRemains": "IMPLEMENTED_TESTED",
+      "battleOrFlightStage4BFlagsRemain": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeImplementedTestedOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "JFAQ-251023 p4",
+        "SOUL-JFAQ-260114 p12",
+        "SOUL-JFAQ-260114 p16"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false
+    },
+    "remainingP0P1": [
+      "complete spell-duel / battle lifecycle matrix",
+      "complete FEPR target selection and target legality matrix",
+      "complete ZoneOwnership / ControlChange / Movement matrix",
+      "complete hidden / face-down / standby target visibility model",
+      "complete PaymentEngine / PAY_COST full matrix",
+      "FAQ adjudication for JFAQ-251023 p4, SOUL-JFAQ-260114 p12, and SOUL-JFAQ-260114 p16",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+      "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+      "Edge of Night / FU-804412488c equipment route",
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains untagged/design-gated"
     ]
   }
 }
