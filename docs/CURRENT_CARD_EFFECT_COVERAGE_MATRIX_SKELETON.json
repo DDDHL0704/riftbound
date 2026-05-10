@@ -4692,8 +4692,8 @@
         "automatedEvidence": {
           "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
           "focused": "268/268 passed",
-          "backendFull": "pending A final verification",
-          "frontendBuildSmoke": "pending A final verification",
+          "backendFull": "3552/3552 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
           "note": "Stage 4C-39 records ultra-narrow representative Zhonya play-equipment guard evidence only; no full-official coverage is claimed."
         },
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open"
@@ -12928,8 +12928,8 @@
         "automatedEvidence": {
           "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
           "focused": "272/272 passed",
-          "backendFull": "pending A final verification",
-          "frontendBuildSmoke": "pending A final verification",
+          "backendFull": "3558/3558 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
           "note": "Stage 4C-40 records ultra-narrow representative Sea Monster Hook play-equipment guard evidence only; no activated ability, top-five/free play/recycle, equipment layer, FAQ, or full-official coverage is claimed."
         },
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open"
@@ -21549,6 +21549,25 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C42": {
+        "stage": "4C-42",
+        "overlayRef": "stage4CBatch42TimeGatePlayEquipmentGuard",
+        "overlayStatus": "TIME_GATE_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "TIME_GATE_EQUIPMENT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+          "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "292/292 passed",
+          "backendFull": "3570/3570 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-42 records ultra-narrow representative Time Gate play-equipment guard evidence only; no activated/tap ability, next spell Echo, optional echo payment/repeat, duration cleanup, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open"
       }
     },
     {
@@ -23369,8 +23388,8 @@
         "automatedEvidence": {
           "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
           "focused": "99/99 passed",
-          "backendFull": "pending A final verification",
-          "frontendBuildSmoke": "pending A final verification",
+          "backendFull": "3564/3564 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
           "note": "Stage 4C-41 records ultra-narrow representative Giant Arm Kato play-keyword-unit guard evidence only; no Spellshield target tax, move trigger, keyword grant, +power until EOT, LayerEngine, FAQ, or full-official coverage is claimed."
         },
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open"
@@ -53577,8 +53596,8 @@
         "automatedEvidence": {
           "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
           "focused": "268/268 passed",
-          "backendFull": "pending A final verification",
-          "frontendBuildSmoke": "pending A final verification",
+          "backendFull": "3552/3552 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
           "note": "Stage 4C-39 records ultra-narrow representative Zhonya play-equipment guard evidence only; no full-official coverage is claimed."
         },
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
@@ -70546,8 +70565,8 @@
         "automatedEvidence": {
           "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
           "focused": "272/272 passed",
-          "backendFull": "pending A final verification",
-          "frontendBuildSmoke": "pending A final verification",
+          "backendFull": "3558/3558 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
           "note": "Stage 4C-40 records ultra-narrow representative Sea Monster Hook play-equipment guard evidence only; no activated ability, top-five/free play/recycle, equipment layer, FAQ, or full-official coverage is claimed."
         },
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
@@ -86682,6 +86701,31 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C42": {
+        "stage": "4C-42",
+        "overlayRef": "stage4CBatch42TimeGatePlayEquipmentGuard",
+        "overlayStatus": "TIME_GATE_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "TIME_GATE_EQUIPMENT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+          "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "292/292 passed",
+          "backendFull": "3570/3570 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-42 records ultra-narrow representative Time Gate play-equipment guard evidence only; no activated/tap ability, next spell Echo, optional echo payment/repeat, duration cleanup, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "representative play-equipment route accepted",
+          "invalid source rejected without mutation or leak",
+          "invalid target rejected without mutation or leak",
+          "invalid cost rejected without mutation or leak"
+        ]
       }
     },
     {
@@ -90157,8 +90201,8 @@
         "automatedEvidence": {
           "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
           "focused": "99/99 passed",
-          "backendFull": "pending A final verification",
-          "frontendBuildSmoke": "pending A final verification",
+          "backendFull": "3564/3564 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
           "note": "Stage 4C-41 records ultra-narrow representative Giant Arm Kato play-keyword-unit guard evidence only; no Spellshield target tax, move trigger, keyword grant, +power until EOT, LayerEngine, FAQ, or full-official coverage is claimed."
         },
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
@@ -170437,6 +170481,13 @@
         "triggerSourceEvents": "PLAY_KEYWORD_UNIT:GIANT_ARM_KATO for the verified Giant Arm Kato guard slice only.",
         "boundary": "Records only representative play-keyword-unit guard evidence for FU-464ec8c275 / SFD-112/221. Does not close Spellshield target tax, move trigger, keyword grant, +power until EOT, LayerEngine, FAQ adjudication, all keyword-unit cards, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
+      },
+      "stage4C42": {
+        "overlay": "Post-freeze Stage 4C-42 Time Gate play-equipment guard overlay. Records the SFD-078/221 Time Gate ultra-narrow representative play-equipment guard baseline. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "TIME_GATE_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_EQUIPMENT:TIME_GATE for the verified Time Gate guard slice only.",
+        "boundary": "Records only representative play-equipment guard evidence for FU-081d97eb3e / SFD-078/221. Does not close activated/tap ability, next spell Echo, optional echo payment/repeat, duration cleanup, FAQ adjudication, all equipment cards, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
       }
     }
   },
@@ -172960,8 +173011,8 @@
           "automatedEvidence": {
             "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
             "focused": "268/268 passed",
-            "backendFull": "pending A final verification",
-            "frontendBuildSmoke": "pending A final verification",
+            "backendFull": "3552/3552 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
             "note": "Stage 4C-39 records ultra-narrow representative Zhonya play-equipment guard evidence only; no full-official coverage is claimed."
           },
           "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
@@ -173067,7 +173118,7 @@
       "fullOfficialUpgrades": 0,
       "fullOfficialStillUncoveredFunctionalUnits": 811,
       "projectReady": false,
-      "fullBackendBuildSmoke": "pending A final verification"
+      "fullBackendBuildSmoke": "backend full 3552/3552; frontend build passed; Chrome smoke passed"
     },
     "remainingP0P1": [
       "full standby / reaction semantics",
@@ -173146,8 +173197,8 @@
           "automatedEvidence": {
             "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
             "focused": "272/272 passed",
-            "backendFull": "pending A final verification",
-            "frontendBuildSmoke": "pending A final verification",
+            "backendFull": "3558/3558 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
             "note": "Stage 4C-40 records ultra-narrow representative Sea Monster Hook play-equipment guard evidence only; no activated ability, top-five/free play/recycle, equipment layer, FAQ, or full-official coverage is claimed."
           },
           "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
@@ -173253,7 +173304,7 @@
       "fullOfficialUpgrades": 0,
       "fullOfficialStillUncoveredFunctionalUnits": 811,
       "projectReady": false,
-      "fullBackendBuildSmoke": "pending A final verification"
+      "fullBackendBuildSmoke": "backend full 3558/3558; frontend build passed; Chrome smoke passed"
     },
     "remainingP0P1": [
       "activated ability semantics",
@@ -173332,8 +173383,8 @@
           "automatedEvidence": {
             "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
             "focused": "99/99 passed",
-            "backendFull": "pending A final verification",
-            "frontendBuildSmoke": "pending A final verification",
+            "backendFull": "3564/3564 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
             "note": "Stage 4C-41 records ultra-narrow representative Giant Arm Kato play-keyword-unit guard evidence only; no Spellshield target tax, move trigger, keyword grant, +power until EOT, LayerEngine, FAQ, or full-official coverage is claimed."
           },
           "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
@@ -173439,7 +173490,7 @@
       "fullOfficialUpgrades": 0,
       "fullOfficialStillUncoveredFunctionalUnits": 811,
       "projectReady": false,
-      "fullBackendBuildSmoke": "pending A final verification"
+      "fullBackendBuildSmoke": "backend full 3564/3564; frontend build passed; Chrome smoke passed"
     },
     "remainingP0P1": [
       "Spellshield target tax",
@@ -173449,6 +173500,196 @@
       "complete LayerEngine / continuous-effect matrix",
       "FAQ adjudication for Giant Arm Kato refs",
       "all keyword-unit cards",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch42TimeGatePlayEquipmentGuard": {
+    "stage": "4C-42",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "TIME_GATE_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Time Gate ultra-narrow representative play-equipment guard baseline without changing 4B freeze status, clearing FAQ/engine flags, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-081d97eb3e",
+        "representativeCardNo": "SFD·078/221",
+        "representativeCardId": 33158,
+        "cardNos": [
+          "SFD·078/221"
+        ],
+        "cardIds": [
+          33158
+        ],
+        "snapshotEntries": 1,
+        "name": "预时之门",
+        "effectKinds": [
+          "TIME_GATE_PLAY_EQUIPMENT"
+        ],
+        "riskScore": 84,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p11",
+            "SOUL-JFAQ-260114 p15",
+            "SOUL-JFAQ-260114 p19",
+            "SOUL-JFAQ-260114 p25",
+            "SOUL-JFAQ-260114 p6",
+            "SOUL-OFAQ-260114 p21"
+          ]
+        },
+        "stage4C42": {
+          "stage": "4C-42",
+          "overlayRef": "stage4CBatch42TimeGatePlayEquipmentGuard",
+          "overlayStatus": "TIME_GATE_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "TIME_GATE_EQUIPMENT_PLAYED",
+            "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+            "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+            "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "292/292 passed",
+            "backendFull": "3570/3570 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-42 records ultra-narrow representative Time Gate play-equipment guard evidence only; no activated/tap ability, next spell Echo, optional echo payment/repeat, duration cleanup, FAQ, or full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "representative play-equipment route accepted",
+            "invalid source rejected without mutation or leak",
+            "invalid target rejected without mutation or leak",
+            "invalid cost rejected without mutation or leak"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-078/221 Time Gate plays through an ultra-narrow representative play-equipment guard route. Service-authoritative guards reject invalid source, invalid target, and invalid cost paths without mutation or leak.",
+      "runtimePath": [
+        "PLAY_EQUIPMENT:TIME_GATE",
+        "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+        "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+        "INVALID_SOURCE_TARGET_COST_GUARDS"
+      ],
+      "guardEvidence": [
+        "representative play-equipment route accepted",
+        "invalid source no mutation / no leak",
+        "invalid target no mutation / no leak",
+        "invalid cost no mutation / no leak"
+      ],
+      "notCovered": [
+        "activated/tap ability",
+        "next spell Echo semantics",
+        "optional echo payment/repeat route",
+        "duration cleanup",
+        "FAQ adjudication for Time Gate refs",
+        "all equipment cards",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "Aphelios / FU-67c6b0186e mode-choice / mode-memory route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C42VerifiedFunctionalUnits": 1,
+      "stage4C42VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeControlReadyTargetGuardVerifiedFunctionalUnits": 1,
+      "cumulativeOpponentTopUnitPlayGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentAssembleGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentPlayGuardVerifiedFunctionalUnits": 4,
+      "cumulativePlayKeywordUnitGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Time Gate is the only FU tagged by 4C-42."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "timeGateStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "timeGateStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "BREAK-JFAQ-260416 p11",
+        "SOUL-JFAQ-260114 p15",
+        "SOUL-JFAQ-260114 p19",
+        "SOUL-JFAQ-260114 p25",
+        "SOUL-JFAQ-260114 p6",
+        "SOUL-OFAQ-260114 p21"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3570/3570; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "activated/tap ability",
+      "next spell Echo semantics",
+      "optional echo payment/repeat route",
+      "duration cleanup",
+      "FAQ adjudication for Time Gate refs",
+      "all equipment cards",
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
       "formal 18-step E2E acceptance"
     ],
