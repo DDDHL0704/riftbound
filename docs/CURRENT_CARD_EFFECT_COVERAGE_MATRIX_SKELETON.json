@@ -75420,6 +75420,57 @@
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
         ]
+      },
+      "stage4C23": {
+        "stage": "4C-23",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch23LuxHighCostSpellTriggerPower",
+        "overlayStatus": "LUX_HIGH_COST_SPELL_TRIGGER_POWER_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "OGS_LUX_HIGH_COST_SPELL_POWER_PLUS_3",
+        "domain": "HIGH_COST_SPELL_PLAYED_IMMEDIATE_TRIGGER_EVENT_TEMPORARY_POWER",
+        "runtimePath": [
+          "CARD_PLAYED:SPELL_MANA_COST_AT_LEAST_5",
+          "VISIBLE_FACE_UP_LUX_SOURCE_CONTROLLED_BY_SPELL_PLAYER",
+          "TRIGGER_QUEUED_EVENT_COMPAT",
+          "TRIGGER_RESOLVED_EVENT_COMPAT",
+          "POWER_MODIFIED_UNTIL_END_OF_TURN:+3"
+        ],
+        "validationEvidence": [
+          "controller high-cost spell gives visible face-up Lux +3 power until end of turn",
+          "low-cost spell does not trigger",
+          "opponent high-cost spell does not trigger",
+          "face-down or standby Lux does not trigger",
+          "Lux source not on field does not trigger"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "4C-23-Lux-high-cost-spell-power-plus-3",
+            "4C-23-Lux-low-cost-spell-no-trigger",
+            "4C-23-Lux-opponent-spell-no-trigger",
+            "4C-23-Lux-hidden-standby-invalid-source-no-trigger"
+          ],
+          "testNames": [
+            "RealTriggerQueueTests.LuxHighCostSpellQueuesResolvesAndGainsPowerUntilEndOfTurn",
+            "RealTriggerQueueTests.LuxLowCostSpellDoesNotTrigger",
+            "RealTriggerQueueTests.LuxOpponentHighCostSpellDoesNotTrigger",
+            "RealTriggerQueueTests.LuxHiddenOrStandbyHighCostSpellDoesNotTrigger",
+            "RealTriggerQueueTests.LuxInvalidSourceNotOnFieldDoesNotTrigger"
+          ],
+          "note": "Focused Lux/HighCostSpell/Ravenbloom/RealTriggerQueue passed 67/67 after fixing the P2 spell object id test fixture."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "complete trigger engine, persistent TriggerQueue, APNAP ordering, and optional trigger semantics",
+          "complete PaymentEngine / paid-cost override matrix beyond printed cost representative path",
+          "LayerEngine / duration / timestamp / dependency matrix for temporary modifiers",
+          "complete FEPR / targeting / timing windows for all high-cost spell interactions",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E acceptance"
+        ]
       }
     },
     {
@@ -168665,6 +168716,154 @@
       "Aphelios / FU-67c6b0186e high-payoff 3-entry weapon attachment trigger candidate",
       "Icevale Archer / FU-c170628e3a attack trigger payment target-selection candidate",
       "Lux / FU-f18a49e06d high-cost spell temporary power candidate",
+      "Vayne / FU-c027639a3c conquer recall candidate"
+    ]
+  },
+  "stage4CBatch23LuxHighCostSpellTriggerPower": {
+    "stage": "4C-23",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "LUX_HIGH_COST_SPELL_TRIGGER_POWER_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Lux representative high-cost spell trigger temporary power evidence without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-f18a49e06d",
+        "representativeCardNo": "OGS·006/024",
+        "representativeCardId": 31585,
+        "cardNos": [
+          "OGS·006/024"
+        ],
+        "cardIds": [
+          31585
+        ],
+        "name": "拉克丝",
+        "effectKinds": [
+          "OGS_LUX_HIGH_COST_SPELL_TRIGGER_PLAY_UNIT"
+        ],
+        "runtimeEffectKind": "OGS_LUX_HIGH_COST_SPELL_POWER_PLUS_3",
+        "riskScore": 39,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ]
+        },
+        "stage4C23": {
+          "stage": "4C-23",
+          "overlayRef": "stage4CBatch23LuxHighCostSpellTriggerPower",
+          "overlayStatus": "LUX_HIGH_COST_SPELL_TRIGGER_POWER_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "CARD_PLAYED:SPELL_MANA_COST_AT_LEAST_5",
+            "TRIGGER_QUEUED_EVENT_COMPAT",
+            "TRIGGER_RESOLVED_EVENT_COMPAT",
+            "POWER_MODIFIED_UNTIL_END_OF_TURN:+3"
+          ],
+          "guardEvidence": [
+            "low-cost spell no trigger",
+            "opponent spell no trigger",
+            "face-down source no trigger / no leak",
+            "standby source no trigger / no leak",
+            "source not on field no trigger"
+          ],
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "Visible face-up OGS·006/024 Lux controlled by the spell player sees a cost-at-least-5 spell played, records trigger compatibility events, and gains +3 power until end of turn. This is not a persistent TriggerQueue / ORDER_TRIGGERS route.",
+      "runtimePath": [
+        "CARD_PLAYED",
+        "SPELL_MANA_COST_AT_LEAST_5",
+        "TRIGGER_QUEUED_EVENT_COMPAT",
+        "TRIGGER_RESOLVED_EVENT_COMPAT",
+        "POWER_MODIFIED_UNTIL_END_OF_TURN"
+      ],
+      "guardEvidence": [
+        "low-cost spell does not trigger",
+        "opponent spell does not trigger",
+        "face-down Lux does not trigger",
+        "standby Lux does not trigger",
+        "invalid source not on field does not trigger"
+      ],
+      "notCovered": [
+        "complete high-cost spell trigger family",
+        "paid-cost override / reduction / additional-cost full official matrix",
+        "persistent TriggerQueue / ORDER_TRIGGERS / optional trigger handling",
+        "LayerEngine and timestamp/dependency full matrix for temporary modifiers",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C23VerifiedFunctionalUnits": 1,
+      "stage4C23VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "highPayoffCandidates": [
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "High-payoff Aphelios weapon-attachment trigger candidate retained for a later dedicated design batch; not tagged by 4C-23."
+        }
+      ],
+      "triggeredCostCandidates": [
+        "FU-c170628e3a",
+        "FU-c027639a3c"
+      ],
+      "complexLastBreathHoldbacks": [
+        "FU-ee1dfb3ed3"
+      ],
+      "note": "Lux is the only FU tagged by 4C-23; Aphelios remains deferred because its three-mode weapon attachment trigger needs separate prompt/mode-memory design."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "luxStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "luxStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "representativeImplementedTestedOverlay": true,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false
+    },
+    "remainingP0P1": [
+      "complete trigger engine beyond representative spell-played compatibility trigger events",
+      "complete PaymentEngine / cost paid vs printed cost matrix",
+      "complete temporary modifier LayerEngine and cleanup duration matrix",
+      "complete hidden / face-down / standby source visibility model",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode trigger candidate",
+      "Icevale Archer / FU-c170628e3a attack trigger payment target-selection candidate",
       "Vayne / FU-c027639a3c conquer recall candidate"
     ]
   }
