@@ -23544,6 +23544,23 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C26": {
+        "stage": "4C-26",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch26JaxWeaponAttachPayOneDrawOne",
+        "overlayStatus": "JAX_WEAPON_ATTACH_PAY_ONE_DRAW_ONE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "VISIBLE_FACE_UP_JAX_SOURCE",
+          "WEAPON_OR_ARMAMENT_ATTACHED_TO_JAX",
+          "TRIGGER_PAYMENT_OPENED:PAY_1",
+          "PAY_COST_ACCEPTED_OR_DECLINED",
+          "SPEND_MANA:1",
+          "PAYMENT_ACCEPTED_DRAW_CARD:1",
+          "PAYMENT_DECLINED_NO_DRAW_NO_MUTATION",
+          "INVALID_SOURCE_OR_ATTACHMENT_OR_PAYMENT_NO_DRAW_NO_LEAK"
+        ],
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -23599,6 +23616,23 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C26": {
+        "stage": "4C-26",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch26JaxWeaponAttachPayOneDrawOne",
+        "overlayStatus": "JAX_WEAPON_ATTACH_PAY_ONE_DRAW_ONE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "VISIBLE_FACE_UP_JAX_SOURCE",
+          "WEAPON_OR_ARMAMENT_ATTACHED_TO_JAX",
+          "TRIGGER_PAYMENT_OPENED:PAY_1",
+          "PAY_COST_ACCEPTED_OR_DECLINED",
+          "SPEND_MANA:1",
+          "PAYMENT_ACCEPTED_DRAW_CARD:1",
+          "PAYMENT_DECLINED_NO_DRAW_NO_MUTATION",
+          "INVALID_SOURCE_OR_ATTACHMENT_OR_PAYMENT_NO_DRAW_NO_LEAK"
+        ],
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -90108,6 +90142,60 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C26": {
+        "stage": "4C-26",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch26JaxWeaponAttachPayOneDrawOne",
+        "overlayStatus": "JAX_WEAPON_ATTACH_PAY_ONE_DRAW_ONE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerEffectKinds": [
+          "SFD_119_JAX_ALT_A_NO_OPTIONAL_ASSEMBLE_PLAY_UNIT",
+          "SFD_119_JAX_NO_OPTIONAL_ASSEMBLE_PLAY_UNIT"
+        ],
+        "domain": "WEAPON_ATTACHMENT_TRIGGER_PAYMENT_DRAW",
+        "runtimePath": [
+          "VISIBLE_FACE_UP_JAX_SOURCE",
+          "WEAPON_OR_ARMAMENT_ATTACHED_TO_JAX",
+          "TRIGGER_PAYMENT_OPENED:PAY_1",
+          "PAY_COST_ACCEPTED_OR_DECLINED",
+          "SPEND_MANA:1",
+          "PAYMENT_ACCEPTED_DRAW_CARD:1",
+          "PAYMENT_DECLINED_NO_DRAW_NO_MUTATION",
+          "NON_JAX_OR_NON_ARMAMENT_NO_PROMPT",
+          "HIDDEN_FACE_DOWN_STANDBY_OR_OPPONENT_CONTROLLED_SOURCE_NO_PROMPT_NO_LEAK",
+          "INSUFFICIENT_PAYMENT_NO_DRAW"
+        ],
+        "validationEvidence": [
+          "visible face-up Jax getting a weapon/armament attached opens the existing TRIGGER_PAYMENT / PAY_COST pay-1 window",
+          "SPEND_MANA:1 draws exactly 1 card",
+          "declining payment performs no draw and no mutation",
+          "non-Jax or non-armament attachment does not open a prompt",
+          "hidden, face-down, standby, or opponent-controlled Jax source does not leak or open payment",
+          "insufficient payment performs no draw"
+        ],
+        "faqEvidenceBoundary": {
+          "faqRefsRemainOpen": [
+            "SOUL-JFAQ-260114 p20",
+            "SOUL-OFAQ-260114 p11"
+          ],
+          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "note": "4C-26 records representative runtime evidence only; it does not resolve Assemble/Bailian or attachment FAQ adjudication."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "complete Assemble / Bailian flow",
+          "complete weapon / equipment attachment rules matrix",
+          "SFD-119 / SFD-119a full-official family coverage",
+          "complete PaymentEngine / PAY_COST full matrix beyond pay-one representative route",
+          "complete hidden / face-down / standby / opponent-controlled source visibility matrix",
+          "complete hidden/random-zone draw matrix",
+          "LayerEngine continuous-effect interactions",
+          "FAQ adjudication for SOUL-JFAQ-260114 p20 and SOUL-OFAQ-260114 p11",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
       }
     },
     {
@@ -169268,6 +169356,183 @@
     ],
     "remainingP2": [
       "Aphelios / FU-67c6b0186e weapon attachment three-mode trigger candidate"
+    ]
+  },
+  "metadata": {
+    "overlaySchemas": {
+      "stage4C26": {
+        "overlay": "Post-freeze Stage 4C-26 Jax weapon attach pay-one draw-one overlay. Records the verified visible face-up SFD-119/221 / SFD-119a/221 Jax route where weapon/armament attachment opens TRIGGER_PAYMENT / PAY_COST, SPEND_MANA:1 draws 1, and DECLINE causes no draw/no mutation. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "JAX_WEAPON_ATTACH_PAY_ONE_DRAW_ONE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "WEAPON_OR_ARMAMENT_ATTACHED_TO_JAX / TRIGGER_PAYMENT / PAY_COST / SPEND_MANA:1 / CARD_DRAWN:1 for the verified Jax slice only.",
+        "boundary": "Does not cover full Assemble/Bailian, full weapon/equipment attachment rules, SFD-119/SFD-119a full-official family coverage, full hidden/random-zone draw matrix, LayerEngine continuous-effect interactions, FAQ closure, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      }
+    }
+  },
+  "stage4CBatch26JaxWeaponAttachPayOneDrawOne": {
+    "stage": "4C-26",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "JAX_WEAPON_ATTACH_PAY_ONE_DRAW_ONE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Jax representative weapon/armament attachment trigger payment draw evidence without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-73f3be35df",
+        "representativeCardNo": "SFD·119/221",
+        "representativeCardId": 33207,
+        "cardNos": [
+          "SFD·119/221",
+          "SFD·119a/221"
+        ],
+        "cardIds": [
+          33207,
+          33208
+        ],
+        "snapshotEntries": 2,
+        "name": "贾克斯",
+        "effectKinds": [
+          "SFD_119_JAX_ALT_A_NO_OPTIONAL_ASSEMBLE_PLAY_UNIT",
+          "SFD_119_JAX_NO_OPTIONAL_ASSEMBLE_PLAY_UNIT"
+        ],
+        "riskScore": 71,
+        "stage4BStatus": {
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ]
+        },
+        "stage4C26": {
+          "stage": "4C-26",
+          "overlayRef": "stage4CBatch26JaxWeaponAttachPayOneDrawOne",
+          "overlayStatus": "JAX_WEAPON_ATTACH_PAY_ONE_DRAW_ONE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "VISIBLE_FACE_UP_JAX_SOURCE",
+            "WEAPON_OR_ARMAMENT_ATTACHED_TO_JAX",
+            "TRIGGER_PAYMENT_OPENED:PAY_1",
+            "SPEND_MANA:1",
+            "PAYMENT_ACCEPTED_DRAW_CARD:1",
+            "PAYMENT_DECLINED_NO_DRAW_NO_MUTATION",
+            "INVALID_SOURCE_OR_ATTACHMENT_OR_PAYMENT_NO_DRAW_NO_LEAK"
+          ],
+          "guardEvidence": [
+            "non-Jax/non-armament no prompt",
+            "hidden/face-down/standby/opponent-controlled source no prompt/no leak",
+            "insufficient payment no draw",
+            "decline payment no draw/no mutation"
+          ],
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "Visible face-up SFD-119/221 or SFD-119a/221 Jax gets a weapon/armament attached. The existing TRIGGER_PAYMENT / PAY_COST window opens, SPEND_MANA:1 draws 1 card, DECLINE causes no draw and no mutation, and invalid source/attachment/payment guards reject without leak or draw.",
+      "runtimePath": [
+        "WEAPON_OR_ARMAMENT_ATTACHED_TO_JAX",
+        "TRIGGER_PAYMENT",
+        "PAY_COST:1",
+        "SPEND_MANA:1",
+        "CARD_DRAWN:1"
+      ],
+      "guardEvidence": [
+        "non-Jax source or non-armament attachment does not open a prompt",
+        "hidden, face-down, standby, or opponent-controlled source does not leak or open payment",
+        "insufficient payment performs no draw",
+        "decline leaves hand, deck, resources, and board state unmutated by the optional draw"
+      ],
+      "notCovered": [
+        "complete Assemble / Bailian flow",
+        "complete weapon / equipment attachment rules",
+        "SFD-119 / SFD-119a full-official family coverage",
+        "complete PaymentEngine / PAY_COST full matrix",
+        "complete hidden / face-down / standby / opponent-controlled source visibility model",
+        "complete hidden/random-zone draw matrix",
+        "LayerEngine continuous-effect interactions",
+        "FAQ adjudication for SOUL-JFAQ-260114 p20 and SOUL-OFAQ-260114 p11",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C26VerifiedFunctionalUnits": 1,
+      "stage4C26VerifiedSnapshotEntries": 2,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "designGatedCandidates": [
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract; not tagged by 4C-26."
+        }
+      ],
+      "complexLastBreathHoldbacks": [
+        "FU-ee1dfb3ed3"
+      ],
+      "note": "Jax is the only FU tagged by 4C-26. Aphelios remains deferred because its three-mode weapon attachment trigger needs separate prompt and mode-memory design."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "jaxStage4BStatusRemains": "SHARED_ORACLE_IMPLEMENTATION",
+      "jaxStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeImplementedTestedOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "SOUL-JFAQ-260114 p20",
+        "SOUL-OFAQ-260114 p11"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false
+    },
+    "remainingP0P1": [
+      "complete weapon / equipment attachment and Assemble / Bailian rules matrix",
+      "complete trigger engine and persistent TriggerQueue / ORDER_TRIGGERS semantics beyond this representative payment route",
+      "complete PaymentEngine / PAY_COST matrix beyond pay-one representative route",
+      "complete hidden / face-down / standby / opponent-controlled source visibility model",
+      "complete hidden/random-zone draw matrix",
+      "LayerEngine continuous-effect interactions",
+      "FAQ adjudication for SOUL-JFAQ-260114 p20 and SOUL-OFAQ-260114 p11",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
     ]
   }
 }
