@@ -12188,6 +12188,27 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C35": {
+        "stage": "4C-35",
+        "overlayRef": "stage4CBatch35VengeanceDestroyUnitTargetGuard",
+        "overlayStatus": "VENGEANCE_DESTROY_UNIT_TARGET_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "VENGEANCE_SPELL_PLAYED",
+          "PUBLIC_UNIT_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "DESTROY_TARGET",
+          "INVALID_TARGET_NO_DESTROY_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "107/107",
+          "adjacentGuard": "23/23",
+          "backendFull": "3506/3506",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-35 records representative Vengeance destroy-target guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -68894,6 +68915,37 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C35": {
+        "stage": "4C-35",
+        "overlayRef": "stage4CBatch35VengeanceDestroyUnitTargetGuard",
+        "overlayStatus": "VENGEANCE_DESTROY_UNIT_TARGET_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "VENGEANCE_SPELL_PLAYED",
+          "PUBLIC_UNIT_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "DESTROY_TARGET",
+          "INVALID_TARGET_NO_DESTROY_NO_LEAK"
+        ],
+        "guardEvidence": [
+          "valid public unit is destroyed",
+          "invalid target rejected without destroy or leak",
+          "invalid source rejected without destroy or leak",
+          "stale unit rejected without destroy or leak",
+          "face-down standby rejected without leak",
+          "battlefield equipment rejected",
+          "battlefield spell object rejected",
+          "battlefield rune object rejected"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "107/107",
+          "adjacentGuard": "23/23",
+          "backendFull": "3506/3506",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-35 records representative Vengeance destroy-target guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -170057,6 +170109,13 @@
         "triggerSourceEvents": "PLAY_SPELL:ISOLATE / TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT / MOVE_TO_OWNER_BASE / NO_CARD_DRAW for the verified Isolate slice only.",
         "boundary": "Does not cover Isolate's isolated-enemy draw branch, complete movement/roam/precise battlefield model, all movement spell family coverage, complete FEPR target selection, hidden/random visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      },
+      "stage4C35": {
+        "overlay": "Post-freeze Stage 4C-35 Vengeance destroy unit target guard overlay. Records the OGN-229/298 Vengeance representative route where a valid public unit is destroyed, with service-authoritative target guard hardening. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "VENGEANCE_DESTROY_UNIT_TARGET_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_SPELL:VENGEANCE / TARGET_PUBLIC_UNIT / DESTROY_TARGET for the verified Vengeance slice only.",
+        "boundary": "Does not cover all destroy-target cards, full Vengeance official completion beyond this representative target-guard slice, complete FEPR target selection, replacement/prevention/cleanup matrix, hidden/random visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
       }
     }
   },
@@ -171779,6 +171838,153 @@
     ],
     "remainingP2": [
       "Vengeance / FU-07104fa58a destroy unit route",
+      "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+      "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+      "Edge of Night / FU-804412488c equipment route",
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch35VengeanceDestroyUnitTargetGuard": {
+    "stage": "4C-35",
+    "date": "2026-05-10",
+    "purpose": "Record a post-freeze representative Vengeance destroy-public-unit target guard overlay. This is a narrow runtime guard baseline, not full-official card coverage.",
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-07104fa58a",
+        "representativeCardNo": "OGN·229/298",
+        "cardId": 31467,
+        "name": "复仇",
+        "effectKind": "VENGEANCE_DESTROY_UNIT",
+        "snapshotEntries": 1,
+        "stage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+        "stage4BFlagsRemain": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false
+      }
+    ],
+    "verifiedRoutes": {
+      "validRoute": "P1 plays Vengeance, selects a legal public unit target, both players pass priority, and the target is destroyed to its owner's graveyard.",
+      "validTargets": [
+        "enemy public battlefield unit",
+        "enemy public base unit",
+        "friendly public battlefield unit",
+        "friendly public base unit"
+      ],
+      "invalidTargets": [
+        "stale unit",
+        "face-down standby object",
+        "battlefield equipment",
+        "base equipment",
+        "battlefield spell object",
+        "battlefield rune object",
+        "hand/private unit"
+      ],
+      "hiddenInformation": "Face-down standby and private-zone invalid targets are rejected without revealing their true hidden identity to the opponent.",
+      "notCovered": [
+        "all destroy-target cards",
+        "full Vengeance official completion beyond this representative target-guard slice",
+        "complete FEPR target selection and target-change matrix",
+        "complete replacement/prevention/cleanup matrix",
+        "complete Last Breath interaction timing",
+        "attached-equipment detach/replacement breadth",
+        "destroyed-this-turn memory breadth",
+        "Spellshield target tax",
+        "complete hidden / face-down / standby target visibility model",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C35VerifiedFunctionalUnits": 1,
+      "stage4C35VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-00ee09c2cc",
+          "representativeCardNo": "SFD·202/221",
+          "name": "恶意收购",
+          "snapshotEntries": 1,
+          "note": "Hostile Takeover remains high-risk because gain-control plus ready enemy battlefield unit legality is broader than the 4C-35 Vengeance destroy-target guard slice."
+        },
+        {
+          "functionalUnitId": "FU-b05eda44ce",
+          "representativeCardNo": "OGN·025/298",
+          "name": "暴怒冲动",
+          "snapshotEntries": 1,
+          "note": "Berserk Impulse remains high-risk due to opponent top-unit hidden-zone and spell/battle complexity."
+        },
+        {
+          "functionalUnitId": "FU-804412488c",
+          "representativeCardNo": "SFD·139/221",
+          "name": "夜之锋刃",
+          "snapshotEntries": 1,
+          "note": "Edge of Night remains high-risk due to equipment, layer, targeting, and FAQ complexity."
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Vengeance is the only FU tagged by 4C-35."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "vengeanceStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "vengeanceStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3506/3506; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete destroy / cleanup / replacement / prevention / Last Breath interaction matrix",
+      "complete FEPR target selection and target legality matrix",
+      "complete hidden / face-down / standby target visibility model",
+      "complete Spellshield target tax and target invalidation matrix",
+      "all destroy-target spell family coverage",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
       "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
       "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
       "Edge of Night / FU-804412488c equipment route",
