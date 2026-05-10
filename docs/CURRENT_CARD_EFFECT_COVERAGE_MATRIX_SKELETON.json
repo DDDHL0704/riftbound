@@ -39167,6 +39167,32 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C30": {
+        "stage": "4C-30",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch30HuntTheWeakDestroyPowerThreeOrLessGuard",
+        "overlayStatus": "HUNT_THE_WEAK_DESTROY_POWER_3_OR_LESS_GUARD_TESTED_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "HUNT_THE_WEAK_SPELL_PLAYED",
+          "VALID_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "DESTROY_TARGET",
+          "INVALID_TARGET_NO_DESTROY_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "4C-30-Hunt-the-Weak-valid-public-battlefield-unit-power-3-or-less-destroyed",
+            "4C-30-Hunt-the-Weak-invalid-target-guards-no-destroy-no-leak"
+          ],
+          "testNames": [
+            "Hunt the Weak focused guard coverage",
+            "Hunt the Weak adjacent guard coverage"
+          ],
+          "note": "B reported focused tests passed: Hunt the Weak focused filter 34/34 and adjacent filter 19/19. A recorded backend full 3464/3464, frontend build passed, and Chrome smoke passed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -120434,6 +120460,76 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C30": {
+        "stage": "4C-30",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch30HuntTheWeakDestroyPowerThreeOrLessGuard",
+        "overlayStatus": "HUNT_THE_WEAK_DESTROY_POWER_3_OR_LESS_GUARD_TESTED_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerEffectKinds": [
+          "HUNT_THE_WEAK_DESTROY_BATTLEFIELD_UNIT_POWER_3_OR_LESS"
+        ],
+        "domain": "TARGETED_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS_DESTROY",
+        "runtimePath": [
+          "HUNT_THE_WEAK_SPELL_PLAYED",
+          "VALID_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "DESTROY_TARGET",
+          "POWER_GREATER_THAN_3_REJECTED",
+          "NON_BATTLEFIELD_OR_BASE_UNIT_REJECTED",
+          "STALE_OBJECT_REJECTED",
+          "FACE_DOWN_STANDBY_REJECTED_NO_LEAK",
+          "BATTLEFIELD_EQUIPMENT_REJECTED"
+        ],
+        "validationEvidence": [
+          "valid public battlefield unit with power <= 3 is destroyed",
+          "power > 3 target is rejected without destruction",
+          "non-battlefield or base unit target is rejected without destruction",
+          "stale object target is rejected without destruction",
+          "face-down standby target is rejected without leak or destruction",
+          "battlefield equipment target is rejected without destruction",
+          "representative slice closes the high-risk guard gap for public battlefield unit <=3 destruction only"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "4C-30-Hunt-the-Weak-valid-public-battlefield-unit-power-3-or-less-destroyed",
+            "4C-30-Hunt-the-Weak-power-greater-than-3-invalid",
+            "4C-30-Hunt-the-Weak-non-battlefield-base-unit-invalid",
+            "4C-30-Hunt-the-Weak-stale-object-invalid",
+            "4C-30-Hunt-the-Weak-face-down-standby-invalid-no-leak",
+            "4C-30-Hunt-the-Weak-battlefield-equipment-invalid"
+          ],
+          "testNames": [
+            "Hunt the Weak focused guard coverage",
+            "Hunt the Weak adjacent guard coverage"
+          ],
+          "focusedResults": [
+            "Hunt the Weak focused filter passed 34/34",
+            "Hunt the Weak adjacent filter passed 19/19"
+          ],
+          "fullBackendBuildSmoke": "backend full 3464/3464, frontend build passed, Chrome smoke passed",
+          "note": "B reported service-authoritative target guard and focused tests passed. A recorded backend full 3464/3464, frontend build passed, and Chrome smoke passed."
+        },
+        "faqEvidenceBoundary": {
+          "rulesRefsRemainOpen": [],
+          "faqRefsRemainOpen": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "note": "4C-30 records representative runtime evidence and target guard hardening only; it does not close replacement/prevention/cleanup, complete FEPR targeting, or all destroy-target card families."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "complete FEPR target selection and target legality matrix",
+          "complete replacement / prevention / cleanup matrix after destruction",
+          "complete hidden / face-down / standby target visibility model",
+          "all destroy-target card family coverage",
+          "full Hunt the Weak official completion beyond this representative guard slice",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E acceptance remains pending"
+        ]
       }
     },
     {
@@ -169605,6 +169701,13 @@
         "triggerSourceEvents": "PLAY_SPELL:GUST / TARGET_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS / RETURN_TO_OWNER_HAND for the verified Gust slice only.",
         "boundary": "Does not cover all ReturnsTargetToHand cards, full Gust official completion beyond this representative target-guard slice, complete FEPR target selection, complete movement/control-zone replacement semantics, hidden/random visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      },
+      "stage4C30": {
+        "overlay": "Post-freeze Stage 4C-30 Hunt the Weak destroy public battlefield unit power 3 or less overlay. Records the verified UNL-159/219 Hunt the Weak representative route where a valid public battlefield unit with power <= 3 is destroyed, with service-authoritative target guard hardening. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "HUNT_THE_WEAK_DESTROY_POWER_3_OR_LESS_GUARD_TESTED_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_SPELL:HUNT_THE_WEAK / TARGET_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS / DESTROY_TARGET for the verified Hunt the Weak slice only.",
+        "boundary": "Does not cover all destroy-target cards, full Hunt the Weak official completion beyond this representative target-guard slice, complete FEPR target selection, replacement/prevention/cleanup matrix, hidden/random visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
       }
     }
   },
@@ -170296,6 +170399,204 @@
       "all ReturnsTargetToHand card family coverage",
       "full Gust official completion beyond this representative target-guard slice",
       "full backend 3458/3458, frontend build passed, Chrome smoke passed",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+      "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+      "Edge of Night / FU-804412488c equipment route",
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains untagged/design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch30HuntTheWeakDestroyPowerThreeOrLessGuard": {
+    "stage": "4C-30",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "HUNT_THE_WEAK_DESTROY_POWER_3_OR_LESS_GUARD_TESTED_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Hunt the Weak representative target-guard slice where a valid public battlefield unit with power <= 3 is destroyed, without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-282b6e3149",
+        "representativeCardNo": "UNL-159/219",
+        "representativeCardId": 34707,
+        "cardNos": [
+          "UNL-159/219"
+        ],
+        "cardIds": [
+          34707
+        ],
+        "snapshotEntries": 1,
+        "name": "狩魂",
+        "effectKinds": [
+          "HUNT_THE_WEAK_DESTROY_BATTLEFIELD_UNIT_POWER_3_OR_LESS"
+        ],
+        "riskScore": 14,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ]
+        },
+        "stage4C30": {
+          "stage": "4C-30",
+          "overlayRef": "stage4CBatch30HuntTheWeakDestroyPowerThreeOrLessGuard",
+          "overlayStatus": "HUNT_THE_WEAK_DESTROY_POWER_3_OR_LESS_GUARD_TESTED_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "HUNT_THE_WEAK_SPELL_PLAYED",
+            "VALID_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS_TARGET_SELECTED",
+            "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+            "DESTROY_TARGET",
+            "INVALID_TARGET_NO_DESTROY_NO_LEAK"
+          ],
+          "guardEvidence": [
+            "power > 3 target rejected",
+            "non-battlefield/base unit rejected",
+            "stale object rejected",
+            "face-down standby rejected without leak",
+            "battlefield equipment rejected"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+            "focusedResults": [
+              "Hunt the Weak focused filter passed 34/34",
+              "Hunt the Weak adjacent filter passed 19/19"
+            ],
+            "fullBackendBuildSmoke": "backend full 3464/3464, frontend build passed, Chrome smoke passed"
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "UNL-159/219 Hunt the Weak resolves against a valid public battlefield unit with power <= 3 and destroys that target. Service-authoritative target guards reject power > 3, non-battlefield/base units, stale objects, face-down standby objects, and battlefield equipment without destruction or leak.",
+      "runtimePath": [
+        "PLAY_SPELL:HUNT_THE_WEAK",
+        "TARGET_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS",
+        "SERVICE_AUTHORITATIVE_TARGET_GUARD",
+        "DESTROY_TARGET"
+      ],
+      "guardEvidence": [
+        "power > 3 target does not destroy",
+        "non-battlefield/base unit target does not destroy",
+        "stale object target does not destroy",
+        "face-down standby target does not leak or destroy",
+        "battlefield equipment target does not destroy"
+      ],
+      "notCovered": [
+        "all destroy-target cards",
+        "full Hunt the Weak official completion beyond this representative target-guard slice",
+        "complete FEPR target selection and target-change matrix",
+        "complete replacement / prevention / cleanup matrix after destruction",
+        "complete hidden / face-down / standby target visibility model",
+        "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+        "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+        "Edge of Night / FU-804412488c equipment route",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "Aphelios / FU-67c6b0186e mode-choice / mode-memory route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C30VerifiedFunctionalUnits": 1,
+      "stage4C30VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 1,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 1,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-00ee09c2cc",
+          "representativeCardNo": "SFD·202/221",
+          "name": "恶意收购",
+          "snapshotEntries": 1,
+          "note": "Hostile Takeover remains deferred because gain-control plus ready enemy battlefield unit legality is broader than the 4C-30 Hunt the Weak guard slice."
+        },
+        {
+          "functionalUnitId": "FU-b05eda44ce",
+          "representativeCardNo": "OGN·025/298",
+          "name": "暴怒冲动",
+          "snapshotEntries": 1,
+          "note": "Berserk Impulse remains deferred due to opponent top-unit hidden-zone and spell/battle complexity."
+        },
+        {
+          "functionalUnitId": "FU-804412488c",
+          "representativeCardNo": "SFD·139/221",
+          "name": "夜之锋刃",
+          "snapshotEntries": 1,
+          "note": "Edge of Night remains deferred due to equipment, layer, targeting, and FAQ complexity."
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains untagged/design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Hunt the Weak is the only FU tagged by 4C-30."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "huntTheWeakStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "huntTheWeakStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "representativeGuardTestedOverlay": true,
+      "representativeImplementedTestedOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3464/3464, frontend build passed, Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete FEPR target selection and target legality matrix",
+      "complete replacement / prevention / cleanup matrix after destruction",
+      "complete hidden / face-down / standby target visibility model",
+      "all destroy-target card family coverage",
+      "full Hunt the Weak official completion beyond this representative target-guard slice",
+      "formal 18-step E2E acceptance remains pending",
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
       "formal 18-step E2E acceptance"
     ],
