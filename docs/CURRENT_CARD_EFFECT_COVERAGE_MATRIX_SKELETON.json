@@ -9195,6 +9195,32 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C29": {
+        "stage": "4C-29",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch29GustReturnPowerThreeOrLessToOwnerHand",
+        "overlayStatus": "GUST_RETURN_POWER_3_OR_LESS_TO_OWNER_HAND_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "GUST_SPELL_PLAYED",
+          "VALID_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "RETURN_TARGET_TO_OWNER_HAND",
+          "INVALID_TARGET_NO_RETURN_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "4C-29-Gust-valid-public-battlefield-unit-power-3-or-less-return-to-owner-hand",
+            "4C-29-Gust-invalid-target-guards-no-return-no-leak"
+          ],
+          "testNames": [
+            "Gust / Return / Hand focused coverage",
+            "Gust / BattleOrFlight focused guard coverage"
+          ],
+          "note": "A reported focused tests passed: Gust/Return/Hand filter 112/112 and smaller Gust/BattleOrFlight filter 13/13. Full backend 3458/3458, frontend build passed, Chrome smoke passed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -62631,6 +62657,71 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C29": {
+        "stage": "4C-29",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch29GustReturnPowerThreeOrLessToOwnerHand",
+        "overlayStatus": "GUST_RETURN_POWER_3_OR_LESS_TO_OWNER_HAND_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerEffectKinds": [
+          "GUST_RETURN_BATTLEFIELD_UNIT_POWER_3_OR_LESS_TO_HAND"
+        ],
+        "domain": "TARGETED_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS_RETURN_TO_OWNER_HAND",
+        "runtimePath": [
+          "GUST_SPELL_PLAYED",
+          "VALID_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "RETURN_TARGET_TO_OWNER_HAND",
+          "POWER_GREATER_THAN_3_REJECTED",
+          "NON_BATTLEFIELD_OR_BASE_UNIT_REJECTED",
+          "STALE_OBJECT_REJECTED",
+          "FACE_DOWN_STANDBY_REJECTED_NO_LEAK",
+          "BATTLEFIELD_EQUIPMENT_REJECTED"
+        ],
+        "validationEvidence": [
+          "valid public battlefield unit with power <= 3 returns to owner hand",
+          "power > 3 target is rejected without returning to hand",
+          "non-battlefield or base unit target is rejected without returning to hand",
+          "stale object target is rejected without returning to hand",
+          "face-down standby target is rejected without leak or return",
+          "battlefield equipment target is rejected without returning to hand",
+          "representative slice does not claim all ReturnsTargetToHand cards or full Gust official completion"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "4C-29-Gust-valid-public-battlefield-unit-power-3-or-less-return-to-owner-hand",
+            "4C-29-Gust-power-greater-than-3-invalid",
+            "4C-29-Gust-non-battlefield-base-unit-invalid",
+            "4C-29-Gust-stale-object-invalid",
+            "4C-29-Gust-face-down-standby-invalid-no-leak",
+            "4C-29-Gust-battlefield-equipment-invalid"
+          ],
+          "testNames": [
+            "Gust / Return / Hand focused coverage",
+            "Gust / BattleOrFlight focused guard coverage"
+          ],
+          "note": "A reported focused tests passed: Gust/Return/Hand filter 112/112 and smaller Gust/BattleOrFlight filter 13/13. Full backend 3458/3458, frontend build passed, Chrome smoke passed."
+        },
+        "faqEvidenceBoundary": {
+          "rulesRefsRemainOpen": [],
+          "faqRefsRemainOpen": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "note": "4C-29 records representative runtime evidence and target guard hardening only; it does not close complete FEPR target selection, movement, visibility, or all return-to-hand card families."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "complete FEPR target selection and target legality matrix",
+          "complete ZoneOwnership / ControlChange / Movement matrix",
+          "complete hidden / face-down / standby target visibility model",
+          "all ReturnsTargetToHand card family coverage",
+          "full Gust official completion beyond this representative guard slice",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "full backend 3458/3458, frontend build passed, Chrome smoke passed"
+        ]
       }
     },
     {
@@ -169507,6 +169598,13 @@
         "triggerSourceEvents": "PLAY_SPELL:BATTLE_OR_FLIGHT / TARGET_BATTLEFIELD_UNIT / MOVE_TO_OWNER_BASE for the verified Battle or Flight slice only.",
         "boundary": "Does not cover complete spell-duel/battle lifecycle, complete FEPR target selection, all movement/control-zone replacement semantics, hidden/random visibility matrix, FAQ closure, PaymentEngine full matrix, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      },
+      "stage4C29": {
+        "overlay": "Post-freeze Stage 4C-29 Gust return battlefield unit power 3 or less to owner hand overlay. Records the verified OGN-169/298 Gust representative route where a valid public battlefield unit with power <= 3 returns to owner hand, with service-authoritative target guard hardening. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "GUST_RETURN_POWER_3_OR_LESS_TO_OWNER_HAND_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_SPELL:GUST / TARGET_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS / RETURN_TO_OWNER_HAND for the verified Gust slice only.",
+        "boundary": "Does not cover all ReturnsTargetToHand cards, full Gust official completion beyond this representative target-guard slice, complete FEPR target selection, complete movement/control-zone replacement semantics, hidden/random visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
       }
     }
   },
@@ -170011,6 +170109,202 @@
       "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
       "Edge of Night / FU-804412488c equipment route",
       "Karthus / FU-ee1dfb3ed3 last-breath static route remains untagged/design-gated"
+    ]
+  },
+  "stage4CBatch29GustReturnPowerThreeOrLessToOwnerHand": {
+    "stage": "4C-29",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "GUST_RETURN_POWER_3_OR_LESS_TO_OWNER_HAND_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Gust representative target-guard slice where a valid public battlefield unit with power <= 3 returns to owner hand, without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-48662b7661",
+        "representativeCardNo": "OGN·169/298",
+        "representativeCardId": 31399,
+        "cardNos": [
+          "OGN·169/298"
+        ],
+        "cardIds": [
+          31399
+        ],
+        "snapshotEntries": 1,
+        "name": "罡风",
+        "effectKinds": [
+          "GUST_RETURN_BATTLEFIELD_UNIT_POWER_3_OR_LESS_TO_HAND"
+        ],
+        "riskScore": 32,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ]
+        },
+        "stage4C29": {
+          "stage": "4C-29",
+          "overlayRef": "stage4CBatch29GustReturnPowerThreeOrLessToOwnerHand",
+          "overlayStatus": "GUST_RETURN_POWER_3_OR_LESS_TO_OWNER_HAND_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "GUST_SPELL_PLAYED",
+            "VALID_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS_TARGET_SELECTED",
+            "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+            "RETURN_TARGET_TO_OWNER_HAND",
+            "INVALID_TARGET_NO_RETURN_NO_LEAK"
+          ],
+          "guardEvidence": [
+            "power > 3 target rejected",
+            "non-battlefield/base unit rejected",
+            "stale object rejected",
+            "face-down standby rejected without leak",
+            "battlefield equipment rejected"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+            "focusedResults": [
+              "Gust/Return/Hand filter passed 112/112",
+              "Gust/BattleOrFlight filter passed 13/13"
+            ],
+            "fullBackendBuildSmoke": "backend full 3458/3458, frontend build passed, Chrome smoke passed"
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN-169/298 Gust resolves against a valid public battlefield unit with power <= 3 and returns that target to its owner hand. Service-authoritative target guards reject power > 3, non-battlefield/base units, stale objects, face-down standby objects, and battlefield equipment without return or leak.",
+      "runtimePath": [
+        "PLAY_SPELL:GUST",
+        "TARGET_PUBLIC_BATTLEFIELD_UNIT_POWER_3_OR_LESS",
+        "SERVICE_AUTHORITATIVE_TARGET_GUARD",
+        "RETURN_TARGET_TO_OWNER_HAND"
+      ],
+      "guardEvidence": [
+        "power > 3 target does not return to hand",
+        "non-battlefield/base unit target does not return to hand",
+        "stale object target does not return to hand",
+        "face-down standby target does not leak or return",
+        "battlefield equipment target does not return to hand"
+      ],
+      "notCovered": [
+        "all ReturnsTargetToHand cards",
+        "full Gust official completion beyond this representative target-guard slice",
+        "complete FEPR target selection and target-change matrix",
+        "complete ZoneOwnership / ControlChange / Movement matrix",
+        "complete hidden / face-down / standby target visibility model",
+        "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+        "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+        "Edge of Night / FU-804412488c equipment route",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "Aphelios / FU-67c6b0186e mode-choice / mode-memory route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C29VerifiedFunctionalUnits": 1,
+      "stage4C29VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 1,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-00ee09c2cc",
+          "representativeCardNo": "SFD·202/221",
+          "name": "恶意收购",
+          "snapshotEntries": 1,
+          "note": "Hostile Takeover remains deferred because gain-control plus ready enemy battlefield unit legality is broader than the 4C-29 Gust target guard slice."
+        },
+        {
+          "functionalUnitId": "FU-b05eda44ce",
+          "representativeCardNo": "OGN·025/298",
+          "name": "暴怒冲动",
+          "snapshotEntries": 1,
+          "note": "Berserk Impulse remains deferred due to opponent top-unit hidden-zone and spell/battle complexity."
+        },
+        {
+          "functionalUnitId": "FU-804412488c",
+          "representativeCardNo": "SFD·139/221",
+          "name": "夜之锋刃",
+          "snapshotEntries": 1,
+          "note": "Edge of Night remains deferred due to equipment, layer, targeting, and FAQ complexity."
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains untagged/design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Gust is the only FU tagged by 4C-29."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "gustStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "gustStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "representativeImplementedTestedOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3458/3458, frontend build passed, Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete FEPR target selection and target legality matrix",
+      "complete ZoneOwnership / ControlChange / Movement matrix",
+      "complete hidden / face-down / standby target visibility model",
+      "all ReturnsTargetToHand card family coverage",
+      "full Gust official completion beyond this representative target-guard slice",
+      "full backend 3458/3458, frontend build passed, Chrome smoke passed",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+      "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+      "Edge of Night / FU-804412488c equipment route",
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains untagged/design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
     ]
   }
 }
