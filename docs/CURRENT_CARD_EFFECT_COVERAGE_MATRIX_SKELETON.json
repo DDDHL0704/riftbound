@@ -12914,6 +12914,25 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C40": {
+        "stage": "4C-40",
+        "overlayRef": "stage4CBatch40SeaMonsterHookPlayEquipmentGuard",
+        "overlayStatus": "SEA_MONSTER_HOOK_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "SEA_MONSTER_HOOK_EQUIPMENT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+          "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "272/272 passed",
+          "backendFull": "pending A final verification",
+          "frontendBuildSmoke": "pending A final verification",
+          "note": "Stage 4C-40 records ultra-narrow representative Sea Monster Hook play-equipment guard evidence only; no activated ability, top-five/free play/recycle, equipment layer, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open"
       }
     },
     {
@@ -70494,6 +70513,31 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C40": {
+        "stage": "4C-40",
+        "overlayRef": "stage4CBatch40SeaMonsterHookPlayEquipmentGuard",
+        "overlayStatus": "SEA_MONSTER_HOOK_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "SEA_MONSTER_HOOK_EQUIPMENT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+          "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "272/272 passed",
+          "backendFull": "pending A final verification",
+          "frontendBuildSmoke": "pending A final verification",
+          "note": "Stage 4C-40 records ultra-narrow representative Sea Monster Hook play-equipment guard evidence only; no activated ability, top-five/free play/recycle, equipment layer, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "representative play-equipment route accepted",
+          "invalid source rejected without mutation or leak",
+          "invalid target rejected without mutation or leak",
+          "invalid cost rejected without mutation or leak"
+        ]
       }
     },
     {
@@ -170335,6 +170379,13 @@
         "triggerSourceEvents": "PLAY_EQUIPMENT:ZHONYAS_HOURGLASS for the verified Zhonya guard slice only.",
         "boundary": "Does not cover full standby/reaction semantics, destroy replacement, recall interactions, equipment layer/continuous-effect matrix, FAQ adjudication, all equipment cards, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open."
+      },
+      "stage4C40": {
+        "overlay": "Post-freeze Stage 4C-40 Sea Monster Hook play-equipment guard overlay. Records the OGN-242/298 Sea Monster Hook ultra-narrow representative play-equipment guard baseline. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "SEA_MONSTER_HOOK_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_EQUIPMENT:SEA_MONSTER_HOOK for the verified Sea Monster Hook guard slice only.",
+        "boundary": "Records only representative play-equipment guard evidence for FU-2653af0380 / OGN-242/298. Does not close activated ability, top-five search/reveal, free play, recycle, equipment layer, FAQ adjudication, all equipment cards, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
       }
     }
   },
@@ -172973,6 +173024,193 @@
       "recall interactions",
       "complete equipment layer / continuous-effect matrix",
       "FAQ adjudication for Zhonya refs",
+      "all equipment cards",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch40SeaMonsterHookPlayEquipmentGuard": {
+    "stage": "4C-40",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "SEA_MONSTER_HOOK_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Sea Monster Hook ultra-narrow representative play-equipment guard baseline without changing 4B freeze status, clearing FAQ/engine flags, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-2653af0380",
+        "representativeCardNo": "OGN·242/298",
+        "representativeCardId": 31482,
+        "cardNos": [
+          "OGN·242/298"
+        ],
+        "cardIds": [
+          31482
+        ],
+        "snapshotEntries": 1,
+        "name": "海兽钓钩",
+        "effectKinds": [
+          "SEA_MONSTER_HOOK_PLAY_EQUIPMENT"
+        ],
+        "riskScore": 110,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p9",
+            "JFAQ-251023 p2",
+            "JFAQ-251023 p3",
+            "SOUL-JFAQ-260114 p22"
+          ]
+        },
+        "stage4C40": {
+          "stage": "4C-40",
+          "overlayRef": "stage4CBatch40SeaMonsterHookPlayEquipmentGuard",
+          "overlayStatus": "SEA_MONSTER_HOOK_PLAY_EQUIPMENT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "SEA_MONSTER_HOOK_EQUIPMENT_PLAYED",
+            "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+            "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+            "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "272/272 passed",
+            "backendFull": "pending A final verification",
+            "frontendBuildSmoke": "pending A final verification",
+            "note": "Stage 4C-40 records ultra-narrow representative Sea Monster Hook play-equipment guard evidence only; no activated ability, top-five/free play/recycle, equipment layer, FAQ, or full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "representative play-equipment route accepted",
+            "invalid source rejected without mutation or leak",
+            "invalid target rejected without mutation or leak",
+            "invalid cost rejected without mutation or leak"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN-242/298 Sea Monster Hook plays through an ultra-narrow representative play-equipment guard route. Service-authoritative guards reject invalid source, invalid target, and invalid cost paths without mutation or leak.",
+      "runtimePath": [
+        "PLAY_EQUIPMENT:SEA_MONSTER_HOOK",
+        "SERVICE_AUTHORITATIVE_PLAY_EQUIPMENT_GUARD",
+        "REPRESENTATIVE_PLAY_EQUIPMENT_ROUTE",
+        "INVALID_SOURCE_TARGET_COST_GUARDS"
+      ],
+      "guardEvidence": [
+        "representative play-equipment route accepted",
+        "invalid source no mutation / no leak",
+        "invalid target no mutation / no leak",
+        "invalid cost no mutation / no leak"
+      ],
+      "notCovered": [
+        "activated ability semantics",
+        "top-five search / reveal / choice semantics",
+        "free play route",
+        "recycle route",
+        "complete equipment layer / continuous-effect matrix",
+        "FAQ adjudication for Sea Monster Hook refs",
+        "all equipment cards",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "Aphelios / FU-67c6b0186e mode-choice / mode-memory route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C40VerifiedFunctionalUnits": 1,
+      "stage4C40VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeControlReadyTargetGuardVerifiedFunctionalUnits": 1,
+      "cumulativeOpponentTopUnitPlayGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentAssembleGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentPlayGuardVerifiedFunctionalUnits": 3,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Sea Monster Hook is the only FU tagged by 4C-40."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "seaMonsterHookStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "seaMonsterHookStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "BREAK-JFAQ-260416 p9",
+        "JFAQ-251023 p2",
+        "JFAQ-251023 p3",
+        "SOUL-JFAQ-260114 p22"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "pending A final verification"
+    },
+    "remainingP0P1": [
+      "activated ability semantics",
+      "top-five search / reveal / choice semantics",
+      "free play route",
+      "recycle route",
+      "complete equipment layer / continuous-effect matrix",
+      "FAQ adjudication for Sea Monster Hook refs",
       "all equipment cards",
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
       "formal 18-step E2E acceptance"
