@@ -25200,6 +25200,31 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C45": {
+        "stage": "4C-45",
+        "overlayRef": "stage4CBatch45SwitcherooBattlefieldPowerSwapGuard",
+        "overlayStatus": "SWITCHEROO_BATTLEFIELD_POWER_SWAP_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "SWITCHEROO_SPELL_PLAYED",
+          "SERVICE_AUTHORITATIVE_BATTLEFIELD_POWER_SWAP_GUARD",
+          "REPRESENTATIVE_BATTLEFIELD_POWER_SWAP_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_TIMING_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "284/284 passed",
+          "backendFull": "3594/3594 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-45 records ultra-narrow representative Switcheroo battlefield power-swap guard evidence only; no full battle math, LayerEngine/continuous effect semantics, cleanup/replacement/duration, hidden/random-zone behavior, payment/timing, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "representative battlefield power-swap route accepted",
+          "invalid source rejected without mutation or leak",
+          "invalid target rejected without mutation or leak",
+          "invalid timing rejected without mutation or leak"
+        ]
       }
     },
     {
@@ -94039,14 +94064,39 @@
           ]
         },
         "automatedTests": {
-          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
-          "sourceScenarios": [
-            "3C-power-swap-damage-pressure"
-          ],
-          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
-        }
+        "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+        "sourceScenarios": [
+          "3C-power-swap-damage-pressure"
+        ],
+        "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
       }
     },
+    "stage4C45": {
+      "stage": "4C-45",
+      "overlayRef": "stage4CBatch45SwitcherooBattlefieldPowerSwapGuard",
+      "overlayStatus": "SWITCHEROO_BATTLEFIELD_POWER_SWAP_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+      "runtimePath": [
+        "SWITCHEROO_SPELL_PLAYED",
+        "SERVICE_AUTHORITATIVE_BATTLEFIELD_POWER_SWAP_GUARD",
+        "REPRESENTATIVE_BATTLEFIELD_POWER_SWAP_ROUTE",
+        "INVALID_SOURCE_TARGET_OR_TIMING_NO_MUTATION_NO_LEAK"
+      ],
+      "automatedEvidence": {
+        "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+        "focused": "284/284 passed",
+        "backendFull": "3594/3594 passed",
+        "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+        "note": "Stage 4C-45 records ultra-narrow representative Switcheroo battlefield power-swap guard evidence only; no full battle math, LayerEngine/continuous effect semantics, cleanup/replacement/duration, hidden/random-zone behavior, payment/timing, FAQ, or full-official coverage is claimed."
+      },
+      "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+      "guardEvidence": [
+        "representative battlefield power-swap route accepted",
+        "invalid source rejected without mutation or leak",
+        "invalid target rejected without mutation or leak",
+        "invalid timing rejected without mutation or leak"
+      ]
+    }
+  },
     {
       "functionalUnitId": "FU-0cb736834e",
       "signatureHash": "0cb736834e8b47742447ff83ad10252d76cc29bb",
@@ -170590,6 +170640,13 @@
         "triggerSourceEvents": "PLAY_UNIT:AKSHAN for the verified Akshan guard slice only.",
         "boundary": "Records only representative play-unit guard evidence for FU-7419ee7d9d / SFD-109/221. Does not close optional assemble, extra play, cleanup/replacement/duration, movement/control-zone, payment/cost windows, targeting/stack timing, LayerEngine/continuous effects, FAQ adjudication, all Akshan official text, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
+      },
+      "stage4C45": {
+        "overlay": "Post-freeze Stage 4C-45 Switcheroo battlefield power-swap guard overlay. Records the SFD-145/221 Switcheroo ultra-narrow representative battlefield power-swap guard baseline. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "SWITCHEROO_BATTLEFIELD_POWER_SWAP_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_SPELL:SWITCHEROO / SWAP_TWO_BATTLEFIELD_UNIT_POWERS for the verified Switcheroo guard slice only.",
+        "boundary": "Records only representative battlefield power-swap guard evidence for FU-0b6332bbf0 / SFD-145/221. Does not close full battle math, layer/continuous effect semantics, cleanup/replacement/duration, hidden/random-zone behavior, payment/timing, FAQ adjudication, all Switcheroo official text, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
       }
     }
   },
@@ -174199,6 +174256,188 @@
     ],
     "remainingP2": [
       "Switcheroo / FU-0b6332bbf0 tested-but-high-risk guard candidate remains pending",
+      "Void Burrower / FU-6e7d0dba2c and Sett / FU-6308c2db01 remain legend-domain/shared-oracle candidates"
+    ]
+  },
+  "stage4CBatch45SwitcherooBattlefieldPowerSwapGuard": {
+    "stage": "4C-45",
+    "updatedAt": "2026-05-11",
+    "overlayStatus": "SWITCHEROO_BATTLEFIELD_POWER_SWAP_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Switcheroo ultra-narrow representative battlefield power-swap guard baseline without changing 4B freeze status, clearing FAQ/engine flags, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-0b6332bbf0",
+        "representativeCardNo": "SFD·145/221",
+        "representativeCardId": 33237,
+        "cardNos": [
+          "SFD·145/221"
+        ],
+        "cardIds": [
+          33237
+        ],
+        "snapshotEntries": 1,
+        "name": "换换乐",
+        "effectKinds": [
+          "SWITCHEROO_SWAP_TWO_BATTLEFIELD_UNIT_POWERS"
+        ],
+        "riskScore": 89,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p14"
+          ]
+        },
+        "stage4C45": {
+          "stage": "4C-45",
+          "overlayRef": "stage4CBatch45SwitcherooBattlefieldPowerSwapGuard",
+          "overlayStatus": "SWITCHEROO_BATTLEFIELD_POWER_SWAP_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "SWITCHEROO_SPELL_PLAYED",
+            "SERVICE_AUTHORITATIVE_BATTLEFIELD_POWER_SWAP_GUARD",
+            "REPRESENTATIVE_BATTLEFIELD_POWER_SWAP_ROUTE",
+            "INVALID_SOURCE_TARGET_OR_TIMING_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "284/284 passed",
+            "backendFull": "3594/3594 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-45 records ultra-narrow representative Switcheroo battlefield power-swap guard evidence only; no full battle math, LayerEngine/continuous effect semantics, cleanup/replacement/duration, hidden/random-zone behavior, payment/timing, FAQ, or full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "representative battlefield power-swap route accepted",
+            "invalid source rejected without mutation or leak",
+            "invalid target rejected without mutation or leak",
+            "invalid timing rejected without mutation or leak"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-145/221 Switcheroo swaps two battlefield unit powers through an ultra-narrow representative guard route. Service-authoritative guards reject invalid source, invalid target, and invalid timing paths without mutation or leak.",
+      "runtimePath": [
+        "PLAY_SPELL:SWITCHEROO",
+        "SERVICE_AUTHORITATIVE_BATTLEFIELD_POWER_SWAP_GUARD",
+        "REPRESENTATIVE_BATTLEFIELD_POWER_SWAP_ROUTE",
+        "INVALID_SOURCE_TARGET_TIMING_GUARDS"
+      ],
+      "guardEvidence": [
+        "representative battlefield power-swap route accepted",
+        "invalid source no mutation / no leak",
+        "invalid target no mutation / no leak",
+        "invalid timing no mutation / no leak"
+      ],
+      "notCovered": [
+        "full battle math",
+        "LayerEngine / continuous effect semantics",
+        "cleanup / replacement / duration matrix",
+        "hidden / random-zone behavior",
+        "payment / timing matrix",
+        "FAQ adjudication for Switcheroo refs",
+        "all Switcheroo official text",
+        "Void Burrower / FU-6e7d0dba2c legend-domain shared-oracle batch",
+        "Sett / FU-6308c2db01 legend-domain shared-oracle batch",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C45VerifiedFunctionalUnits": 1,
+      "stage4C45VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeControlReadyTargetGuardVerifiedFunctionalUnits": 1,
+      "cumulativeOpponentTopUnitPlayGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentAssembleGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentPlayGuardVerifiedFunctionalUnits": 5,
+      "cumulativePlayKeywordUnitGuardVerifiedFunctionalUnits": 1,
+      "cumulativePlayUnitGuardVerifiedFunctionalUnits": 1,
+      "cumulativeBattlefieldPowerSwapGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-6e7d0dba2c",
+          "representativeCardNo": "SFD·187/221",
+          "name": "虚空遁地兽",
+          "snapshotEntries": 2,
+          "note": "Void Burrower remains better suited for a legend-domain/shared-oracle design batch."
+        },
+        {
+          "functionalUnitId": "FU-6308c2db01",
+          "representativeCardNo": "OGN·269/298",
+          "name": "腕豪",
+          "snapshotEntries": 3,
+          "note": "Sett remains better suited for a legend-domain/shared-oracle design batch."
+        }
+      ],
+      "note": "Switcheroo is the only FU tagged by 4C-45."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "switcherooStage4BStatusRemains": "IMPLEMENTED_TESTED",
+      "switcherooStage4BFlagsRemain": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "SOUL-JFAQ-260114 p14"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3594/3594; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "full battle math",
+      "LayerEngine / continuous effect semantics",
+      "cleanup / replacement / duration matrix",
+      "hidden / random-zone behavior",
+      "payment / timing matrix",
+      "FAQ adjudication for Switcheroo refs",
+      "all Switcheroo official text",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
       "Void Burrower / FU-6e7d0dba2c and Sett / FU-6308c2db01 remain legend-domain/shared-oracle candidates"
     ]
   }
