@@ -37567,6 +37567,28 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C34": {
+        "stage": "4C-34",
+        "overlayRef": "stage4CBatch34IsolateMoveEnemyBattlefieldUnitToOwnerBaseNoDrawGuard",
+        "overlayStatus": "ISOLATE_MOVE_ENEMY_BATTLEFIELD_UNIT_TO_OWNER_BASE_NO_DRAW_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "ISOLATE_SPELL_PLAYED",
+          "ENEMY_PUBLIC_BATTLEFIELD_UNIT_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "MOVE_TARGET_TO_OWNER_BASE",
+          "NO_DRAW_CONFIRMED",
+          "INVALID_TARGET_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "46/46",
+          "adjacentGuard": "48/48",
+          "backendFull": "3495/3495",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-34 records representative Isolate movement guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -116270,6 +116292,39 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C34": {
+        "stage": "4C-34",
+        "overlayRef": "stage4CBatch34IsolateMoveEnemyBattlefieldUnitToOwnerBaseNoDrawGuard",
+        "overlayStatus": "ISOLATE_MOVE_ENEMY_BATTLEFIELD_UNIT_TO_OWNER_BASE_NO_DRAW_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "ISOLATE_SPELL_PLAYED",
+          "ENEMY_PUBLIC_BATTLEFIELD_UNIT_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "MOVE_TARGET_TO_OWNER_BASE",
+          "NO_DRAW_CONFIRMED",
+          "INVALID_TARGET_NO_MUTATION_NO_LEAK"
+        ],
+        "guardEvidence": [
+          "valid enemy public battlefield unit is moved to owner base",
+          "no card draw occurs for the representative route",
+          "friendly battlefield unit rejected",
+          "enemy base unit rejected",
+          "stale unit rejected",
+          "face-down standby rejected without leak",
+          "enemy battlefield equipment rejected",
+          "enemy battlefield spell object rejected",
+          "enemy battlefield rune object rejected"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "46/46",
+          "adjacentGuard": "48/48",
+          "backendFull": "3495/3495",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-34 records representative Isolate movement guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -169995,6 +170050,13 @@
         "triggerSourceEvents": "PLAY_SPELL:CHARM / TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT / MOVE_TO_OWNER_BASE for the verified Charm slice only.",
         "boundary": "Does not cover complete movement/roam/precise battlefield model, all movement spell family coverage, complete FEPR target selection, hidden/random visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      },
+      "stage4C34": {
+        "overlay": "Post-freeze Stage 4C-34 Isolate move enemy battlefield unit to owner base no-draw overlay. Records the UNL-124/219 Isolate representative route where a valid enemy public battlefield unit is moved to its owner base, no card draw occurs for the locked fixture, and service-authoritative target guards reject invalid targets. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "ISOLATE_MOVE_ENEMY_BATTLEFIELD_UNIT_TO_OWNER_BASE_NO_DRAW_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_SPELL:ISOLATE / TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT / MOVE_TO_OWNER_BASE / NO_CARD_DRAW for the verified Isolate slice only.",
+        "boundary": "Does not cover Isolate's isolated-enemy draw branch, complete movement/roam/precise battlefield model, all movement spell family coverage, complete FEPR target selection, hidden/random visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
       }
     }
   },
@@ -171491,6 +171553,222 @@
       "fullBackendBuildSmoke": "backend full 3487/3487; frontend build and Chrome smoke pending A final run"
     },
     "remainingP0P1": [
+      "complete movement / roam / precise battlefield model",
+      "complete FEPR target selection and target legality matrix",
+      "complete ZoneOwnership / ControlChange / Movement matrix",
+      "complete hidden / face-down / standby target visibility model",
+      "all movement spell family coverage",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Vengeance / FU-07104fa58a destroy unit route",
+      "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+      "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+      "Edge of Night / FU-804412488c equipment route",
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch34IsolateMoveEnemyBattlefieldUnitToOwnerBaseNoDrawGuard": {
+    "stage": "4C-34",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "ISOLATE_MOVE_ENEMY_BATTLEFIELD_UNIT_TO_OWNER_BASE_NO_DRAW_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Isolate representative target-guard slice where a valid enemy public battlefield unit is moved to owner base without drawing in the locked fixture, without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-175d573ae4",
+        "representativeCardNo": "UNL-124/219",
+        "representativeCardId": 34667,
+        "cardNos": [
+          "UNL-124/219"
+        ],
+        "cardIds": [
+          34667
+        ],
+        "snapshotEntries": 1,
+        "name": "隔绝",
+        "effectKinds": [
+          "ISOLATE_MOVE_ENEMY_BATTLEFIELD_UNIT_TO_BASE_NO_DRAW"
+        ],
+        "riskScore": 25,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ]
+        },
+        "stage4C34": {
+          "stage": "4C-34",
+          "overlayRef": "stage4CBatch34IsolateMoveEnemyBattlefieldUnitToOwnerBaseNoDrawGuard",
+          "overlayStatus": "ISOLATE_MOVE_ENEMY_BATTLEFIELD_UNIT_TO_OWNER_BASE_NO_DRAW_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "ISOLATE_SPELL_PLAYED",
+            "ENEMY_PUBLIC_BATTLEFIELD_UNIT_TARGET_SELECTED",
+            "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+            "MOVE_TARGET_TO_OWNER_BASE",
+            "NO_DRAW_CONFIRMED",
+            "INVALID_TARGET_NO_MUTATION_NO_LEAK"
+          ],
+          "guardEvidence": [
+            "valid enemy public battlefield unit is moved to owner base",
+            "no card draw occurs for the representative route",
+            "friendly battlefield unit rejected",
+            "enemy base unit rejected",
+            "stale unit rejected",
+            "face-down standby rejected without leak",
+            "enemy battlefield equipment rejected",
+            "enemy battlefield spell object rejected",
+            "enemy battlefield rune object rejected"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "46/46",
+            "adjacentGuard": "48/48",
+            "backendFull": "3495/3495",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-34 records representative Isolate movement guard evidence only; no full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "UNL-124/219 Isolate resolves against a valid enemy public battlefield unit, moves that target to its owner base, and does not draw a card in the locked no-isolated-enemy fixture. Service-authoritative target guards reject friendly battlefield units, enemy base units, stale units, face-down standby objects, enemy battlefield equipment, enemy battlefield spell objects, and enemy battlefield rune objects without mutation or leak.",
+      "runtimePath": [
+        "PLAY_SPELL:ISOLATE",
+        "TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT",
+        "SERVICE_AUTHORITATIVE_TARGET_GUARD",
+        "MOVE_TARGET_TO_OWNER_BASE",
+        "NO_CARD_DRAW"
+      ],
+      "guardEvidence": [
+        "valid enemy public battlefield unit is moved to owner base",
+        "representative route emits no CARD_DRAWN event",
+        "friendly battlefield unit target does not mutate",
+        "enemy base unit target does not mutate",
+        "stale unit target does not mutate",
+        "face-down standby target does not leak or mutate",
+        "enemy battlefield equipment target does not mutate",
+        "enemy battlefield spell object target does not mutate",
+        "enemy battlefield rune object target does not mutate"
+      ],
+      "notCovered": [
+        "Isolate isolated-enemy draw branch",
+        "complete movement / roam / precise battlefield model",
+        "all movement spell family coverage",
+        "complete FEPR target selection and target-change matrix",
+        "complete ZoneOwnership / ControlChange / Movement matrix",
+        "complete hidden / face-down / standby target visibility model",
+        "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+        "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+        "Edge of Night / FU-804412488c equipment route",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "Aphelios / FU-67c6b0186e mode-choice / mode-memory route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C34VerifiedFunctionalUnits": 1,
+      "stage4C34VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-07104fa58a",
+          "representativeCardNo": "OGN·229/298",
+          "name": "复仇",
+          "snapshotEntries": 1,
+          "note": "Vengeance remains the next low-coupling destroy-target candidate after the Isolate movement guard slice."
+        },
+        {
+          "functionalUnitId": "FU-00ee09c2cc",
+          "representativeCardNo": "SFD·202/221",
+          "name": "恶意收购",
+          "snapshotEntries": 1,
+          "note": "Hostile Takeover remains high-risk because gain-control plus ready enemy battlefield unit legality is broader than the 4C-34 Isolate guard slice."
+        },
+        {
+          "functionalUnitId": "FU-b05eda44ce",
+          "representativeCardNo": "OGN·025/298",
+          "name": "暴怒冲动",
+          "snapshotEntries": 1,
+          "note": "Berserk Impulse remains high-risk due to opponent top-unit hidden-zone and spell/battle complexity."
+        },
+        {
+          "functionalUnitId": "FU-804412488c",
+          "representativeCardNo": "SFD·139/221",
+          "name": "夜之锋刃",
+          "snapshotEntries": 1,
+          "note": "Edge of Night remains high-risk due to equipment, layer, targeting, and FAQ complexity."
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Isolate is the only FU tagged by 4C-34."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "isolateStage4BStatusRemains": "NEEDS_ENGINE_SUPPORT",
+      "isolateStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3495/3495; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete Isolate isolated-enemy draw branch",
       "complete movement / roam / precise battlefield model",
       "complete FEPR target selection and target legality matrix",
       "complete ZoneOwnership / ControlChange / Movement matrix",
