@@ -23179,6 +23179,25 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C44": {
+        "stage": "4C-44",
+        "overlayRef": "stage4CBatch44AkshanPlayUnitGuard",
+        "overlayStatus": "AKSHAN_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "AKSHAN_UNIT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_UNIT_GUARD",
+          "REPRESENTATIVE_PLAY_UNIT_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "189/189 passed",
+          "backendFull": "3582/3582 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-44 records ultra-narrow representative Akshan play-unit guard evidence only; no optional assemble, extra play, cleanup/replacement/duration, movement/control-zone, payment/cost windows, targeting/stack timing, LayerEngine, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open"
       }
     },
     {
@@ -89847,6 +89866,31 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C44": {
+        "stage": "4C-44",
+        "overlayRef": "stage4CBatch44AkshanPlayUnitGuard",
+        "overlayStatus": "AKSHAN_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "AKSHAN_UNIT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_UNIT_GUARD",
+          "REPRESENTATIVE_PLAY_UNIT_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "189/189 passed",
+          "backendFull": "3582/3582 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-44 records ultra-narrow representative Akshan play-unit guard evidence only; no optional assemble, extra play, cleanup/replacement/duration, movement/control-zone, payment/cost windows, targeting/stack timing, LayerEngine, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "representative play-unit route accepted",
+          "invalid source rejected without mutation or leak",
+          "invalid target rejected without mutation or leak",
+          "invalid cost rejected without mutation or leak"
+        ]
       }
     },
     {
@@ -170539,6 +170583,13 @@
         "triggerSourceEvents": "PLAY_EQUIPMENT:SFUR_SONG for the verified Sfur Song guard slice only.",
         "boundary": "Records only representative play-equipment guard evidence for FU-9a623b3185 / SFD-059/221. Does not close copied host skill text, continuous text/layer, complete assemble/equipment attach lifecycle, equipment control/zone movement, FAQ full behavior, all equipment cards, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
+      },
+      "stage4C44": {
+        "overlay": "Post-freeze Stage 4C-44 Akshan play-unit guard overlay. Records the SFD-109/221 Akshan ultra-narrow representative play-unit guard baseline. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "AKSHAN_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_UNIT:AKSHAN for the verified Akshan guard slice only.",
+        "boundary": "Records only representative play-unit guard evidence for FU-7419ee7d9d / SFD-109/221. Does not close optional assemble, extra play, cleanup/replacement/duration, movement/control-zone, payment/cost windows, targeting/stack timing, LayerEngine/continuous effects, FAQ adjudication, all Akshan official text, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
       }
     }
   },
@@ -173950,6 +174001,203 @@
     ],
     "remainingP2": [
       "Akshan / FU-7419ee7d9d direct-card candidate remains pending",
+      "Switcheroo / FU-0b6332bbf0 tested-but-high-risk guard candidate remains pending",
+      "Void Burrower / FU-6e7d0dba2c and Sett / FU-6308c2db01 remain legend-domain/shared-oracle candidates"
+    ]
+  },
+  "stage4CBatch44AkshanPlayUnitGuard": {
+    "stage": "4C-44",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "AKSHAN_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Akshan ultra-narrow representative play-unit guard baseline without changing 4B freeze status, clearing FAQ/engine flags, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-7419ee7d9d",
+        "representativeCardNo": "SFD·109/221",
+        "representativeCardId": 33194,
+        "cardNos": [
+          "SFD·109/221"
+        ],
+        "cardIds": [
+          33194
+        ],
+        "snapshotEntries": 1,
+        "name": "阿克尚",
+        "effectKinds": [
+          "AKSHAN_NO_OPTIONAL_ASSEMBLE_NO_EXTRA_PLAY_UNIT"
+        ],
+        "riskScore": 86,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p18",
+            "SOUL-JFAQ-260114 p23"
+          ]
+        },
+        "stage4C44": {
+          "stage": "4C-44",
+          "overlayRef": "stage4CBatch44AkshanPlayUnitGuard",
+          "overlayStatus": "AKSHAN_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "AKSHAN_UNIT_PLAYED",
+            "SERVICE_AUTHORITATIVE_PLAY_UNIT_GUARD",
+            "REPRESENTATIVE_PLAY_UNIT_ROUTE",
+            "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "189/189 passed",
+            "backendFull": "3582/3582 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-44 records ultra-narrow representative Akshan play-unit guard evidence only; no optional assemble, extra play, cleanup/replacement/duration, movement/control-zone, payment/cost windows, targeting/stack timing, LayerEngine, FAQ, or full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "representative play-unit route accepted",
+            "invalid source rejected without mutation or leak",
+            "invalid target rejected without mutation or leak",
+            "invalid cost rejected without mutation or leak"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-109/221 Akshan plays through an ultra-narrow representative play-unit guard route. Service-authoritative guards reject invalid source, invalid target, and invalid cost paths without mutation or leak.",
+      "runtimePath": [
+        "PLAY_UNIT:AKSHAN",
+        "SERVICE_AUTHORITATIVE_PLAY_UNIT_GUARD",
+        "REPRESENTATIVE_PLAY_UNIT_ROUTE",
+        "INVALID_SOURCE_TARGET_COST_GUARDS"
+      ],
+      "guardEvidence": [
+        "representative play-unit route accepted",
+        "invalid source no mutation / no leak",
+        "invalid target no mutation / no leak",
+        "invalid cost no mutation / no leak"
+      ],
+      "notCovered": [
+        "optional assemble",
+        "extra play semantics",
+        "cleanup / replacement / duration matrix",
+        "movement / control-zone matrix",
+        "payment / cost windows",
+        "targeting / stack timing",
+        "LayerEngine / continuous effects",
+        "FAQ adjudication for Akshan refs",
+        "all Akshan official text",
+        "Switcheroo / FU-0b6332bbf0 tested-but-high-risk guard candidate",
+        "Void Burrower / FU-6e7d0dba2c legend-domain shared-oracle batch",
+        "Sett / FU-6308c2db01 legend-domain shared-oracle batch",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C44VerifiedFunctionalUnits": 1,
+      "stage4C44VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeControlReadyTargetGuardVerifiedFunctionalUnits": 1,
+      "cumulativeOpponentTopUnitPlayGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentAssembleGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentPlayGuardVerifiedFunctionalUnits": 5,
+      "cumulativePlayKeywordUnitGuardVerifiedFunctionalUnits": 1,
+      "cumulativePlayUnitGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-0b6332bbf0",
+          "representativeCardNo": "SFD·145/221",
+          "name": "换换乐",
+          "snapshotEntries": 1,
+          "note": "Switcheroo remains the next tested-but-high-risk guard overlay candidate."
+        },
+        {
+          "functionalUnitId": "FU-6e7d0dba2c",
+          "representativeCardNo": "SFD·187/221",
+          "name": "虚空遁地兽",
+          "snapshotEntries": 2,
+          "note": "Void Burrower remains better suited for a legend-domain/shared-oracle design batch."
+        },
+        {
+          "functionalUnitId": "FU-6308c2db01",
+          "representativeCardNo": "OGN·269/298",
+          "name": "腕豪",
+          "snapshotEntries": 3,
+          "note": "Sett remains better suited for a legend-domain/shared-oracle design batch."
+        }
+      ],
+      "note": "Akshan is the only FU tagged by 4C-44."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "akshanStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "akshanStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "SOUL-JFAQ-260114 p18",
+        "SOUL-JFAQ-260114 p23"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3582/3582; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "optional assemble",
+      "extra play semantics",
+      "cleanup / replacement / duration matrix",
+      "movement / control-zone matrix",
+      "payment / cost windows",
+      "targeting / stack timing",
+      "LayerEngine / continuous effects",
+      "FAQ adjudication for Akshan refs",
+      "all Akshan official text",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
       "Switcheroo / FU-0b6332bbf0 tested-but-high-risk guard candidate remains pending",
       "Void Burrower / FU-6e7d0dba2c and Sett / FU-6308c2db01 remain legend-domain/shared-oracle candidates"
     ]
