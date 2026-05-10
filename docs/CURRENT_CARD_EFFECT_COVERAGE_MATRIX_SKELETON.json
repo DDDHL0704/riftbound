@@ -27961,6 +27961,26 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C36": {
+        "stage": "4C-36",
+        "overlayRef": "stage4CBatch36HostileTakeoverControlReadyTargetGuard",
+        "overlayStatus": "HOSTILE_TAKEOVER_CONTROL_READY_TARGET_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "HOSTILE_TAKEOVER_SPELL_PLAYED",
+          "ENEMY_PUBLIC_BATTLEFIELD_UNIT_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "GAIN_CONTROL_OF_TARGET",
+          "READY_TARGET",
+          "INVALID_TARGET_NO_CONTROL_CHANGE_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "backendFull": "3515/3515",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-36 records representative Hostile Takeover control-ready target guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open"
       }
     },
     {
@@ -100191,6 +100211,36 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C36": {
+        "stage": "4C-36",
+        "overlayRef": "stage4CBatch36HostileTakeoverControlReadyTargetGuard",
+        "overlayStatus": "HOSTILE_TAKEOVER_CONTROL_READY_TARGET_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "HOSTILE_TAKEOVER_SPELL_PLAYED",
+          "ENEMY_PUBLIC_BATTLEFIELD_UNIT_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "GAIN_CONTROL_OF_TARGET",
+          "READY_TARGET",
+          "INVALID_TARGET_NO_CONTROL_CHANGE_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "backendFull": "3515/3515",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-36 records representative Hostile Takeover control-ready target guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "valid enemy public battlefield unit changes control and is readied",
+          "friendly battlefield unit rejected without control change or leak",
+          "enemy base unit rejected without control change or leak",
+          "stale unit rejected without control change or leak",
+          "face-down standby rejected without leak",
+          "enemy battlefield equipment rejected",
+          "enemy battlefield spell object rejected",
+          "enemy battlefield rune object rejected"
+        ]
       }
     },
     {
@@ -170116,6 +170166,13 @@
         "triggerSourceEvents": "PLAY_SPELL:VENGEANCE / TARGET_PUBLIC_UNIT / DESTROY_TARGET for the verified Vengeance slice only.",
         "boundary": "Does not cover all destroy-target cards, full Vengeance official completion beyond this representative target-guard slice, complete FEPR target selection, replacement/prevention/cleanup matrix, hidden/random visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      },
+      "stage4C36": {
+        "overlay": "Post-freeze Stage 4C-36 Hostile Takeover gain-control ready target guard overlay. Records the SFD-202/221 Hostile Takeover representative route where a valid enemy public battlefield unit changes control and is readied, with service-authoritative target guard hardening. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "HOSTILE_TAKEOVER_CONTROL_READY_TARGET_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_SPELL:HOSTILE_TAKEOVER / TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT / GAIN_CONTROL / READY_TARGET for the verified Hostile Takeover slice only.",
+        "boundary": "Does not cover complete control-change matrix, ready/exhaust semantics, complete FEPR target selection, payment/battle/hidden-zone interactions, FAQ adjudication, all gain-control cards, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open."
       }
     }
   },
@@ -171986,6 +172043,211 @@
     ],
     "remainingP2": [
       "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+      "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+      "Edge of Night / FU-804412488c equipment route",
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch36HostileTakeoverControlReadyTargetGuard": {
+    "stage": "4C-36",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "HOSTILE_TAKEOVER_CONTROL_READY_TARGET_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Hostile Takeover representative target-guard slice where a valid enemy public battlefield unit changes control and is readied, without changing 4B freeze status, closing FAQ, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-00ee09c2cc",
+        "representativeCardNo": "SFD·202/221",
+        "representativeCardId": 33301,
+        "cardNos": [
+          "SFD·202/221"
+        ],
+        "cardIds": [
+          33301
+        ],
+        "snapshotEntries": 1,
+        "name": "恶意收购",
+        "effectKinds": [
+          "HOSTILE_TAKEOVER_GAIN_CONTROL_READY_ENEMY_BATTLEFIELD_UNIT"
+        ],
+        "riskScore": 86,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p22",
+            "SOUL-OFAQ-260114 p21"
+          ]
+        },
+        "stage4C36": {
+          "stage": "4C-36",
+          "overlayRef": "stage4CBatch36HostileTakeoverControlReadyTargetGuard",
+          "overlayStatus": "HOSTILE_TAKEOVER_CONTROL_READY_TARGET_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "HOSTILE_TAKEOVER_SPELL_PLAYED",
+            "ENEMY_PUBLIC_BATTLEFIELD_UNIT_TARGET_SELECTED",
+            "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+            "GAIN_CONTROL_OF_TARGET",
+            "READY_TARGET",
+            "INVALID_TARGET_NO_CONTROL_CHANGE_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "backendFull": "3515/3515",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-36 records representative Hostile Takeover control-ready target guard evidence only; no full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "valid enemy public battlefield unit changes control and is readied",
+            "friendly battlefield unit rejected without control change or leak",
+            "enemy base unit rejected without control change or leak",
+            "stale unit rejected without control change or leak",
+            "face-down standby rejected without leak",
+            "enemy battlefield equipment rejected",
+            "enemy battlefield spell object rejected",
+            "enemy battlefield rune object rejected"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-202/221 Hostile Takeover resolves against a valid enemy public battlefield unit, changes control of that target, and readies it. Service-authoritative target guards reject friendly battlefield units, enemy base units, stale units, face-down standby objects, enemy battlefield equipment, enemy battlefield spell objects, and enemy battlefield rune objects without mutation or leak.",
+      "runtimePath": [
+        "PLAY_SPELL:HOSTILE_TAKEOVER",
+        "TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT",
+        "SERVICE_AUTHORITATIVE_TARGET_GUARD",
+        "GAIN_CONTROL_OF_TARGET",
+        "READY_TARGET"
+      ],
+      "guardEvidence": [
+        "valid enemy public battlefield unit changes control and is readied",
+        "friendly battlefield unit target does not mutate",
+        "enemy base unit target does not mutate",
+        "stale unit target does not mutate",
+        "face-down standby target does not leak or mutate",
+        "enemy battlefield equipment target does not mutate",
+        "enemy battlefield spell object target does not mutate",
+        "enemy battlefield rune object target does not mutate"
+      ],
+      "notCovered": [
+        "complete control-change matrix",
+        "complete ready / exhaust semantics",
+        "complete FEPR target selection and target-change matrix",
+        "complete payment / battle / hidden-zone interactions",
+        "FAQ adjudication for SOUL-JFAQ-260114 p22 and SOUL-OFAQ-260114 p21",
+        "all gain-control cards",
+        "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+        "Edge of Night / FU-804412488c equipment route",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "Aphelios / FU-67c6b0186e mode-choice / mode-memory route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C36VerifiedFunctionalUnits": 1,
+      "stage4C36VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeControlReadyTargetGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-b05eda44ce",
+          "representativeCardNo": "OGN·025/298",
+          "name": "暴怒冲动",
+          "snapshotEntries": 1,
+          "note": "Berserk Impulse remains high-risk due to opponent top-unit hidden-zone and spell/battle complexity."
+        },
+        {
+          "functionalUnitId": "FU-804412488c",
+          "representativeCardNo": "SFD·139/221",
+          "name": "夜之锋刃",
+          "snapshotEntries": 1,
+          "note": "Edge of Night remains high-risk due to equipment, layer, targeting, and FAQ complexity."
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Hostile Takeover is the only FU tagged by 4C-36."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "hostileTakeoverStage4BStatusRemains": "IMPLEMENTED_TESTED",
+      "hostileTakeoverStage4BFlagsRemain": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "SOUL-JFAQ-260114 p22",
+        "SOUL-OFAQ-260114 p21"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3515/3515; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete control-change matrix",
+      "complete ready / exhaust semantics",
+      "complete FEPR target selection and target legality matrix",
+      "complete payment / battle / hidden-zone interactions",
+      "FAQ adjudication for SOUL-JFAQ-260114 p22 and SOUL-OFAQ-260114 p21",
+      "all gain-control cards",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
       "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
       "Edge of Night / FU-804412488c equipment route",
       "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
