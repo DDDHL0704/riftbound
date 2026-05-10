@@ -234,7 +234,8 @@
     "stage4CBatch11GhostlyCentaurCleanupTriggerEnqueue": "Stage 4C-11 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Ghostly Centaur source seeing another friendly unit destroyed, creating a friendly-destroyed +2 power trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and POWER_MODIFIED_UNTIL_END_OF_TURN; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources and sources also in cleanup removal set.",
     "stage4CBatch12ResonantSoulCleanupTriggerEnqueue": "Stage 4C-12 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Resonant Soul source whose owner is not already in DestroyedUnitOwnerIdsThisTurn seeing the first friendly unit destroyed, creating a draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN 1; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources, source also in cleanup removal set, and owner already destroyed this turn.",
     "stage4CBatch13StackDestroyedTriggerMigration": "Stage 4C-13 overlay summary for true stack destruction non-cleanup UNIT_DESTROYED route migration on Ghostly Centaur and Resonant Soul; old P79 immediate compatibility is migrated to queue/priority semantics for these two FUs only.",
-    "stage4CBatch14SavageJawfishTriggerEnqueue": "Stage 4C-14 overlay summary for Savage Jawfish true stack and Starfall lethal cleanup friendly-destroyed trigger enqueue into EXPERIENCE_GAINED +1; does not grant full-official coverage."
+    "stage4CBatch14SavageJawfishTriggerEnqueue": "Stage 4C-14 overlay summary for Savage Jawfish true stack and Starfall lethal cleanup friendly-destroyed trigger enqueue into EXPERIENCE_GAINED +1; does not grant full-official coverage.",
+    "stage4CBatch15AMinionTokenFamilyModel": "Stage 4C-15A model/infrastructure overlay for stable TOKEN_FAMILY:MINION / CardObjectTags.MinionTokenFamily marker propagation on official Minion token factories and CreateBaseUnitTokens(\"随从\") paths. This lowers token subtype/family/minion-classification precondition blockers only; it does not implement Viktor trigger, does not mark any functional unit full-official, and does not authorize 1009/811 batch implementation."
   },
   "snapshotEntries": [
     {
@@ -147340,6 +147341,22 @@
         "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 10,
         "nextPressureCandidateFunctionalUnits": 9,
         "fullOfficialUpgrades": 0
+      },
+      {
+        "stage": "4C-15A",
+        "overlayRef": "stage4CBatch15AMinionTokenFamilyModel",
+        "summary": "Model/infrastructure overlay for stable TOKEN_FAMILY:MINION / CardObjectTags.MinionTokenFamily. Official Minion token factories OGN·271/298, OGN·272/298, OGN·273/298 and CreateBaseUnitTokens(\"随从\") paths carry CARD_TYPE:UNIT + TOKEN_FAMILY:MINION. Common Cause, Future Forge, Faithful Craftsman, Vanguard Captain, Mechanical Trickster, Viktor legend, and battlefield-held minion creation evidence carry the marker; ordinary units and Gold/Sprite/Warhawk/Sand Soldier non-Minion outputs do not. Hidden face-down standby opponent snapshots do not leak tags/cardNo/power. This lowers token subtype/family/minion-classification precondition blockers only; Viktor trigger and full-official coverage remain blocked.",
+        "infrastructureOverlay": true,
+        "verifiedInfrastructure": true,
+        "taggedFunctionalUnits": 0,
+        "verifiedFunctionalUnitIds": [],
+        "affectedFunctionalUnitIds": [
+          "FU-b5cb36a5c9"
+        ],
+        "stage4C15AFullOfficialFunctionalUnits": 0,
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 10,
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 10,
+        "fullOfficialUpgrades": 0
       }
     ]
   },
@@ -160752,5 +160769,461 @@
     "doesNotAuthorizeFullOfficial": true,
     "doesNotAuthorize1009BatchImplementation": true,
     "doesNotModifyCoreRules": true
+  },
+  "stage4CBatch15AMinionTokenFamilyModel": {
+    "stage": "4C-15A",
+    "updatedAt": "2026-05-10",
+    "scope": "Post-4B/4C-1..4C-14 card coverage matrix overlay for Minion token family model/infrastructure. E records evidence only; no card effects are implemented by E.",
+    "sourceSnapshotPolicy": "Uses frozen data/official 2026-04-27 official snapshot only; no live website crawl.",
+    "overlayType": "MODEL_INFRASTRUCTURE_ONLY_NOT_CARD_EFFECT_FULL_OFFICIAL",
+    "stableTags": {
+      "tokenFamilyTag": "TOKEN_FAMILY:MINION",
+      "cardObjectTag": "CardObjectTags.MinionTokenFamily",
+      "baseUnitTag": "CARD_TYPE:UNIT"
+    },
+    "modelFacts": [
+      "Official Minion token factory cards OGN·271/298, OGN·272/298, and OGN·273/298 now carry TOKEN_FAMILY:MINION / CardObjectTags.MinionTokenFamily marker evidence.",
+      "CreateBaseUnitTokens with tokenName == \"随从\" automatically appends CARD_TYPE:UNIT and TOKEN_FAMILY:MINION.",
+      "Viktor legend direct Minion creation uses the same Minion token-family marker path.",
+      "Gold, Sprite, Warhawk, Sand Soldier, and ordinary non-token unit objects must not receive TOKEN_FAMILY:MINION.",
+      "Hidden face-down standby opponent snapshots must not leak tags, cardNo, or power."
+    ],
+    "officialMinionTokenFactories": [
+      {
+        "functionalUnitId": "FU-fe2295424f",
+        "representativeCardNo": "OGN·271/298",
+        "representativeCardId": 31514,
+        "name": "随从（德玛西亚）",
+        "category": "指示物单位",
+        "size": 1,
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "TOKEN_FACTORY_DOMAIN"
+        ],
+        "tokenFamilyMarker": "TOKEN_FAMILY:MINION"
+      },
+      {
+        "functionalUnitId": "FU-bf81e73326",
+        "representativeCardNo": "OGN·272/298",
+        "representativeCardId": 31515,
+        "name": "随从（诺克萨斯）",
+        "category": "指示物单位",
+        "size": 1,
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "TOKEN_FACTORY_DOMAIN"
+        ],
+        "tokenFamilyMarker": "TOKEN_FAMILY:MINION"
+      },
+      {
+        "functionalUnitId": "FU-77e07d2cad",
+        "representativeCardNo": "OGN·273/298",
+        "representativeCardId": 31516,
+        "name": "随从（祖安）",
+        "category": "指示物单位",
+        "size": 1,
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "TOKEN_FACTORY_DOMAIN"
+        ],
+        "tokenFamilyMarker": "TOKEN_FAMILY:MINION"
+      }
+    ],
+    "verifiedMinionMarkerSources": [
+      {
+        "functionalUnitId": "FU-d65cf4cf55",
+        "representativeCardNo": "OGS·015/024",
+        "representativeCardId": 31594,
+        "name": "共同献身",
+        "category": "法术",
+        "size": 1,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "COMMON_CAUSE_CREATE_FOUR_MINIONS_BASE"
+        ],
+        "role": "Common Cause creates four minions at base"
+      },
+      {
+        "functionalUnitId": "FU-357b1f2478",
+        "representativeCardNo": "OGN·212/298",
+        "representativeCardId": 31448,
+        "name": "未来熔炉",
+        "category": "装备",
+        "size": 1,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "FUTURE_FORGE_PLAY_EQUIPMENT_CREATE_MINION"
+        ],
+        "role": "Future Forge creates a minion at base"
+      },
+      {
+        "functionalUnitId": "FU-2e2a00f575",
+        "representativeCardNo": "OGN·211/298",
+        "representativeCardId": 31447,
+        "name": "忠实的工坊主",
+        "category": "单位",
+        "size": 1,
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "FAITHFUL_CRAFTSMAN_PLAY_UNIT_CREATE_MINION"
+        ],
+        "role": "Faithful Craftsman creates a minion at the same position"
+      },
+      {
+        "functionalUnitId": "FU-6f0cdbd669",
+        "representativeCardNo": "OGN·218/298",
+        "representativeCardId": 31456,
+        "name": "先锋队长",
+        "category": "单位",
+        "size": 1,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "VANGUARD_CAPTAIN_PLAY_UNIT_ENCOURAGE_CREATE_TWO_MINIONS"
+        ],
+        "role": "Vanguard Captain encourage creates two minions"
+      },
+      {
+        "functionalUnitId": "FU-1a392a4ae2",
+        "representativeCardNo": "OGN·239/298",
+        "representativeCardId": 31478,
+        "name": "机械戏法师",
+        "category": "单位",
+        "size": 1,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "MECHANICAL_TRICKSTER_PLAY_UNIT"
+        ],
+        "role": "Mechanical Trickster last-breath creates three minions at base"
+      },
+      {
+        "functionalUnitId": "FU-80cb1ac1e4",
+        "representativeCardNo": "FND-265/298",
+        "representativeCardId": 31579,
+        "name": "奥术先驱",
+        "category": "传奇",
+        "size": 4,
+        "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "SHARED_ORACLE_IMPLEMENTATION",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "LEGEND_ACTION_DOMAIN"
+        ],
+        "role": "Arcane Herald / Viktor legend direct minion creation"
+      },
+      {
+        "functionalUnitId": "FU-2f339bc686",
+        "representativeCardNo": "OGN·275/298",
+        "representativeCardId": 31518,
+        "name": "团结圣坛",
+        "category": "战场",
+        "size": 1,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "BATTLEFIELD_RULE_DOMAIN"
+        ],
+        "role": "Battlefield-held minion creation from Teamwork Shrine hold/conquer style domain"
+      }
+    ],
+    "negativeMarkerGuards": [
+      {
+        "label": "ordinary unit cards",
+        "expectedHasMinionFamilyMarker": false,
+        "reason": "Non-token units must not receive TOKEN_FAMILY:MINION merely because they are units."
+      },
+      {
+        "functionalUnitId": "FU-d6323b5258",
+        "representativeCardNo": "UNL·T05",
+        "representativeCardId": 31008,
+        "name": "金币",
+        "category": "指示物装备",
+        "size": 1,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "TOKEN_FACTORY_DOMAIN"
+        ],
+        "label": "Gold token",
+        "expectedHasMinionFamilyMarker": false
+      },
+      {
+        "functionalUnitId": "FU-4387fcb7c3",
+        "representativeCardNo": "OGN·094/298",
+        "representativeCardId": 31312,
+        "name": "精灵召唤",
+        "category": "法术",
+        "size": 1,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "SPRITE_SUMMON_CREATE_SPRITE_BASE"
+        ],
+        "label": "Sprite token creation family",
+        "expectedHasMinionFamilyMarker": false
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "representativeCardId": 31454,
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "label": "Warhawk / rune-call source family",
+        "expectedHasMinionFamilyMarker": false
+      },
+      {
+        "functionalUnitId": "FU-cffc7394c7",
+        "representativeCardNo": "SFD·T02",
+        "representativeCardId": 33364,
+        "name": "黄沙士兵",
+        "category": "指示物单位",
+        "size": 1,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "TOKEN_FACTORY_DOMAIN"
+        ],
+        "label": "Sand Soldier token",
+        "expectedHasMinionFamilyMarker": false
+      }
+    ],
+    "hiddenInfoGuard": {
+      "hiddenFaceDownStandbyOpponentSnapshotLeaksTags": false,
+      "hiddenFaceDownStandbyOpponentSnapshotLeaksCardNo": false,
+      "hiddenFaceDownStandbyOpponentSnapshotLeaksPower": false,
+      "note": "4C-15A records snapshot redaction evidence for hidden face-down standby opponent objects. It does not expand hidden-info full-official modeling."
+    },
+    "blockerDelta": {
+      "tokenSubtypeFamilyMinionClassificationPrecondition": "REDUCED_OR_CLOSED_FOR_MODEL_INFRASTRUCTURE",
+      "viktorTriggerImplementation": "NOT_CLOSED",
+      "viktorFullOfficial": false,
+      "fullOfficialCardEffects": 0,
+      "note": "The marker model can support later Viktor/non-minion classification work, but it does not implement FU-b5cb36a5c9 trigger behavior and does not close full-official coverage."
+    },
+    "viktorFunctionalUnitImpact": {
+      "functionalUnitId": "FU-b5cb36a5c9",
+      "representativeCardNo": "ARC-006/006",
+      "cardNos": [
+        "ARC-006/006",
+        "OGN·246/298",
+        "OGN·246a/298"
+      ],
+      "name": "维克托",
+      "freezeStatusRemains": "SHARED_ORACLE_IMPLEMENTATION",
+      "statusFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "fullOfficialRemainsFalse": true,
+      "triggerImplementedBy4C15A": false,
+      "triggerClosedBy4C15A": false,
+      "tokenSubtypeFamilyPreconditionReduced": true
+    },
+    "excludedTriggerFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-b5cb36a5c9",
+        "representativeCardNo": "ARC-006/006",
+        "representativeCardId": 31574,
+        "name": "维克托",
+        "category": "英雄单位",
+        "size": 3,
+        "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "SHARED_ORACLE_IMPLEMENTATION",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+          "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+          "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+        ],
+        "reason": "Viktor trigger is not implemented or full-official in 4C-15A; only minion-family classification precondition is reduced."
+      },
+      {
+        "functionalUnitId": "FU-af8b05c294",
+        "representativeCardNo": "OGN·190/298",
+        "representativeCardId": 31420,
+        "name": "克格莫",
+        "category": "英雄单位",
+        "size": 1,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "OGN_KOGMAW_LAST_BREATH_AOE_PLAY_UNIT"
+        ],
+        "reason": "Kogmaw is not covered by the minion-family infrastructure overlay."
+      },
+      {
+        "functionalUnitId": "FU-ee1dfb3ed3",
+        "representativeCardNo": "OGN·236/298",
+        "representativeCardId": 34836,
+        "name": "卡尔萨斯",
+        "category": "英雄单位",
+        "size": 1,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "OGN_KARTHUS_LAST_BREATH_STATIC_PLAY_UNIT"
+        ],
+        "reason": "Karthus is not covered by the minion-family infrastructure overlay."
+      },
+      {
+        "functionalUnitId": "FU-6a52b04cb2",
+        "representativeCardNo": "OGN·178/298",
+        "representativeCardId": 31408,
+        "name": "卧底特工",
+        "category": "单位",
+        "size": 1,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "fullOfficial": false,
+        "effectKinds": [
+          "UNDERCOVER_AGENT_LAST_BREATH_PLAY_UNIT"
+        ],
+        "reason": "Undercover Agent is not covered by the minion-family infrastructure overlay."
+      }
+    ],
+    "testEvidence": {
+      "backendFullTests": "passed 3375/3375",
+      "gitDiffCheck": "passed",
+      "reportedBy": "A independent review after 4C-15A implementation",
+      "note": "4C-15A facts are infrastructure/model evidence, not FU-level full-official card effect tests."
+    },
+    "statusImpact": {
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialFunctionalUnits": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "viktorStillNeedsEngineSupport": true,
+      "projectStillNotReady": true,
+      "note": "4C-15A records model infrastructure only. It does not clear NEEDS_ENGINE_SUPPORT for Viktor or any token creator FU."
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C15AVerifiedInfrastructure": true,
+      "stage4C15AFullOfficialFunctionalUnits": 0,
+      "stage4C15AFullOfficialSnapshotEntries": 0,
+      "stage4C15AFUOverlayTags": 0,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 10,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 10,
+      "fullOfficialUpgrades": 0
+    },
+    "nextBatchSuggestion": [
+      {
+        "order": 1,
+        "batch": "4C-15B Viktor destroyed non-minion trigger",
+        "objective": "Use the Minion token-family marker as an input to later verify surviving visible Viktor sees another friendly non-minion destroyed and creates a Minion token. Must still keep full-official false until trigger engine/visibility/multiplicity tests are complete.",
+        "seedFunctionalUnits": [
+          "FU-b5cb36a5c9"
+        ]
+      },
+      {
+        "order": 2,
+        "batch": "4C-16 complex last-breath holdbacks",
+        "objective": "Only after trigger/visibility/FAQ adjudication, consider Kogmaw/Karthus/Undercover Agent or other complex last-breath FUs.",
+        "seedFunctionalUnits": [
+          "FU-af8b05c294",
+          "FU-ee1dfb3ed3",
+          "FU-6a52b04cb2"
+        ]
+      }
+    ],
+    "stillMissingP0P1": [
+      "Viktor destroyed non-minion trigger behavior is not implemented or full-official in 4C-15A",
+      "complete trigger engine beyond visible verified slices",
+      "same-source / same-pass / multi-destroy multiplicity and non-minion classification in real trigger contexts",
+      "hidden / face-down original visibility modeling beyond tested snapshot redaction guards",
+      "Kogmaw / Karthus / Undercover Agent not covered",
+      "FAQ adjudication and regression tests",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E"
+    ],
+    "doesNotAuthorizeFullOfficial": true,
+    "doesNotAuthorize1009BatchImplementation": true,
+    "doesNotModifyCoreRulesByE": true
   }
 }
