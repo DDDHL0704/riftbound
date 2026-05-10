@@ -24691,6 +24691,26 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C38": {
+        "stage": "4C-38",
+        "overlayRef": "stage4CBatch38EdgeOfNightPlayEquipmentAssembleGuard",
+        "overlayStatus": "EDGE_OF_NIGHT_PLAY_EQUIPMENT_ASSEMBLE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "EDGE_OF_NIGHT_EQUIPMENT_PLAYED",
+          "ZERO_EXPLICIT_TARGET_ROUTE_CONFIRMED",
+          "EXPLICIT_TARGET_REJECTED",
+          "ASSEMBLE_PURPLE_VALID_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "98/98",
+          "backendFull": "3546/3546 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-38 records representative Edge of Night play-equipment assemble guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open"
       }
     },
     {
@@ -92957,6 +92977,34 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C38": {
+        "stage": "4C-38",
+        "overlayRef": "stage4CBatch38EdgeOfNightPlayEquipmentAssembleGuard",
+        "overlayStatus": "EDGE_OF_NIGHT_PLAY_EQUIPMENT_ASSEMBLE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "EDGE_OF_NIGHT_EQUIPMENT_PLAYED",
+          "ZERO_EXPLICIT_TARGET_ROUTE_CONFIRMED",
+          "EXPLICIT_TARGET_REJECTED",
+          "ASSEMBLE_PURPLE_VALID_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "98/98",
+          "backendFull": "3546/3546 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-38 records representative Edge of Night play-equipment assemble guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "play-equipment 0-target route accepted",
+          "explicit target rejected before mutation",
+          "assemble purple valid route accepted for representative slice",
+          "invalid source rejected without mutation or leak",
+          "invalid target rejected without mutation or leak",
+          "invalid cost rejected without mutation or leak"
+        ]
       }
     },
     {
@@ -170229,6 +170277,13 @@
         "triggerSourceEvents": "PLAY_SPELL:BERSERK_IMPULSE / OPPONENT_TOP_MAIN_DECK_UNIT / PLAY_OPPONENT_TOP_UNIT for the verified Berserk Impulse slice only.",
         "boundary": "Does not cover full reveal / choice / recycle semantics, full hidden-zone visibility matrix, complete FEPR timing and target selection, payment/battle/control interactions, FAQ adjudication, all opponent-deck play effects, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open."
+      },
+      "stage4C38": {
+        "overlay": "Post-freeze Stage 4C-38 Edge of Night play-equipment assemble guard overlay. Records the SFD-139/221 Edge of Night representative route where play-equipment requires no explicit target and valid purple assemble proceeds, with service-authoritative source/target/cost guards. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "EDGE_OF_NIGHT_PLAY_EQUIPMENT_ASSEMBLE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_EQUIPMENT:EDGE_OF_NIGHT / ZERO_EXPLICIT_TARGET_ROUTE / ASSEMBLE_PURPLE_VALID_ROUTE for the verified Edge of Night slice only.",
+        "boundary": "Does not cover full standby immediate attach, complete hidden visibility, complete equipment layer/continuous-effect matrix, complete cost/payment matrix, FAQ adjudication, all equipment cards, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open."
       }
     }
   },
@@ -172499,6 +172554,192 @@
     ],
     "remainingP2": [
       "Edge of Night / FU-804412488c equipment route",
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch38EdgeOfNightPlayEquipmentAssembleGuard": {
+    "stage": "4C-38",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "EDGE_OF_NIGHT_PLAY_EQUIPMENT_ASSEMBLE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Edge of Night representative play-equipment / assemble guard slice without changing 4B freeze status, clearing FAQ/engine flags, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-804412488c",
+        "representativeCardNo": "SFD·139/221",
+        "representativeCardId": 33229,
+        "cardNos": [
+          "SFD·139/221"
+        ],
+        "cardIds": [
+          33229
+        ],
+        "snapshotEntries": 1,
+        "name": "夜之锋刃",
+        "effectKinds": [
+          "EDGE_OF_NIGHT_PLAY_EQUIPMENT"
+        ],
+        "riskScore": 84,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [
+            "SOUL-OFAQ-260114 p10",
+            "SOUL-OFAQ-260114 p9"
+          ]
+        },
+        "stage4C38": {
+          "stage": "4C-38",
+          "overlayRef": "stage4CBatch38EdgeOfNightPlayEquipmentAssembleGuard",
+          "overlayStatus": "EDGE_OF_NIGHT_PLAY_EQUIPMENT_ASSEMBLE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "EDGE_OF_NIGHT_EQUIPMENT_PLAYED",
+            "ZERO_EXPLICIT_TARGET_ROUTE_CONFIRMED",
+            "EXPLICIT_TARGET_REJECTED",
+            "ASSEMBLE_PURPLE_VALID_ROUTE",
+            "INVALID_SOURCE_TARGET_OR_COST_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "98/98",
+            "backendFull": "3546/3546 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-38 records representative Edge of Night play-equipment assemble guard evidence only; no full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "play-equipment 0-target route accepted",
+            "explicit target rejected before mutation",
+            "assemble purple valid route accepted for representative slice",
+            "invalid source rejected without mutation or leak",
+            "invalid target rejected without mutation or leak",
+            "invalid cost rejected without mutation or leak"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-139/221 Edge of Night plays as equipment through a zero-explicit-target route, rejects explicit targets before mutation, and accepts the representative purple assemble route. Service-authoritative guards reject invalid source, invalid target, and invalid cost paths without mutation or leak.",
+      "runtimePath": [
+        "PLAY_EQUIPMENT:EDGE_OF_NIGHT",
+        "ZERO_EXPLICIT_TARGET_ROUTE",
+        "EXPLICIT_TARGET_REJECTION_GUARD",
+        "ASSEMBLE_PURPLE_VALID_ROUTE",
+        "INVALID_SOURCE_TARGET_COST_GUARDS"
+      ],
+      "guardEvidence": [
+        "play-equipment 0-target route accepted",
+        "explicit target no mutation / no leak",
+        "assemble purple valid route accepted",
+        "invalid source no mutation / no leak",
+        "invalid target no mutation / no leak",
+        "invalid cost no mutation / no leak"
+      ],
+      "notCovered": [
+        "full standby immediate attach semantics",
+        "complete hidden visibility matrix",
+        "complete equipment layer / continuous-effect matrix",
+        "complete cost/payment matrix",
+        "FAQ adjudication for SOUL-OFAQ-260114 p10 and SOUL-OFAQ-260114 p9",
+        "all equipment cards",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "Aphelios / FU-67c6b0186e mode-choice / mode-memory route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C38VerifiedFunctionalUnits": 1,
+      "stage4C38VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeControlReadyTargetGuardVerifiedFunctionalUnits": 1,
+      "cumulativeOpponentTopUnitPlayGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentAssembleGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Edge of Night is the only FU tagged by 4C-38."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "edgeOfNightStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "edgeOfNightStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "SOUL-OFAQ-260114 p10",
+        "SOUL-OFAQ-260114 p9"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3546/3546; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "full standby immediate attach semantics",
+      "complete hidden visibility matrix",
+      "complete equipment layer / continuous-effect matrix",
+      "complete cost/payment matrix",
+      "FAQ adjudication for SOUL-OFAQ-260114 p10 and SOUL-OFAQ-260114 p9",
+      "all equipment cards",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
       "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
       "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
     ]
