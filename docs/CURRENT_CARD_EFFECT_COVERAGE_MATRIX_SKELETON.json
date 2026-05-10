@@ -9423,6 +9423,29 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C32": {
+        "stage": "4C-32",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch32RideTheWindMoveFriendlyBattlefieldUnitToOwnerBaseReadyGuard",
+        "overlayStatus": "RIDE_THE_WIND_MOVE_FRIENDLY_BATTLEFIELD_UNIT_TO_OWNER_BASE_READY_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "RIDE_THE_WIND_SPELL_PLAYED",
+          "FRIENDLY_PUBLIC_BATTLEFIELD_UNIT_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "READY_TARGET",
+          "MOVE_TARGET_TO_OWNER_BASE",
+          "INVALID_TARGET_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "sourceScenarios": [
+            "4C-32-Ride-the-Wind-valid-friendly-public-battlefield-unit-ready-move-owner-base",
+            "4C-32-Ride-the-Wind-invalid-target-guards-no-mutation-no-leak"
+          ],
+          "note": "Stage 4C-32 records the representative guard slice only. No full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -63232,6 +63255,79 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C32": {
+        "stage": "4C-32",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch32RideTheWindMoveFriendlyBattlefieldUnitToOwnerBaseReadyGuard",
+        "overlayStatus": "RIDE_THE_WIND_MOVE_FRIENDLY_BATTLEFIELD_UNIT_TO_OWNER_BASE_READY_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerEffectKinds": [
+          "RIDE_THE_WIND_MOVE_FRIENDLY_BATTLEFIELD_UNIT_TO_BASE_READY"
+        ],
+        "domain": "TARGETED_FRIENDLY_PUBLIC_BATTLEFIELD_UNIT_READY_AND_MOVE_TO_OWNER_BASE",
+        "runtimePath": [
+          "RIDE_THE_WIND_SPELL_PLAYED",
+          "FRIENDLY_PUBLIC_BATTLEFIELD_UNIT_TARGET_SELECTED",
+          "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+          "READY_TARGET",
+          "MOVE_TARGET_TO_OWNER_BASE",
+          "ENEMY_BATTLEFIELD_UNIT_REJECTED",
+          "FRIENDLY_BASE_UNIT_REJECTED",
+          "STALE_UNIT_REJECTED",
+          "FACE_DOWN_STANDBY_REJECTED_NO_LEAK",
+          "FRIENDLY_BATTLEFIELD_EQUIPMENT_REJECTED",
+          "FRIENDLY_BATTLEFIELD_SPELL_OBJECT_REJECTED",
+          "FRIENDLY_BATTLEFIELD_RUNE_OBJECT_REJECTED"
+        ],
+        "validationEvidence": [
+          "valid friendly public battlefield unit is readied and moved to owner base",
+          "enemy battlefield unit target is rejected without mutation",
+          "friendly base unit target is rejected without mutation",
+          "stale unit target is rejected without mutation",
+          "face-down standby target is rejected without leak or mutation",
+          "friendly battlefield equipment target is rejected without mutation",
+          "friendly battlefield spell object target is rejected without mutation",
+          "friendly battlefield rune object target is rejected without mutation",
+          "representative slice closes one Ride the Wind movement guard gap only"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "sourceScenarios": [
+            "4C-32-Ride-the-Wind-valid-friendly-public-battlefield-unit-ready-move-owner-base",
+            "4C-32-Ride-the-Wind-enemy-battlefield-unit-invalid",
+            "4C-32-Ride-the-Wind-friendly-base-unit-invalid",
+            "4C-32-Ride-the-Wind-stale-unit-invalid",
+            "4C-32-Ride-the-Wind-face-down-standby-invalid-no-leak",
+            "4C-32-Ride-the-Wind-friendly-battlefield-equipment-invalid",
+            "4C-32-Ride-the-Wind-friendly-battlefield-spell-object-invalid",
+            "4C-32-Ride-the-Wind-friendly-battlefield-rune-object-invalid"
+          ],
+          "note": "Stage 4C-32 records the representative target-guard slice only; no full-official coverage is claimed."
+        },
+        "faqEvidenceBoundary": {
+          "rulesRefsRemainOpen": [
+            "JFAQ-251023 p4"
+          ],
+          "faqRefsRemainOpen": [
+            "JFAQ-251023 p4"
+          ],
+          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "note": "4C-32 records representative runtime evidence and target guard hardening only; it does not close complete movement/roam/precise battlefield model, FAQ adjudication, or all movement spell families."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "complete movement / roam / precise battlefield model",
+          "complete FEPR target selection and target legality matrix",
+          "complete ZoneOwnership / ControlChange / Movement matrix",
+          "complete hidden / face-down / standby target visibility model",
+          "FAQ adjudication for JFAQ-251023 p4",
+          "all movement spell family coverage",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E acceptance"
+        ]
       }
     },
     {
@@ -169819,6 +169915,13 @@
         "triggerSourceEvents": "PLAY_SPELL:REPRIMAND / TARGET_PUBLIC_BATTLEFIELD_UNIT / RETURN_TO_OWNER_HAND for the verified Reprimand slice only.",
         "boundary": "Does not cover all ReturnsTargetToHand cards, full Reprimand official completion beyond this representative target-guard slice, complete FEPR target selection, complete movement/control-zone replacement semantics, hidden/random visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      },
+      "stage4C32": {
+        "overlay": "Post-freeze Stage 4C-32 Ride the Wind move friendly battlefield unit to owner base ready overlay. Records the OGN-173/298 Ride the Wind representative route where a valid friendly public battlefield unit is readied and moved to its owner base, with service-authoritative target guard hardening. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "RIDE_THE_WIND_MOVE_FRIENDLY_BATTLEFIELD_UNIT_TO_OWNER_BASE_READY_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_SPELL:RIDE_THE_WIND / TARGET_FRIENDLY_PUBLIC_BATTLEFIELD_UNIT / READY_TARGET / MOVE_TO_OWNER_BASE for the verified Ride the Wind slice only.",
+        "boundary": "Does not cover complete movement/roam/precise battlefield model, FAQ adjudication for JFAQ-251023 p4, all movement spell family coverage, complete FEPR target selection, hidden/random visibility matrix, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
       }
     }
   },
@@ -170916,6 +171019,211 @@
       "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
       "Edge of Night / FU-804412488c equipment route",
       "Karthus / FU-ee1dfb3ed3 last-breath static route remains untagged/design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch32RideTheWindMoveFriendlyBattlefieldUnitToOwnerBaseReadyGuard": {
+    "stage": "4C-32",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "RIDE_THE_WIND_MOVE_FRIENDLY_BATTLEFIELD_UNIT_TO_OWNER_BASE_READY_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Ride the Wind representative target-guard slice where a valid friendly public battlefield unit is readied and moved to owner base, without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-6f84196631",
+        "representativeCardNo": "OGN·173/298",
+        "representativeCardId": 31403,
+        "cardNos": [
+          "OGN·173/298"
+        ],
+        "cardIds": [
+          31403
+        ],
+        "snapshotEntries": 1,
+        "name": "驭风而行",
+        "effectKinds": [
+          "RIDE_THE_WIND_MOVE_FRIENDLY_BATTLEFIELD_UNIT_TO_BASE_READY"
+        ],
+        "riskScore": 45,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ]
+        },
+        "stage4C32": {
+          "stage": "4C-32",
+          "overlayRef": "stage4CBatch32RideTheWindMoveFriendlyBattlefieldUnitToOwnerBaseReadyGuard",
+          "overlayStatus": "RIDE_THE_WIND_MOVE_FRIENDLY_BATTLEFIELD_UNIT_TO_OWNER_BASE_READY_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "RIDE_THE_WIND_SPELL_PLAYED",
+            "FRIENDLY_PUBLIC_BATTLEFIELD_UNIT_TARGET_SELECTED",
+            "SERVICE_AUTHORITATIVE_TARGET_GUARD_HARDENED",
+            "READY_TARGET",
+            "MOVE_TARGET_TO_OWNER_BASE",
+            "INVALID_TARGET_NO_MUTATION_NO_LEAK"
+          ],
+          "guardEvidence": [
+            "enemy battlefield unit rejected",
+            "friendly base unit rejected",
+            "stale unit rejected",
+            "face-down standby rejected without leak",
+            "friendly battlefield equipment rejected",
+            "friendly battlefield spell object rejected",
+            "friendly battlefield rune object rejected"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "note": "Stage 4C-32 records representative guard evidence only; no full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN-173/298 Ride the Wind resolves against a valid friendly public battlefield unit, readies that target, and moves it to its owner base. Service-authoritative target guards reject enemy battlefield units, friendly base units, stale units, face-down standby objects, friendly battlefield equipment, friendly battlefield spell objects, and friendly battlefield rune objects without mutation or leak.",
+      "runtimePath": [
+        "PLAY_SPELL:RIDE_THE_WIND",
+        "TARGET_FRIENDLY_PUBLIC_BATTLEFIELD_UNIT",
+        "SERVICE_AUTHORITATIVE_TARGET_GUARD",
+        "READY_TARGET",
+        "MOVE_TARGET_TO_OWNER_BASE"
+      ],
+      "guardEvidence": [
+        "valid friendly public battlefield unit is readied and moved to owner base",
+        "enemy battlefield unit target does not mutate",
+        "friendly base unit target does not mutate",
+        "stale unit target does not mutate",
+        "face-down standby target does not leak or mutate",
+        "friendly battlefield equipment target does not mutate",
+        "friendly battlefield spell object target does not mutate",
+        "friendly battlefield rune object target does not mutate"
+      ],
+      "notCovered": [
+        "complete movement / roam / precise battlefield model",
+        "FAQ adjudication for JFAQ-251023 p4",
+        "all movement spell family coverage",
+        "complete FEPR target selection and target-change matrix",
+        "complete ZoneOwnership / ControlChange / Movement matrix",
+        "complete hidden / face-down / standby target visibility model",
+        "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+        "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+        "Edge of Night / FU-804412488c equipment route",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "Aphelios / FU-67c6b0186e mode-choice / mode-memory route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C32VerifiedFunctionalUnits": 1,
+      "stage4C32VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 2,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-00ee09c2cc",
+          "representativeCardNo": "SFD·202/221",
+          "name": "恶意收购",
+          "snapshotEntries": 1,
+          "note": "Hostile Takeover remains high-risk because gain-control plus ready enemy battlefield unit legality is broader than the 4C-32 Ride the Wind guard slice."
+        },
+        {
+          "functionalUnitId": "FU-b05eda44ce",
+          "representativeCardNo": "OGN·025/298",
+          "name": "暴怒冲动",
+          "snapshotEntries": 1,
+          "note": "Berserk Impulse remains high-risk due to opponent top-unit hidden-zone and spell/battle complexity."
+        },
+        {
+          "functionalUnitId": "FU-804412488c",
+          "representativeCardNo": "SFD·139/221",
+          "name": "夜之锋刃",
+          "snapshotEntries": 1,
+          "note": "Edge of Night remains high-risk due to equipment, layer, targeting, and FAQ complexity."
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Ride the Wind is the only FU tagged by 4C-32."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "rideTheWindStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "rideTheWindStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "JFAQ-251023 p4"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false
+    },
+    "remainingP0P1": [
+      "complete movement / roam / precise battlefield model",
+      "complete FEPR target selection and target legality matrix",
+      "complete ZoneOwnership / ControlChange / Movement matrix",
+      "complete hidden / face-down / standby target visibility model",
+      "FAQ adjudication for JFAQ-251023 p4",
+      "all movement spell family coverage",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Hostile Takeover / FU-00ee09c2cc control-ready enemy battlefield unit route",
+      "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+      "Edge of Night / FU-804412488c equipment route",
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
       "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
     ]
   }
