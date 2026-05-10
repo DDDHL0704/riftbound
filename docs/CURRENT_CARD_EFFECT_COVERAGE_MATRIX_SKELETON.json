@@ -24136,6 +24136,20 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C27": {
+        "stage": "4C-27",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch27TreasureHunterMoveCreateDormantGold",
+        "overlayStatus": "TREASURE_HUNTER_MOVE_CREATE_DORMANT_GOLD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "VISIBLE_FACE_UP_TREASURE_HUNTER_SOURCE",
+          "TREASURE_HUNTER_MOVED",
+          "MOVE_TRIGGER_EVALUATED",
+          "DORMANT_GOLD_EQUIPMENT_TOKEN_CREATED",
+          "INVALID_SOURCE_OR_NON_MOVE_NO_GOLD_NO_LEAK"
+        ],
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
       }
     },
     {
@@ -91433,6 +91447,53 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C27": {
+        "stage": "4C-27",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch27TreasureHunterMoveCreateDormantGold",
+        "overlayStatus": "TREASURE_HUNTER_MOVE_CREATE_DORMANT_GOLD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerEffectKinds": [
+          "TREASURE_HUNTER_MOVE_GOLD_PLAY_UNIT"
+        ],
+        "domain": "MOVE_TRIGGER_CREATE_DORMANT_GOLD",
+        "runtimePath": [
+          "VISIBLE_FACE_UP_TREASURE_HUNTER_SOURCE",
+          "TREASURE_HUNTER_MOVED",
+          "MOVE_TRIGGER_EVALUATED",
+          "DORMANT_GOLD_EQUIPMENT_TOKEN_CREATED",
+          "NON_TREASURE_HUNTER_OR_NON_MOVE_NO_GOLD",
+          "HIDDEN_FACE_DOWN_STANDBY_OR_OPPONENT_CONTROLLED_SOURCE_NO_TRIGGER_NO_LEAK"
+        ],
+        "validationEvidence": [
+          "visible face-up Treasure Hunter moving creates/plays exactly one dormant Gold equipment token",
+          "non-Treasure Hunter source or non-move event creates no Gold",
+          "hidden, face-down, standby, or opponent-controlled source does not leak or create Gold",
+          "repeat/full movement families are not claimed by this representative slice"
+        ],
+        "faqEvidenceBoundary": {
+          "rulesRefsRemainOpen": [
+            "CORE-260330 p48",
+            "SOUL-JFAQ-260114 p21"
+          ],
+          "faqRefsRemainOpen": [
+            "SOUL-JFAQ-260114 p21"
+          ],
+          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "note": "4C-27 records representative runtime evidence only; it does not resolve movement or Gold-token FAQ adjudication."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "complete ZoneOwnership / ControlChange / Movement matrix",
+          "complete move-trigger source family coverage",
+          "complete Gold equipment token creation and destination matrix",
+          "complete hidden / face-down / standby / opponent-controlled source visibility matrix",
+          "FAQ adjudication for SOUL-JFAQ-260114 p21",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
       }
     },
     {
@@ -169366,6 +169427,13 @@
         "triggerSourceEvents": "WEAPON_OR_ARMAMENT_ATTACHED_TO_JAX / TRIGGER_PAYMENT / PAY_COST / SPEND_MANA:1 / CARD_DRAWN:1 for the verified Jax slice only.",
         "boundary": "Does not cover full Assemble/Bailian, full weapon/equipment attachment rules, SFD-119/SFD-119a full-official family coverage, full hidden/random-zone draw matrix, LayerEngine continuous-effect interactions, FAQ closure, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      },
+      "stage4C27": {
+        "overlay": "Post-freeze Stage 4C-27 Treasure Hunter move-to-dormant-Gold overlay. Records the verified SFD-130/221 Treasure Hunter movement route where moving the visible unit creates/plays a dormant Gold equipment token. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "TREASURE_HUNTER_MOVE_CREATE_DORMANT_GOLD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "TREASURE_HUNTER_MOVED / EQUIPMENT_TOKEN_CREATED:DORMANT_GOLD for the verified Treasure Hunter slice only.",
+        "boundary": "Does not cover complete ZoneOwnership/ControlChange/Movement, all move-source families, full Gold equipment/token matrix, hidden/face-down/standby/opponent-controlled visibility matrix, FAQ closure, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
       }
     }
   },
@@ -169532,6 +169600,163 @@
       "formal 18-step E2E acceptance"
     ],
     "remainingP2": [
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch27TreasureHunterMoveCreateDormantGold": {
+    "stage": "4C-27",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "TREASURE_HUNTER_MOVE_CREATE_DORMANT_GOLD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Treasure Hunter representative movement-trigger dormant Gold creation evidence without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-6144ab0271",
+        "representativeCardNo": "SFD·130/221",
+        "representativeCardId": 33220,
+        "cardNos": [
+          "SFD·130/221"
+        ],
+        "cardIds": [
+          33220
+        ],
+        "snapshotEntries": 1,
+        "name": "寻宝猎人",
+        "effectKinds": [
+          "TREASURE_HUNTER_MOVE_GOLD_PLAY_UNIT"
+        ],
+        "riskScore": 22,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ]
+        },
+        "stage4C27": {
+          "stage": "4C-27",
+          "overlayRef": "stage4CBatch27TreasureHunterMoveCreateDormantGold",
+          "overlayStatus": "TREASURE_HUNTER_MOVE_CREATE_DORMANT_GOLD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "VISIBLE_FACE_UP_TREASURE_HUNTER_SOURCE",
+            "TREASURE_HUNTER_MOVED",
+            "MOVE_TRIGGER_EVALUATED",
+            "DORMANT_GOLD_EQUIPMENT_TOKEN_CREATED",
+            "INVALID_SOURCE_OR_NON_MOVE_NO_GOLD_NO_LEAK"
+          ],
+          "guardEvidence": [
+            "non-Treasure Hunter or non-move event creates no Gold",
+            "hidden/face-down/standby/opponent-controlled source no trigger/no leak",
+            "no full movement family or Gold token matrix claimed"
+          ],
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "Visible face-up SFD-130/221 Treasure Hunter moves. The movement-trigger route creates/plays one dormant Gold equipment token. Invalid source, non-move, hidden, face-down, standby, or opponent-controlled source guards reject without Gold creation or visibility leak.",
+      "runtimePath": [
+        "TREASURE_HUNTER_MOVED",
+        "MOVE_TRIGGER_EVALUATED",
+        "DORMANT_GOLD_EQUIPMENT_TOKEN_CREATED"
+      ],
+      "guardEvidence": [
+        "non-Treasure Hunter source or non-move event does not create Gold",
+        "hidden, face-down, standby, or opponent-controlled source does not leak or create Gold",
+        "representative slice does not claim complete movement/replacement/destination semantics"
+      ],
+      "notCovered": [
+        "complete ZoneOwnership / ControlChange / Movement matrix",
+        "complete move-trigger source family coverage",
+        "complete Gold equipment token creation and destination matrix",
+        "complete hidden / face-down / standby / opponent-controlled source visibility model",
+        "FAQ adjudication for SOUL-JFAQ-260114 p21",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C27VerifiedFunctionalUnits": 1,
+      "stage4C27VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "designGatedCandidates": [
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains untagged/design-gated because its Last Breath static extra-trigger route affects repeat trigger semantics and FAQ adjudication."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Treasure Hunter is the only FU tagged by 4C-27. Karthus remains untagged/design-gated."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "treasureHunterStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "treasureHunterStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeImplementedTestedOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "SOUL-JFAQ-260114 p21"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false
+    },
+    "remainingP0P1": [
+      "complete ZoneOwnership / ControlChange / Movement matrix",
+      "complete move-trigger source family coverage",
+      "complete Gold equipment token creation and destination matrix",
+      "complete hidden / face-down / standby / opponent-controlled source visibility model",
+      "FAQ adjudication for SOUL-JFAQ-260114 p21",
+      "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains untagged/design-gated",
       "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
     ]
   }
