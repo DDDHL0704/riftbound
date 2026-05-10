@@ -298,7 +298,8 @@
           "evidenceRefs",
           "statusImpact"
         ]
-      }
+      },
+      "stage4C21": "Stage 4C-21 post-freeze overlay for Sunken Temple / SFD·218/221 / FU-05ce012700 authoritative TRIGGER_PAYMENT PAY_COST representative route. Does not change stage4B freezeStatus/statusFlags or fullOfficial."
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
     "stage3BBattlefieldLifecycle": "Stage 3B overlay for Battlefield / Standby / Control / Conquer lifecycle and Central cleanup queue minimal officialization slice. This does not authorize core engine edits, READY, battle damage assignment, or full-official card coverage.",
@@ -374,6 +375,9 @@
         "fullOfficialUpgrades",
         "fullOfficialStillUncoveredFunctionalUnits"
       ]
+    },
+    "stage4CBatch21SunkenTempleTriggerPayment": {
+      "summary": "Stage 4C-21 overlay summary for Sunken Temple conquer-with-powerful-unit TRIGGER_PAYMENT / PAY_COST representative route: accept pays 1 mana and draws 1, decline/no-powerful/no-mutation validations covered. This is not full-official coverage."
     }
   },
   "snapshotEntries": [
@@ -101052,6 +101056,81 @@
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
         ]
+      },
+      "stage4C21": {
+        "stage": "4C-21",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch21SunkenTempleTriggerPayment",
+        "overlayStatus": "SUNKEN_TEMPLE_TRIGGER_PAYMENT_PAY_COST_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "SUNKEN_TEMPLE_CONQUER_POWERFUL_PAY_1_DRAW_1",
+        "domain": "BATTLEFIELD_RULE_DOMAIN",
+        "triggerWindow": "conquer with a powerful unit",
+        "paymentWindow": "TRIGGER_PAYMENT",
+        "commandType": "PAY_COST",
+        "legalPaymentChoiceIds": [
+          "SPEND_MANA:1",
+          "DECLINE"
+        ],
+        "runtimePathAccepted": [
+          "BATTLEFIELD_CONQUERED",
+          "POWERFUL_UNIT_CONDITION_TRUE",
+          "TRIGGER_PAYMENT_WINDOW_OPENED",
+          "PAY_COST(SPEND_MANA:1)",
+          "COST_PAID",
+          "MANA_SPENT:1",
+          "BATTLEFIELD_TRIGGER_RESOLVED",
+          "CARD_DRAWN:1",
+          "PAYMENT_WINDOW_CLOSED"
+        ],
+        "runtimePathDeclined": [
+          "BATTLEFIELD_CONQUERED",
+          "POWERFUL_UNIT_CONDITION_TRUE",
+          "TRIGGER_PAYMENT_WINDOW_OPENED",
+          "PAY_COST(DECLINE)",
+          "TRIGGER_PAYMENT_DECLINED",
+          "PAYMENT_WINDOW_CLOSED"
+        ],
+        "validationEvidence": [
+          "no powerful unit: no TRIGGER_PAYMENT prompt and no mutation",
+          "decline: no mana spent and no card drawn",
+          "invalid or stale payment command rejected without mutation",
+          "accept spends exactly 1 mana and draws exactly 1 card"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "4C-21-Sunken-Temple-conquer-powerful-trigger-payment-accept",
+            "4C-21-Sunken-Temple-conquer-powerful-trigger-payment-decline",
+            "4C-21-Sunken-Temple-no-powerful-no-prompt-no-mutation",
+            "4C-21-Sunken-Temple-invalid-payment-no-mutation"
+          ],
+          "note": "Test names were not supplied in the E handoff; this records the covered validation boundaries only."
+        },
+        "evidenceRefs": {
+          "rulesRefs": [
+            "SOUL-JFAQ-260114 p8",
+            "SOUL-OFAQ-260114 p15"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p8",
+            "SOUL-OFAQ-260114 p15"
+          ],
+          "officialTextHash": "6bd5d80eb399109090bbee6e71b9ed02a1a07b24",
+          "officialTextLength": 67
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "complete PaymentEngine beyond Treasure Pile and Sunken Temple trigger-payment slices",
+          "complete conquer / powerful / battlefield lifecycle matrix",
+          "LayerEngine/effective power and temporary modifier edge cases beyond this representative powerful check",
+          "battle/spell duel and ASSIGN_COMBAT_DAMAGE full lifecycle",
+          "FAQ adjudication for SOUL-JFAQ-260114 p8 and SOUL-OFAQ-260114 p15",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E acceptance"
+        ]
       }
     },
     {
@@ -148001,6 +148080,24 @@
         "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
         "fullOfficialUpgrades": 0,
         "fullOfficialStillUncoveredFunctionalUnits": 811
+      },
+      {
+        "stage": "4C-21",
+        "overlayRef": "stage4CBatch21SunkenTempleTriggerPayment",
+        "summary": "Sunken Temple FU-05ce012700 / SFD·218/221 conquer-with-powerful-unit representative route now records authoritative TRIGGER_PAYMENT / PAY_COST: accept spends 1 mana and draws 1; decline/no-powerful/no-mutation validations are covered. Freeze status/status flags/fullOfficial remain unchanged.",
+        "taggedFunctionalUnits": 1,
+        "verifiedFunctionalUnitIds": [
+          "FU-05ce012700"
+        ],
+        "associatedCardNos": [
+          "SFD·218/221"
+        ],
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 15,
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 13,
+        "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+        "cumulativeTriggerPaymentVerifiedFunctionalUnits": 2,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811
       }
     ]
   },
@@ -168063,5 +168160,267 @@
     "doesNotAuthorizeFullOfficial": true,
     "doesNotAuthorize1009BatchImplementation": true,
     "doesNotModifyCoreRulesByE": true
+  },
+  "stage4CBatch21SunkenTempleTriggerPayment": {
+    "stage": "4C-21",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "SUNKEN_TEMPLE_TRIGGER_PAYMENT_PAY_COST_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record Sunken Temple authoritative TRIGGER_PAYMENT / PAY_COST representative runtime evidence without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-05ce012700",
+        "representativeCardNo": "SFD·218/221",
+        "representativeCardId": 33317,
+        "cardNos": [
+          "SFD·218/221"
+        ],
+        "cardIds": [
+          33317
+        ],
+        "name": "沉没神庙",
+        "effectKinds": [
+          "BATTLEFIELD_RULE_DOMAIN"
+        ],
+        "riskScore": 94,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ]
+        },
+        "stage4C21": {
+          "stage": "4C-21",
+          "updatedAt": "2026-05-10",
+          "overlayRef": "stage4CBatch21SunkenTempleTriggerPayment",
+          "overlayStatus": "SUNKEN_TEMPLE_TRIGGER_PAYMENT_PAY_COST_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+          "triggerEffectKind": "SUNKEN_TEMPLE_CONQUER_POWERFUL_PAY_1_DRAW_1",
+          "domain": "BATTLEFIELD_RULE_DOMAIN",
+          "triggerWindow": "conquer with a powerful unit",
+          "paymentWindow": "TRIGGER_PAYMENT",
+          "commandType": "PAY_COST",
+          "legalPaymentChoiceIds": [
+            "SPEND_MANA:1",
+            "DECLINE"
+          ],
+          "runtimePathAccepted": [
+            "BATTLEFIELD_CONQUERED",
+            "POWERFUL_UNIT_CONDITION_TRUE",
+            "TRIGGER_PAYMENT_WINDOW_OPENED",
+            "PAY_COST(SPEND_MANA:1)",
+            "COST_PAID",
+            "MANA_SPENT:1",
+            "BATTLEFIELD_TRIGGER_RESOLVED",
+            "CARD_DRAWN:1",
+            "PAYMENT_WINDOW_CLOSED"
+          ],
+          "runtimePathDeclined": [
+            "BATTLEFIELD_CONQUERED",
+            "POWERFUL_UNIT_CONDITION_TRUE",
+            "TRIGGER_PAYMENT_WINDOW_OPENED",
+            "PAY_COST(DECLINE)",
+            "TRIGGER_PAYMENT_DECLINED",
+            "PAYMENT_WINDOW_CLOSED"
+          ],
+          "validationEvidence": [
+            "no powerful unit: no TRIGGER_PAYMENT prompt and no mutation",
+            "decline: no mana spent and no card drawn",
+            "invalid or stale payment command rejected without mutation",
+            "accept spends exactly 1 mana and draws exactly 1 card"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+            "sourceScenarios": [
+              "4C-21-Sunken-Temple-conquer-powerful-trigger-payment-accept",
+              "4C-21-Sunken-Temple-conquer-powerful-trigger-payment-decline",
+              "4C-21-Sunken-Temple-no-powerful-no-prompt-no-mutation",
+              "4C-21-Sunken-Temple-invalid-payment-no-mutation"
+            ],
+            "testNames": [
+              "TriggerPaymentTests",
+              "P79BattlefieldConquerPowerfulUnitPaysOneToDraw",
+              "P79BattlefieldConquerPowerfulDrawSeedOffersBattlefieldDestinationAndDraws"
+            ],
+            "note": "Focused 4C-21 validation covered trigger payment open, accept, decline, invalid/no-mutation, insufficient, and non-powerful no-prompt boundaries."
+          },
+          "gateValidation": {
+            "focusedBackend": "passed 13/13",
+            "backendFull": "passed 3404/3404",
+            "frontendBuild": "passed",
+            "chromeSmoke": "passed",
+            "stage3Preflight": "passed",
+            "diffCheck": "passed"
+          },
+          "evidenceRefs": {
+            "rulesRefs": [
+              "SOUL-JFAQ-260114 p8",
+              "SOUL-OFAQ-260114 p15"
+            ],
+            "faqRefs": [
+              "SOUL-JFAQ-260114 p8",
+              "SOUL-OFAQ-260114 p15"
+            ],
+            "officialTextHash": "6bd5d80eb399109090bbee6e71b9ed02a1a07b24",
+            "officialTextLength": 67
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+          "fullOfficial": false,
+          "fullOfficialUpgrades": 0,
+          "fullOfficialStillUncoveredFunctionalUnits": 811,
+          "remainingBlockers": [
+            "complete PaymentEngine beyond Treasure Pile and Sunken Temple trigger-payment slices",
+            "complete conquer / powerful / battlefield lifecycle matrix",
+            "LayerEngine/effective power and temporary modifier edge cases beyond this representative powerful check",
+            "battle/spell duel and ASSIGN_COMBAT_DAMAGE full lifecycle",
+            "FAQ adjudication for SOUL-JFAQ-260114 p8 and SOUL-OFAQ-260114 p15",
+            "1009 snapshot-entry / 811 functional-unit full-official coverage",
+            "formal 18-step E2E acceptance"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "Conquer with a powerful unit opens authoritative TRIGGER_PAYMENT / PAY_COST for Sunken Temple; accept pays 1 mana and draws 1, decline closes without cost/draw.",
+      "acceptedPath": [
+        "BATTLEFIELD_CONQUERED",
+        "POWERFUL_UNIT_CONDITION_TRUE",
+        "TRIGGER_PAYMENT_WINDOW_OPENED",
+        "PAY_COST(SPEND_MANA:1)",
+        "COST_PAID",
+        "MANA_SPENT:1",
+        "BATTLEFIELD_TRIGGER_RESOLVED",
+        "CARD_DRAWN:1",
+        "PAYMENT_WINDOW_CLOSED"
+      ],
+      "declinedPath": [
+        "BATTLEFIELD_CONQUERED",
+        "POWERFUL_UNIT_CONDITION_TRUE",
+        "TRIGGER_PAYMENT_WINDOW_OPENED",
+        "PAY_COST(DECLINE)",
+        "TRIGGER_PAYMENT_DECLINED",
+        "PAYMENT_WINDOW_CLOSED"
+      ],
+      "validationEvidence": [
+        "no powerful unit: no TRIGGER_PAYMENT prompt and no mutation",
+        "decline: no mana spent and no card drawn",
+        "invalid or stale payment command rejected without mutation",
+        "accept spends exactly 1 mana and draws exactly 1 card"
+      ],
+      "notCovered": [
+        "complete battlefield card full-official matrix",
+        "complete powerful/effective power layer matrix",
+        "complete PaymentEngine for all triggered costs",
+        "battle/spell duel full lifecycle and full ASSIGN_COMBAT_DAMAGE matrix",
+        "FAQ adjudication beyond candidate refs"
+      ]
+    },
+    "evidenceBoundary": {
+      "rulesRefs": [
+        "SOUL-JFAQ-260114 p8",
+        "SOUL-OFAQ-260114 p15"
+      ],
+      "faqRefs": [
+        "SOUL-JFAQ-260114 p8",
+        "SOUL-OFAQ-260114 p15"
+      ],
+      "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+      "p0RuleDomains": [
+        "BattleEngine/SpellDuelLifecycle/ASSIGN_COMBAT_DAMAGE",
+        "FEPR/Targeting/TimingWindows",
+        "LayerEngine/ContinuousEffects",
+        "PaymentEngine/PAY_COST",
+        "VisibilityFilter/RandomAndHiddenZones"
+      ],
+      "uncoveredEffectCategories": [
+        "battle-spell-duel",
+        "faq-mentioned",
+        "hidden-info-random-zone",
+        "layer-continuous-effect",
+        "non-play-domain",
+        "payment-cost",
+        "targeting-stack-timing"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C21VerifiedFunctionalUnits": 1,
+      "stage4C21VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 15,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 13,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "cumulativeTriggerPaymentVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-4694e33f45",
+        "representativeCardNo": "SFD·220/221",
+        "name": "珍宝堆",
+        "overlayRef": "stage4CBatch4TriggerPayment",
+        "stage": "4C-4"
+      },
+      {
+        "functionalUnitId": "FU-05ce012700",
+        "representativeCardNo": "SFD·218/221",
+        "representativeCardId": 33317,
+        "name": "沉没神庙",
+        "overlayRef": "stage4CBatch21SunkenTempleTriggerPayment",
+        "stage": "4C-21"
+      }
+    ],
+    "nextPressureCandidateFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67c6b0186e",
+        "note": "triggered-cost candidate; not tagged by 4C-21"
+      },
+      {
+        "functionalUnitId": "FU-c170628e3a",
+        "note": "triggered-cost candidate; not tagged by 4C-21"
+      },
+      {
+        "functionalUnitId": "FU-b829fb32b9",
+        "note": "triggered-cost candidate; not tagged by 4C-21"
+      },
+      {
+        "functionalUnitId": "FU-f18a49e06d",
+        "note": "triggered-cost candidate; not tagged by 4C-21"
+      },
+      {
+        "functionalUnitId": "FU-c027639a3c",
+        "note": "triggered-cost/conquer candidate; not tagged by 4C-21"
+      }
+    ],
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false
+    },
+    "remainingP0P1": [
+      "complete PaymentEngine beyond Treasure Pile and Sunken Temple trigger-payment slices",
+      "complete conquer / powerful / battlefield lifecycle matrix",
+      "LayerEngine/effective power and temporary modifier edge cases beyond this representative powerful check",
+      "battle/spell duel and ASSIGN_COMBAT_DAMAGE full lifecycle",
+      "FAQ adjudication for SOUL-JFAQ-260114 p8 and SOUL-OFAQ-260114 p15",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ]
   }
 }
