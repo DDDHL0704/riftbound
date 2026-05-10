@@ -300,7 +300,14 @@
         ]
       },
       "stage4C21": "Stage 4C-21 post-freeze overlay for Sunken Temple / SFD·218/221 / FU-05ce012700 authoritative TRIGGER_PAYMENT PAY_COST representative route. Does not change stage4B freezeStatus/statusFlags or fullOfficial.",
-      "stage4C22": "Stage 4C-22 post-freeze overlay for Muddy Dredger / UNL-153/219 / FU-b829fb32b9 visible face-up state-based cleanup last-breath trigger enqueue into UNL·T02 Warhawk token creation. Does not change stage4B freezeStatus/statusFlags or fullOfficial."
+      "stage4C22": "Stage 4C-22 post-freeze overlay for Muddy Dredger / UNL-153/219 / FU-b829fb32b9 visible face-up state-based cleanup last-breath trigger enqueue into UNL·T02 Warhawk token creation. Does not change stage4B freezeStatus/statusFlags or fullOfficial.",
+      "stage4C24": {
+        "overlay": "Post-freeze Stage 4C-24 Vayne conquer pay-one recall overlay. Records the verified visible face-up OGN·035/298 Vayne conquer trigger payment / PAY_COST route where paying 1 returns Vayne to owner hand, with decline and invalid-source guards. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "VAYNE_CONQUER_PAY_ONE_RECALL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "CONQUER / TRIGGER_PAYMENT / PAY_COST / RETURN_SELF_TO_OWNER_HAND for the verified visible face-up Vayne slice only.",
+        "boundary": "Does not cover SFD reprint/promo family full-official, Assault3, active-entry, complete conquer/control-zone movement, or hidden/random full matrix.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
     "stage3BBattlefieldLifecycle": "Stage 3B overlay for Battlefield / Standby / Control / Conquer lifecycle and Central cleanup queue minimal officialization slice. This does not authorize core engine edits, READY, battle damage assignment, or full-official card coverage.",
@@ -48962,6 +48969,54 @@
           "complete battle initial stack rule matrix",
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
+      },
+      "stage4C24": {
+        "stage": "4C-24",
+        "updatedAt": "2026-05-10",
+        "overlayRef": "stage4CBatch24VayneConquerPayOneRecall",
+        "overlayStatus": "VAYNE_CONQUER_PAY_ONE_RECALL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerEffectKind": "OGN_VAYNE_ASSAULT3_CONQUER_RECALL_PLAY_UNIT",
+        "domain": "CONQUER_TRIGGER_PAYMENT_RECALL",
+        "runtimePath": [
+          "VISIBLE_FACE_UP_VAYNE_SOURCE",
+          "CONQUER_EVENT",
+          "TRIGGER_PAYMENT_OPENED:PAY_1",
+          "PAY_COST_ACCEPTED_OR_DECLINED",
+          "PAYMENT_ACCEPTED_RETURN_SELF_TO_OWNER_HAND",
+          "PAYMENT_DECLINED_NO_RECALL",
+          "INVALID_SOURCE_NO_PAYMENT_NO_RECALL"
+        ],
+        "validationEvidence": [
+          "visible face-up Vayne conquer opens TRIGGER_PAYMENT / PAY_COST pay-1 window",
+          "paying 1 returns Vayne itself to owner hand",
+          "declining payment leaves Vayne in play and performs no recall",
+          "invalid source guard does not open payment and does not mutate zones"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "4C-24-Vayne-conquer-pay-one-return-self",
+            "4C-24-Vayne-conquer-payment-decline-no-recall",
+            "4C-24-Vayne-invalid-source-no-payment-no-recall"
+          ],
+          "testNames": [
+            "TriggerPaymentTests Vayne focused coverage"
+          ],
+          "note": "B reported 4C-24 server implementation complete and focused 52/52 passing."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false",
+        "fullOfficial": false,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811,
+        "remainingBlockers": [
+          "SFD reprint / promo family full-official coverage",
+          "Assault3 full rules and active-entry interactions",
+          "complete conquer / control-zone movement matrix",
+          "complete hidden / random zone visibility matrix",
+          "complete PaymentEngine / PAY_COST full matrix beyond pay-one representative route",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E acceptance"
         ]
       }
     },
@@ -168865,6 +168920,150 @@
       "Aphelios / FU-67c6b0186e weapon attachment three-mode trigger candidate",
       "Icevale Archer / FU-c170628e3a attack trigger payment target-selection candidate",
       "Vayne / FU-c027639a3c conquer recall candidate"
+    ]
+  },
+  "stage4CBatch24VayneConquerPayOneRecall": {
+    "stage": "4C-24",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "VAYNE_CONQUER_PAY_ONE_RECALL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Vayne representative visible face-up conquer trigger payment / PAY_COST pay-one recall evidence without changing 4B freeze status or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-c027639a3c",
+        "representativeCardNo": "OGN·035/298",
+        "representativeCardId": 31243,
+        "cardNos": [
+          "OGN·035/298"
+        ],
+        "cardIds": [
+          31243
+        ],
+        "snapshotEntries": 1,
+        "name": "薇恩",
+        "effectKinds": [
+          "OGN_VAYNE_ASSAULT3_CONQUER_RECALL_PLAY_UNIT"
+        ],
+        "riskScore": 70,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ]
+        },
+        "stage4C24": {
+          "stage": "4C-24",
+          "overlayRef": "stage4CBatch24VayneConquerPayOneRecall",
+          "overlayStatus": "VAYNE_CONQUER_PAY_ONE_RECALL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "VISIBLE_FACE_UP_VAYNE_SOURCE",
+            "CONQUER_EVENT",
+            "TRIGGER_PAYMENT_OPENED:PAY_1",
+            "PAY_COST_ACCEPTED_OR_DECLINED",
+            "PAYMENT_ACCEPTED_RETURN_SELF_TO_OWNER_HAND",
+            "PAYMENT_DECLINED_NO_RECALL",
+            "INVALID_SOURCE_NO_PAYMENT_NO_RECALL"
+          ],
+          "guardEvidence": [
+            "decline payment no recall",
+            "invalid source no payment / no mutation"
+          ],
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "Visible face-up OGN·035/298 Vayne conquers, opens a TRIGGER_PAYMENT / PAY_COST pay-1 window, and paying 1 returns Vayne herself to owner hand. Decline and invalid-source guards do not recall or leak state.",
+      "runtimePath": [
+        "CONQUER",
+        "TRIGGER_PAYMENT",
+        "PAY_COST:1",
+        "RETURN_SELF_TO_OWNER_HAND"
+      ],
+      "guardEvidence": [
+        "payment declined leaves Vayne in play",
+        "invalid source does not open payment and does not mutate zones"
+      ],
+      "notCovered": [
+        "SFD reprint / promo family full-official coverage",
+        "Assault3 full rules",
+        "active-entry interactions",
+        "complete conquer / control-zone movement matrix",
+        "hidden / random full matrix",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C24VerifiedFunctionalUnits": 1,
+      "stage4C24VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 3,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "highPayoffCandidates": [
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios weapon-attachment three-mode trigger candidate retained for a later dedicated design batch; not tagged by 4C-24."
+        }
+      ],
+      "triggeredCostCandidates": [
+        "FU-c170628e3a"
+      ],
+      "complexLastBreathHoldbacks": [
+        "FU-ee1dfb3ed3"
+      ],
+      "note": "Vayne is the only FU tagged by 4C-24. Icevale Archer remains the next attack-trigger payment target-selection candidate."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "vayneStage4BStatusRemains": "IMPLEMENTED_TESTED",
+      "vayneStage4BFlagsRemain": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "representativeImplementedTestedOverlay": true,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false
+    },
+    "remainingP0P1": [
+      "complete trigger engine and persistent TriggerQueue / ORDER_TRIGGERS semantics beyond this representative payment route",
+      "complete PaymentEngine / PAY_COST matrix beyond pay-one representative route",
+      "complete Assault3, active-entry, conquer, and control-zone movement matrix",
+      "complete hidden / random zone visibility matrix",
+      "SFD reprint / promo family full-official coverage",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode trigger candidate",
+      "Icevale Archer / FU-c170628e3a attack trigger payment target-selection candidate"
     ]
   }
 }
