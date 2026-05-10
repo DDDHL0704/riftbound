@@ -2034,6 +2034,26 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C37": {
+        "stage": "4C-37",
+        "overlayRef": "stage4CBatch37BerserkImpulsePlayOpponentTopUnitGuard",
+        "overlayStatus": "BERSERK_IMPULSE_OPPONENT_TOP_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "BERSERK_IMPULSE_SPELL_PLAYED",
+          "OPPONENT_TOP_MAIN_DECK_OBJECT_INSPECTED_BY_SERVICE_GUARD",
+          "VALID_OPPONENT_TOP_MAIN_DECK_UNIT_ROUTE",
+          "PLAY_OPPONENT_TOP_UNIT_REPRESENTATIVE_SLICE",
+          "INVALID_TOP_OBJECT_NO_PLAY_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "17/17",
+          "backendFull": "3529/3529 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-37 records representative Berserk Impulse opponent top-unit guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open"
       }
     },
     {
@@ -48120,6 +48140,35 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C37": {
+        "stage": "4C-37",
+        "overlayRef": "stage4CBatch37BerserkImpulsePlayOpponentTopUnitGuard",
+        "overlayStatus": "BERSERK_IMPULSE_OPPONENT_TOP_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "BERSERK_IMPULSE_SPELL_PLAYED",
+          "OPPONENT_TOP_MAIN_DECK_OBJECT_INSPECTED_BY_SERVICE_GUARD",
+          "VALID_OPPONENT_TOP_MAIN_DECK_UNIT_ROUTE",
+          "PLAY_OPPONENT_TOP_UNIT_REPRESENTATIVE_SLICE",
+          "INVALID_TOP_OBJECT_NO_PLAY_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "17/17",
+          "backendFull": "3529/3529 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-37 records representative Berserk Impulse opponent top-unit guard evidence only; no full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "valid opponent top main-deck unit route is accepted for the representative play slice",
+          "opponent top non-unit rejected without play or leak",
+          "non-top object rejected without play or leak",
+          "friendly deck object rejected without play or leak",
+          "private / unauthorized object rejected without leak",
+          "face-down or hidden invalid object rejected without leak",
+          "dirty resolution / stale top object rejected without mutation or leak"
+        ]
       }
     },
     {
@@ -170173,6 +170222,13 @@
         "triggerSourceEvents": "PLAY_SPELL:HOSTILE_TAKEOVER / TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT / GAIN_CONTROL / READY_TARGET for the verified Hostile Takeover slice only.",
         "boundary": "Does not cover complete control-change matrix, ready/exhaust semantics, complete FEPR target selection, payment/battle/hidden-zone interactions, FAQ adjudication, all gain-control cards, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open."
+      },
+      "stage4C37": {
+        "overlay": "Post-freeze Stage 4C-37 Berserk Impulse opponent top main-deck unit target guard overlay. Records the OGN-025/298 Berserk Impulse representative route where a valid opponent top main-deck unit can be played, with service-authoritative hidden-zone target guard hardening. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "BERSERK_IMPULSE_OPPONENT_TOP_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_SPELL:BERSERK_IMPULSE / OPPONENT_TOP_MAIN_DECK_UNIT / PLAY_OPPONENT_TOP_UNIT for the verified Berserk Impulse slice only.",
+        "boundary": "Does not cover full reveal / choice / recycle semantics, full hidden-zone visibility matrix, complete FEPR timing and target selection, payment/battle/control interactions, FAQ adjudication, all opponent-deck play effects, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open."
       }
     }
   },
@@ -172249,6 +172305,199 @@
     ],
     "remainingP2": [
       "Berserk Impulse / FU-b05eda44ce opponent top-unit hidden-zone route",
+      "Edge of Night / FU-804412488c equipment route",
+      "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
+      "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
+    ]
+  },
+  "stage4CBatch37BerserkImpulsePlayOpponentTopUnitGuard": {
+    "stage": "4C-37",
+    "updatedAt": "2026-05-10",
+    "overlayStatus": "BERSERK_IMPULSE_OPPONENT_TOP_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Berserk Impulse representative opponent top main-deck unit target guard slice without changing 4B freeze status, clearing FAQ/engine flags, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-b05eda44ce",
+        "representativeCardNo": "OGN·025/298",
+        "representativeCardId": 31231,
+        "cardNos": [
+          "OGN·025/298"
+        ],
+        "cardIds": [
+          31231
+        ],
+        "snapshotEntries": 1,
+        "name": "暴怒冲动",
+        "effectKinds": [
+          "BERSERK_IMPULSE_PLAY_OPPONENT_TOP_UNIT"
+        ],
+        "riskScore": 85,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [
+            "SOUL-OFAQ-260114 p4"
+          ]
+        },
+        "stage4C37": {
+          "stage": "4C-37",
+          "overlayRef": "stage4CBatch37BerserkImpulsePlayOpponentTopUnitGuard",
+          "overlayStatus": "BERSERK_IMPULSE_OPPONENT_TOP_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "BERSERK_IMPULSE_SPELL_PLAYED",
+            "OPPONENT_TOP_MAIN_DECK_OBJECT_INSPECTED_BY_SERVICE_GUARD",
+            "VALID_OPPONENT_TOP_MAIN_DECK_UNIT_ROUTE",
+            "PLAY_OPPONENT_TOP_UNIT_REPRESENTATIVE_SLICE",
+            "INVALID_TOP_OBJECT_NO_PLAY_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "17/17",
+            "backendFull": "3529/3529 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-37 records representative Berserk Impulse opponent top-unit guard evidence only; no full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "valid opponent top main-deck unit route is accepted for the representative play slice",
+            "opponent top non-unit rejected without play or leak",
+            "non-top object rejected without play or leak",
+            "friendly deck object rejected without play or leak",
+            "private / unauthorized object rejected without leak",
+            "face-down or hidden invalid object rejected without leak",
+            "dirty resolution / stale top object rejected without mutation or leak"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN-025/298 Berserk Impulse resolves against a valid opponent top main-deck unit and opens the representative play-opponent-top-unit route. Service-authoritative guards reject top non-unit, non-top object, friendly/private object, face-down/hidden invalid object, and dirty-resolution/stale top object without play, mutation, or leak.",
+      "runtimePath": [
+        "PLAY_SPELL:BERSERK_IMPULSE",
+        "SERVICE_AUTHORITATIVE_OPPONENT_TOP_MAIN_DECK_GUARD",
+        "VALID_OPPONENT_TOP_UNIT_ROUTE",
+        "PLAY_OPPONENT_TOP_UNIT_REPRESENTATIVE_SLICE"
+      ],
+      "guardEvidence": [
+        "valid opponent top main-deck unit route accepted",
+        "opponent top non-unit no play / no leak",
+        "non-top object no play / no leak",
+        "friendly deck object no play / no leak",
+        "private / unauthorized object no leak",
+        "face-down or hidden invalid object no leak",
+        "dirty resolution / stale top object no mutation / no leak"
+      ],
+      "notCovered": [
+        "complete opponent-deck reveal / choice / recycle semantics",
+        "complete hidden-zone visibility matrix",
+        "complete FEPR timing and target selection matrix",
+        "complete payment / battle / control-zone interactions",
+        "FAQ adjudication for SOUL-OFAQ-260114 p4",
+        "all opponent-deck play effects",
+        "Edge of Night / FU-804412488c equipment route",
+        "Karthus / FU-ee1dfb3ed3 last-breath static extra-trigger route",
+        "Aphelios / FU-67c6b0186e mode-choice / mode-memory route",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C37VerifiedFunctionalUnits": 1,
+      "stage4C37VerifiedSnapshotEntries": 1,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeControlReadyTargetGuardVerifiedFunctionalUnits": 1,
+      "cumulativeOpponentTopUnitPlayGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "deferredCandidates": [
+        {
+          "functionalUnitId": "FU-804412488c",
+          "representativeCardNo": "SFD·139/221",
+          "name": "夜之锋刃",
+          "snapshotEntries": 1,
+          "note": "Edge of Night remains high-risk due to equipment, layer, targeting, and FAQ complexity."
+        },
+        {
+          "functionalUnitId": "FU-ee1dfb3ed3",
+          "representativeCardNo": "OGN·236/298",
+          "name": "卡尔萨斯",
+          "snapshotEntries": 1,
+          "note": "Karthus remains design-gated for last-breath static extra-trigger semantics."
+        },
+        {
+          "functionalUnitId": "FU-67c6b0186e",
+          "representativeCardNo": "SFD·049/221",
+          "name": "厄斐琉斯",
+          "snapshotEntries": 3,
+          "note": "Aphelios remains design-gated due to mode-choice / mode-memory contract."
+        }
+      ],
+      "note": "Berserk Impulse is the only FU tagged by 4C-37."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "berserkImpulseStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "berserkImpulseStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "SOUL-OFAQ-260114 p4"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3529/3529; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete opponent-deck reveal / choice / recycle semantics",
+      "complete hidden-zone visibility matrix",
+      "complete FEPR timing and target selection matrix",
+      "complete payment / battle / control-zone interactions",
+      "FAQ adjudication for SOUL-OFAQ-260114 p4",
+      "all opponent-deck play effects",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
       "Edge of Night / FU-804412488c equipment route",
       "Karthus / FU-ee1dfb3ed3 last-breath static route remains design-gated",
       "Aphelios / FU-67c6b0186e weapon attachment three-mode mode-choice/mode-memory candidate"
