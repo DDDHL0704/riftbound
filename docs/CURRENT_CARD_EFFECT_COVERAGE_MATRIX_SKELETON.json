@@ -214,6 +214,14 @@
         "triggerBoundary": "Source must remain field, face-up, non-standby, same controller, and not destroyed/removal set. Same-source same-pass multi-destroy trigger multiplicity remains P1/TODO and is not full-official.",
         "visibilityBoundary": "Hidden face-down / standby / opponent-controlled source does not enqueue, leak, or gain experience.",
         "statusImpact": "freezeStatus/statusFlags/fullOfficial unchanged; cumulative real-trigger and cleanup-trigger FU counts increase to 10/10."
+      },
+      "stage4C15B": {
+        "overlay": "Post-freeze Stage 4C-15B Viktor destroyed non-Minion trigger enqueue overlay. Records representative true stack and Starfall lethal cleanup UNIT_DESTROYED paths into TriggerQueue / single-trigger auto-stack / StackItems / priority-pass resolution and UNIT_TOKEN_CREATED 1-power Zaun Minion OGN·273/298 with TOKEN_FAMILY:MINION. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "VIKTOR_DESTROYED_NON_MINION_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL for FU-b5cb36a5c9 only; Kogmaw, Karthus, and Undercover Agent remain unmarked.",
+        "triggerSourceEvents": "TRUE_STACK_UNIT_DESTROYED / STARFALL_LETHAL_CLEANUP_UNIT_DESTROYED / DESTROYED_NON_MINION_FRIENDLY_UNIT / TRIGGER_RESOLVED / UNIT_TOKEN_CREATED for the verified visible Viktor representative baseline.",
+        "triggerBoundary": "Destroyed target pre-removal filter requires unit, same-controller friendly, not source, and not CardObjectTags.MinionTokenFamily. Source must remain field, face-up, non-standby, same controller, and not removal set. Full trigger-count matrix and full trigger engine remain missing.",
+        "visibilityBoundary": "Destroyed Minion target, hidden/face-down/standby/opponent source, and source also dying do not enqueue or leak metadata.",
+        "statusImpact": "freezeStatus/statusFlags/fullOfficial unchanged; cumulative real-trigger and cleanup-trigger FU counts increase to 11/11."
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -235,7 +243,8 @@
     "stage4CBatch12ResonantSoulCleanupTriggerEnqueue": "Stage 4C-12 overlay summary for Starfall lethal damage causing state-based cleanup LETHAL_DAMAGE and UNIT_DESTROYED, a visible surviving friendly Resonant Soul source whose owner is not already in DestroyedUnitOwnerIdsThisTurn seeing the first friendly unit destroyed, creating a draw trigger through TriggerQueue, ORDER_TRIGGERS, StackItems, priority pass, and CARD_DRAWN 1; no-enqueue guards are recorded for hidden/face-down/standby/opponent-controlled sources, source also in cleanup removal set, and owner already destroyed this turn.",
     "stage4CBatch13StackDestroyedTriggerMigration": "Stage 4C-13 overlay summary for true stack destruction non-cleanup UNIT_DESTROYED route migration on Ghostly Centaur and Resonant Soul; old P79 immediate compatibility is migrated to queue/priority semantics for these two FUs only.",
     "stage4CBatch14SavageJawfishTriggerEnqueue": "Stage 4C-14 overlay summary for Savage Jawfish true stack and Starfall lethal cleanup friendly-destroyed trigger enqueue into EXPERIENCE_GAINED +1; does not grant full-official coverage.",
-    "stage4CBatch15AMinionTokenFamilyModel": "Stage 4C-15A model/infrastructure overlay for stable TOKEN_FAMILY:MINION / CardObjectTags.MinionTokenFamily marker propagation on official Minion token factories and CreateBaseUnitTokens(\"随从\") paths. This lowers token subtype/family/minion-classification precondition blockers only; it does not implement Viktor trigger, does not mark any functional unit full-official, and does not authorize 1009/811 batch implementation."
+    "stage4CBatch15AMinionTokenFamilyModel": "Stage 4C-15A model/infrastructure overlay for stable TOKEN_FAMILY:MINION / CardObjectTags.MinionTokenFamily marker propagation on official Minion token factories and CreateBaseUnitTokens(\"随从\") paths. This lowers token subtype/family/minion-classification precondition blockers only; it does not implement Viktor trigger, does not mark any functional unit full-official, and does not authorize 1009/811 batch implementation.",
+    "stage4CBatch15BViktorTriggerEnqueue": "Stage 4C-15B overlay summary for Viktor destroyed non-Minion representative trigger enqueue baseline into OGN·273/298 1-power Zaun Minion with TOKEN_FAMILY:MINION; does not grant full-official coverage."
   },
   "snapshotEntries": [
     {
@@ -44397,6 +44406,152 @@
           "complete battle initial stack rule matrix",
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
+      },
+      "stage4C15B": {
+        "overlay": "4C-15B Viktor destroyed non-Minion trigger enqueue representative baseline",
+        "overlayStatus": "VIKTOR_DESTROYED_NON_MINION_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "verifiedCardNos": [
+          "ARC-006/006",
+          "OGN·246/298",
+          "OGN·246a/298"
+        ],
+        "verifiedRepresentativeCardNo": "ARC-006/006",
+        "verifiedCardName": "维克托",
+        "officialTextParaphrase": "While Viktor is in play, when your other non-Minion unit is destroyed, create a 1-power Minion at your base.",
+        "registryEffectKinds": [
+          "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+          "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+          "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+        ],
+        "triggerEffectKind": "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+        "triggerSourceEvents": [
+          "TRUE_STACK_UNIT_DESTROYED",
+          "STARFALL_LETHAL_CLEANUP_UNIT_DESTROYED",
+          "DESTROYED_NON_MINION_FRIENDLY_UNIT",
+          "TRIGGER_QUEUE",
+          "UNIT_TOKEN_CREATED"
+        ],
+        "runtimePaths": {
+          "trueStack": [
+            "true stack UNIT_DESTROYED",
+            "destroyed target pre-removal filter: unit, same controller/friendly, not source, not CardObjectTags.MinionTokenFamily",
+            "visible Viktor source remains field, face-up, non-standby, same controller, not removal set",
+            "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+            "TriggerQueue",
+            "single-trigger auto-stack",
+            "StackItems",
+            "priority pass",
+            "TRIGGER_RESOLVED",
+            "UNIT_TOKEN_CREATED 1-power Zaun minion OGN·273/298 with TOKEN_FAMILY:MINION"
+          ],
+          "cleanup": [
+            "Starfall lethal cleanup UNIT_DESTROYED",
+            "destroyed target pre-removal filter: unit, same controller/friendly, not source, not CardObjectTags.MinionTokenFamily",
+            "visible Viktor source remains field, face-up, non-standby, same controller, not removal set",
+            "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+            "TriggerQueue",
+            "single-trigger auto-stack",
+            "StackItems",
+            "priority pass",
+            "TRIGGER_RESOLVED",
+            "UNIT_TOKEN_CREATED 1-power Zaun minion OGN·273/298 with TOKEN_FAMILY:MINION"
+          ]
+        },
+        "triggerBoundary": {
+          "destroyedTargetPreRemovalFilter": {
+            "mustBeUnit": true,
+            "mustBeSameControllerFriendly": true,
+            "mustNotBeSource": true,
+            "mustNotHaveCardObjectTagsMinionTokenFamily": true,
+            "minionTargetEnqueues": false
+          },
+          "sourceGuard": {
+            "mustBeField": true,
+            "mustBeFaceUp": true,
+            "mustBeNonStandby": true,
+            "mustBeSameController": true,
+            "mustNotBeInRemovalSet": true,
+            "sourceAlsoDyingEnqueues": false
+          },
+          "routeCoverage": {
+            "trueStackUnitDestroyed": true,
+            "starfallLethalCleanupUnitDestroyed": true,
+            "singleTriggerAutoStack": true,
+            "fullTriggerCountMatrix": false,
+            "fullTriggerEngine": false
+          },
+          "outputToken": {
+            "cardNo": "OGN·273/298",
+            "cardName": "随从（祖安）",
+            "power": 1,
+            "tags": [
+              "CARD_TYPE:UNIT",
+              "TOKEN_FAMILY:MINION"
+            ]
+          },
+          "note": "4C-15B closes a representative Viktor trigger enqueue baseline only. It does not close full official trigger-count matrix, full trigger engine, or all simultaneous/multiple-trigger cases."
+        },
+        "visibilityBoundary": {
+          "hiddenFaceDownStandbyOpponentSourceEnqueues": false,
+          "hiddenFaceDownStandbyOpponentSourceLeaks": false,
+          "opponentControlledSourceEnqueues": false,
+          "sourceAlsoDyingEnqueues": false,
+          "destroyedMinionTargetEnqueues": false,
+          "note": "Destroyed Minion target, hidden/face-down/standby/opponent source, and source also dying are no-enqueue/no-leak guards in 4C-15B."
+        },
+        "minionFamilyDependency": {
+          "dependsOnStage4C15A": true,
+          "stableTag": "TOKEN_FAMILY:MINION",
+          "cardObjectTag": "CardObjectTags.MinionTokenFamily",
+          "outputTokenFactoryCardNo": "OGN·273/298",
+          "outputTokenFactoryFunctionalUnitId": "FU-77e07d2cad"
+        },
+        "excludedFunctionalUnits": [
+          {
+            "functionalUnitId": "FU-af8b05c294",
+            "reason": "Not covered by 4C-15B Viktor trigger overlay."
+          },
+          {
+            "functionalUnitId": "FU-ee1dfb3ed3",
+            "reason": "Not covered by 4C-15B Viktor trigger overlay."
+          },
+          {
+            "functionalUnitId": "FU-6a52b04cb2",
+            "reason": "Not covered by 4C-15B Viktor trigger overlay."
+          }
+        ],
+        "blockerDelta": [
+          "VIKTOR_DESTROYED_NON_MINION_TRUE_STACK_TRIGGER_ENQUEUE_REPRESENTATIVE_BASELINE_REDUCED",
+          "VIKTOR_DESTROYED_NON_MINION_CLEANUP_TRIGGER_ENQUEUE_REPRESENTATIVE_BASELINE_REDUCED",
+          "MINION_TARGET_NO_ENQUEUE_GUARD_RECORDED",
+          "HIDDEN_FACE_DOWN_STANDBY_OPPONENT_SOURCE_NO_ENQUEUE_GUARD_RECORDED",
+          "SOURCE_ALSO_DYING_NO_ENQUEUE_GUARD_RECORDED",
+          "FULL_TRIGGER_COUNT_MATRIX_NOT_CLOSED",
+          "FULL_TRIGGER_ENGINE_NOT_CLOSED"
+        ],
+        "statusImpact": {
+          "freezeStatusUnchanged": true,
+          "statusFlagsUnchanged": true,
+          "fullOfficialRemainsFalse": true,
+          "engineSupportNotCleared": true,
+          "representativeBaselineClosed": true
+        },
+        "automatedTestEvidence": {
+          "newRealTriggerQueueTests": 5,
+          "backendFullTests": "passed 3380/3380",
+          "reportedBy": "A after 4C-15B implementation"
+        },
+        "fullOfficial": false,
+        "remainingBlockers": [
+          "full official trigger-count matrix for Viktor",
+          "complete trigger engine beyond representative Viktor baseline",
+          "multi-source / multi-destroy / simultaneous trigger multiplicity",
+          "hidden / face-down original visibility modeling beyond tested guards",
+          "Kogmaw / Karthus / Undercover Agent not covered by this overlay",
+          "FAQ adjudication and regression tests",
+          "1009 snapshot-entry / 811 functional-unit full-official coverage",
+          "formal 18-step E2E"
         ]
       }
     },
@@ -147357,6 +147512,23 @@
         "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 10,
         "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 10,
         "fullOfficialUpgrades": 0
+      },
+      {
+        "stage": "4C-15B",
+        "overlayRef": "stage4CBatch15BViktorTriggerEnqueue",
+        "summary": "Viktor FU-b5cb36a5c9 destroyed non-Minion representative baseline: true stack UNIT_DESTROYED and Starfall lethal cleanup UNIT_DESTROYED pass the destroyed-target pre-removal filter (unit, same-controller/friendly, not source, not CardObjectTags.MinionTokenFamily), then visible field face-up non-standby same-controller Viktor source not in removal set queues through TriggerQueue, single-trigger auto-stack, StackItems, priority pass, TRIGGER_RESOLVED, and UNIT_TOKEN_CREATED 1-power Zaun Minion OGN·273/298 with TOKEN_FAMILY:MINION. Destroyed Minion target, hidden/face-down/standby/opponent source, and source also dying no-enqueue guards are recorded. Kogmaw/Karthus/Undercover Agent are not covered. Full official trigger-count matrix and full trigger engine remain blocked.",
+        "taggedFunctionalUnits": 1,
+        "verifiedFunctionalUnitIds": [
+          "FU-b5cb36a5c9"
+        ],
+        "associatedCardNos": [
+          "ARC-006/006",
+          "OGN·246/298",
+          "OGN·246a/298"
+        ],
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 11,
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 11,
+        "fullOfficialUpgrades": 0
       }
     ]
   },
@@ -161217,6 +161389,991 @@
       "complete trigger engine beyond visible verified slices",
       "same-source / same-pass / multi-destroy multiplicity and non-minion classification in real trigger contexts",
       "hidden / face-down original visibility modeling beyond tested snapshot redaction guards",
+      "Kogmaw / Karthus / Undercover Agent not covered",
+      "FAQ adjudication and regression tests",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E"
+    ],
+    "doesNotAuthorizeFullOfficial": true,
+    "doesNotAuthorize1009BatchImplementation": true,
+    "doesNotModifyCoreRulesByE": true
+  },
+  "stage4CBatch15BViktorTriggerEnqueue": {
+    "stage": "4C-15B",
+    "updatedAt": "2026-05-10",
+    "scope": "Post-4B/4C-1..4C-15A card coverage matrix overlay for Viktor destroyed non-Minion token trigger representative baseline. No card effects are implemented by E.",
+    "sourceSnapshotPolicy": "Uses frozen data/official 2026-04-27 official snapshot only; no live website crawl.",
+    "verifiedFunctionalUnit": {
+      "functionalUnitId": "FU-b5cb36a5c9",
+      "representativeCardNo": "ARC-006/006",
+      "representativeCardId": 31574,
+      "cardNos": [
+        "ARC-006/006",
+        "OGN·246/298",
+        "OGN·246a/298"
+      ],
+      "name": "维克托",
+      "category": "英雄单位",
+      "size": 3,
+      "riskScore": 20,
+      "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+      "statusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "faqRefs": [],
+      "rulesRefs": [
+        "CORE-260330 p50"
+      ],
+      "effectKinds": [
+        "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+        "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+        "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+      ],
+      "p0RuleDomains": [
+        "CleanupQueue/ReplacementEffects"
+      ],
+      "fullOfficial": false,
+      "stage4C15BOverlayStatus": "VIKTOR_DESTROYED_NON_MINION_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+      "officialTextParaphrase": "While Viktor is in play, when your other non-Minion unit is destroyed, create a 1-power Minion at your base.",
+      "triggerEffectKind": "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+      "outputTokenCardNo": "OGN·273/298",
+      "outputTokenFunctionalUnitId": "FU-77e07d2cad",
+      "outputTokenTags": [
+        "CARD_TYPE:UNIT",
+        "TOKEN_FAMILY:MINION"
+      ],
+      "verifiedBy": [
+        "4C-15B"
+      ]
+    },
+    "associatedCardNos": [
+      "ARC-006/006",
+      "OGN·246/298",
+      "OGN·246a/298"
+    ],
+    "outputTokenFactory": {
+      "functionalUnitId": "FU-77e07d2cad",
+      "representativeCardNo": "OGN·273/298",
+      "representativeCardId": 31516,
+      "cardNos": [
+        "OGN·273/298"
+      ],
+      "name": "随从（祖安）",
+      "category": "指示物单位",
+      "size": 1,
+      "riskScore": 0,
+      "freezeStatus": "IMPLEMENTED_UNTESTED",
+      "statusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "faqRefs": [],
+      "rulesRefs": [],
+      "effectKinds": [
+        "TOKEN_FACTORY_DOMAIN"
+      ],
+      "p0RuleDomains": [],
+      "fullOfficial": false,
+      "cardNo": "OGN·273/298",
+      "tokenFamilyMarker": "TOKEN_FAMILY:MINION",
+      "power": 1
+    },
+    "runtimePaths": {
+      "trueStack": [
+        "true stack UNIT_DESTROYED",
+        "destroyed target pre-removal filter: unit, same controller/friendly, not source, not CardObjectTags.MinionTokenFamily",
+        "visible Viktor source remains field, face-up, non-standby, same controller, not removal set",
+        "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+        "TriggerQueue",
+        "single-trigger auto-stack",
+        "StackItems",
+        "priority pass",
+        "TRIGGER_RESOLVED",
+        "UNIT_TOKEN_CREATED 1-power Zaun minion OGN·273/298 with TOKEN_FAMILY:MINION"
+      ],
+      "cleanup": [
+        "Starfall lethal cleanup UNIT_DESTROYED",
+        "destroyed target pre-removal filter: unit, same controller/friendly, not source, not CardObjectTags.MinionTokenFamily",
+        "visible Viktor source remains field, face-up, non-standby, same controller, not removal set",
+        "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+        "TriggerQueue",
+        "single-trigger auto-stack",
+        "StackItems",
+        "priority pass",
+        "TRIGGER_RESOLVED",
+        "UNIT_TOKEN_CREATED 1-power Zaun minion OGN·273/298 with TOKEN_FAMILY:MINION"
+      ]
+    },
+    "triggerBoundary": {
+      "destroyedTargetPreRemovalFilter": {
+        "mustBeUnit": true,
+        "mustBeSameControllerFriendly": true,
+        "mustNotBeSource": true,
+        "mustNotHaveCardObjectTagsMinionTokenFamily": true,
+        "minionTargetEnqueues": false
+      },
+      "sourceGuard": {
+        "mustBeField": true,
+        "mustBeFaceUp": true,
+        "mustBeNonStandby": true,
+        "mustBeSameController": true,
+        "mustNotBeInRemovalSet": true,
+        "sourceAlsoDyingEnqueues": false
+      },
+      "routeCoverage": {
+        "trueStackUnitDestroyed": true,
+        "starfallLethalCleanupUnitDestroyed": true,
+        "singleTriggerAutoStack": true,
+        "fullTriggerCountMatrix": false,
+        "fullTriggerEngine": false
+      },
+      "outputToken": {
+        "cardNo": "OGN·273/298",
+        "cardName": "随从（祖安）",
+        "power": 1,
+        "tags": [
+          "CARD_TYPE:UNIT",
+          "TOKEN_FAMILY:MINION"
+        ]
+      },
+      "note": "4C-15B closes a representative Viktor trigger enqueue baseline only. It does not close full official trigger-count matrix, full trigger engine, or all simultaneous/multiple-trigger cases."
+    },
+    "visibilityBoundary": {
+      "hiddenFaceDownStandbyOpponentSourceEnqueues": false,
+      "hiddenFaceDownStandbyOpponentSourceLeaks": false,
+      "opponentControlledSourceEnqueues": false,
+      "sourceAlsoDyingEnqueues": false,
+      "destroyedMinionTargetEnqueues": false,
+      "note": "Destroyed Minion target, hidden/face-down/standby/opponent source, and source also dying are no-enqueue/no-leak guards in 4C-15B."
+    },
+    "backendChangeSummary": [
+      "true stack UNIT_DESTROYED and Starfall lethal cleanup UNIT_DESTROYED can create a Viktor destroyed non-Minion trigger for FU-b5cb36a5c9",
+      "destroyed target pre-removal filter requires unit, same-controller/friendly, not source, and not CardObjectTags.MinionTokenFamily",
+      "visible Viktor source must be field, face-up, non-standby, same controller, and not removal set",
+      "trigger enters TriggerQueue then single-trigger auto-stack, StackItems, priority pass, TRIGGER_RESOLVED, and UNIT_TOKEN_CREATED",
+      "created token is 1-power Zaun Minion OGN·273/298 with TOKEN_FAMILY:MINION",
+      "destroyed Minion target, hidden/face-down/standby/opponent source, and source also dying do not enqueue",
+      "Kogmaw / Karthus / Undercover Agent are explicitly not covered",
+      "full official trigger-count matrix and full trigger engine remain missing"
+    ],
+    "excludedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-af8b05c294",
+        "representativeCardNo": "OGN·190/298",
+        "name": "克格莫",
+        "reason": "Not covered by 4C-15B Viktor trigger overlay."
+      },
+      {
+        "functionalUnitId": "FU-ee1dfb3ed3",
+        "representativeCardNo": "OGN·236/298",
+        "name": "卡尔萨斯",
+        "reason": "Not covered by 4C-15B Viktor trigger overlay."
+      },
+      {
+        "functionalUnitId": "FU-6a52b04cb2",
+        "representativeCardNo": "OGN·178/298",
+        "name": "卧底特工",
+        "reason": "Not covered by 4C-15B Viktor trigger overlay."
+      }
+    ],
+    "testEvidence": {
+      "newRealTriggerQueueTests": 5,
+      "backendFullTests": "passed 3380/3380",
+      "reportedBy": "A after 4C-15B implementation"
+    },
+    "statusImpact": {
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "viktorStage4BStatusRemains": "SHARED_ORACLE_IMPLEMENTATION",
+      "viktorStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "representativeTriggerEnqueueBaselineClosed": true,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "note": "4C-15B reduces representative Viktor destroyed non-Minion trigger enqueue blocker for FU-b5cb36a5c9 only. It does not clear NEEDS_ENGINE_SUPPORT or grant full-official coverage."
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C15BVerifiedFunctionalUnits": 1,
+      "stage4C15BVerifiedSnapshotEntries": 3,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 11,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 11,
+      "fullOfficialUpgrades": 0
+    },
+    "batchVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-b5cb36a5c9",
+        "representativeCardNo": "ARC-006/006",
+        "representativeCardId": 31574,
+        "cardNos": [
+          "ARC-006/006",
+          "OGN·246/298",
+          "OGN·246a/298"
+        ],
+        "name": "维克托",
+        "category": "英雄单位",
+        "size": 3,
+        "riskScore": 20,
+        "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "SHARED_ORACLE_IMPLEMENTATION",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+          "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+          "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C15BOverlayStatus": "VIKTOR_DESTROYED_NON_MINION_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "While Viktor is in play, when your other non-Minion unit is destroyed, create a 1-power Minion at your base.",
+        "triggerEffectKind": "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+        "outputTokenCardNo": "OGN·273/298",
+        "outputTokenFunctionalUnitId": "FU-77e07d2cad",
+        "outputTokenTags": [
+          "CARD_TYPE:UNIT",
+          "TOKEN_FAMILY:MINION"
+        ],
+        "verifiedBy": [
+          "4C-15B"
+        ]
+      }
+    ],
+    "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-2",
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-3",
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-7",
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-11"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-12"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-bd94334cc5",
+        "representativeCardNo": "UNL-129/219",
+        "representativeCardId": 34672,
+        "name": "凶残颚鱼",
+        "englishName": "Savage Jawfish",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "SAVAGE_JAWFISH_VANILLA_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C14OverlayStatus": "FRIENDLY_DESTROYED_STACK_AND_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "When another friendly unit is destroyed, Savage Jawfish gains 1 experience.",
+        "triggerEffectKind": "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+        "resultEvent": "EXPERIENCE_GAINED +1",
+        "verifiedBy": [
+          "4C-14"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-b5cb36a5c9",
+        "representativeCardNo": "ARC-006/006",
+        "representativeCardId": 31574,
+        "cardNos": [
+          "ARC-006/006",
+          "OGN·246/298",
+          "OGN·246a/298"
+        ],
+        "name": "维克托",
+        "category": "英雄单位",
+        "size": 3,
+        "riskScore": 20,
+        "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "SHARED_ORACLE_IMPLEMENTATION",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+          "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+          "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C15BOverlayStatus": "VIKTOR_DESTROYED_NON_MINION_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "While Viktor is in play, when your other non-Minion unit is destroyed, create a 1-power Minion at your base.",
+        "triggerEffectKind": "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+        "outputTokenCardNo": "OGN·273/298",
+        "outputTokenFunctionalUnitId": "FU-77e07d2cad",
+        "outputTokenTags": [
+          "CARD_TYPE:UNIT",
+          "TOKEN_FAMILY:MINION"
+        ],
+        "verifiedBy": [
+          "4C-15B"
+        ]
+      }
+    ],
+    "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-11"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-12"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-bd94334cc5",
+        "representativeCardNo": "UNL-129/219",
+        "representativeCardId": 34672,
+        "name": "凶残颚鱼",
+        "englishName": "Savage Jawfish",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "SAVAGE_JAWFISH_VANILLA_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C14OverlayStatus": "FRIENDLY_DESTROYED_STACK_AND_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "When another friendly unit is destroyed, Savage Jawfish gains 1 experience.",
+        "triggerEffectKind": "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+        "resultEvent": "EXPERIENCE_GAINED +1",
+        "verifiedBy": [
+          "4C-14"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-b5cb36a5c9",
+        "representativeCardNo": "ARC-006/006",
+        "representativeCardId": 31574,
+        "cardNos": [
+          "ARC-006/006",
+          "OGN·246/298",
+          "OGN·246a/298"
+        ],
+        "name": "维克托",
+        "category": "英雄单位",
+        "size": 3,
+        "riskScore": 20,
+        "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "SHARED_ORACLE_IMPLEMENTATION",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+          "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+          "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C15BOverlayStatus": "VIKTOR_DESTROYED_NON_MINION_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "While Viktor is in play, when your other non-Minion unit is destroyed, create a 1-power Minion at your base.",
+        "triggerEffectKind": "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+        "outputTokenCardNo": "OGN·273/298",
+        "outputTokenFunctionalUnitId": "FU-77e07d2cad",
+        "outputTokenTags": [
+          "CARD_TYPE:UNIT",
+          "TOKEN_FAMILY:MINION"
+        ],
+        "verifiedBy": [
+          "4C-15B"
+        ]
+      }
+    ],
+    "nextPressureCandidateFunctionalUnits": {
+      "complexStateCleanupLastBreath": [
+        "FU-af8b05c294",
+        "FU-ee1dfb3ed3",
+        "FU-6a52b04cb2"
+      ],
+      "note": "Kogmaw, Karthus, and Undercover Agent remain next-pressure candidates and are not marked implemented by 4C-15B."
+    },
+    "nextBatchSuggestion": [
+      {
+        "order": 1,
+        "batch": "4C-16 complex last-breath holdbacks",
+        "objective": "Only after trigger/visibility/FAQ adjudication, consider Kogmaw/Karthus/Undercover Agent or other complex last-breath FUs.",
+        "seedFunctionalUnits": [
+          "FU-af8b05c294",
+          "FU-ee1dfb3ed3",
+          "FU-6a52b04cb2"
+        ]
+      }
+    ],
+    "stillMissingP0P1": [
+      "full official trigger-count matrix for Viktor",
+      "complete trigger engine beyond representative Viktor baseline",
+      "multi-source / multi-destroy / simultaneous trigger multiplicity",
+      "hidden / face-down original visibility modeling beyond tested no-enqueue guards",
       "Kogmaw / Karthus / Undercover Agent not covered",
       "FAQ adjudication and regression tests",
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
