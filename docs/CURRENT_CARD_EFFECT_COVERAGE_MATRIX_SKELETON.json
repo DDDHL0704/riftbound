@@ -254,6 +254,20 @@
           "testEvidence",
           "statusImpact"
         ]
+      },
+      "stage4C18": {
+        "meaning": "Stage 4C-18 per-FU overlay for Mechanical Trickster and Ironclad Vanguard state-based cleanup last-breath trigger enqueue evidence. It does not change stage4B freezeStatus/statusFlags and does not grant full-official coverage.",
+        "overlayStatus": "STATE_BASED_CLEANUP_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "fields": [
+          "stage",
+          "overlayStatus",
+          "verifiedRuntimeSlice",
+          "triggerEffectKind",
+          "runtimePath",
+          "routeCoverage",
+          "guards",
+          "statusImpact"
+        ]
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -295,6 +309,17 @@
         "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits",
         "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits",
         "fullOfficialUpgrades"
+      ]
+    },
+    "stage4CBatch18MechanicalIroncladCleanupTriggerEnqueue": {
+      "meaning": "Top-level Stage 4C-18 post-freeze overlay for Mechanical Trickster plus Ironclad Vanguard state-based cleanup last-breath trigger enqueue. It tags only FU-1a392a4ae2 and FU-6d0971786b and leaves full-official upgrades at zero.",
+      "counts": [
+        "stage4C18VerifiedFunctionalUnits",
+        "stage4C18VerifiedSnapshotEntries",
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits",
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits",
+        "fullOfficialUpgrades",
+        "fullOfficialStillUncoveredFunctionalUnits"
       ]
     }
   },
@@ -69141,6 +69166,45 @@
           "cleanupTriggerEnqueueCountIncremented": false,
           "note": "4C-16 verifies the true stack route only; no state-based cleanup coverage is claimed for this FU in this batch."
         }
+      },
+      "stage4C18": {
+        "stage": "4C-18",
+        "overlayStatus": "STATE_BASED_CLEANUP_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "verifiedRuntimeSlice": "Mechanical Trickster state-based cleanup last-breath trigger enqueue and priority resolution creates three Minion tokens.",
+        "triggerEffectKind": "MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS",
+        "runtimePath": [
+          "state-based cleanup LETHAL_DAMAGE / UNIT_DESTROYED",
+          "MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS",
+          "TRIGGER_QUEUED",
+          "ORDER_TRIGGERS for multi-trigger or single-trigger auto-stack",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "UNIT_TOKEN_CREATED x3 minions with TOKEN_FAMILY:MINION"
+        ],
+        "routeCoverage": {
+          "trueStackUnitDestroyed": "covered-by-prior-stage",
+          "stateBasedCleanupUnitDestroyed": true,
+          "orderTriggersMultiTriggerWindow": true,
+          "singleTriggerAutoStack": true,
+          "fullTriggerEngine": false,
+          "fullOfficial": false
+        },
+        "guards": {
+          "faceDownSourceEnqueues": false,
+          "standbySourceEnqueues": false,
+          "hiddenSourceMetadataLeaks": false,
+          "hiddenSourceCreatesTokens": false
+        },
+        "statusImpact": {
+          "stage4BFreezeStatusUnchanged": true,
+          "stage4BStatusFlagsUnchanged": true,
+          "fullOfficial": false,
+          "fullOfficialUpgrades": 0,
+          "fullOfficialStillUncoveredFunctionalUnits": 811,
+          "cleanupTriggerEnqueueCountIncremented": true,
+          "note": "4C-18 verifies the state-based cleanup route only for this existing FU; it does not grant full-official coverage."
+        }
       }
     },
     {
@@ -79202,6 +79266,45 @@
           "fullOfficialUpgrades": 0,
           "cleanupTriggerEnqueueCountIncremented": false,
           "note": "4C-17 verifies the true stack route only; state-based cleanup Ironclad last-breath coverage remains open."
+        }
+      },
+      "stage4C18": {
+        "stage": "4C-18",
+        "overlayStatus": "STATE_BASED_CLEANUP_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "verifiedRuntimeSlice": "Ironclad Vanguard state-based cleanup last-breath trigger enqueue and priority resolution creates two Robot tokens.",
+        "triggerEffectKind": "IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS",
+        "runtimePath": [
+          "state-based cleanup LETHAL_DAMAGE / UNIT_DESTROYED",
+          "IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS",
+          "TRIGGER_QUEUED",
+          "ORDER_TRIGGERS for multi-trigger or single-trigger auto-stack",
+          "StackItems",
+          "priority pass",
+          "TRIGGER_RESOLVED",
+          "UNIT_TOKEN_CREATED x2 robots"
+        ],
+        "routeCoverage": {
+          "trueStackUnitDestroyed": "covered-by-prior-stage",
+          "stateBasedCleanupUnitDestroyed": true,
+          "orderTriggersMultiTriggerWindow": true,
+          "singleTriggerAutoStack": true,
+          "fullTriggerEngine": false,
+          "fullOfficial": false
+        },
+        "guards": {
+          "faceDownSourceEnqueues": false,
+          "standbySourceEnqueues": false,
+          "hiddenSourceMetadataLeaks": false,
+          "hiddenSourceCreatesTokens": false
+        },
+        "statusImpact": {
+          "stage4BFreezeStatusUnchanged": true,
+          "stage4BStatusFlagsUnchanged": true,
+          "fullOfficial": false,
+          "fullOfficialUpgrades": 0,
+          "fullOfficialStillUncoveredFunctionalUnits": 811,
+          "cleanupTriggerEnqueueCountIncremented": true,
+          "note": "4C-18 verifies the state-based cleanup route only for this existing FU; it does not grant full-official coverage."
         }
       }
     },
@@ -147699,6 +147802,24 @@
         "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 13,
         "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 11,
         "fullOfficialUpgrades": 0
+      },
+      {
+        "stage": "4C-18",
+        "overlayRef": "stage4CBatch18MechanicalIroncladCleanupTriggerEnqueue",
+        "summary": "Mechanical Trickster FU-1a392a4ae2 and Ironclad Vanguard FU-6d0971786b state-based cleanup UNIT_DESTROYED routes now queue last-breath triggers through TriggerQueue, ORDER_TRIGGERS for multi-trigger or single-trigger auto-stack, StackItems, priority pass, and TRIGGER_RESOLVED. Mechanical creates UNIT_TOKEN_CREATED x3 minions with TOKEN_FAMILY:MINION; Ironclad creates UNIT_TOKEN_CREATED x2 robots. Freeze status/status flags/fullOfficial remain unchanged. Kogmaw, Karthus, and Undercover Agent are not covered.",
+        "taggedFunctionalUnits": 2,
+        "verifiedFunctionalUnitIds": [
+          "FU-1a392a4ae2",
+          "FU-6d0971786b"
+        ],
+        "associatedCardNos": [
+          "OGN·239/298",
+          "SFD·021/221"
+        ],
+        "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 13,
+        "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 13,
+        "fullOfficialUpgrades": 0,
+        "fullOfficialStillUncoveredFunctionalUnits": 811
       }
     ]
   },
@@ -164493,5 +164614,1093 @@
       "1009 snapshot-entry / 811 functional-unit full-official coverage",
       "formal 18-step E2E"
     ]
+  },
+  "stage4CBatch18MechanicalIroncladCleanupTriggerEnqueue": {
+    "stage": "4C-18",
+    "updatedAt": "2026-05-10",
+    "scope": "Post-4B/4C-1..4C-17 card coverage matrix overlay for Mechanical Trickster and Ironclad Vanguard state-based cleanup last-breath trigger enqueue. No card effects are implemented by E.",
+    "sourceSnapshotPolicy": "Uses frozen data/official 2026-04-27 official snapshot only; no live website crawl.",
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-1a392a4ae2",
+        "representativeCardNo": "OGN·239/298",
+        "representativeCardId": 31478,
+        "cardNos": [
+          "OGN·239/298"
+        ],
+        "name": "机械戏法师",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "MECHANICAL_TRICKSTER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C18OverlayStatus": "STATE_BASED_CLEANUP_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "Mechanical Trickster cleanup destruction queues its last-breath trigger and creates three Minion tokens through stack priority resolution.",
+        "triggerEffectKind": "MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS",
+        "resultEvents": [
+          "UNIT_TOKEN_CREATED x3 minions with TOKEN_FAMILY:MINION"
+        ],
+        "verifiedBy": [
+          "4C-16",
+          "4C-18"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-6d0971786b",
+        "representativeCardNo": "SFD·021/221",
+        "representativeCardId": 33094,
+        "cardNos": [
+          "SFD·021/221"
+        ],
+        "name": "铁甲先锋",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "IRONCLAD_VANGUARD_YORDLE_MECHANICAL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C18OverlayStatus": "STATE_BASED_CLEANUP_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "Ironclad Vanguard cleanup destruction queues its last-breath trigger and creates two Robot tokens through stack priority resolution.",
+        "triggerEffectKind": "IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS",
+        "resultEvents": [
+          "UNIT_TOKEN_CREATED x2 robots"
+        ],
+        "verifiedBy": [
+          "4C-17",
+          "4C-18"
+        ]
+      }
+    ],
+    "runtimePaths": {
+      "cleanup": [
+        "state-based cleanup LETHAL_DAMAGE / UNIT_DESTROYED",
+        "visible face-up non-standby source is destroyed by cleanup",
+        "last-breath trigger is queued",
+        "TRIGGER_QUEUED",
+        "ORDER_TRIGGERS for multi-trigger or single-trigger auto-stack",
+        "StackItems",
+        "priority pass",
+        "TRIGGER_RESOLVED",
+        "Mechanical Trickster: UNIT_TOKEN_CREATED x3 minions with TOKEN_FAMILY:MINION",
+        "Ironclad Vanguard: UNIT_TOKEN_CREATED x2 robots"
+      ],
+      "trueStack": {
+        "coveredByPriorStages": [
+          "4C-16 Mechanical Trickster",
+          "4C-17 Ironclad Vanguard"
+        ],
+        "note": "4C-18 adds cleanup route coverage only and does not change cumulative unique real-trigger enqueue coverage."
+      }
+    },
+    "triggerBoundary": {
+      "stateBasedCleanupUnitDestroyed": true,
+      "trueStackUnitDestroyedCoveredByPriorStages": true,
+      "orderTriggersForMultiTriggerWindow": true,
+      "singleTriggerAutoStackAllowed": true,
+      "fullTriggerEngine": false,
+      "fullOfficial": false
+    },
+    "visibilityBoundary": {
+      "faceDownSourceEnqueues": false,
+      "standbySourceEnqueues": false,
+      "hiddenSourceMetadataLeaks": false,
+      "hiddenSourceCreatesTokens": false
+    },
+    "backendChangeSummary": [
+      "Mechanical Trickster state-based cleanup UNIT_DESTROYED queues MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS through TriggerQueue/ORDER_TRIGGERS or single-trigger auto-stack and priority resolution",
+      "Ironclad Vanguard state-based cleanup UNIT_DESTROYED queues IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS through TriggerQueue/ORDER_TRIGGERS or single-trigger auto-stack and priority resolution",
+      "4C-18 records cleanup route coverage only; true stack routes remain the 4C-16 and 4C-17 overlays",
+      "Kogmaw, Karthus, and Undercover Agent are not covered by 4C-18"
+    ],
+    "excludedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-af8b05c294",
+        "representativeCardNo": "OGN·190/298",
+        "name": "克格莫",
+        "reason": "Not covered by 4C-18 cleanup overlay."
+      },
+      {
+        "functionalUnitId": "FU-ee1dfb3ed3",
+        "representativeCardNo": "OGN·236/298",
+        "name": "卡尔萨斯",
+        "reason": "Not covered by 4C-18 cleanup overlay."
+      },
+      {
+        "functionalUnitId": "FU-6a52b04cb2",
+        "representativeCardNo": "OGN·178/298",
+        "name": "卧底特工",
+        "reason": "Not covered by 4C-18 cleanup overlay."
+      }
+    ],
+    "statusImpact": {
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "note": "4C-18 reduces cleanup-route trigger enqueue blockers for exactly two existing FUs. It does not clear NEEDS_ENGINE_SUPPORT or grant full-official coverage."
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C18VerifiedFunctionalUnits": 2,
+      "stage4C18VerifiedSnapshotEntries": 2,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 13,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 13,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "batchVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-1a392a4ae2",
+        "representativeCardNo": "OGN·239/298",
+        "representativeCardId": 31478,
+        "cardNos": [
+          "OGN·239/298"
+        ],
+        "name": "机械戏法师",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "MECHANICAL_TRICKSTER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C18OverlayStatus": "STATE_BASED_CLEANUP_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "Mechanical Trickster cleanup destruction queues its last-breath trigger and creates three Minion tokens through stack priority resolution.",
+        "triggerEffectKind": "MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS",
+        "resultEvents": [
+          "UNIT_TOKEN_CREATED x3 minions with TOKEN_FAMILY:MINION"
+        ],
+        "verifiedBy": [
+          "4C-16",
+          "4C-18"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-6d0971786b",
+        "representativeCardNo": "SFD·021/221",
+        "representativeCardId": 33094,
+        "cardNos": [
+          "SFD·021/221"
+        ],
+        "name": "铁甲先锋",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "IRONCLAD_VANGUARD_YORDLE_MECHANICAL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C18OverlayStatus": "STATE_BASED_CLEANUP_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "Ironclad Vanguard cleanup destruction queues its last-breath trigger and creates two Robot tokens through stack priority resolution.",
+        "triggerEffectKind": "IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS",
+        "resultEvents": [
+          "UNIT_TOKEN_CREATED x2 robots"
+        ],
+        "verifiedBy": [
+          "4C-17",
+          "4C-18"
+        ]
+      }
+    ],
+    "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-2",
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-3",
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-7",
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-11"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-12"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-bd94334cc5",
+        "representativeCardNo": "UNL-129/219",
+        "representativeCardId": 34672,
+        "name": "凶残颚鱼",
+        "englishName": "Savage Jawfish",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "SAVAGE_JAWFISH_VANILLA_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C14OverlayStatus": "FRIENDLY_DESTROYED_STACK_AND_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "When another friendly unit is destroyed, Savage Jawfish gains 1 experience.",
+        "triggerEffectKind": "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+        "resultEvent": "EXPERIENCE_GAINED +1",
+        "verifiedBy": [
+          "4C-14"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-b5cb36a5c9",
+        "representativeCardNo": "ARC-006/006",
+        "representativeCardId": 31574,
+        "cardNos": [
+          "ARC-006/006",
+          "OGN·246/298",
+          "OGN·246a/298"
+        ],
+        "name": "维克托",
+        "category": "英雄单位",
+        "size": 3,
+        "riskScore": 20,
+        "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "SHARED_ORACLE_IMPLEMENTATION",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+          "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+          "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C15BOverlayStatus": "VIKTOR_DESTROYED_NON_MINION_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "While Viktor is in play, when your other non-Minion unit is destroyed, create a 1-power Minion at your base.",
+        "triggerEffectKind": "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+        "outputTokenCardNo": "OGN·273/298",
+        "outputTokenFunctionalUnitId": "FU-77e07d2cad",
+        "outputTokenTags": [
+          "CARD_TYPE:UNIT",
+          "TOKEN_FAMILY:MINION"
+        ],
+        "verifiedBy": [
+          "4C-15B"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1a392a4ae2",
+        "representativeCardNo": "OGN·239/298",
+        "representativeCardId": 31478,
+        "cardNos": [
+          "OGN·239/298"
+        ],
+        "name": "机械戏法师",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "MECHANICAL_TRICKSTER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C16OverlayStatus": "MECHANICAL_TRICKSTER_TRUE_STACK_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "When Mechanical Trickster is destroyed through the true stack destruction route, its last-breath trigger creates three Minion unit tokens through stack priority resolution.",
+        "triggerEffectKind": "MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS",
+        "resultEvents": [
+          "UNIT_TOKEN_CREATED x3"
+        ],
+        "outputTokenFamilyMarker": "TOKEN_FAMILY:MINION",
+        "verifiedBy": [
+          "4C-16"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-6d0971786b",
+        "representativeCardNo": "SFD·021/221",
+        "representativeCardId": 33094,
+        "cardNos": [
+          "SFD·021/221"
+        ],
+        "name": "铁甲先锋",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "IRONCLAD_VANGUARD_YORDLE_MECHANICAL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C17OverlayStatus": "IRONCLAD_VANGUARD_TRUE_STACK_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "When Ironclad Vanguard is destroyed through the true stack destruction route, its last-breath trigger creates two 3-power Robot unit tokens through stack priority resolution.",
+        "triggerEffectKind": "IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS",
+        "resultEvents": [
+          "UNIT_TOKEN_CREATED x2"
+        ],
+        "outputTokenTags": [
+          "CARD_TYPE:UNIT",
+          "机械"
+        ],
+        "verifiedBy": [
+          "4C-17"
+        ]
+      }
+    ],
+    "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-67568b793d",
+        "representativeCardNo": "OGN·096/298",
+        "name": "警觉的哨兵",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 47,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "WATCHFUL_SENTINEL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-5"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-3acf92c924",
+        "representativeCardNo": "SFD·155/221",
+        "name": "诚实掮客",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p79"
+        ],
+        "effectKinds": [
+          "HONEST_BROKER_LAST_BREATH_GOLD_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-6"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0500c77a70",
+        "representativeCardNo": "OGN·216/298",
+        "name": "侦察飞鹰",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 26,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p8"
+        ],
+        "effectKinds": [
+          "SCOUTING_WARHAWK_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-8"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-f8bfd5c6f9",
+        "representativeCardNo": "SFD·036/221",
+        "representativeCardId": 33112,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 44,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "SFD_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-938b749c23",
+        "representativeCardNo": "UNL-221/219",
+        "representativeCardId": 34774,
+        "name": "哀哀魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 41,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p13"
+        ],
+        "effectKinds": [
+          "UNL_SAD_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0415e3b46d",
+        "representativeCardNo": "UNL-156/219",
+        "representativeCardId": 34704,
+        "name": "忠忠魄罗",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "LOYAL_PORO_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-9"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1701d1d89a",
+        "representativeCardNo": "SFD·167/221",
+        "representativeCardId": 33261,
+        "name": "无名英雄",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 53,
+        "freezeStatus": "NEEDS_FAQ_REVIEW",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p20"
+        ],
+        "effectKinds": [
+          "UNSUNG_HERO_LAST_BREATH_POWERFUL_DRAW_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "LayerEngine/ContinuousEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-10"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-0f2c4a3ea5",
+        "representativeCardNo": "UNL-068/219",
+        "representativeCardId": 34601,
+        "name": "幽魂半人马",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "GHOSTLY_CENTAUR_FRIENDLY_DESTROYED_POWER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-11"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-c146331876",
+        "representativeCardNo": "OGN·118/298",
+        "representativeCardId": 31338,
+        "name": "残响之魂",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 32,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "RESONANT_SOUL_DESTROY_TRIGGER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects",
+          "VisibilityFilter/RandomAndHiddenZones"
+        ],
+        "fullOfficial": false,
+        "verifiedBy": [
+          "4C-12"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-bd94334cc5",
+        "representativeCardNo": "UNL-129/219",
+        "representativeCardId": 34672,
+        "name": "凶残颚鱼",
+        "englishName": "Savage Jawfish",
+        "category": "单位",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "SAVAGE_JAWFISH_VANILLA_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C14OverlayStatus": "FRIENDLY_DESTROYED_STACK_AND_CLEANUP_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "When another friendly unit is destroyed, Savage Jawfish gains 1 experience.",
+        "triggerEffectKind": "SAVAGE_JAWFISH_FRIENDLY_DESTROYED_EXPERIENCE_1",
+        "resultEvent": "EXPERIENCE_GAINED +1",
+        "verifiedBy": [
+          "4C-14"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-b5cb36a5c9",
+        "representativeCardNo": "ARC-006/006",
+        "representativeCardId": 31574,
+        "cardNos": [
+          "ARC-006/006",
+          "OGN·246/298",
+          "OGN·246a/298"
+        ],
+        "name": "维克托",
+        "category": "英雄单位",
+        "size": 3,
+        "riskScore": 20,
+        "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "SHARED_ORACLE_IMPLEMENTATION",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "effectKinds": [
+          "ARC_VIKTOR_DESTROYED_UNIT_TRIGGER_STATIC_PLAY_UNIT",
+          "OGN_246_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT",
+          "OGN_246A_VIKTOR_DESTROYED_UNIT_TOKEN_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C15BOverlayStatus": "VIKTOR_DESTROYED_NON_MINION_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "While Viktor is in play, when your other non-Minion unit is destroyed, create a 1-power Minion at your base.",
+        "triggerEffectKind": "VIKTOR_DESTROYED_NON_MINION_CREATE_ZAUN_MINION_1",
+        "outputTokenCardNo": "OGN·273/298",
+        "outputTokenFunctionalUnitId": "FU-77e07d2cad",
+        "outputTokenTags": [
+          "CARD_TYPE:UNIT",
+          "TOKEN_FAMILY:MINION"
+        ],
+        "verifiedBy": [
+          "4C-15B"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-1a392a4ae2",
+        "representativeCardNo": "OGN·239/298",
+        "representativeCardId": 31478,
+        "cardNos": [
+          "OGN·239/298"
+        ],
+        "name": "机械戏法师",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "MECHANICAL_TRICKSTER_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C18OverlayStatus": "STATE_BASED_CLEANUP_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "Mechanical Trickster cleanup destruction queues its last-breath trigger and creates three Minion tokens through stack priority resolution.",
+        "triggerEffectKind": "MECHANICAL_TRICKSTER_LAST_BREATH_CREATE_MINIONS",
+        "resultEvents": [
+          "UNIT_TOKEN_CREATED x3 minions with TOKEN_FAMILY:MINION"
+        ],
+        "verifiedBy": [
+          "4C-16",
+          "4C-18"
+        ]
+      },
+      {
+        "functionalUnitId": "FU-6d0971786b",
+        "representativeCardNo": "SFD·021/221",
+        "representativeCardId": 33094,
+        "cardNos": [
+          "SFD·021/221"
+        ],
+        "name": "铁甲先锋",
+        "size": 1,
+        "riskScore": 17,
+        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "statusFlags": [
+          "IMPLEMENTED_UNTESTED",
+          "NEEDS_ENGINE_SUPPORT"
+        ],
+        "faqRefs": [],
+        "rulesRefs": [],
+        "effectKinds": [
+          "IRONCLAD_VANGUARD_YORDLE_MECHANICAL_PLAY_UNIT"
+        ],
+        "p0RuleDomains": [
+          "CleanupQueue/ReplacementEffects"
+        ],
+        "fullOfficial": false,
+        "stage4C18OverlayStatus": "STATE_BASED_CLEANUP_LAST_BREATH_TRIGGER_ENQUEUE_PARTIALLY_REDUCED_NOT_FULL_OFFICIAL",
+        "officialTextParaphrase": "Ironclad Vanguard cleanup destruction queues its last-breath trigger and creates two Robot tokens through stack priority resolution.",
+        "triggerEffectKind": "IRONCLAD_VANGUARD_LAST_BREATH_CREATE_ROBOTS",
+        "resultEvents": [
+          "UNIT_TOKEN_CREATED x2 robots"
+        ],
+        "verifiedBy": [
+          "4C-17",
+          "4C-18"
+        ]
+      }
+    ],
+    "nextPressureCandidateFunctionalUnits": {
+      "complexLastBreathHoldbacks": [
+        "FU-af8b05c294",
+        "FU-ee1dfb3ed3",
+        "FU-6a52b04cb2"
+      ],
+      "note": "Kogmaw, Karthus, and Undercover Agent remain holdbacks and are not marked implemented by 4C-18."
+    },
+    "stillMissingP0P1": [
+      "complete trigger engine beyond Mechanical Trickster and Ironclad representative cleanup baselines",
+      "multi-source / multi-destroy / simultaneous trigger multiplicity",
+      "hidden / face-down original visibility modeling beyond tested no-enqueue guards",
+      "Kogmaw / Karthus / Undercover Agent not covered",
+      "FAQ adjudication and regression tests",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E"
+    ],
+    "doesNotAuthorizeFullOfficial": true,
+    "doesNotAuthorize1009BatchImplementation": true,
+    "doesNotModifyCoreRulesByE": true
   }
 }
