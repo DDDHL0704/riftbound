@@ -39623,6 +39623,31 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C55": {
+        "stage": "4C-55",
+        "overlayRef": "stage4CBatch55VexAltASpellshieldYordlePlayUnitGuard",
+        "overlayStatus": "VEX_ALT_A_SPELLSHIELD_YORDLE_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_ZERO_TARGET_VEX_ALT_A",
+          "SPELLSHIELD_AND_YORDLE_TAG_GUARD",
+          "REPRESENTATIVE_TEST_ONLY_GUARD_ROUTE",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "59/59 passed",
+          "backendFull": "backend full 3656/3656 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-55 records only the ultra-narrow test-only ordinary hand PLAY_CARD 0-target plus spellshield/Yordle tag and invalid-input guard baseline for UNL-150a/219 Vex alt A; actual opponent-unit stun/cannot-move static behavior remains holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD 0-target route accepted for the representative Vex alt A guard slice",
+          "spellshield tag and Yordle tag guard path recorded",
+          "invalid input rejected without mutation or leak",
+          "UNL-150/219 / FU-9f7cb73dc4 remains a separate already-tagged 4C-48 FU and is not tagged by 4C-55"
+        ]
       }
     },
     {
@@ -121081,6 +121106,31 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C55": {
+        "stage": "4C-55",
+        "overlayRef": "stage4CBatch55VexAltASpellshieldYordlePlayUnitGuard",
+        "overlayStatus": "VEX_ALT_A_SPELLSHIELD_YORDLE_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_ZERO_TARGET_VEX_ALT_A",
+          "SPELLSHIELD_AND_YORDLE_TAG_GUARD",
+          "REPRESENTATIVE_TEST_ONLY_GUARD_ROUTE",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "59/59 passed",
+          "backendFull": "backend full 3656/3656 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-55 records only the ultra-narrow test-only ordinary hand PLAY_CARD 0-target plus spellshield/Yordle tag and invalid-input guard baseline for UNL-150a/219 Vex alt A; actual opponent-unit stun/cannot-move static behavior remains holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD 0-target route accepted for the representative Vex alt A guard slice",
+          "spellshield tag and Yordle tag guard path recorded",
+          "invalid input rejected without mutation or leak",
+          "UNL-150/219 / FU-9f7cb73dc4 remains a separate already-tagged 4C-48 FU and is not tagged by 4C-55"
+        ]
       }
     },
     {
@@ -176941,5 +176991,201 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3650/3650; frontend build passed; Chrome smoke passed"
-  }
+  },
+  "stage4CBatch55VexAltASpellshieldYordlePlayUnitGuard": {
+    "stage": "4C-55",
+    "updatedAt": "2026-05-12",
+    "overlayStatus": "VEX_ALT_A_SPELLSHIELD_YORDLE_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Vex alt A UNL-150a/219 test-only representative ordinary hand PLAY_CARD 0-target plus spellshield/Yordle tag and invalid-input guard evidence without changing 4B freeze status, clearing FAQ/engine flags, tagging UNL-150/219, claiming all Vex variants, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-4d8ee1696b",
+        "representativeCardNo": "UNL-150a/219",
+        "representativeCardId": 34698,
+        "cardNos": [
+          "UNL-150a/219"
+        ],
+        "cardIds": [
+          34698
+        ],
+        "snapshotEntries": 1,
+        "name": "薇古丝",
+        "effectKinds": [
+          "VEX_ALT_A_SPELLSHIELD_OPPONENT_UNIT_STUN_STATIC"
+        ],
+        "riskScore": 69,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p5",
+            "BREAK-JFAQ-260416 p9",
+            "SOUL-JFAQ-260114 p17"
+          ],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C55": {
+          "stage": "4C-55",
+          "overlayRef": "stage4CBatch55VexAltASpellshieldYordlePlayUnitGuard",
+          "overlayStatus": "VEX_ALT_A_SPELLSHIELD_YORDLE_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_ZERO_TARGET_VEX_ALT_A",
+            "SPELLSHIELD_AND_YORDLE_TAG_GUARD",
+            "REPRESENTATIVE_TEST_ONLY_GUARD_ROUTE",
+            "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "59/59 passed",
+            "backendFull": "backend full 3656/3656 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-55 records only the ultra-narrow test-only ordinary hand PLAY_CARD 0-target plus spellshield/Yordle tag and invalid-input guard baseline for UNL-150a/219 Vex alt A; actual opponent-unit stun/cannot-move static behavior remains holdback."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD 0-target route accepted for the representative Vex alt A guard slice",
+            "spellshield tag and Yordle tag guard path recorded",
+            "invalid input rejected without mutation or leak",
+            "UNL-150/219 / FU-9f7cb73dc4 remains a separate already-tagged 4C-48 FU and is not tagged by 4C-55"
+          ]
+        }
+      }
+    ],
+    "explicitlyNotTagged": [
+      {
+        "functionalUnitId": "FU-9f7cb73dc4",
+        "representativeCardNo": "UNL-150/219",
+        "representativeCardId": 34697,
+        "effectKinds": [
+          "VEX_SPELLSHIELD_OPPONENT_UNIT_STUN_STATIC"
+        ],
+        "reason": "Separate Vex FU was already tagged by 4C-48 and is out of scope for 4C-55."
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "UNL-150a/219 Vex alt A records a test-only representative ordinary hand PLAY_CARD 0-target plus spellshield/Yordle tag and invalid-input guard baseline.",
+      "runtimePath": [
+        "PLAY_CARD:VEX_ALT_A",
+        "ZERO_TARGET_PLAY_CARD_GUARD",
+        "SPELLSHIELD_AND_YORDLE_TAG_CHECK",
+        "INVALID_INPUT_GUARDS"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD 0-target route accepted",
+        "spellshield tag guard path recorded",
+        "Yordle tag guard path recorded",
+        "invalid input no mutation / no leak"
+      ],
+      "notCovered": [
+        "UNL-150/219 / FU-9f7cb73dc4 already-tagged 4C-48 FU",
+        "actual opponent-unit stun static behavior",
+        "cannot-move static behavior",
+        "all Vex variants",
+        "spell duel lifecycle",
+        "movement / control-zone full matrix",
+        "cleanup / replacement / duration",
+        "PaymentEngine full officialization",
+        "FAQ adjudication for Vex refs",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C55VerifiedFunctionalUnits": 1,
+      "stage4C55VerifiedSnapshotEntries": 1,
+      "cumulativeSpellshieldOpponentUnitStunGuardVerifiedFunctionalUnits": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-3461727400",
+          "representativeCardNo": "OGN·053/298",
+          "representativeCardId": 31265,
+          "name": "秘奥义！慈悲度魂落",
+          "snapshotEntries": 1,
+          "note": "Single-entry high-risk direct spell candidate with no existing 4C overlay."
+        },
+        {
+          "functionalUnitId": "FU-f0eb0fb704",
+          "representativeCardNo": "UNL-083/219",
+          "representativeCardId": 34618,
+          "name": "镜中幻影",
+          "snapshotEntries": 1,
+          "note": "Single-entry swap/draw candidate with no existing 4C overlay; likely higher movement coupling."
+        }
+      ],
+      "note": "Vex alt A FU-4d8ee1696b / UNL-150a/219 is the only FU and snapshot entry tagged by 4C-55."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "vexAltAStage4BStatusRemains": "NEEDS_FAQ_REVIEW",
+      "vexAltAStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "allVexVariantsClaimed": false,
+      "primaryVexFuTagged": false,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "BREAK-JFAQ-260416 p5",
+        "BREAK-JFAQ-260416 p9",
+        "SOUL-JFAQ-260114 p17"
+      ],
+    "fullOfficial": false,
+    "fullOfficialUpgrades": 0,
+    "fullOfficialStillUncoveredFunctionalUnits": 811,
+    "projectReady": false,
+    "fullBackendBuildSmoke": "backend full 3656/3656 passed; frontend build passed; Chrome smoke passed"
+  },
+    "remainingP0P1": [
+      "actual opponent-unit stun static behavior",
+      "cannot-move static behavior",
+      "all Vex variants",
+      "spell duel lifecycle",
+      "movement / control-zone full matrix",
+      "cleanup / replacement / duration",
+      "PaymentEngine full officialization",
+      "FAQ adjudication for Vex refs",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "UNL-150/219 / FU-9f7cb73dc4 remains separately covered by 4C-48, not by 4C-55",
+      "FU-3461727400 remains a clean single-entry high-risk direct spell candidate"
+    ],
+  "validation": {
+    "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+    "focused": "59/59 passed",
+    "backendFull": "3656/3656 passed",
+    "frontendBuild": "passed",
+    "chromeSmoke": "passed"
+  },
+  "fullBackendBuildSmoke": "backend full 3656/3656 passed; frontend build passed; Chrome smoke passed"
+}
 }
