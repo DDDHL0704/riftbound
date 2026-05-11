@@ -26625,6 +26625,30 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C51": {
+        "stage": "4C-51",
+        "overlayRef": "stage4CBatch51ReksaiAttackRevealPlayUnitGuard",
+        "overlayStatus": "REKSAI_ATTACK_REVEAL_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_REKSAI_ATTACK_REVEAL",
+          "ORDINARY_PLAY_UNIT_GUARD",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "25/25 passed",
+          "backendFull": "backend full 3633/3633 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-51 records only the ordinary play-unit guard baseline for the Rek'Sai attack reveal / movement text family; attack reveal runtime, movement, recycle, hidden-info, and ordering remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "ordinary play-unit route accepted for the representative Rek'Sai attack reveal family",
+          "invalid input rejected without mutation or leak",
+          "attack reveal runtime and top-2 reveal remain out of scope",
+          "movement/control-zone and hidden-info redaction/reveal matrix remain out of scope"
+        ]
       }
     },
     {
@@ -26684,6 +26708,30 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C51": {
+        "stage": "4C-51",
+        "overlayRef": "stage4CBatch51ReksaiAttackRevealPlayUnitGuard",
+        "overlayStatus": "REKSAI_ATTACK_REVEAL_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_REKSAI_ATTACK_REVEAL",
+          "ORDINARY_PLAY_UNIT_GUARD",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "25/25 passed",
+          "backendFull": "backend full 3633/3633 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-51 records only the ordinary play-unit guard baseline for the Rek'Sai attack reveal / movement text family; attack reveal runtime, movement, recycle, hidden-info, and ordering remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "ordinary play-unit route accepted for the representative Rek'Sai attack reveal family",
+          "invalid input rejected without mutation or leak",
+          "attack reveal runtime and top-2 reveal remain out of scope",
+          "movement/control-zone and hidden-info redaction/reveal matrix remain out of scope"
+        ]
       }
     },
     {
@@ -97396,6 +97444,30 @@
           "complete battle initial stack rule matrix",
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
+      },
+      "stage4C51": {
+        "stage": "4C-51",
+        "overlayRef": "stage4CBatch51ReksaiAttackRevealPlayUnitGuard",
+        "overlayStatus": "REKSAI_ATTACK_REVEAL_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_REKSAI_ATTACK_REVEAL",
+          "ORDINARY_PLAY_UNIT_GUARD",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "25/25 passed",
+          "backendFull": "backend full 3633/3633 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-51 records only the ordinary play-unit guard baseline for the Rek'Sai attack reveal / movement text family; attack reveal runtime, movement, recycle, hidden-info, and ordering remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "ordinary play-unit route accepted for the representative Rek'Sai attack reveal family",
+          "invalid input rejected without mutation or leak",
+          "attack reveal runtime and top-2 reveal remain out of scope",
+          "movement/control-zone and hidden-info redaction/reveal matrix remain out of scope"
         ]
       }
     },
@@ -171030,6 +171102,13 @@
         "triggerSourceEvents": "PLAY_UNIT:DRAVEN_KEYWORD_UNIT / SPELLSHIELD_TAG_GUARD for the verified Draven shared-oracle slice only.",
         "boundary": "Records only ordinary play-unit plus spellshield-tag guard evidence for FU-104211dbbc / SFD-148/221 + SFD-148a/221. Does not close battle win score, destroyed-in-battle score, Spellshield target tax, full battle scoring, FAQ adjudication, all Draven official text, formal E2E, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
+      },
+      "stage4C51": {
+        "overlay": "Post-freeze Stage 4C-51 Rek'Sai attack reveal play-unit guard overlay. Records the SFD-170/221 and SFD-170a/221 Rek'Sai shared-oracle ordinary play-unit guard baseline for the attack reveal / movement text family. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "REKSAI_ATTACK_REVEAL_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_UNIT:REKSAI_ATTACK_REVEAL / ORDINARY_PLAY_UNIT_GUARD for the verified Rek'Sai shared-oracle slice only.",
+        "boundary": "Records only ordinary play-unit guard evidence for FU-422b450261 / SFD-170/221 + SFD-170a/221. Does not close attack reveal runtime, top-2 reveal, free play, recycle remainder, unit destination to current battlefield/here, hidden-info redaction/reveal matrix, ORDER_TRIGGERS, movement/control-zone, FAQ adjudication, formal E2E, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
       }
     }
   },
@@ -175800,5 +175879,196 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3625/3625; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch51ReksaiAttackRevealPlayUnitGuard": {
+    "stage": "4C-51",
+    "updatedAt": "2026-05-11",
+    "overlayStatus": "REKSAI_ATTACK_REVEAL_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Rek'Sai attack-reveal shared-oracle ordinary play-unit guard evidence without changing 4B freeze status, clearing FAQ/engine/shared-oracle flags, claiming attack reveal runtime, movement, hidden-info reveal/redaction, ORDER_TRIGGERS, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-422b450261",
+        "representativeCardNo": "SFD·170/221",
+        "representativeCardId": 33264,
+        "cardNos": [
+          "SFD·170/221",
+          "SFD·170a/221"
+        ],
+        "cardIds": [
+          33264,
+          33265
+        ],
+        "snapshotEntries": 2,
+        "name": "雷克塞",
+        "effectKinds": [
+          "SFD_170_REKSAI_ATTACK_REVEAL_PLAY_UNIT",
+          "SFD_170A_REKSAI_ATTACK_REVEAL_PLAY_UNIT"
+        ],
+        "riskScore": 94,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p19",
+            "SOUL-OFAQ-260114 p4"
+          ]
+        },
+        "stage4C51": {
+          "stage": "4C-51",
+          "overlayRef": "stage4CBatch51ReksaiAttackRevealPlayUnitGuard",
+          "overlayStatus": "REKSAI_ATTACK_REVEAL_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_UNIT_REKSAI_ATTACK_REVEAL",
+            "ORDINARY_PLAY_UNIT_GUARD",
+            "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "25/25 passed",
+            "backendFull": "backend full 3633/3633 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-51 records only the ordinary play-unit guard baseline for the Rek'Sai attack reveal / movement text family; attack reveal runtime, movement, recycle, hidden-info, and ordering remain holdback."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "ordinary play-unit route accepted for the representative Rek'Sai attack reveal family",
+            "invalid input rejected without mutation or leak",
+            "attack reveal runtime and top-2 reveal remain out of scope",
+            "movement/control-zone and hidden-info redaction/reveal matrix remain out of scope"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-170/221 and SFD-170a/221 Rek'Sai share an ordinary play-unit guard route for the attack reveal / movement text family.",
+      "runtimePath": [
+        "PLAY_UNIT:REKSAI_ATTACK_REVEAL",
+        "ORDINARY_PLAY_UNIT_GUARD",
+        "INVALID_INPUT_GUARDS"
+      ],
+      "guardEvidence": [
+        "ordinary play-unit route accepted",
+        "invalid input no mutation / no leak"
+      ],
+      "notCovered": [
+        "attack reveal runtime",
+        "top-2 reveal",
+        "free play",
+        "recycle remainder",
+        "unit destination to current battlefield / here",
+        "hidden-info redaction / reveal matrix",
+        "ORDER_TRIGGERS",
+        "movement / control-zone",
+        "FAQ adjudication for Rek'Sai refs",
+        "all Rek'Sai official text",
+        "formal E2E",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C51VerifiedFunctionalUnits": 1,
+      "stage4C51VerifiedSnapshotEntries": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-1945f6918c",
+          "representativeCardNo": "SFD·029/221",
+          "name": "雷克塞",
+          "snapshotEntries": 2,
+          "note": "Rek'Sai play-unit no-optional keyword family remains high pressure."
+        },
+        {
+          "functionalUnitId": "FU-6308c2db01",
+          "representativeCardNo": "OGN·269/298",
+          "representativeCardId": 31512,
+          "name": "腕豪",
+          "snapshotEntries": 3,
+          "note": "Sett remains a LEGEND_ACTION_DOMAIN shared-oracle design candidate."
+        }
+      ],
+      "note": "Rek'Sai attack reveal / movement FU-422b450261 is the only FU tagged by 4C-51."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "reksaiAttackRevealStage4BStatusRemains": "IMPLEMENTED_TESTED",
+      "reksaiAttackRevealStage4BFlagsRemain": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "attackRevealRuntimeClaimed": false,
+      "topTwoRevealClaimed": false,
+      "freePlayClaimed": false,
+      "recycleRemainderClaimed": false,
+      "currentBattlefieldDestinationClaimed": false,
+      "hiddenInfoRevealRedactionClaimed": false,
+      "orderTriggersClaimed": false,
+      "movementControlZoneClaimed": false,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "BREAK-JFAQ-260416 p3",
+        "SOUL-JFAQ-260114 p19",
+        "SOUL-OFAQ-260114 p4"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3633/3633; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "attack reveal runtime",
+      "top-2 reveal",
+      "free play",
+      "recycle remainder",
+      "unit destination to current battlefield / here",
+      "hidden-info redaction / reveal matrix",
+      "ORDER_TRIGGERS",
+      "movement / control-zone",
+      "FAQ adjudication for Rek'Sai refs",
+      "all Rek'Sai official text",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Rek'Sai play-unit no-optional keyword FU-1945f6918c remains high pressure",
+      "Sett / FU-6308c2db01 remains a LEGEND_ACTION_DOMAIN shared-oracle design candidate"
+    ],
+    "validation": {
+      "focused": "25/25 passed",
+      "backendFull": "3633/3633 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3633/3633; frontend build passed; Chrome smoke passed"
   }
 }
