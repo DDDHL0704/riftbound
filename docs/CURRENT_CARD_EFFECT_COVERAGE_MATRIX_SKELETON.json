@@ -25506,6 +25506,31 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C50": {
+        "stage": "4C-50",
+        "overlayRef": "stage4CBatch50DravenKeywordUnitGuard",
+        "overlayStatus": "DRAVEN_KEYWORD_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_DRAVEN_KEYWORD_UNIT",
+          "ORDINARY_PLAY_UNIT_GUARD",
+          "SPELLSHIELD_TAG_GUARD",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "17/17 passed",
+          "backendFull": "backend full 3625/3625 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-50 records only the ordinary play-unit plus spellshield-tag guard baseline for the Draven keyword-unit combat text family; battle scoring and Spellshield target tax remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "ordinary play-unit route accepted for the representative Draven keyword-unit family",
+          "spellshield tag guard path recorded",
+          "invalid input rejected without mutation or leak",
+          "battle win score and destroyed-in-battle score remain out of scope"
+        ]
       }
     },
     {
@@ -25570,6 +25595,31 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C50": {
+        "stage": "4C-50",
+        "overlayRef": "stage4CBatch50DravenKeywordUnitGuard",
+        "overlayStatus": "DRAVEN_KEYWORD_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_DRAVEN_KEYWORD_UNIT",
+          "ORDINARY_PLAY_UNIT_GUARD",
+          "SPELLSHIELD_TAG_GUARD",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "17/17 passed",
+          "backendFull": "backend full 3625/3625 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-50 records only the ordinary play-unit plus spellshield-tag guard baseline for the Draven keyword-unit combat text family; battle scoring and Spellshield target tax remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "ordinary play-unit route accepted for the representative Draven keyword-unit family",
+          "spellshield tag guard path recorded",
+          "invalid input rejected without mutation or leak",
+          "battle win score and destroyed-in-battle score remain out of scope"
+        ]
       }
     },
     {
@@ -94779,6 +94829,31 @@
           "complete battle initial stack rule matrix",
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
+      },
+      "stage4C50": {
+        "stage": "4C-50",
+        "overlayRef": "stage4CBatch50DravenKeywordUnitGuard",
+        "overlayStatus": "DRAVEN_KEYWORD_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_DRAVEN_KEYWORD_UNIT",
+          "ORDINARY_PLAY_UNIT_GUARD",
+          "SPELLSHIELD_TAG_GUARD",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "17/17 passed",
+          "backendFull": "backend full 3625/3625 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-50 records only the ordinary play-unit plus spellshield-tag guard baseline for the Draven keyword-unit combat text family; battle scoring and Spellshield target tax remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "ordinary play-unit route accepted for the representative Draven keyword-unit family",
+          "spellshield tag guard path recorded",
+          "invalid input rejected without mutation or leak",
+          "battle win score and destroyed-in-battle score remain out of scope"
         ]
       }
     },
@@ -170948,6 +171023,13 @@
         "triggerSourceEvents": "PLAY_UNIT:EZREAL / COMBAT_DAMAGE_TEXT_PLAY_UNIT_GUARD for the verified Ezreal shared-oracle slice only.",
         "boundary": "Records only ordinary play-unit guard evidence for FU-2dca1ad450 / SFD-082/221 + SFD-082a/221 + SFD-082b/221-P. Does not close actual combat damage trigger/runtime, move-after-combat-damage behavior, battle lifecycle, movement/control-zone, LayerEngine, PaymentEngine, FAQ adjudication, all Ezreal official text, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
+      },
+      "stage4C50": {
+        "overlay": "Post-freeze Stage 4C-50 Draven keyword-unit guard overlay. Records the SFD-148/221 and SFD-148a/221 Draven shared-oracle ordinary play-unit plus spellshield-tag guard baseline. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "DRAVEN_KEYWORD_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_UNIT:DRAVEN_KEYWORD_UNIT / SPELLSHIELD_TAG_GUARD for the verified Draven shared-oracle slice only.",
+        "boundary": "Records only ordinary play-unit plus spellshield-tag guard evidence for FU-104211dbbc / SFD-148/221 + SFD-148a/221. Does not close battle win score, destroyed-in-battle score, Spellshield target tax, full battle scoring, FAQ adjudication, all Draven official text, formal E2E, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
       }
     }
   },
@@ -175520,5 +175602,203 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3617/3617; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch50DravenKeywordUnitGuard": {
+    "stage": "4C-50",
+    "updatedAt": "2026-05-11",
+    "overlayStatus": "DRAVEN_KEYWORD_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Draven keyword-unit shared-oracle ordinary play-unit plus spellshield-tag guard evidence without changing 4B freeze status, clearing FAQ/engine/shared-oracle flags, claiming battle scoring or Spellshield target tax, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-104211dbbc",
+        "representativeCardNo": "SFD·148/221",
+        "representativeCardId": 33240,
+        "cardNos": [
+          "SFD·148/221",
+          "SFD·148a/221"
+        ],
+        "cardIds": [
+          33240,
+          33241
+        ],
+        "snapshotEntries": 2,
+        "name": "德莱文",
+        "effectKinds": [
+          "SFD_DRAVEN_PLAY_KEYWORD_UNIT",
+          "SFD_DRAVEN_ALT_A_PLAY_KEYWORD_UNIT"
+        ],
+        "riskScore": 104,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p4",
+            "SOUL-JFAQ-260114 p25",
+            "SOUL-JFAQ-260114 p4",
+            "SOUL-OFAQ-260114 p16",
+            "SOUL-OFAQ-260114 p17"
+          ]
+        },
+        "stage4C50": {
+          "stage": "4C-50",
+          "overlayRef": "stage4CBatch50DravenKeywordUnitGuard",
+          "overlayStatus": "DRAVEN_KEYWORD_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_UNIT_DRAVEN_KEYWORD_UNIT",
+            "ORDINARY_PLAY_UNIT_GUARD",
+            "SPELLSHIELD_TAG_GUARD",
+            "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "17/17 passed",
+            "backendFull": "backend full 3625/3625 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-50 records only the ordinary play-unit plus spellshield-tag guard baseline for the Draven keyword-unit combat text family; battle scoring and Spellshield target tax remain holdback."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "ordinary play-unit route accepted for the representative Draven keyword-unit family",
+            "spellshield tag guard path recorded",
+            "invalid input rejected without mutation or leak",
+            "battle win score and destroyed-in-battle score remain out of scope"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-148/221 and SFD-148a/221 Draven share an ordinary play-unit plus spellshield-tag guard route for the keyword-unit combat text family.",
+      "runtimePath": [
+        "PLAY_UNIT:DRAVEN_KEYWORD_UNIT",
+        "ORDINARY_PLAY_UNIT_GUARD",
+        "SPELLSHIELD_TAG_GUARD",
+        "INVALID_INPUT_GUARDS"
+      ],
+      "guardEvidence": [
+        "ordinary play-unit route accepted",
+        "spellshield tag guard path recorded",
+        "invalid input no mutation / no leak"
+      ],
+      "notCovered": [
+        "battle win score",
+        "destroyed-in-battle score",
+        "Spellshield target tax",
+        "full battle scoring",
+        "battle lifecycle full matrix",
+        "PaymentEngine",
+        "targeting / stack timing",
+        "FAQ adjudication for Draven refs",
+        "all Draven official text",
+        "formal E2E",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C50VerifiedFunctionalUnits": 1,
+      "stage4C50VerifiedSnapshotEntries": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-422b450261",
+          "representativeCardNo": "SFD·170/221",
+          "name": "雷克塞",
+          "snapshotEntries": 2,
+          "note": "Rek'Sai attack reveal / movement candidate remains high pressure."
+        },
+        {
+          "functionalUnitId": "FU-1945f6918c",
+          "representativeCardNo": "SFD·029/221",
+          "name": "雷克塞",
+          "snapshotEntries": 2,
+          "note": "Rek'Sai play-unit no-optional keyword family remains high pressure."
+        },
+        {
+          "functionalUnitId": "FU-6308c2db01",
+          "representativeCardNo": "OGN·269/298",
+          "representativeCardId": 31512,
+          "name": "腕豪",
+          "snapshotEntries": 3,
+          "note": "Sett remains a LEGEND_ACTION_DOMAIN shared-oracle design candidate."
+        }
+      ],
+      "note": "Draven FU-104211dbbc is the only FU tagged by 4C-50."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "dravenKeywordStage4BStatusRemains": "IMPLEMENTED_TESTED",
+      "dravenKeywordStage4BFlagsRemain": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "battleScoringClaimed": false,
+      "spellshieldTargetTaxClaimed": false,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "BREAK-JFAQ-260416 p4",
+        "SOUL-JFAQ-260114 p25",
+        "SOUL-JFAQ-260114 p4",
+        "SOUL-OFAQ-260114 p16",
+        "SOUL-OFAQ-260114 p17"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3625/3625; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "battle win score",
+      "destroyed-in-battle score",
+      "Spellshield target tax",
+      "full battle scoring",
+      "battle lifecycle full matrix",
+      "PaymentEngine",
+      "targeting / stack timing",
+      "FAQ adjudication for Draven refs",
+      "all Draven official text",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Rek'Sai attack reveal / movement FU-422b450261 remains high pressure",
+      "Rek'Sai play-unit no-optional keyword FU-1945f6918c remains high pressure",
+      "Sett / FU-6308c2db01 remains a LEGEND_ACTION_DOMAIN shared-oracle design candidate"
+    ],
+    "validation": {
+      "focused": "17/17 passed",
+      "backendFull": "3625/3625 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3625/3625; frontend build passed; Chrome smoke passed"
   }
 }
