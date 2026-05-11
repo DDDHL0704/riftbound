@@ -19071,6 +19071,31 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C52": {
+        "stage": "4C-52",
+        "overlayRef": "stage4CBatch52ReksaiHasteOverwhelmGuard",
+        "overlayStatus": "REKSAI_HASTE_OVERWHELM_KEYWORD_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_REKSAI_HASTE_OVERWHELM",
+          "ORDINARY_NO_OPTIONAL_PLAY_UNIT_GUARD",
+          "KEYWORD_TAG_GUARD",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "305/305 passed",
+          "backendFull": "backend full 3641/3641 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-52 records only the ordinary no-optional play-unit plus keyword-tag guard baseline for the Rek'Sai haste/overwhelm keyword family; haste payment, overwhelm battle damage, LayerEngine, hidden-info, and FAQ behavior remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; backend full 3641/3641; frontend build passed; Chrome smoke passed",
+        "guardEvidence": [
+          "ordinary no-optional play-unit route accepted for the representative Rek'Sai haste/overwhelm family",
+          "haste and overwhelm keyword tags recorded only as guard evidence",
+          "invalid input rejected without mutation or leak",
+          "paid haste branch and Overwhelm battle modifier remain out of scope"
+        ]
       }
     },
     {
@@ -19130,6 +19155,31 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C52": {
+        "stage": "4C-52",
+        "overlayRef": "stage4CBatch52ReksaiHasteOverwhelmGuard",
+        "overlayStatus": "REKSAI_HASTE_OVERWHELM_KEYWORD_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_REKSAI_HASTE_OVERWHELM",
+          "ORDINARY_NO_OPTIONAL_PLAY_UNIT_GUARD",
+          "KEYWORD_TAG_GUARD",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "305/305 passed",
+          "backendFull": "backend full 3641/3641 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-52 records only the ordinary no-optional play-unit plus keyword-tag guard baseline for the Rek'Sai haste/overwhelm keyword family; haste payment, overwhelm battle damage, LayerEngine, hidden-info, and FAQ behavior remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; backend full 3641/3641; frontend build passed; Chrome smoke passed",
+        "guardEvidence": [
+          "ordinary no-optional play-unit route accepted for the representative Rek'Sai haste/overwhelm family",
+          "haste and overwhelm keyword tags recorded only as guard evidence",
+          "invalid input rejected without mutation or leak",
+          "paid haste branch and Overwhelm battle modifier remain out of scope"
+        ]
       }
     },
     {
@@ -81812,6 +81862,31 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C52": {
+        "stage": "4C-52",
+        "overlayRef": "stage4CBatch52ReksaiHasteOverwhelmGuard",
+        "overlayStatus": "REKSAI_HASTE_OVERWHELM_KEYWORD_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_REKSAI_HASTE_OVERWHELM",
+          "ORDINARY_NO_OPTIONAL_PLAY_UNIT_GUARD",
+          "KEYWORD_TAG_GUARD",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "305/305 passed",
+          "backendFull": "backend full 3641/3641 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-52 records only the ordinary no-optional play-unit plus keyword-tag guard baseline for the Rek'Sai haste/overwhelm keyword family; haste payment, overwhelm battle damage, LayerEngine, hidden-info, and FAQ behavior remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; backend full 3641/3641; frontend build passed; Chrome smoke passed",
+        "guardEvidence": [
+          "ordinary no-optional play-unit route accepted for the representative Rek'Sai haste/overwhelm family",
+          "haste and overwhelm keyword tags recorded only as guard evidence",
+          "invalid input rejected without mutation or leak",
+          "paid haste branch and Overwhelm battle modifier remain out of scope"
+        ]
       }
     },
     {
@@ -171109,6 +171184,13 @@
         "triggerSourceEvents": "PLAY_UNIT:REKSAI_ATTACK_REVEAL / ORDINARY_PLAY_UNIT_GUARD for the verified Rek'Sai shared-oracle slice only.",
         "boundary": "Records only ordinary play-unit guard evidence for FU-422b450261 / SFD-170/221 + SFD-170a/221. Does not close attack reveal runtime, top-2 reveal, free play, recycle remainder, unit destination to current battlefield/here, hidden-info redaction/reveal matrix, ORDER_TRIGGERS, movement/control-zone, FAQ adjudication, formal E2E, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
+      },
+      "stage4C52": {
+        "overlay": "Post-freeze Stage 4C-52 Rek'Sai haste/overwhelm keyword guard overlay. Records the SFD-029/221 and SFD-029a/221 Rek'Sai shared-oracle ordinary no-optional play-unit plus keyword-tag guard baseline. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "REKSAI_HASTE_OVERWHELM_KEYWORD_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_UNIT:REKSAI_HASTE_OVERWHELM / ORDINARY_NO_OPTIONAL_PLAY_UNIT_KEYWORD_GUARD for the verified Rek'Sai shared-oracle slice only.",
+        "boundary": "Records only ordinary no-optional play-unit plus keyword-tag guard evidence for FU-1945f6918c / SFD-029/221 + SFD-029a/221. Does not close HASTE_READY paid branch full matrix, red resource exactness, Overwhelm battle modifier, ASSIGN_COMBAT_DAMAGE overflow, non-hand friendly unit gains haste, LayerEngine, hidden-info, FAQ adjudication, formal E2E, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
       }
     }
   },
@@ -176070,5 +176152,188 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3633/3633; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch52ReksaiHasteOverwhelmGuard": {
+    "stage": "4C-52",
+    "updatedAt": "2026-05-12",
+    "overlayStatus": "REKSAI_HASTE_OVERWHELM_KEYWORD_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Rek'Sai no-optional haste/overwhelm shared-oracle ordinary play-unit plus keyword-tag guard evidence without changing 4B freeze status, clearing FAQ/engine/shared-oracle flags, claiming HASTE_READY paid branch, red resource exactness, Overwhelm battle modifier, ASSIGN_COMBAT_DAMAGE overflow, LayerEngine, hidden-info, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-1945f6918c",
+        "representativeCardNo": "SFD·029/221",
+        "representativeCardId": 33104,
+        "cardNos": [
+          "SFD·029/221",
+          "SFD·029a/221"
+        ],
+        "cardIds": [
+          33104,
+          33105
+        ],
+        "snapshotEntries": 2,
+        "name": "雷克塞",
+        "effectKinds": [
+          "REKSAI_PLAY_UNIT_NO_OPTIONAL_HASTE_OVERWHELM",
+          "REKSAI_ALT_A_PLAY_UNIT_NO_OPTIONAL_HASTE_OVERWHELM"
+        ],
+        "riskScore": 93,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p3",
+            "SOUL-JFAQ-260114 p19",
+            "SOUL-OFAQ-260114 p4"
+          ]
+        },
+        "stage4C52": {
+          "stage": "4C-52",
+          "overlayRef": "stage4CBatch52ReksaiHasteOverwhelmGuard",
+          "overlayStatus": "REKSAI_HASTE_OVERWHELM_KEYWORD_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_UNIT_REKSAI_HASTE_OVERWHELM",
+            "ORDINARY_NO_OPTIONAL_PLAY_UNIT_GUARD",
+            "KEYWORD_TAG_GUARD",
+            "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "305/305 passed",
+            "backendFull": "backend full 3641/3641 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-52 records only the ordinary no-optional play-unit plus keyword-tag guard baseline for the Rek'Sai haste/overwhelm keyword family; haste payment, overwhelm battle damage, LayerEngine, hidden-info, and FAQ behavior remain holdback."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; backend full 3641/3641; frontend build passed; Chrome smoke passed",
+          "guardEvidence": [
+            "ordinary no-optional play-unit route accepted for the representative Rek'Sai haste/overwhelm family",
+            "haste and overwhelm keyword tags recorded only as guard evidence",
+            "invalid input rejected without mutation or leak",
+            "paid haste branch and Overwhelm battle modifier remain out of scope"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-029/221 and SFD-029a/221 Rek'Sai share an ordinary no-optional play-unit plus keyword-tag guard route for the haste/overwhelm keyword family.",
+      "runtimePath": [
+        "PLAY_UNIT:REKSAI_HASTE_OVERWHELM",
+        "ORDINARY_NO_OPTIONAL_PLAY_UNIT_GUARD",
+        "KEYWORD_TAG_GUARD",
+        "INVALID_INPUT_GUARDS"
+      ],
+      "guardEvidence": [
+        "ordinary no-optional play-unit route accepted",
+        "haste and overwhelm keyword tags recorded as guard evidence",
+        "invalid input no mutation / no leak"
+      ],
+      "notCovered": [
+        "HASTE_READY paid branch full matrix",
+        "red resource exactness",
+        "Overwhelm / 强攻 battle modifier",
+        "ASSIGN_COMBAT_DAMAGE overflow",
+        "non-hand friendly unit gains haste",
+        "LayerEngine",
+        "hidden-info",
+        "FAQ adjudication for Rek'Sai refs",
+        "all Rek'Sai official text",
+        "formal E2E",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C52VerifiedFunctionalUnits": 1,
+      "stage4C52VerifiedSnapshotEntries": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-6308c2db01",
+          "representativeCardNo": "OGN·269/298",
+          "representativeCardId": 31512,
+          "name": "腕豪",
+          "snapshotEntries": 3,
+          "note": "Sett remains a LEGEND_ACTION_DOMAIN shared-oracle design candidate."
+        }
+      ],
+      "note": "Rek'Sai no-optional haste/overwhelm FU-1945f6918c is the only FU tagged by 4C-52."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "reksaiHasteOverwhelmStage4BStatusRemains": "IMPLEMENTED_TESTED",
+      "reksaiHasteOverwhelmStage4BFlagsRemain": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "hasteReadyPaidBranchClaimed": false,
+      "redResourceExactnessClaimed": false,
+      "overwhelmBattleModifierClaimed": false,
+      "assignCombatDamageOverflowClaimed": false,
+      "nonHandFriendlyHasteClaimed": false,
+      "layerEngineClaimed": false,
+      "hiddenInfoClaimed": false,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "BREAK-JFAQ-260416 p3",
+        "SOUL-JFAQ-260114 p19",
+        "SOUL-OFAQ-260114 p4"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3641/3641; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "HASTE_READY paid branch full matrix",
+      "red resource exactness",
+      "Overwhelm / 强攻 battle modifier",
+      "ASSIGN_COMBAT_DAMAGE overflow",
+      "non-hand friendly unit gains haste",
+      "LayerEngine",
+      "hidden-info",
+      "FAQ adjudication for Rek'Sai refs",
+      "all Rek'Sai official text",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Sett / FU-6308c2db01 remains a LEGEND_ACTION_DOMAIN shared-oracle design candidate"
+    ],
+    "validation": {
+      "focused": "305/305 passed",
+      "backendFull": "3641/3641 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3641/3641; frontend build passed; Chrome smoke passed"
   }
 }
