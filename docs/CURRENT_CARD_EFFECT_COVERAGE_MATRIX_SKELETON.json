@@ -27813,6 +27813,36 @@
           "hidden/reveal redaction"
         ],
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no verified implementation is claimed"
+      },
+      "stage4C54": {
+        "stage": "4C-54",
+        "overlayRef": "stage4CBatch54VoidBurrowerLegendDomainRepresentativeGuard",
+        "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "LEGEND_ACTION_DOMAIN",
+          "BATTLEFIELD_CONQUERED_REVEAL_TOP_TWO_PLAY_ONE_RECYCLE_REST_REPRESENTATIVE",
+          "REVEAL_TOP_TWO_PLAY_UNIT_OR_RECYCLE_REST_REPRESENTATIVE",
+          "INACTIVE_OR_EXHAUSTED_LEGEND_NO_TRIGGER"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_RECORDED",
+          "focused": "32/32 passed",
+          "backendFull": "backend full 3650/3650 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "sourceScenarios": [
+            "P79LegendTriggerReksaiRevealsTopTwoPlaysUnitAndRecyclesRestOnConquer",
+            "P79LegendTriggerReksaiRecyclesBothRevealedCardsWhenNoTopUnit",
+            "P79LegendTriggerReksaiRequiresActiveLegend"
+          ],
+          "note": "Stage 4C-54 records existing Void Burrower FU-level representative automated evidence; this is not full LEGEND_ACTION_DOMAIN coverage."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no full-official upgrade; backend full 3650/3650; frontend build passed; Chrome smoke passed",
+        "guardEvidence": [
+          "conquer trigger representative route reveals top two cards, plays one unit, recycles the rest, and exhausts / makes the legend dormant",
+          "no top unit representative route recycles both revealed cards without playing a unit",
+          "inactive or exhausted legend negative guard does not resolve the legend trigger",
+          "shared-oracle Void Burrower entries are tagged only as representative automated evidence, not full official coverage"
+        ]
       }
     },
     {
@@ -31035,6 +31065,36 @@
           "hidden/reveal redaction"
         ],
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no verified implementation is claimed"
+      },
+      "stage4C54": {
+        "stage": "4C-54",
+        "overlayRef": "stage4CBatch54VoidBurrowerLegendDomainRepresentativeGuard",
+        "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "LEGEND_ACTION_DOMAIN",
+          "BATTLEFIELD_CONQUERED_REVEAL_TOP_TWO_PLAY_ONE_RECYCLE_REST_REPRESENTATIVE",
+          "REVEAL_TOP_TWO_PLAY_UNIT_OR_RECYCLE_REST_REPRESENTATIVE",
+          "INACTIVE_OR_EXHAUSTED_LEGEND_NO_TRIGGER"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_RECORDED",
+          "focused": "32/32 passed",
+          "backendFull": "backend full 3650/3650 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "sourceScenarios": [
+            "P79LegendTriggerReksaiRevealsTopTwoPlaysUnitAndRecyclesRestOnConquer",
+            "P79LegendTriggerReksaiRecyclesBothRevealedCardsWhenNoTopUnit",
+            "P79LegendTriggerReksaiRequiresActiveLegend"
+          ],
+          "note": "Stage 4C-54 records existing Void Burrower FU-level representative automated evidence; this is not full LEGEND_ACTION_DOMAIN coverage."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no full-official upgrade; backend full 3650/3650; frontend build passed; Chrome smoke passed",
+        "guardEvidence": [
+          "conquer trigger representative route reveals top two cards, plays one unit, recycles the rest, and exhausts / makes the legend dormant",
+          "no top unit representative route recycles both revealed cards without playing a unit",
+          "inactive or exhausted legend negative guard does not resolve the legend trigger",
+          "shared-oracle Void Burrower entries are tagged only as representative automated evidence, not full official coverage"
+        ]
       }
     },
     {
@@ -99563,6 +99623,36 @@
           "hidden/reveal redaction"
         ],
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no verified implementation is claimed"
+      },
+      "stage4C54": {
+        "stage": "4C-54",
+        "overlayRef": "stage4CBatch54VoidBurrowerLegendDomainRepresentativeGuard",
+        "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "LEGEND_ACTION_DOMAIN",
+          "BATTLEFIELD_CONQUERED_REVEAL_TOP_TWO_PLAY_ONE_RECYCLE_REST_REPRESENTATIVE",
+          "REVEAL_TOP_TWO_PLAY_UNIT_OR_RECYCLE_REST_REPRESENTATIVE",
+          "INACTIVE_OR_EXHAUSTED_LEGEND_NO_TRIGGER"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_RECORDED",
+          "focused": "32/32 passed",
+          "backendFull": "backend full 3650/3650 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "sourceScenarios": [
+            "P79LegendTriggerReksaiRevealsTopTwoPlaysUnitAndRecyclesRestOnConquer",
+            "P79LegendTriggerReksaiRecyclesBothRevealedCardsWhenNoTopUnit",
+            "P79LegendTriggerReksaiRequiresActiveLegend"
+          ],
+          "note": "Stage 4C-54 records existing Void Burrower FU-level representative automated evidence; this is not full LEGEND_ACTION_DOMAIN coverage."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no full-official upgrade; backend full 3650/3650; frontend build passed; Chrome smoke passed",
+        "guardEvidence": [
+          "conquer trigger representative route reveals top two cards, plays one unit, recycles the rest, and exhausts / makes the legend dormant",
+          "no top unit representative route recycles both revealed cards without playing a unit",
+          "inactive or exhausted legend negative guard does not resolve the legend trigger",
+          "shared-oracle Void Burrower entries are tagged only as representative automated evidence, not full official coverage"
+        ]
       }
     },
     {
@@ -176644,5 +176734,212 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3647/3647; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch54VoidBurrowerLegendDomainRepresentativeGuard": {
+    "stage": "4C-54",
+    "updatedAt": "2026-05-12",
+    "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Void Burrower LEGEND_ACTION_DOMAIN shared-oracle representative automated evidence without changing 4B freeze status, clearing FAQ/engine/shared-oracle flags, claiming the full legend action domain, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-6e7d0dba2c",
+        "representativeCardNo": "SFD·187/221",
+        "representativeCardId": 33285,
+        "cardNos": [
+          "SFD·187/221",
+          "SFD·243/221"
+        ],
+        "cardIds": [
+          33285,
+          33354
+        ],
+        "snapshotEntries": 2,
+        "name": "虚空遁地兽",
+        "effectKinds": [
+          "LEGEND_ACTION_DOMAIN"
+        ],
+        "riskScore": 89,
+        "stage4BStatus": {
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p14",
+            "SOUL-OFAQ-260114 p4"
+          ],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C54": {
+          "stage": "4C-54",
+          "overlayRef": "stage4CBatch54VoidBurrowerLegendDomainRepresentativeGuard",
+          "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "LEGEND_ACTION_DOMAIN",
+            "BATTLEFIELD_CONQUERED_REVEAL_TOP_TWO_PLAY_ONE_RECYCLE_REST_REPRESENTATIVE",
+            "REVEAL_TOP_TWO_PLAY_UNIT_OR_RECYCLE_REST_REPRESENTATIVE",
+            "INACTIVE_OR_EXHAUSTED_LEGEND_NO_TRIGGER"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_RECORDED",
+            "focused": "32/32 passed",
+            "backendFull": "backend full 3650/3650 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "sourceScenarios": [
+              "P79LegendTriggerReksaiRevealsTopTwoPlaysUnitAndRecyclesRestOnConquer",
+              "P79LegendTriggerReksaiRecyclesBothRevealedCardsWhenNoTopUnit",
+              "P79LegendTriggerReksaiRequiresActiveLegend"
+            ],
+            "note": "Stage 4C-54 records existing Void Burrower FU-level representative automated evidence; this is not full LEGEND_ACTION_DOMAIN coverage."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no full-official upgrade; backend full 3650/3650; frontend build passed; Chrome smoke passed",
+          "guardEvidence": [
+            "conquer trigger representative route reveals top two cards, plays one unit, recycles the rest, and exhausts / makes the legend dormant",
+            "no top unit representative route recycles both revealed cards without playing a unit",
+            "inactive or exhausted legend negative guard does not resolve the legend trigger",
+            "shared-oracle Void Burrower entries are tagged only as representative automated evidence, not full official coverage"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-187/221 and SFD-243/221 Void Burrower record existing FU-level representative automated evidence for the LEGEND_ACTION_DOMAIN shared-oracle family: conquer trigger, reveal top two, play one unit when available, recycle the rest, and exhaust / make the legend dormant.",
+      "runtimePath": [
+        "LEGEND_ACTION_DOMAIN",
+        "BATTLEFIELD_CONQUERED_REVEAL_TOP_TWO_PLAY_ONE_RECYCLE_REST_REPRESENTATIVE",
+        "REVEAL_TOP_TWO_PLAY_UNIT_OR_RECYCLE_REST_REPRESENTATIVE",
+        "INACTIVE_OR_EXHAUSTED_LEGEND_NO_TRIGGER"
+      ],
+      "guardEvidence": [
+        "conquer trigger representative route",
+        "top-two reveal with one unit played and remainder recycled representative route",
+        "no top unit route recycles both revealed cards without unit play",
+        "inactive / exhausted legend negative guard",
+        "shared-oracle card entries tagged for representative evidence only"
+      ],
+      "notCovered": [
+        "full LEGEND_ACTION_DOMAIN matrix",
+        "official optional trigger offering / decline / replay semantics",
+        "RevealChoice full design",
+        "hidden / reveal / redaction matrix",
+        "shared-oracle official mapping",
+        "full BattleEngine / SpellDuel lifecycle",
+        "ASSIGN_COMBAT_DAMAGE full matrix",
+        "FEPR targeting / timing full matrix",
+        "LayerEngine / continuous effects",
+        "ZoneOwnership / control-change / movement full matrix",
+        "FAQ adjudication for Void Burrower refs",
+        "all Void Burrower official text",
+        "formal E2E",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C54VerifiedFunctionalUnits": 1,
+      "stage4C54VerifiedSnapshotEntries": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-fb79eea7fc",
+          "representativeCardNo": "OGN·077/298",
+          "representativeCardId": 31291,
+          "name": "Zhonya's Hourglass",
+          "snapshotEntries": 1,
+          "note": "Zhonya full behavior remains high pressure outside prior play-equipment guard overlay."
+        },
+        {
+          "functionalUnitId": "FU-2653af0380",
+          "representativeCardNo": "OGN·242/298",
+          "representativeCardId": 31482,
+          "name": "海兽钓钩",
+          "snapshotEntries": 1,
+          "note": "Sea Monster Hook full behavior remains high pressure outside prior play-equipment guard overlay."
+        }
+      ],
+      "note": "Void Burrower FU-6e7d0dba2c is the only FU tagged by 4C-54; the full legend-domain matrix remains open."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "voidBurrowerStage4BStatusRemains": "SHARED_ORACLE_IMPLEMENTATION",
+      "voidBurrowerStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeAutomatedEvidenceOverlay": true,
+      "fullLegendActionDomainClaimed": false,
+      "optionalTriggerClaimed": false,
+      "revealChoiceClaimed": false,
+      "hiddenRevealRedactionClaimed": false,
+      "sharedOracleOfficialMappingClaimed": false,
+      "battleEngineClaimed": false,
+      "assignCombatDamageClaimed": false,
+      "targetingTimingClaimed": false,
+      "layerEngineClaimed": false,
+      "controlZoneMovementClaimed": false,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "SOUL-JFAQ-260114 p14",
+        "SOUL-OFAQ-260114 p4"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3650/3650; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "full LEGEND_ACTION_DOMAIN matrix",
+      "official optional trigger offering / decline / replay semantics",
+      "RevealChoice full design",
+      "hidden / reveal / redaction matrix",
+      "shared-oracle official mapping",
+      "full BattleEngine / SpellDuel lifecycle",
+      "ASSIGN_COMBAT_DAMAGE full matrix",
+      "FEPR targeting / timing full matrix",
+      "LayerEngine / continuous effects",
+      "ZoneOwnership / control-change / movement full matrix",
+      "FAQ adjudication for Void Burrower refs",
+      "all Void Burrower official text",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Zhonya / FU-fb79eea7fc full behavior remains high pressure outside prior play-equipment guard overlay",
+      "Sea Monster Hook / FU-2653af0380 full behavior remains high pressure outside prior play-equipment guard overlay"
+    ],
+    "validation": {
+      "automatedEvidence": "representative automated evidence recorded",
+      "focused": "32/32 passed",
+      "backendFull": "3650/3650 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3650/3650; frontend build passed; Chrome smoke passed"
   }
 }
