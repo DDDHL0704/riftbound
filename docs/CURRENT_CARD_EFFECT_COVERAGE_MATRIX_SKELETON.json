@@ -14256,6 +14256,37 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C53": {
+        "stage": "4C-53",
+        "overlayRef": "stage4CBatch53SettLegendDomainRepresentativeGuard",
+        "overlayStatus": "SETT_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "LEGEND_ACTION_DOMAIN",
+          "CONQUER_READY_LEGEND_REPRESENTATIVE",
+          "BOON_UNIT_DESTROYED_PAY_1_RECALL_EXHAUSTED_REPRESENTATIVE",
+          "INVALID_PAYMENT_OR_INACTIVE_LEGEND_NO_REPLACEMENT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_RECORDED",
+          "focused": "54/54 passed",
+          "backendFull": "backend full 3647/3647 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "sourceScenarios": [
+            "P79LegendTriggerSettConsumesBoonAndRecallsDestroyedUnit",
+            "P79LegendTriggerSettReplacementDebitsManaAfterXerathSkillCleanup",
+            "P79LegendTriggerSettReadiesOnConquer",
+            "P79LegendTriggerSettReplacementRequiresManaAndActiveLegend"
+          ],
+          "note": "Stage 4C-53 records existing Sett FU-level representative automated evidence; this is not full LEGEND_ACTION_DOMAIN coverage."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade; backend full 3647/3647; frontend build passed; Chrome smoke passed",
+        "guardEvidence": [
+          "conquer ready representative route for an exhausted Sett legend",
+          "boon unit destroyed replacement representative route pays 1, recalls the unit to owner base exhausted, consumes Boon, and exhausts Sett",
+          "insufficient payment or inactive legend does not apply the replacement",
+          "shared-oracle Sett entries are tagged only as representative automated evidence, not full official coverage"
+        ]
       }
     },
     {
@@ -16581,6 +16612,37 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C53": {
+        "stage": "4C-53",
+        "overlayRef": "stage4CBatch53SettLegendDomainRepresentativeGuard",
+        "overlayStatus": "SETT_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "LEGEND_ACTION_DOMAIN",
+          "CONQUER_READY_LEGEND_REPRESENTATIVE",
+          "BOON_UNIT_DESTROYED_PAY_1_RECALL_EXHAUSTED_REPRESENTATIVE",
+          "INVALID_PAYMENT_OR_INACTIVE_LEGEND_NO_REPLACEMENT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_RECORDED",
+          "focused": "54/54 passed",
+          "backendFull": "backend full 3647/3647 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "sourceScenarios": [
+            "P79LegendTriggerSettConsumesBoonAndRecallsDestroyedUnit",
+            "P79LegendTriggerSettReplacementDebitsManaAfterXerathSkillCleanup",
+            "P79LegendTriggerSettReadiesOnConquer",
+            "P79LegendTriggerSettReplacementRequiresManaAndActiveLegend"
+          ],
+          "note": "Stage 4C-53 records existing Sett FU-level representative automated evidence; this is not full LEGEND_ACTION_DOMAIN coverage."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade; backend full 3647/3647; frontend build passed; Chrome smoke passed",
+        "guardEvidence": [
+          "conquer ready representative route for an exhausted Sett legend",
+          "boon unit destroyed replacement representative route pays 1, recalls the unit to owner base exhausted, consumes Boon, and exhausts Sett",
+          "insufficient payment or inactive legend does not apply the replacement",
+          "shared-oracle Sett entries are tagged only as representative automated evidence, not full official coverage"
+        ]
       }
     },
     {
@@ -16626,6 +16688,37 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C53": {
+        "stage": "4C-53",
+        "overlayRef": "stage4CBatch53SettLegendDomainRepresentativeGuard",
+        "overlayStatus": "SETT_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "LEGEND_ACTION_DOMAIN",
+          "CONQUER_READY_LEGEND_REPRESENTATIVE",
+          "BOON_UNIT_DESTROYED_PAY_1_RECALL_EXHAUSTED_REPRESENTATIVE",
+          "INVALID_PAYMENT_OR_INACTIVE_LEGEND_NO_REPLACEMENT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_RECORDED",
+          "focused": "54/54 passed",
+          "backendFull": "backend full 3647/3647 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "sourceScenarios": [
+            "P79LegendTriggerSettConsumesBoonAndRecallsDestroyedUnit",
+            "P79LegendTriggerSettReplacementDebitsManaAfterXerathSkillCleanup",
+            "P79LegendTriggerSettReadiesOnConquer",
+            "P79LegendTriggerSettReplacementRequiresManaAndActiveLegend"
+          ],
+          "note": "Stage 4C-53 records existing Sett FU-level representative automated evidence; this is not full LEGEND_ACTION_DOMAIN coverage."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade; backend full 3647/3647; frontend build passed; Chrome smoke passed",
+        "guardEvidence": [
+          "conquer ready representative route for an exhausted Sett legend",
+          "boon unit destroyed replacement representative route pays 1, recalls the unit to owner base exhausted, consumes Boon, and exhausts Sett",
+          "insufficient payment or inactive legend does not apply the replacement",
+          "shared-oracle Sett entries are tagged only as representative automated evidence, not full official coverage"
+        ]
       }
     },
     {
@@ -73470,6 +73563,37 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C53": {
+        "stage": "4C-53",
+        "overlayRef": "stage4CBatch53SettLegendDomainRepresentativeGuard",
+        "overlayStatus": "SETT_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "LEGEND_ACTION_DOMAIN",
+          "CONQUER_READY_LEGEND_REPRESENTATIVE",
+          "BOON_UNIT_DESTROYED_PAY_1_RECALL_EXHAUSTED_REPRESENTATIVE",
+          "INVALID_PAYMENT_OR_INACTIVE_LEGEND_NO_REPLACEMENT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_RECORDED",
+          "focused": "54/54 passed",
+          "backendFull": "backend full 3647/3647 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "sourceScenarios": [
+            "P79LegendTriggerSettConsumesBoonAndRecallsDestroyedUnit",
+            "P79LegendTriggerSettReplacementDebitsManaAfterXerathSkillCleanup",
+            "P79LegendTriggerSettReadiesOnConquer",
+            "P79LegendTriggerSettReplacementRequiresManaAndActiveLegend"
+          ],
+          "note": "Stage 4C-53 records existing Sett FU-level representative automated evidence; this is not full LEGEND_ACTION_DOMAIN coverage."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade; backend full 3647/3647; frontend build passed; Chrome smoke passed",
+        "guardEvidence": [
+          "conquer ready representative route for an exhausted Sett legend",
+          "boon unit destroyed replacement representative route pays 1, recalls the unit to owner base exhausted, consumes Boon, and exhausts Sett",
+          "insufficient payment or inactive legend does not apply the replacement",
+          "shared-oracle Sett entries are tagged only as representative automated evidence, not full official coverage"
+        ]
       }
     },
     {
@@ -176335,5 +176459,190 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3641/3641; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch53SettLegendDomainRepresentativeGuard": {
+    "stage": "4C-53",
+    "updatedAt": "2026-05-12",
+    "overlayStatus": "SETT_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Sett LEGEND_ACTION_DOMAIN shared-oracle representative automated evidence without changing 4B freeze status, clearing shared-oracle/engine flags, claiming the full legend action domain, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-6308c2db01",
+        "representativeCardNo": "OGN·269/298",
+        "representativeCardId": 31512,
+        "cardNos": [
+          "OGN·269/298",
+          "OGN·310*/298",
+          "OGN·310/298"
+        ],
+        "cardIds": [
+          31512,
+          31568,
+          31567
+        ],
+        "snapshotEntries": 3,
+        "name": "腕豪",
+        "effectKinds": [
+          "LEGEND_ACTION_DOMAIN"
+        ],
+        "riskScore": 89,
+        "stage4BStatus": {
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C53": {
+          "stage": "4C-53",
+          "overlayRef": "stage4CBatch53SettLegendDomainRepresentativeGuard",
+          "overlayStatus": "SETT_LEGEND_DOMAIN_REPRESENTATIVE_AUTOMATED_EVIDENCE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "LEGEND_ACTION_DOMAIN",
+            "CONQUER_READY_LEGEND_REPRESENTATIVE",
+            "BOON_UNIT_DESTROYED_PAY_1_RECALL_EXHAUSTED_REPRESENTATIVE",
+            "INVALID_PAYMENT_OR_INACTIVE_LEGEND_NO_REPLACEMENT"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_RECORDED",
+            "focused": "54/54 passed",
+            "backendFull": "backend full 3647/3647 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "sourceScenarios": [
+              "P79LegendTriggerSettConsumesBoonAndRecallsDestroyedUnit",
+              "P79LegendTriggerSettReplacementDebitsManaAfterXerathSkillCleanup",
+              "P79LegendTriggerSettReadiesOnConquer",
+              "P79LegendTriggerSettReplacementRequiresManaAndActiveLegend"
+            ],
+            "note": "Stage 4C-53 records existing Sett FU-level representative automated evidence; this is not full LEGEND_ACTION_DOMAIN coverage."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade; backend full 3647/3647; frontend build passed; Chrome smoke passed",
+          "guardEvidence": [
+            "conquer ready representative route for an exhausted Sett legend",
+            "boon unit destroyed replacement representative route pays 1, recalls the unit to owner base exhausted, consumes Boon, and exhausts Sett",
+            "insufficient payment or inactive legend does not apply the replacement",
+            "shared-oracle Sett entries are tagged only as representative automated evidence, not full official coverage"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "Sett / 腕豪 records existing FU-level representative automated evidence for the LEGEND_ACTION_DOMAIN shared-oracle family across OGN-269/298, OGN-310*/298, and OGN-310/298.",
+      "runtimePath": [
+        "LEGEND_ACTION_DOMAIN",
+        "CONQUER_READY_LEGEND_REPRESENTATIVE",
+        "BOON_UNIT_DESTROYED_PAY_1_RECALL_EXHAUSTED_REPRESENTATIVE",
+        "INVALID_PAYMENT_OR_INACTIVE_LEGEND_NO_REPLACEMENT"
+      ],
+      "guardEvidence": [
+        "conquer ready representative route",
+        "boon-destroyed replacement representative route with pay 1, recall to owner base exhausted, Boon consumed, and Sett exhausted",
+        "insufficient payment or inactive legend negative guard",
+        "shared-oracle card entries tagged for representative evidence only"
+      ],
+      "notCovered": [
+        "full LEGEND_ACTION_DOMAIN matrix",
+        "all legend active/optional/replacement design",
+        "full BattleEngine / SpellDuel lifecycle",
+        "ASSIGN_COMBAT_DAMAGE full matrix",
+        "CleanupQueue / replacement / duration full matrix",
+        "FEPR targeting / timing full matrix",
+        "LayerEngine / continuous effects",
+        "ZoneOwnership / control-change / movement full matrix",
+        "hidden / reveal / redaction behavior",
+        "all Sett official text",
+        "formal E2E",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C53VerifiedFunctionalUnits": 1,
+      "stage4C53VerifiedSnapshotEntries": 3,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-6e7d0dba2c",
+          "representativeCardNo": "SFD·187/221",
+          "representativeCardId": 33285,
+          "name": "虚空遁地兽",
+          "snapshotEntries": 2,
+          "note": "Void Burrower remains design-gated for LEGEND_ACTION_DOMAIN shared-oracle work."
+        }
+      ],
+      "note": "Sett FU-6308c2db01 is the only FU tagged by 4C-53; the full legend-domain matrix remains open."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "settStage4BStatusRemains": "SHARED_ORACLE_IMPLEMENTATION",
+      "settStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "representativeAutomatedEvidenceOverlay": true,
+      "fullLegendActionDomainClaimed": false,
+      "battleEngineClaimed": false,
+      "assignCombatDamageClaimed": false,
+      "cleanupReplacementDurationClaimed": false,
+      "targetingTimingClaimed": false,
+      "layerEngineClaimed": false,
+      "controlZoneMovementClaimed": false,
+      "hiddenRevealRedactionClaimed": false,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3647/3647; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "full LEGEND_ACTION_DOMAIN matrix",
+      "all legend active/optional/replacement design",
+      "full BattleEngine / SpellDuel lifecycle",
+      "ASSIGN_COMBAT_DAMAGE full matrix",
+      "CleanupQueue / replacement / duration full matrix",
+      "FEPR targeting / timing full matrix",
+      "LayerEngine / continuous effects",
+      "ZoneOwnership / control-change / movement full matrix",
+      "hidden / reveal / redaction behavior",
+      "all Sett official text",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Void Burrower / FU-6e7d0dba2c remains design-gated for LEGEND_ACTION_DOMAIN shared-oracle work"
+    ],
+    "validation": {
+      "automatedEvidence": "representative automated evidence recorded",
+      "focused": "54/54 passed",
+      "backendFull": "3647/3647 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3647/3647; frontend build passed; Chrome smoke passed"
   }
 }
