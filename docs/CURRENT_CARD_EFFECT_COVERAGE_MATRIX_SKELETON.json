@@ -27431,6 +27431,22 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C46": {
+        "stage": "4C-46",
+        "overlayRef": "stage4CBatch46VoidBurrowerLegendDomainSharedOracleDesignGate",
+        "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_SHARED_ORACLE_DESIGN_GATED_NOT_IMPLEMENTED_NOT_FULL_OFFICIAL",
+        "designGateStatus": "NO_GO_DIRECT_IMPLEMENTATION",
+        "designGatedRuntimeDomain": "LEGEND_ACTION_DOMAIN",
+        "requiredDesignGates": [
+          "LegendActivePredicate",
+          "LegendOptionalTrigger",
+          "RevealChoice",
+          "ReplacementPayment",
+          "shared-oracle mapping",
+          "hidden/reveal redaction"
+        ],
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no verified implementation is claimed"
       }
     },
     {
@@ -30637,6 +30653,22 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C46": {
+        "stage": "4C-46",
+        "overlayRef": "stage4CBatch46VoidBurrowerLegendDomainSharedOracleDesignGate",
+        "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_SHARED_ORACLE_DESIGN_GATED_NOT_IMPLEMENTED_NOT_FULL_OFFICIAL",
+        "designGateStatus": "NO_GO_DIRECT_IMPLEMENTATION",
+        "designGatedRuntimeDomain": "LEGEND_ACTION_DOMAIN",
+        "requiredDesignGates": [
+          "LegendActivePredicate",
+          "LegendOptionalTrigger",
+          "RevealChoice",
+          "ReplacementPayment",
+          "shared-oracle mapping",
+          "hidden/reveal redaction"
+        ],
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no verified implementation is claimed"
       }
     },
     {
@@ -98969,6 +99001,22 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C46": {
+        "stage": "4C-46",
+        "overlayRef": "stage4CBatch46VoidBurrowerLegendDomainSharedOracleDesignGate",
+        "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_SHARED_ORACLE_DESIGN_GATED_NOT_IMPLEMENTED_NOT_FULL_OFFICIAL",
+        "designGateStatus": "NO_GO_DIRECT_IMPLEMENTATION",
+        "designGatedRuntimeDomain": "LEGEND_ACTION_DOMAIN",
+        "requiredDesignGates": [
+          "LegendActivePredicate",
+          "LegendOptionalTrigger",
+          "RevealChoice",
+          "ReplacementPayment",
+          "shared-oracle mapping",
+          "hidden/reveal redaction"
+        ],
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no verified implementation is claimed"
       }
     },
     {
@@ -170647,6 +170695,13 @@
         "triggerSourceEvents": "PLAY_SPELL:SWITCHEROO / SWAP_TWO_BATTLEFIELD_UNIT_POWERS for the verified Switcheroo guard slice only.",
         "boundary": "Records only representative battlefield power-swap guard evidence for FU-0b6332bbf0 / SFD-145/221. Does not close full battle math, layer/continuous effect semantics, cleanup/replacement/duration, hidden/random-zone behavior, payment/timing, FAQ adjudication, all Switcheroo official text, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
+      },
+      "stage4C46": {
+        "overlay": "Post-freeze Stage 4C-46 Void Burrower legend-domain shared-oracle design gate overlay. Records the SFD-187/221 and SFD-243/221 Void Burrower LEGEND_ACTION_DOMAIN design gate without claiming verified implementation. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_SHARED_ORACLE_DESIGN_GATED_NOT_IMPLEMENTED_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "LEGEND_ACTION_DOMAIN / VOID_BURROWER design-gate analysis only; no direct implementation route is verified by this overlay.",
+        "boundary": "Records only design-gated shared-oracle pressure for FU-6e7d0dba2c / SFD-187/221 + SFD-243/221. Required design gates remain LegendActivePredicate, LegendOptionalTrigger, RevealChoice, ReplacementPayment, shared-oracle mapping, and hidden/reveal redaction. Does not close direct implementation, FAQ adjudication, Sett follow-on design, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged; verified implementation counters remain zero."
       }
     }
   },
@@ -174439,6 +174494,181 @@
     ],
     "remainingP2": [
       "Void Burrower / FU-6e7d0dba2c and Sett / FU-6308c2db01 remain legend-domain/shared-oracle candidates"
+    ]
+  },
+  "stage4CBatch46VoidBurrowerLegendDomainSharedOracleDesignGate": {
+    "stage": "4C-46",
+    "updatedAt": "2026-05-11",
+    "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_SHARED_ORACLE_DESIGN_GATED_NOT_IMPLEMENTED_NOT_FULL_OFFICIAL",
+    "purpose": "Record Void Burrower LEGEND_ACTION_DOMAIN shared-oracle design gate without claiming verified implementation, changing 4B freeze status, clearing FAQ/engine flags, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "designGatedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-6e7d0dba2c",
+        "representativeCardNo": "SFD·187/221",
+        "representativeCardId": 33285,
+        "cardNos": [
+          "SFD·187/221",
+          "SFD·243/221"
+        ],
+        "cardIds": [
+          33285,
+          33354
+        ],
+        "snapshotEntries": 2,
+        "name": "虚空遁地兽",
+        "effectKinds": [
+          "LEGEND_ACTION_DOMAIN"
+        ],
+        "riskScore": 89,
+        "stage4BStatus": {
+          "freezeStatus": "SHARED_ORACLE_IMPLEMENTATION",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p14",
+            "SOUL-OFAQ-260114 p4"
+          ]
+        },
+        "stage4C46": {
+          "stage": "4C-46",
+          "overlayRef": "stage4CBatch46VoidBurrowerLegendDomainSharedOracleDesignGate",
+          "overlayStatus": "VOID_BURROWER_LEGEND_DOMAIN_SHARED_ORACLE_DESIGN_GATED_NOT_IMPLEMENTED_NOT_FULL_OFFICIAL",
+          "designGateStatus": "NO_GO_DIRECT_IMPLEMENTATION",
+          "designGatedRuntimeDomain": "LEGEND_ACTION_DOMAIN",
+          "requiredDesignGates": [
+            "LegendActivePredicate",
+            "LegendOptionalTrigger",
+            "RevealChoice",
+            "ReplacementPayment",
+            "shared-oracle mapping",
+            "hidden/reveal redaction"
+          ],
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; no verified implementation is claimed"
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "designGateRoute": "SFD-187/221 and SFD-243/221 Void Burrower remain LEGEND_ACTION_DOMAIN shared-oracle entries. Stage 4C-46 records NO-GO for direct implementation until legend active predicate, optional trigger, reveal choice, replacement payment, shared-oracle mapping, and hidden/reveal redaction contracts are designed.",
+      "requiredDesignGates": [
+        "LegendActivePredicate",
+        "LegendOptionalTrigger",
+        "RevealChoice",
+        "ReplacementPayment",
+        "shared-oracle mapping",
+        "hidden/reveal redaction"
+      ],
+      "notCovered": [
+        "direct implementation",
+        "verified runtime slice",
+        "full legend action domain",
+        "battle / spell duel lifecycle",
+        "movement / control-zone matrix",
+        "hidden / reveal / redaction matrix",
+        "LayerEngine / continuous effects",
+        "targeting / stack timing",
+        "FAQ adjudication for Void Burrower refs",
+        "Sett / FU-6308c2db01 follow-on design candidate",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C46DesignGatedFunctionalUnits": 1,
+      "stage4C46DesignGatedSnapshotEntries": 2,
+      "stage4C46VerifiedFunctionalUnits": 0,
+      "stage4C46VerifiedSnapshotEntries": 0,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeControlReadyTargetGuardVerifiedFunctionalUnits": 1,
+      "cumulativeOpponentTopUnitPlayGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentAssembleGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentPlayGuardVerifiedFunctionalUnits": 5,
+      "cumulativePlayKeywordUnitGuardVerifiedFunctionalUnits": 1,
+      "cumulativePlayUnitGuardVerifiedFunctionalUnits": 1,
+      "cumulativeBattlefieldPowerSwapGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnDesignCandidates": [
+        {
+          "functionalUnitId": "FU-6308c2db01",
+          "representativeCardNo": "OGN·269/298",
+          "representativeCardId": 31512,
+          "name": "腕豪",
+          "snapshotEntries": 3,
+          "note": "Sett remains the follow-on LEGEND_ACTION_DOMAIN shared-oracle design candidate; no 4C-46 tag is applied."
+        }
+      ],
+      "note": "Void Burrower is design-gated by 4C-46; no implementation verification is claimed."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "voidBurrowerStage4BStatusRemains": "SHARED_ORACLE_IMPLEMENTATION",
+      "voidBurrowerStage4BFlagsRemain": [
+        "IMPLEMENTED_UNTESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "designGatedOverlay": true,
+      "representativeGuardOverlay": false,
+      "verifiedImplementationClaimed": false,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "SOUL-JFAQ-260114 p14",
+        "SOUL-OFAQ-260114 p4"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false
+    },
+    "remainingP0P1": [
+      "LegendActivePredicate design",
+      "LegendOptionalTrigger design",
+      "RevealChoice design",
+      "ReplacementPayment design",
+      "shared-oracle mapping",
+      "hidden / reveal redaction",
+      "full legend action domain",
+      "FAQ adjudication for Void Burrower refs",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Sett / FU-6308c2db01 remains the follow-on LEGEND_ACTION_DOMAIN shared-oracle design candidate"
     ]
   }
 }
