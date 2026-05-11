@@ -21836,6 +21836,31 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C49": {
+        "stage": "4C-49",
+        "overlayRef": "stage4CBatch49EzrealCombatDamageTextPlayUnitGuard",
+        "overlayStatus": "EZREAL_COMBAT_DAMAGE_TEXT_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_EZREAL",
+          "ORDINARY_PLAY_UNIT_GUARD",
+          "COMBAT_DAMAGE_TEXT_CARD_FAMILY_REPRESENTATIVE_ROUTE",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "21/21 passed",
+          "backendFull": "backend full 3617/3617 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-49 records only the ordinary play-unit guard baseline for the Ezreal combat-damage text card family; actual combat damage and move runtime remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "ordinary play-unit route accepted for the representative Ezreal combat-damage text family",
+          "invalid input rejected without mutation or leak",
+          "actual combat damage trigger/runtime remains out of scope",
+          "move-after-combat-damage behavior remains out of scope"
+        ]
       }
     },
     {
@@ -21901,6 +21926,31 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C49": {
+        "stage": "4C-49",
+        "overlayRef": "stage4CBatch49EzrealCombatDamageTextPlayUnitGuard",
+        "overlayStatus": "EZREAL_COMBAT_DAMAGE_TEXT_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_EZREAL",
+          "ORDINARY_PLAY_UNIT_GUARD",
+          "COMBAT_DAMAGE_TEXT_CARD_FAMILY_REPRESENTATIVE_ROUTE",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "21/21 passed",
+          "backendFull": "backend full 3617/3617 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-49 records only the ordinary play-unit guard baseline for the Ezreal combat-damage text card family; actual combat damage and move runtime remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "ordinary play-unit route accepted for the representative Ezreal combat-damage text family",
+          "invalid input rejected without mutation or leak",
+          "actual combat damage trigger/runtime remains out of scope",
+          "move-after-combat-damage behavior remains out of scope"
+        ]
       }
     },
     {
@@ -21966,6 +22016,31 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C49": {
+        "stage": "4C-49",
+        "overlayRef": "stage4CBatch49EzrealCombatDamageTextPlayUnitGuard",
+        "overlayStatus": "EZREAL_COMBAT_DAMAGE_TEXT_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_EZREAL",
+          "ORDINARY_PLAY_UNIT_GUARD",
+          "COMBAT_DAMAGE_TEXT_CARD_FAMILY_REPRESENTATIVE_ROUTE",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "21/21 passed",
+          "backendFull": "backend full 3617/3617 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-49 records only the ordinary play-unit guard baseline for the Ezreal combat-damage text card family; actual combat damage and move runtime remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "ordinary play-unit route accepted for the representative Ezreal combat-damage text family",
+          "invalid input rejected without mutation or leak",
+          "actual combat damage trigger/runtime remains out of scope",
+          "move-after-combat-damage behavior remains out of scope"
+        ]
       }
     },
     {
@@ -87515,6 +87590,31 @@
           "complete battle initial stack rule matrix",
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
+        ]
+      },
+      "stage4C49": {
+        "stage": "4C-49",
+        "overlayRef": "stage4CBatch49EzrealCombatDamageTextPlayUnitGuard",
+        "overlayStatus": "EZREAL_COMBAT_DAMAGE_TEXT_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_UNIT_EZREAL",
+          "ORDINARY_PLAY_UNIT_GUARD",
+          "COMBAT_DAMAGE_TEXT_CARD_FAMILY_REPRESENTATIVE_ROUTE",
+          "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "21/21 passed",
+          "backendFull": "backend full 3617/3617 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-49 records only the ordinary play-unit guard baseline for the Ezreal combat-damage text card family; actual combat damage and move runtime remain holdback."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "ordinary play-unit route accepted for the representative Ezreal combat-damage text family",
+          "invalid input rejected without mutation or leak",
+          "actual combat damage trigger/runtime remains out of scope",
+          "move-after-combat-damage behavior remains out of scope"
         ]
       }
     },
@@ -170841,6 +170941,13 @@
         "triggerSourceEvents": "PLAY_CARD:VEX / SPELLSHIELD_OPPONENT_UNIT_STUN_GUARD for the verified UNL-150/219 Vex slice only.",
         "boundary": "Records only representative test-only guard evidence for FU-9f7cb73dc4 / UNL-150/219. Does not tag UNL-150a/219 / FU-4d8ee1696b and does not close actual opponent-unit stun/cannot-move static behavior, spell duel lifecycle, movement/control-zone, FAQ adjudication, all Vex variants, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
+      },
+      "stage4C49": {
+        "overlay": "Post-freeze Stage 4C-49 Ezreal combat-damage text play-unit guard overlay. Records the SFD-082/221, SFD-082a/221, and SFD-082b/221-P Ezreal shared-oracle ordinary play-unit guard baseline for the combat-damage text card family. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "EZREAL_COMBAT_DAMAGE_TEXT_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_UNIT:EZREAL / COMBAT_DAMAGE_TEXT_PLAY_UNIT_GUARD for the verified Ezreal shared-oracle slice only.",
+        "boundary": "Records only ordinary play-unit guard evidence for FU-2dca1ad450 / SFD-082/221 + SFD-082a/221 + SFD-082b/221-P. Does not close actual combat damage trigger/runtime, move-after-combat-damage behavior, battle lifecycle, movement/control-zone, LayerEngine, PaymentEngine, FAQ adjudication, all Ezreal official text, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
       }
     }
   },
@@ -175216,5 +175323,202 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3607/3607; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch49EzrealCombatDamageTextPlayUnitGuard": {
+    "stage": "4C-49",
+    "updatedAt": "2026-05-11",
+    "overlayStatus": "EZREAL_COMBAT_DAMAGE_TEXT_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Ezreal shared-oracle ordinary play-unit guard evidence for the combat-damage text card family without changing 4B freeze status, clearing FAQ/engine/shared-oracle flags, claiming actual combat damage or move runtime, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-2dca1ad450",
+        "representativeCardNo": "SFD·082/221",
+        "representativeCardId": 33162,
+        "cardNos": [
+          "SFD·082/221",
+          "SFD·082a/221",
+          "SFD·082b/221·P"
+        ],
+        "cardIds": [
+          33162,
+          33163,
+          33164
+        ],
+        "snapshotEntries": 3,
+        "name": "伊泽瑞尔",
+        "effectKinds": [
+          "SFD_082_EZREAL_COMBAT_DAMAGE_MOVE_PLAY_UNIT",
+          "SFD_082A_EZREAL_COMBAT_DAMAGE_MOVE_PLAY_UNIT",
+          "SFD_082B_EZREAL_COMBAT_DAMAGE_MOVE_PLAY_UNIT"
+        ],
+        "riskScore": 103,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p5",
+            "SOUL-JFAQ-260114 p19",
+            "SOUL-JFAQ-260114 p25",
+            "SOUL-OFAQ-260114 p20"
+          ]
+        },
+        "stage4C49": {
+          "stage": "4C-49",
+          "overlayRef": "stage4CBatch49EzrealCombatDamageTextPlayUnitGuard",
+          "overlayStatus": "EZREAL_COMBAT_DAMAGE_TEXT_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_UNIT_EZREAL",
+            "ORDINARY_PLAY_UNIT_GUARD",
+            "COMBAT_DAMAGE_TEXT_CARD_FAMILY_REPRESENTATIVE_ROUTE",
+            "INVALID_INPUT_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "21/21 passed",
+            "backendFull": "backend full 3617/3617 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-49 records only the ordinary play-unit guard baseline for the Ezreal combat-damage text card family; actual combat damage and move runtime remain holdback."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "ordinary play-unit route accepted for the representative Ezreal combat-damage text family",
+            "invalid input rejected without mutation or leak",
+            "actual combat damage trigger/runtime remains out of scope",
+            "move-after-combat-damage behavior remains out of scope"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-082/221, SFD-082a/221, and SFD-082b/221-P Ezreal share an ordinary play-unit guard route for the combat-damage text card family.",
+      "runtimePath": [
+        "PLAY_UNIT:EZREAL",
+        "ORDINARY_PLAY_UNIT_GUARD",
+        "COMBAT_DAMAGE_TEXT_CARD_FAMILY",
+        "INVALID_INPUT_GUARDS"
+      ],
+      "guardEvidence": [
+        "ordinary play-unit route accepted",
+        "invalid input no mutation / no leak"
+      ],
+      "notCovered": [
+        "actual combat damage trigger/runtime",
+        "move-after-combat-damage behavior",
+        "battle lifecycle full matrix",
+        "movement / control-zone full matrix",
+        "LayerEngine / continuous effects",
+        "PaymentEngine",
+        "targeting / stack timing",
+        "FAQ adjudication for Ezreal refs",
+        "all Ezreal official text",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C49VerifiedFunctionalUnits": 1,
+      "stage4C49VerifiedSnapshotEntries": 3,
+      "cumulativeCombatDamageTextPlayUnitGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-104211dbbc",
+          "representativeCardNo": "SFD·148/221",
+          "name": "德莱文",
+          "snapshotEntries": 2,
+          "note": "Draven keyword-unit combat text remains high pressure and separate from 4C-49."
+        },
+        {
+          "functionalUnitId": "FU-422b450261",
+          "representativeCardNo": "SFD·170/221",
+          "name": "雷克塞",
+          "snapshotEntries": 2,
+          "note": "Rek'Sai attack reveal / movement candidate remains high pressure."
+        },
+        {
+          "functionalUnitId": "FU-6308c2db01",
+          "representativeCardNo": "OGN·269/298",
+          "representativeCardId": 31512,
+          "name": "腕豪",
+          "snapshotEntries": 3,
+          "note": "Sett remains a LEGEND_ACTION_DOMAIN shared-oracle design candidate."
+        }
+      ],
+      "note": "Ezreal FU-2dca1ad450 is the only FU tagged by 4C-49."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "ezrealStage4BStatusRemains": "IMPLEMENTED_TESTED",
+      "ezrealStage4BFlagsRemain": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "actualCombatDamageMoveRuntimeClaimed": false,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "BREAK-JFAQ-260416 p5",
+        "SOUL-JFAQ-260114 p19",
+        "SOUL-JFAQ-260114 p25",
+        "SOUL-OFAQ-260114 p20"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3617/3617; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "actual combat damage trigger/runtime",
+      "move-after-combat-damage behavior",
+      "battle lifecycle full matrix",
+      "movement / control-zone full matrix",
+      "LayerEngine / continuous effects",
+      "PaymentEngine",
+      "targeting / stack timing",
+      "FAQ adjudication for Ezreal refs",
+      "all Ezreal official text",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Draven keyword-unit combat text FU-104211dbbc remains high pressure",
+      "Rek'Sai attack reveal / movement FU-422b450261 remains high pressure",
+      "Sett / FU-6308c2db01 remains a LEGEND_ACTION_DOMAIN shared-oracle design candidate"
+    ],
+    "validation": {
+      "focused": "21/21 passed",
+      "backendFull": "3617/3617 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3617/3617; frontend build passed; Chrome smoke passed"
   }
 }
