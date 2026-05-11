@@ -18423,6 +18423,31 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C47": {
+        "stage": "4C-47",
+        "overlayRef": "stage4CBatch47DravenBattleBodyGuard",
+        "overlayStatus": "DRAVEN_BATTLE_BODY_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "DRAVEN_UNIT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_UNIT_GUARD",
+          "REPRESENTATIVE_BATTLE_BODY_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_TIMING_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "14/14 passed",
+          "backendFull": "backend full 3601/3601 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-47 records ultra-narrow representative Draven battle body / play-unit guard evidence only; no battle-win Gold, attack/defense red payment, +2 until EOT, PaymentEngine, Layer/duration, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "representative battle body / play-unit route accepted",
+          "invalid source rejected without mutation or leak",
+          "invalid target rejected without mutation or leak",
+          "invalid timing rejected without mutation or leak"
+        ]
       }
     },
     {
@@ -18487,6 +18512,31 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C47": {
+        "stage": "4C-47",
+        "overlayRef": "stage4CBatch47DravenBattleBodyGuard",
+        "overlayStatus": "DRAVEN_BATTLE_BODY_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "DRAVEN_UNIT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_UNIT_GUARD",
+          "REPRESENTATIVE_BATTLE_BODY_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_TIMING_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "14/14 passed",
+          "backendFull": "backend full 3601/3601 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-47 records ultra-narrow representative Draven battle body / play-unit guard evidence only; no battle-win Gold, attack/defense red payment, +2 until EOT, PaymentEngine, Layer/duration, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "representative battle body / play-unit route accepted",
+          "invalid source rejected without mutation or leak",
+          "invalid target rejected without mutation or leak",
+          "invalid timing rejected without mutation or leak"
+        ]
       }
     },
     {
@@ -80300,6 +80350,31 @@
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
         ]
+      },
+      "stage4C47": {
+        "stage": "4C-47",
+        "overlayRef": "stage4CBatch47DravenBattleBodyGuard",
+        "overlayStatus": "DRAVEN_BATTLE_BODY_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "DRAVEN_UNIT_PLAYED",
+          "SERVICE_AUTHORITATIVE_PLAY_UNIT_GUARD",
+          "REPRESENTATIVE_BATTLE_BODY_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_TIMING_NO_MUTATION_NO_LEAK"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "14/14 passed",
+          "backendFull": "backend full 3601/3601 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-47 records ultra-narrow representative Draven battle body / play-unit guard evidence only; no battle-win Gold, attack/defense red payment, +2 until EOT, PaymentEngine, Layer/duration, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "representative battle body / play-unit route accepted",
+          "invalid source rejected without mutation or leak",
+          "invalid target rejected without mutation or leak",
+          "invalid timing rejected without mutation or leak"
+        ]
       }
     },
     {
@@ -94096,39 +94171,39 @@
           ]
         },
         "automatedTests": {
-        "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
-        "sourceScenarios": [
-          "3C-power-swap-damage-pressure"
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "3C-power-swap-damage-pressure"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
+        }
+      },
+      "stage4C45": {
+        "stage": "4C-45",
+        "overlayRef": "stage4CBatch45SwitcherooBattlefieldPowerSwapGuard",
+        "overlayStatus": "SWITCHEROO_BATTLEFIELD_POWER_SWAP_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "SWITCHEROO_SPELL_PLAYED",
+          "SERVICE_AUTHORITATIVE_BATTLEFIELD_POWER_SWAP_GUARD",
+          "REPRESENTATIVE_BATTLEFIELD_POWER_SWAP_ROUTE",
+          "INVALID_SOURCE_TARGET_OR_TIMING_NO_MUTATION_NO_LEAK"
         ],
-        "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "284/284 passed",
+          "backendFull": "3594/3594 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-45 records ultra-narrow representative Switcheroo battlefield power-swap guard evidence only; no full battle math, LayerEngine/continuous effect semantics, cleanup/replacement/duration, hidden/random-zone behavior, payment/timing, FAQ, or full-official coverage is claimed."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+        "guardEvidence": [
+          "representative battlefield power-swap route accepted",
+          "invalid source rejected without mutation or leak",
+          "invalid target rejected without mutation or leak",
+          "invalid timing rejected without mutation or leak"
+        ]
       }
     },
-    "stage4C45": {
-      "stage": "4C-45",
-      "overlayRef": "stage4CBatch45SwitcherooBattlefieldPowerSwapGuard",
-      "overlayStatus": "SWITCHEROO_BATTLEFIELD_POWER_SWAP_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
-      "runtimePath": [
-        "SWITCHEROO_SPELL_PLAYED",
-        "SERVICE_AUTHORITATIVE_BATTLEFIELD_POWER_SWAP_GUARD",
-        "REPRESENTATIVE_BATTLEFIELD_POWER_SWAP_ROUTE",
-        "INVALID_SOURCE_TARGET_OR_TIMING_NO_MUTATION_NO_LEAK"
-      ],
-      "automatedEvidence": {
-        "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
-        "focused": "284/284 passed",
-        "backendFull": "3594/3594 passed",
-        "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
-        "note": "Stage 4C-45 records ultra-narrow representative Switcheroo battlefield power-swap guard evidence only; no full battle math, LayerEngine/continuous effect semantics, cleanup/replacement/duration, hidden/random-zone behavior, payment/timing, FAQ, or full-official coverage is claimed."
-      },
-      "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
-      "guardEvidence": [
-        "representative battlefield power-swap route accepted",
-        "invalid source rejected without mutation or leak",
-        "invalid target rejected without mutation or leak",
-        "invalid timing rejected without mutation or leak"
-      ]
-    }
-  },
     {
       "functionalUnitId": "FU-0cb736834e",
       "signatureHash": "0cb736834e8b47742447ff83ad10252d76cc29bb",
@@ -170702,6 +170777,13 @@
         "triggerSourceEvents": "LEGEND_ACTION_DOMAIN / VOID_BURROWER design-gate analysis only; no direct implementation route is verified by this overlay.",
         "boundary": "Records only design-gated shared-oracle pressure for FU-6e7d0dba2c / SFD-187/221 + SFD-243/221. Required design gates remain LegendActivePredicate, LegendOptionalTrigger, RevealChoice, ReplacementPayment, shared-oracle mapping, and hidden/reveal redaction. Does not close direct implementation, FAQ adjudication, Sett follow-on design, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged; verified implementation counters remain zero."
+      },
+      "stage4C47": {
+        "overlay": "Post-freeze Stage 4C-47 Draven battle body / play-unit guard overlay. Records the SFD-020/221 and SFD-020a/221 Draven shared-oracle representative guard baseline. It is not a primary status and never grants full-official coverage.",
+        "overlayStatus": "DRAVEN_BATTLE_BODY_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "triggerSourceEvents": "PLAY_UNIT:DRAVEN / BATTLE_BODY_GUARD for the verified Draven shared-oracle slice only.",
+        "boundary": "Records only representative battle body / play-unit guard evidence for FU-964b214448 / SFD-020/221 + SFD-020a/221. Does not close battle win Gold, attack/defense red payment, +2 until EOT, FAQ refs, PaymentEngine, Layer/duration, all Draven official text, or 1009/811 full-official coverage.",
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open; frozen 1009/811 counts unchanged."
       }
     }
   },
@@ -174670,5 +174752,212 @@
     "remainingP2": [
       "Sett / FU-6308c2db01 remains the follow-on LEGEND_ACTION_DOMAIN shared-oracle design candidate"
     ]
+  },
+  "stage4CBatch47DravenBattleBodyGuard": {
+    "stage": "4C-47",
+    "updatedAt": "2026-05-11",
+    "overlayStatus": "DRAVEN_BATTLE_BODY_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Draven shared-oracle representative battle body / play-unit guard evidence without changing 4B freeze status, clearing FAQ/engine/shared-oracle flags, or granting full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-964b214448",
+        "representativeCardNo": "SFD·020/221",
+        "representativeCardId": 33092,
+        "cardNos": [
+          "SFD·020/221",
+          "SFD·020a/221"
+        ],
+        "cardIds": [
+          33092,
+          33093
+        ],
+        "snapshotEntries": 2,
+        "name": "德莱文",
+        "effectKinds": [
+          "SFD_020_DRAVEN_VANILLA_PLAY_UNIT",
+          "SFD_020A_DRAVEN_VANILLA_PLAY_UNIT"
+        ],
+        "riskScore": 103,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p4",
+            "SOUL-JFAQ-260114 p25",
+            "SOUL-JFAQ-260114 p4",
+            "SOUL-OFAQ-260114 p16",
+            "SOUL-OFAQ-260114 p17"
+          ]
+        },
+        "stage4C47": {
+          "stage": "4C-47",
+          "overlayRef": "stage4CBatch47DravenBattleBodyGuard",
+          "overlayStatus": "DRAVEN_BATTLE_BODY_PLAY_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "DRAVEN_UNIT_PLAYED",
+            "SERVICE_AUTHORITATIVE_PLAY_UNIT_GUARD",
+            "REPRESENTATIVE_BATTLE_BODY_ROUTE",
+            "INVALID_SOURCE_TARGET_OR_TIMING_NO_MUTATION_NO_LEAK"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "14/14 passed",
+            "backendFull": "backend full 3601/3601 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-47 records ultra-narrow representative Draven battle body / play-unit guard evidence only; no battle-win Gold, attack/defense red payment, +2 until EOT, PaymentEngine, Layer/duration, FAQ, or full-official coverage is claimed."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; FAQ refs remain open",
+          "guardEvidence": [
+            "representative battle body / play-unit route accepted",
+            "invalid source rejected without mutation or leak",
+            "invalid target rejected without mutation or leak",
+            "invalid timing rejected without mutation or leak"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD-020/221 and SFD-020a/221 Draven share a direct-card battle body / play-unit representative route. Stage 4C-47 records guard evidence for the shared-oracle body only.",
+      "runtimePath": [
+        "PLAY_UNIT:DRAVEN",
+        "SERVICE_AUTHORITATIVE_PLAY_UNIT_GUARD",
+        "REPRESENTATIVE_BATTLE_BODY_ROUTE",
+        "INVALID_SOURCE_TARGET_TIMING_GUARDS"
+      ],
+      "guardEvidence": [
+        "representative battle body / play-unit route accepted",
+        "invalid source no mutation / no leak",
+        "invalid target no mutation / no leak",
+        "invalid timing no mutation / no leak"
+      ],
+      "notCovered": [
+        "battle win Gold",
+        "attack / defense red payment",
+        "+2 until EOT",
+        "PaymentEngine",
+        "Layer / duration",
+        "battle lifecycle full matrix",
+        "FAQ adjudication for Draven refs",
+        "all Draven official text",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C47VerifiedFunctionalUnits": 1,
+      "stage4C47VerifiedSnapshotEntries": 2,
+      "cumulativeRealTriggerEnqueueVerifiedFunctionalUnits": 16,
+      "cumulativeStateBasedCleanupTriggerEnqueueVerifiedFunctionalUnits": 14,
+      "cumulativeHandChoicePromptVerifiedFunctionalUnits": 1,
+      "cumulativeTriggerPaymentVerifiedFunctionalUnits": 5,
+      "cumulativeSpellPlayedImmediateTriggerEventVerifiedFunctionalUnits": 1,
+      "cumulativeConquerPaymentRecallVerifiedFunctionalUnits": 1,
+      "cumulativeAttackPaymentTargetSelectionVerifiedFunctionalUnits": 1,
+      "cumulativeWeaponAttachmentPaymentDrawVerifiedFunctionalUnits": 1,
+      "cumulativeMovementGoldCreationVerifiedFunctionalUnits": 1,
+      "cumulativeTargetedMovementToOwnerBaseVerifiedFunctionalUnits": 4,
+      "cumulativeReturnToOwnerHandTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeDestroyTargetGuardVerifiedFunctionalUnits": 2,
+      "cumulativeControlReadyTargetGuardVerifiedFunctionalUnits": 1,
+      "cumulativeOpponentTopUnitPlayGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentAssembleGuardVerifiedFunctionalUnits": 1,
+      "cumulativeEquipmentPlayGuardVerifiedFunctionalUnits": 5,
+      "cumulativePlayKeywordUnitGuardVerifiedFunctionalUnits": 1,
+      "cumulativePlayUnitGuardVerifiedFunctionalUnits": 1,
+      "cumulativeBattlefieldPowerSwapGuardVerifiedFunctionalUnits": 1,
+      "cumulativeBattleBodyGuardVerifiedFunctionalUnits": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-9f7cb73dc4",
+          "representativeCardNo": "UNL-150/219",
+          "representativeCardId": 34697,
+          "name": "薇古丝",
+          "snapshotEntries": 1,
+          "note": "Vex remains a lower-coupling single-entry direct-card candidate if A wants a follow-up implementation slice."
+        },
+        {
+          "functionalUnitId": "FU-6308c2db01",
+          "representativeCardNo": "OGN·269/298",
+          "representativeCardId": 31512,
+          "name": "腕豪",
+          "snapshotEntries": 3,
+          "note": "Sett remains a LEGEND_ACTION_DOMAIN shared-oracle design candidate."
+        }
+      ],
+      "note": "Draven FU-964b214448 is the only FU tagged by 4C-47."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "dravenStage4BStatusRemains": "IMPLEMENTED_TESTED",
+      "dravenStage4BFlagsRemain": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "faqRefsRemainOpen": [
+        "BREAK-JFAQ-260416 p4",
+        "SOUL-JFAQ-260114 p25",
+        "SOUL-JFAQ-260114 p4",
+        "SOUL-OFAQ-260114 p16",
+        "SOUL-OFAQ-260114 p17"
+      ],
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3601/3601; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "battle win Gold",
+      "attack / defense red payment",
+      "+2 until EOT",
+      "PaymentEngine",
+      "Layer / duration",
+      "battle lifecycle full matrix",
+      "FAQ adjudication for Draven refs",
+      "all Draven official text",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "remainingP2": [
+      "Vex / FU-9f7cb73dc4 remains a lower-coupling single-entry direct-card candidate",
+      "Sett / FU-6308c2db01 remains a LEGEND_ACTION_DOMAIN shared-oracle design candidate"
+    ],
+    "validation": {
+      "focused": "14/14 passed",
+      "backendFull": "3601/3601 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3601/3601; frontend build passed; Chrome smoke passed"
   }
 }
