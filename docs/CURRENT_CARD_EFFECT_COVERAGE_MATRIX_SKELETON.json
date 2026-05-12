@@ -42470,6 +42470,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C78": {
+        "stage": "4C-78",
+        "overlayRef": "stage4CBatch78MoonRiseEnemyBattlefieldPowerMinus2Evidence",
+        "overlayStatus": "MOON_RISE_ENEMY_BATTLEFIELD_MINUS_2_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-4329e00e20",
+        "representativeEvidence": "p2-preflight-play-moonrise-enemy-battlefield-power-minus-2; negative-power combat damage / cleanup adjacent regression",
+        "fullOfficial": false,
+        "statusImpact": "stage4B unchanged; representative evidence only"
       }
     },
     {
@@ -127840,6 +127849,37 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C78": {
+        "stage": "4C-78",
+        "overlayRef": "stage4CBatch78MoonRiseEnemyBattlefieldPowerMinus2Evidence",
+        "overlayStatus": "MOON_RISE_ENEMY_BATTLEFIELD_MINUS_2_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_MOON_RISE_FROM_HAND",
+          "PAY_BASE_3",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "APPLY_ENEMY_BATTLEFIELD_UNITS_MINUS_2_UNTIL_END_OF_TURN",
+          "SKIP_OPTIONAL_ENEMY_MOVE_SINGLE_BATTLEFIELD_MODEL",
+          "NEGATIVE_POWER_REPRESENTATIVE_BOUNDARY"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedMoonRiseRegression": "5/5 passed",
+          "powerCleanupStackRegression": "196/196 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-78 records evidence-only representative Moon Rise ordinary hand play, pay 3, zero-target stack, enemy battlefield units -2 until end of turn, skipped optional movement in the current single-battlefield-area model, and negative-power boundary evidence. Multi-battlefield selection, optional enemy movement, complete cleanup replacement, full FEPR, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3, creates a zero-target stack item, and resolves through pass/pass priority",
+          "the representative fixture applies -2 until end of turn to enemy battlefield units only while leaving friendly battlefield and both base units unchanged",
+          "the representative fixture records that the optional enemy movement branch is skipped in the current single-battlefield-area model",
+          "the representative fixture preserves negative-power output by allowing a 1-power enemy battlefield unit to become -1 after the -2 modifier",
+          "adjacent power modifier / negative-power / cleanup / combat damage / stack regression remains green without claiming multi-battlefield movement or full-official coverage",
+          "frontend build and Chrome smoke remain green after the evidence-only overlay"
+        ]
       }
     },
     {
@@ -181877,6 +181917,161 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedSyndraRegression": "361/361 passed",
       "spellDuelEchoPaymentStackRegression": "553/553 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch78MoonRiseEnemyBattlefieldPowerMinus2Evidence": {
+    "stage": "4C-78",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "MOON_RISE_ENEMY_BATTLEFIELD_MINUS_2_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Moon Rise UNL-198/219 representative ordinary hand PLAY_CARD, pay 3, zero-target stack, enemy battlefield units -2 until end of turn, skipped optional movement in the current single-battlefield-area model, and negative-power boundary evidence while keeping multi-battlefield selection, optional enemy movement, cleanup replacement matrix, complete FEPR, battle / spell-duel lifecycle, and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-4329e00e20",
+        "representativeCardNo": "UNL-198/219",
+        "representativeCardId": 34751,
+        "cardNos": [
+          "UNL-198/219"
+        ],
+        "cardIds": [
+          34751
+        ],
+        "snapshotEntries": 1,
+        "name": "月之降临",
+        "category": "专属法术",
+        "effectKinds": [
+          "MOON_RISE_ENEMY_BATTLEFIELD_MINUS_2_NO_MOVE"
+        ],
+        "riskScore": 51,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C78": {
+          "stage": "4C-78",
+          "overlayRef": "stage4CBatch78MoonRiseEnemyBattlefieldPowerMinus2Evidence",
+          "overlayStatus": "MOON_RISE_ENEMY_BATTLEFIELD_MINUS_2_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_MOON_RISE_FROM_HAND",
+            "PAY_BASE_3",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "APPLY_ENEMY_BATTLEFIELD_UNITS_MINUS_2_UNTIL_END_OF_TURN",
+            "SKIP_OPTIONAL_ENEMY_MOVE_SINGLE_BATTLEFIELD_MODEL",
+            "NEGATIVE_POWER_REPRESENTATIVE_BOUNDARY"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedMoonRiseRegression": "5/5 passed",
+            "powerCleanupStackRegression": "196/196 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-78 records evidence-only representative Moon Rise ordinary hand play, pay 3, zero-target stack, enemy battlefield units -2 until end of turn, skipped optional movement in the current single-battlefield-area model, and negative-power boundary evidence. Multi-battlefield selection, optional enemy movement, complete cleanup replacement, full FEPR, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3, creates a zero-target stack item, and resolves through pass/pass priority",
+            "the representative fixture applies -2 until end of turn to enemy battlefield units only while leaving friendly battlefield and both base units unchanged",
+            "the representative fixture records that the optional enemy movement branch is skipped in the current single-battlefield-area model",
+            "the representative fixture preserves negative-power output by allowing a 1-power enemy battlefield unit to become -1 after the -2 modifier",
+            "adjacent power modifier / negative-power / cleanup / combat damage / stack regression remains green without claiming multi-battlefield movement or full-official coverage",
+            "frontend build and Chrome smoke remain green after the evidence-only overlay"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "UNL-198/219 Moon Rise records representative ordinary stack route: pay 3, zero-target stack, pass/pass resolution, enemy battlefield units receive -2 until end of turn, optional enemy movement is skipped in the current single-battlefield-area model, and negative power is preserved for the represented 1-power enemy battlefield unit. This remains evidence-only and does not resolve multi-battlefield selection, optional movement, complete cleanup / replacement, complete FEPR, or full official coverage.",
+      "runtimePath": [
+        "PLAY_CARD_MOON_RISE_FROM_HAND",
+        "PAY_BASE_3",
+        "ZERO_TARGET_STACK_ENTRY",
+        "STACK_PASS_PASS_RESOLUTION",
+        "APPLY_ENEMY_BATTLEFIELD_UNITS_MINUS_2_UNTIL_END_OF_TURN",
+        "SKIP_OPTIONAL_ENEMY_MOVE_SINGLE_BATTLEFIELD_MODEL",
+        "NEGATIVE_POWER_REPRESENTATIVE_BOUNDARY"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 3, creates a zero-target stack item, and resolves through pass/pass priority",
+        "the representative fixture applies -2 until end of turn to enemy battlefield units only while leaving friendly battlefield and both base units unchanged",
+        "the representative fixture records that the optional enemy movement branch is skipped in the current single-battlefield-area model",
+        "the representative fixture preserves negative-power output by allowing a 1-power enemy battlefield unit to become -1 after the -2 modifier",
+        "adjacent power modifier / negative-power / cleanup / combat damage / stack regression remains green without claiming multi-battlefield movement or full-official coverage",
+        "frontend build and Chrome smoke remain green after the evidence-only overlay"
+      ],
+      "notCovered": [
+        "choosing one battlefield in a full multi-battlefield area model",
+        "optional enemy unit movement before the -2 modifier",
+        "complete control-zone movement matrix",
+        "complete cleanup replacement / duration-effect matrix beyond represented regression",
+        "complete spell-duel / battle damage assignment lifecycle",
+        "complete FEPR target / stack / timing windows",
+        "hidden-info / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C78VerifiedFunctionalUnits": 1,
+      "stage4C78VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-4329e00e20 moved into 4C-78 representative Moon Rise power-modifier evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "choosing one battlefield in a full multi-battlefield area model",
+      "optional enemy unit movement before the -2 modifier",
+      "complete control-zone movement matrix",
+      "complete cleanup replacement / duration-effect matrix beyond represented regression",
+      "complete spell-duel / battle damage assignment lifecycle",
+      "complete FEPR target / stack / timing windows",
+      "hidden-info / redaction matrix",
+      "1009 / 811 full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedMoonRiseRegression": "5/5 passed",
+      "powerCleanupStackRegression": "196/196 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
