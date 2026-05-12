@@ -20355,6 +20355,36 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C87": {
+        "stage": "4C-87",
+        "overlayRef": "stage4CBatch87ShieldWallMoveFriendlyBattlefieldUnitsGuard",
+        "overlayStatus": "SHIELD_WALL_MOVE_FRIENDLY_BATTLEFIELD_UNITS_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_SHIELD_WALL_FROM_HAND",
+          "PAY_BASE_2",
+          "DYNAMIC_MAX_TARGET_COUNT_FROM_FRIENDLY_BATTLEFIELD_UNITS",
+          "SELECT_ZERO_TO_ALL_FRIENDLY_BATTLEFIELD_UNITS",
+          "STACK_PASS_PASS_RESOLUTION",
+          "MOVE_SELECTED_FRIENDLY_BATTLEFIELD_UNITS_TO_OWNER_BASE",
+          "ENEMY_BASE_AND_REPEATED_TARGET_NO_MUTATION_GUARD"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focusedShieldWallRegression": "2/2 passed",
+          "moveFriendlyBattlefieldRegression": "63/63 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+          "note": "Stage 4C-87 records evidence-only Shield Wall / SFD·043/221 move-any-friendly-battlefield-units-to-base coverage. Complete multi-battlefield selection, standby / quick timing windows, control-zone movement matrix, FEPR, PaymentEngine, hidden-info / redaction, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "CardBehaviorRegistry registers SFD·043/221 with UsesFriendlyBattlefieldUnitCountAsMaxTargetCount and FriendlyBattlefieldUnit target scope",
+          "fixture route pays base 2, puts Shield Wall on the stack, resolves after pass-pass, and moves selected friendly battlefield units to owner base",
+          "selected units preserve object state while moving from battlefield to base",
+          "enemy battlefield unit, friendly base unit, and repeated target inputs are rejected before stack or state mutation",
+          "the current route is representative in the single-battlefield-area model and keeps standby / quick-timing details deferred"
+        ]
       }
     },
     {
@@ -85060,6 +85090,36 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C87": {
+        "stage": "4C-87",
+        "overlayRef": "stage4CBatch87ShieldWallMoveFriendlyBattlefieldUnitsGuard",
+        "overlayStatus": "SHIELD_WALL_MOVE_FRIENDLY_BATTLEFIELD_UNITS_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_SHIELD_WALL_FROM_HAND",
+          "PAY_BASE_2",
+          "DYNAMIC_MAX_TARGET_COUNT_FROM_FRIENDLY_BATTLEFIELD_UNITS",
+          "SELECT_ZERO_TO_ALL_FRIENDLY_BATTLEFIELD_UNITS",
+          "STACK_PASS_PASS_RESOLUTION",
+          "MOVE_SELECTED_FRIENDLY_BATTLEFIELD_UNITS_TO_OWNER_BASE",
+          "ENEMY_BASE_AND_REPEATED_TARGET_NO_MUTATION_GUARD"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focusedShieldWallRegression": "2/2 passed",
+          "moveFriendlyBattlefieldRegression": "63/63 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+          "note": "Stage 4C-87 records evidence-only Shield Wall / SFD·043/221 move-any-friendly-battlefield-units-to-base coverage. Complete multi-battlefield selection, standby / quick timing windows, control-zone movement matrix, FEPR, PaymentEngine, hidden-info / redaction, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "CardBehaviorRegistry registers SFD·043/221 with UsesFriendlyBattlefieldUnitCountAsMaxTargetCount and FriendlyBattlefieldUnit target scope",
+          "fixture route pays base 2, puts Shield Wall on the stack, resolves after pass-pass, and moves selected friendly battlefield units to owner base",
+          "selected units preserve object state while moving from battlefield to base",
+          "enemy battlefield unit, friendly base unit, and repeated target inputs are rejected before stack or state mutation",
+          "the current route is representative in the single-battlefield-area model and keeps standby / quick-timing details deferred"
+        ]
       }
     },
     {
@@ -183991,6 +184051,150 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedImperialShrineRegression": "3/3 passed",
       "battlefieldConquerRegression": "45/45 passed",
+      "backendFull": "3771/3771 passed",
+      "frontendBuildSmoke": "not rerun; no frontend or functional code changed"
+    }
+  },
+  "stage4CBatch87ShieldWallMoveFriendlyBattlefieldUnitsGuard": {
+    "stage": "4C-87",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "SHIELD_WALL_MOVE_FRIENDLY_BATTLEFIELD_UNITS_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Shield Wall / SFD·043/221 / FU-a7fbef72ba representative direct-card behavior evidence: ordinary hand play pays 2, dynamically allows zero to all friendly battlefield unit targets, resolves through the stack, and moves selected friendly battlefield units to owner base while rejecting enemy, base, and repeated targets. This is evidence-only and does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-a7fbef72ba",
+        "representativeCardNo": "SFD·043/221",
+        "representativeCardId": 33119,
+        "cardNos": [
+          "SFD·043/221"
+        ],
+        "cardIds": [
+          33119
+        ],
+        "snapshotEntries": 1,
+        "name": "禁军之墙",
+        "category": "法术",
+        "effectKinds": [
+          "SHIELD_WALL_MOVE_ANY_FRIENDLY_BATTLEFIELD_UNITS_TO_BASE"
+        ],
+        "riskScore": 64,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C87": {
+          "stage": "4C-87",
+          "overlayRef": "stage4CBatch87ShieldWallMoveFriendlyBattlefieldUnitsGuard",
+          "overlayStatus": "SHIELD_WALL_MOVE_FRIENDLY_BATTLEFIELD_UNITS_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_SHIELD_WALL_FROM_HAND",
+            "PAY_BASE_2",
+            "DYNAMIC_MAX_TARGET_COUNT_FROM_FRIENDLY_BATTLEFIELD_UNITS",
+            "SELECT_ZERO_TO_ALL_FRIENDLY_BATTLEFIELD_UNITS",
+            "STACK_PASS_PASS_RESOLUTION",
+            "MOVE_SELECTED_FRIENDLY_BATTLEFIELD_UNITS_TO_OWNER_BASE",
+            "ENEMY_BASE_AND_REPEATED_TARGET_NO_MUTATION_GUARD"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focusedShieldWallRegression": "2/2 passed",
+            "moveFriendlyBattlefieldRegression": "63/63 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+            "note": "Stage 4C-87 records evidence-only Shield Wall / SFD·043/221 move-any-friendly-battlefield-units-to-base coverage. Complete multi-battlefield selection, standby / quick timing windows, control-zone movement matrix, FEPR, PaymentEngine, hidden-info / redaction, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "CardBehaviorRegistry registers SFD·043/221 with UsesFriendlyBattlefieldUnitCountAsMaxTargetCount and FriendlyBattlefieldUnit target scope",
+            "fixture route pays base 2, puts Shield Wall on the stack, resolves after pass-pass, and moves selected friendly battlefield units to owner base",
+            "selected units preserve object state while moving from battlefield to base",
+            "enemy battlefield unit, friendly base unit, and repeated target inputs are rejected before stack or state mutation",
+            "the current route is representative in the single-battlefield-area model and keeps standby / quick-timing details deferred"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "The representative route plays SFD·043/221 from hand, pays base 2, allows zero to all currently friendly battlefield unit targets, and moves selected units to owner base after stack resolution. It remains evidence-only in the current single-battlefield-area model and does not close standby / quick timing or multi-battlefield full behavior.",
+      "runtimePath": [
+        "PLAY_CARD_SHIELD_WALL_FROM_HAND",
+        "PAY_BASE_2",
+        "DYNAMIC_MAX_TARGET_COUNT_FROM_FRIENDLY_BATTLEFIELD_UNITS",
+        "SELECT_ZERO_TO_ALL_FRIENDLY_BATTLEFIELD_UNITS",
+        "STACK_PASS_PASS_RESOLUTION",
+        "MOVE_SELECTED_FRIENDLY_BATTLEFIELD_UNITS_TO_OWNER_BASE",
+        "ENEMY_BASE_AND_REPEATED_TARGET_NO_MUTATION_GUARD"
+      ],
+      "guardEvidence": [
+        "CardBehaviorRegistry registers SFD·043/221 with UsesFriendlyBattlefieldUnitCountAsMaxTargetCount and FriendlyBattlefieldUnit target scope",
+        "fixture route pays base 2, puts Shield Wall on the stack, resolves after pass-pass, and moves selected friendly battlefield units to owner base",
+        "selected units preserve object state while moving from battlefield to base",
+        "enemy battlefield unit, friendly base unit, and repeated target inputs are rejected before stack or state mutation",
+        "the current route is representative in the single-battlefield-area model and keeps standby / quick-timing details deferred"
+      ],
+      "notCovered": [
+        "complete multi-battlefield selection and per-battlefield movement matrix",
+        "standby and quick timing windows beyond current representative route",
+        "complete FEPR target / stack / timing windows",
+        "complete PaymentEngine quote / authorize / commit model",
+        "control-zone movement edge cases beyond selected friendly battlefield units",
+        "hidden-info / replay / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "READY / READY-CANDIDATE status"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C87VerifiedFunctionalUnits": 1,
+      "stage4C87VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        "FU-0f7cbe26ce / OGN·113/298 Malzahar tap resource skill candidate requires functional design/implementation, not evidence-only intake"
+      ],
+      "note": "Shield Wall was selected after Malzahar because Shield Wall already had a representative route and automated tests while Malzahar tap resource skill remains explicitly deferred."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3771/3771 passed; frontend build / Chrome smoke not rerun because this overlay does not change frontend or functional code"
+    },
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedShieldWallRegression": "2/2 passed",
+      "moveFriendlyBattlefieldRegression": "63/63 passed",
       "backendFull": "3771/3771 passed",
       "frontendBuildSmoke": "not rerun; no frontend or functional code changed"
     }
