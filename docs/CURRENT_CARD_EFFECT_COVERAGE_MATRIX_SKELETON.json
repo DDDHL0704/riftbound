@@ -552,6 +552,15 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C84": {
+        "stage": "4C-84",
+        "overlayRef": "stage4CBatch84HeimerdingerSourceUnitEvidence",
+        "overlayStatus": "HEIMERDINGER_SHARED_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-02075a26e3",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -6393,6 +6402,15 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C84": {
+        "stage": "4C-84",
+        "overlayRef": "stage4CBatch84HeimerdingerSourceUnitEvidence",
+        "overlayStatus": "HEIMERDINGER_SHARED_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-02075a26e3",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -45813,6 +45831,40 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C84": {
+        "stage": "4C-84",
+        "overlayRef": "stage4CBatch84HeimerdingerSourceUnitEvidence",
+        "overlayStatus": "HEIMERDINGER_SHARED_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_ARC_HEIMERDINGER_FROM_HAND",
+          "PLAY_CARD_OGN_HEIMERDINGER_FROM_HAND",
+          "PAY_BASE_3_MANA",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_THREE_YORDLE",
+          "SOURCE_UNIT_TARGET_REJECTION",
+          "OFFICIAL_OPENING_CARD_CANDIDATE_SMOKE"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedSourceUnitRegression": "484/484 passed",
+          "sourceUnitTargetStackPaymentRegression": "1847/1847 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-84 records evidence-only representative ARC and OGN Heimerdinger ordinary hand play as 3-power Yordle units to controller base, zero-target stack, explicit-target rejection, and official opening candidate visibility. Shared oracle behavior, copied tap skills, FAQ review, full PaymentEngine, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ARC-003/006 ordinary hand PLAY_CARD route pays base 3 mana, uses zero targets, and creates the source-unit stack item",
+          "OGN·111/298 ordinary hand PLAY_CARD route pays base 3 mana, uses zero targets, and creates the source-unit stack item",
+          "pass/pass resolution moves each source card to the controller base as a 3-power CARD_TYPE:UNIT object with the 约德尔人 tag and active state",
+          "the representative fixtures drain the paid mana pool, leave hand empty, leave stack empty, and keep graveyard empty",
+          "active-entry and keyword/source-unit target rejection cover both shared entries with explicit targets and prevent target-driven mutation",
+          "official opening flow smoke includes ARC-003/006 as an observed hand/card candidate without exercising copied tap skills",
+          "adjacent source-unit / target / stack / priority / payment / activated-ability regression remains green without claiming the copied tap-skill static path",
+          "frontend build and Chrome smoke remain green after the evidence-only overlay"
+        ]
       }
     },
     {
@@ -183074,6 +183126,183 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedSourceUnitRegression": "460/460 passed",
       "sourceUnitTargetStackPaymentRegression": "2117/2117 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch84HeimerdingerSourceUnitEvidence": {
+    "stage": "4C-84",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "HEIMERDINGER_SHARED_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record shared Heimerdinger ARC-003/006 and OGN·111/298 representative ordinary hand PLAY_CARD, pay base 3, zero-target stack, pass/pass source unit to controller base as a 3-power CARD_TYPE:UNIT with 约德尔人 tag, explicit-target rejection, and ARC official opening candidate visibility while keeping shared oracle behavior, copied tap skills, FAQ review, full PaymentEngine, and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-02075a26e3",
+        "representativeCardNo": "ARC-003/006",
+        "representativeCardId": 31571,
+        "cardNos": [
+          "ARC-003/006",
+          "OGN·111/298"
+        ],
+        "cardIds": [
+          31571,
+          31329
+        ],
+        "snapshotEntries": 2,
+        "name": "黑默丁格",
+        "category": "英雄单位",
+        "effectKinds": [
+          "ARC_HEIMERDINGER_YORDLE_STATIC_PLAY_UNIT",
+          "OGN_HEIMERDINGER_YORDLE_TAP_STATIC_PLAY_UNIT"
+        ],
+        "riskScore": 30,
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p11",
+          "SOUL-JFAQ-260114 p22"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p11",
+          "SOUL-JFAQ-260114 p22"
+        ],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p11",
+            "SOUL-JFAQ-260114 p22"
+          ],
+          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C84": {
+          "stage": "4C-84",
+          "overlayRef": "stage4CBatch84HeimerdingerSourceUnitEvidence",
+          "overlayStatus": "HEIMERDINGER_SHARED_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_ARC_HEIMERDINGER_FROM_HAND",
+            "PLAY_CARD_OGN_HEIMERDINGER_FROM_HAND",
+            "PAY_BASE_3_MANA",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_THREE_YORDLE",
+            "SOURCE_UNIT_TARGET_REJECTION",
+            "OFFICIAL_OPENING_CARD_CANDIDATE_SMOKE"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedSourceUnitRegression": "484/484 passed",
+            "sourceUnitTargetStackPaymentRegression": "1847/1847 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-84 records evidence-only representative ARC and OGN Heimerdinger ordinary hand play as 3-power Yordle units to controller base, zero-target stack, explicit-target rejection, and official opening candidate visibility. Shared oracle behavior, copied tap skills, FAQ review, full PaymentEngine, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ARC-003/006 ordinary hand PLAY_CARD route pays base 3 mana, uses zero targets, and creates the source-unit stack item",
+            "OGN·111/298 ordinary hand PLAY_CARD route pays base 3 mana, uses zero targets, and creates the source-unit stack item",
+            "pass/pass resolution moves each source card to the controller base as a 3-power CARD_TYPE:UNIT object with the 约德尔人 tag and active state",
+            "the representative fixtures drain the paid mana pool, leave hand empty, leave stack empty, and keep graveyard empty",
+            "active-entry and keyword/source-unit target rejection cover both shared entries with explicit targets and prevent target-driven mutation",
+            "official opening flow smoke includes ARC-003/006 as an observed hand/card candidate without exercising copied tap skills",
+            "adjacent source-unit / target / stack / priority / payment / activated-ability regression remains green without claiming the copied tap-skill static path",
+            "frontend build and Chrome smoke remain green after the evidence-only overlay"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "ARC-003/006 and OGN·111/298 shared Heimerdinger records representative ordinary stack route: pay base 3 mana from hand, create a zero-target stack item, pass/pass resolution, and move the source card to controller base as a 3-power CARD_TYPE:UNIT object with the 约德尔人 tag. This remains evidence-only and does not resolve copied tap skills from other friendly legends, units, or equipment, FAQ-specific interactions, full PaymentEngine, or full official coverage.",
+      "runtimePath": [
+        "PLAY_CARD_ARC_HEIMERDINGER_FROM_HAND",
+        "PLAY_CARD_OGN_HEIMERDINGER_FROM_HAND",
+        "PAY_BASE_3_MANA",
+        "ZERO_TARGET_STACK_ITEM",
+        "STACK_PASS_PASS_RESOLUTION",
+        "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_THREE_YORDLE",
+        "SOURCE_UNIT_TARGET_REJECTION",
+        "OFFICIAL_OPENING_CARD_CANDIDATE_SMOKE"
+      ],
+      "guardEvidence": [
+        "ARC-003/006 ordinary hand PLAY_CARD route pays base 3 mana, uses zero targets, and creates the source-unit stack item",
+        "OGN·111/298 ordinary hand PLAY_CARD route pays base 3 mana, uses zero targets, and creates the source-unit stack item",
+        "pass/pass resolution moves each source card to the controller base as a 3-power CARD_TYPE:UNIT object with the 约德尔人 tag and active state",
+        "the representative fixtures drain the paid mana pool, leave hand empty, leave stack empty, and keep graveyard empty",
+        "active-entry and keyword/source-unit target rejection cover both shared entries with explicit targets and prevent target-driven mutation",
+        "official opening flow smoke includes ARC-003/006 as an observed hand/card candidate without exercising copied tap skills",
+        "adjacent source-unit / target / stack / priority / payment / activated-ability regression remains green without claiming the copied tap-skill static path",
+        "frontend build and Chrome smoke remain green after the evidence-only overlay"
+      ],
+      "notCovered": [
+        "copied tap skills from other friendly legends, units, and equipment",
+        "complete static ability-copy model and ability ownership/controller matrix",
+        "complete activated/tap ability PaymentEngine integration for copied skills",
+        "SOUL-JFAQ-260114 p11 and p22 regression review beyond citation tracking",
+        "shared oracle full-official behavior across both printings",
+        "complete FEPR target / stack / timing windows matrix",
+        "hidden-info / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C84VerifiedFunctionalUnits": 1,
+      "stage4C84VerifiedSnapshotEntries": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-02075a26e3 moved into 4C-84 representative shared source-unit evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "copied tap skills from other friendly legends, units, and equipment",
+      "complete static ability-copy model and ability ownership/controller matrix",
+      "complete activated/tap ability PaymentEngine integration for copied skills",
+      "SOUL-JFAQ-260114 p11 and p22 regression review beyond citation tracking",
+      "shared oracle full-official behavior across both printings",
+      "complete FEPR target / stack / timing windows matrix",
+      "hidden-info / redaction matrix",
+      "1009 / 811 full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedSourceUnitRegression": "484/484 passed",
+      "sourceUnitTargetStackPaymentRegression": "1847/1847 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
