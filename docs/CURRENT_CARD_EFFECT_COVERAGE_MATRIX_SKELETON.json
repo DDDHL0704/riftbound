@@ -40778,9 +40778,9 @@
         "collectorId": "UNL-157/219",
         "cardId": 34705,
         "functionalUnitId": "FU-5f03740098",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "STERN_SERGEANT_PLAY_UNIT_GAIN_EXPERIENCE_STATIC"
@@ -40788,8 +40788,17 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C92": {
+        "stage": "4C-92",
+        "overlayRef": "stage4CBatch92SternSergeantExperienceEvidence",
+        "overlayStatus": "STERN_SERGEANT_DYNAMIC_EXPERIENCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-5f03740098",
+        "representativeEvidence": "p2-preflight-play-stern-sergeant-experience-static; p4-play-stern-sergeant-dynamic-experience; keyword source-unit target rejection",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence; fullOfficial remains false"
       }
     },
     {
@@ -123904,14 +123913,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 3,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -123935,10 +123942,45 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "p2-preflight-play-stern-sergeant-experience-static",
+            "p4-play-stern-sergeant-dynamic-experience",
+            "CoreRuleEngineRejectsKeywordOnlySourceUnitWhenTargetsAreProvided"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C92": {
+        "stage": "4C-92",
+        "overlayRef": "stage4CBatch92SternSergeantExperienceEvidence",
+        "overlayStatus": "STERN_SERGEANT_DYNAMIC_EXPERIENCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_STERN_SERGEANT_FROM_HAND",
+          "PAY_BASE_6_MANA",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_SIX_ELITE",
+          "COUNT_FRIENDLY_FIELD_UNITS_AFTER_ENTRY",
+          "GAIN_EXPERIENCE_PER_FRIENDLY_FIELD_UNIT",
+          "STERN_SERGEANT_TARGET_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedSternSergeantRegression": "460/460 passed",
+          "experienceSourceUnitTargetStackPaymentRegression": "1913/1913 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+          "note": "Stage 4C-92 records evidence-only Stern Sergeant / UNL-157/219 ordinary hand play as a 6-power 精锐 source unit to controller base, plus dynamic experience gained per friendly field unit and target rejection. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "CardBehaviorRegistry registers UNL-157/219 with cost 6, TargetCount 0, PlaysSourceToBaseAsUnit, SourceUnitPower 6, SourceUnitTags 精锐, and GainExperienceOnPlayPerFriendlyFieldUnit 1",
+          "p2-preflight-play-stern-sergeant-experience-static.fixture.json locks ordinary hand PLAY_CARD, base payment, zero-target stack item, pass/pass resolution, source unit in controller base, and EXPERIENCE_GAINED amount 1",
+          "p4-play-stern-sergeant-dynamic-experience.fixture.json locks existing friendly field unit counting and excludes friendly equipment plus enemy unit from the experience amount",
+          "keyword source-unit target rejection covers this card with an explicit target and prevents target-driven mutation",
+          "the current route is representative source-unit + experience evidence and does not claim complete experience economy or broader full-official coverage"
+        ]
       }
     },
     {
@@ -184796,6 +184838,102 @@
         "complete token factory and token replacement / cleanup matrix",
         "complete control-zone / battlefield destination matrix",
         "complete PaymentEngine / FEPR target / stack / timing windows",
+        "hidden-info / redaction matrix",
+        "1009/811 full-official or final READY audit"
+      ]
+    }
+  },
+  "stage4CBatch92SternSergeantExperienceEvidence": {
+    "stage": "4C-92",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "STERN_SERGEANT_DYNAMIC_EXPERIENCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Stern Sergeant / UNL-157/219 representative source-unit plus dynamic experience evidence: ordinary hand play pays printed base cost, uses zero targets, resolves through stack pass/pass, moves the source unit to the controller base at official power/tags, gains experience per friendly field unit after entry, and rejects explicit targets. This is evidence-only and does not claim complete experience economy, full-official coverage, or final READY.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-5f03740098",
+        "representativeCardNo": "UNL-157/219",
+        "representativeCardId": 34705,
+        "cardNos": [
+          "UNL-157/219"
+        ],
+        "cardIds": [
+          34705
+        ],
+        "snapshotEntries": 1,
+        "name": "严厉军士",
+        "category": "单位",
+        "effectKinds": [
+          "STERN_SERGEANT_PLAY_UNIT_GAIN_EXPERIENCE_STATIC"
+        ],
+        "riskScore": 3,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C92": {
+          "stage": "4C-92",
+          "overlayRef": "stage4CBatch92SternSergeantExperienceEvidence",
+          "overlayStatus": "STERN_SERGEANT_DYNAMIC_EXPERIENCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_STERN_SERGEANT_FROM_HAND",
+            "PAY_BASE_6_MANA",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_SIX_ELITE",
+            "COUNT_FRIENDLY_FIELD_UNITS_AFTER_ENTRY",
+            "GAIN_EXPERIENCE_PER_FRIENDLY_FIELD_UNIT",
+            "STERN_SERGEANT_TARGET_REJECTION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedSternSergeantRegression": "460/460 passed",
+            "experienceSourceUnitTargetStackPaymentRegression": "1913/1913 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+            "note": "Stage 4C-92 records evidence-only Stern Sergeant / UNL-157/219 ordinary hand play as a 6-power 精锐 source unit to controller base, plus dynamic experience gained per friendly field unit and target rejection. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "CardBehaviorRegistry registers UNL-157/219 with cost 6, TargetCount 0, PlaysSourceToBaseAsUnit, SourceUnitPower 6, SourceUnitTags 精锐, and GainExperienceOnPlayPerFriendlyFieldUnit 1",
+            "p2-preflight-play-stern-sergeant-experience-static.fixture.json locks ordinary hand PLAY_CARD, base payment, zero-target stack item, pass/pass resolution, source unit in controller base, and EXPERIENCE_GAINED amount 1",
+            "p4-play-stern-sergeant-dynamic-experience.fixture.json locks existing friendly field unit counting and excludes friendly equipment plus enemy unit from the experience amount",
+            "keyword source-unit target rejection covers this card with an explicit target and prevents target-driven mutation",
+            "the current route is representative source-unit + experience evidence and does not claim complete experience economy or broader full-official coverage"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeOnly": true,
+      "fullOfficial": false,
+      "covered": [
+        "ordinary hand PLAY_CARD for Stern Sergeant",
+        "base mana payment and zero-target stack route",
+        "source unit to controller base at official 6 power and 精锐 tag",
+        "experience gained per friendly field unit after source entry",
+        "explicit target rejection / no mutation for Stern Sergeant"
+      ],
+      "notCovered": [
+        "battle / movement triggered experience branches",
+        "experience spending abilities and complete experience economy",
+        "complete PaymentEngine / FEPR target / stack / timing windows",
+        "LayerEngine and duration/replacement interactions",
         "hidden-info / redaction matrix",
         "1009/811 full-official or final READY audit"
       ]
