@@ -11518,6 +11518,36 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C69": {
+        "stage": "4C-69",
+        "overlayRef": "stage4CBatch69FaithfulCraftsmanCreateMinionEvidence",
+        "overlayStatus": "FAITHFUL_CRAFTSMAN_CREATE_MINION_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_FAITHFUL_CRAFTSMAN_FROM_HAND",
+          "PAY_BASE_3",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "CREATE_ONE_READY_MINION_UNIT_TOKEN"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "2/2 passed",
+          "minionTokenRegression": "18/18 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-69 records an evidence-only representative Minion unit token creation route: Faithful Craftsman ordinary hand play pays 3, creates a zero-target stack item, enters base as a 2-power unit on pass-pass resolution, creates one ready 1-power Minion unit token in base with TOKEN_FAMILY:MINION, rejects unexpected targets before mutation, and leaves 4B status unchanged."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to base as a 2-power unit",
+          "resolution creates exactly one ready 1-power Minion unit token in the controller base",
+          "created Minion token carries CARD_TYPE:UNIT and TOKEN_FAMILY:MINION while the source unit does not carry the Minion token marker",
+          "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or token creation",
+          "Minion-token adjacent regression remains passing across Faithful Craftsman, Common Cause, Future Forge, Vanguard Captain, Mechanical Trickster, and Viktor paths"
+        ]
       }
     },
     {
@@ -68245,6 +68275,36 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C69": {
+        "stage": "4C-69",
+        "overlayRef": "stage4CBatch69FaithfulCraftsmanCreateMinionEvidence",
+        "overlayStatus": "FAITHFUL_CRAFTSMAN_CREATE_MINION_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_FAITHFUL_CRAFTSMAN_FROM_HAND",
+          "PAY_BASE_3",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "CREATE_ONE_READY_MINION_UNIT_TOKEN"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "2/2 passed",
+          "minionTokenRegression": "18/18 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-69 records an evidence-only representative Minion unit token creation route: Faithful Craftsman ordinary hand play pays 3, creates a zero-target stack item, enters base as a 2-power unit on pass-pass resolution, creates one ready 1-power Minion unit token in base with TOKEN_FAMILY:MINION, rejects unexpected targets before mutation, and leaves 4B status unchanged."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to base as a 2-power unit",
+          "resolution creates exactly one ready 1-power Minion unit token in the controller base",
+          "created Minion token carries CARD_TYPE:UNIT and TOKEN_FAMILY:MINION while the source unit does not carry the Minion token marker",
+          "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or token creation",
+          "Minion-token adjacent regression remains passing across Faithful Craftsman, Common Cause, Future Forge, Vanguard Captain, Mechanical Trickster, and Viktor paths"
+        ]
       }
     },
     {
@@ -179871,5 +179931,159 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch69FaithfulCraftsmanCreateMinionEvidence": {
+    "stage": "4C-69",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "FAITHFUL_CRAFTSMAN_CREATE_MINION_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Faithful Craftsman OGN·211/298 representative ordinary hand PLAY_CARD, pay 3, zero-target stack resolution, source-to-base unit creation, and one ready Minion unit token creation evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-2e2a00f575",
+        "representativeCardNo": "OGN·211/298",
+        "representativeCardId": 31447,
+        "cardNos": [
+          "OGN·211/298"
+        ],
+        "cardIds": [
+          31447
+        ],
+        "snapshotEntries": 1,
+        "name": "忠实的工坊主",
+        "effectKinds": [
+          "FAITHFUL_CRAFTSMAN_PLAY_UNIT_CREATE_MINION"
+        ],
+        "riskScore": 3,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C69": {
+          "stage": "4C-69",
+          "overlayRef": "stage4CBatch69FaithfulCraftsmanCreateMinionEvidence",
+          "overlayStatus": "FAITHFUL_CRAFTSMAN_CREATE_MINION_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_FAITHFUL_CRAFTSMAN_FROM_HAND",
+            "PAY_BASE_3",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_UNIT",
+            "CREATE_ONE_READY_MINION_UNIT_TOKEN"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focused": "2/2 passed",
+            "minionTokenRegression": "18/18 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-69 records an evidence-only representative Minion unit token creation route: Faithful Craftsman ordinary hand play pays 3, creates a zero-target stack item, enters base as a 2-power unit on pass-pass resolution, creates one ready 1-power Minion unit token in base with TOKEN_FAMILY:MINION, rejects unexpected targets before mutation, and leaves 4B status unchanged."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3 and creates a zero-target stack item",
+            "stack pass-pass resolution moves the source to base as a 2-power unit",
+            "resolution creates exactly one ready 1-power Minion unit token in the controller base",
+            "created Minion token carries CARD_TYPE:UNIT and TOKEN_FAMILY:MINION while the source unit does not carry the Minion token marker",
+            "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or token creation",
+            "Minion-token adjacent regression remains passing across Faithful Craftsman, Common Cause, Future Forge, Vanguard Captain, Mechanical Trickster, and Viktor paths"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·211/298 Faithful Craftsman records an evidence-only representative ordinary hand play route, source-to-base unit baseline, one ready Minion unit token creation baseline, TOKEN_FAMILY:MINION marker baseline, and unexpected-target rejection baseline.",
+      "runtimePath": [
+        "PLAY_CARD:FAITHFUL_CRAFTSMAN",
+        "PAY_BASE_3",
+        "ZERO_TARGET_STACK_ENTRY",
+        "PLAY_SOURCE_TO_BASE_AS_UNIT",
+        "CREATE_ONE_READY_MINION_UNIT_TOKEN"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 3 and creates a zero-target stack item",
+        "stack pass-pass resolution moves the source to base as a 2-power unit",
+        "resolution creates exactly one ready 1-power Minion unit token in the controller base",
+        "created Minion token carries CARD_TYPE:UNIT and TOKEN_FAMILY:MINION while the source unit does not carry the Minion token marker",
+        "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or token creation",
+        "Minion-token adjacent regression remains passing across Faithful Craftsman, Common Cause, Future Forge, Vanguard Captain, Mechanical Trickster, and Viktor paths"
+      ],
+      "notCovered": [
+        "all Minion-token creation cards and alternate token counts beyond this representative Faithful Craftsman route",
+        "complete destination selection for created tokens beyond current base-token representative route",
+        "full token subtype/family taxonomy beyond existing TOKEN_FAMILY:MINION marker baseline",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+        "PaymentEngine beyond ordinary pay 3",
+        "token replacement / prevention / cleanup interactions",
+        "LayerEngine / continuous-effect interactions",
+        "hidden-info / redaction matrix beyond current public token route",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C69VerifiedFunctionalUnits": 1,
+      "stage4C69VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-2e2a00f575 moved into 4C-69 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "all Minion-token creation cards and alternate token counts beyond this representative Faithful Craftsman route",
+      "complete destination selection for created tokens beyond current base-token representative route",
+      "full token subtype/family taxonomy beyond existing TOKEN_FAMILY:MINION marker baseline",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+      "PaymentEngine beyond ordinary pay 3",
+      "token replacement / prevention / cleanup interactions",
+      "LayerEngine / continuous-effect interactions",
+      "hidden-info / redaction matrix beyond current public token route",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focused": "2/2 passed",
+      "minionTokenRegression": "18/18 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
   }
 }
