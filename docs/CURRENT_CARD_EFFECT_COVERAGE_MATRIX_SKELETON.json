@@ -37019,6 +37019,36 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C65": {
+        "stage": "4C-65",
+        "overlayRef": "stage4CBatch65DemaciaEnvoyExperienceStaticEvidence",
+        "overlayStatus": "EXPERIENCE_STATIC_PLAY_UNIT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_DEMACIA_ENVOY_FROM_HAND",
+          "PAY_BASE_2",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "GAIN_CONTROLLER_EXPERIENCE_1",
+          "MARK_GAINED_EXPERIENCE_THIS_TURN"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "4/4 passed",
+          "experienceRegression": "37/37 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-65 records an evidence-only representative static experience route: Demacia Envoy ordinary hand play pays 2, enters base as a 2-power unit, grants its controller 1 experience, marks gained-experience-this-turn, rejects unexpected targets via existing no-target play-card coverage, and leaves 4B status unchanged."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 2 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to base as a 2-power unit",
+          "controller gains exactly 1 experience and receives GAINED_EXPERIENCE_THIS_TURN marker",
+          "existing no-target play-card fixture rejects unexpected targets for the same card route",
+          "experience-domain regression remains passing across fixed gain, dynamic gain, optional cost, level threshold, resource-experience, battle experience, and activation experience paths"
+        ]
       }
     },
     {
@@ -114827,6 +114857,36 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C65": {
+        "stage": "4C-65",
+        "overlayRef": "stage4CBatch65DemaciaEnvoyExperienceStaticEvidence",
+        "overlayStatus": "EXPERIENCE_STATIC_PLAY_UNIT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_DEMACIA_ENVOY_FROM_HAND",
+          "PAY_BASE_2",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "GAIN_CONTROLLER_EXPERIENCE_1",
+          "MARK_GAINED_EXPERIENCE_THIS_TURN"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "4/4 passed",
+          "experienceRegression": "37/37 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-65 records an evidence-only representative static experience route: Demacia Envoy ordinary hand play pays 2, enters base as a 2-power unit, grants its controller 1 experience, marks gained-experience-this-turn, rejects unexpected targets via existing no-target play-card coverage, and leaves 4B status unchanged."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 2 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to base as a 2-power unit",
+          "controller gains exactly 1 experience and receives GAINED_EXPERIENCE_THIS_TURN marker",
+          "existing no-target play-card fixture rejects unexpected targets for the same card route",
+          "experience-domain regression remains passing across fixed gain, dynamic gain, optional cost, level threshold, resource-experience, battle experience, and activation experience paths"
+        ]
       }
     },
     {
@@ -179075,6 +179135,154 @@
       "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
       "focused": "18/18 passed",
       "targetRegression": "82/82 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch65DemaciaEnvoyExperienceStaticEvidence": {
+    "stage": "4C-65",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "EXPERIENCE_STATIC_PLAY_UNIT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Demacia Envoy UNL-092/219 representative ordinary hand PLAY_CARD, pay 2, zero-target stack resolution, source-to-base unit creation, and static controller experience gain evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-d68c203b01",
+        "representativeCardNo": "UNL-092/219",
+        "representativeCardId": 34630,
+        "cardNos": [
+          "UNL-092/219"
+        ],
+        "cardIds": [
+          34630
+        ],
+        "snapshotEntries": 1,
+        "name": "德玛西亚使节",
+        "effectKinds": [
+          "DEMACIA_ENVOY_PLAY_UNIT_GAIN_EXPERIENCE_STATIC"
+        ],
+        "riskScore": 3,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C65": {
+          "stage": "4C-65",
+          "overlayRef": "stage4CBatch65DemaciaEnvoyExperienceStaticEvidence",
+          "overlayStatus": "EXPERIENCE_STATIC_PLAY_UNIT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_DEMACIA_ENVOY_FROM_HAND",
+            "PAY_BASE_2",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_UNIT",
+            "GAIN_CONTROLLER_EXPERIENCE_1",
+            "MARK_GAINED_EXPERIENCE_THIS_TURN"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focused": "4/4 passed",
+            "experienceRegression": "37/37 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-65 records an evidence-only representative static experience route: Demacia Envoy ordinary hand play pays 2, enters base as a 2-power unit, grants its controller 1 experience, marks gained-experience-this-turn, rejects unexpected targets via existing no-target play-card coverage, and leaves 4B status unchanged."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 2 and creates a zero-target stack item",
+            "stack pass-pass resolution moves the source to base as a 2-power unit",
+            "controller gains exactly 1 experience and receives GAINED_EXPERIENCE_THIS_TURN marker",
+            "existing no-target play-card fixture rejects unexpected targets for the same card route",
+            "experience-domain regression remains passing across fixed gain, dynamic gain, optional cost, level threshold, resource-experience, battle experience, and activation experience paths"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "UNL-092/219 Demacia Envoy records an evidence-only representative ordinary hand play route and static experience gain baseline.",
+      "runtimePath": [
+        "PLAY_CARD:DEMACIA_ENVOY",
+        "PAY_BASE_2",
+        "ZERO_TARGET_STACK_ENTRY",
+        "PLAY_SOURCE_TO_BASE_AS_UNIT",
+        "GAIN_CONTROLLER_EXPERIENCE_1"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 2 and creates a zero-target stack item",
+        "stack pass-pass resolution moves the source to base as a 2-power unit",
+        "controller gains exactly 1 experience and receives GAINED_EXPERIENCE_THIS_TURN marker",
+        "existing no-target play-card fixture rejects unexpected targets for the same card route",
+        "experience-domain regression remains passing across fixed gain, dynamic gain, optional cost, level threshold, resource-experience, battle experience, and activation experience paths"
+      ],
+      "notCovered": [
+        "all experience cards and alternate experience amounts beyond this representative fixed gain route",
+        "experience payment and optional cost replacement beyond existing adjacent regressions",
+        "level-up continuous effects and LayerEngine beyond existing adjacent regressions",
+        "battlefield conquest/hold Hunt experience beyond existing adjacent regressions",
+        "activate ability experience gain beyond existing adjacent regressions",
+        "hidden-info / redaction matrix beyond current public play route",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C65VerifiedFunctionalUnits": 1,
+      "stage4C65VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-d68c203b01 moved into 4C-65 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "all experience cards and alternate experience amounts beyond this representative fixed gain route",
+      "experience payment and optional cost replacement beyond existing adjacent regressions",
+      "level-up continuous effects and LayerEngine beyond existing adjacent regressions",
+      "battlefield conquest/hold Hunt experience beyond existing adjacent regressions",
+      "activate ability experience gain beyond existing adjacent regressions",
+      "hidden-info / redaction matrix beyond current public play route",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focused": "4/4 passed",
+      "experienceRegression": "37/37 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
