@@ -26804,9 +26804,9 @@
         "collectorId": "SFD·157/221",
         "cardId": 33251,
         "functionalUnitId": "FU-29d76f0175",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "ROYAL_GUARD_PLAY_UNIT_CREATE_SAND_SOLDIER"
@@ -26814,8 +26814,17 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C91": {
+        "stage": "4C-91",
+        "overlayRef": "stage4CBatch91RoyalGuardSandSoldierEvidence",
+        "overlayStatus": "ROYAL_GUARD_SAND_SOLDIER_SOURCE_UNIT_TOKEN_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-29d76f0175",
+        "representativeEvidence": "p2-preflight-play-royal-guard-create-sand-soldier; Royal Guard source-unit target rejection",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence; fullOfficial remains false"
       }
     },
     {
@@ -97863,14 +97872,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 3,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -97894,10 +97901,43 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "p2-preflight-play-royal-guard-create-sand-soldier",
+            "CoreRuleEngineRejectsRoyalGuardWhenTargetsAreProvided"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C91": {
+        "stage": "4C-91",
+        "overlayRef": "stage4CBatch91RoyalGuardSandSoldierEvidence",
+        "overlayStatus": "ROYAL_GUARD_SAND_SOLDIER_SOURCE_UNIT_TOKEN_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_ROYAL_GUARD_FROM_HAND",
+          "PAY_BASE_4_MANA",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_TWO",
+          "CREATE_SAND_SOLDIER_UNIT_TOKEN_POWER_TWO",
+          "ROYAL_GUARD_TARGET_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedRoyalGuardRegression": "10/10 passed",
+          "sourceUnitTokenTargetStackPaymentRegression": "1880/1880 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+          "note": "Stage 4C-91 records evidence-only Royal Guard / SFD·157/221 ordinary hand play as a 2-power source unit to controller base, plus a 2-power Sand Soldier unit token, zero-target stack, and target rejection. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "CardBehaviorRegistry registers SFD·157/221 with cost 4, TargetCount 0, PlaysSourceToBaseAsUnit, SourceUnitPower 2, CreatedBaseUnitTokenCount 1, CreatedBaseUnitTokenPower 2, and CreatedBaseUnitTokenTags CARD_TYPE:UNIT|黄沙士兵",
+          "p2-preflight-play-royal-guard-create-sand-soldier.fixture.json locks ordinary hand PLAY_CARD, base payment, zero-target stack item, pass/pass resolution, and source unit in controller base",
+          "the fixture locks UNIT_TOKEN_CREATED for a 2-power 黄沙士兵 token with CARD_TYPE:UNIT and 黄沙士兵 tags",
+          "Royal Guard target rejection covers this card with an explicit target and prevents target-driven mutation",
+          "the current route is representative source-unit + token evidence and does not claim precise here-destination or broader full-official coverage"
+        ]
       }
     },
     {
@@ -184661,6 +184701,101 @@
         "roam / battlefield movement",
         "tap skills and attack triggers",
         "complete PaymentEngine / FEPR matrix",
+        "hidden-info / redaction matrix",
+        "1009/811 full-official or final READY audit"
+      ]
+    }
+  },
+  "stage4CBatch91RoyalGuardSandSoldierEvidence": {
+    "stage": "4C-91",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "ROYAL_GUARD_SAND_SOLDIER_SOURCE_UNIT_TOKEN_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Royal Guard / SFD·157/221 representative source-unit plus Sand Soldier token evidence: ordinary hand play pays printed base cost, uses zero targets, resolves through stack pass/pass, moves the source unit to the controller base at official power, creates one 2-power Sand Soldier unit token, and rejects explicit targets. This is evidence-only and does not claim precise here-destination, full-official coverage, or final READY.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-29d76f0175",
+        "representativeCardNo": "SFD·157/221",
+        "representativeCardId": 33251,
+        "cardNos": [
+          "SFD·157/221"
+        ],
+        "cardIds": [
+          33251
+        ],
+        "snapshotEntries": 1,
+        "name": "皇家守卫",
+        "category": "单位",
+        "effectKinds": [
+          "ROYAL_GUARD_PLAY_UNIT_CREATE_SAND_SOLDIER"
+        ],
+        "riskScore": 3,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C91": {
+          "stage": "4C-91",
+          "overlayRef": "stage4CBatch91RoyalGuardSandSoldierEvidence",
+          "overlayStatus": "ROYAL_GUARD_SAND_SOLDIER_SOURCE_UNIT_TOKEN_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_ROYAL_GUARD_FROM_HAND",
+            "PAY_BASE_4_MANA",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_TWO",
+            "CREATE_SAND_SOLDIER_UNIT_TOKEN_POWER_TWO",
+            "ROYAL_GUARD_TARGET_REJECTION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedRoyalGuardRegression": "10/10 passed",
+            "sourceUnitTokenTargetStackPaymentRegression": "1880/1880 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+            "note": "Stage 4C-91 records evidence-only Royal Guard / SFD·157/221 ordinary hand play as a 2-power source unit to controller base, plus a 2-power Sand Soldier unit token, zero-target stack, and target rejection. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "CardBehaviorRegistry registers SFD·157/221 with cost 4, TargetCount 0, PlaysSourceToBaseAsUnit, SourceUnitPower 2, CreatedBaseUnitTokenCount 1, CreatedBaseUnitTokenPower 2, and CreatedBaseUnitTokenTags CARD_TYPE:UNIT|黄沙士兵",
+            "p2-preflight-play-royal-guard-create-sand-soldier.fixture.json locks ordinary hand PLAY_CARD, base payment, zero-target stack item, pass/pass resolution, and source unit in controller base",
+            "the fixture locks UNIT_TOKEN_CREATED for a 2-power 黄沙士兵 token with CARD_TYPE:UNIT and 黄沙士兵 tags",
+            "Royal Guard target rejection covers this card with an explicit target and prevents target-driven mutation",
+            "the current route is representative source-unit + token evidence and does not claim precise here-destination or broader full-official coverage"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeOnly": true,
+      "fullOfficial": false,
+      "covered": [
+        "ordinary hand PLAY_CARD for Royal Guard",
+        "base mana payment and zero-target stack route",
+        "source unit to controller base at official 2 power",
+        "one 2-power Sand Soldier unit token with CARD_TYPE:UNIT and 黄沙士兵 tags",
+        "explicit target rejection / no mutation for Royal Guard"
+      ],
+      "notCovered": [
+        "precise 此处 / here destination choice and battlefield-vs-base destination routing",
+        "complete token factory and token replacement / cleanup matrix",
+        "complete control-zone / battlefield destination matrix",
+        "complete PaymentEngine / FEPR target / stack / timing windows",
         "hidden-info / redaction matrix",
         "1009/811 full-official or final READY audit"
       ]
