@@ -5488,6 +5488,36 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C64": {
+        "stage": "4C-64",
+        "overlayRef": "stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard",
+        "overlayStatus": "ENEMY_BATTLEFIELD_UNIT_TARGET_SCOPE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_MEGASHARK_CANNON_FROM_HAND",
+          "PAY_BASE_6",
+          "TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT",
+          "STACK_PASS_PASS_RESOLUTION",
+          "DAMAGE_TARGET_UNIT_6",
+          "REJECT_NON_PUBLIC_NON_UNIT_AND_DIRTY_FIELD_TARGETS",
+          "NO_TAG_ENEMY_BATTLEFIELD_UNIT_NON_UNIT_REGRESSION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "18/18 passed",
+          "targetRegression": "82/82 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-64 records a narrow EnemyBattlefieldUnit direct target-scope guard: Megashark Cannon ordinary hand play pays 6, targets only enemy public battlefield units, deals 6 on stack resolution, rejects equipment/spell/rune/standby/face-down/dirty/friendly/base/hand/stale targets without mutation, and pins an EnemyBattlefieldUnit no-target-required-tag non-unit rejection regression via Crescent Strike."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 6 and accepts an enemy public battlefield unit target",
+          "stack pass-pass resolution deals 6 damage only to the selected enemy battlefield unit target",
+          "equipment, spell, rune, face-down standby, face-up standby, dirty controller, friendly battlefield, enemy base, hand, and stale targets reject before payment or stack mutation",
+          "EnemyBattlefieldUnit behaviors without TargetRequiredTag still reject non-unit battlefield objects after scope filtering",
+          "existing Megashark, Crescent Strike, Zenith Blade, Charm, Isolate, Hostile Takeover, Reprimand, and Ride the Wind regressions remain passing"
+        ]
       }
     },
     {
@@ -55797,6 +55827,36 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C64": {
+        "stage": "4C-64",
+        "overlayRef": "stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard",
+        "overlayStatus": "ENEMY_BATTLEFIELD_UNIT_TARGET_SCOPE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_MEGASHARK_CANNON_FROM_HAND",
+          "PAY_BASE_6",
+          "TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT",
+          "STACK_PASS_PASS_RESOLUTION",
+          "DAMAGE_TARGET_UNIT_6",
+          "REJECT_NON_PUBLIC_NON_UNIT_AND_DIRTY_FIELD_TARGETS",
+          "NO_TAG_ENEMY_BATTLEFIELD_UNIT_NON_UNIT_REGRESSION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "18/18 passed",
+          "targetRegression": "82/82 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-64 records a narrow EnemyBattlefieldUnit direct target-scope guard: Megashark Cannon ordinary hand play pays 6, targets only enemy public battlefield units, deals 6 on stack resolution, rejects equipment/spell/rune/standby/face-down/dirty/friendly/base/hand/stale targets without mutation, and pins an EnemyBattlefieldUnit no-target-required-tag non-unit rejection regression via Crescent Strike."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 6 and accepts an enemy public battlefield unit target",
+          "stack pass-pass resolution deals 6 damage only to the selected enemy battlefield unit target",
+          "equipment, spell, rune, face-down standby, face-up standby, dirty controller, friendly battlefield, enemy base, hand, and stale targets reject before payment or stack mutation",
+          "EnemyBattlefieldUnit behaviors without TargetRequiredTag still reject non-unit battlefield objects after scope filtering",
+          "existing Megashark, Crescent Strike, Zenith Blade, Charm, Isolate, Hostile Takeover, Reprimand, and Ride the Wind regressions remain passing"
+        ]
       }
     },
     {
@@ -178869,5 +178929,156 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3742/3742 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard": {
+    "stage": "4C-64",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "ENEMY_BATTLEFIELD_UNIT_TARGET_SCOPE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Megashark Cannon OGN-092/298 representative ordinary hand PLAY_CARD, pay 6, EnemyBattlefieldUnit direct target-scope damage, non-public/non-unit/dirty target rejection, and no-tag EnemyBattlefieldUnit non-unit regression evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-6d67456a80",
+        "representativeCardNo": "OGN·092/298",
+        "representativeCardId": 31310,
+        "cardNos": [
+          "OGN·092/298"
+        ],
+        "cardIds": [
+          31310
+        ],
+        "snapshotEntries": 1,
+        "name": "怒海大鲨炮",
+        "effectKinds": [
+          "MEGASHARK_CANNON_PLAY_UNIT_DAMAGE_6_ENEMY_BATTLEFIELD"
+        ],
+        "riskScore": 3,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C64": {
+          "stage": "4C-64",
+          "overlayRef": "stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard",
+          "overlayStatus": "ENEMY_BATTLEFIELD_UNIT_TARGET_SCOPE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_MEGASHARK_CANNON_FROM_HAND",
+            "PAY_BASE_6",
+            "TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT",
+            "STACK_PASS_PASS_RESOLUTION",
+            "DAMAGE_TARGET_UNIT_6",
+            "REJECT_NON_PUBLIC_NON_UNIT_AND_DIRTY_FIELD_TARGETS",
+            "NO_TAG_ENEMY_BATTLEFIELD_UNIT_NON_UNIT_REGRESSION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "18/18 passed",
+            "targetRegression": "82/82 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-64 records a narrow EnemyBattlefieldUnit direct target-scope guard: Megashark Cannon ordinary hand play pays 6, targets only enemy public battlefield units, deals 6 on stack resolution, rejects equipment/spell/rune/standby/face-down/dirty/friendly/base/hand/stale targets without mutation, and pins an EnemyBattlefieldUnit no-target-required-tag non-unit rejection regression via Crescent Strike."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 6 and accepts an enemy public battlefield unit target",
+            "stack pass-pass resolution deals 6 damage only to the selected enemy battlefield unit target",
+            "equipment, spell, rune, face-down standby, face-up standby, dirty controller, friendly battlefield, enemy base, hand, and stale targets reject before payment or stack mutation",
+            "EnemyBattlefieldUnit behaviors without TargetRequiredTag still reject non-unit battlefield objects after scope filtering",
+            "existing Megashark, Crescent Strike, Zenith Blade, Charm, Isolate, Hostile Takeover, Reprimand, and Ride the Wind regressions remain passing"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·092/298 Megashark Cannon records a narrow representative ordinary hand play route and enemy public battlefield unit direct target-scope guard baseline.",
+      "runtimePath": [
+        "PLAY_CARD:MEGASHARK_CANNON",
+        "PAY_BASE_6",
+        "TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT",
+        "DAMAGE_TARGET_UNIT_6",
+        "INVALID_TARGET_NO_MUTATION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 6 and accepts an enemy public battlefield unit target",
+        "stack pass-pass resolution deals 6 damage only to the selected enemy battlefield unit target",
+        "equipment, spell, rune, face-down standby, face-up standby, dirty controller, friendly battlefield, enemy base, hand, and stale targets reject before payment or stack mutation",
+        "EnemyBattlefieldUnit behaviors without TargetRequiredTag still reject non-unit battlefield objects after scope filtering",
+        "related enemy battlefield unit regression filters remain passing"
+      ],
+      "notCovered": [
+        "composite target scopes such as FriendlyThenEnemyBattlefieldUnits and FriendlyBattlefieldThenEnemyBattlefieldUnits beyond existing regressions",
+        "all EnemyBattlefieldUnit card texts and alternate modes beyond the representative direct target-scope regression",
+        "formal multi-battlefield precision beyond current public battlefield object location filtering",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+        "PaymentEngine beyond ordinary pay 6",
+        "LayerEngine / effective power and continuous-effect interactions",
+        "hidden-info / redaction matrix beyond rejection-before-mutation checks",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C64VerifiedFunctionalUnits": 1,
+      "stage4C64VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-6d67456a80 moved into 4C-64 representative guard coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "composite target scopes such as FriendlyThenEnemyBattlefieldUnits and FriendlyBattlefieldThenEnemyBattlefieldUnits beyond existing regressions",
+      "all EnemyBattlefieldUnit card texts and alternate modes beyond the representative direct target-scope regression",
+      "formal multi-battlefield precision beyond current public battlefield object location filtering",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+      "PaymentEngine beyond ordinary pay 6",
+      "LayerEngine / effective power and continuous-effect interactions",
+      "hidden-info / redaction matrix beyond rejection-before-mutation checks",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+      "focused": "18/18 passed",
+      "targetRegression": "82/82 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
   }
 }
