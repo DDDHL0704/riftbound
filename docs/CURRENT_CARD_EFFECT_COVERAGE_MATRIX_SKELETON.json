@@ -13685,6 +13685,37 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C58": {
+        "stage": "4C-58",
+        "overlayRef": "stage4CBatch58SpiritFireDestroyTotalPowerGuard",
+        "overlayStatus": "SPIRIT_FIRE_DESTROY_TOTAL_POWER_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_SPIRIT_FIRE_FROM_HAND",
+          "PAY_BASE_3",
+          "PUBLIC_BATTLEFIELD_UNIT_TARGETS",
+          "TOTAL_TARGET_POWER_LESS_THAN_OR_EQUAL_4",
+          "STACK_PASS_PASS_RESOLUTION",
+          "DESTROY_TARGETS_TO_OWNER_GRAVEYARD",
+          "PROMPT_LEGAL_SELECTION_PARITY"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "48/48 passed",
+          "promptRegression": "112/112 passed",
+          "backendFull": "3690/3690 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-58 records only the narrow Spirit Fire representative total-power target guard: ordinary hand pay 3, public battlefield unit targets, total target power <= 4, destroy selected targets to owner graveyard, non-unit/hidden/stale/base/hand/dirty targets rejected, and prompt targetChoices/legalTargetSelections parity."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and targets public battlefield units",
+          "target selections with total power above 4 reject before payment or stack mutation",
+          "battlefield equipment, spell, and rune objects reject before payment or stack mutation",
+          "face-down standby, stale, base, hand, and dirty controller targets reject without mutation",
+          "prompt targetChoicesByIndex exclude non-unit, hidden, dirty, and out-of-zone targets",
+          "prompt legalTargetSelections exclude total-power-above-four selections"
+        ]
       }
     },
     {
@@ -72386,6 +72417,37 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C58": {
+        "stage": "4C-58",
+        "overlayRef": "stage4CBatch58SpiritFireDestroyTotalPowerGuard",
+        "overlayStatus": "SPIRIT_FIRE_DESTROY_TOTAL_POWER_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_SPIRIT_FIRE_FROM_HAND",
+          "PAY_BASE_3",
+          "PUBLIC_BATTLEFIELD_UNIT_TARGETS",
+          "TOTAL_TARGET_POWER_LESS_THAN_OR_EQUAL_4",
+          "STACK_PASS_PASS_RESOLUTION",
+          "DESTROY_TARGETS_TO_OWNER_GRAVEYARD",
+          "PROMPT_LEGAL_SELECTION_PARITY"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "48/48 passed",
+          "promptRegression": "112/112 passed",
+          "backendFull": "3690/3690 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-58 records only the narrow Spirit Fire representative total-power target guard: ordinary hand pay 3, public battlefield unit targets, total target power <= 4, destroy selected targets to owner graveyard, non-unit/hidden/stale/base/hand/dirty targets rejected, and prompt targetChoices/legalTargetSelections parity."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and targets public battlefield units",
+          "target selections with total power above 4 reject before payment or stack mutation",
+          "battlefield equipment, spell, and rune objects reject before payment or stack mutation",
+          "face-down standby, stale, base, hand, and dirty controller targets reject without mutation",
+          "prompt targetChoicesByIndex exclude non-unit, hidden, dirty, and out-of-zone targets",
+          "prompt legalTargetSelections exclude total-power-above-four selections"
+        ]
       }
     },
     {
@@ -177260,12 +177322,12 @@
         "BREAK-JFAQ-260416 p9",
         "SOUL-JFAQ-260114 p17"
       ],
-    "fullOfficial": false,
-    "fullOfficialUpgrades": 0,
-    "fullOfficialStillUncoveredFunctionalUnits": 811,
-    "projectReady": false,
-    "fullBackendBuildSmoke": "backend full 3656/3656 passed; frontend build passed; Chrome smoke passed"
-  },
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3656/3656 passed; frontend build passed; Chrome smoke passed"
+    },
     "remainingP0P1": [
       "actual opponent-unit stun static behavior",
       "cannot-move static behavior",
@@ -177282,15 +177344,15 @@
       "UNL-150/219 / FU-9f7cb73dc4 remains separately covered by 4C-48, not by 4C-55",
       "FU-3461727400 moved to 4C-56 representative guard coverage and remains not full-official"
     ],
-  "validation": {
-    "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
-    "focused": "59/59 passed",
-    "backendFull": "3656/3656 passed",
-    "frontendBuild": "passed",
-    "chromeSmoke": "passed"
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+      "focused": "59/59 passed",
+      "backendFull": "3656/3656 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3656/3656 passed; frontend build passed; Chrome smoke passed"
   },
-  "fullBackendBuildSmoke": "backend full 3656/3656 passed; frontend build passed; Chrome smoke passed"
-},
   "stage4CBatch56SecretArtMercyGrantBoonNoTaxGuard": {
     "stage": "4C-56",
     "updatedAt": "2026-05-12",
@@ -177586,5 +177648,160 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3679/3679 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch58SpiritFireDestroyTotalPowerGuard": {
+    "stage": "4C-58",
+    "updatedAt": "2026-05-12",
+    "overlayStatus": "SPIRIT_FIRE_DESTROY_TOTAL_POWER_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Spirit Fire OGN-256/298 representative ordinary hand PLAY_CARD, pay 3, public battlefield unit target guard, total target power <= 4 legal selections, invalid-target no-mutation, and prompt targetChoices/legalTargetSelections parity evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-a9dc3495e1",
+        "representativeCardNo": "OGN·256/298",
+        "representativeCardId": 31498,
+        "cardNos": [
+          "OGN·256/298"
+        ],
+        "cardIds": [
+          31498
+        ],
+        "snapshotEntries": 1,
+        "name": "妖异狐火",
+        "effectKinds": [
+          "SPIRIT_FIRE_DESTROY_BATTLEFIELD_UNITS_TOTAL_POWER_4"
+        ],
+        "riskScore": 80,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C58": {
+          "stage": "4C-58",
+          "overlayRef": "stage4CBatch58SpiritFireDestroyTotalPowerGuard",
+          "overlayStatus": "SPIRIT_FIRE_DESTROY_TOTAL_POWER_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_SPIRIT_FIRE_FROM_HAND",
+            "PAY_BASE_3",
+            "PUBLIC_BATTLEFIELD_UNIT_TARGETS",
+            "TOTAL_TARGET_POWER_LESS_THAN_OR_EQUAL_4",
+            "STACK_PASS_PASS_RESOLUTION",
+            "DESTROY_TARGETS_TO_OWNER_GRAVEYARD",
+            "PROMPT_LEGAL_SELECTION_PARITY"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "48/48 passed",
+            "promptRegression": "112/112 passed",
+            "backendFull": "3690/3690 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-58 records only the narrow Spirit Fire representative total-power target guard: ordinary hand pay 3, public battlefield unit targets, total target power <= 4, destroy selected targets to owner graveyard, non-unit/hidden/stale/base/hand/dirty targets rejected, and prompt targetChoices/legalTargetSelections parity."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3 and targets public battlefield units",
+            "target selections with total power above 4 reject before payment or stack mutation",
+            "battlefield equipment, spell, and rune objects reject before payment or stack mutation",
+            "face-down standby, stale, base, hand, and dirty controller targets reject without mutation",
+            "prompt targetChoicesByIndex exclude non-unit, hidden, dirty, and out-of-zone targets",
+            "prompt legalTargetSelections exclude total-power-above-four selections"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·256/298 Spirit Fire records a narrow representative ordinary hand play route and total-power battlefield-unit target guard baseline.",
+      "runtimePath": [
+        "PLAY_CARD:SPIRIT_FIRE",
+        "PAY_BASE_3",
+        "PUBLIC_BATTLEFIELD_UNIT_TARGETS",
+        "TOTAL_POWER_LESS_THAN_OR_EQUAL_4",
+        "DESTROY_TARGETS_TO_OWNER_GRAVEYARD",
+        "INVALID_TARGET_NO_MUTATION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 3 and targets public battlefield units",
+        "target selections with total power above 4 reject before payment or stack mutation",
+        "battlefield equipment, spell, and rune objects reject before payment or stack mutation",
+        "face-down standby, stale, base, hand, and dirty controller targets reject without mutation",
+        "prompt targetChoicesByIndex exclude non-unit, hidden, dirty, and out-of-zone targets",
+        "prompt legalTargetSelections exclude total-power-above-four selections"
+      ],
+      "notCovered": [
+        "same-battlefield precision",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR targeting / stack lifecycle",
+        "full destroy / cleanup / replacement / prevention / Last Breath interactions",
+        "full Spellshield target tax matrix",
+        "full PaymentEngine beyond ordinary pay 3",
+        "LayerEngine / effective power for target power calculation",
+        "hidden-info / redaction matrix",
+        "FAQ adjudication",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C58VerifiedFunctionalUnits": 1,
+      "stage4C58VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-a9dc3495e1 moved from high-risk pressure candidate into 4C-58 representative guard coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3690/3690 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "same-battlefield precision",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR targeting / stack lifecycle",
+      "full destroy / cleanup / replacement / prevention / Last Breath interactions",
+      "full Spellshield target tax matrix",
+      "full PaymentEngine beyond ordinary pay 3",
+      "LayerEngine / effective power for target power calculation",
+      "hidden-info / redaction matrix",
+      "FAQ adjudication",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+      "focused": "48/48 passed",
+      "promptRegression": "112/112 passed",
+      "backendFull": "3690/3690 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3690/3690 passed; frontend build passed; Chrome smoke passed"
   }
 }
