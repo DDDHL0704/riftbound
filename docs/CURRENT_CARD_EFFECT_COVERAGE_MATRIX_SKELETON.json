@@ -36313,6 +36313,13 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C71": {
+        "stage": "4C-71",
+        "overlayRef": "stage4CBatch71DianaSpellDuelStaticEvidence",
+        "overlayStatus": "DIANA_SPELL_DUEL_STATIC_PLAY_UNIT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "automatedTestStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "note": "Stage 4C-71 records an evidence-only representative Diana spell-duel-static play-unit route: UNL-079/219 ordinary hand play pays 3, creates a zero-target stack item, enters base as a 3-power CARD_TYPE:UNIT + 巨神峰 unit on pass-pass resolution, rejects unexpected targets before mutation, and leaves actual spell-duel Insight trigger/payment/reveal/draw deferred."
       }
     },
     {
@@ -113324,6 +113331,35 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C71": {
+        "stage": "4C-71",
+        "overlayRef": "stage4CBatch71DianaSpellDuelStaticEvidence",
+        "overlayStatus": "DIANA_SPELL_DUEL_STATIC_PLAY_UNIT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_DIANA_SPELL_DUEL_STATIC_FROM_HAND",
+          "PAY_BASE_3",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_TARGON_UNIT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "keywordSourceRegression": "459/459 passed",
+          "spellDuelInsightRegression": "45/45 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-71 records an evidence-only representative Diana spell-duel-static play-unit route: UNL-079/219 ordinary hand play pays 3, creates a zero-target stack item, enters base as a 3-power CARD_TYPE:UNIT + 巨神峰 unit on pass-pass resolution, rejects unexpected targets before mutation, and leaves actual spell-duel Insight trigger/payment/reveal/draw deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to the controller base as a 3-power unit",
+          "created source unit carries CARD_TYPE:UNIT and 巨神峰 tags",
+          "unexpected submitted targets are rejected before payment, stack creation, hand movement, or unit creation",
+          "spell duel / insight adjacent regression remains passing across Diana legend action, spell-duel windows, insight equipment, swift spell-duel focus, and pass-focus paths",
+          "UNL-079a/219 Diana alt A is validated as adjacent regression only and is not tagged by stage4C71"
+        ]
       }
     },
     {
@@ -180277,6 +180313,164 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focused": "2/2 passed",
       "stunBattlefieldRegression": "64/64 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch71DianaSpellDuelStaticEvidence": {
+    "stage": "4C-71",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "DIANA_SPELL_DUEL_STATIC_PLAY_UNIT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Diana UNL-079/219 representative ordinary hand PLAY_CARD, pay 3, zero-target stack resolution, source-to-base 3-power Targon unit evidence while explicitly leaving spell-duel Insight trigger/payment/reveal/draw deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-4215291160",
+        "representativeCardNo": "UNL-079/219",
+        "representativeCardId": 34612,
+        "cardNos": [
+          "UNL-079/219"
+        ],
+        "cardIds": [
+          34612
+        ],
+        "snapshotEntries": 1,
+        "name": "黛安娜",
+        "effectKinds": [
+          "DIANA_SPELL_DUEL_INSIGHT_STATIC"
+        ],
+        "riskScore": 79,
+        "faqRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C71": {
+          "stage": "4C-71",
+          "overlayRef": "stage4CBatch71DianaSpellDuelStaticEvidence",
+          "overlayStatus": "DIANA_SPELL_DUEL_STATIC_PLAY_UNIT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_DIANA_SPELL_DUEL_STATIC_FROM_HAND",
+            "PAY_BASE_3",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_TARGON_UNIT"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "keywordSourceRegression": "459/459 passed",
+            "spellDuelInsightRegression": "45/45 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-71 records an evidence-only representative Diana spell-duel-static play-unit route: UNL-079/219 ordinary hand play pays 3, creates a zero-target stack item, enters base as a 3-power CARD_TYPE:UNIT + 巨神峰 unit on pass-pass resolution, rejects unexpected targets before mutation, and leaves actual spell-duel Insight trigger/payment/reveal/draw deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3 and creates a zero-target stack item",
+            "stack pass-pass resolution moves the source to the controller base as a 3-power unit",
+            "created source unit carries CARD_TYPE:UNIT and 巨神峰 tags",
+            "unexpected submitted targets are rejected before payment, stack creation, hand movement, or unit creation",
+            "spell duel / insight adjacent regression remains passing across Diana legend action, spell-duel windows, insight equipment, swift spell-duel focus, and pass-focus paths",
+            "UNL-079a/219 Diana alt A is validated as adjacent regression only and is not tagged by stage4C71"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "UNL-079/219 Diana records an evidence-only ordinary hand play route, source-to-base unit baseline, and Targon tag baseline. The spell-duel Insight text remains deferred.",
+      "runtimePath": [
+        "PLAY_CARD:DIANA_SPELL_DUEL_STATIC",
+        "PAY_BASE_3",
+        "ZERO_TARGET_STACK_ENTRY",
+        "PLAY_SOURCE_TO_BASE_AS_3_POWER_TARGON_UNIT"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 3 and creates a zero-target stack item",
+        "stack pass-pass resolution moves the source to the controller base as a 3-power unit",
+        "created source unit carries CARD_TYPE:UNIT and 巨神峰 tags",
+        "unexpected submitted targets are rejected before payment, stack creation, hand movement, or unit creation",
+        "spell duel / insight adjacent regression remains passing across Diana legend action, spell-duel windows, insight equipment, swift spell-duel focus, and pass-focus paths",
+        "UNL-079a/219 Diana alt A is validated as adjacent regression only and is not tagged by stage4C71"
+      ],
+      "notCovered": [
+        "the actual spell-duel-start trigger on Diana beyond this ordinary play-unit baseline",
+        "Insight payment / reveal / draw / recycle decision flow for Diana",
+        "UNL-079a/219 Diana alt A FU coverage beyond adjacent regression evidence",
+        "standby / reaction and quick / spell-duel timing for the source unit itself",
+        "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+        "PaymentEngine beyond ordinary pay 3",
+        "LayerEngine / continuous-effect interactions for spell-duel static text",
+        "hidden-info / redaction matrix for revealed top cards",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C71VerifiedFunctionalUnits": 1,
+      "stage4C71VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-085a7d6c4b",
+          "cardNo": "UNL-079a/219",
+          "note": "Diana alt A remains untagged and can be handled by a separate overlay if needed."
+        }
+      ],
+      "note": "FU-4215291160 moved into 4C-71 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "the actual spell-duel-start trigger on Diana beyond this ordinary play-unit baseline",
+      "Insight payment / reveal / draw / recycle decision flow for Diana",
+      "UNL-079a/219 Diana alt A FU coverage beyond adjacent regression evidence",
+      "standby / reaction and quick / spell-duel timing for the source unit itself",
+      "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+      "PaymentEngine beyond ordinary pay 3",
+      "LayerEngine / continuous-effect interactions for spell-duel static text",
+      "hidden-info / redaction matrix for revealed top cards",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "keywordSourceRegression": "459/459 passed",
+      "spellDuelInsightRegression": "45/45 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
