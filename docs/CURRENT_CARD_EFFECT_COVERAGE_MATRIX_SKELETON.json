@@ -17764,9 +17764,9 @@
         "collectorId": "OGS·016/024",
         "cardId": 31595,
         "functionalUnitId": "FU-c1dc472304",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "VANGUARD_SQUIRE_PLAY_ACTIVE_UNIT"
@@ -17774,8 +17774,17 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C90": {
+        "stage": "4C-90",
+        "overlayRef": "stage4CBatch90ActiveEntryUnitEvidence",
+        "overlayStatus": "ACTIVE_ENTRY_UNITS_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-c1dc472304",
+        "representativeEvidence": "p2-preflight-play-vanguard-squire-active-unit; active-entry source-unit target rejection",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence; fullOfficial remains false"
       }
     },
     {
@@ -18340,9 +18349,9 @@
         "collectorId": "SFD·006/221",
         "cardId": 33078,
         "functionalUnitId": "FU-1207daea8f",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "AGGRESSIVE_DRAGONHOUND_PLAY_ACTIVE_UNIT"
@@ -18350,8 +18359,17 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C90": {
+        "stage": "4C-90",
+        "overlayRef": "stage4CBatch90ActiveEntryUnitEvidence",
+        "overlayStatus": "ACTIVE_ENTRY_UNITS_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-1207daea8f",
+        "representativeEvidence": "p2-preflight-play-aggressive-dragonhound-active-unit; active-entry source-unit target rejection",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence; fullOfficial remains false"
       }
     },
     {
@@ -79373,14 +79391,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 0,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -79404,10 +79420,43 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "p2-preflight-play-vanguard-squire-active-unit",
+            "CoreRuleEngineRejectsActiveEntrySourceUnitWhenTargetsAreProvided"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C90": {
+        "stage": "4C-90",
+        "overlayRef": "stage4CBatch90ActiveEntryUnitEvidence",
+        "overlayStatus": "ACTIVE_ENTRY_UNITS_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_VANGUARD_SQUIRE_PLAY_ACTIVE_UNIT_FROM_HAND",
+          "PAY_BASE_6_MANA",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_5",
+          "SOURCE_UNIT_ENTERS_ACTIVE",
+          "ACTIVE_ENTRY_SOURCE_UNIT_TARGET_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedActiveEntrySourceUnitRegression": "24/24 passed",
+          "sourceUnitTargetStackPaymentRegression": "1879/1879 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+          "note": "Stage 4C-90 records evidence-only Vanguard Squire / OGS·016/024 active-entry ordinary hand play as a 5-power 精锐 unit to controller base, active state, zero-target stack, and target rejection. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "CardBehaviorRegistry registers OGS·016/024 with cost 6, TargetCount 0, PlaysSourceToBaseAsUnit, SourceUnitPower 5, and SourceUnitTags 精锐",
+          "p2-preflight-play-vanguard-squire-active-unit.fixture.json locks ordinary hand PLAY_CARD, base payment, zero-target stack item, pass/pass resolution, and source unit in controller base",
+          "final object keeps CARD_TYPE:UNIT identity, official printed power, official tags, and IsExhausted=false active state",
+          "active-entry source-unit target rejection covers this card with an explicit target and prevents target-driven mutation",
+          "the current route is representative active-entry source-unit evidence and does not claim broader full-official coverage"
+        ]
       }
     },
     {
@@ -80740,14 +80789,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 0,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -80771,10 +80818,43 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "p2-preflight-play-aggressive-dragonhound-active-unit",
+            "CoreRuleEngineRejectsActiveEntrySourceUnitWhenTargetsAreProvided"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C90": {
+        "stage": "4C-90",
+        "overlayRef": "stage4CBatch90ActiveEntryUnitEvidence",
+        "overlayStatus": "ACTIVE_ENTRY_UNITS_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_AGGRESSIVE_DRAGONHOUND_PLAY_ACTIVE_UNIT_FROM_HAND",
+          "PAY_BASE_3_MANA",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_3",
+          "SOURCE_UNIT_ENTERS_ACTIVE",
+          "ACTIVE_ENTRY_SOURCE_UNIT_TARGET_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedActiveEntrySourceUnitRegression": "24/24 passed",
+          "sourceUnitTargetStackPaymentRegression": "1879/1879 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+          "note": "Stage 4C-90 records evidence-only Aggressive Dragonhound / SFD·006/221 active-entry ordinary hand play as a 3-power 犬形|龙 unit to controller base, active state, zero-target stack, and target rejection. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "CardBehaviorRegistry registers SFD·006/221 with cost 3, TargetCount 0, PlaysSourceToBaseAsUnit, SourceUnitPower 3, and SourceUnitTags 犬形|龙",
+          "p2-preflight-play-aggressive-dragonhound-active-unit.fixture.json locks ordinary hand PLAY_CARD, base payment, zero-target stack item, pass/pass resolution, and source unit in controller base",
+          "final object keeps CARD_TYPE:UNIT identity, official printed power, official tags, and IsExhausted=false active state",
+          "active-entry source-unit target rejection covers this card with an explicit target and prevents target-driven mutation",
+          "the current route is representative active-entry source-unit evidence and does not claim broader full-official coverage"
+        ]
       }
     },
     {
@@ -184424,6 +184504,162 @@
         "other source-zone play routes",
         "non-vanilla static text units",
         "active-entry / keyword / movement / control-zone rules",
+        "complete PaymentEngine / FEPR matrix",
+        "hidden-info / redaction matrix",
+        "1009/811 full-official or final READY audit"
+      ]
+    }
+  },
+  "stage4CBatch90ActiveEntryUnitEvidence": {
+    "stage": "4C-90",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "ACTIVE_ENTRY_UNITS_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Vanguard Squire / OGS·016/024 and Aggressive Dragonhound / SFD·006/221 representative active-entry source-unit evidence: ordinary hand play pays printed base cost, uses zero targets, resolves through stack pass/pass, and moves the source unit to the controller base at official power/tags with IsExhausted=false while rejecting explicit targets. This is evidence-only and does not claim full-official coverage or final READY.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-c1dc472304",
+        "representativeCardNo": "OGS·016/024",
+        "representativeCardId": 31595,
+        "cardNos": [
+          "OGS·016/024"
+        ],
+        "cardIds": [
+          31595
+        ],
+        "snapshotEntries": 1,
+        "name": "先锋扈从",
+        "category": "单位",
+        "effectKinds": [
+          "VANGUARD_SQUIRE_PLAY_ACTIVE_UNIT"
+        ],
+        "riskScore": 0,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C90": {
+          "stage": "4C-90",
+          "overlayRef": "stage4CBatch90ActiveEntryUnitEvidence",
+          "overlayStatus": "ACTIVE_ENTRY_UNITS_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_VANGUARD_SQUIRE_PLAY_ACTIVE_UNIT_FROM_HAND",
+            "PAY_BASE_6_MANA",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_5",
+            "SOURCE_UNIT_ENTERS_ACTIVE",
+            "ACTIVE_ENTRY_SOURCE_UNIT_TARGET_REJECTION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedActiveEntrySourceUnitRegression": "24/24 passed",
+            "sourceUnitTargetStackPaymentRegression": "1879/1879 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+            "note": "Stage 4C-90 records evidence-only Vanguard Squire / OGS·016/024 active-entry ordinary hand play as a 5-power 精锐 unit to controller base, active state, zero-target stack, and target rejection. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "CardBehaviorRegistry registers OGS·016/024 with cost 6, TargetCount 0, PlaysSourceToBaseAsUnit, SourceUnitPower 5, and SourceUnitTags 精锐",
+            "p2-preflight-play-vanguard-squire-active-unit.fixture.json locks ordinary hand PLAY_CARD, base payment, zero-target stack item, pass/pass resolution, and source unit in controller base",
+            "final object keeps CARD_TYPE:UNIT identity, official printed power, official tags, and IsExhausted=false active state",
+            "active-entry source-unit target rejection covers this card with an explicit target and prevents target-driven mutation",
+            "the current route is representative active-entry source-unit evidence and does not claim broader full-official coverage"
+          ]
+        }
+      },
+      {
+        "functionalUnitId": "FU-1207daea8f",
+        "representativeCardNo": "SFD·006/221",
+        "representativeCardId": 33078,
+        "cardNos": [
+          "SFD·006/221"
+        ],
+        "cardIds": [
+          33078
+        ],
+        "snapshotEntries": 1,
+        "name": "好斗的龙犬",
+        "category": "单位",
+        "effectKinds": [
+          "AGGRESSIVE_DRAGONHOUND_PLAY_ACTIVE_UNIT"
+        ],
+        "riskScore": 0,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C90": {
+          "stage": "4C-90",
+          "overlayRef": "stage4CBatch90ActiveEntryUnitEvidence",
+          "overlayStatus": "ACTIVE_ENTRY_UNITS_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_AGGRESSIVE_DRAGONHOUND_PLAY_ACTIVE_UNIT_FROM_HAND",
+            "PAY_BASE_3_MANA",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_3",
+            "SOURCE_UNIT_ENTERS_ACTIVE",
+            "ACTIVE_ENTRY_SOURCE_UNIT_TARGET_REJECTION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedActiveEntrySourceUnitRegression": "24/24 passed",
+            "sourceUnitTargetStackPaymentRegression": "1879/1879 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+            "note": "Stage 4C-90 records evidence-only Aggressive Dragonhound / SFD·006/221 active-entry ordinary hand play as a 3-power 犬形|龙 unit to controller base, active state, zero-target stack, and target rejection. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "CardBehaviorRegistry registers SFD·006/221 with cost 3, TargetCount 0, PlaysSourceToBaseAsUnit, SourceUnitPower 3, and SourceUnitTags 犬形|龙",
+            "p2-preflight-play-aggressive-dragonhound-active-unit.fixture.json locks ordinary hand PLAY_CARD, base payment, zero-target stack item, pass/pass resolution, and source unit in controller base",
+            "final object keeps CARD_TYPE:UNIT identity, official printed power, official tags, and IsExhausted=false active state",
+            "active-entry source-unit target rejection covers this card with an explicit target and prevents target-driven mutation",
+            "the current route is representative active-entry source-unit evidence and does not claim broader full-official coverage"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeOnly": true,
+      "fullOfficial": false,
+      "covered": [
+        "ordinary hand PLAY_CARD for two active-entry units",
+        "base mana payment and zero-target stack route",
+        "source unit to controller base at official printed power and tags",
+        "active IsExhausted=false state after resolution",
+        "explicit target rejection / no mutation for active-entry source units"
+      ],
+      "notCovered": [
+        "other active-entry source-unit family members",
+        "roam / battlefield movement",
+        "tap skills and attack triggers",
         "complete PaymentEngine / FEPR matrix",
         "hidden-info / redaction matrix",
         "1009/811 full-official or final READY audit"
