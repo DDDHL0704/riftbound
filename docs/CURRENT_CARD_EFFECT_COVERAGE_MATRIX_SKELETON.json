@@ -17623,6 +17623,19 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C66": {
+        "stage": "4C-66",
+        "overlayRef": "stage4CBatch66TibbersAllBattlefieldDamageEvidence",
+        "overlayStatus": "TIBBERS_ALL_BATTLEFIELD_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "3/3 passed",
+          "battlefieldDamageRegression": "63/63 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-66 records an evidence-only representative all-battlefield damage route: Tibbers ordinary hand play pays 8, creates a zero-target stack item, enters base as a 7-power unit on resolution, damages public battlefield units for 3, skips opponent-controlled battlefield objects that are not battlefield units, rejects unexpected targets, and leaves 4B status unchanged."
+        }
       }
     },
     {
@@ -78565,6 +78578,35 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C66": {
+        "stage": "4C-66",
+        "overlayRef": "stage4CBatch66TibbersAllBattlefieldDamageEvidence",
+        "overlayStatus": "TIBBERS_ALL_BATTLEFIELD_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_TIBBERS_FROM_HAND",
+          "PAY_BASE_8",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_3"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "3/3 passed",
+          "battlefieldDamageRegression": "63/63 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-66 records an evidence-only representative all-battlefield damage route: Tibbers ordinary hand play pays 8, creates a zero-target stack item, enters base as a 7-power unit on resolution, damages public battlefield units for 3, skips opponent-controlled battlefield objects that are not battlefield units, rejects unexpected targets, and leaves 4B status unchanged."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 8 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to base as a 7-power unit",
+          "public battlefield units take exactly 3 damage from the all-battlefield damage route",
+          "opponent-controlled battlefield objects that are not battlefield units are skipped by the resolution path",
+          "unexpected submitted targets are rejected for the no-target Tibbers play route"
+        ]
       }
     },
     {
@@ -179283,6 +179325,157 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focused": "4/4 passed",
       "experienceRegression": "37/37 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch66TibbersAllBattlefieldDamageEvidence": {
+    "stage": "4C-66",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "TIBBERS_ALL_BATTLEFIELD_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Tibbers OGS·018/024 representative ordinary hand PLAY_CARD, pay 8, zero-target stack resolution, source-to-base unit creation, and all public battlefield unit damage-3 evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-c168bd394c",
+        "representativeCardNo": "OGS·018/024",
+        "representativeCardId": 31597,
+        "cardNos": [
+          "OGS·018/024"
+        ],
+        "cardIds": [
+          31597
+        ],
+        "snapshotEntries": 1,
+        "name": "提伯斯",
+        "effectKinds": [
+          "TIBBERS_PLAY_UNIT_DAMAGE_ALL_BATTLEFIELD_UNITS_3"
+        ],
+        "riskScore": 3,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C66": {
+          "stage": "4C-66",
+          "overlayRef": "stage4CBatch66TibbersAllBattlefieldDamageEvidence",
+          "overlayStatus": "TIBBERS_ALL_BATTLEFIELD_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_TIBBERS_FROM_HAND",
+            "PAY_BASE_8",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_UNIT",
+            "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_3"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focused": "3/3 passed",
+            "battlefieldDamageRegression": "63/63 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-66 records an evidence-only representative all-battlefield damage route: Tibbers ordinary hand play pays 8, creates a zero-target stack item, enters base as a 7-power unit on resolution, damages public battlefield units for 3, skips opponent-controlled battlefield objects that are not battlefield units, rejects unexpected targets, and leaves 4B status unchanged."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 8 and creates a zero-target stack item",
+            "stack pass-pass resolution moves the source to base as a 7-power unit",
+            "public battlefield units take exactly 3 damage from the all-battlefield damage route",
+            "opponent-controlled battlefield objects that are not battlefield units are skipped by the resolution path",
+            "unexpected submitted targets are rejected for the no-target Tibbers play route"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGS·018/024 Tibbers records an evidence-only representative ordinary hand play route, source-to-base unit baseline, and all public battlefield unit damage-3 baseline.",
+      "runtimePath": [
+        "PLAY_CARD:TIBBERS",
+        "PAY_BASE_8",
+        "ZERO_TARGET_STACK_ENTRY",
+        "PLAY_SOURCE_TO_BASE_AS_UNIT",
+        "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_3"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 8 and creates a zero-target stack item",
+        "stack pass-pass resolution moves the source to base as a 7-power unit",
+        "public battlefield units take exactly 3 damage from the all-battlefield damage route",
+        "opponent-controlled battlefield objects that are not battlefield units are skipped by the resolution path",
+        "unexpected submitted targets are rejected for the no-target Tibbers play route"
+      ],
+      "notCovered": [
+        "all battlefield-wide damage cards and alternate damage amounts beyond this representative Tibbers route",
+        "damage prevention / replacement / cleanup and lethal-damage trigger interactions beyond existing adjacent regressions",
+        "formal multi-battlefield precision beyond current public battlefield unit enumeration",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+        "PaymentEngine beyond ordinary pay 8",
+        "LayerEngine / effective power and continuous-effect interactions",
+        "hidden-info / redaction matrix beyond current public battlefield route",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C66VerifiedFunctionalUnits": 1,
+      "stage4C66VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-c168bd394c moved into 4C-66 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "all battlefield-wide damage cards and alternate damage amounts beyond this representative Tibbers route",
+      "damage prevention / replacement / cleanup and lethal-damage trigger interactions beyond existing adjacent regressions",
+      "formal multi-battlefield precision beyond current public battlefield unit enumeration",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+      "PaymentEngine beyond ordinary pay 8",
+      "LayerEngine / effective power and continuous-effect interactions",
+      "hidden-info / redaction matrix beyond current public battlefield route",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focused": "3/3 passed",
+      "battlefieldDamageRegression": "63/63 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
