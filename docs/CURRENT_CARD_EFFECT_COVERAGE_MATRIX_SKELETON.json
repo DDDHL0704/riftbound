@@ -27347,6 +27347,19 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C68": {
+        "stage": "4C-68",
+        "overlayRef": "stage4CBatch68TreasureGolemCreateFourGoldEvidence",
+        "overlayStatus": "TREASURE_GOLEM_CREATE_FOUR_GOLD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "3/3 passed",
+          "goldTokenRegression": "30/30 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-68 records an evidence-only representative Gold equipment token creation route: Treasure Golem ordinary hand play pays 8, creates a zero-target stack item, enters base as a 9-power unit on pass-pass resolution, creates four exhausted Gold equipment tokens in base, rejects unexpected targets before mutation, and leaves 4B status unchanged."
+        }
       }
     },
     {
@@ -98787,6 +98800,35 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C68": {
+        "stage": "4C-68",
+        "overlayRef": "stage4CBatch68TreasureGolemCreateFourGoldEvidence",
+        "overlayStatus": "TREASURE_GOLEM_CREATE_FOUR_GOLD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_TREASURE_GOLEM_FROM_HAND",
+          "PAY_BASE_8",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "CREATE_FOUR_EXHAUSTED_GOLD_EQUIPMENT_TOKENS"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "3/3 passed",
+          "goldTokenRegression": "30/30 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-68 records an evidence-only representative Gold equipment token creation route: Treasure Golem ordinary hand play pays 8, creates a zero-target stack item, enters base as a 9-power unit on pass-pass resolution, creates four exhausted Gold equipment tokens in base, rejects unexpected targets before mutation, and leaves 4B status unchanged."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 8 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to base as a 9-power unit",
+          "resolution creates exactly four exhausted Gold equipment tokens in the controller base",
+          "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or Gold token creation",
+          "Gold-token adjacent regression remains passing across Treasure Golem, Honest Broker, Jungle Ambush, Blood Money, and Painful Payoff paths"
+        ]
       }
     },
     {
@@ -179671,6 +179713,159 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focused": "2/2 passed",
       "mechanicalReadyRegression": "32/32 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch68TreasureGolemCreateFourGoldEvidence": {
+    "stage": "4C-68",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "TREASURE_GOLEM_CREATE_FOUR_GOLD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Treasure Golem SFD·174/221 representative ordinary hand PLAY_CARD, pay 8, zero-target stack resolution, source-to-base unit creation, and four exhausted Gold equipment token creation evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-7472703e56",
+        "representativeCardNo": "SFD·174/221",
+        "representativeCardId": 33270,
+        "cardNos": [
+          "SFD·174/221"
+        ],
+        "cardIds": [
+          33270
+        ],
+        "snapshotEntries": 1,
+        "name": "宝藏魔像",
+        "effectKinds": [
+          "TREASURE_GOLEM_PLAY_UNIT_CREATE_FOUR_GOLD"
+        ],
+        "riskScore": 3,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C68": {
+          "stage": "4C-68",
+          "overlayRef": "stage4CBatch68TreasureGolemCreateFourGoldEvidence",
+          "overlayStatus": "TREASURE_GOLEM_CREATE_FOUR_GOLD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_TREASURE_GOLEM_FROM_HAND",
+            "PAY_BASE_8",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_UNIT",
+            "CREATE_FOUR_EXHAUSTED_GOLD_EQUIPMENT_TOKENS"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focused": "3/3 passed",
+            "goldTokenRegression": "30/30 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-68 records an evidence-only representative Gold equipment token creation route: Treasure Golem ordinary hand play pays 8, creates a zero-target stack item, enters base as a 9-power unit on pass-pass resolution, creates four exhausted Gold equipment tokens in base, rejects unexpected targets before mutation, and leaves 4B status unchanged."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 8 and creates a zero-target stack item",
+            "stack pass-pass resolution moves the source to base as a 9-power unit",
+            "resolution creates exactly four exhausted Gold equipment tokens in the controller base",
+            "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or Gold token creation",
+            "Gold-token adjacent regression remains passing across Treasure Golem, Honest Broker, Jungle Ambush, Blood Money, and Painful Payoff paths"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD·174/221 Treasure Golem records an evidence-only representative ordinary hand play route, source-to-base unit baseline, four exhausted Gold equipment token creation baseline, and unexpected-target rejection baseline.",
+      "runtimePath": [
+        "PLAY_CARD:TREASURE_GOLEM",
+        "PAY_BASE_8",
+        "ZERO_TARGET_STACK_ENTRY",
+        "PLAY_SOURCE_TO_BASE_AS_UNIT",
+        "CREATE_FOUR_EXHAUSTED_GOLD_EQUIPMENT_TOKENS"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 8 and creates a zero-target stack item",
+        "stack pass-pass resolution moves the source to base as a 9-power unit",
+        "resolution creates exactly four exhausted Gold equipment tokens in the controller base",
+        "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or Gold token creation",
+        "Gold-token adjacent regression remains passing across Treasure Golem, Honest Broker, Jungle Ambush, Blood Money, and Painful Payoff paths"
+      ],
+      "notCovered": [
+        "all Gold-token creation cards and alternate token counts beyond this representative Treasure Golem route",
+        "complete destination selection for created tokens beyond current base-token representative route",
+        "Gold equipment spend / activation / extra-mana interactions beyond existing adjacent regressions",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+        "PaymentEngine beyond ordinary pay 8",
+        "equipment attachment / cleanup / replacement interactions",
+        "LayerEngine / continuous-effect interactions",
+        "hidden-info / redaction matrix beyond current public token route",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C68VerifiedFunctionalUnits": 1,
+      "stage4C68VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-7472703e56 moved into 4C-68 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "all Gold-token creation cards and alternate token counts beyond this representative Treasure Golem route",
+      "complete destination selection for created tokens beyond current base-token representative route",
+      "Gold equipment spend / activation / extra-mana interactions beyond existing adjacent regressions",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+      "PaymentEngine beyond ordinary pay 8",
+      "equipment attachment / cleanup / replacement interactions",
+      "LayerEngine / continuous-effect interactions",
+      "hidden-info / redaction matrix beyond current public token route",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focused": "3/3 passed",
+      "goldTokenRegression": "30/30 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
