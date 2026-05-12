@@ -28802,6 +28802,36 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C62": {
+        "stage": "4C-62",
+        "overlayRef": "stage4CBatch62HuntReadyFriendlyUnitsGuard",
+        "overlayStatus": "HUNT_READY_FRIENDLY_UNITS_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_HUNT_FROM_HAND",
+          "PAY_BASE_1",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "READY_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+          "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_ENEMY_OBJECTS",
+          "EXPLICIT_TARGET_NO_MUTATION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "10/10 passed",
+          "readyFieldUnitRegression": "121/121 passed",
+          "backendFull": "3731/3731 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Representative Hunt zero-target ready-all-friendly-public-field-units guard only; no full-official claim."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 1 with no explicit targets",
+          "stack pass-pass resolution readies friendly public field units",
+          "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not readied",
+          "enemy field units are outside the ready set",
+          "any explicit target rejects before payment or stack mutation"
+        ]
       }
     },
     {
@@ -101867,6 +101897,36 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C62": {
+        "stage": "4C-62",
+        "overlayRef": "stage4CBatch62HuntReadyFriendlyUnitsGuard",
+        "overlayStatus": "HUNT_READY_FRIENDLY_UNITS_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_HUNT_FROM_HAND",
+          "PAY_BASE_1",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "READY_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+          "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_ENEMY_OBJECTS",
+          "EXPLICIT_TARGET_NO_MUTATION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "10/10 passed",
+          "readyFieldUnitRegression": "121/121 passed",
+          "backendFull": "3731/3731 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-62 records only the narrow Hunt representative ready-all-friendly-units guard: ordinary hand pay 1, zero-target stack resolution, friendly public field units readied, non-unit/hidden/dirty/enemy objects excluded, and explicit target no-mutation rejection."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 1 with no explicit targets",
+          "stack pass-pass resolution readies friendly public field units",
+          "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not readied",
+          "enemy field units are outside the ready set",
+          "any explicit target rejects before payment or stack mutation"
+        ]
       }
     },
     {
@@ -178451,5 +178511,154 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3722/3722 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch62HuntReadyFriendlyUnitsGuard": {
+    "stage": "4C-62",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "HUNT_READY_FRIENDLY_UNITS_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Hunt SFD-204/221 representative ordinary hand PLAY_CARD, pay 1, zero-target friendly public field-unit ready resolution, non-unit/hidden/dirty/enemy exclusion, and explicit-target no-mutation evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-f877e60407",
+        "representativeCardNo": "SFD·204/221",
+        "representativeCardId": 33303,
+        "cardNos": [
+          "SFD·204/221"
+        ],
+        "cardIds": [
+          33303
+        ],
+        "snapshotEntries": 1,
+        "name": "狩猎",
+        "effectKinds": [
+          "HUNT_READY_ALL_FRIENDLY_UNITS"
+        ],
+        "riskScore": 0,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C62": {
+          "stage": "4C-62",
+          "overlayRef": "stage4CBatch62HuntReadyFriendlyUnitsGuard",
+          "overlayStatus": "HUNT_READY_FRIENDLY_UNITS_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_HUNT_FROM_HAND",
+            "PAY_BASE_1",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "READY_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+            "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_ENEMY_OBJECTS",
+            "EXPLICIT_TARGET_NO_MUTATION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "10/10 passed",
+            "readyFieldUnitRegression": "121/121 passed",
+            "backendFull": "3731/3731 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-62 records only the narrow Hunt representative ready-all-friendly-units guard: ordinary hand pay 1, zero-target stack resolution, friendly public field units readied, non-unit/hidden/dirty/enemy objects excluded, and explicit target no-mutation rejection."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 1 with no explicit targets",
+            "stack pass-pass resolution readies friendly public field units",
+            "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not readied",
+            "enemy field units are outside the ready set",
+            "any explicit target rejects before payment or stack mutation"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD·204/221 Hunt records a narrow representative ordinary hand play route and friendly public field-unit ready guard baseline.",
+      "runtimePath": [
+        "PLAY_CARD:HUNT",
+        "PAY_BASE_1",
+        "ZERO_TARGET_STACK_ITEM",
+        "READY_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+        "EXPLICIT_TARGET_NO_MUTATION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 1 with no explicit targets",
+        "stack pass-pass resolution readies friendly public field units",
+        "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not readied",
+        "enemy field units are outside the ready set",
+        "any explicit target rejects before payment or stack mutation"
+      ],
+      "notCovered": [
+        "formal multi-battlefield precision beyond current public field unit filtering",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR targeting / stack lifecycle",
+        "full PaymentEngine beyond ordinary pay 1",
+        "readiness duration / replacement / prevention interactions outside the representative ready set",
+        "LayerEngine / effective power and continuous-effect interactions",
+        "hidden-info / redaction matrix",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C62VerifiedFunctionalUnits": 1,
+      "stage4C62VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-f877e60407 moved into 4C-62 representative guard coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3731/3731 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "formal multi-battlefield precision beyond current public field unit filtering",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR targeting / stack lifecycle",
+      "full PaymentEngine beyond ordinary pay 1",
+      "readiness duration / replacement / prevention interactions outside the representative ready set",
+      "LayerEngine / effective power and continuous-effect interactions",
+      "hidden-info / redaction matrix",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+      "focused": "10/10 passed",
+      "readyFieldUnitRegression": "121/121 passed",
+      "backendFull": "3731/3731 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3731/3731 passed; frontend build passed; Chrome smoke passed"
   }
 }
