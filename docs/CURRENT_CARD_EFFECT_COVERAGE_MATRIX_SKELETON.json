@@ -14451,6 +14451,15 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C80": {
+        "stage": "4C-80",
+        "overlayRef": "stage4CBatch80BulletTimePowerDamageEvidence",
+        "overlayStatus": "BULLET_TIME_POWER_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-b646702ec0",
+        "representativeEvidence": "p2-preflight-play-bullet-time-power-damage-enemy-battlefield; insufficient power rejection; typed power and recycle payment resource regressions",
+        "fullOfficial": false,
+        "statusImpact": "stage4B unchanged; representative evidence only"
       }
     },
     {
@@ -74362,6 +74371,40 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C80": {
+        "stage": "4C-80",
+        "overlayRef": "stage4CBatch80BulletTimePowerDamageEvidence",
+        "overlayStatus": "BULLET_TIME_POWER_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_BULLET_TIME_FROM_HAND",
+          "PAY_BASE_1_MANA",
+          "SELECT_SPEND_POWER_OPTIONAL_COST_AMOUNT",
+          "ZERO_TARGET_STACK_ITEM_WITH_DAMAGE_AMOUNT",
+          "STACK_PASS_PASS_RESOLUTION",
+          "DAMAGE_ALL_ENEMY_BATTLEFIELD_UNITS_BY_POWER_SPENT",
+          "INSUFFICIENT_POWER_COST_REJECTION",
+          "TYPED_POWER_AND_RECYCLE_PAYMENT_RESOURCE_GUARDS"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedBulletTimeRegression": "24/24 passed",
+          "paymentDamageStackRegression": "250/250 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-80 records evidence-only representative Bullet Time ordinary hand play, pay base 1 plus SPEND_POWER amount, zero-target stack damageAmount, pass/pass enemy battlefield damage, insufficient power rejection, and typed/recycle payment resource guards. Complete JFAQ p6, full battle/spell-duel timing, full PaymentEngine, full FEPR, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 1 mana plus SPEND_POWER amount and creates a zero-target stack item carrying damageAmount from the paid power",
+          "the representative fixture resolves through pass/pass priority and deals the paid amount to enemy battlefield units while leaving enemy base and friendly battlefield units unaffected",
+          "the representative fixture moves the resolved spell to graveyard and drains the spent rune pool",
+          "insufficient power for the requested SPEND_POWER amount is rejected without treating the damage route as payable",
+          "typed power prompts and commands accept matching trait power, reject missing required traits, and debit only the selected matching trait",
+          "RECYCLE_RUNE payment resources can supplement spend-power costs exactly, including required multi-resource and generic mixed-trait contribution routes, while over-recycle and wrong-trait routes remain guarded",
+          "adjacent payment / stack / priority / enemy battlefield damage regression remains green without claiming complete JFAQ p6 or full battle timing coverage",
+          "frontend build and Chrome smoke remain green after the evidence-only overlay"
+        ]
       }
     },
     {
@@ -182273,6 +182316,174 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedControlRegression": "18/18 passed",
       "controlBattlefieldTargetStackPaymentRegression": "1718/1718 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch80BulletTimePowerDamageEvidence": {
+    "stage": "4C-80",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "BULLET_TIME_POWER_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Bullet Time OGN·268/298 representative ordinary hand PLAY_CARD, pay base 1 plus SPEND_POWER amount, zero-target stack damageAmount, pass/pass damage to enemy battlefield units by power spent, insufficient power rejection, and typed/recycle payment resource guards while keeping complete JFAQ p6, complete battle/spell-duel lifecycle, complete PaymentEngine, complete FEPR, and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-b646702ec0",
+        "representativeCardNo": "OGN·268/298",
+        "representativeCardId": 31511,
+        "cardNos": [
+          "OGN·268/298"
+        ],
+        "cardIds": [
+          31511
+        ],
+        "snapshotEntries": 1,
+        "name": "弹幕时间",
+        "category": "专属法术",
+        "effectKinds": [
+          "BULLET_TIME_DAMAGE_ENEMY_BATTLEFIELD_UNITS_BY_POWER_SPENT"
+        ],
+        "riskScore": 47,
+        "faqRefs": [
+          "JFAQ-251023 p6"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p6"
+        ],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "JFAQ-251023 p6"
+          ],
+          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C80": {
+          "stage": "4C-80",
+          "overlayRef": "stage4CBatch80BulletTimePowerDamageEvidence",
+          "overlayStatus": "BULLET_TIME_POWER_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_BULLET_TIME_FROM_HAND",
+            "PAY_BASE_1_MANA",
+            "SELECT_SPEND_POWER_OPTIONAL_COST_AMOUNT",
+            "ZERO_TARGET_STACK_ITEM_WITH_DAMAGE_AMOUNT",
+            "STACK_PASS_PASS_RESOLUTION",
+            "DAMAGE_ALL_ENEMY_BATTLEFIELD_UNITS_BY_POWER_SPENT",
+            "INSUFFICIENT_POWER_COST_REJECTION",
+            "TYPED_POWER_AND_RECYCLE_PAYMENT_RESOURCE_GUARDS"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedBulletTimeRegression": "24/24 passed",
+            "paymentDamageStackRegression": "250/250 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-80 records evidence-only representative Bullet Time ordinary hand play, pay base 1 plus SPEND_POWER amount, zero-target stack damageAmount, pass/pass enemy battlefield damage, insufficient power rejection, and typed/recycle payment resource guards. Complete JFAQ p6, full battle/spell-duel timing, full PaymentEngine, full FEPR, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 1 mana plus SPEND_POWER amount and creates a zero-target stack item carrying damageAmount from the paid power",
+            "the representative fixture resolves through pass/pass priority and deals the paid amount to enemy battlefield units while leaving enemy base and friendly battlefield units unaffected",
+            "the representative fixture moves the resolved spell to graveyard and drains the spent rune pool",
+            "insufficient power for the requested SPEND_POWER amount is rejected without treating the damage route as payable",
+            "typed power prompts and commands accept matching trait power, reject missing required traits, and debit only the selected matching trait",
+            "RECYCLE_RUNE payment resources can supplement spend-power costs exactly, including required multi-resource and generic mixed-trait contribution routes, while over-recycle and wrong-trait routes remain guarded",
+            "adjacent payment / stack / priority / enemy battlefield damage regression remains green without claiming complete JFAQ p6 or full battle timing coverage",
+            "frontend build and Chrome smoke remain green after the evidence-only overlay"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·268/298 Bullet Time records representative ordinary stack route: pay base 1 mana plus a SPEND_POWER amount, create a zero-target stack item carrying damageAmount from paid power, pass/pass resolution, and deal that amount to enemy battlefield units. This remains evidence-only and does not resolve complete JFAQ p6, complete battle/spell-duel lifecycle, full PaymentEngine, full FEPR, or full official coverage.",
+      "runtimePath": [
+        "PLAY_CARD_BULLET_TIME_FROM_HAND",
+        "PAY_BASE_1_MANA",
+        "SELECT_SPEND_POWER_OPTIONAL_COST_AMOUNT",
+        "ZERO_TARGET_STACK_ITEM_WITH_DAMAGE_AMOUNT",
+        "STACK_PASS_PASS_RESOLUTION",
+        "DAMAGE_ALL_ENEMY_BATTLEFIELD_UNITS_BY_POWER_SPENT",
+        "INSUFFICIENT_POWER_COST_REJECTION",
+        "TYPED_POWER_AND_RECYCLE_PAYMENT_RESOURCE_GUARDS"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 1 mana plus SPEND_POWER amount and creates a zero-target stack item carrying damageAmount from the paid power",
+        "the representative fixture resolves through pass/pass priority and deals the paid amount to enemy battlefield units while leaving enemy base and friendly battlefield units unaffected",
+        "the representative fixture moves the resolved spell to graveyard and drains the spent rune pool",
+        "insufficient power for the requested SPEND_POWER amount is rejected without treating the damage route as payable",
+        "typed power prompts and commands accept matching trait power, reject missing required traits, and debit only the selected matching trait",
+        "RECYCLE_RUNE payment resources can supplement spend-power costs exactly, including required multi-resource and generic mixed-trait contribution routes, while over-recycle and wrong-trait routes remain guarded",
+        "adjacent payment / stack / priority / enemy battlefield damage regression remains green without claiming complete JFAQ p6 or full battle timing coverage",
+        "frontend build and Chrome smoke remain green after the evidence-only overlay"
+      ],
+      "notCovered": [
+        "complete JFAQ-251023 p6 adjudication beyond the represented power-spent damage route",
+        "complete battle / spell-duel lifecycle and ASSIGN_COMBAT_DAMAGE timing interactions",
+        "complete PaymentEngine semantics beyond typed power and recycle payment resource representative guards",
+        "complete FEPR target / stack / timing windows matrix",
+        "complete prevention / replacement / layer interactions for noncombat damage",
+        "hidden-info / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C80VerifiedFunctionalUnits": 1,
+      "stage4C80VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-b646702ec0 moved into 4C-80 representative power-spent enemy battlefield damage evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete JFAQ-251023 p6 adjudication beyond the represented power-spent damage route",
+      "complete battle / spell-duel lifecycle and ASSIGN_COMBAT_DAMAGE timing interactions",
+      "complete PaymentEngine semantics beyond typed power and recycle payment resource representative guards",
+      "complete FEPR target / stack / timing windows matrix",
+      "complete prevention / replacement / layer interactions for noncombat damage",
+      "hidden-info / redaction matrix",
+      "1009 / 811 full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedBulletTimeRegression": "24/24 passed",
+      "paymentDamageStackRegression": "250/250 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
