@@ -1197,6 +1197,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-0ec69ae7e6",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -1237,6 +1246,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-0ec69ae7e6",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -1277,6 +1295,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-0ec69ae7e6",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -3045,6 +3072,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-39041f4562",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -3085,6 +3121,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-39041f4562",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -3125,6 +3170,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-39041f4562",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -32051,6 +32105,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-0ec69ae7e6",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -32091,6 +32154,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-0ec69ae7e6",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -32131,6 +32203,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-0ec69ae7e6",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -32171,6 +32252,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-39041f4562",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -32211,6 +32301,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-39041f4562",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -32251,6 +32350,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-39041f4562",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -44797,6 +44905,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-0ec69ae7e6",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -44837,6 +44954,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-0ec69ae7e6",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -44877,6 +45003,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-39041f4562",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -44917,6 +45052,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-39041f4562",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -47771,6 +47915,42 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "OFFICIAL_RUNE_CARDS_MAPPED_TO_RUNE_RESOURCE_DOMAIN",
+          "RUNE_CARDS_NOT_DIRECT_PLAY_CARD_REGISTRY",
+          "CONTROLLED_BASE_RUNE_RECYCLE_RUNE_PAYMENT_RESOURCE",
+          "PAYMENT_RESOURCE_POWER_BY_CHOICE_TRAIT_METADATA",
+          "TYPED_RED_SPEND_POWER_MATCHING_RED_RESOURCE_ACCEPTED",
+          "TYPED_RED_SPEND_POWER_BLUE_RESOURCE_REJECTED",
+          "GENERIC_SPEND_POWER_MIXED_TRAIT_RESOURCE_ACCEPTED",
+          "DOUBLE_RED_RESOURCE_REQUIRED_WHEN_SHORTFALL_IS_TWO",
+          "OVER_RECYCLE_NO_MUTATION_GUARD",
+          "HUB_TYPED_PAYMENT_SEEDS_AND_CHROME_SMOKE"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedRuneResourceRegression": "10/10 passed",
+          "runeResourcePaymentPromptRegression": "240/240 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-85 records evidence-only red/blue rune resource-domain payment-resource coverage: non-play domain mapping, rune cards not direct PLAY_CARD sources, controlled base rune RECYCLE_RUNE contribution, typed trait filtering, generic mixed-trait payment, exact-resource and over-recycle guards, and Hub seed / UI smoke coverage. Complete rune lifecycle, complete PaymentEngine, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "P6 catalog baseline maps all rune cards to RUNE_RESOURCE_DOMAIN while keeping rune cards outside direct PLAY_CARD behavior registry",
+          "RECYCLE_RUNE prompt metadata is sourcePolicy controlled-trait-base-rune and returns the rune to the rune deck bottom as a payment resource action",
+          "paymentResourcePowerByChoice exposes server-computed trait and power for each controlled base rune candidate instead of requiring frontend inference",
+          "typed red SPEND_POWER can use a red rune payment resource to satisfy an exact shortfall and records RUNE_RECYCLED plus COST_PAID payloads",
+          "typed red SPEND_POWER rejects a blue rune payment resource with no state mutation",
+          "generic SPEND_POWER can use either red or blue server-offered payment resource while exact-resource and over-recycle guards prevent excess contribution",
+          "Hub development seeds cover single, double, mixed typed, and mixed generic recycle payment paths through ActionPrompt and authoritative snapshot",
+          "frontend build and Chrome smoke remain green after the evidence-only overlay"
+        ]
       }
     },
     {
@@ -51440,6 +51620,42 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C85": {
+        "stage": "4C-85",
+        "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+        "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "OFFICIAL_RUNE_CARDS_MAPPED_TO_RUNE_RESOURCE_DOMAIN",
+          "RUNE_CARDS_NOT_DIRECT_PLAY_CARD_REGISTRY",
+          "CONTROLLED_BASE_RUNE_RECYCLE_RUNE_PAYMENT_RESOURCE",
+          "PAYMENT_RESOURCE_POWER_BY_CHOICE_TRAIT_METADATA",
+          "TYPED_RED_SPEND_POWER_MATCHING_RED_RESOURCE_ACCEPTED",
+          "TYPED_RED_SPEND_POWER_BLUE_RESOURCE_REJECTED",
+          "GENERIC_SPEND_POWER_MIXED_TRAIT_RESOURCE_ACCEPTED",
+          "DOUBLE_RED_RESOURCE_REQUIRED_WHEN_SHORTFALL_IS_TWO",
+          "OVER_RECYCLE_NO_MUTATION_GUARD",
+          "HUB_TYPED_PAYMENT_SEEDS_AND_CHROME_SMOKE"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedRuneResourceRegression": "10/10 passed",
+          "runeResourcePaymentPromptRegression": "240/240 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-85 records evidence-only red/blue rune resource-domain payment-resource coverage: non-play domain mapping, rune cards not direct PLAY_CARD sources, controlled base rune RECYCLE_RUNE contribution, typed trait filtering, generic mixed-trait payment, exact-resource and over-recycle guards, and Hub seed / UI smoke coverage. Complete rune lifecycle, complete PaymentEngine, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "P6 catalog baseline maps all rune cards to RUNE_RESOURCE_DOMAIN while keeping rune cards outside direct PLAY_CARD behavior registry",
+          "RECYCLE_RUNE prompt metadata is sourcePolicy controlled-trait-base-rune and returns the rune to the rune deck bottom as a payment resource action",
+          "paymentResourcePowerByChoice exposes server-computed trait and power for each controlled base rune candidate instead of requiring frontend inference",
+          "typed red SPEND_POWER can use a red rune payment resource to satisfy an exact shortfall and records RUNE_RECYCLED plus COST_PAID payloads",
+          "typed red SPEND_POWER rejects a blue rune payment resource with no state mutation",
+          "generic SPEND_POWER can use either red or blue server-offered payment resource while exact-resource and over-recycle guards prevent excess contribution",
+          "Hub development seeds cover single, double, mixed typed, and mixed generic recycle payment paths through ActionPrompt and authoritative snapshot",
+          "frontend build and Chrome smoke remain green after the evidence-only overlay"
+        ]
       }
     },
     {
@@ -183303,6 +183519,268 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedSourceUnitRegression": "484/484 passed",
       "sourceUnitTargetStackPaymentRegression": "1847/1847 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch85RuneResourceDomainEvidence": {
+    "stage": "4C-85",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record red/blue basic rune RUNE_RESOURCE_DOMAIN representative payment-resource evidence for FU-0ec69ae7e6 and FU-39041f4562: official rune cards map to a non-play resource domain, are not direct PLAY_CARD registry entries, and controlled base runes can be used by server-provided RECYCLE_RUNE payment resource choices with trait/power metadata for typed and generic SPEND_POWER paths. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-0ec69ae7e6",
+        "representativeCardNo": "OGN·007/298",
+        "representativeCardId": 31211,
+        "cardNos": [
+          "OGN·007/298",
+          "OGN·007a/298",
+          "OGN·007b/298",
+          "SFD·R01",
+          "SFD·R01a",
+          "SFD·R01b",
+          "UNL-R01",
+          "UNL-R01a"
+        ],
+        "cardIds": [
+          31211,
+          31212,
+          31213,
+          33366,
+          33367,
+          33368,
+          34804,
+          34805
+        ],
+        "snapshotEntries": 8,
+        "name": "炽烈符文",
+        "category": "符文",
+        "effectKinds": [
+          "RUNE_RESOURCE_DOMAIN"
+        ],
+        "riskScore": 8,
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p20"
+        ],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C85": {
+          "stage": "4C-85",
+          "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+          "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "OFFICIAL_RUNE_CARDS_MAPPED_TO_RUNE_RESOURCE_DOMAIN",
+            "RUNE_CARDS_NOT_DIRECT_PLAY_CARD_REGISTRY",
+            "CONTROLLED_BASE_RUNE_RECYCLE_RUNE_PAYMENT_RESOURCE",
+            "PAYMENT_RESOURCE_POWER_BY_CHOICE_TRAIT_METADATA",
+            "TYPED_RED_SPEND_POWER_MATCHING_RED_RESOURCE_ACCEPTED",
+            "TYPED_RED_SPEND_POWER_BLUE_RESOURCE_REJECTED",
+            "GENERIC_SPEND_POWER_MIXED_TRAIT_RESOURCE_ACCEPTED",
+            "DOUBLE_RED_RESOURCE_REQUIRED_WHEN_SHORTFALL_IS_TWO",
+            "OVER_RECYCLE_NO_MUTATION_GUARD",
+            "HUB_TYPED_PAYMENT_SEEDS_AND_CHROME_SMOKE"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedRuneResourceRegression": "10/10 passed",
+            "runeResourcePaymentPromptRegression": "240/240 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-85 records evidence-only red/blue rune resource-domain payment-resource coverage: non-play domain mapping, rune cards not direct PLAY_CARD sources, controlled base rune RECYCLE_RUNE contribution, typed trait filtering, generic mixed-trait payment, exact-resource and over-recycle guards, and Hub seed / UI smoke coverage. Complete rune lifecycle, complete PaymentEngine, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "P6 catalog baseline maps all rune cards to RUNE_RESOURCE_DOMAIN while keeping rune cards outside direct PLAY_CARD behavior registry",
+            "RECYCLE_RUNE prompt metadata is sourcePolicy controlled-trait-base-rune and returns the rune to the rune deck bottom as a payment resource action",
+            "paymentResourcePowerByChoice exposes server-computed trait and power for each controlled base rune candidate instead of requiring frontend inference",
+            "typed red SPEND_POWER can use a red rune payment resource to satisfy an exact shortfall and records RUNE_RECYCLED plus COST_PAID payloads",
+            "typed red SPEND_POWER rejects a blue rune payment resource with no state mutation",
+            "generic SPEND_POWER can use either red or blue server-offered payment resource while exact-resource and over-recycle guards prevent excess contribution",
+            "Hub development seeds cover single, double, mixed typed, and mixed generic recycle payment paths through ActionPrompt and authoritative snapshot",
+            "frontend build and Chrome smoke remain green after the evidence-only overlay"
+          ]
+        }
+      },
+      {
+        "functionalUnitId": "FU-39041f4562",
+        "representativeCardNo": "OGN·042/298",
+        "representativeCardId": 31252,
+        "cardNos": [
+          "OGN·042/298",
+          "OGN·042a/298",
+          "OGN·042b/298",
+          "SFD·R02",
+          "SFD·R02a",
+          "SFD·R02b",
+          "UNL-R02",
+          "UNL-R02a"
+        ],
+        "cardIds": [
+          31252,
+          31253,
+          31254,
+          33369,
+          33370,
+          33371,
+          34806,
+          34807
+        ],
+        "snapshotEntries": 8,
+        "name": "翠意符文",
+        "category": "符文",
+        "effectKinds": [
+          "RUNE_RESOURCE_DOMAIN"
+        ],
+        "riskScore": 8,
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p20"
+        ],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C85": {
+          "stage": "4C-85",
+          "overlayRef": "stage4CBatch85RuneResourceDomainEvidence",
+          "overlayStatus": "RUNE_RESOURCE_DOMAIN_PAYMENT_RESOURCE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "OFFICIAL_RUNE_CARDS_MAPPED_TO_RUNE_RESOURCE_DOMAIN",
+            "RUNE_CARDS_NOT_DIRECT_PLAY_CARD_REGISTRY",
+            "CONTROLLED_BASE_RUNE_RECYCLE_RUNE_PAYMENT_RESOURCE",
+            "PAYMENT_RESOURCE_POWER_BY_CHOICE_TRAIT_METADATA",
+            "TYPED_RED_SPEND_POWER_MATCHING_RED_RESOURCE_ACCEPTED",
+            "TYPED_RED_SPEND_POWER_BLUE_RESOURCE_REJECTED",
+            "GENERIC_SPEND_POWER_MIXED_TRAIT_RESOURCE_ACCEPTED",
+            "DOUBLE_RED_RESOURCE_REQUIRED_WHEN_SHORTFALL_IS_TWO",
+            "OVER_RECYCLE_NO_MUTATION_GUARD",
+            "HUB_TYPED_PAYMENT_SEEDS_AND_CHROME_SMOKE"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedRuneResourceRegression": "10/10 passed",
+            "runeResourcePaymentPromptRegression": "240/240 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-85 records evidence-only red/blue rune resource-domain payment-resource coverage: non-play domain mapping, rune cards not direct PLAY_CARD sources, controlled base rune RECYCLE_RUNE contribution, typed trait filtering, generic mixed-trait payment, exact-resource and over-recycle guards, and Hub seed / UI smoke coverage. Complete rune lifecycle, complete PaymentEngine, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "P6 catalog baseline maps all rune cards to RUNE_RESOURCE_DOMAIN while keeping rune cards outside direct PLAY_CARD behavior registry",
+            "RECYCLE_RUNE prompt metadata is sourcePolicy controlled-trait-base-rune and returns the rune to the rune deck bottom as a payment resource action",
+            "paymentResourcePowerByChoice exposes server-computed trait and power for each controlled base rune candidate instead of requiring frontend inference",
+            "typed red SPEND_POWER can use a red rune payment resource to satisfy an exact shortfall and records RUNE_RECYCLED plus COST_PAID payloads",
+            "typed red SPEND_POWER rejects a blue rune payment resource with no state mutation",
+            "generic SPEND_POWER can use either red or blue server-offered payment resource while exact-resource and over-recycle guards prevent excess contribution",
+            "Hub development seeds cover single, double, mixed typed, and mixed generic recycle payment paths through ActionPrompt and authoritative snapshot",
+            "frontend build and Chrome smoke remain green after the evidence-only overlay"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "The two red/blue basic rune FUs record representative non-play resource-domain payment evidence: official rune entries are mapped to RUNE_RESOURCE_DOMAIN instead of direct PLAY_CARD behavior, controlled base runes produce server-computed RECYCLE_RUNE payment resource choices with trait/power metadata, typed red costs accept matching red resources and reject blue resources, generic costs can accept either trait exactly, and multi-resource / over-recycle guards preserve authoritative no-mutation semantics. This remains evidence-only and does not close complete rune lifecycle or complete PaymentEngine.",
+      "runtimePath": [
+        "OFFICIAL_RUNE_CARDS_MAPPED_TO_RUNE_RESOURCE_DOMAIN",
+        "RUNE_CARDS_NOT_DIRECT_PLAY_CARD_REGISTRY",
+        "CONTROLLED_BASE_RUNE_RECYCLE_RUNE_PAYMENT_RESOURCE",
+        "PAYMENT_RESOURCE_POWER_BY_CHOICE_TRAIT_METADATA",
+        "TYPED_RED_SPEND_POWER_MATCHING_RED_RESOURCE_ACCEPTED",
+        "TYPED_RED_SPEND_POWER_BLUE_RESOURCE_REJECTED",
+        "GENERIC_SPEND_POWER_MIXED_TRAIT_RESOURCE_ACCEPTED",
+        "DOUBLE_RED_RESOURCE_REQUIRED_WHEN_SHORTFALL_IS_TWO",
+        "OVER_RECYCLE_NO_MUTATION_GUARD",
+        "HUB_TYPED_PAYMENT_SEEDS_AND_CHROME_SMOKE"
+      ],
+      "guardEvidence": [
+        "P6 catalog baseline maps all rune cards to RUNE_RESOURCE_DOMAIN while keeping rune cards outside direct PLAY_CARD behavior registry",
+        "RECYCLE_RUNE prompt metadata is sourcePolicy controlled-trait-base-rune and returns the rune to the rune deck bottom as a payment resource action",
+        "paymentResourcePowerByChoice exposes server-computed trait and power for each controlled base rune candidate instead of requiring frontend inference",
+        "typed red SPEND_POWER can use a red rune payment resource to satisfy an exact shortfall and records RUNE_RECYCLED plus COST_PAID payloads",
+        "typed red SPEND_POWER rejects a blue rune payment resource with no state mutation",
+        "generic SPEND_POWER can use either red or blue server-offered payment resource while exact-resource and over-recycle guards prevent excess contribution",
+        "Hub development seeds cover single, double, mixed typed, and mixed generic recycle payment paths through ActionPrompt and authoritative snapshot",
+        "frontend build and Chrome smoke remain green after the evidence-only overlay"
+      ],
+      "notCovered": [
+        "complete rune call / first-turn / turn-start / tap-rune / recycle timing lifecycle",
+        "complete rune color and trait taxonomy beyond represented red / blue resource-domain payment evidence",
+        "complete PaymentEngine quote / authorize / commit model",
+        "alternative costs, cost reduction / increase, extra costs, and all reaction payment windows",
+        "cross-command payment resource integration for every action family",
+        "hidden-info / replay / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C85VerifiedFunctionalUnits": 2,
+      "stage4C85VerifiedSnapshotEntries": 16,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-0ec69ae7e6 and FU-39041f4562 moved into 4C-85 representative rune resource-domain evidence coverage. The 4B IMPLEMENTED_TESTED queue without a Stage 4C overlay is now empty in this matrix pass; next work requires a fresh A/E risk pass over remaining P0/P1 domains rather than a full-official upgrade."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete rune call / first-turn / turn-start / tap-rune / recycle timing lifecycle",
+      "complete rune color and trait taxonomy beyond represented red / blue resource-domain payment evidence",
+      "complete PaymentEngine quote / authorize / commit model",
+      "alternative costs, cost reduction / increase, extra costs, and all reaction payment windows",
+      "cross-command payment resource integration for every action family",
+      "hidden-info / replay / redaction matrix",
+      "1009 / 811 full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedRuneResourceRegression": "10/10 passed",
+      "runeResourcePaymentPromptRegression": "240/240 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
