@@ -12009,6 +12009,13 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C70": {
+        "stage": "4C-70",
+        "overlayRef": "stage4CBatch70SkullcrackBattlefieldStunEvidence",
+        "overlayStatus": "SKULLCRACK_FRIENDLY_AND_ENEMY_BATTLEFIELD_STUN_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "automatedTestStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "note": "Stage 4C-70 records an evidence-only representative both-sides battlefield stun route: Skullcrack ordinary hand play pays 2, targets a friendly battlefield unit then an enemy battlefield unit, creates a stack item, applies STUNNED to both units on pass-pass resolution, rejects wrong-order/base/same-side targets before mutation, and leaves 4B status unchanged."
       }
     },
     {
@@ -69380,6 +69387,36 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C70": {
+        "stage": "4C-70",
+        "overlayRef": "stage4CBatch70SkullcrackBattlefieldStunEvidence",
+        "overlayStatus": "SKULLCRACK_FRIENDLY_AND_ENEMY_BATTLEFIELD_STUN_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_SKULLCRACK_FROM_HAND",
+          "PAY_BASE_2",
+          "SELECT_FRIENDLY_BATTLEFIELD_UNIT_THEN_ENEMY_BATTLEFIELD_UNIT",
+          "STACK_PASS_PASS_RESOLUTION",
+          "APPLY_STUNNED_TO_FRIENDLY_BATTLEFIELD_UNIT",
+          "APPLY_STUNNED_TO_ENEMY_BATTLEFIELD_UNIT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "2/2 passed",
+          "stunBattlefieldRegression": "64/64 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-70 records an evidence-only representative both-sides battlefield stun route: Skullcrack ordinary hand play pays 2, targets a friendly battlefield unit then an enemy battlefield unit, creates a stack item, applies STUNNED to both units on pass-pass resolution, rejects wrong-order/base/same-side targets before mutation, and leaves 4B status unchanged."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 2 and creates a two-target stack item",
+          "target slot 0 must be a friendly public battlefield unit and target slot 1 must be an enemy public battlefield unit",
+          "stack pass-pass resolution applies STUNNED to both selected battlefield units",
+          "the source spell moves to the controller graveyard after resolution",
+          "wrong target order, friendly base unit target, enemy base unit target, and same-side second target are rejected before payment, stack creation, or status mutation",
+          "stun / battlefield status adjacent regression remains passing across Skullcrack, Rune Prison, Kerplunk, Heroic Charge, Zenith Blade, Solari Leader, and other Stunned-status paths"
+        ]
       }
     },
     {
@@ -180081,6 +180118,165 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focused": "2/2 passed",
       "minionTokenRegression": "18/18 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch70SkullcrackBattlefieldStunEvidence": {
+    "stage": "4C-70",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "SKULLCRACK_FRIENDLY_AND_ENEMY_BATTLEFIELD_STUN_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Skullcrack OGN·220/298 representative ordinary hand PLAY_CARD, pay 2, friendly battlefield unit then enemy battlefield unit target order, stack resolution, and STUNNED application to both targets without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-ee886701e4",
+        "representativeCardNo": "OGN·220/298",
+        "representativeCardId": 31458,
+        "cardNos": [
+          "OGN·220/298"
+        ],
+        "cardIds": [
+          31458
+        ],
+        "snapshotEntries": 1,
+        "name": "强手裂颅",
+        "effectKinds": [
+          "SKULLCRACK_STUN_FRIENDLY_AND_ENEMY_BATTLEFIELD_UNITS"
+        ],
+        "riskScore": 77,
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p23"
+        ],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p23"
+          ],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C70": {
+          "stage": "4C-70",
+          "overlayRef": "stage4CBatch70SkullcrackBattlefieldStunEvidence",
+          "overlayStatus": "SKULLCRACK_FRIENDLY_AND_ENEMY_BATTLEFIELD_STUN_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_SKULLCRACK_FROM_HAND",
+            "PAY_BASE_2",
+            "SELECT_FRIENDLY_BATTLEFIELD_UNIT_THEN_ENEMY_BATTLEFIELD_UNIT",
+            "STACK_PASS_PASS_RESOLUTION",
+            "APPLY_STUNNED_TO_FRIENDLY_BATTLEFIELD_UNIT",
+            "APPLY_STUNNED_TO_ENEMY_BATTLEFIELD_UNIT"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focused": "2/2 passed",
+            "stunBattlefieldRegression": "64/64 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-70 records an evidence-only representative both-sides battlefield stun route: Skullcrack ordinary hand play pays 2, targets a friendly battlefield unit then an enemy battlefield unit, creates a stack item, applies STUNNED to both units on pass-pass resolution, rejects wrong-order/base/same-side targets before mutation, and leaves 4B status unchanged."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 2 and creates a two-target stack item",
+            "target slot 0 must be a friendly public battlefield unit and target slot 1 must be an enemy public battlefield unit",
+            "stack pass-pass resolution applies STUNNED to both selected battlefield units",
+            "the source spell moves to the controller graveyard after resolution",
+            "wrong target order, friendly base unit target, enemy base unit target, and same-side second target are rejected before payment, stack creation, or status mutation",
+            "stun / battlefield status adjacent regression remains passing across Skullcrack, Rune Prison, Kerplunk, Heroic Charge, Zenith Blade, Solari Leader, and other Stunned-status paths"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·220/298 Skullcrack records an evidence-only representative ordinary hand play route, friendly-then-enemy battlefield unit target-order baseline, and STUNNED application baseline.",
+      "runtimePath": [
+        "PLAY_CARD:SKULLCRACK",
+        "PAY_BASE_2",
+        "TARGET_SLOT_0:FRIENDLY_BATTLEFIELD_UNIT",
+        "TARGET_SLOT_1:ENEMY_BATTLEFIELD_UNIT",
+        "STACK_PASS_PASS_RESOLUTION",
+        "APPLY_STUNNED_TO_BOTH_TARGETS"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 2 and creates a two-target stack item",
+        "target slot 0 must be a friendly public battlefield unit and target slot 1 must be an enemy public battlefield unit",
+        "stack pass-pass resolution applies STUNNED to both selected battlefield units",
+        "the source spell moves to the controller graveyard after resolution",
+        "wrong target order, friendly base unit target, enemy base unit target, and same-side second target are rejected before payment, stack creation, or status mutation",
+        "stun / battlefield status adjacent regression remains passing across Skullcrack, Rune Prison, Kerplunk, Heroic Charge, Zenith Blade, Solari Leader, and other Stunned-status paths"
+      ],
+      "notCovered": [
+        "same-battlefield precision beyond the current single-battlefield representative model",
+        "standby / reaction and quick / spell-duel timing despite card text mentioning 迅捷 and 待命",
+        "full FEPR target and stack lifecycle beyond ordinary play and pass-pass resolution",
+        "PaymentEngine beyond ordinary pay 2",
+        "status duration / cleanup / replacement and prevention interactions beyond the representative until-end-of-turn status marker",
+        "LayerEngine / continuous-effect interactions",
+        "hidden-info / redaction matrix beyond current public battlefield-unit targets",
+        "complete SOUL-JFAQ-260114 p23 adjudication beyond this representative target-order route",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C70VerifiedFunctionalUnits": 1,
+      "stage4C70VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-ee886701e4 moved into 4C-70 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "same-battlefield precision beyond the current single-battlefield representative model",
+      "standby / reaction and quick / spell-duel timing despite card text mentioning 迅捷 and 待命",
+      "full FEPR target and stack lifecycle beyond ordinary play and pass-pass resolution",
+      "PaymentEngine beyond ordinary pay 2",
+      "status duration / cleanup / replacement and prevention interactions beyond the representative until-end-of-turn status marker",
+      "LayerEngine / continuous-effect interactions",
+      "hidden-info / redaction matrix beyond current public battlefield-unit targets",
+      "complete SOUL-JFAQ-260114 p23 adjudication beyond this representative target-order route",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focused": "2/2 passed",
+      "stunBattlefieldRegression": "64/64 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
