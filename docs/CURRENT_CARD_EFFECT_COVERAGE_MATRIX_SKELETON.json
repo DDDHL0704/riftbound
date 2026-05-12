@@ -3584,6 +3584,34 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C56": {
+        "stage": "4C-56",
+        "overlayRef": "stage4CBatch56SecretArtMercyGrantBoonNoTaxGuard",
+        "overlayStatus": "SECRET_ART_MERCY_GRANT_BOON_NO_TAX_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_SECRET_ART_MERCY_FROM_HAND",
+          "PAY_BASE_3",
+          "FRIENDLY_UNIT_TARGET",
+          "GRANT_BOON_TAG_AND_POWER_PLUS_1",
+          "FRIENDLY_SPELLSHIELD_NO_TAX_GUARD"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_VERIFIED_NOT_FULL_OFFICIAL",
+          "focused": "87/87 passed",
+          "regression": "133/133 passed",
+          "backendFull": "3668/3668 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-56 records only the narrow Secret Art! Mercy representative guard: ordinary hand play, pay 3, friendly public field unit target gains Boon +1, friendly Spellshield no tax, invalid non-unit/hidden targets rejected, and prompt parity for legacy custom-tag public field units."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and targets a friendly unit",
+          "representative route grants the Boon tag and +1 power",
+          "friendly Spellshield target records no spellshield tax",
+          "friendly equipment/spell/rune and face-down standby reject without mutation",
+          "legacy custom-tag public field unit remains a valid prompt target"
+        ]
       }
     },
     {
@@ -51721,6 +51749,34 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C56": {
+        "stage": "4C-56",
+        "overlayRef": "stage4CBatch56SecretArtMercyGrantBoonNoTaxGuard",
+        "overlayStatus": "SECRET_ART_MERCY_GRANT_BOON_NO_TAX_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_SECRET_ART_MERCY_FROM_HAND",
+          "PAY_BASE_3",
+          "FRIENDLY_UNIT_TARGET",
+          "GRANT_BOON_TAG_AND_POWER_PLUS_1",
+          "FRIENDLY_SPELLSHIELD_NO_TAX_GUARD"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_VERIFIED_NOT_FULL_OFFICIAL",
+          "focused": "87/87 passed",
+          "regression": "133/133 passed",
+          "backendFull": "3668/3668 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-56 records only the narrow Secret Art! Mercy representative guard: ordinary hand play, pay 3, friendly public field unit target gains Boon +1, friendly Spellshield no tax, invalid non-unit/hidden targets rejected, and prompt parity for legacy custom-tag public field units."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and targets a friendly unit",
+          "representative route grants the Boon tag and +1 power",
+          "friendly Spellshield target records no spellshield tax",
+          "friendly equipment/spell/rune and face-down standby reject without mutation",
+          "legacy custom-tag public field unit remains a valid prompt target"
+        ]
       }
     },
     {
@@ -177118,14 +177174,6 @@
     "nextPressureCandidateFunctionalUnits": {
       "followOnCandidates": [
         {
-          "functionalUnitId": "FU-3461727400",
-          "representativeCardNo": "OGN·053/298",
-          "representativeCardId": 31265,
-          "name": "秘奥义！慈悲度魂落",
-          "snapshotEntries": 1,
-          "note": "Single-entry high-risk direct spell candidate with no existing 4C overlay."
-        },
-        {
           "functionalUnitId": "FU-f0eb0fb704",
           "representativeCardNo": "UNL-083/219",
           "representativeCardId": 34618,
@@ -177177,7 +177225,7 @@
     ],
     "remainingP2": [
       "UNL-150/219 / FU-9f7cb73dc4 remains separately covered by 4C-48, not by 4C-55",
-      "FU-3461727400 remains a clean single-entry high-risk direct spell candidate"
+      "FU-3461727400 moved to 4C-56 representative guard coverage and remains not full-official"
     ],
   "validation": {
     "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
@@ -177187,5 +177235,139 @@
     "chromeSmoke": "passed"
   },
   "fullBackendBuildSmoke": "backend full 3656/3656 passed; frontend build passed; Chrome smoke passed"
-}
+},
+  "stage4CBatch56SecretArtMercyGrantBoonNoTaxGuard": {
+    "stage": "4C-56",
+    "updatedAt": "2026-05-12",
+    "overlayStatus": "SECRET_ART_MERCY_GRANT_BOON_NO_TAX_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Secret Art! Mercy OGN-053/298 test-only representative ordinary hand PLAY_CARD, pay 3, friendly public field unit Boon +1, friendly Spellshield no-tax, invalid-target no-mutation, and prompt parity evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-3461727400",
+        "representativeCardNo": "OGN·053/298",
+        "representativeCardId": 31265,
+        "cardNos": [
+          "OGN·053/298"
+        ],
+        "cardIds": [
+          31265
+        ],
+        "snapshotEntries": 1,
+        "name": "秘奥义！慈悲度魂落",
+        "effectKinds": [
+          "SECRET_ART_MERCY_GRANT_BOON_NO_GLOBAL_BONUS"
+        ],
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C56": {
+          "stage": "4C-56",
+          "overlayRef": "stage4CBatch56SecretArtMercyGrantBoonNoTaxGuard",
+          "overlayStatus": "SECRET_ART_MERCY_GRANT_BOON_NO_TAX_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_SECRET_ART_MERCY_FROM_HAND",
+            "PAY_BASE_3",
+            "FRIENDLY_UNIT_TARGET",
+            "GRANT_BOON_TAG_AND_POWER_PLUS_1",
+            "FRIENDLY_SPELLSHIELD_NO_TAX_GUARD",
+            "INVALID_TARGET_NO_MUTATION",
+            "PROMPT_VISIBLE_FIELD_UNIT_PARITY"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_VERIFIED_NOT_FULL_OFFICIAL",
+            "focused": "87/87 passed",
+            "regression": "133/133 passed",
+            "backendFull": "3668/3668 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Core FriendlyUnit target validation rejects friendly equipment/spell/rune/face-down standby while prompt candidates retain legacy custom-tag public field units."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3 and targets a friendly public field unit",
+            "representative route grants the Boon tag and +1 power",
+            "friendly Spellshield target records no spellshield tax",
+            "friendly equipment/spell/rune and face-down standby reject without mutation",
+            "legacy custom-tag public field unit remains a valid prompt target"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN-053/298 Secret Art! Mercy records a narrow representative ordinary hand play route and target guard baseline.",
+      "runtimePath": [
+        "PLAY_CARD:SECRET_ART_MERCY",
+        "PAY_BASE_3",
+        "FRIENDLY_PUBLIC_FIELD_UNIT_TARGET",
+        "BOON_TAG_AND_POWER_PLUS_1",
+        "FRIENDLY_SPELLSHIELD_NO_TAX",
+        "INVALID_TARGET_NO_MUTATION"
+      ],
+      "notCovered": [
+        "global all-boons extra +1 this turn",
+        "standby / reaction and quick / spell-duel breadth",
+        "LayerEngine / duration cleanup",
+        "full target matrix",
+        "full Spellshield tax matrix",
+        "PaymentEngine full officialization",
+        "FAQ adjudication",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C56VerifiedFunctionalUnits": 1,
+      "stage4C56VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3668/3668 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "global all-boons extra +1 this turn",
+      "standby / reaction and quick / spell-duel breadth",
+      "LayerEngine / duration cleanup",
+      "full target matrix",
+      "full Spellshield tax matrix",
+      "PaymentEngine full officialization",
+      "FAQ adjudication",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_GUARD_VERIFIED_NOT_FULL_OFFICIAL",
+      "focused": "87/87 passed",
+      "regression": "133/133 passed",
+      "backendFull": "3668/3668 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3668/3668 passed; frontend build passed; Chrome smoke passed"
+  }
 }
