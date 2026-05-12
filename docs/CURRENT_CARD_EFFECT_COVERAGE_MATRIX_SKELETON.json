@@ -15261,6 +15261,27 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C73": {
+        "stage": "4C-73",
+        "overlayRef": "stage4CBatch73PlunderAlleyBattlefieldEvidence",
+        "overlayStatus": "PLUNDER_ALLEY_BATTLEFIELD_DEFEND_MOVE_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedPlunderAlleyRegression": "3/3 passed",
+          "battlefieldRegression": "137/137 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-73 records evidence-only representative Plunder Alley battlefield-domain route: prompt exposes battlefield destination and defender target, invalid extra target is rejected with localized message, valid declare-battle resolves BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE and moves the chosen surviving defender to base, and dirty attacker-controlled battlefield source is rejected before mutation."
+        },
+        "guardEvidence": [
+          "development seed exposes OGN·285/298 battlefield as DECLARE_BATTLE destination and surviving defender as target choice",
+          "submitting more than one battlefield target is rejected with localized InvalidTarget and no internal English command/card text leak",
+          "valid declare-battle resolves BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE and emits UNIT_MOVED_TO_BASE",
+          "chosen defender leaves battlefield, enters controller base, and clears defending state",
+          "attacker-controlled dirty battlefield source is rejected before battlefield/base zone mutation"
+        ],
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade"
       }
     },
     {
@@ -75864,6 +75885,36 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C73": {
+        "stage": "4C-73",
+        "overlayRef": "stage4CBatch73PlunderAlleyBattlefieldEvidence",
+        "overlayStatus": "PLUNDER_ALLEY_BATTLEFIELD_DEFEND_MOVE_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "DEVELOPMENT_SEED_BATTLEFIELD_DEFEND_MOVE_TO_BASE",
+          "DECLARE_BATTLE_TARGETING_PLUNDER_ALLEY",
+          "COMBAT_ASSIGNMENT_RESOLUTION",
+          "BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE_TRIGGER",
+          "UNIT_MOVED_TO_BASE",
+          "INVALID_EXTRA_BATTLEFIELD_TARGET_REJECTION",
+          "DIRTY_ATTACKER_CONTROLLED_BATTLEFIELD_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedPlunderAlleyRegression": "3/3 passed",
+          "battlefieldRegression": "137/137 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-73 records evidence-only representative Plunder Alley battlefield-domain route: prompt exposes battlefield destination and defender target, invalid extra target is rejected with localized message, valid declare-battle resolves BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE and moves the chosen surviving defender to base, and dirty attacker-controlled battlefield source is rejected before mutation."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "development seed exposes OGN·285/298 battlefield as DECLARE_BATTLE destination and surviving defender as target choice",
+          "submitting more than one battlefield target is rejected with localized InvalidTarget and no internal English command/card text leak",
+          "valid declare-battle resolves BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE and emits UNIT_MOVED_TO_BASE",
+          "chosen defender leaves battlefield, enters controller base, and clears defending state",
+          "attacker-controlled dirty battlefield source is rejected before battlefield/base zone mutation"
+        ]
       }
     },
     {
@@ -180703,6 +180754,179 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedHextechRayRegression": "4/4 passed",
       "damageSwiftCleanupRegression": "202/202 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch73PlunderAlleyBattlefieldEvidence": {
+    "stage": "4C-73",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "PLUNDER_ALLEY_BATTLEFIELD_DEFEND_MOVE_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Plunder Alley OGN·285/298 representative battlefield-domain defend move-to-base evidence while keeping the full BATTLEFIELD_RULE_DOMAIN, FAQ-wide adjudication, and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-90673ef9fd",
+        "representativeCardNo": "OGN·285/298",
+        "representativeCardId": 31530,
+        "cardNos": [
+          "OGN·285/298"
+        ],
+        "cardIds": [
+          31530
+        ],
+        "snapshotEntries": 1,
+        "name": "劫掠船巷",
+        "category": "战场",
+        "effectKinds": [
+          "BATTLEFIELD_RULE_DOMAIN"
+        ],
+        "riskScore": 65,
+        "faqRefs": [
+          "JFAQ-251023 p5",
+          "JFAQ-251023 p6"
+        ],
+        "rulesRefs": [
+          "JFAQ-251023 p5",
+          "JFAQ-251023 p6"
+        ],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "JFAQ-251023 p5",
+            "JFAQ-251023 p6"
+          ],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C73": {
+          "stage": "4C-73",
+          "overlayRef": "stage4CBatch73PlunderAlleyBattlefieldEvidence",
+          "overlayStatus": "PLUNDER_ALLEY_BATTLEFIELD_DEFEND_MOVE_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "DEVELOPMENT_SEED_BATTLEFIELD_DEFEND_MOVE_TO_BASE",
+            "DECLARE_BATTLE_TARGETING_PLUNDER_ALLEY",
+            "COMBAT_ASSIGNMENT_RESOLUTION",
+            "BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE_TRIGGER",
+            "UNIT_MOVED_TO_BASE",
+            "INVALID_EXTRA_BATTLEFIELD_TARGET_REJECTION",
+            "DIRTY_ATTACKER_CONTROLLED_BATTLEFIELD_REJECTION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedPlunderAlleyRegression": "3/3 passed",
+            "battlefieldRegression": "137/137 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-73 records evidence-only representative Plunder Alley battlefield-domain route: prompt exposes battlefield destination and defender target, invalid extra target is rejected with localized message, valid declare-battle resolves BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE and moves the chosen surviving defender to base, and dirty attacker-controlled battlefield source is rejected before mutation."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "development seed exposes OGN·285/298 battlefield as DECLARE_BATTLE destination and surviving defender as target choice",
+            "submitting more than one battlefield target is rejected with localized InvalidTarget and no internal English command/card text leak",
+            "valid declare-battle resolves BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE and emits UNIT_MOVED_TO_BASE",
+            "chosen defender leaves battlefield, enters controller base, and clears defending state",
+            "attacker-controlled dirty battlefield source is rejected before battlefield/base zone mutation"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·285/298 Plunder Alley records representative battlefield-domain defend move-to-base route. This is not a normal PLAY_CARD route and does not claim complete battlefield card text or full BATTLEFIELD_RULE_DOMAIN coverage.",
+      "runtimePath": [
+        "DEVELOPMENT_SEED_BATTLEFIELD_DEFEND_MOVE_TO_BASE",
+        "DECLARE_BATTLE_TARGETING_PLUNDER_ALLEY",
+        "COMBAT_ASSIGNMENT_RESOLUTION",
+        "BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE_TRIGGER",
+        "UNIT_MOVED_TO_BASE",
+        "INVALID_EXTRA_BATTLEFIELD_TARGET_REJECTION",
+        "DIRTY_ATTACKER_CONTROLLED_BATTLEFIELD_REJECTION"
+      ],
+      "guardEvidence": [
+        "development seed exposes OGN·285/298 battlefield as DECLARE_BATTLE destination and surviving defender as target choice",
+        "submitting more than one battlefield target is rejected with localized InvalidTarget and no internal English command/card text leak",
+        "valid declare-battle resolves BATTLEFIELD_DEFENSE_MOVE_FRIENDLY_UNIT_TO_BASE and emits UNIT_MOVED_TO_BASE",
+        "chosen defender leaves battlefield, enters controller base, and clears defending state",
+        "attacker-controlled dirty battlefield source is rejected before battlefield/base zone mutation"
+      ],
+      "notCovered": [
+        "complete BATTLEFIELD_RULE_DOMAIN coverage across all battlefield cards",
+        "full JFAQ-251023 p5-p6 battlefield lifecycle and cleanup adjudication",
+        "full battle / spell-duel / assign-combat-damage lifecycle",
+        "all control freeze/release and zone movement permutations",
+        "full FEPR target and timing windows",
+        "hidden-info / redaction matrix",
+        "formal 18-step E2E acceptance",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C73VerifiedFunctionalUnits": 1,
+      "stage4C73VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-5bcc4063c2",
+          "cardNo": "SFD·143/221",
+          "note": "Sivir shared-oracle haste/no-optional route is the next high-risk actual card-effect candidate after the battlefield-domain pass."
+        },
+        {
+          "functionalUnitId": "FU-265c03a141",
+          "cardNo": "OGS·008/024",
+          "note": "Gentleman Duel mutual power damage remains a high-risk spell candidate."
+        }
+      ],
+      "note": "FU-90673ef9fd moved into 4C-73 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete BATTLEFIELD_RULE_DOMAIN coverage across all battlefield cards",
+      "full JFAQ-251023 p5-p6 battlefield lifecycle and cleanup adjudication",
+      "full battle / spell-duel / assign-combat-damage lifecycle",
+      "all control freeze/release and zone movement permutations",
+      "full FEPR target and timing windows",
+      "hidden-info / redaction matrix",
+      "formal 18-step E2E acceptance",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedPlunderAlleyRegression": "3/3 passed",
+      "battlefieldRegression": "137/137 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
