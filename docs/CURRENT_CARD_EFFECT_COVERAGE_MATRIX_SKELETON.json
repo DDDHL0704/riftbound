@@ -25642,6 +25642,39 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C74": {
+        "stage": "4C-74",
+        "overlayRef": "stage4CBatch74SivirHasteEvidence",
+        "overlayStatus": "SIVIR_HASTE_READY_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_SIVIR_NO_OPTIONAL_HASTE_FROM_HAND",
+          "PAY_BASE_4",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_4_POWER_HASTE_UNIT",
+          "PLAY_CARD_SIVIR_HASTE_READY_OPTIONAL_COST",
+          "PAY_BASE_4_PLUS_HASTE_READY_1_MANA_1_PURPLE_POWER",
+          "UNIT_PLAYED_ACTIVE_WITH_HASTE_READY_FLAG",
+          "UNEXPECTED_TARGET_REJECTION",
+          "WRONG_TRAIT_POWER_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedSivirHasteRegression": "78/78 passed",
+          "hastePaymentRegression": "103/103 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-74 records evidence-only representative Sivir no-optional Haste play-unit and HASTE_READY optional-cost routes for SFD·143/221 and SFD·143a/221. Exact broader PaymentEngine semantics, wild-rune count, +2/Roam branch, LayerEngine, and cleanup/control matrices remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary no-optional PLAY_CARD route pays base 4, creates a zero-target stack item, and resolves Sivir to base as a 4-power CARD_TYPE:UNIT with the Haste keyword tag",
+          "SFD·143/221 and SFD·143a/221 share the same representative functional unit and both keep direct-card-behavior evidence",
+          "HASTE_READY representative branch pays base 4 plus 1 mana and 1 purple power, records optionalCosts=[HASTE_READY], and resolves with hasteReadyOptionalCostPaid=true and isExhausted=false",
+          "unexpected target submission is rejected through the shared source-unit target guard before mutation",
+          "wrong-trait power for Sivir HASTE_READY is rejected with InsufficientCost and preserves hand, mana, and power state hash"
+        ]
       }
     },
     {
@@ -25687,6 +25720,39 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C74": {
+        "stage": "4C-74",
+        "overlayRef": "stage4CBatch74SivirHasteEvidence",
+        "overlayStatus": "SIVIR_HASTE_READY_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_SIVIR_NO_OPTIONAL_HASTE_FROM_HAND",
+          "PAY_BASE_4",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_4_POWER_HASTE_UNIT",
+          "PLAY_CARD_SIVIR_HASTE_READY_OPTIONAL_COST",
+          "PAY_BASE_4_PLUS_HASTE_READY_1_MANA_1_PURPLE_POWER",
+          "UNIT_PLAYED_ACTIVE_WITH_HASTE_READY_FLAG",
+          "UNEXPECTED_TARGET_REJECTION",
+          "WRONG_TRAIT_POWER_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedSivirHasteRegression": "78/78 passed",
+          "hastePaymentRegression": "103/103 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-74 records evidence-only representative Sivir no-optional Haste play-unit and HASTE_READY optional-cost routes for SFD·143/221 and SFD·143a/221. Exact broader PaymentEngine semantics, wild-rune count, +2/Roam branch, LayerEngine, and cleanup/control matrices remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary no-optional PLAY_CARD route pays base 4, creates a zero-target stack item, and resolves Sivir to base as a 4-power CARD_TYPE:UNIT with the Haste keyword tag",
+          "SFD·143/221 and SFD·143a/221 share the same representative functional unit and both keep direct-card-behavior evidence",
+          "HASTE_READY representative branch pays base 4 plus 1 mana and 1 purple power, records optionalCosts=[HASTE_READY], and resolves with hasteReadyOptionalCostPaid=true and isExhausted=false",
+          "unexpected target submission is rejected through the shared source-unit target guard before mutation",
+          "wrong-trait power for Sivir HASTE_READY is rejected with InsufficientCost and preserves hand, mana, and power state hash"
+        ]
       }
     },
     {
@@ -95193,6 +95259,39 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C74": {
+        "stage": "4C-74",
+        "overlayRef": "stage4CBatch74SivirHasteEvidence",
+        "overlayStatus": "SIVIR_HASTE_READY_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_SIVIR_NO_OPTIONAL_HASTE_FROM_HAND",
+          "PAY_BASE_4",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_4_POWER_HASTE_UNIT",
+          "PLAY_CARD_SIVIR_HASTE_READY_OPTIONAL_COST",
+          "PAY_BASE_4_PLUS_HASTE_READY_1_MANA_1_PURPLE_POWER",
+          "UNIT_PLAYED_ACTIVE_WITH_HASTE_READY_FLAG",
+          "UNEXPECTED_TARGET_REJECTION",
+          "WRONG_TRAIT_POWER_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedSivirHasteRegression": "78/78 passed",
+          "hastePaymentRegression": "103/103 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-74 records evidence-only representative Sivir no-optional Haste play-unit and HASTE_READY optional-cost routes for SFD·143/221 and SFD·143a/221. Exact broader PaymentEngine semantics, wild-rune count, +2/Roam branch, LayerEngine, and cleanup/control matrices remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary no-optional PLAY_CARD route pays base 4, creates a zero-target stack item, and resolves Sivir to base as a 4-power CARD_TYPE:UNIT with the Haste keyword tag",
+          "SFD·143/221 and SFD·143a/221 share the same representative functional unit and both keep direct-card-behavior evidence",
+          "HASTE_READY representative branch pays base 4 plus 1 mana and 1 purple power, records optionalCosts=[HASTE_READY], and resolves with hasteReadyOptionalCostPaid=true and isExhausted=false",
+          "unexpected target submission is rejected through the shared source-unit target guard before mutation",
+          "wrong-trait power for Sivir HASTE_READY is rejected with InsufficientCost and preserves hand, mana, and power state hash"
+        ]
       }
     },
     {
@@ -180927,6 +181026,186 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedPlunderAlleyRegression": "3/3 passed",
       "battlefieldRegression": "137/137 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch74SivirHasteEvidence": {
+    "stage": "4C-74",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "SIVIR_HASTE_READY_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Sivir SFD·143/221 and SFD·143a/221 representative ordinary hand PLAY_CARD no-optional Haste unit evidence plus representative HASTE_READY optional-cost branch while keeping complete PaymentEngine, LayerEngine, cleanup/control movement, wild-rune, +2/Roam, and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-5bcc4063c2",
+        "representativeCardNo": "SFD·143/221",
+        "representativeCardId": 33234,
+        "cardNos": [
+          "SFD·143/221",
+          "SFD·143a/221"
+        ],
+        "cardIds": [
+          33234,
+          33235
+        ],
+        "snapshotEntries": 2,
+        "name": "希维尔",
+        "category": "英雄单位",
+        "effectKinds": [
+          "SIVIR_ALT_A_PLAY_UNIT_NO_OPTIONAL_HASTE",
+          "SIVIR_PLAY_UNIT_NO_OPTIONAL_HASTE"
+        ],
+        "riskScore": 62,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "SHARED_ORACLE_IMPLEMENTATION",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C74": {
+          "stage": "4C-74",
+          "overlayRef": "stage4CBatch74SivirHasteEvidence",
+          "overlayStatus": "SIVIR_HASTE_READY_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_SIVIR_NO_OPTIONAL_HASTE_FROM_HAND",
+            "PAY_BASE_4",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_4_POWER_HASTE_UNIT",
+            "PLAY_CARD_SIVIR_HASTE_READY_OPTIONAL_COST",
+            "PAY_BASE_4_PLUS_HASTE_READY_1_MANA_1_PURPLE_POWER",
+            "UNIT_PLAYED_ACTIVE_WITH_HASTE_READY_FLAG",
+            "UNEXPECTED_TARGET_REJECTION",
+            "WRONG_TRAIT_POWER_REJECTION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedSivirHasteRegression": "78/78 passed",
+            "hastePaymentRegression": "103/103 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-74 records evidence-only representative Sivir no-optional Haste play-unit and HASTE_READY optional-cost routes for SFD·143/221 and SFD·143a/221. Exact broader PaymentEngine semantics, wild-rune count, +2/Roam branch, LayerEngine, and cleanup/control matrices remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary no-optional PLAY_CARD route pays base 4, creates a zero-target stack item, and resolves Sivir to base as a 4-power CARD_TYPE:UNIT with the Haste keyword tag",
+            "SFD·143/221 and SFD·143a/221 share the same representative functional unit and both keep direct-card-behavior evidence",
+            "HASTE_READY representative branch pays base 4 plus 1 mana and 1 purple power, records optionalCosts=[HASTE_READY], and resolves with hasteReadyOptionalCostPaid=true and isExhausted=false",
+            "unexpected target submission is rejected through the shared source-unit target guard before mutation",
+            "wrong-trait power for Sivir HASTE_READY is rejected with InsufficientCost and preserves hand, mana, and power state hash"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD·143/221 and SFD·143a/221 Sivir record representative ordinary no-optional Haste play-unit route plus HASTE_READY 1 mana + 1 purple power active-entry branch. This remains evidence-only and does not resolve the complete payment/layer/cleanup/control matrix.",
+      "runtimePath": [
+        "PLAY_CARD_SIVIR_NO_OPTIONAL_HASTE_FROM_HAND",
+        "PAY_BASE_4",
+        "ZERO_TARGET_STACK_ENTRY",
+        "STACK_PASS_PASS_RESOLUTION",
+        "PLAY_SOURCE_TO_BASE_AS_4_POWER_HASTE_UNIT",
+        "PLAY_CARD_SIVIR_HASTE_READY_OPTIONAL_COST",
+        "PAY_BASE_4_PLUS_HASTE_READY_1_MANA_1_PURPLE_POWER",
+        "UNIT_PLAYED_ACTIVE_WITH_HASTE_READY_FLAG",
+        "UNEXPECTED_TARGET_REJECTION",
+        "WRONG_TRAIT_POWER_REJECTION"
+      ],
+      "guardEvidence": [
+        "ordinary no-optional PLAY_CARD route pays base 4, creates a zero-target stack item, and resolves Sivir to base as a 4-power CARD_TYPE:UNIT with the Haste keyword tag",
+        "SFD·143/221 and SFD·143a/221 share the same representative functional unit and both keep direct-card-behavior evidence",
+        "HASTE_READY representative branch pays base 4 plus 1 mana and 1 purple power, records optionalCosts=[HASTE_READY], and resolves with hasteReadyOptionalCostPaid=true and isExhausted=false",
+        "unexpected target submission is rejected through the shared source-unit target guard before mutation",
+        "wrong-trait power for Sivir HASTE_READY is rejected with InsufficientCost and preserves hand, mana, and power state hash"
+      ],
+      "notCovered": [
+        "exact broader PaymentEngine semantics beyond the represented HASTE_READY payment branch",
+        "universal / wild rune payment count and the two-wild-rune +2 power condition",
+        "Roam branch granted by the two-wild-rune condition",
+        "complete LayerEngine / continuous-effect ordering and duration cleanup",
+        "complete cleanup queue / replacement effects",
+        "complete control-zone movement and ownership permutations",
+        "full FEPR target / stack / timing windows",
+        "hidden-info / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C74VerifiedFunctionalUnits": 1,
+      "stage4C74VerifiedSnapshotEntries": 2,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-265c03a141",
+          "cardNo": "OGS·008/024",
+          "note": "Gentleman Duel mutual power damage remains a high-risk spell candidate after Sivir haste evidence."
+        },
+        {
+          "functionalUnitId": "FU-bf350b5796",
+          "cardNo": "SFD·078/221",
+          "note": "Syndra remains a high-risk actual card-effect candidate that needs a fresh A/E risk pass."
+        },
+        {
+          "functionalUnitId": "FU-5accdd09f9",
+          "cardNo": "SFD·115/221",
+          "note": "Long Sword remains a lower-scope equipment candidate if the next pass avoids spell/layer risk."
+        }
+      ],
+      "note": "FU-5bcc4063c2 moved into 4C-74 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete PaymentEngine and all resource/payment contribution semantics",
+      "universal / wild rune count, +2 power, and Roam branch for Sivir",
+      "complete LayerEngine / continuous effects and duration cleanup",
+      "complete cleanup queue / replacement effects",
+      "complete control-zone movement and ownership permutations",
+      "full FEPR target / stack / timing windows",
+      "hidden-info / redaction matrix",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedSivirHasteRegression": "78/78 passed",
+      "hastePaymentRegression": "103/103 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
