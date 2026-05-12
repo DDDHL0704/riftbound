@@ -7521,6 +7521,36 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C63": {
+        "stage": "4C-63",
+        "overlayRef": "stage4CBatch63AnyUnitTargetScopeGuard",
+        "overlayStatus": "ANY_UNIT_TARGET_SCOPE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_FIRST_MATE_FROM_HAND",
+          "PAY_BASE_3",
+          "TARGET_ANY_PUBLIC_FIELD_UNIT",
+          "STACK_PASS_PASS_RESOLUTION",
+          "READY_TARGET_UNIT",
+          "REJECT_NON_PUBLIC_NON_UNIT_AND_DIRTY_FIELD_TARGETS",
+          "NO_TAG_ANY_UNIT_NON_UNIT_REGRESSION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "15/15 passed",
+          "targetRegression": "16/16 passed",
+          "backendFull": "3742/3742 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-63 records a narrow AnyUnit target-scope guard: First Mate ordinary hand play pays 3, targets public field units, readies the target on stack resolution, rejects equipment/spell/rune/standby/face-down/dirty/stale/hand targets without mutation, and pins an AnyUnit no-target-required-tag non-unit rejection regression."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and accepts public friendly base or enemy battlefield unit targets",
+          "stack pass-pass resolution readies only the selected public field unit target",
+          "equipment, spell, rune, face-down standby, face-up standby, dirty controller, hand, and stale targets reject before payment or stack mutation",
+          "AnyUnit behaviors without TargetRequiredTag still reject non-unit field objects after scope filtering",
+          "existing Mirror Image AnyUnitThenFriendlyMainDeckCard unit-copy fixture remains passing for trait-only unit objects"
+        ]
       }
     },
     {
@@ -60293,6 +60323,36 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C63": {
+        "stage": "4C-63",
+        "overlayRef": "stage4CBatch63AnyUnitTargetScopeGuard",
+        "overlayStatus": "ANY_UNIT_TARGET_SCOPE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_FIRST_MATE_FROM_HAND",
+          "PAY_BASE_3",
+          "TARGET_ANY_PUBLIC_FIELD_UNIT",
+          "STACK_PASS_PASS_RESOLUTION",
+          "READY_TARGET_UNIT",
+          "REJECT_NON_PUBLIC_NON_UNIT_AND_DIRTY_FIELD_TARGETS",
+          "NO_TAG_ANY_UNIT_NON_UNIT_REGRESSION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "15/15 passed",
+          "targetRegression": "16/16 passed",
+          "backendFull": "3742/3742 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-63 records a narrow AnyUnit target-scope guard: First Mate ordinary hand play pays 3, targets public field units, readies the target on stack resolution, rejects equipment/spell/rune/standby/face-down/dirty/stale/hand targets without mutation, and pins an AnyUnit no-target-required-tag non-unit rejection regression."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and accepts public friendly base or enemy battlefield unit targets",
+          "stack pass-pass resolution readies only the selected public field unit target",
+          "equipment, spell, rune, face-down standby, face-up standby, dirty controller, hand, and stale targets reject before payment or stack mutation",
+          "AnyUnit behaviors without TargetRequiredTag still reject non-unit field objects after scope filtering",
+          "existing Mirror Image AnyUnitThenFriendlyMainDeckCard unit-copy fixture remains passing for trait-only unit objects"
+        ]
       }
     },
     {
@@ -178660,5 +178720,154 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3731/3731 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch63AnyUnitTargetScopeGuard": {
+    "stage": "4C-63",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "ANY_UNIT_TARGET_SCOPE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record First Mate OGN-132/298 representative ordinary hand PLAY_CARD, pay 3, public AnyUnit target-scope readiness, non-public/non-unit/dirty target rejection, and no-tag AnyUnit non-unit regression evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-abf504d74e",
+        "representativeCardNo": "OGN·132/298",
+        "representativeCardId": 31356,
+        "cardNos": [
+          "OGN·132/298"
+        ],
+        "cardIds": [
+          31356
+        ],
+        "snapshotEntries": 1,
+        "name": "大副",
+        "effectKinds": [
+          "FIRST_MATE_PLAY_UNIT_READY_ANOTHER_UNIT"
+        ],
+        "riskScore": 3,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C63": {
+          "stage": "4C-63",
+          "overlayRef": "stage4CBatch63AnyUnitTargetScopeGuard",
+          "overlayStatus": "ANY_UNIT_TARGET_SCOPE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_FIRST_MATE_FROM_HAND",
+            "PAY_BASE_3",
+            "TARGET_ANY_PUBLIC_FIELD_UNIT",
+            "STACK_PASS_PASS_RESOLUTION",
+            "READY_TARGET_UNIT",
+            "REJECT_NON_PUBLIC_NON_UNIT_AND_DIRTY_FIELD_TARGETS",
+            "NO_TAG_ANY_UNIT_NON_UNIT_REGRESSION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "15/15 passed",
+            "targetRegression": "16/16 passed",
+            "backendFull": "3742/3742 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-63 records a narrow AnyUnit target-scope guard: First Mate ordinary hand play pays 3, targets public field units, readies the target on stack resolution, rejects equipment/spell/rune/standby/face-down/dirty/stale/hand targets without mutation, and pins an AnyUnit no-target-required-tag non-unit rejection regression."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3 and accepts public friendly base or enemy battlefield unit targets",
+            "stack pass-pass resolution readies only the selected public field unit target",
+            "equipment, spell, rune, face-down standby, face-up standby, dirty controller, hand, and stale targets reject before payment or stack mutation",
+            "AnyUnit behaviors without TargetRequiredTag still reject non-unit field objects after scope filtering",
+            "existing Mirror Image AnyUnitThenFriendlyMainDeckCard unit-copy fixture remains passing for trait-only unit objects"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·132/298 First Mate records a narrow representative ordinary hand play route and public AnyUnit target-scope guard baseline.",
+      "runtimePath": [
+        "PLAY_CARD:FIRST_MATE",
+        "PAY_BASE_3",
+        "TARGET_ANY_PUBLIC_FIELD_UNIT",
+        "READY_TARGET_UNIT",
+        "INVALID_TARGET_NO_MUTATION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 3 and accepts public friendly base or enemy battlefield unit targets",
+        "stack pass-pass resolution readies only the selected public field unit target",
+        "equipment, spell, rune, face-down standby, face-up standby, dirty controller, hand, and stale targets reject before payment or stack mutation",
+        "AnyUnit behaviors without TargetRequiredTag still reject non-unit field objects after scope filtering",
+        "existing Mirror Image AnyUnitThenFriendlyMainDeckCard unit-copy fixture remains passing for trait-only unit objects"
+      ],
+      "notCovered": [
+        "all AnyUnit card texts and modes beyond the representative target-scope regression",
+        "formal multi-battlefield precision beyond current public field object location filtering",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+        "PaymentEngine beyond ordinary pay 3",
+        "LayerEngine / effective power and continuous-effect interactions",
+        "hidden-info / redaction matrix beyond rejection-before-mutation checks",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C63VerifiedFunctionalUnits": 1,
+      "stage4C63VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-abf504d74e moved into 4C-63 representative guard coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3742/3742 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "all AnyUnit card texts and modes beyond the representative target-scope regression",
+      "formal multi-battlefield precision beyond current public field object location filtering",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+      "PaymentEngine beyond ordinary pay 3",
+      "LayerEngine / effective power and continuous-effect interactions",
+      "hidden-info / redaction matrix beyond rejection-before-mutation checks",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+      "focused": "15/15 passed",
+      "targetRegression": "16/16 passed",
+      "backendFull": "3742/3742 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3742/3742 passed; frontend build passed; Chrome smoke passed"
   }
 }
