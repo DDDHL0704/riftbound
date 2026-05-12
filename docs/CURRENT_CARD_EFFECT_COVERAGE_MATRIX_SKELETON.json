@@ -1357,6 +1357,27 @@
         ],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C72": {
+        "stage": "4C-72",
+        "overlayRef": "stage4CBatch72HextechRayDamageEvidence",
+        "overlayStatus": "HEXTECH_RAY_DAMAGE_STACK_SWIFT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedHextechRayRegression": "4/4 passed",
+          "damageSwiftCleanupRegression": "202/202 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-72 records evidence-only representative Hextech Ray damage stack, end-turn damage cleanup, and Swift spell-duel focus routes. It leaves FAQ-wide adjudication, full timing/payment/target matrices, and full-official coverage deferred."
+        },
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 1 and requires one battlefield unit target",
+          "stack pass-pass resolution moves the spell to graveyard and applies 3 damage to the target unit",
+          "base-unit target is rejected before payment, stack creation, or mutation",
+          "end-turn representative route removes Hextech Ray damage during special cleanup and advances to the next turn",
+          "Swift representative route allows Hextech Ray in a spell-duel focus window and returns focus to the opponent after resolution"
+        ],
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade"
       }
     },
     {
@@ -47674,6 +47695,36 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C72": {
+        "stage": "4C-72",
+        "overlayRef": "stage4CBatch72HextechRayDamageEvidence",
+        "overlayStatus": "HEXTECH_RAY_DAMAGE_STACK_SWIFT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_HEXTECH_RAY_FROM_HAND",
+          "PAY_BASE_1",
+          "BATTLEFIELD_UNIT_TARGET",
+          "STACK_PASS_PASS_RESOLUTION",
+          "DEAL_3_DAMAGE_TO_TARGET_UNIT",
+          "END_TURN_DAMAGE_CLEANUP_REPRESENTATIVE",
+          "SPELL_DUEL_SWIFT_FOCUS_PLAY_REPRESENTATIVE"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedHextechRayRegression": "4/4 passed",
+          "damageSwiftCleanupRegression": "202/202 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-72 records evidence-only representative Hextech Ray damage stack, end-turn damage cleanup, and Swift spell-duel focus routes. It leaves FAQ-wide adjudication, full timing/payment/target matrices, and full-official coverage deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 1 and requires one battlefield unit target",
+          "stack pass-pass resolution moves the spell to graveyard and applies 3 damage to the target unit",
+          "base-unit target is rejected before payment, stack creation, or mutation",
+          "end-turn representative route removes Hextech Ray damage during special cleanup and advances to the next turn",
+          "Swift representative route allows Hextech Ray in a spell-duel focus window and returns focus to the opponent after resolution"
+        ]
       }
     },
     {
@@ -180471,6 +180522,187 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "keywordSourceRegression": "459/459 passed",
       "spellDuelInsightRegression": "45/45 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch72HextechRayDamageEvidence": {
+    "stage": "4C-72",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "HEXTECH_RAY_DAMAGE_STACK_SWIFT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Hextech Ray OGN·009/298 representative ordinary hand PLAY_CARD, pay 1, battlefield-unit target, stack damage 3, end-turn damage cleanup, and Swift spell-duel focus evidence while keeping FAQ-wide and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-441cb9fb7f",
+        "representativeCardNo": "OGN·009/298",
+        "representativeCardId": 31215,
+        "cardNos": [
+          "OGN·009/298"
+        ],
+        "cardIds": [
+          31215
+        ],
+        "snapshotEntries": 1,
+        "name": "海克斯射线",
+        "effectKinds": [
+          "HEXTECH_RAY_DAMAGE_3"
+        ],
+        "riskScore": 62,
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "BREAK-JFAQ-260416 p9",
+          "JFAQ-251023 p7",
+          "SOUL-JFAQ-260114 p10"
+        ],
+        "rulesRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "BREAK-JFAQ-260416 p9",
+          "CORE-260330 p59",
+          "JFAQ-251023 p7",
+          "SOUL-JFAQ-260114 p10"
+        ],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "faqRefs": [
+            "BREAK-JFAQ-260416 p7",
+            "BREAK-JFAQ-260416 p9",
+            "JFAQ-251023 p7",
+            "SOUL-JFAQ-260114 p10"
+          ],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C72": {
+          "stage": "4C-72",
+          "overlayRef": "stage4CBatch72HextechRayDamageEvidence",
+          "overlayStatus": "HEXTECH_RAY_DAMAGE_STACK_SWIFT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_HEXTECH_RAY_FROM_HAND",
+            "PAY_BASE_1",
+            "BATTLEFIELD_UNIT_TARGET",
+            "STACK_PASS_PASS_RESOLUTION",
+            "DEAL_3_DAMAGE_TO_TARGET_UNIT",
+            "END_TURN_DAMAGE_CLEANUP_REPRESENTATIVE",
+            "SPELL_DUEL_SWIFT_FOCUS_PLAY_REPRESENTATIVE"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedHextechRayRegression": "4/4 passed",
+            "damageSwiftCleanupRegression": "202/202 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-72 records evidence-only representative Hextech Ray damage stack, end-turn damage cleanup, and Swift spell-duel focus routes. It leaves FAQ-wide adjudication, full timing/payment/target matrices, and full-official coverage deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 1 and requires one battlefield unit target",
+            "stack pass-pass resolution moves the spell to graveyard and applies 3 damage to the target unit",
+            "base-unit target is rejected before payment, stack creation, or mutation",
+            "end-turn representative route removes Hextech Ray damage during special cleanup and advances to the next turn",
+            "Swift representative route allows Hextech Ray in a spell-duel focus window and returns focus to the opponent after resolution"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·009/298 Hextech Ray records representative ordinary stack damage, end-turn damage cleanup, and Swift spell-duel focus routes. This remains evidence-only and does not resolve all FAQ interactions.",
+      "runtimePath": [
+        "PLAY_CARD_HEXTECH_RAY_FROM_HAND",
+        "PAY_BASE_1",
+        "BATTLEFIELD_UNIT_TARGET",
+        "STACK_PASS_PASS_RESOLUTION",
+        "DEAL_3_DAMAGE_TO_TARGET_UNIT",
+        "END_TURN_DAMAGE_CLEANUP_REPRESENTATIVE",
+        "SPELL_DUEL_SWIFT_FOCUS_PLAY_REPRESENTATIVE"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 1 and requires one battlefield unit target",
+        "stack pass-pass resolution moves the spell to graveyard and applies 3 damage to the target unit",
+        "base-unit target is rejected before payment, stack creation, or mutation",
+        "end-turn representative route removes Hextech Ray damage during special cleanup and advances to the next turn",
+        "Swift representative route allows Hextech Ray in a spell-duel focus window and returns focus to the opponent after resolution"
+      ],
+      "notCovered": [
+        "full FAQ adjudication for BREAK-JFAQ-260416, JFAQ-251023, and SOUL-JFAQ-260114 references beyond the represented routes",
+        "complete FEPR target / stack lifecycle and all timing windows",
+        "full spell-duel lifecycle and battle damage assignment interactions",
+        "PaymentEngine beyond ordinary pay 1",
+        "all damage prevention / replacement / lethal cleanup / trigger interactions",
+        "hidden-info / redaction matrix",
+        "all battlefield-unit target-scope permutations",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C72VerifiedFunctionalUnits": 1,
+      "stage4C72VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-90673ef9fd",
+          "cardNo": "OGN·285/298",
+          "note": "Top remaining IMPLEMENTED_TESTED risk item is a battlefield rule-domain card and should get a separate domain-specific pass."
+        },
+        {
+          "functionalUnitId": "FU-5bcc4063c2",
+          "cardNo": "SFD·143/221",
+          "note": "Sivir shared-oracle haste/no-optional route remains an actual card-effect candidate after Hextech Ray."
+        }
+      ],
+      "note": "FU-441cb9fb7f moved into 4C-72 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "full FAQ adjudication for BREAK-JFAQ-260416, JFAQ-251023, and SOUL-JFAQ-260114 references beyond the represented routes",
+      "complete FEPR target / stack lifecycle and all timing windows",
+      "full spell-duel lifecycle and battle damage assignment interactions",
+      "PaymentEngine beyond ordinary pay 1",
+      "all damage prevention / replacement / lethal cleanup / trigger interactions",
+      "hidden-info / redaction matrix",
+      "all battlefield-unit target-scope permutations",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedHextechRayRegression": "4/4 passed",
+      "damageSwiftCleanupRegression": "202/202 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
