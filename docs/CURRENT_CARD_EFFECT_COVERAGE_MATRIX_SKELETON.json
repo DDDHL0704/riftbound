@@ -36275,6 +36275,38 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C57": {
+        "stage": "4C-57",
+        "overlayRef": "stage4CBatch57ReflectionsSwapFriendlyUnitsDrawGuard",
+        "overlayStatus": "REFLECTIONS_SWAP_FRIENDLY_UNITS_DRAW_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_REFLECTIONS_FROM_HAND",
+          "PAY_BASE_2",
+          "TWO_FRIENDLY_PUBLIC_FIELD_UNIT_TARGETS",
+          "AT_LEAST_ONE_EPHEMERAL_TARGET",
+          "DIFFERENT_POSITION_SWAP_GUARD",
+          "SWAP_TARGET_LOCATIONS",
+          "DRAW_1",
+          "PROMPT_LEGAL_SELECTION_PARITY"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "54/54 passed",
+          "promptRegression": "112/112 passed",
+          "backendFull": "3679/3679 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-57 records only the narrow Reflections representative swap/draw guard: ordinary hand pay 2, two friendly public field units in different represented zones, at least one Ephemeral, swap locations, draw 1, same-position/non-unit/hidden/dirty targets rejected, and prompt legalTargetSelections parity."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 2 and targets two friendly public field units",
+          "representative route requires at least one Ephemeral target",
+          "representative route requires different represented positions before command acceptance",
+          "resolution swaps base/battlefield unit locations and draws 1",
+          "no-Ephemeral, same-position, non-unit, hidden, stale, enemy, and dirty controller targets reject without mutation",
+          "prompt legalTargetSelections include only Ephemeral-qualified different-position pairs"
+        ]
       }
     },
     {
@@ -113187,6 +113219,38 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C57": {
+        "stage": "4C-57",
+        "overlayRef": "stage4CBatch57ReflectionsSwapFriendlyUnitsDrawGuard",
+        "overlayStatus": "REFLECTIONS_SWAP_FRIENDLY_UNITS_DRAW_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_REFLECTIONS_FROM_HAND",
+          "PAY_BASE_2",
+          "TWO_FRIENDLY_PUBLIC_FIELD_UNIT_TARGETS",
+          "AT_LEAST_ONE_EPHEMERAL_TARGET",
+          "DIFFERENT_POSITION_SWAP_GUARD",
+          "SWAP_TARGET_LOCATIONS",
+          "DRAW_1",
+          "PROMPT_LEGAL_SELECTION_PARITY"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "54/54 passed",
+          "promptRegression": "112/112 passed",
+          "backendFull": "3679/3679 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-57 records only the narrow Reflections representative swap/draw guard: ordinary hand pay 2, two friendly public field units in different represented zones, at least one Ephemeral, swap locations, draw 1, same-position/non-unit/hidden/dirty targets rejected, and prompt legalTargetSelections parity."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 2 and targets two friendly public field units",
+          "representative route requires at least one Ephemeral target",
+          "representative route requires different represented positions before command acceptance",
+          "resolution swaps base/battlefield unit locations and draws 1",
+          "no-Ephemeral, same-position, non-unit, hidden, stale, enemy, and dirty controller targets reject without mutation",
+          "prompt legalTargetSelections include only Ephemeral-qualified different-position pairs"
+        ]
       }
     },
     {
@@ -177172,17 +177236,8 @@
       "fullOfficialStillUncoveredFunctionalUnits": 811
     },
     "nextPressureCandidateFunctionalUnits": {
-      "followOnCandidates": [
-        {
-          "functionalUnitId": "FU-f0eb0fb704",
-          "representativeCardNo": "UNL-083/219",
-          "representativeCardId": 34618,
-          "name": "镜中幻影",
-          "snapshotEntries": 1,
-          "note": "Single-entry swap/draw candidate with no existing 4C overlay; likely higher movement coupling."
-        }
-      ],
-      "note": "Vex alt A FU-4d8ee1696b / UNL-150a/219 is the only FU and snapshot entry tagged by 4C-55."
+      "followOnCandidates": [],
+      "note": "Vex alt A FU-4d8ee1696b / UNL-150a/219 is the only FU and snapshot entry tagged by 4C-55. Former follow-on FU-f0eb0fb704 / UNL-083/219 moved into 4C-57 representative guard coverage."
     },
     "statusImpact": {
       "stage4BFreezeStatusChanged": false,
@@ -177369,5 +177424,167 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3668/3668 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch57ReflectionsSwapFriendlyUnitsDrawGuard": {
+    "stage": "4C-57",
+    "updatedAt": "2026-05-12",
+    "overlayStatus": "REFLECTIONS_SWAP_FRIENDLY_UNITS_DRAW_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Reflections UNL-083/219 test-only representative ordinary hand PLAY_CARD, pay 2, two friendly public field unit targets, at least one Ephemeral, different represented positions, swap locations, draw 1, invalid-target no-mutation, and prompt legalTargetSelections parity evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-f0eb0fb704",
+        "representativeCardNo": "UNL-083/219",
+        "representativeCardId": 34618,
+        "cardNos": [
+          "UNL-083/219"
+        ],
+        "cardIds": [
+          34618
+        ],
+        "snapshotEntries": 1,
+        "name": "镜中幻影",
+        "effectKinds": [
+          "REFLECTIONS_SWAP_FRIENDLY_UNITS_DRAW_1"
+        ],
+        "riskScore": 81,
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C57": {
+          "stage": "4C-57",
+          "overlayRef": "stage4CBatch57ReflectionsSwapFriendlyUnitsDrawGuard",
+          "overlayStatus": "REFLECTIONS_SWAP_FRIENDLY_UNITS_DRAW_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_REFLECTIONS_FROM_HAND",
+            "PAY_BASE_2",
+            "TWO_FRIENDLY_PUBLIC_FIELD_UNIT_TARGETS",
+            "AT_LEAST_ONE_EPHEMERAL_TARGET",
+            "DIFFERENT_POSITION_SWAP_GUARD",
+            "SWAP_TARGET_LOCATIONS",
+            "DRAW_1",
+            "PROMPT_LEGAL_SELECTION_PARITY"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "54/54 passed",
+            "promptRegression": "112/112 passed",
+            "backendFull": "3679/3679 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-57 records only the narrow Reflections representative swap/draw guard: ordinary hand pay 2, two friendly public field units in different represented zones, at least one Ephemeral, swap locations, draw 1, same-position/non-unit/hidden/dirty targets rejected, and prompt legalTargetSelections parity."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 2 and targets two friendly public field units",
+            "representative route requires at least one Ephemeral target",
+            "representative route requires different represented positions before command acceptance",
+            "resolution swaps base/battlefield unit locations and draws 1",
+            "no-Ephemeral, same-position, non-unit, hidden, stale, enemy, and dirty controller targets reject without mutation",
+            "prompt legalTargetSelections include only Ephemeral-qualified different-position pairs"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "UNL-083/219 Reflections records a narrow representative ordinary hand play route and swap/draw target guard baseline.",
+      "runtimePath": [
+        "PLAY_CARD:REFLECTIONS",
+        "PAY_BASE_2",
+        "FRIENDLY_PUBLIC_FIELD_UNIT_TARGET_PAIR",
+        "AT_LEAST_ONE_EPHEMERAL",
+        "DIFFERENT_REPRESENTED_POSITIONS",
+        "SWAP_TARGET_LOCATIONS",
+        "DRAW_1",
+        "INVALID_TARGET_NO_MUTATION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route accepted only for legal target pairs",
+        "same-position pair rejected at command time",
+        "no-Ephemeral pair rejected at command time",
+        "non-unit, hidden, stale, enemy, and dirty controller targets reject without mutation",
+        "prompt legalTargetSelections match Core guard constraints"
+      ],
+      "notCovered": [
+        "exact multi-battlefield / different-position precision beyond the representative base/battlefield model",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR targeting / stack lifecycle",
+        "full movement / control-zone lifecycle",
+        "owner/controller split across all zones",
+        "hidden-info / redaction matrix",
+        "full target prompt matrix",
+        "PaymentEngine beyond ordinary pay 2",
+        "Ephemeral lifecycle / cleanup interactions",
+        "draw replacement / deck exhaustion",
+        "FAQ adjudication",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C57VerifiedFunctionalUnits": 1,
+      "stage4C57VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-f0eb0fb704 moved from the 4C-55 follow-on queue into 4C-57 representative guard coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3679/3679 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "exact multi-battlefield / different-position precision beyond the representative base/battlefield model",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR targeting / stack lifecycle",
+      "full movement / control-zone lifecycle",
+      "owner/controller split across all zones",
+      "hidden-info / redaction matrix",
+      "full target prompt matrix",
+      "PaymentEngine beyond ordinary pay 2",
+      "Ephemeral lifecycle / cleanup interactions",
+      "draw replacement / deck exhaustion",
+      "FAQ adjudication",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+      "focused": "54/54 passed",
+      "promptRegression": "112/112 passed",
+      "backendFull": "3679/3679 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3679/3679 passed; frontend build passed; Chrome smoke passed"
   }
 }
