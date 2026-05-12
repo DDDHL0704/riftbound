@@ -7059,6 +7059,39 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C61": {
+        "stage": "4C-61",
+        "overlayRef": "stage4CBatch61OverchargedEnergyFieldUnitGuard",
+        "overlayStatus": "OVERCHARGED_ENERGY_FIELD_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_OVERCHARGED_ENERGY_FROM_HAND",
+          "PAY_BASE_7",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "EXHAUST_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+          "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_12",
+          "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_OUT_OF_SCOPE_OBJECTS",
+          "EXPLICIT_TARGET_NO_MUTATION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "12/12 passed",
+          "fieldUnitDamageRegression": "53/53 passed",
+          "backendFull": "3722/3722 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Representative Overcharged Energy zero-target friendly field-unit exhaust plus battlefield-unit damage guard only; no full-official claim."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 7 with no explicit targets",
+          "stack pass-pass resolution exhausts friendly public field units",
+          "stack pass-pass resolution deals 12 damage to public battlefield units",
+          "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not exhausted",
+          "battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not damaged",
+          "base units are outside the battlefield damage set",
+          "any explicit target rejects before payment or stack mutation"
+        ]
       }
     },
     {
@@ -59327,6 +59360,39 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C61": {
+        "stage": "4C-61",
+        "overlayRef": "stage4CBatch61OverchargedEnergyFieldUnitGuard",
+        "overlayStatus": "OVERCHARGED_ENERGY_FIELD_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_OVERCHARGED_ENERGY_FROM_HAND",
+          "PAY_BASE_7",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "EXHAUST_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+          "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_12",
+          "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_OUT_OF_SCOPE_OBJECTS",
+          "EXPLICIT_TARGET_NO_MUTATION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "12/12 passed",
+          "fieldUnitDamageRegression": "53/53 passed",
+          "backendFull": "3722/3722 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-61 records only the narrow Overcharged Energy representative field-unit guard: ordinary hand pay 7, zero-target stack resolution, friendly public field units exhausted, public battlefield units damaged, non-unit/hidden/dirty/base out-of-scope objects excluded, and explicit target no-mutation rejection."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 7 with no explicit targets",
+          "stack pass-pass resolution exhausts friendly public field units",
+          "stack pass-pass resolution deals 12 damage to public battlefield units",
+          "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not exhausted",
+          "battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not damaged",
+          "base units are outside the battlefield damage set",
+          "any explicit target rejects before payment or stack mutation"
+        ]
       }
     },
     {
@@ -178230,5 +178296,160 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3711/3711 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch61OverchargedEnergyFieldUnitGuard": {
+    "stage": "4C-61",
+    "updatedAt": "2026-05-12",
+    "overlayStatus": "OVERCHARGED_ENERGY_FIELD_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Overcharged Energy OGN-123/298 representative ordinary hand PLAY_CARD, pay 7, zero-target friendly public field-unit exhaust, public battlefield unit damage resolution, non-unit/hidden/dirty exclusion, and explicit-target no-mutation evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-b2e0e1d8da",
+        "representativeCardNo": "OGN·123/298",
+        "representativeCardId": 31345,
+        "cardNos": [
+          "OGN·123/298"
+        ],
+        "cardIds": [
+          31345
+        ],
+        "snapshotEntries": 1,
+        "name": "过载能量",
+        "effectKinds": [
+          "OVERCHARGED_ENERGY_EXHAUST_ALL_FRIENDLY_DAMAGE_ALL_BATTLEFIELD_12"
+        ],
+        "riskScore": 0,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C61": {
+          "stage": "4C-61",
+          "overlayRef": "stage4CBatch61OverchargedEnergyFieldUnitGuard",
+          "overlayStatus": "OVERCHARGED_ENERGY_FIELD_UNIT_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_OVERCHARGED_ENERGY_FROM_HAND",
+            "PAY_BASE_7",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "EXHAUST_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+            "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_12",
+            "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_OUT_OF_SCOPE_OBJECTS",
+            "EXPLICIT_TARGET_NO_MUTATION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "12/12 passed",
+            "fieldUnitDamageRegression": "53/53 passed",
+            "backendFull": "3722/3722 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-61 records only the narrow Overcharged Energy representative field-unit guard: ordinary hand pay 7, zero-target stack resolution, friendly public field units exhausted, public battlefield units damaged, non-unit/hidden/dirty/base out-of-scope objects excluded, and explicit target no-mutation rejection."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 7 with no explicit targets",
+            "stack pass-pass resolution exhausts friendly public field units",
+            "stack pass-pass resolution deals 12 damage to public battlefield units",
+            "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not exhausted",
+            "battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not damaged",
+            "base units are outside the battlefield damage set",
+            "any explicit target rejects before payment or stack mutation"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·123/298 Overcharged Energy records a narrow representative ordinary hand play route, friendly public field-unit exhaust, and public battlefield-unit damage set guard baseline.",
+      "runtimePath": [
+        "PLAY_CARD:OVERCHARGED_ENERGY",
+        "PAY_BASE_7",
+        "ZERO_TARGET_STACK_ITEM",
+        "EXHAUST_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+        "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_12",
+        "EXPLICIT_TARGET_NO_MUTATION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 7 with no explicit targets",
+        "stack pass-pass resolution exhausts friendly public field units",
+        "stack pass-pass resolution deals 12 damage to public battlefield units",
+        "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not exhausted",
+        "battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not damaged",
+        "base units are outside the battlefield damage set",
+        "any explicit target rejects before payment or stack mutation"
+      ],
+      "notCovered": [
+        "damage prevention / replacement / cleanup and lethal-damage trigger interactions beyond representative guard assertions",
+        "formal multi-battlefield precision beyond current public battlefield unit filtering",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR targeting / stack lifecycle",
+        "full PaymentEngine beyond ordinary pay 7",
+        "LayerEngine / effective power and continuous-effect interactions",
+        "hidden-info / redaction matrix",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C61VerifiedFunctionalUnits": 1,
+      "stage4C61VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-b2e0e1d8da moved into 4C-61 representative guard coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3722/3722 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "damage prevention / replacement / cleanup and lethal-damage trigger interactions beyond representative guard assertions",
+      "formal multi-battlefield precision beyond current public battlefield unit filtering",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR targeting / stack lifecycle",
+      "full PaymentEngine beyond ordinary pay 7",
+      "LayerEngine / effective power and continuous-effect interactions",
+      "hidden-info / redaction matrix",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+      "focused": "12/12 passed",
+      "fieldUnitDamageRegression": "53/53 passed",
+      "backendFull": "3722/3722 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3722/3722 passed; frontend build passed; Chrome smoke passed"
   }
 }
