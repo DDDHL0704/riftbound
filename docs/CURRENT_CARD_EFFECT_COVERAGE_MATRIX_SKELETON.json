@@ -24878,6 +24878,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C83": {
+        "stage": "4C-83",
+        "overlayRef": "stage4CBatch83MightyFaerieSourceUnitEvidence",
+        "overlayStatus": "MIGHTY_FAERIE_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-95b4531e4e",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; no full-official upgrade"
       }
     },
     {
@@ -93566,6 +93575,36 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C83": {
+        "stage": "4C-83",
+        "overlayRef": "stage4CBatch83MightyFaerieSourceUnitEvidence",
+        "overlayStatus": "MIGHTY_FAERIE_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_MIGHTY_FAERIE_FROM_HAND",
+          "PAY_BASE_4_MANA",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_FOUR_FAERIE",
+          "KEYWORD_SOURCE_UNIT_TARGET_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedSourceUnitRegression": "460/460 passed",
+          "sourceUnitTargetStackPaymentRegression": "2117/2117 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-83 records evidence-only representative Mighty Faerie ordinary hand play as a 4-power Faerie unit to controller base, zero-target stack, and explicit-target rejection. The move-to-battlefield trigger, optional purple power payment, same-battlefield movement of another friendly unit, full PaymentEngine, full FEPR, full control-zone movement, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 4 mana, uses zero targets, and creates the source-unit stack item",
+          "pass/pass resolution moves the source card to the controller base as a 4-power CARD_TYPE:UNIT object with the 仙灵 tag and active state",
+          "the representative fixture drains the paid mana pool, leaves hand empty, leaves stack empty, and keeps graveyard empty",
+          "explicit-target rejection covers Mighty Faerie with an invalid target and prevents tick, event, cost, hand, base, battlefield, graveyard, or stack mutation",
+          "adjacent keyword/source-unit / battlefield / movement / target / stack / priority / payment regression remains green without claiming the move-trigger optional payment path",
+          "frontend build and Chrome smoke remain green after the evidence-only overlay"
+        ]
       }
     },
     {
@@ -182881,6 +182920,160 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedDuelRegression": "3/3 passed",
       "mutualDamageTargetStackRegression": "1410/1410 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch83MightyFaerieSourceUnitEvidence": {
+    "stage": "4C-83",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "MIGHTY_FAERIE_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Mighty Faerie SFD·125/221 representative ordinary hand PLAY_CARD, pay base 4, zero-target stack, pass/pass source unit to controller base as a 4-power CARD_TYPE:UNIT with 仙灵 tag, and explicit-target rejection while keeping the move-to-battlefield trigger, optional purple power payment, same-battlefield friendly-unit movement, full PaymentEngine, FEPR, control-zone movement, and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-95b4531e4e",
+        "representativeCardNo": "SFD·125/221",
+        "representativeCardId": 33215,
+        "cardNos": [
+          "SFD·125/221"
+        ],
+        "cardIds": [
+          33215
+        ],
+        "snapshotEntries": 1,
+        "name": "大力仙灵",
+        "category": "单位",
+        "effectKinds": [
+          "MIGHTY_FAERIE_MOVE_PAYMENT_PLAY_UNIT"
+        ],
+        "riskScore": 35,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C83": {
+          "stage": "4C-83",
+          "overlayRef": "stage4CBatch83MightyFaerieSourceUnitEvidence",
+          "overlayStatus": "MIGHTY_FAERIE_SOURCE_UNIT_TO_BASE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_MIGHTY_FAERIE_FROM_HAND",
+            "PAY_BASE_4_MANA",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_FOUR_FAERIE",
+            "KEYWORD_SOURCE_UNIT_TARGET_REJECTION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedSourceUnitRegression": "460/460 passed",
+            "sourceUnitTargetStackPaymentRegression": "2117/2117 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-83 records evidence-only representative Mighty Faerie ordinary hand play as a 4-power Faerie unit to controller base, zero-target stack, and explicit-target rejection. The move-to-battlefield trigger, optional purple power payment, same-battlefield movement of another friendly unit, full PaymentEngine, full FEPR, full control-zone movement, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 4 mana, uses zero targets, and creates the source-unit stack item",
+            "pass/pass resolution moves the source card to the controller base as a 4-power CARD_TYPE:UNIT object with the 仙灵 tag and active state",
+            "the representative fixture drains the paid mana pool, leaves hand empty, leaves stack empty, and keeps graveyard empty",
+            "explicit-target rejection covers Mighty Faerie with an invalid target and prevents tick, event, cost, hand, base, battlefield, graveyard, or stack mutation",
+            "adjacent keyword/source-unit / battlefield / movement / target / stack / priority / payment regression remains green without claiming the move-trigger optional payment path",
+            "frontend build and Chrome smoke remain green after the evidence-only overlay"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD·125/221 Mighty Faerie records representative ordinary stack route: pay base 4 mana from hand, create a zero-target stack item, pass/pass resolution, and move the source card to controller base as a 4-power CARD_TYPE:UNIT object with the 仙灵 tag. This remains evidence-only and does not resolve the move-to-battlefield trigger, optional purple power payment, same-battlefield movement of another friendly unit, full PaymentEngine, full FEPR, full control-zone movement, or full official coverage.",
+      "runtimePath": [
+        "PLAY_CARD_MIGHTY_FAERIE_FROM_HAND",
+        "PAY_BASE_4_MANA",
+        "ZERO_TARGET_STACK_ITEM",
+        "STACK_PASS_PASS_RESOLUTION",
+        "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_FOUR_FAERIE",
+        "KEYWORD_SOURCE_UNIT_TARGET_REJECTION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 4 mana, uses zero targets, and creates the source-unit stack item",
+        "pass/pass resolution moves the source card to the controller base as a 4-power CARD_TYPE:UNIT object with the 仙灵 tag and active state",
+        "the representative fixture drains the paid mana pool, leaves hand empty, leaves stack empty, and keeps graveyard empty",
+        "explicit-target rejection covers Mighty Faerie with an invalid target and prevents tick, event, cost, hand, base, battlefield, graveyard, or stack mutation",
+        "adjacent keyword/source-unit / battlefield / movement / target / stack / priority / payment regression remains green without claiming the move-trigger optional payment path",
+        "frontend build and Chrome smoke remain green after the evidence-only overlay"
+      ],
+      "notCovered": [
+        "move-to-battlefield trigger when Mighty Faerie moves to a battlefield",
+        "optional purple power payment from that movement trigger",
+        "moving another friendly controlled unit to the same battlefield",
+        "complete control-zone movement and battlefield selection matrix",
+        "complete PaymentEngine semantics for optional purple power payment",
+        "complete FEPR target / stack / timing windows matrix",
+        "hidden-info / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C83VerifiedFunctionalUnits": 1,
+      "stage4C83VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-95b4531e4e moved into 4C-83 representative ordinary source-unit evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "move-to-battlefield trigger when Mighty Faerie moves to a battlefield",
+      "optional purple power payment from that movement trigger",
+      "moving another friendly controlled unit to the same battlefield",
+      "complete control-zone movement and battlefield selection matrix",
+      "complete PaymentEngine semantics for optional purple power payment",
+      "complete FEPR target / stack / timing windows matrix",
+      "hidden-info / redaction matrix",
+      "1009 / 811 full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedSourceUnitRegression": "460/460 passed",
+      "sourceUnitTargetStackPaymentRegression": "2117/2117 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
