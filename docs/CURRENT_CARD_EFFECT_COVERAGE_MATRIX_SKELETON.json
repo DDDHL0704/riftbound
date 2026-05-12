@@ -17317,6 +17317,37 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C75": {
+        "stage": "4C-75",
+        "overlayRef": "stage4CBatch75GentlemanDuelDamageEvidence",
+        "overlayStatus": "GENTLEMAN_DUEL_POWER_THEN_MUTUAL_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_GENTLEMAN_DUEL_FROM_HAND",
+          "PAY_BASE_6",
+          "FRIENDLY_THEN_ENEMY_UNIT_TARGETS",
+          "STACK_PASS_PASS_RESOLUTION",
+          "APPLY_FRIENDLY_PLUS_3_UNTIL_END_OF_TURN",
+          "MUTUAL_CURRENT_POWER_DAMAGE",
+          "LETHAL_DAMAGE_DESTROYS_ENEMY_TARGET",
+          "SHARED_FRIENDLY_THEN_ENEMY_TARGET_ORDER_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedGentlemanDuelRegression": "6/6 passed",
+          "mutualDamageCleanupRegression": "203/203 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-75 records evidence-only representative Gentleman Duel ordinary hand play, +3 friendly power modifier, mutual current-power damage, and lethal enemy-target cleanup route. Swift/spell-duel timing, full LayerEngine ordering, duration cleanup, replacement/prevention, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 6 and requires a friendly unit target followed by an enemy unit target",
+          "stack pass-pass resolution applies +3 until end of turn to the friendly target before computing mutual current-power damage",
+          "friendly target deals 5 damage after the +3 modifier; enemy target deals 3 damage back to the friendly target",
+          "enemy target with lethal damage is destroyed and moves to owner graveyard while the friendly target remains with 3 damage and power 5",
+          "sibling FriendlyThenEnemyUnits Duel target-order rejection tests cover the shared target-order guard; Gentleman-specific invalid permutations remain deferred"
+        ]
       }
     },
     {
@@ -78052,6 +78083,37 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C75": {
+        "stage": "4C-75",
+        "overlayRef": "stage4CBatch75GentlemanDuelDamageEvidence",
+        "overlayStatus": "GENTLEMAN_DUEL_POWER_THEN_MUTUAL_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_GENTLEMAN_DUEL_FROM_HAND",
+          "PAY_BASE_6",
+          "FRIENDLY_THEN_ENEMY_UNIT_TARGETS",
+          "STACK_PASS_PASS_RESOLUTION",
+          "APPLY_FRIENDLY_PLUS_3_UNTIL_END_OF_TURN",
+          "MUTUAL_CURRENT_POWER_DAMAGE",
+          "LETHAL_DAMAGE_DESTROYS_ENEMY_TARGET",
+          "SHARED_FRIENDLY_THEN_ENEMY_TARGET_ORDER_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedGentlemanDuelRegression": "6/6 passed",
+          "mutualDamageCleanupRegression": "203/203 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-75 records evidence-only representative Gentleman Duel ordinary hand play, +3 friendly power modifier, mutual current-power damage, and lethal enemy-target cleanup route. Swift/spell-duel timing, full LayerEngine ordering, duration cleanup, replacement/prevention, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 6 and requires a friendly unit target followed by an enemy unit target",
+          "stack pass-pass resolution applies +3 until end of turn to the friendly target before computing mutual current-power damage",
+          "friendly target deals 5 damage after the +3 modifier; enemy target deals 3 damage back to the friendly target",
+          "enemy target with lethal damage is destroyed and moves to owner graveyard while the friendly target remains with 3 damage and power 5",
+          "sibling FriendlyThenEnemyUnits Duel target-order rejection tests cover the shared target-order guard; Gentleman-specific invalid permutations remain deferred"
+        ]
       }
     },
     {
@@ -181166,12 +181228,12 @@
         },
         {
           "functionalUnitId": "FU-bf350b5796",
-          "cardNo": "SFD·078/221",
+          "cardNo": "UNL-146/219",
           "note": "Syndra remains a high-risk actual card-effect candidate that needs a fresh A/E risk pass."
         },
         {
           "functionalUnitId": "FU-5accdd09f9",
-          "cardNo": "SFD·115/221",
+          "cardNo": "SFD·022/221",
           "note": "Long Sword remains a lower-scope equipment candidate if the next pass avoids spell/layer risk."
         }
       ],
@@ -181206,6 +181268,171 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedSivirHasteRegression": "78/78 passed",
       "hastePaymentRegression": "103/103 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch75GentlemanDuelDamageEvidence": {
+    "stage": "4C-75",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "GENTLEMAN_DUEL_POWER_THEN_MUTUAL_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Gentleman Duel OGS·008/024 representative ordinary hand PLAY_CARD, pay 6, friendly-then-enemy targets, +3 friendly power until end of turn, mutual current-power damage, and lethal enemy-target cleanup evidence while keeping Swift/spell-duel timing, full LayerEngine, duration cleanup, replacement/prevention, and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-265c03a141",
+        "representativeCardNo": "OGS·008/024",
+        "representativeCardId": 31587,
+        "cardNos": [
+          "OGS·008/024"
+        ],
+        "cardIds": [
+          31587
+        ],
+        "snapshotEntries": 1,
+        "name": "绅士决斗",
+        "category": "法术",
+        "effectKinds": [
+          "GENTLEMAN_DUEL_POWER_PLUS_3_THEN_MUTUAL_POWER_DAMAGE"
+        ],
+        "riskScore": 53,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C75": {
+          "stage": "4C-75",
+          "overlayRef": "stage4CBatch75GentlemanDuelDamageEvidence",
+          "overlayStatus": "GENTLEMAN_DUEL_POWER_THEN_MUTUAL_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_GENTLEMAN_DUEL_FROM_HAND",
+            "PAY_BASE_6",
+            "FRIENDLY_THEN_ENEMY_UNIT_TARGETS",
+            "STACK_PASS_PASS_RESOLUTION",
+            "APPLY_FRIENDLY_PLUS_3_UNTIL_END_OF_TURN",
+            "MUTUAL_CURRENT_POWER_DAMAGE",
+            "LETHAL_DAMAGE_DESTROYS_ENEMY_TARGET",
+            "SHARED_FRIENDLY_THEN_ENEMY_TARGET_ORDER_REJECTION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedGentlemanDuelRegression": "6/6 passed",
+            "mutualDamageCleanupRegression": "203/203 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-75 records evidence-only representative Gentleman Duel ordinary hand play, +3 friendly power modifier, mutual current-power damage, and lethal enemy-target cleanup route. Swift/spell-duel timing, full LayerEngine ordering, duration cleanup, replacement/prevention, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 6 and requires a friendly unit target followed by an enemy unit target",
+            "stack pass-pass resolution applies +3 until end of turn to the friendly target before computing mutual current-power damage",
+            "friendly target deals 5 damage after the +3 modifier; enemy target deals 3 damage back to the friendly target",
+            "enemy target with lethal damage is destroyed and moves to owner graveyard while the friendly target remains with 3 damage and power 5",
+            "sibling FriendlyThenEnemyUnits Duel target-order rejection tests cover the shared target-order guard; Gentleman-specific invalid permutations remain deferred"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGS·008/024 Gentleman Duel records representative ordinary stack route: pay 6, choose friendly then enemy units, apply +3 to the friendly target, then both units deal current-power damage to each other and lethal cleanup destroys the enemy target. This remains evidence-only and does not resolve full spell-duel / LayerEngine / cleanup official coverage.",
+      "runtimePath": [
+        "PLAY_CARD_GENTLEMAN_DUEL_FROM_HAND",
+        "PAY_BASE_6",
+        "FRIENDLY_THEN_ENEMY_UNIT_TARGETS",
+        "STACK_PASS_PASS_RESOLUTION",
+        "APPLY_FRIENDLY_PLUS_3_UNTIL_END_OF_TURN",
+        "MUTUAL_CURRENT_POWER_DAMAGE",
+        "LETHAL_DAMAGE_DESTROYS_ENEMY_TARGET",
+        "SHARED_FRIENDLY_THEN_ENEMY_TARGET_ORDER_REJECTION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 6 and requires a friendly unit target followed by an enemy unit target",
+        "stack pass-pass resolution applies +3 until end of turn to the friendly target before computing mutual current-power damage",
+        "friendly target deals 5 damage after the +3 modifier; enemy target deals 3 damage back to the friendly target",
+        "enemy target with lethal damage is destroyed and moves to owner graveyard while the friendly target remains with 3 damage and power 5",
+        "sibling FriendlyThenEnemyUnits Duel target-order rejection tests cover the shared target-order guard; Gentleman-specific invalid permutations remain deferred"
+      ],
+      "notCovered": [
+        "Swift / spell-duel focus timing for Gentleman Duel",
+        "complete FEPR target / stack / timing windows beyond the represented ordinary route",
+        "complete LayerEngine / continuous-effect ordering and end-of-turn duration cleanup",
+        "damage prevention / replacement and all lethal-cleanup permutations",
+        "full FriendlyThenEnemy target prompt and invalid-target matrix specific to Gentleman Duel",
+        "battle damage assignment lifecycle and all battle / spell-duel interactions",
+        "hidden-info / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C75VerifiedFunctionalUnits": 1,
+      "stage4C75VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-bf350b5796",
+          "cardNo": "UNL-146/219",
+          "note": "Syndra spell-duel / Echo static route remains a high-risk actual card-effect candidate after Gentleman Duel."
+        },
+        {
+          "functionalUnitId": "FU-5accdd09f9",
+          "cardNo": "SFD·022/221",
+          "note": "Long Sword remains a lower-scope equipment candidate if the next pass avoids spell/layer risk."
+        }
+      ],
+      "note": "FU-265c03a141 moved into 4C-75 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "Swift / spell-duel focus timing for Gentleman Duel",
+      "complete FEPR target / stack / timing windows",
+      "complete LayerEngine / continuous effects and duration cleanup",
+      "damage prevention / replacement and full cleanup permutations",
+      "battle damage assignment lifecycle and all battle / spell-duel interactions",
+      "hidden-info / redaction matrix",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedGentlemanDuelRegression": "6/6 passed",
+      "mutualDamageCleanupRegression": "203/203 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
