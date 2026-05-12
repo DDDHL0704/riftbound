@@ -39480,6 +39480,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C79": {
+        "stage": "4C-79",
+        "overlayRef": "stage4CBatch79ForcedConscriptionControlSmallEnemyRecallEvidence",
+        "overlayStatus": "FORCED_CONSCRIPTION_CONTROL_SMALL_ENEMY_RECALL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-0681eefc4e",
+        "representativeEvidence": "p2-preflight-play-forced-conscription-control-small-enemy-recall; power-above-three target rejection; dirty already-controlled enemy-zone target guard",
+        "fullOfficial": false,
+        "statusImpact": "stage4B unchanged; representative evidence only"
       }
     },
     {
@@ -120537,6 +120546,39 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C79": {
+        "stage": "4C-79",
+        "overlayRef": "stage4CBatch79ForcedConscriptionControlSmallEnemyRecallEvidence",
+        "overlayStatus": "FORCED_CONSCRIPTION_CONTROL_SMALL_ENEMY_RECALL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_FORCED_CONSCRIPTION_FROM_HAND",
+          "PAY_BASE_5_NO_EXPERIENCE_OPTIONAL_COST",
+          "ENEMY_BATTLEFIELD_UNIT_POWER_THREE_OR_LESS_TARGET",
+          "STACK_PASS_PASS_RESOLUTION",
+          "GAIN_CONTROL_EXHAUST_TARGET",
+          "MOVE_CONTROLLED_TARGET_TO_CONTROLLER_BASE",
+          "POWER_ABOVE_THREE_TARGET_REJECTION",
+          "DIRTY_ALREADY_CONTROLLED_ENEMY_ZONE_TARGET_NO_MUTATION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedControlRegression": "18/18 passed",
+          "controlBattlefieldTargetStackPaymentRegression": "1718/1718 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-79 records evidence-only representative Forced Conscription ordinary hand play, pay base 5 without optional experience, target enemy battlefield unit power 3 or less, gain control, exhaust, recall to controller base, power-above-three rejection, and dirty already-controlled enemy-zone target guard. Optional 5 experience branch, complete owner/controller model, full control-zone movement, full PaymentEngine, full FEPR, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 5 without the 5 experience optional cost and targets an enemy battlefield CARD_TYPE:UNIT with power 3 or less",
+          "the representative fixture resolves through pass/pass priority, emits UNIT_CONTROL_GAINED, exhausts the target, and places it in the controller base",
+          "the representative route leaves the non-target enemy battlefield unit in the opponent battlefield zone",
+          "a 4-power enemy battlefield unit is rejected before tick, events, cost, hand, battlefield, base, or stack mutation",
+          "dirty resolution guard skips an enemy-zone target already controlled by the resolving player without UNIT_CONTROL_GAINED or zone mutation",
+          "adjacent control / battlefield / target / stack / payment regression remains green without claiming the optional experience branch or full owner/controller model",
+          "frontend build and Chrome smoke remain green after the evidence-only overlay"
+        ]
       }
     },
     {
@@ -182072,6 +182114,165 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedMoonRiseRegression": "5/5 passed",
       "powerCleanupStackRegression": "196/196 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch79ForcedConscriptionControlSmallEnemyRecallEvidence": {
+    "stage": "4C-79",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "FORCED_CONSCRIPTION_CONTROL_SMALL_ENEMY_RECALL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Forced Conscription UNL-140/219 representative ordinary hand PLAY_CARD, pay base 5 without optional experience, target enemy battlefield unit with power 3 or less, gain control, exhaust, recall to controller base, power-above-three rejection, and dirty already-controlled enemy-zone target guard while keeping the optional 5 experience branch, complete owner/controller model, complete control-zone movement matrix, PaymentEngine, FEPR, and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-0681eefc4e",
+        "representativeCardNo": "UNL-140/219",
+        "representativeCardId": 34683,
+        "cardNos": [
+          "UNL-140/219"
+        ],
+        "cardIds": [
+          34683
+        ],
+        "snapshotEntries": 1,
+        "name": "强制征召",
+        "category": "法术",
+        "effectKinds": [
+          "FORCED_CONSCRIPTION_CONTROL_SMALL_ENEMY_RECALL"
+        ],
+        "riskScore": 50,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C79": {
+          "stage": "4C-79",
+          "overlayRef": "stage4CBatch79ForcedConscriptionControlSmallEnemyRecallEvidence",
+          "overlayStatus": "FORCED_CONSCRIPTION_CONTROL_SMALL_ENEMY_RECALL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_FORCED_CONSCRIPTION_FROM_HAND",
+            "PAY_BASE_5_NO_EXPERIENCE_OPTIONAL_COST",
+            "ENEMY_BATTLEFIELD_UNIT_POWER_THREE_OR_LESS_TARGET",
+            "STACK_PASS_PASS_RESOLUTION",
+            "GAIN_CONTROL_EXHAUST_TARGET",
+            "MOVE_CONTROLLED_TARGET_TO_CONTROLLER_BASE",
+            "POWER_ABOVE_THREE_TARGET_REJECTION",
+            "DIRTY_ALREADY_CONTROLLED_ENEMY_ZONE_TARGET_NO_MUTATION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedControlRegression": "18/18 passed",
+            "controlBattlefieldTargetStackPaymentRegression": "1718/1718 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-79 records evidence-only representative Forced Conscription ordinary hand play, pay base 5 without optional experience, target enemy battlefield unit power 3 or less, gain control, exhaust, recall to controller base, power-above-three rejection, and dirty already-controlled enemy-zone target guard. Optional 5 experience branch, complete owner/controller model, full control-zone movement, full PaymentEngine, full FEPR, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 5 without the 5 experience optional cost and targets an enemy battlefield CARD_TYPE:UNIT with power 3 or less",
+            "the representative fixture resolves through pass/pass priority, emits UNIT_CONTROL_GAINED, exhausts the target, and places it in the controller base",
+            "the representative route leaves the non-target enemy battlefield unit in the opponent battlefield zone",
+            "a 4-power enemy battlefield unit is rejected before tick, events, cost, hand, battlefield, base, or stack mutation",
+            "dirty resolution guard skips an enemy-zone target already controlled by the resolving player without UNIT_CONTROL_GAINED or zone mutation",
+            "adjacent control / battlefield / target / stack / payment regression remains green without claiming the optional experience branch or full owner/controller model",
+            "frontend build and Chrome smoke remain green after the evidence-only overlay"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "UNL-140/219 Forced Conscription records representative ordinary stack route: pay base 5 without optional experience, target enemy battlefield CARD_TYPE:UNIT with power 3 or less, pass/pass resolution, gain control, exhaust the target, and move it to the controller base. This remains evidence-only and does not resolve the optional 5 experience any-enemy-unit branch, complete owner/controller separation, complete control-zone movement, full PaymentEngine optional-cost semantics, full FEPR, or full official coverage.",
+      "runtimePath": [
+        "PLAY_CARD_FORCED_CONSCRIPTION_FROM_HAND",
+        "PAY_BASE_5_NO_EXPERIENCE_OPTIONAL_COST",
+        "ENEMY_BATTLEFIELD_UNIT_POWER_THREE_OR_LESS_TARGET",
+        "STACK_PASS_PASS_RESOLUTION",
+        "GAIN_CONTROL_EXHAUST_TARGET",
+        "MOVE_CONTROLLED_TARGET_TO_CONTROLLER_BASE",
+        "POWER_ABOVE_THREE_TARGET_REJECTION",
+        "DIRTY_ALREADY_CONTROLLED_ENEMY_ZONE_TARGET_NO_MUTATION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 5 without the 5 experience optional cost and targets an enemy battlefield CARD_TYPE:UNIT with power 3 or less",
+        "the representative fixture resolves through pass/pass priority, emits UNIT_CONTROL_GAINED, exhausts the target, and places it in the controller base",
+        "the representative route leaves the non-target enemy battlefield unit in the opponent battlefield zone",
+        "a 4-power enemy battlefield unit is rejected before tick, events, cost, hand, battlefield, base, or stack mutation",
+        "dirty resolution guard skips an enemy-zone target already controlled by the resolving player without UNIT_CONTROL_GAINED or zone mutation",
+        "adjacent control / battlefield / target / stack / payment regression remains green without claiming the optional experience branch or full owner/controller model",
+        "frontend build and Chrome smoke remain green after the evidence-only overlay"
+      ],
+      "notCovered": [
+        "paying the optional 5 experience cost to choose any enemy unit",
+        "complete owner/controller separation beyond represented preflight zone ownership",
+        "complete control-zone movement matrix",
+        "complete cleanup replacement / duration-effect matrix",
+        "complete PaymentEngine optional-cost semantics",
+        "complete FEPR target / stack / timing windows",
+        "hidden-info / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C79VerifiedFunctionalUnits": 1,
+      "stage4C79VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-0681eefc4e moved into 4C-79 representative control-to-base evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "paying the optional 5 experience cost to choose any enemy unit",
+      "complete owner/controller separation beyond represented preflight zone ownership",
+      "complete control-zone movement matrix",
+      "complete cleanup replacement / duration-effect matrix",
+      "complete PaymentEngine optional-cost semantics",
+      "complete FEPR target / stack / timing windows",
+      "hidden-info / redaction matrix",
+      "1009 / 811 full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedControlRegression": "18/18 passed",
+      "controlBattlefieldTargetStackPaymentRegression": "1718/1718 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
