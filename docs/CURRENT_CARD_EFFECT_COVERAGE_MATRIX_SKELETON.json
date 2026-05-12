@@ -16878,6 +16878,37 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C60": {
+        "stage": "4C-60",
+        "overlayRef": "stage4CBatch60FirestormEnemyBattlefieldDamageGuard",
+        "overlayStatus": "FIRESTORM_ENEMY_BATTLEFIELD_DAMAGE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_FIRESTORM_FROM_HAND",
+          "PAY_BASE_6",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "DAMAGE_ALL_ENEMY_PUBLIC_BATTLEFIELD_UNITS_3",
+          "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_OUT_OF_SCOPE_OBJECTS",
+          "EXPLICIT_TARGET_NO_MUTATION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "13/13 passed",
+          "enemyBattlefieldDamageRegression": "36/36 passed",
+          "backendFull": "3711/3711 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Representative Firestorm zero-target enemy battlefield unit damage guard only; no full-official claim."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 6 with no explicit targets",
+          "stack pass-pass resolution deals 3 damage to enemy public battlefield units",
+          "enemy battlefield equipment, spell, and rune objects remain undamaged",
+          "face-down standby and dirty controller battlefield objects remain undamaged",
+          "friendly battlefield units and enemy base units remain outside the damage set",
+          "any explicit target rejects before payment or stack mutation"
+        ]
       }
     },
     {
@@ -76716,6 +76747,37 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C60": {
+        "stage": "4C-60",
+        "overlayRef": "stage4CBatch60FirestormEnemyBattlefieldDamageGuard",
+        "overlayStatus": "FIRESTORM_ENEMY_BATTLEFIELD_DAMAGE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_FIRESTORM_FROM_HAND",
+          "PAY_BASE_6",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "DAMAGE_ALL_ENEMY_PUBLIC_BATTLEFIELD_UNITS_3",
+          "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_OUT_OF_SCOPE_OBJECTS",
+          "EXPLICIT_TARGET_NO_MUTATION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "13/13 passed",
+          "enemyBattlefieldDamageRegression": "36/36 passed",
+          "backendFull": "3711/3711 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-60 records only the narrow Firestorm representative enemy battlefield unit damage guard: ordinary hand pay 6, zero-target stack resolution, enemy public battlefield units damaged, non-unit/hidden/dirty/friendly/base objects excluded, and explicit target no-mutation rejection."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 6 with no explicit targets",
+          "stack pass-pass resolution deals 3 damage to enemy public battlefield units",
+          "enemy battlefield equipment, spell, and rune objects remain undamaged",
+          "face-down standby and dirty controller battlefield objects remain undamaged",
+          "friendly battlefield units and enemy base units remain outside the damage set",
+          "any explicit target rejects before payment or stack mutation"
+        ]
       }
     },
     {
@@ -178017,5 +178079,156 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3701/3701 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch60FirestormEnemyBattlefieldDamageGuard": {
+    "stage": "4C-60",
+    "updatedAt": "2026-05-12",
+    "overlayStatus": "FIRESTORM_ENEMY_BATTLEFIELD_DAMAGE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Firestorm OGS-002/024 representative ordinary hand PLAY_CARD, pay 6, zero-target enemy public battlefield unit damage resolution, non-unit/hidden/dirty exclusion, and explicit-target no-mutation evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-fe9dbeea3d",
+        "representativeCardNo": "OGS·002/024",
+        "representativeCardId": 31581,
+        "cardNos": [
+          "OGS·002/024"
+        ],
+        "cardIds": [
+          31581
+        ],
+        "snapshotEntries": 1,
+        "name": "烈火风暴",
+        "effectKinds": [
+          "FIRESTORM_DAMAGE_ALL_ENEMY_BATTLEFIELD_UNITS_3"
+        ],
+        "riskScore": 0,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C60": {
+          "stage": "4C-60",
+          "overlayRef": "stage4CBatch60FirestormEnemyBattlefieldDamageGuard",
+          "overlayStatus": "FIRESTORM_ENEMY_BATTLEFIELD_DAMAGE_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_FIRESTORM_FROM_HAND",
+            "PAY_BASE_6",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "DAMAGE_ALL_ENEMY_PUBLIC_BATTLEFIELD_UNITS_3",
+            "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_OUT_OF_SCOPE_OBJECTS",
+            "EXPLICIT_TARGET_NO_MUTATION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "13/13 passed",
+            "enemyBattlefieldDamageRegression": "36/36 passed",
+            "backendFull": "3711/3711 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-60 records only the narrow Firestorm representative enemy battlefield unit damage guard: ordinary hand pay 6, zero-target stack resolution, enemy public battlefield units damaged, non-unit/hidden/dirty/friendly/base objects excluded, and explicit target no-mutation rejection."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 6 with no explicit targets",
+            "stack pass-pass resolution deals 3 damage to enemy public battlefield units",
+            "enemy battlefield equipment, spell, and rune objects remain undamaged",
+            "face-down standby and dirty controller battlefield objects remain undamaged",
+            "friendly battlefield units and enemy base units remain outside the damage set",
+            "any explicit target rejects before payment or stack mutation"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGS·002/024 Firestorm records a narrow representative ordinary hand play route and enemy public battlefield-unit damage set guard baseline.",
+      "runtimePath": [
+        "PLAY_CARD:FIRESTORM",
+        "PAY_BASE_6",
+        "ZERO_TARGET_STACK_ITEM",
+        "DAMAGE_ALL_ENEMY_PUBLIC_BATTLEFIELD_UNITS_3",
+        "EXPLICIT_TARGET_NO_MUTATION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 6 with no explicit targets",
+        "stack pass-pass resolution deals 3 damage to enemy public battlefield units",
+        "enemy battlefield equipment, spell, and rune objects remain undamaged",
+        "face-down standby and dirty controller battlefield objects remain undamaged",
+        "friendly battlefield units and enemy base units remain outside the damage set",
+        "any explicit target rejects before payment or stack mutation"
+      ],
+      "notCovered": [
+        "damage prevention / replacement / cleanup and lethal-damage trigger interactions beyond the representative nonlethal damage set",
+        "formal multi-battlefield precision beyond current public battlefield unit filtering",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR targeting / stack lifecycle",
+        "full PaymentEngine beyond ordinary pay 6",
+        "LayerEngine / effective power and continuous-effect interactions",
+        "hidden-info / redaction matrix",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C60VerifiedFunctionalUnits": 1,
+      "stage4C60VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-fe9dbeea3d moved into 4C-60 representative guard coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3711/3711 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "damage prevention / replacement / cleanup and lethal-damage trigger interactions beyond the representative nonlethal damage set",
+      "formal multi-battlefield precision beyond current public battlefield unit filtering",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR targeting / stack lifecycle",
+      "full PaymentEngine beyond ordinary pay 6",
+      "LayerEngine / effective power and continuous-effect interactions",
+      "hidden-info / redaction matrix",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+      "focused": "13/13 passed",
+      "enemyBattlefieldDamageRegression": "36/36 passed",
+      "backendFull": "3711/3711 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3711/3711 passed; frontend build passed; Chrome smoke passed"
   }
 }
