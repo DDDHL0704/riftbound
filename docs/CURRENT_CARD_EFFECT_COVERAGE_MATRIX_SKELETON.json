@@ -7429,6 +7429,15 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C82": {
+        "stage": "4C-82",
+        "overlayRef": "stage4CBatch82DuelMutualPowerDamageEvidence",
+        "overlayStatus": "DUEL_MUTUAL_POWER_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-2779c06158",
+        "representativeEvidence": "p2-preflight-play-duel-mutual-power-damage; p4-play-duel-target-order-rejected; direct reversed target guard",
+        "fullOfficial": false,
+        "statusImpact": "stage4B unchanged; representative evidence only"
       }
     },
     {
@@ -60417,6 +60426,39 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C82": {
+        "stage": "4C-82",
+        "overlayRef": "stage4CBatch82DuelMutualPowerDamageEvidence",
+        "overlayStatus": "DUEL_MUTUAL_POWER_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_DUEL_FROM_HAND",
+          "PAY_BASE_2_MANA",
+          "FRIENDLY_THEN_ENEMY_UNIT_TARGETS",
+          "STACK_PASS_PASS_RESOLUTION",
+          "MUTUAL_CURRENT_POWER_DAMAGE",
+          "LETHAL_DAMAGE_CLEANUP_DESTROYS_ENEMY_TARGET",
+          "REVERSED_TARGET_ORDER_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedDuelRegression": "3/3 passed",
+          "mutualDamageTargetStackRegression": "1410/1410 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-82 records evidence-only representative Duel ordinary hand play, pay base 2, friendly-then-enemy targets, mutual current-power damage, lethal enemy cleanup, and reversed target order rejection. Complete battle/spell-duel lifecycle, LayerEngine, FEPR, replacement/prevention, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 2 mana and targets one friendly unit then one enemy unit",
+          "the representative fixture resolves through pass/pass priority and applies two DAMAGE_APPLIED events using each target unit as the damage source for its own current power",
+          "the enemy 2-power target receives 4 damage from the friendly 4-power unit and is destroyed by lethal damage cleanup",
+          "the friendly 4-power target receives 2 damage from the enemy 2-power unit and remains on the battlefield",
+          "the source spell moves to graveyard after resolution and the stack is empty",
+          "reversed target order is rejected before tick, events, cost, hand, battlefield, damage, or stack mutation",
+          "adjacent mutual damage / target / stack / priority / damage / cleanup regression remains green without claiming full battle damage assignment or LayerEngine coverage",
+          "frontend build and Chrome smoke remain green after the evidence-only overlay"
+        ]
       }
     },
     {
@@ -182681,6 +182723,164 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedSourceUnitRegression": "306/306 passed",
       "sourceUnitTargetStackPaymentRegression": "1954/1954 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch82DuelMutualPowerDamageEvidence": {
+    "stage": "4C-82",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "DUEL_MUTUAL_POWER_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Duel OGN·128/298 representative ordinary hand PLAY_CARD, pay base 2, friendly-then-enemy unit targets, pass/pass mutual current-power damage, lethal enemy-target cleanup, and reversed target order rejection while keeping complete battle/spell-duel lifecycle, LayerEngine, FEPR, replacement/prevention, and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-2779c06158",
+        "representativeCardNo": "OGN·128/298",
+        "representativeCardId": 31352,
+        "cardNos": [
+          "OGN·128/298"
+        ],
+        "cardIds": [
+          31352
+        ],
+        "snapshotEntries": 1,
+        "name": "决斗",
+        "category": "法术",
+        "effectKinds": [
+          "DUEL_MUTUAL_POWER_DAMAGE"
+        ],
+        "riskScore": 38,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C82": {
+          "stage": "4C-82",
+          "overlayRef": "stage4CBatch82DuelMutualPowerDamageEvidence",
+          "overlayStatus": "DUEL_MUTUAL_POWER_DAMAGE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_DUEL_FROM_HAND",
+            "PAY_BASE_2_MANA",
+            "FRIENDLY_THEN_ENEMY_UNIT_TARGETS",
+            "STACK_PASS_PASS_RESOLUTION",
+            "MUTUAL_CURRENT_POWER_DAMAGE",
+            "LETHAL_DAMAGE_CLEANUP_DESTROYS_ENEMY_TARGET",
+            "REVERSED_TARGET_ORDER_REJECTION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedDuelRegression": "3/3 passed",
+            "mutualDamageTargetStackRegression": "1410/1410 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-82 records evidence-only representative Duel ordinary hand play, pay base 2, friendly-then-enemy targets, mutual current-power damage, lethal enemy cleanup, and reversed target order rejection. Complete battle/spell-duel lifecycle, LayerEngine, FEPR, replacement/prevention, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 2 mana and targets one friendly unit then one enemy unit",
+            "the representative fixture resolves through pass/pass priority and applies two DAMAGE_APPLIED events using each target unit as the damage source for its own current power",
+            "the enemy 2-power target receives 4 damage from the friendly 4-power unit and is destroyed by lethal damage cleanup",
+            "the friendly 4-power target receives 2 damage from the enemy 2-power unit and remains on the battlefield",
+            "the source spell moves to graveyard after resolution and the stack is empty",
+            "reversed target order is rejected before tick, events, cost, hand, battlefield, damage, or stack mutation",
+            "adjacent mutual damage / target / stack / priority / damage / cleanup regression remains green without claiming full battle damage assignment or LayerEngine coverage",
+            "frontend build and Chrome smoke remain green after the evidence-only overlay"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·128/298 Duel records representative ordinary stack route: pay base 2, select a friendly unit then an enemy unit, pass/pass resolution, and make both targets deal damage equal to their current power to each other, with lethal cleanup for the enemy target. This remains evidence-only and does not resolve full battle/spell-duel lifecycle, full LayerEngine, full FEPR, replacement/prevention, or full official coverage.",
+      "runtimePath": [
+        "PLAY_CARD_DUEL_FROM_HAND",
+        "PAY_BASE_2_MANA",
+        "FRIENDLY_THEN_ENEMY_UNIT_TARGETS",
+        "STACK_PASS_PASS_RESOLUTION",
+        "MUTUAL_CURRENT_POWER_DAMAGE",
+        "LETHAL_DAMAGE_CLEANUP_DESTROYS_ENEMY_TARGET",
+        "REVERSED_TARGET_ORDER_REJECTION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 2 mana and targets one friendly unit then one enemy unit",
+        "the representative fixture resolves through pass/pass priority and applies two DAMAGE_APPLIED events using each target unit as the damage source for its own current power",
+        "the enemy 2-power target receives 4 damage from the friendly 4-power unit and is destroyed by lethal damage cleanup",
+        "the friendly 4-power target receives 2 damage from the enemy 2-power unit and remains on the battlefield",
+        "the source spell moves to graveyard after resolution and the stack is empty",
+        "reversed target order is rejected before tick, events, cost, hand, battlefield, damage, or stack mutation",
+        "adjacent mutual damage / target / stack / priority / damage / cleanup regression remains green without claiming full battle damage assignment or LayerEngine coverage",
+        "frontend build and Chrome smoke remain green after the evidence-only overlay"
+      ],
+      "notCovered": [
+        "complete battle / spell-duel lifecycle and ASSIGN_COMBAT_DAMAGE timing interactions",
+        "complete LayerEngine / continuous effects beyond represented current-power reads",
+        "complete FEPR target / stack / timing windows matrix",
+        "complete prevention / replacement / cleanup queue interactions for mutual damage",
+        "complete Swift / reaction timing for Duel in spell-duel windows",
+        "hidden-info / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C82VerifiedFunctionalUnits": 1,
+      "stage4C82VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-2779c06158 moved into 4C-82 representative mutual current-power damage evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "complete battle / spell-duel lifecycle and ASSIGN_COMBAT_DAMAGE timing interactions",
+      "complete LayerEngine / continuous effects beyond represented current-power reads",
+      "complete FEPR target / stack / timing windows matrix",
+      "complete prevention / replacement / cleanup queue interactions for mutual damage",
+      "complete Swift / reaction timing for Duel in spell-duel windows",
+      "hidden-info / redaction matrix",
+      "1009 / 811 full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedDuelRegression": "3/3 passed",
+      "mutualDamageTargetStackRegression": "1410/1410 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
