@@ -29393,6 +29393,35 @@
         ],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C86": {
+        "stage": "4C-86",
+        "overlayRef": "stage4CBatch86ImperialShrineConquerPayReturnSandSoldierGuard",
+        "overlayStatus": "IMPERIAL_SHRINE_CONQUER_PAY_RETURN_SAND_SOLDIER_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "BATTLEFIELD_CONQUERED_AT_IMPERIAL_SHRINE",
+          "AUTO_PAY_ONE_MANA_WHEN_DETERMINISTIC_ELIGIBLE_UNIT_EXISTS",
+          "RETURN_CONTROLLED_BATTLEFIELD_UNIT_TO_OWNER_HAND",
+          "CREATE_SFD_T02_SAND_SOLDIER_ON_BATTLEFIELD",
+          "NO_MANA_NO_TRIGGER_NO_MUTATION",
+          "HUB_SEED_AUTHORITATIVE_PROMPT_AND_SNAPSHOT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focusedImperialShrineRegression": "3/3 passed",
+          "battlefieldConquerRegression": "45/45 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+          "note": "Stage 4C-86 records evidence-only Imperial Shrine / SFD·207/221 conquer pay-one return-unit create-Sand-Soldier coverage. The current implementation remains deterministic auto-pay when mana and a controlled battlefield unit are available; complete optional trigger choice, PaymentEngine prompt integration, full battlefield lifecycle, FAQ adjudication, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade; NEEDS_FAQ_REVIEW remains open",
+        "guardEvidence": [
+          "CoreRuleEngine P79 representative route declares battle at SFD·207/221 and records BATTLEFIELD_TRIGGER_RESOLVED with BATTLEFIELD_CONQUERED_PAY_1_RETURN_UNIT_CREATE_SAND_SOLDIER",
+          "the conquering player spends exactly 1 mana and the returned controlled battlefield unit moves to its owner hand",
+          "the created SFD·T02 Sand Soldier appears in the conquering player battlefield zone with 2 power and Sand Soldier tags",
+          "when mana is unavailable the battle still resolves but the Imperial Shrine trigger does not pay, return a unit, or create a token",
+          "GameHub development seed exposes the battlefield destination through ActionPrompt and verifies authoritative event/snapshot output after DECLARE_BATTLE"
+        ]
       }
     },
     {
@@ -103428,6 +103457,35 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C86": {
+        "stage": "4C-86",
+        "overlayRef": "stage4CBatch86ImperialShrineConquerPayReturnSandSoldierGuard",
+        "overlayStatus": "IMPERIAL_SHRINE_CONQUER_PAY_RETURN_SAND_SOLDIER_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "BATTLEFIELD_CONQUERED_AT_IMPERIAL_SHRINE",
+          "AUTO_PAY_ONE_MANA_WHEN_DETERMINISTIC_ELIGIBLE_UNIT_EXISTS",
+          "RETURN_CONTROLLED_BATTLEFIELD_UNIT_TO_OWNER_HAND",
+          "CREATE_SFD_T02_SAND_SOLDIER_ON_BATTLEFIELD",
+          "NO_MANA_NO_TRIGGER_NO_MUTATION",
+          "HUB_SEED_AUTHORITATIVE_PROMPT_AND_SNAPSHOT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focusedImperialShrineRegression": "3/3 passed",
+          "battlefieldConquerRegression": "45/45 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+          "note": "Stage 4C-86 records evidence-only Imperial Shrine / SFD·207/221 conquer pay-one return-unit create-Sand-Soldier coverage. The current implementation remains deterministic auto-pay when mana and a controlled battlefield unit are available; complete optional trigger choice, PaymentEngine prompt integration, full battlefield lifecycle, FAQ adjudication, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade; NEEDS_FAQ_REVIEW remains open",
+        "guardEvidence": [
+          "CoreRuleEngine P79 representative route declares battle at SFD·207/221 and records BATTLEFIELD_TRIGGER_RESOLVED with BATTLEFIELD_CONQUERED_PAY_1_RETURN_UNIT_CREATE_SAND_SOLDIER",
+          "the conquering player spends exactly 1 mana and the returned controlled battlefield unit moves to its owner hand",
+          "the created SFD·T02 Sand Soldier appears in the conquering player battlefield zone with 2 power and Sand Soldier tags",
+          "when mana is unavailable the battle still resolves but the Imperial Shrine trigger does not pay, return a unit, or create a token",
+          "GameHub development seed exposes the battlefield destination through ActionPrompt and verifies authoritative event/snapshot output after DECLARE_BATTLE"
+        ]
       }
     },
     {
@@ -183784,6 +183842,157 @@
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch86ImperialShrineConquerPayReturnSandSoldierGuard": {
+    "stage": "4C-86",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "IMPERIAL_SHRINE_CONQUER_PAY_RETURN_SAND_SOLDIER_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Imperial Shrine / SFD·207/221 / FU-ec31812b00 representative battlefield-rule evidence: when the player conquers this battlefield, the existing server-authoritative route can pay 1 mana, return a controlled battlefield unit to its owner hand, and create a 2-power SFD·T02 Sand Soldier on the battlefield. This is evidence-only and does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-ec31812b00",
+        "representativeCardNo": "SFD·207/221",
+        "representativeCardId": 33306,
+        "cardNos": [
+          "SFD·207/221"
+        ],
+        "cardIds": [
+          33306
+        ],
+        "snapshotEntries": 1,
+        "name": "帝王神坛",
+        "category": "战场",
+        "effectKinds": [
+          "BATTLEFIELD_RULE_DOMAIN"
+        ],
+        "riskScore": 80,
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p22"
+        ],
+        "rulesRefs": [
+          "SOUL-JFAQ-260114 p22"
+        ],
+        "stage4BStatus": {
+          "freezeStatus": "NEEDS_FAQ_REVIEW",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED",
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT",
+            "NEEDS_FAQ_REVIEW",
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [
+            "SOUL-JFAQ-260114 p22"
+          ],
+          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C86": {
+          "stage": "4C-86",
+          "overlayRef": "stage4CBatch86ImperialShrineConquerPayReturnSandSoldierGuard",
+          "overlayStatus": "IMPERIAL_SHRINE_CONQUER_PAY_RETURN_SAND_SOLDIER_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "BATTLEFIELD_CONQUERED_AT_IMPERIAL_SHRINE",
+            "AUTO_PAY_ONE_MANA_WHEN_DETERMINISTIC_ELIGIBLE_UNIT_EXISTS",
+            "RETURN_CONTROLLED_BATTLEFIELD_UNIT_TO_OWNER_HAND",
+            "CREATE_SFD_T02_SAND_SOLDIER_ON_BATTLEFIELD",
+            "NO_MANA_NO_TRIGGER_NO_MUTATION",
+            "HUB_SEED_AUTHORITATIVE_PROMPT_AND_SNAPSHOT"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focusedImperialShrineRegression": "3/3 passed",
+            "battlefieldConquerRegression": "45/45 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+            "note": "Stage 4C-86 records evidence-only Imperial Shrine / SFD·207/221 conquer pay-one return-unit create-Sand-Soldier coverage. The current implementation remains deterministic auto-pay when mana and a controlled battlefield unit are available; complete optional trigger choice, PaymentEngine prompt integration, full battlefield lifecycle, FAQ adjudication, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade; NEEDS_FAQ_REVIEW remains open",
+          "guardEvidence": [
+            "CoreRuleEngine P79 representative route declares battle at SFD·207/221 and records BATTLEFIELD_TRIGGER_RESOLVED with BATTLEFIELD_CONQUERED_PAY_1_RETURN_UNIT_CREATE_SAND_SOLDIER",
+            "the conquering player spends exactly 1 mana and the returned controlled battlefield unit moves to its owner hand",
+            "the created SFD·T02 Sand Soldier appears in the conquering player battlefield zone with 2 power and Sand Soldier tags",
+            "when mana is unavailable the battle still resolves but the Imperial Shrine trigger does not pay, return a unit, or create a token",
+            "GameHub development seed exposes the battlefield destination through ActionPrompt and verifies authoritative event/snapshot output after DECLARE_BATTLE"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "The representative route consumes an existing conquer result at SFD·207/221, spends 1 mana when a deterministic controlled battlefield unit exists, returns that unit to owner hand, and creates a 2-power SFD·T02 Sand Soldier in the battlefield zone. It remains an evidence-only deterministic route and does not model optional trigger offering / decline as a dedicated payment prompt.",
+      "runtimePath": [
+        "BATTLEFIELD_CONQUERED_AT_IMPERIAL_SHRINE",
+        "AUTO_PAY_ONE_MANA_WHEN_DETERMINISTIC_ELIGIBLE_UNIT_EXISTS",
+        "RETURN_CONTROLLED_BATTLEFIELD_UNIT_TO_OWNER_HAND",
+        "CREATE_SFD_T02_SAND_SOLDIER_ON_BATTLEFIELD",
+        "NO_MANA_NO_TRIGGER_NO_MUTATION",
+        "HUB_SEED_AUTHORITATIVE_PROMPT_AND_SNAPSHOT"
+      ],
+      "guardEvidence": [
+        "CoreRuleEngine P79 representative route declares battle at SFD·207/221 and records BATTLEFIELD_TRIGGER_RESOLVED with BATTLEFIELD_CONQUERED_PAY_1_RETURN_UNIT_CREATE_SAND_SOLDIER",
+        "the conquering player spends exactly 1 mana and the returned controlled battlefield unit moves to its owner hand",
+        "the created SFD·T02 Sand Soldier appears in the conquering player battlefield zone with 2 power and Sand Soldier tags",
+        "when mana is unavailable the battle still resolves but the Imperial Shrine trigger does not pay, return a unit, or create a token",
+        "GameHub development seed exposes the battlefield destination through ActionPrompt and verifies authoritative event/snapshot output after DECLARE_BATTLE"
+      ],
+      "notCovered": [
+        "complete optional trigger prompt / decline choice for Imperial Shrine",
+        "complete PaymentEngine quote / authorize / commit model for battlefield triggered costs",
+        "complete battlefield / spell-duel / battle lifecycle matrix",
+        "multi-battlefield APNAP trigger ordering and optional trigger sequencing",
+        "hidden-info / replay / redaction matrix",
+        "SOUL-JFAQ-260114 p22 full adjudication beyond citation tracking",
+        "1009 / 811 full-official coverage",
+        "READY / READY-CANDIDATE status"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C86VerifiedFunctionalUnits": 1,
+      "stage4C86VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        "FU-0f7cbe26ce / OGN·113/298 Malzahar resource-skill payment candidate",
+        "FU-a7fbef72ba / SFD·043/221 Shield Wall multi-friendly-battlefield movement candidate"
+      ],
+      "note": "Imperial Shrine was selected from the post-formal A/E risk pass because it already had a server-authoritative representative route but no Stage 4C matrix evidence overlay. Follow-on candidates still require separate A/E scoping and validation."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3771/3771 passed; frontend build / Chrome smoke not rerun because this overlay does not change frontend or functional code"
+    },
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedImperialShrineRegression": "3/3 passed",
+      "battlefieldConquerRegression": "45/45 passed",
+      "backendFull": "3771/3771 passed",
+      "frontendBuildSmoke": "not rerun; no frontend or functional code changed"
     }
   }
 }
