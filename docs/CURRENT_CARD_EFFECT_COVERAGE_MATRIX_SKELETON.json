@@ -13959,6 +13959,36 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C59": {
+        "stage": "4C-59",
+        "overlayRef": "stage4CBatch59ZenithBladeEnemyBattlefieldStunGuard",
+        "overlayStatus": "ZENITH_BLADE_ENEMY_BATTLEFIELD_STUN_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_ZENITH_BLADE_FROM_HAND",
+          "PAY_BASE_3",
+          "ENEMY_PUBLIC_BATTLEFIELD_UNIT_TARGET",
+          "STACK_PASS_PASS_RESOLUTION",
+          "APPLY_STUNNED_UNTIL_END_OF_TURN",
+          "INVALID_TARGET_NO_MUTATION",
+          "PROMPT_TARGET_CHOICES_PARITY"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "15/15 passed",
+          "stunPromptRegression": "154/154 passed",
+          "backendFull": "3701/3701 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-59 records only the narrow Zenith Blade representative enemy battlefield unit stun target guard: ordinary hand pay 3, enemy public battlefield unit target, stack pass-pass STUNNED application, non-unit/hidden/stale/base/hand/friendly/dirty targets rejected, and prompt targetChoices parity."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and targets an enemy public battlefield unit",
+          "stack pass-pass resolution applies STUNNED to the enemy battlefield unit until end of turn",
+          "enemy battlefield equipment, spell, and rune objects reject before payment or stack mutation",
+          "face-down standby, stale, base, hand, friendly, and dirty controller targets reject without mutation",
+          "prompt targetChoicesByIndex excludes non-unit, hidden, dirty, friendly, and out-of-zone targets"
+        ]
       }
     },
     {
@@ -72970,6 +73000,36 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C59": {
+        "stage": "4C-59",
+        "overlayRef": "stage4CBatch59ZenithBladeEnemyBattlefieldStunGuard",
+        "overlayStatus": "ZENITH_BLADE_ENEMY_BATTLEFIELD_STUN_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_ZENITH_BLADE_FROM_HAND",
+          "PAY_BASE_3",
+          "ENEMY_PUBLIC_BATTLEFIELD_UNIT_TARGET",
+          "STACK_PASS_PASS_RESOLUTION",
+          "APPLY_STUNNED_UNTIL_END_OF_TURN",
+          "INVALID_TARGET_NO_MUTATION",
+          "PROMPT_TARGET_CHOICES_PARITY"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+          "focused": "15/15 passed",
+          "stunPromptRegression": "154/154 passed",
+          "backendFull": "3701/3701 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-59 records only the narrow Zenith Blade representative enemy battlefield unit stun target guard: ordinary hand pay 3, enemy public battlefield unit target, stack pass-pass STUNNED application, non-unit/hidden/stale/base/hand/friendly/dirty targets rejected, and prompt targetChoices parity."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and targets an enemy public battlefield unit",
+          "stack pass-pass resolution applies STUNNED to the enemy battlefield unit until end of turn",
+          "enemy battlefield equipment, spell, and rune objects reject before payment or stack mutation",
+          "face-down standby, stale, base, hand, friendly, and dirty controller targets reject without mutation",
+          "prompt targetChoicesByIndex excludes non-unit, hidden, dirty, friendly, and out-of-zone targets"
+        ]
       }
     },
     {
@@ -177803,5 +177863,159 @@
       "chromeSmoke": "passed"
     },
     "fullBackendBuildSmoke": "backend full 3690/3690 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch59ZenithBladeEnemyBattlefieldStunGuard": {
+    "stage": "4C-59",
+    "updatedAt": "2026-05-12",
+    "overlayStatus": "ZENITH_BLADE_ENEMY_BATTLEFIELD_STUN_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Zenith Blade OGN-262/298 representative ordinary hand PLAY_CARD, pay 3, enemy public battlefield unit target guard, invalid-target no-mutation, and prompt targetChoices parity evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-64a7f67581",
+        "representativeCardNo": "OGN·262/298",
+        "representativeCardId": 31504,
+        "cardNos": [
+          "OGN·262/298"
+        ],
+        "cardIds": [
+          31504
+        ],
+        "snapshotEntries": 1,
+        "name": "天顶之刃",
+        "effectKinds": [
+          "ZENITH_BLADE_STUN_ENEMY_BATTLEFIELD_UNIT_NO_MOVE"
+        ],
+        "riskScore": 51,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C59": {
+          "stage": "4C-59",
+          "overlayRef": "stage4CBatch59ZenithBladeEnemyBattlefieldStunGuard",
+          "overlayStatus": "ZENITH_BLADE_ENEMY_BATTLEFIELD_STUN_GUARD_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_ZENITH_BLADE_FROM_HAND",
+            "PAY_BASE_3",
+            "ENEMY_PUBLIC_BATTLEFIELD_UNIT_TARGET",
+            "STACK_PASS_PASS_RESOLUTION",
+            "APPLY_STUNNED_UNTIL_END_OF_TURN",
+            "INVALID_TARGET_NO_MUTATION",
+            "PROMPT_TARGET_CHOICES_PARITY"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+            "focused": "15/15 passed",
+            "stunPromptRegression": "154/154 passed",
+            "backendFull": "3701/3701 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-59 records only the narrow Zenith Blade representative enemy battlefield unit stun target guard: ordinary hand pay 3, enemy public battlefield unit target, stack pass-pass STUNNED application, non-unit/hidden/stale/base/hand/friendly/dirty targets rejected, and prompt targetChoices parity."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3 and targets an enemy public battlefield unit",
+            "stack pass-pass resolution applies STUNNED to the enemy battlefield unit until end of turn",
+            "enemy battlefield equipment, spell, and rune objects reject before payment or stack mutation",
+            "face-down standby, stale, base, hand, friendly, and dirty controller targets reject without mutation",
+            "prompt targetChoicesByIndex excludes non-unit, hidden, dirty, friendly, and out-of-zone targets"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "OGN·262/298 Zenith Blade records a narrow representative ordinary hand play route and enemy battlefield-unit stun target guard baseline.",
+      "runtimePath": [
+        "PLAY_CARD:ZENITH_BLADE",
+        "PAY_BASE_3",
+        "ENEMY_PUBLIC_BATTLEFIELD_UNIT_TARGET",
+        "APPLY_STUNNED_UNTIL_END_OF_TURN",
+        "INVALID_TARGET_NO_MUTATION"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 3 and targets an enemy public battlefield unit",
+        "stack pass-pass resolution applies STUNNED to the enemy battlefield unit until end of turn",
+        "enemy battlefield equipment, spell, and rune objects reject before payment or stack mutation",
+        "face-down standby, stale, base, hand, friendly, and dirty controller targets reject without mutation",
+        "prompt targetChoicesByIndex excludes non-unit, hidden, dirty, friendly, and out-of-zone targets"
+      ],
+      "notCovered": [
+        "optional friendly unit move to the stunned enemy unit battlefield",
+        "precise multi-battlefield destination selection",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR targeting / stack lifecycle",
+        "full status duration cleanup / replacement / prevention interactions",
+        "full Spellshield target tax matrix",
+        "full PaymentEngine beyond ordinary pay 3",
+        "LayerEngine / effective power and duration ordering",
+        "hidden-info / redaction matrix",
+        "FAQ adjudication",
+        "1009 / 811 full-official coverage"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C59VerifiedFunctionalUnits": 1,
+      "stage4C59VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-64a7f67581 moved into 4C-59 representative guard coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeGuardOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3701/3701 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "optional friendly unit move to the stunned enemy unit battlefield",
+      "precise multi-battlefield destination selection",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR targeting / stack lifecycle",
+      "full status duration cleanup / replacement / prevention interactions",
+      "full Spellshield target tax matrix",
+      "full PaymentEngine beyond ordinary pay 3",
+      "LayerEngine / effective power and duration ordering",
+      "hidden-info / redaction matrix",
+      "FAQ adjudication",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_GUARD_EVIDENCE_RECORDED",
+      "focused": "15/15 passed",
+      "stunPromptRegression": "154/154 passed",
+      "backendFull": "3701/3701 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3701/3701 passed; frontend build passed; Chrome smoke passed"
   }
 }
