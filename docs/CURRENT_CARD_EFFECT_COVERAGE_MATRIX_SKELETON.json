@@ -21251,6 +21251,19 @@
         "faqRefs": [],
         "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
         "fullOfficial": false
+      },
+      "stage4C67": {
+        "stage": "4C-67",
+        "overlayRef": "stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence",
+        "overlayStatus": "BUBBLEBOT_READY_FRIENDLY_MECHANICAL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "2/2 passed",
+          "mechanicalReadyRegression": "32/32 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-67 records an evidence-only representative friendly Mechanical ready route: Bubblebot ordinary hand play pays 3, targets another friendly public Mechanical unit, creates a stack item, enters base as a 3-power unit on pass-pass resolution, readies the target, rejects non-Mechanical targets before mutation, and leaves 4B status unchanged."
+        }
       }
     },
     {
@@ -86338,6 +86351,35 @@
           "sourceScenarios": [],
           "note": "No FU-level automated test reference is recorded in the matrix."
         }
+      },
+      "stage4C67": {
+        "stage": "4C-67",
+        "overlayRef": "stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence",
+        "overlayStatus": "BUBBLEBOT_READY_FRIENDLY_MECHANICAL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_BUBBLEBOT_FROM_HAND",
+          "PAY_BASE_3",
+          "TARGET_FRIENDLY_PUBLIC_MECHANICAL_UNIT",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "READY_TARGET_FRIENDLY_MECHANICAL_UNIT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focused": "2/2 passed",
+          "mechanicalReadyRegression": "32/32 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-67 records an evidence-only representative friendly Mechanical ready route: Bubblebot ordinary hand play pays 3, targets another friendly public Mechanical unit, creates a stack item, enters base as a 3-power unit on pass-pass resolution, readies the target, rejects non-Mechanical targets before mutation, and leaves 4B status unchanged."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and creates a targeted stack item",
+          "stack pass-pass resolution moves the source to base as a 3-power unit",
+          "friendly public Mechanical unit target is readied by the resolution path",
+          "friendly non-Mechanical unit target is rejected before payment, stack creation, or hand movement",
+          "mechanical/ready adjacent regression remains passing across Bubblebot, Mechanical, First Mate, HuntReady, and AnyUnit target-scope paths"
+        ]
       }
     },
     {
@@ -179476,6 +179518,159 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focused": "3/3 passed",
       "battlefieldDamageRegression": "63/63 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    },
+    "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+  },
+  "stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence": {
+    "stage": "4C-67",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "BUBBLEBOT_READY_FRIENDLY_MECHANICAL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Bubblebot SFD·062/221 representative ordinary hand PLAY_CARD, pay 3, friendly public Mechanical unit target, source-to-base unit creation, and ready-target evidence without changing 4B freeze status or claiming full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-3f5a9ef0e0",
+        "representativeCardNo": "SFD·062/221",
+        "representativeCardId": 33142,
+        "cardNos": [
+          "SFD·062/221"
+        ],
+        "cardIds": [
+          33142
+        ],
+        "snapshotEntries": 1,
+        "name": "泡泡机",
+        "effectKinds": [
+          "BUBBLEBOT_PLAY_UNIT_READY_FRIENDLY_MECHANICAL"
+        ],
+        "riskScore": 3,
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_UNTESTED",
+          "statusFlags": [
+            "IMPLEMENTED_UNTESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX"
+        },
+        "stage4C67": {
+          "stage": "4C-67",
+          "overlayRef": "stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence",
+          "overlayStatus": "BUBBLEBOT_READY_FRIENDLY_MECHANICAL_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_BUBBLEBOT_FROM_HAND",
+            "PAY_BASE_3",
+            "TARGET_FRIENDLY_PUBLIC_MECHANICAL_UNIT",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_UNIT",
+            "READY_TARGET_FRIENDLY_MECHANICAL_UNIT"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focused": "2/2 passed",
+            "mechanicalReadyRegression": "32/32 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-67 records an evidence-only representative friendly Mechanical ready route: Bubblebot ordinary hand play pays 3, targets another friendly public Mechanical unit, creates a stack item, enters base as a 3-power unit on pass-pass resolution, readies the target, rejects non-Mechanical targets before mutation, and leaves 4B status unchanged."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3 and creates a targeted stack item",
+            "stack pass-pass resolution moves the source to base as a 3-power unit",
+            "friendly public Mechanical unit target is readied by the resolution path",
+            "friendly non-Mechanical unit target is rejected before payment, stack creation, or hand movement",
+            "mechanical/ready adjacent regression remains passing across Bubblebot, Mechanical, First Mate, HuntReady, and AnyUnit target-scope paths"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD·062/221 Bubblebot records an evidence-only representative ordinary hand play route, source-to-base unit baseline, friendly Mechanical target validation, and ready-target baseline.",
+      "runtimePath": [
+        "PLAY_CARD:BUBBLEBOT",
+        "PAY_BASE_3",
+        "TARGET_FRIENDLY_PUBLIC_MECHANICAL_UNIT",
+        "PLAY_SOURCE_TO_BASE_AS_UNIT",
+        "READY_TARGET_FRIENDLY_MECHANICAL_UNIT"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 3 and creates a targeted stack item",
+        "stack pass-pass resolution moves the source to base as a 3-power unit",
+        "friendly public Mechanical unit target is readied by the resolution path",
+        "friendly non-Mechanical unit target is rejected before payment, stack creation, or hand movement",
+        "mechanical/ready adjacent regression remains passing across Bubblebot, Mechanical, First Mate, HuntReady, and AnyUnit target-scope paths"
+      ],
+      "notCovered": [
+        "all friendly Mechanical ready cards and alternate modes beyond this representative Bubblebot route",
+        "full FriendlyUnit target-scope matrix beyond existing adjacent regressions",
+        "formal multi-battlefield precision beyond current public field-unit target route",
+        "standby / reaction and quick / spell-duel timing",
+        "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+        "PaymentEngine beyond ordinary pay 3",
+        "readiness duration / replacement / prevention interactions",
+        "LayerEngine / effective power and continuous-effect interactions",
+        "hidden-info / redaction matrix beyond current public target route",
+        "FAQ adjudication if later evidence appears",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C67VerifiedFunctionalUnits": 1,
+      "stage4C67VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [],
+      "note": "FU-3f5a9ef0e0 moved into 4C-67 representative evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "all friendly Mechanical ready cards and alternate modes beyond this representative Bubblebot route",
+      "full FriendlyUnit target-scope matrix beyond existing adjacent regressions",
+      "formal multi-battlefield precision beyond current public field-unit target route",
+      "standby / reaction and quick / spell-duel timing",
+      "full FEPR stack lifecycle beyond ordinary play and pass-pass resolution",
+      "PaymentEngine beyond ordinary pay 3",
+      "readiness duration / replacement / prevention interactions",
+      "LayerEngine / effective power and continuous-effect interactions",
+      "hidden-info / redaction matrix beyond current public target route",
+      "FAQ adjudication if later evidence appears",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focused": "2/2 passed",
+      "mechanicalReadyRegression": "32/32 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
