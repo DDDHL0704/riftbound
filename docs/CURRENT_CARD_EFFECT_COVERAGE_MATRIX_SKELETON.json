@@ -19045,6 +19045,38 @@
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C76": {
+        "stage": "4C-76",
+        "overlayRef": "stage4CBatch76LongSwordEquipmentEvidence",
+        "overlayStatus": "LONG_SWORD_AGILE_EQUIPMENT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_LONG_SWORD_FROM_HAND",
+          "PAY_BASE_2",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_EQUIPMENT",
+          "EQUIPMENT_TAGS_WEAPON_AND_AGILE_RECORDED",
+          "EXPLICIT_TARGET_REJECTION",
+          "MINIMAL_ASSEMBLE_RED_ATTACH_REPRESENTATIVE",
+          "OWNER_CONTROLLER_ATTACHMENT_IDENTITY_REPRESENTATIVE"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLongSwordRegression": "11/11 passed",
+          "equipmentMovementRegression": "336/336 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-76 records evidence-only representative Long Sword ordinary hand play-to-base equipment route, explicit-target rejection, minimal ASSEMBLE_RED attach, and owner/controller attachment identity evidence. Agile reaction attach timing, full equipment lifecycle, LayerEngine modifiers, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 2, creates a zero-target stack item, and resolves Long Sword to the controller base as CARD_TYPE:EQUIPMENT with weapon/agile tags",
+          "explicit target submission for the zero-target play route is rejected before tick, event, cost, hand, base, battlefield, or stack mutation",
+          "minimal ASSEMBLE_RED route pays 1 red power in the normal main window and records EQUIPMENT_ATTACHED with attachedToObjectId set to the friendly unit target",
+          "P5 owner/controller fixture preserves Long Sword owner/controller identity and target identity through the representative attachment path",
+          "adjacent movement/detach fixtures keep attached-equipment follow-host and host-destroyed detach behavior green without claiming full equipment lifecycle coverage"
+        ]
       }
     },
     {
@@ -82045,6 +82077,38 @@
           ],
           "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C76": {
+        "stage": "4C-76",
+        "overlayRef": "stage4CBatch76LongSwordEquipmentEvidence",
+        "overlayStatus": "LONG_SWORD_AGILE_EQUIPMENT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_LONG_SWORD_FROM_HAND",
+          "PAY_BASE_2",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_EQUIPMENT",
+          "EQUIPMENT_TAGS_WEAPON_AND_AGILE_RECORDED",
+          "EXPLICIT_TARGET_REJECTION",
+          "MINIMAL_ASSEMBLE_RED_ATTACH_REPRESENTATIVE",
+          "OWNER_CONTROLLER_ATTACHMENT_IDENTITY_REPRESENTATIVE"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLongSwordRegression": "11/11 passed",
+          "equipmentMovementRegression": "336/336 passed",
+          "backendFull": "3754/3754 passed",
+          "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+          "note": "Stage 4C-76 records evidence-only representative Long Sword ordinary hand play-to-base equipment route, explicit-target rejection, minimal ASSEMBLE_RED attach, and owner/controller attachment identity evidence. Agile reaction attach timing, full equipment lifecycle, LayerEngine modifiers, and full-official coverage remain deferred."
+        },
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 2, creates a zero-target stack item, and resolves Long Sword to the controller base as CARD_TYPE:EQUIPMENT with weapon/agile tags",
+          "explicit target submission for the zero-target play route is rejected before tick, event, cost, hand, base, battlefield, or stack mutation",
+          "minimal ASSEMBLE_RED route pays 1 red power in the normal main window and records EQUIPMENT_ATTACHED with attachedToObjectId set to the friendly unit target",
+          "P5 owner/controller fixture preserves Long Sword owner/controller identity and target identity through the representative attachment path",
+          "adjacent movement/detach fixtures keep attached-equipment follow-host and host-destroyed detach behavior green without claiming full equipment lifecycle coverage"
+        ]
       }
     },
     {
@@ -181433,6 +181497,171 @@
       "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
       "focusedGentlemanDuelRegression": "6/6 passed",
       "mutualDamageCleanupRegression": "203/203 passed",
+      "backendFull": "3754/3754 passed",
+      "frontendBuild": "passed",
+      "chromeSmoke": "passed"
+    }
+  },
+  "stage4CBatch76LongSwordEquipmentEvidence": {
+    "stage": "4C-76",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "LONG_SWORD_AGILE_EQUIPMENT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record Long Sword SFD·022/221 representative ordinary hand PLAY_CARD, pay 2, zero-target stack, source-to-base equipment tags, explicit-target rejection, minimal ASSEMBLE_RED attach, and owner/controller attachment identity evidence while keeping Agile reaction attach, full equipment lifecycle, LayerEngine modifiers, complete PaymentEngine, and full-official coverage deferred. Does not change 4B freeze status or claim full-official coverage.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-5accdd09f9",
+        "representativeCardNo": "SFD·022/221",
+        "representativeCardId": 33095,
+        "cardNos": [
+          "SFD·022/221"
+        ],
+        "cardIds": [
+          33095
+        ],
+        "snapshotEntries": 1,
+        "name": "长剑",
+        "category": "装备",
+        "effectKinds": [
+          "LONG_SWORD_AGILE_PLAY_EQUIPMENT"
+        ],
+        "riskScore": 51,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED",
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [
+            "NEEDS_ENGINE_SUPPORT"
+          ],
+          "faqRefs": [],
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C76": {
+          "stage": "4C-76",
+          "overlayRef": "stage4CBatch76LongSwordEquipmentEvidence",
+          "overlayStatus": "LONG_SWORD_AGILE_EQUIPMENT_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_LONG_SWORD_FROM_HAND",
+            "PAY_BASE_2",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_EQUIPMENT",
+            "EQUIPMENT_TAGS_WEAPON_AND_AGILE_RECORDED",
+            "EXPLICIT_TARGET_REJECTION",
+            "MINIMAL_ASSEMBLE_RED_ATTACH_REPRESENTATIVE",
+            "OWNER_CONTROLLER_ATTACHMENT_IDENTITY_REPRESENTATIVE"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLongSwordRegression": "11/11 passed",
+            "equipmentMovementRegression": "336/336 passed",
+            "backendFull": "3754/3754 passed",
+            "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
+            "note": "Stage 4C-76 records evidence-only representative Long Sword ordinary hand play-to-base equipment route, explicit-target rejection, minimal ASSEMBLE_RED attach, and owner/controller attachment identity evidence. Agile reaction attach timing, full equipment lifecycle, LayerEngine modifiers, and full-official coverage remain deferred."
+          },
+          "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 2, creates a zero-target stack item, and resolves Long Sword to the controller base as CARD_TYPE:EQUIPMENT with weapon/agile tags",
+            "explicit target submission for the zero-target play route is rejected before tick, event, cost, hand, base, battlefield, or stack mutation",
+            "minimal ASSEMBLE_RED route pays 1 red power in the normal main window and records EQUIPMENT_ATTACHED with attachedToObjectId set to the friendly unit target",
+            "P5 owner/controller fixture preserves Long Sword owner/controller identity and target identity through the representative attachment path",
+            "adjacent movement/detach fixtures keep attached-equipment follow-host and host-destroyed detach behavior green without claiming full equipment lifecycle coverage"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeRoute": "SFD·022/221 Long Sword records representative ordinary stack route: pay 2, zero-target stack, source resolves to base as equipment with CARD_TYPE:EQUIPMENT / 武装 / 灵便 tags, explicit target rejected, and existing minimal ASSEMBLE_RED attach plus owner/controller identity evidence remains adjacent representative coverage. This remains evidence-only and does not resolve Agile reaction attach, full equipment lifecycle, or LayerEngine official coverage.",
+      "runtimePath": [
+        "PLAY_CARD_LONG_SWORD_FROM_HAND",
+        "PAY_BASE_2",
+        "ZERO_TARGET_STACK_ENTRY",
+        "STACK_PASS_PASS_RESOLUTION",
+        "PLAY_SOURCE_TO_BASE_AS_EQUIPMENT",
+        "EQUIPMENT_TAGS_WEAPON_AND_AGILE_RECORDED",
+        "EXPLICIT_TARGET_REJECTION",
+        "MINIMAL_ASSEMBLE_RED_ATTACH_REPRESENTATIVE",
+        "OWNER_CONTROLLER_ATTACHMENT_IDENTITY_REPRESENTATIVE"
+      ],
+      "guardEvidence": [
+        "ordinary hand PLAY_CARD route pays base 2, creates a zero-target stack item, and resolves Long Sword to the controller base as CARD_TYPE:EQUIPMENT with weapon/agile tags",
+        "explicit target submission for the zero-target play route is rejected before tick, event, cost, hand, base, battlefield, or stack mutation",
+        "minimal ASSEMBLE_RED route pays 1 red power in the normal main window and records EQUIPMENT_ATTACHED with attachedToObjectId set to the friendly unit target",
+        "P5 owner/controller fixture preserves Long Sword owner/controller identity and target identity through the representative attachment path",
+        "adjacent movement/detach fixtures keep attached-equipment follow-host and host-destroyed detach behavior green without claiming full equipment lifecycle coverage"
+      ],
+      "notCovered": [
+        "Agile reaction attach timing for Long Sword",
+        "complete ASSEMBLE_EQUIPMENT profile and attachment lifecycle",
+        "all equipment movement / detach / destination permutations",
+        "LayerEngine equipment stat modifiers and inactive text",
+        "PaymentEngine beyond represented base pay and ASSEMBLE_RED route",
+        "complete FEPR target / stack / timing windows",
+        "replacement / prevention / cleanup interactions for equipment and host movement",
+        "hidden-info / redaction matrix",
+        "1009 / 811 full-official coverage",
+        "formal 18-step E2E acceptance"
+      ]
+    },
+    "aggregateCounts": {
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811,
+      "stage4C76VerifiedFunctionalUnits": 1,
+      "stage4C76VerifiedSnapshotEntries": 1,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811
+    },
+    "nextPressureCandidateFunctionalUnits": {
+      "followOnCandidates": [
+        {
+          "functionalUnitId": "FU-bf350b5796",
+          "cardNo": "UNL-146/219",
+          "note": "Syndra spell-duel / Echo static route remains a high-risk actual card-effect candidate after Long Sword equipment evidence."
+        }
+      ],
+      "note": "FU-5accdd09f9 moved into 4C-76 representative equipment evidence coverage; next candidate requires a fresh A/E risk pass."
+    },
+    "statusImpact": {
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": false,
+      "primaryStatusCountsUnchangedFrom4B": true,
+      "statusFlagsUnchangedFrom4B": true,
+      "representativeEvidenceOverlay": true,
+      "verifiedImplementationClaimed": true,
+      "faqEvidenceResolved": false,
+      "fullOfficial": false,
+      "fullOfficialUpgrades": 0,
+      "fullOfficialStillUncoveredFunctionalUnits": 811,
+      "projectReady": false,
+      "fullBackendBuildSmoke": "backend full 3754/3754 passed; frontend build passed; Chrome smoke passed"
+    },
+    "remainingP0P1": [
+      "Agile reaction attach timing for Long Sword",
+      "complete ASSEMBLE_EQUIPMENT profile and attachment lifecycle",
+      "all equipment movement / detach / destination permutations",
+      "LayerEngine equipment stat modifiers and inactive text",
+      "PaymentEngine beyond represented base pay and ASSEMBLE_RED route",
+      "complete FEPR target / stack / timing windows",
+      "replacement / prevention / cleanup interactions for equipment and host movement",
+      "hidden-info / redaction matrix",
+      "1009 snapshot-entry / 811 functional-unit full-official coverage",
+      "formal 18-step E2E acceptance"
+    ],
+    "validation": {
+      "automatedEvidence": "REPRESENTATIVE_EVIDENCE_RECORDED",
+      "focusedLongSwordRegression": "11/11 passed",
+      "equipmentMovementRegression": "336/336 passed",
       "backendFull": "3754/3754 passed",
       "frontendBuild": "passed",
       "chromeSmoke": "passed"
