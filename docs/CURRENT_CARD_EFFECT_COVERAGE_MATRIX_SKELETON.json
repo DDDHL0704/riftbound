@@ -15390,9 +15390,9 @@
         "collectorId": "OGN·284/298",
         "cardId": 31529,
         "functionalUnitId": "FU-f91eded774",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "BATTLEFIELD_RULE_DOMAIN"
@@ -15400,8 +15400,35 @@
         "effectImplementationStatus": "non-play-domain-representative",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C98": {
+        "stage": "4C-98",
+        "overlayRef": "stage4CBatch98BattlefieldResidualEvidenceAlignment",
+        "overlayStatus": "BATTLEFIELD_RESIDUAL_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Power Obelisk first-turn extra rune battlefield static",
+        "runtimePath": [
+          "END_TURN_TO_NEXT_PLAYER_FIRST_TURN",
+          "BATTLEFIELD_FIRST_TURN_EXTRA_RUNE",
+          "RUNES_CALLED_COUNT_4",
+          "OPPONENT_CONTROLLED_SOURCE_NO_EXTRA_RUNE"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedBattlefieldResidualRegression": "8/8 passed",
+          "adjacentBattlefieldResidualRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-98 aligns 力量方尖碑 / OGN·284/298 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "P79BattlefieldStaticFirstTurnRuneCallsOneExtraRune",
+          "P79BattlefieldStaticFirstTurnRuneSkipsOpponentControlledSource",
+          "P79BattlefieldFirstTurnRuneSeedCallsFourthRune"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -15668,9 +15695,9 @@
         "collectorId": "OGN·290/298",
         "cardId": 31535,
         "functionalUnitId": "FU-1d470821cb",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "BATTLEFIELD_RULE_DOMAIN"
@@ -15680,8 +15707,36 @@
           "CORE-260330 p25"
         ],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C98": {
+        "stage": "4C-98",
+        "overlayRef": "stage4CBatch98BattlefieldResidualEvidenceAlignment",
+        "overlayStatus": "BATTLEFIELD_RESIDUAL_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Glory Arena first-turn score gain battlefield static",
+        "runtimePath": [
+          "END_TURN_TO_NEXT_PLAYER_FIRST_TURN",
+          "BATTLEFIELD_FIRST_TURN_GAIN_SCORE",
+          "SCORE_GAINED",
+          "OPPONENT_CONTROLLED_SOURCE_NO_SCORE"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedBattlefieldResidualRegression": "8/8 passed",
+          "adjacentBattlefieldResidualRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-98 aligns 荣耀竞技场 / OGN·290/298 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "P79BattlefieldStaticFirstTurnScoreGainsOneScore",
+          "P79BattlefieldStaticFirstTurnScoreSkipsOpponentControlledSource",
+          "P79BattlefieldFirstTurnScoreSeedGainsScore",
+          "chrome-formal-18-e2e P2 OGN·290/298 first-turn score route"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -43498,9 +43553,9 @@
         "collectorId": "UNL-212/219",
         "cardId": 34765,
         "functionalUnitId": "FU-a47530ae04",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "BATTLEFIELD_RULE_DOMAIN"
@@ -43508,8 +43563,35 @@
         "effectImplementationStatus": "non-play-domain-representative",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C98": {
+        "stage": "4C-98",
+        "overlayRef": "stage4CBatch98BattlefieldResidualEvidenceAlignment",
+        "overlayStatus": "BATTLEFIELD_RESIDUAL_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Frosthold turn-start damage all battlefield units before scoring/rune/draw flow",
+        "runtimePath": [
+          "END_TURN_TO_NEXT_PLAYER_TURN_START",
+          "BATTLEFIELD_TURN_START_DAMAGE_ALL_UNITS",
+          "DAMAGE_APPLIED",
+          "STATE_BASED_CLEANUP",
+          "UNIT_DESTROYED_AND_OBJECT_LOCATION_RECONCILED"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedBattlefieldResidualRegression": "8/8 passed",
+          "adjacentBattlefieldResidualRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-98 aligns 冰霜要塞 / UNL-212/219 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "P79BattlefieldTurnStartDamageAllBattlefieldUnitsBeforeScoring",
+          "P79BattlefieldTurnStartDamageSeedDamagesAndDestroysBeforeRuneCall"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -76872,14 +76954,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 8,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "non-play-domain-representative",
           "oracleEffectIds": [
@@ -76905,10 +76985,41 @@
           ]
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "P79BattlefieldStaticFirstTurnRuneCallsOneExtraRune",
+            "P79BattlefieldStaticFirstTurnRuneSkipsOpponentControlledSource",
+            "P79BattlefieldFirstTurnRuneSeedCallsFourthRune"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C98": {
+        "stage": "4C-98",
+        "overlayRef": "stage4CBatch98BattlefieldResidualEvidenceAlignment",
+        "overlayStatus": "BATTLEFIELD_RESIDUAL_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Power Obelisk first-turn extra rune battlefield static",
+        "runtimePath": [
+          "END_TURN_TO_NEXT_PLAYER_FIRST_TURN",
+          "BATTLEFIELD_FIRST_TURN_EXTRA_RUNE",
+          "RUNES_CALLED_COUNT_4",
+          "OPPONENT_CONTROLLED_SOURCE_NO_EXTRA_RUNE"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedBattlefieldResidualRegression": "8/8 passed",
+          "adjacentBattlefieldResidualRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-98 aligns 力量方尖碑 / OGN·284/298 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "P79BattlefieldStaticFirstTurnRuneCallsOneExtraRune",
+          "P79BattlefieldStaticFirstTurnRuneSkipsOpponentControlledSource",
+          "P79BattlefieldFirstTurnRuneSeedCallsFourthRune"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -77487,14 +77598,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 8,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "non-play-domain-representative",
           "oracleEffectIds": [
@@ -77522,10 +77631,43 @@
           ]
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "P79BattlefieldStaticFirstTurnScoreGainsOneScore",
+            "P79BattlefieldStaticFirstTurnScoreSkipsOpponentControlledSource",
+            "P79BattlefieldFirstTurnScoreSeedGainsScore",
+            "chrome-formal-18-e2e P2 OGN·290/298 first-turn score route"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C98": {
+        "stage": "4C-98",
+        "overlayRef": "stage4CBatch98BattlefieldResidualEvidenceAlignment",
+        "overlayStatus": "BATTLEFIELD_RESIDUAL_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Glory Arena first-turn score gain battlefield static",
+        "runtimePath": [
+          "END_TURN_TO_NEXT_PLAYER_FIRST_TURN",
+          "BATTLEFIELD_FIRST_TURN_GAIN_SCORE",
+          "SCORE_GAINED",
+          "OPPONENT_CONTROLLED_SOURCE_NO_SCORE"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedBattlefieldResidualRegression": "8/8 passed",
+          "adjacentBattlefieldResidualRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-98 aligns 荣耀竞技场 / OGN·290/298 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "P79BattlefieldStaticFirstTurnScoreGainsOneScore",
+          "P79BattlefieldStaticFirstTurnScoreSkipsOpponentControlledSource",
+          "P79BattlefieldFirstTurnScoreSeedGainsScore",
+          "chrome-formal-18-e2e P2 OGN·290/298 first-turn score route"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -130860,14 +131002,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 8,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "non-play-domain-representative",
           "oracleEffectIds": [
@@ -130893,10 +131033,40 @@
           ]
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "P79BattlefieldTurnStartDamageAllBattlefieldUnitsBeforeScoring",
+            "P79BattlefieldTurnStartDamageSeedDamagesAndDestroysBeforeRuneCall"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C98": {
+        "stage": "4C-98",
+        "overlayRef": "stage4CBatch98BattlefieldResidualEvidenceAlignment",
+        "overlayStatus": "BATTLEFIELD_RESIDUAL_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Frosthold turn-start damage all battlefield units before scoring/rune/draw flow",
+        "runtimePath": [
+          "END_TURN_TO_NEXT_PLAYER_TURN_START",
+          "BATTLEFIELD_TURN_START_DAMAGE_ALL_UNITS",
+          "DAMAGE_APPLIED",
+          "STATE_BASED_CLEANUP",
+          "UNIT_DESTROYED_AND_OBJECT_LOCATION_RECONCILED"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedBattlefieldResidualRegression": "8/8 passed",
+          "adjacentBattlefieldResidualRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-98 aligns 冰霜要塞 / UNL-212/219 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "P79BattlefieldTurnStartDamageAllBattlefieldUnitsBeforeScoring",
+          "P79BattlefieldTurnStartDamageSeedDamagesAndDestroysBeforeRuneCall"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -186895,6 +187065,227 @@
         "complete equipment trigger family and ordering matrix",
         "complete token factory domain beyond represented official Minion identity/tag routes",
         "complete legend action domain beyond represented Annie turn-end trigger",
+        "complete FEPR, PaymentEngine, trigger engine, LayerEngine, hidden-info / redaction matrix, FAQ full adjudication",
+        "1009/811 full-official coverage or final READY audit"
+      ]
+    }
+  },
+  "stage4CBatch98BattlefieldResidualEvidenceAlignment": {
+    "stage": "4C-98",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "BATTLEFIELD_RESIDUAL_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+    "purpose": "Align the remaining three battlefield rule-domain IMPLEMENTED_UNTESTED FUs with representative automated evidence after current HEAD validation. This is matrix/documentation-only and does not claim full-official battlefield rule-domain coverage, complete battle/spell-duel lifecycle, complete FEPR, PaymentEngine, trigger engine, LayerEngine, hidden-info/redaction matrix, 1009/811 completion, or final READY.",
+    "sourceSnapshotPolicy": {
+      "path": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "declaredTotal": 1009,
+      "snapshotEntries": 1009,
+      "functionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-f91eded774",
+        "representativeCardNo": "OGN·284/298",
+        "representativeCardId": 31529,
+        "cardNos": [
+          "OGN·284/298"
+        ],
+        "cardIds": [
+          31529
+        ],
+        "snapshotEntries": 1,
+        "name": "力量方尖碑",
+        "category": "战场",
+        "effectKinds": [
+          "BATTLEFIELD_RULE_DOMAIN"
+        ],
+        "riskScore": 8,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C98": {
+          "stage": "4C-98",
+          "overlayRef": "stage4CBatch98BattlefieldResidualEvidenceAlignment",
+          "overlayStatus": "BATTLEFIELD_RESIDUAL_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "representativeEvidence": "Power Obelisk first-turn extra rune battlefield static",
+          "runtimePath": [
+            "END_TURN_TO_NEXT_PLAYER_FIRST_TURN",
+            "BATTLEFIELD_FIRST_TURN_EXTRA_RUNE",
+            "RUNES_CALLED_COUNT_4",
+            "OPPONENT_CONTROLLED_SOURCE_NO_EXTRA_RUNE"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedBattlefieldResidualRegression": "8/8 passed",
+            "adjacentBattlefieldResidualRegression": "87/87 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-98 aligns 力量方尖碑 / OGN·284/298 with existing representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "P79BattlefieldStaticFirstTurnRuneCallsOneExtraRune",
+            "P79BattlefieldStaticFirstTurnRuneSkipsOpponentControlledSource",
+            "P79BattlefieldFirstTurnRuneSeedCallsFourthRune"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-1d470821cb",
+        "representativeCardNo": "OGN·290/298",
+        "representativeCardId": 31535,
+        "cardNos": [
+          "OGN·290/298"
+        ],
+        "cardIds": [
+          31535
+        ],
+        "snapshotEntries": 1,
+        "name": "荣耀竞技场",
+        "category": "战场",
+        "effectKinds": [
+          "BATTLEFIELD_RULE_DOMAIN"
+        ],
+        "riskScore": 8,
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p25"
+        ],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C98": {
+          "stage": "4C-98",
+          "overlayRef": "stage4CBatch98BattlefieldResidualEvidenceAlignment",
+          "overlayStatus": "BATTLEFIELD_RESIDUAL_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "representativeEvidence": "Glory Arena first-turn score gain battlefield static",
+          "runtimePath": [
+            "END_TURN_TO_NEXT_PLAYER_FIRST_TURN",
+            "BATTLEFIELD_FIRST_TURN_GAIN_SCORE",
+            "SCORE_GAINED",
+            "OPPONENT_CONTROLLED_SOURCE_NO_SCORE"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedBattlefieldResidualRegression": "8/8 passed",
+            "adjacentBattlefieldResidualRegression": "87/87 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-98 aligns 荣耀竞技场 / OGN·290/298 with existing representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "P79BattlefieldStaticFirstTurnScoreGainsOneScore",
+            "P79BattlefieldStaticFirstTurnScoreSkipsOpponentControlledSource",
+            "P79BattlefieldFirstTurnScoreSeedGainsScore",
+            "chrome-formal-18-e2e P2 OGN·290/298 first-turn score route"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-a47530ae04",
+        "representativeCardNo": "UNL-212/219",
+        "representativeCardId": 34765,
+        "cardNos": [
+          "UNL-212/219"
+        ],
+        "cardIds": [
+          34765
+        ],
+        "snapshotEntries": 1,
+        "name": "冰霜要塞",
+        "category": "战场",
+        "effectKinds": [
+          "BATTLEFIELD_RULE_DOMAIN"
+        ],
+        "riskScore": 8,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C98": {
+          "stage": "4C-98",
+          "overlayRef": "stage4CBatch98BattlefieldResidualEvidenceAlignment",
+          "overlayStatus": "BATTLEFIELD_RESIDUAL_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "representativeEvidence": "Frosthold turn-start damage all battlefield units before scoring/rune/draw flow",
+          "runtimePath": [
+            "END_TURN_TO_NEXT_PLAYER_TURN_START",
+            "BATTLEFIELD_TURN_START_DAMAGE_ALL_UNITS",
+            "DAMAGE_APPLIED",
+            "STATE_BASED_CLEANUP",
+            "UNIT_DESTROYED_AND_OBJECT_LOCATION_RECONCILED"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedBattlefieldResidualRegression": "8/8 passed",
+            "adjacentBattlefieldResidualRegression": "87/87 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-98 aligns 冰霜要塞 / UNL-212/219 with existing representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "P79BattlefieldTurnStartDamageAllBattlefieldUnitsBeforeScoring",
+            "P79BattlefieldTurnStartDamageSeedDamagesAndDestroysBeforeRuneCall"
+          ],
+          "notFullOfficial": true
+        }
+      }
+    ],
+    "validation": {
+      "focusedBattlefieldResidualRegression": "8/8 passed",
+      "adjacentBattlefieldResidualRegression": "87/87 passed",
+      "backendFull": "3771/3771 passed",
+      "jsonHygiene": "jq empty docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json passed",
+      "diffHygiene": "git diff --check passed"
+    },
+    "statusCountsAfterAlignment": {
+      "IMPLEMENTED_TESTED": 76,
+      "IMPLEMENTED_UNTESTED": 4,
+      "NEEDS_ENGINE_SUPPORT": 501,
+      "NEEDS_FAQ_REVIEW": 128,
+      "SHARED_ORACLE_IMPLEMENTATION": 102
+    },
+    "runtimeBoundary": {
+      "representativeOnly": true,
+      "fullOfficial": false,
+      "covered": [
+        "Power Obelisk first-turn extra rune static route",
+        "Glory Arena first-turn score gain static route plus formal-18 P2 first-turn score route",
+        "Frosthold turn-start damage all battlefield units route with lethal cleanup and object-location reconciliation"
+      ],
+      "notCovered": [
+        "complete battlefield rule-domain matrix beyond represented static/turn-start routes",
+        "complete battle / spell-duel / assign-combat-damage lifecycle",
         "complete FEPR, PaymentEngine, trigger engine, LayerEngine, hidden-info / redaction matrix, FAQ full adjudication",
         "1009/811 full-official coverage or final READY audit"
       ]
