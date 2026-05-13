@@ -5569,9 +5569,9 @@
         "collectorId": "OGN·092/298",
         "cardId": 31310,
         "functionalUnitId": "FU-6d67456a80",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "MEGASHARK_CANNON_PLAY_UNIT_DAMAGE_6_ENEMY_BATTLEFIELD"
@@ -5579,7 +5579,7 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
       },
       "stage4C64": {
@@ -5611,6 +5611,16 @@
           "EnemyBattlefieldUnit behaviors without TargetRequiredTag still reject non-unit battlefield objects after scope filtering",
           "existing Megashark, Crescent Strike, Zenith Blade, Charm, Isolate, Hostile Takeover, Reprimand, and Ride the Wind regressions remain passing"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-6d67456a80",
+        "representativeEvidence": "Megashark Cannon enemy battlefield unit target-scope guard",
+        "sourceOverlayRef": "stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -7177,9 +7187,9 @@
         "collectorId": "OGN·123/298",
         "cardId": 31345,
         "functionalUnitId": "FU-b2e0e1d8da",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "OVERCHARGED_ENERGY_EXHAUST_ALL_FRIENDLY_DAMAGE_ALL_BATTLEFIELD_12"
@@ -7189,7 +7199,7 @@
           "CORE-260330 p50"
         ],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
       },
       "stage4C61": {
@@ -7224,6 +7234,16 @@
           "base units are outside the battlefield damage set",
           "any explicit target rejects before payment or stack mutation"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-b2e0e1d8da",
+        "representativeEvidence": "Overcharged Energy all friendly exhaust plus all battlefield damage guard",
+        "sourceOverlayRef": "stage4CBatch61OverchargedEnergyFieldUnitGuard",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -7650,9 +7670,9 @@
         "collectorId": "OGN·132/298",
         "cardId": 31356,
         "functionalUnitId": "FU-abf504d74e",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "FIRST_MATE_PLAY_UNIT_READY_ANOTHER_UNIT"
@@ -7660,7 +7680,7 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
       },
       "stage4C63": {
@@ -7692,6 +7712,16 @@
           "AnyUnit behaviors without TargetRequiredTag still reject non-unit field objects after scope filtering",
           "existing Mirror Image AnyUnitThenFriendlyMainDeckCard unit-copy fixture remains passing for trait-only unit objects"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-abf504d74e",
+        "representativeEvidence": "First Mate any-unit ready target-scope guard",
+        "sourceOverlayRef": "stage4CBatch63AnyUnitTargetScopeGuard",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -11635,9 +11665,9 @@
         "collectorId": "OGN·211/298",
         "cardId": 31447,
         "functionalUnitId": "FU-2e2a00f575",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "FAITHFUL_CRAFTSMAN_PLAY_UNIT_CREATE_MINION"
@@ -11645,7 +11675,7 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
       },
       "stage4C69": {
@@ -11677,6 +11707,16 @@
           "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or token creation",
           "Minion-token adjacent regression remains passing across Faithful Craftsman, Common Cause, Future Forge, Vanguard Captain, Mechanical Trickster, and Viktor paths"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-2e2a00f575",
+        "representativeEvidence": "Faithful Craftsman create Minion token route",
+        "sourceOverlayRef": "stage4CBatch69FaithfulCraftsmanCreateMinionEvidence",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -17155,9 +17195,9 @@
         "collectorId": "OGS·002/024",
         "cardId": 31581,
         "functionalUnitId": "FU-fe9dbeea3d",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "FIRESTORM_DAMAGE_ALL_ENEMY_BATTLEFIELD_UNITS_3"
@@ -17165,7 +17205,7 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
       },
       "stage4C60": {
@@ -17198,6 +17238,16 @@
           "friendly battlefield units and enemy base units remain outside the damage set",
           "any explicit target rejects before payment or stack mutation"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-fe9dbeea3d",
+        "representativeEvidence": "Firestorm enemy battlefield damage guard",
+        "sourceOverlayRef": "stage4CBatch60FirestormEnemyBattlefieldDamageGuard",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -17845,9 +17895,9 @@
         "collectorId": "OGS·018/024",
         "cardId": 31597,
         "functionalUnitId": "FU-c168bd394c",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "TIBBERS_PLAY_UNIT_DAMAGE_ALL_BATTLEFIELD_UNITS_3"
@@ -17857,7 +17907,7 @@
           "CORE-260330 p2"
         ],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
       },
       "stage4C66": {
@@ -17872,6 +17922,16 @@
           "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
           "note": "Stage 4C-66 records an evidence-only representative all-battlefield damage route: Tibbers ordinary hand play pays 8, creates a zero-target stack item, enters base as a 7-power unit on resolution, damages public battlefield units for 3, skips opponent-controlled battlefield objects that are not battlefield units, rejects unexpected targets, and leaves 4B status unchanged."
         }
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-c168bd394c",
+        "representativeEvidence": "Tibbers all battlefield unit damage guard",
+        "sourceOverlayRef": "stage4CBatch66TibbersAllBattlefieldDamageEvidence",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -21555,9 +21615,9 @@
         "collectorId": "SFD·062/221",
         "cardId": 33142,
         "functionalUnitId": "FU-3f5a9ef0e0",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "BUBBLEBOT_PLAY_UNIT_READY_FRIENDLY_MECHANICAL"
@@ -21565,7 +21625,7 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
       },
       "stage4C67": {
@@ -21580,6 +21640,16 @@
           "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
           "note": "Stage 4C-67 records an evidence-only representative friendly Mechanical ready route: Bubblebot ordinary hand play pays 3, targets another friendly public Mechanical unit, creates a stack item, enters base as a 3-power unit on pass-pass resolution, readies the target, rejects non-Mechanical targets before mutation, and leaves 4B status unchanged."
         }
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-3f5a9ef0e0",
+        "representativeEvidence": "Bubblebot ready friendly Mechanical target guard",
+        "sourceOverlayRef": "stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -27735,9 +27805,9 @@
         "collectorId": "SFD·174/221",
         "cardId": 33270,
         "functionalUnitId": "FU-7472703e56",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "TREASURE_GOLEM_PLAY_UNIT_CREATE_FOUR_GOLD"
@@ -27745,7 +27815,7 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
       },
       "stage4C68": {
@@ -27760,6 +27830,16 @@
           "frontendBuildSmoke": "frontend build passed; Chrome smoke passed",
           "note": "Stage 4C-68 records an evidence-only representative Gold equipment token creation route: Treasure Golem ordinary hand play pays 8, creates a zero-target stack item, enters base as a 9-power unit on pass-pass resolution, creates four exhausted Gold equipment tokens in base, rejects unexpected targets before mutation, and leaves 4B status unchanged."
         }
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-7472703e56",
+        "representativeEvidence": "Treasure Golem create four Gold tokens route",
+        "sourceOverlayRef": "stage4CBatch68TreasureGolemCreateFourGoldEvidence",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -29289,9 +29369,9 @@
         "collectorId": "SFD·204/221",
         "cardId": 33303,
         "functionalUnitId": "FU-f877e60407",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "HUNT_READY_ALL_FRIENDLY_UNITS"
@@ -29299,7 +29379,7 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
       },
       "stage4C62": {
@@ -29331,6 +29411,16 @@
           "enemy field units are outside the ready set",
           "any explicit target rejects before payment or stack mutation"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-f877e60407",
+        "representativeEvidence": "Hunt ready all friendly field units guard",
+        "sourceOverlayRef": "stage4CBatch62HuntReadyFriendlyUnitsGuard",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -37536,9 +37626,9 @@
         "collectorId": "UNL-092/219",
         "cardId": 34630,
         "functionalUnitId": "FU-d68c203b01",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "DEMACIA_ENVOY_PLAY_UNIT_GAIN_EXPERIENCE_STATIC"
@@ -37546,7 +37636,7 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
       },
       "stage4C65": {
@@ -37578,6 +37668,16 @@
           "existing no-target play-card fixture rejects unexpected targets for the same card route",
           "experience-domain regression remains passing across fixed gain, dynamic gain, optional cost, level threshold, resource-experience, battle experience, and activation experience paths"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-d68c203b01",
+        "representativeEvidence": "Demacia Envoy fixed experience source-unit route",
+        "sourceOverlayRef": "stage4CBatch65DemaciaEnvoyExperienceStaticEvidence",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -56621,14 +56721,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 3,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -56652,9 +56750,13 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard",
+            "EnemyBattlefieldUnitTargetScopeGuardTests",
+            "CoreRuleEnginePlaysMegasharkCannonDamageEnemyBattlefield"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C64": {
@@ -56686,6 +56788,40 @@
           "EnemyBattlefieldUnit behaviors without TargetRequiredTag still reject non-unit battlefield objects after scope filtering",
           "existing Megashark, Crescent Strike, Zenith Blade, Charm, Isolate, Hostile Takeover, Reprimand, and Ride the Wind regressions remain passing"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "sourceOverlayRef": "stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard",
+        "sourceOverlayStage": "4C-64",
+        "representativeEvidence": "Megashark Cannon enemy battlefield unit target-scope guard",
+        "runtimePath": [
+          "PLAY_CARD_MEGASHARK_CANNON_FROM_HAND",
+          "PAY_BASE_6",
+          "TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT",
+          "STACK_PASS_PASS_RESOLUTION",
+          "DAMAGE_TARGET_UNIT_6",
+          "REJECT_NON_PUBLIC_NON_UNIT_AND_DIRTY_FIELD_TARGETS",
+          "NO_TAG_ENEMY_BATTLEFIELD_UNIT_NON_UNIT_REGRESSION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLegacyGuardRegression": "67/67 passed",
+          "adjacentLegacyGuardRegression": "193/193 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-96 re-validates and aligns 怒海大鲨炮 / OGN·092/298 with existing stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 6 and accepts an enemy public battlefield unit target",
+          "stack pass-pass resolution deals 6 damage only to the selected enemy battlefield unit target",
+          "equipment, spell, rune, face-down standby, face-up standby, dirty controller, friendly battlefield, enemy base, hand, and stale targets reject before payment or stack mutation",
+          "EnemyBattlefieldUnit behaviors without TargetRequiredTag still reject non-unit battlefield objects after scope filtering",
+          "existing Megashark, Crescent Strike, Zenith Blade, Charm, Isolate, Hostile Takeover, Reprimand, and Ride the Wind regressions remain passing"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -60272,14 +60408,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 0,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -60305,9 +60439,12 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "stage4CBatch61OverchargedEnergyFieldUnitGuard",
+            "OverchargedEnergyGuardTests"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C61": {
@@ -60342,6 +60479,43 @@
           "base units are outside the battlefield damage set",
           "any explicit target rejects before payment or stack mutation"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "sourceOverlayRef": "stage4CBatch61OverchargedEnergyFieldUnitGuard",
+        "sourceOverlayStage": "4C-61",
+        "representativeEvidence": "Overcharged Energy all friendly exhaust plus all battlefield damage guard",
+        "runtimePath": [
+          "PLAY_CARD_OVERCHARGED_ENERGY_FROM_HAND",
+          "PAY_BASE_7",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "EXHAUST_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+          "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_12",
+          "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_OUT_OF_SCOPE_OBJECTS",
+          "EXPLICIT_TARGET_NO_MUTATION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLegacyGuardRegression": "67/67 passed",
+          "adjacentLegacyGuardRegression": "193/193 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-96 re-validates and aligns 过载能量 / OGN·123/298 with existing stage4CBatch61OverchargedEnergyFieldUnitGuard representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 7 with no explicit targets",
+          "stack pass-pass resolution exhausts friendly public field units",
+          "stack pass-pass resolution deals 12 damage to public battlefield units",
+          "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not exhausted",
+          "battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not damaged",
+          "base units are outside the battlefield damage set",
+          "any explicit target rejects before payment or stack mutation"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -61210,14 +61384,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 3,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -61241,9 +61413,13 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "stage4CBatch63AnyUnitTargetScopeGuard",
+            "AnyUnitTargetScopeGuardTests",
+            "CoreRuleEnginePlaysFirstMateReadyAnotherUnit"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C63": {
@@ -61275,6 +61451,40 @@
           "AnyUnit behaviors without TargetRequiredTag still reject non-unit field objects after scope filtering",
           "existing Mirror Image AnyUnitThenFriendlyMainDeckCard unit-copy fixture remains passing for trait-only unit objects"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "sourceOverlayRef": "stage4CBatch63AnyUnitTargetScopeGuard",
+        "sourceOverlayStage": "4C-63",
+        "representativeEvidence": "First Mate any-unit ready target-scope guard",
+        "runtimePath": [
+          "PLAY_CARD_FIRST_MATE_FROM_HAND",
+          "PAY_BASE_3",
+          "TARGET_ANY_PUBLIC_FIELD_UNIT",
+          "STACK_PASS_PASS_RESOLUTION",
+          "READY_TARGET_UNIT",
+          "REJECT_NON_PUBLIC_NON_UNIT_AND_DIRTY_FIELD_TARGETS",
+          "NO_TAG_ANY_UNIT_NON_UNIT_REGRESSION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLegacyGuardRegression": "67/67 passed",
+          "adjacentLegacyGuardRegression": "193/193 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-96 re-validates and aligns 大副 / OGN·132/298 with existing stage4CBatch63AnyUnitTargetScopeGuard representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and accepts public friendly base or enemy battlefield unit targets",
+          "stack pass-pass resolution readies only the selected public field unit target",
+          "equipment, spell, rune, face-down standby, face-up standby, dirty controller, hand, and stale targets reject before payment or stack mutation",
+          "AnyUnit behaviors without TargetRequiredTag still reject non-unit field objects after scope filtering",
+          "existing Mirror Image AnyUnitThenFriendlyMainDeckCard unit-copy fixture remains passing for trait-only unit objects"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -69063,14 +69273,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 3,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -69094,9 +69302,13 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "stage4CBatch69FaithfulCraftsmanCreateMinionEvidence",
+            "CoreRuleEnginePlaysFaithfulCraftsmanCreateMinion",
+            "CoreRuleEngineRejectsFaithfulCraftsmanWhenTargetsAreProvided"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C69": {
@@ -69128,6 +69340,40 @@
           "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or token creation",
           "Minion-token adjacent regression remains passing across Faithful Craftsman, Common Cause, Future Forge, Vanguard Captain, Mechanical Trickster, and Viktor paths"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "sourceOverlayRef": "stage4CBatch69FaithfulCraftsmanCreateMinionEvidence",
+        "sourceOverlayStage": "4C-69",
+        "representativeEvidence": "Faithful Craftsman create Minion token route",
+        "runtimePath": [
+          "PLAY_CARD_FAITHFUL_CRAFTSMAN_FROM_HAND",
+          "PAY_BASE_3",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "CREATE_ONE_READY_MINION_UNIT_TOKEN"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLegacyGuardRegression": "67/67 passed",
+          "adjacentLegacyGuardRegression": "193/193 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-96 re-validates and aligns 忠实的工坊主 / OGN·211/298 with existing stage4CBatch69FaithfulCraftsmanCreateMinionEvidence representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to base as a 2-power unit",
+          "resolution creates exactly one ready 1-power Minion unit token in the controller base",
+          "created Minion token carries CARD_TYPE:UNIT and TOKEN_FAMILY:MINION while the source unit does not carry the Minion token marker",
+          "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or token creation",
+          "Minion-token adjacent regression remains passing across Faithful Craftsman, Common Cause, Future Forge, Vanguard Captain, Mechanical Trickster, and Viktor paths"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -77974,14 +78220,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 0,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -78005,9 +78249,13 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "stage4CBatch60FirestormEnemyBattlefieldDamageGuard",
+            "FirestormEnemyBattlefieldDamageGuardTests",
+            "CoreRuleEnginePlaysFirestormDamageAllEnemyBattlefieldUnits"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C60": {
@@ -78040,6 +78288,41 @@
           "friendly battlefield units and enemy base units remain outside the damage set",
           "any explicit target rejects before payment or stack mutation"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "sourceOverlayRef": "stage4CBatch60FirestormEnemyBattlefieldDamageGuard",
+        "sourceOverlayStage": "4C-60",
+        "representativeEvidence": "Firestorm enemy battlefield damage guard",
+        "runtimePath": [
+          "PLAY_CARD_FIRESTORM_FROM_HAND",
+          "PAY_BASE_6",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "DAMAGE_ALL_ENEMY_PUBLIC_BATTLEFIELD_UNITS_3",
+          "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_OUT_OF_SCOPE_OBJECTS",
+          "EXPLICIT_TARGET_NO_MUTATION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLegacyGuardRegression": "67/67 passed",
+          "adjacentLegacyGuardRegression": "193/193 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-96 re-validates and aligns 烈火风暴 / OGS·002/024 with existing stage4CBatch60FirestormEnemyBattlefieldDamageGuard representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 6 with no explicit targets",
+          "stack pass-pass resolution deals 3 damage to enemy public battlefield units",
+          "enemy battlefield equipment, spell, and rune objects remain undamaged",
+          "face-down standby and dirty controller battlefield objects remain undamaged",
+          "friendly battlefield units and enemy base units remain outside the damage set",
+          "any explicit target rejects before payment or stack mutation"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -79606,14 +79889,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 3,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -79639,9 +79920,14 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "stage4CBatch66TibbersAllBattlefieldDamageEvidence",
+            "CoreRuleEnginePlaysTibbersDamageAllBattlefieldUnits",
+            "CoreRuleEngineTibbersResolutionSkipsOpponentControlledBattlefieldObject",
+            "CoreRuleEngineRejectsTibbersWhenTargetsAreProvided"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C66": {
@@ -79672,6 +79958,39 @@
           "opponent-controlled battlefield objects that are not battlefield units are skipped by the resolution path",
           "unexpected submitted targets are rejected for the no-target Tibbers play route"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "sourceOverlayRef": "stage4CBatch66TibbersAllBattlefieldDamageEvidence",
+        "sourceOverlayStage": "4C-66",
+        "representativeEvidence": "Tibbers all battlefield unit damage guard",
+        "runtimePath": [
+          "PLAY_CARD_TIBBERS_FROM_HAND",
+          "PAY_BASE_8",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_3"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLegacyGuardRegression": "67/67 passed",
+          "adjacentLegacyGuardRegression": "193/193 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-96 re-validates and aligns 提伯斯 / OGS·018/024 with existing stage4CBatch66TibbersAllBattlefieldDamageEvidence representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 8 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to base as a 7-power unit",
+          "public battlefield units take exactly 3 damage from the all-battlefield damage route",
+          "opponent-controlled battlefield objects that are not battlefield units are skipped by the resolution path",
+          "unexpected submitted targets are rejected for the no-target Tibbers play route"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -87498,14 +87817,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 3,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -87529,9 +87846,13 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence",
+            "CoreRuleEnginePlaysBubblebotReadyFriendlyMechanical",
+            "CoreRuleEngineRejectsBubblebotWhenTargetIsNotMechanical"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C67": {
@@ -87562,6 +87883,39 @@
           "friendly non-Mechanical unit target is rejected before payment, stack creation, or hand movement",
           "mechanical/ready adjacent regression remains passing across Bubblebot, Mechanical, First Mate, HuntReady, and AnyUnit target-scope paths"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "sourceOverlayRef": "stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence",
+        "sourceOverlayStage": "4C-67",
+        "representativeEvidence": "Bubblebot ready friendly Mechanical target guard",
+        "runtimePath": [
+          "PLAY_CARD_BUBBLEBOT_FROM_HAND",
+          "PAY_BASE_3",
+          "TARGET_FRIENDLY_PUBLIC_MECHANICAL_UNIT",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "READY_TARGET_FRIENDLY_MECHANICAL_UNIT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLegacyGuardRegression": "67/67 passed",
+          "adjacentLegacyGuardRegression": "193/193 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-96 re-validates and aligns 泡泡机 / SFD·062/221 with existing stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 3 and creates a targeted stack item",
+          "stack pass-pass resolution moves the source to base as a 3-power unit",
+          "friendly public Mechanical unit target is readied by the resolution path",
+          "friendly non-Mechanical unit target is rejected before payment, stack creation, or hand movement",
+          "mechanical/ready adjacent regression remains passing across Bubblebot, Mechanical, First Mate, HuntReady, and AnyUnit target-scope paths"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -100028,14 +100382,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 3,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -100059,9 +100411,14 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "stage4CBatch68TreasureGolemCreateFourGoldEvidence",
+            "CoreRuleEnginePlaysTreasureGolemCreateFourGold",
+            "CoreRuleEngineRejectsTreasureGolemWhenTargetsAreProvided",
+            "P4TreasureGolemTargetRejectedFixture"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C68": {
@@ -100092,6 +100449,39 @@
           "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or Gold token creation",
           "Gold-token adjacent regression remains passing across Treasure Golem, Honest Broker, Jungle Ambush, Blood Money, and Painful Payoff paths"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "sourceOverlayRef": "stage4CBatch68TreasureGolemCreateFourGoldEvidence",
+        "sourceOverlayStage": "4C-68",
+        "representativeEvidence": "Treasure Golem create four Gold tokens route",
+        "runtimePath": [
+          "PLAY_CARD_TREASURE_GOLEM_FROM_HAND",
+          "PAY_BASE_8",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "CREATE_FOUR_EXHAUSTED_GOLD_EQUIPMENT_TOKENS"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLegacyGuardRegression": "67/67 passed",
+          "adjacentLegacyGuardRegression": "193/193 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-96 re-validates and aligns 宝藏魔像 / SFD·174/221 with existing stage4CBatch68TreasureGolemCreateFourGoldEvidence representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 8 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to base as a 9-power unit",
+          "resolution creates exactly four exhausted Gold equipment tokens in the controller base",
+          "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or Gold token creation",
+          "Gold-token adjacent regression remains passing across Treasure Golem, Honest Broker, Jungle Ambush, Blood Money, and Painful Payoff paths"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -103401,14 +103791,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 0,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -103432,9 +103820,12 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "stage4CBatch62HuntReadyFriendlyUnitsGuard",
+            "HuntReadyGuardTests"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C62": {
@@ -103466,6 +103857,40 @@
           "enemy field units are outside the ready set",
           "any explicit target rejects before payment or stack mutation"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "sourceOverlayRef": "stage4CBatch62HuntReadyFriendlyUnitsGuard",
+        "sourceOverlayStage": "4C-62",
+        "representativeEvidence": "Hunt ready all friendly field units guard",
+        "runtimePath": [
+          "PLAY_CARD_HUNT_FROM_HAND",
+          "PAY_BASE_1",
+          "ZERO_TARGET_STACK_ITEM",
+          "STACK_PASS_PASS_RESOLUTION",
+          "READY_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+          "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_ENEMY_OBJECTS",
+          "EXPLICIT_TARGET_NO_MUTATION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLegacyGuardRegression": "67/67 passed",
+          "adjacentLegacyGuardRegression": "193/193 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-96 re-validates and aligns 狩猎 / SFD·204/221 with existing stage4CBatch62HuntReadyFriendlyUnitsGuard representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 1 with no explicit targets",
+          "stack pass-pass resolution readies friendly public field units",
+          "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not readied",
+          "enemy field units are outside the ready set",
+          "any explicit target rejects before payment or stack mutation"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -116269,14 +116694,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 3,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -116300,9 +116723,14 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "stage4CBatch65DemaciaEnvoyExperienceStaticEvidence",
+            "CoreRuleEnginePlaysP2PreflightFixture",
+            "P4FixedExperienceGainOnPlayUpdatesControllerExperience",
+            "ResourceExperience"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C65": {
@@ -116334,6 +116762,40 @@
           "existing no-target play-card fixture rejects unexpected targets for the same card route",
           "experience-domain regression remains passing across fixed gain, dynamic gain, optional cost, level threshold, resource-experience, battle experience, and activation experience paths"
         ]
+      },
+      "stage4C96": {
+        "stage": "4C-96",
+        "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+        "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "sourceOverlayRef": "stage4CBatch65DemaciaEnvoyExperienceStaticEvidence",
+        "sourceOverlayStage": "4C-65",
+        "representativeEvidence": "Demacia Envoy fixed experience source-unit route",
+        "runtimePath": [
+          "PLAY_CARD_DEMACIA_ENVOY_FROM_HAND",
+          "PAY_BASE_2",
+          "ZERO_TARGET_STACK_ENTRY",
+          "STACK_PASS_PASS_RESOLUTION",
+          "PLAY_SOURCE_TO_BASE_AS_UNIT",
+          "GAIN_CONTROLLER_EXPERIENCE_1",
+          "MARK_GAINED_EXPERIENCE_THIS_TURN"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedLegacyGuardRegression": "67/67 passed",
+          "adjacentLegacyGuardRegression": "193/193 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-96 re-validates and aligns 德玛西亚使节 / UNL-092/219 with existing stage4CBatch65DemaciaEnvoyExperienceStaticEvidence representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "ordinary hand PLAY_CARD route pays base 2 and creates a zero-target stack item",
+          "stack pass-pass resolution moves the source to base as a 2-power unit",
+          "controller gains exactly 1 experience and receives GAINED_EXPERIENCE_THIS_TURN marker",
+          "existing no-target play-card fixture rejects unexpected targets for the same card route",
+          "experience-domain regression remains passing across fixed gain, dynamic gain, optional cost, level threshold, resource-experience, battle experience, and activation experience paths"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -185220,6 +185682,716 @@
         "complete PaymentEngine / FEPR target / stack / timing windows",
         "hidden-info / redaction matrix",
         "1009/811 full-official or final READY audit"
+      ]
+    }
+  },
+  "stage4CBatch96LegacyGuardEvidenceAlignment": {
+    "stage": "4C-96",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+    "purpose": "Align ten previously verified Stage 4C-60 through 4C-69 direct-card representative guard/evidence overlays with stage4B IMPLEMENTED_TESTED status after re-running focused, adjacent, and backend full validation at current HEAD. This is matrix/documentation-only and does not claim full-official coverage, complete PaymentEngine/FEPR/LayerEngine, hidden-info/redaction matrix, 1009/811 completion, or final READY.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-6d67456a80",
+        "representativeCardNo": "OGN·092/298",
+        "representativeCardId": 31310,
+        "cardNos": [
+          "OGN·092/298"
+        ],
+        "cardIds": [
+          31310
+        ],
+        "snapshotEntries": 1,
+        "name": "怒海大鲨炮",
+        "category": "单位",
+        "effectKinds": [
+          "MEGASHARK_CANNON_PLAY_UNIT_DAMAGE_6_ENEMY_BATTLEFIELD"
+        ],
+        "riskScore": 3,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "sourceOverlayRef": "stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard",
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C96": {
+          "stage": "4C-96",
+          "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+          "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "sourceOverlayRef": "stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard",
+          "sourceOverlayStage": "4C-64",
+          "representativeEvidence": "Megashark Cannon enemy battlefield unit target-scope guard",
+          "runtimePath": [
+            "PLAY_CARD_MEGASHARK_CANNON_FROM_HAND",
+            "PAY_BASE_6",
+            "TARGET_ENEMY_PUBLIC_BATTLEFIELD_UNIT",
+            "STACK_PASS_PASS_RESOLUTION",
+            "DAMAGE_TARGET_UNIT_6",
+            "REJECT_NON_PUBLIC_NON_UNIT_AND_DIRTY_FIELD_TARGETS",
+            "NO_TAG_ENEMY_BATTLEFIELD_UNIT_NON_UNIT_REGRESSION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLegacyGuardRegression": "67/67 passed",
+            "adjacentLegacyGuardRegression": "193/193 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-96 re-validates and aligns 怒海大鲨炮 / OGN·092/298 with existing stage4CBatch64EnemyBattlefieldUnitTargetScopeGuard representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 6 and accepts an enemy public battlefield unit target",
+            "stack pass-pass resolution deals 6 damage only to the selected enemy battlefield unit target",
+            "equipment, spell, rune, face-down standby, face-up standby, dirty controller, friendly battlefield, enemy base, hand, and stale targets reject before payment or stack mutation",
+            "EnemyBattlefieldUnit behaviors without TargetRequiredTag still reject non-unit battlefield objects after scope filtering",
+            "existing Megashark, Crescent Strike, Zenith Blade, Charm, Isolate, Hostile Takeover, Reprimand, and Ride the Wind regressions remain passing"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-b2e0e1d8da",
+        "representativeCardNo": "OGN·123/298",
+        "representativeCardId": 31345,
+        "cardNos": [
+          "OGN·123/298"
+        ],
+        "cardIds": [
+          31345
+        ],
+        "snapshotEntries": 1,
+        "name": "过载能量",
+        "category": "法术",
+        "effectKinds": [
+          "OVERCHARGED_ENERGY_EXHAUST_ALL_FRIENDLY_DAMAGE_ALL_BATTLEFIELD_12"
+        ],
+        "riskScore": 0,
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p50"
+        ],
+        "sourceOverlayRef": "stage4CBatch61OverchargedEnergyFieldUnitGuard",
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C96": {
+          "stage": "4C-96",
+          "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+          "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "sourceOverlayRef": "stage4CBatch61OverchargedEnergyFieldUnitGuard",
+          "sourceOverlayStage": "4C-61",
+          "representativeEvidence": "Overcharged Energy all friendly exhaust plus all battlefield damage guard",
+          "runtimePath": [
+            "PLAY_CARD_OVERCHARGED_ENERGY_FROM_HAND",
+            "PAY_BASE_7",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "EXHAUST_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+            "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_12",
+            "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_OUT_OF_SCOPE_OBJECTS",
+            "EXPLICIT_TARGET_NO_MUTATION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLegacyGuardRegression": "67/67 passed",
+            "adjacentLegacyGuardRegression": "193/193 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-96 re-validates and aligns 过载能量 / OGN·123/298 with existing stage4CBatch61OverchargedEnergyFieldUnitGuard representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 7 with no explicit targets",
+            "stack pass-pass resolution exhausts friendly public field units",
+            "stack pass-pass resolution deals 12 damage to public battlefield units",
+            "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not exhausted",
+            "battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not damaged",
+            "base units are outside the battlefield damage set",
+            "any explicit target rejects before payment or stack mutation"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-abf504d74e",
+        "representativeCardNo": "OGN·132/298",
+        "representativeCardId": 31356,
+        "cardNos": [
+          "OGN·132/298"
+        ],
+        "cardIds": [
+          31356
+        ],
+        "snapshotEntries": 1,
+        "name": "大副",
+        "category": "单位",
+        "effectKinds": [
+          "FIRST_MATE_PLAY_UNIT_READY_ANOTHER_UNIT"
+        ],
+        "riskScore": 3,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "sourceOverlayRef": "stage4CBatch63AnyUnitTargetScopeGuard",
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C96": {
+          "stage": "4C-96",
+          "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+          "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "sourceOverlayRef": "stage4CBatch63AnyUnitTargetScopeGuard",
+          "sourceOverlayStage": "4C-63",
+          "representativeEvidence": "First Mate any-unit ready target-scope guard",
+          "runtimePath": [
+            "PLAY_CARD_FIRST_MATE_FROM_HAND",
+            "PAY_BASE_3",
+            "TARGET_ANY_PUBLIC_FIELD_UNIT",
+            "STACK_PASS_PASS_RESOLUTION",
+            "READY_TARGET_UNIT",
+            "REJECT_NON_PUBLIC_NON_UNIT_AND_DIRTY_FIELD_TARGETS",
+            "NO_TAG_ANY_UNIT_NON_UNIT_REGRESSION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLegacyGuardRegression": "67/67 passed",
+            "adjacentLegacyGuardRegression": "193/193 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-96 re-validates and aligns 大副 / OGN·132/298 with existing stage4CBatch63AnyUnitTargetScopeGuard representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3 and accepts public friendly base or enemy battlefield unit targets",
+            "stack pass-pass resolution readies only the selected public field unit target",
+            "equipment, spell, rune, face-down standby, face-up standby, dirty controller, hand, and stale targets reject before payment or stack mutation",
+            "AnyUnit behaviors without TargetRequiredTag still reject non-unit field objects after scope filtering",
+            "existing Mirror Image AnyUnitThenFriendlyMainDeckCard unit-copy fixture remains passing for trait-only unit objects"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-2e2a00f575",
+        "representativeCardNo": "OGN·211/298",
+        "representativeCardId": 31447,
+        "cardNos": [
+          "OGN·211/298"
+        ],
+        "cardIds": [
+          31447
+        ],
+        "snapshotEntries": 1,
+        "name": "忠实的工坊主",
+        "category": "单位",
+        "effectKinds": [
+          "FAITHFUL_CRAFTSMAN_PLAY_UNIT_CREATE_MINION"
+        ],
+        "riskScore": 3,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "sourceOverlayRef": "stage4CBatch69FaithfulCraftsmanCreateMinionEvidence",
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C96": {
+          "stage": "4C-96",
+          "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+          "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "sourceOverlayRef": "stage4CBatch69FaithfulCraftsmanCreateMinionEvidence",
+          "sourceOverlayStage": "4C-69",
+          "representativeEvidence": "Faithful Craftsman create Minion token route",
+          "runtimePath": [
+            "PLAY_CARD_FAITHFUL_CRAFTSMAN_FROM_HAND",
+            "PAY_BASE_3",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_UNIT",
+            "CREATE_ONE_READY_MINION_UNIT_TOKEN"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLegacyGuardRegression": "67/67 passed",
+            "adjacentLegacyGuardRegression": "193/193 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-96 re-validates and aligns 忠实的工坊主 / OGN·211/298 with existing stage4CBatch69FaithfulCraftsmanCreateMinionEvidence representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3 and creates a zero-target stack item",
+            "stack pass-pass resolution moves the source to base as a 2-power unit",
+            "resolution creates exactly one ready 1-power Minion unit token in the controller base",
+            "created Minion token carries CARD_TYPE:UNIT and TOKEN_FAMILY:MINION while the source unit does not carry the Minion token marker",
+            "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or token creation",
+            "Minion-token adjacent regression remains passing across Faithful Craftsman, Common Cause, Future Forge, Vanguard Captain, Mechanical Trickster, and Viktor paths"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-fe9dbeea3d",
+        "representativeCardNo": "OGS·002/024",
+        "representativeCardId": 31581,
+        "cardNos": [
+          "OGS·002/024"
+        ],
+        "cardIds": [
+          31581
+        ],
+        "snapshotEntries": 1,
+        "name": "烈火风暴",
+        "category": "法术",
+        "effectKinds": [
+          "FIRESTORM_DAMAGE_ALL_ENEMY_BATTLEFIELD_UNITS_3"
+        ],
+        "riskScore": 0,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "sourceOverlayRef": "stage4CBatch60FirestormEnemyBattlefieldDamageGuard",
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C96": {
+          "stage": "4C-96",
+          "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+          "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "sourceOverlayRef": "stage4CBatch60FirestormEnemyBattlefieldDamageGuard",
+          "sourceOverlayStage": "4C-60",
+          "representativeEvidence": "Firestorm enemy battlefield damage guard",
+          "runtimePath": [
+            "PLAY_CARD_FIRESTORM_FROM_HAND",
+            "PAY_BASE_6",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "DAMAGE_ALL_ENEMY_PUBLIC_BATTLEFIELD_UNITS_3",
+            "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_OUT_OF_SCOPE_OBJECTS",
+            "EXPLICIT_TARGET_NO_MUTATION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLegacyGuardRegression": "67/67 passed",
+            "adjacentLegacyGuardRegression": "193/193 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-96 re-validates and aligns 烈火风暴 / OGS·002/024 with existing stage4CBatch60FirestormEnemyBattlefieldDamageGuard representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 6 with no explicit targets",
+            "stack pass-pass resolution deals 3 damage to enemy public battlefield units",
+            "enemy battlefield equipment, spell, and rune objects remain undamaged",
+            "face-down standby and dirty controller battlefield objects remain undamaged",
+            "friendly battlefield units and enemy base units remain outside the damage set",
+            "any explicit target rejects before payment or stack mutation"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-c168bd394c",
+        "representativeCardNo": "OGS·018/024",
+        "representativeCardId": 31597,
+        "cardNos": [
+          "OGS·018/024"
+        ],
+        "cardIds": [
+          31597
+        ],
+        "snapshotEntries": 1,
+        "name": "提伯斯",
+        "category": "专属单位",
+        "effectKinds": [
+          "TIBBERS_PLAY_UNIT_DAMAGE_ALL_BATTLEFIELD_UNITS_3"
+        ],
+        "riskScore": 3,
+        "faqRefs": [],
+        "rulesRefs": [
+          "CORE-260330 p2"
+        ],
+        "sourceOverlayRef": "stage4CBatch66TibbersAllBattlefieldDamageEvidence",
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C96": {
+          "stage": "4C-96",
+          "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+          "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "sourceOverlayRef": "stage4CBatch66TibbersAllBattlefieldDamageEvidence",
+          "sourceOverlayStage": "4C-66",
+          "representativeEvidence": "Tibbers all battlefield unit damage guard",
+          "runtimePath": [
+            "PLAY_CARD_TIBBERS_FROM_HAND",
+            "PAY_BASE_8",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_UNIT",
+            "DAMAGE_ALL_PUBLIC_BATTLEFIELD_UNITS_3"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLegacyGuardRegression": "67/67 passed",
+            "adjacentLegacyGuardRegression": "193/193 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-96 re-validates and aligns 提伯斯 / OGS·018/024 with existing stage4CBatch66TibbersAllBattlefieldDamageEvidence representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 8 and creates a zero-target stack item",
+            "stack pass-pass resolution moves the source to base as a 7-power unit",
+            "public battlefield units take exactly 3 damage from the all-battlefield damage route",
+            "opponent-controlled battlefield objects that are not battlefield units are skipped by the resolution path",
+            "unexpected submitted targets are rejected for the no-target Tibbers play route"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-3f5a9ef0e0",
+        "representativeCardNo": "SFD·062/221",
+        "representativeCardId": 33142,
+        "cardNos": [
+          "SFD·062/221"
+        ],
+        "cardIds": [
+          33142
+        ],
+        "snapshotEntries": 1,
+        "name": "泡泡机",
+        "category": "单位",
+        "effectKinds": [
+          "BUBBLEBOT_PLAY_UNIT_READY_FRIENDLY_MECHANICAL"
+        ],
+        "riskScore": 3,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "sourceOverlayRef": "stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence",
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C96": {
+          "stage": "4C-96",
+          "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+          "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "sourceOverlayRef": "stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence",
+          "sourceOverlayStage": "4C-67",
+          "representativeEvidence": "Bubblebot ready friendly Mechanical target guard",
+          "runtimePath": [
+            "PLAY_CARD_BUBBLEBOT_FROM_HAND",
+            "PAY_BASE_3",
+            "TARGET_FRIENDLY_PUBLIC_MECHANICAL_UNIT",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_UNIT",
+            "READY_TARGET_FRIENDLY_MECHANICAL_UNIT"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLegacyGuardRegression": "67/67 passed",
+            "adjacentLegacyGuardRegression": "193/193 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-96 re-validates and aligns 泡泡机 / SFD·062/221 with existing stage4CBatch67BubblebotReadyFriendlyMechanicalEvidence representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 3 and creates a targeted stack item",
+            "stack pass-pass resolution moves the source to base as a 3-power unit",
+            "friendly public Mechanical unit target is readied by the resolution path",
+            "friendly non-Mechanical unit target is rejected before payment, stack creation, or hand movement",
+            "mechanical/ready adjacent regression remains passing across Bubblebot, Mechanical, First Mate, HuntReady, and AnyUnit target-scope paths"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-7472703e56",
+        "representativeCardNo": "SFD·174/221",
+        "representativeCardId": 33270,
+        "cardNos": [
+          "SFD·174/221"
+        ],
+        "cardIds": [
+          33270
+        ],
+        "snapshotEntries": 1,
+        "name": "宝藏魔像",
+        "category": "单位",
+        "effectKinds": [
+          "TREASURE_GOLEM_PLAY_UNIT_CREATE_FOUR_GOLD"
+        ],
+        "riskScore": 3,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "sourceOverlayRef": "stage4CBatch68TreasureGolemCreateFourGoldEvidence",
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C96": {
+          "stage": "4C-96",
+          "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+          "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "sourceOverlayRef": "stage4CBatch68TreasureGolemCreateFourGoldEvidence",
+          "sourceOverlayStage": "4C-68",
+          "representativeEvidence": "Treasure Golem create four Gold tokens route",
+          "runtimePath": [
+            "PLAY_CARD_TREASURE_GOLEM_FROM_HAND",
+            "PAY_BASE_8",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_UNIT",
+            "CREATE_FOUR_EXHAUSTED_GOLD_EQUIPMENT_TOKENS"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLegacyGuardRegression": "67/67 passed",
+            "adjacentLegacyGuardRegression": "193/193 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-96 re-validates and aligns 宝藏魔像 / SFD·174/221 with existing stage4CBatch68TreasureGolemCreateFourGoldEvidence representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 8 and creates a zero-target stack item",
+            "stack pass-pass resolution moves the source to base as a 9-power unit",
+            "resolution creates exactly four exhausted Gold equipment tokens in the controller base",
+            "unexpected submitted targets are rejected before payment, stack creation, hand movement, unit creation, or Gold token creation",
+            "Gold-token adjacent regression remains passing across Treasure Golem, Honest Broker, Jungle Ambush, Blood Money, and Painful Payoff paths"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-f877e60407",
+        "representativeCardNo": "SFD·204/221",
+        "representativeCardId": 33303,
+        "cardNos": [
+          "SFD·204/221"
+        ],
+        "cardIds": [
+          33303
+        ],
+        "snapshotEntries": 1,
+        "name": "狩猎",
+        "category": "专属法术",
+        "effectKinds": [
+          "HUNT_READY_ALL_FRIENDLY_UNITS"
+        ],
+        "riskScore": 0,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "sourceOverlayRef": "stage4CBatch62HuntReadyFriendlyUnitsGuard",
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C96": {
+          "stage": "4C-96",
+          "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+          "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "sourceOverlayRef": "stage4CBatch62HuntReadyFriendlyUnitsGuard",
+          "sourceOverlayStage": "4C-62",
+          "representativeEvidence": "Hunt ready all friendly field units guard",
+          "runtimePath": [
+            "PLAY_CARD_HUNT_FROM_HAND",
+            "PAY_BASE_1",
+            "ZERO_TARGET_STACK_ITEM",
+            "STACK_PASS_PASS_RESOLUTION",
+            "READY_ALL_FRIENDLY_PUBLIC_FIELD_UNITS",
+            "EXCLUDE_NON_UNIT_HIDDEN_DIRTY_AND_ENEMY_OBJECTS",
+            "EXPLICIT_TARGET_NO_MUTATION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLegacyGuardRegression": "67/67 passed",
+            "adjacentLegacyGuardRegression": "193/193 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-96 re-validates and aligns 狩猎 / SFD·204/221 with existing stage4CBatch62HuntReadyFriendlyUnitsGuard representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 1 with no explicit targets",
+            "stack pass-pass resolution readies friendly public field units",
+            "friendly battlefield equipment, spell, rune, face-down standby, and dirty controller objects are not readied",
+            "enemy field units are outside the ready set",
+            "any explicit target rejects before payment or stack mutation"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-d68c203b01",
+        "representativeCardNo": "UNL-092/219",
+        "representativeCardId": 34630,
+        "cardNos": [
+          "UNL-092/219"
+        ],
+        "cardIds": [
+          34630
+        ],
+        "snapshotEntries": 1,
+        "name": "德玛西亚使节",
+        "category": "单位",
+        "effectKinds": [
+          "DEMACIA_ENVOY_PLAY_UNIT_GAIN_EXPERIENCE_STATIC"
+        ],
+        "riskScore": 3,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "sourceOverlayRef": "stage4CBatch65DemaciaEnvoyExperienceStaticEvidence",
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C96": {
+          "stage": "4C-96",
+          "overlayRef": "stage4CBatch96LegacyGuardEvidenceAlignment",
+          "overlayStatus": "LEGACY_GUARD_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "sourceOverlayRef": "stage4CBatch65DemaciaEnvoyExperienceStaticEvidence",
+          "sourceOverlayStage": "4C-65",
+          "representativeEvidence": "Demacia Envoy fixed experience source-unit route",
+          "runtimePath": [
+            "PLAY_CARD_DEMACIA_ENVOY_FROM_HAND",
+            "PAY_BASE_2",
+            "ZERO_TARGET_STACK_ENTRY",
+            "STACK_PASS_PASS_RESOLUTION",
+            "PLAY_SOURCE_TO_BASE_AS_UNIT",
+            "GAIN_CONTROLLER_EXPERIENCE_1",
+            "MARK_GAINED_EXPERIENCE_THIS_TURN"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedLegacyGuardRegression": "67/67 passed",
+            "adjacentLegacyGuardRegression": "193/193 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-96 re-validates and aligns 德玛西亚使节 / UNL-092/219 with existing stage4CBatch65DemaciaEnvoyExperienceStaticEvidence representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "ordinary hand PLAY_CARD route pays base 2 and creates a zero-target stack item",
+            "stack pass-pass resolution moves the source to base as a 2-power unit",
+            "controller gains exactly 1 experience and receives GAINED_EXPERIENCE_THIS_TURN marker",
+            "existing no-target play-card fixture rejects unexpected targets for the same card route",
+            "experience-domain regression remains passing across fixed gain, dynamic gain, optional cost, level threshold, resource-experience, battle experience, and activation experience paths"
+          ],
+          "notFullOfficial": true
+        }
+      }
+    ],
+    "validation": {
+      "focusedLegacyGuardRegression": "67/67 passed",
+      "adjacentLegacyGuardRegression": "193/193 passed",
+      "backendFull": "3771/3771 passed",
+      "jsonHygiene": "jq empty docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json passed",
+      "diffHygiene": "git diff --check passed"
+    },
+    "runtimeBoundary": {
+      "representativeOnly": true,
+      "fullOfficial": false,
+      "covered": [
+        "Firestorm enemy battlefield unit damage guard",
+        "Overcharged Energy friendly public field-unit exhaust plus battlefield unit damage guard",
+        "Hunt ready all friendly public field units guard",
+        "First Mate any-unit target-scope ready guard",
+        "Megashark Cannon enemy battlefield unit target-scope damage guard",
+        "Demacia Envoy fixed experience source-unit route",
+        "Tibbers all battlefield unit damage guard",
+        "Bubblebot friendly Mechanical ready target guard",
+        "Treasure Golem create four Gold tokens route",
+        "Faithful Craftsman create Minion token route"
+      ],
+      "notCovered": [
+        "complete same-battlefield, standby/reaction, quick, spell-duel, and alternate source-zone timing matrices",
+        "complete FEPR target/stack/timing lifecycle",
+        "complete PaymentEngine, replacement/prevention, cleanup, and LayerEngine interactions",
+        "hidden-info / redaction matrix and FAQ full adjudication",
+        "1009/811 full-official coverage or final READY audit"
       ]
     }
   }
