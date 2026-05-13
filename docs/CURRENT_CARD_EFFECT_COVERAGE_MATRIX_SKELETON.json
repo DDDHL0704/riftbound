@@ -43855,9 +43855,9 @@
         "collectorId": "UNL-224/219",
         "cardId": 34777,
         "functionalUnitId": "FU-677c27eea7",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "UNL_BABBLING_PORO_PLAY_UNIT_PREDICT"
@@ -43865,8 +43865,17 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C94": {
+        "stage": "4C-94",
+        "overlayRef": "stage4CBatch94BabblingPoroPredictEvidence",
+        "overlayStatus": "BABBLING_PORO_PREDICT_RECYCLE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-677c27eea7",
+        "representativeEvidence": "p2-preflight-play-unl-babbling-poro-predict-recycle; predict source-unit outside-top-card target rejection",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence; fullOfficial remains false"
       }
     },
     {
@@ -131270,14 +131279,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 0,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -131301,10 +131308,44 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "p2-preflight-play-unl-babbling-poro-predict-recycle",
+            "CoreRuleEnginePlaysPredictSourceUnitRecycleTopCard",
+            "CoreRuleEngineRejectsPredictSourceUnitWhenTargetIsOutsideTopCard"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C94": {
+        "stage": "4C-94",
+        "overlayRef": "stage4CBatch94BabblingPoroPredictEvidence",
+        "overlayStatus": "BABBLING_PORO_PREDICT_RECYCLE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+        "runtimePath": [
+          "PLAY_CARD_UNL_BABBLING_PORO_FROM_HAND",
+          "PAY_BASE_2_MANA",
+          "FRIENDLY_MAIN_DECK_TOP_CARD_TARGET",
+          "STACK_PASS_PASS_RESOLUTION",
+          "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_TWO_PORO_PREDICT",
+          "RECYCLE_SELECTED_TOP_MAIN_DECK_CARD_TO_BOTTOM",
+          "PREDICT_OUTSIDE_TOP_CARD_REJECTION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedPredictSourceUnitRegression": "12/12 passed",
+          "predictSourceUnitTargetStackPaymentRegression": "1830/1830 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+          "note": "Stage 4C-94 records evidence-only UNL Babbling Poro / UNL-224/219 ordinary hand play as a 2-power 魄罗|预知 source unit to controller base, selecting the friendly main-deck top card and recycling it to the bottom, plus outside-top-card target rejection. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "CardBehaviorRegistry registers UNL-224/219 with cost 2, FriendlyMainDeckCard target scope, MinTargetCount 0, MainDeckLookCount 1, RecyclesSelectedMainDeckTargets, PlaysSourceToBaseAsUnit, SourceUnitPower 2, and SourceUnitTags 魄罗|预知",
+          "p2-preflight-play-unl-babbling-poro-predict-recycle.fixture.json locks ordinary hand PLAY_CARD, base payment, top main-deck target, stack resolution, source unit in controller base, and CARDS_RECYCLED to main-deck bottom",
+          "CoreRuleEnginePlaysPredictSourceUnitRecycleTopCard covers the UNL representative fixture in the shared predict source-unit family",
+          "CoreRuleEngineRejectsPredictSourceUnitWhenTargetIsOutsideTopCard covers selecting the second main-deck card and prevents mutation",
+          "the current route is representative predict recycle evidence and does not claim complete predict optional/no-recycle branches or full-official coverage"
+        ]
       }
     },
     {
@@ -185082,6 +185123,101 @@
         "non-hand or alternate source-zone play routes",
         "complete PaymentEngine / FEPR target / stack / timing windows",
         "LayerEngine and duration/replacement interactions",
+        "hidden-info / redaction matrix",
+        "1009/811 full-official or final READY audit"
+      ]
+    }
+  },
+  "stage4CBatch94BabblingPoroPredictEvidence": {
+    "stage": "4C-94",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "BABBLING_PORO_PREDICT_RECYCLE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+    "purpose": "Record UNL Babbling Poro / UNL-224/219 representative source-unit plus predict recycle evidence: ordinary hand play pays printed base cost, selects the controller friendly main-deck top card, resolves through stack pass/pass, moves the source unit to the controller base at official power/tags, recycles the selected top main-deck card to the bottom, and rejects outside-top-card targets. This is evidence-only and does not claim complete predict optional/no-recycle branches, full-official coverage, or final READY.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-677c27eea7",
+        "representativeCardNo": "UNL-224/219",
+        "representativeCardId": 34777,
+        "cardNos": [
+          "UNL-224/219"
+        ],
+        "cardIds": [
+          34777
+        ],
+        "snapshotEntries": 1,
+        "name": "叨叨魄罗",
+        "category": "单位",
+        "effectKinds": [
+          "UNL_BABBLING_PORO_PLAY_UNIT_PREDICT"
+        ],
+        "riskScore": 0,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C94": {
+          "stage": "4C-94",
+          "overlayRef": "stage4CBatch94BabblingPoroPredictEvidence",
+          "overlayStatus": "BABBLING_PORO_PREDICT_RECYCLE_REPRESENTATIVE_NOT_FULL_OFFICIAL",
+          "runtimePath": [
+            "PLAY_CARD_UNL_BABBLING_PORO_FROM_HAND",
+            "PAY_BASE_2_MANA",
+            "FRIENDLY_MAIN_DECK_TOP_CARD_TARGET",
+            "STACK_PASS_PASS_RESOLUTION",
+            "SOURCE_UNIT_TO_CONTROLLER_BASE_POWER_TWO_PORO_PREDICT",
+            "RECYCLE_SELECTED_TOP_MAIN_DECK_CARD_TO_BOTTOM",
+            "PREDICT_OUTSIDE_TOP_CARD_REJECTION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedPredictSourceUnitRegression": "12/12 passed",
+            "predictSourceUnitTargetStackPaymentRegression": "1830/1830 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this evidence-only overlay",
+            "note": "Stage 4C-94 records evidence-only UNL Babbling Poro / UNL-224/219 ordinary hand play as a 2-power 魄罗|预知 source unit to controller base, selecting the friendly main-deck top card and recycling it to the bottom, plus outside-top-card target rejection. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "CardBehaviorRegistry registers UNL-224/219 with cost 2, FriendlyMainDeckCard target scope, MinTargetCount 0, MainDeckLookCount 1, RecyclesSelectedMainDeckTargets, PlaysSourceToBaseAsUnit, SourceUnitPower 2, and SourceUnitTags 魄罗|预知",
+            "p2-preflight-play-unl-babbling-poro-predict-recycle.fixture.json locks ordinary hand PLAY_CARD, base payment, top main-deck target, stack resolution, source unit in controller base, and CARDS_RECYCLED to main-deck bottom",
+            "CoreRuleEnginePlaysPredictSourceUnitRecycleTopCard covers the UNL representative fixture in the shared predict source-unit family",
+            "CoreRuleEngineRejectsPredictSourceUnitWhenTargetIsOutsideTopCard covers selecting the second main-deck card and prevents mutation",
+            "the current route is representative predict recycle evidence and does not claim complete predict optional/no-recycle branches or full-official coverage"
+          ]
+        }
+      }
+    ],
+    "runtimeBoundary": {
+      "representativeOnly": true,
+      "fullOfficial": false,
+      "covered": [
+        "ordinary hand PLAY_CARD for UNL Babbling Poro",
+        "base mana payment and friendly main-deck top-card target stack route",
+        "source unit to controller base at official 2 power with 魄罗 and 预知 tags",
+        "selected top main-deck card recycled to main-deck bottom",
+        "outside-top-card target rejection / no mutation for predict source units"
+      ],
+      "notCovered": [
+        "predict no-recycle / decline branch for source units",
+        "complete main-deck look-window privacy and optional selection matrix",
+        "non-hand or alternate source-zone play routes",
+        "complete PaymentEngine / FEPR target / stack / timing windows",
         "hidden-info / redaction matrix",
         "1009/811 full-official or final READY audit"
       ]
