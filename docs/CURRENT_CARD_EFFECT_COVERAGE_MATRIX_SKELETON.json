@@ -5534,9 +5534,9 @@
         "collectorId": "OGN·091/298",
         "cardId": 31309,
         "functionalUnitId": "FU-d5e1143438",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "ARENA_SERVICE_CREW_EQUIPMENT_TRIGGER_PLAY_UNIT"
@@ -5544,8 +5544,17 @@
         "effectImplementationStatus": "direct-card-behavior",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C97": {
+        "stage": "4C-97",
+        "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+        "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-d5e1143438",
+        "representativeEvidence": "Arena Service Crew equipment-play ready trigger and zero-target play rejection",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -14746,9 +14755,9 @@
         "collectorId": "OGN·271/298",
         "cardId": 31514,
         "functionalUnitId": "FU-fe2295424f",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "TOKEN_FACTORY_DOMAIN"
@@ -14756,8 +14765,17 @@
         "effectImplementationStatus": "non-play-domain-representative",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C97": {
+        "stage": "4C-97",
+        "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+        "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-fe2295424f",
+        "representativeEvidence": "Official Demacia Minion token factory identity and Minion family tag",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -14781,9 +14799,9 @@
         "collectorId": "OGN·272/298",
         "cardId": 31515,
         "functionalUnitId": "FU-bf81e73326",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "TOKEN_FACTORY_DOMAIN"
@@ -14791,8 +14809,17 @@
         "effectImplementationStatus": "non-play-domain-representative",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C97": {
+        "stage": "4C-97",
+        "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+        "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-bf81e73326",
+        "representativeEvidence": "Official Noxus Minion token factory identity and Minion family tag",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -14816,9 +14843,9 @@
         "collectorId": "OGN·273/298",
         "cardId": 31516,
         "functionalUnitId": "FU-77e07d2cad",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "TOKEN_FACTORY_DOMAIN"
@@ -14826,8 +14853,17 @@
         "effectImplementationStatus": "non-play-domain-representative",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C97": {
+        "stage": "4C-97",
+        "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+        "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-77e07d2cad",
+        "representativeEvidence": "Official Zaun Minion token factory identity, Minion family tag, and trigger-created runtime route",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -17860,9 +17896,9 @@
         "collectorId": "OGS·017/024",
         "cardId": 31596,
         "functionalUnitId": "FU-4faaf1a186",
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "LEGEND_ACTION_DOMAIN"
@@ -17870,8 +17906,17 @@
         "effectImplementationStatus": "non-play-domain-representative",
         "rulesRefs": [],
         "faqRefs": [],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4C97": {
+        "stage": "4C-97",
+        "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+        "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeFunctionalUnitId": "FU-4faaf1a186",
+        "representativeEvidence": "Dark Child / Annie legend turn-end ready two runes trigger",
+        "fullOfficial": false,
+        "statusImpact": "stage4B upgraded to IMPLEMENTED_TESTED for representative evidence alignment; fullOfficial remains false"
       }
     },
     {
@@ -56626,14 +56671,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 3,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -56657,9 +56700,14 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "CoreRuleEngineReadiesArenaServiceCrewWhenEquipmentPlayed",
+            "P79ArenaServiceCrewReadiesWhenControllerPlaysEquipment",
+            "P79ArenaServiceCrewSkipsOpponentEquipment",
+            "P4ArenaServiceCrewTargetRejectedFixture"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
       },
       "stage4C1": {
@@ -56685,6 +56733,35 @@
           "FAQ adjudication and ruling-backed tests for trigger interactions",
           "1009 snapshot-entry / 811 functional-unit full-official coverage"
         ]
+      },
+      "stage4C97": {
+        "stage": "4C-97",
+        "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+        "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Arena Service Crew equipment-play ready trigger and zero-target play rejection",
+        "runtimePath": [
+          "PLAY_ARENA_SERVICE_CREW_FROM_HAND",
+          "ZERO_TARGET_SOURCE_UNIT_TO_BASE",
+          "PLAY_EQUIPMENT_BY_CONTROLLER",
+          "ARENA_SERVICE_CREW_EQUIPMENT_READY",
+          "OPPONENT_EQUIPMENT_NO_TRIGGER"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedArenaMinionAnnieRegression": "6/6 passed",
+          "adjacentArenaMinionAnnieRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-97 aligns 竞技场勤务小队 / OGN·091/298 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "CoreRuleEngineReadiesArenaServiceCrewWhenEquipmentPlayed",
+          "P79ArenaServiceCrewReadiesWhenControllerPlaysEquipment",
+          "P79ArenaServiceCrewSkipsOpponentEquipment",
+          "P4ArenaServiceCrewTargetRejectedFixture"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -75519,14 +75596,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 0,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "non-play-domain-representative",
           "oracleEffectIds": [
@@ -75550,10 +75625,37 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "P6TokenFactoryMarksOnlyOfficialMinionTokenFamily"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C97": {
+        "stage": "4C-97",
+        "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+        "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Official Demacia Minion token factory identity and Minion family tag",
+        "runtimePath": [
+          "P6_TOKEN_FACTORY_CATALOG",
+          "CREATE_OGN_271_DEMACIA_MINION_TOKEN",
+          "CARD_TYPE_UNIT",
+          "TOKEN_FAMILY_MINION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedArenaMinionAnnieRegression": "6/6 passed",
+          "adjacentArenaMinionAnnieRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-97 aligns 随从（德玛西亚） / OGN·271/298 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "P6TokenFactoryMarksOnlyOfficialMinionTokenFamily"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -75590,14 +75692,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 0,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "non-play-domain-representative",
           "oracleEffectIds": [
@@ -75621,10 +75721,37 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "P6TokenFactoryMarksOnlyOfficialMinionTokenFamily"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C97": {
+        "stage": "4C-97",
+        "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+        "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Official Noxus Minion token factory identity and Minion family tag",
+        "runtimePath": [
+          "P6_TOKEN_FACTORY_CATALOG",
+          "CREATE_OGN_272_NOXUS_MINION_TOKEN",
+          "CARD_TYPE_UNIT",
+          "TOKEN_FAMILY_MINION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedArenaMinionAnnieRegression": "6/6 passed",
+          "adjacentArenaMinionAnnieRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-97 aligns 随从（诺克萨斯） / OGN·272/298 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "P6TokenFactoryMarksOnlyOfficialMinionTokenFamily"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -75661,14 +75788,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 0,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "non-play-domain-representative",
           "oracleEffectIds": [
@@ -75692,10 +75817,40 @@
           "uncoveredEffectCategories": []
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "P6TokenFactoryMarksOnlyOfficialMinionTokenFamily",
+            "Viktor destroyed non-minion trigger creates OGN·273/298 Minion routes"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C97": {
+        "stage": "4C-97",
+        "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+        "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Official Zaun Minion token factory identity, Minion family tag, and trigger-created runtime route",
+        "runtimePath": [
+          "P6_TOKEN_FACTORY_CATALOG",
+          "CREATE_OGN_273_ZAUN_MINION_TOKEN",
+          "CARD_TYPE_UNIT",
+          "TOKEN_FAMILY_MINION",
+          "VIKTOR_TRIGGER_CREATED_ZAUN_MINION"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedArenaMinionAnnieRegression": "6/6 passed",
+          "adjacentArenaMinionAnnieRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-97 aligns 随从（祖安） / OGN·273/298 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "P6TokenFactoryMarksOnlyOfficialMinionTokenFamily",
+          "Viktor destroyed non-minion trigger creates OGN·273/298 Minion routes"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -79814,14 +79969,12 @@
       "dependsOnP0RuleDomains": [],
       "riskScore": 8,
       "stage4B": {
-        "freezeStatus": "IMPLEMENTED_UNTESTED",
+        "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "non-play-domain-representative",
           "oracleEffectIds": [
@@ -79847,10 +80000,37 @@
           ]
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "P79LegendTriggerAnnieReadiesTwoRunesAtTurnEnd"
+          ],
+          "note": "Representative automated evidence exists for the FU boundary; this is not full-official coverage."
         }
+      },
+      "stage4C97": {
+        "stage": "4C-97",
+        "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+        "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+        "representativeEvidence": "Dark Child / Annie legend turn-end ready two runes trigger",
+        "runtimePath": [
+          "END_TURN_WITH_OGS_017_ANNIE_LEGEND",
+          "TURN_END_READY_TWO_RUNES",
+          "LEGEND_TRIGGER_RESOLVED",
+          "RUNE_READIED"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedArenaMinionAnnieRegression": "6/6 passed",
+          "adjacentArenaMinionAnnieRegression": "87/87 passed",
+          "backendFull": "3771/3771 passed",
+          "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+          "note": "Stage 4C-97 aligns 黑暗之女 / OGS·017/024 with existing representative automated evidence. fullOfficial remains false."
+        },
+        "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+        "guardEvidence": [
+          "P79LegendTriggerAnnieReadiesTwoRunesAtTurnEnd"
+        ],
+        "notFullOfficial": true
       }
     },
     {
@@ -186391,6 +186571,331 @@
         "complete FEPR target/stack/timing lifecycle",
         "complete PaymentEngine, replacement/prevention, cleanup, and LayerEngine interactions",
         "hidden-info / redaction matrix and FAQ full adjudication",
+        "1009/811 full-official coverage or final READY audit"
+      ]
+    }
+  },
+  "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment": {
+    "stage": "4C-97",
+    "updatedAt": "2026-05-13",
+    "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+    "purpose": "Align Arena Service Crew, the three official Minion token factory domain FUs, and Dark Child / Annie legend-domain representative evidence with stage4B IMPLEMENTED_TESTED status after current HEAD validation. This is matrix/documentation-only and does not claim full-official coverage, complete trigger engine, complete token factory domain, complete legend action domain, PaymentEngine, FEPR, LayerEngine, hidden-info/redaction matrix, 1009/811 completion, or final READY.",
+    "sourceSnapshotPolicy": {
+      "source": "data/official/card-catalog.zh-CN.json",
+      "fetchedAt": "2026-04-27",
+      "noLiveFetch": true,
+      "frozenSnapshotEntries": 1009,
+      "frozenFunctionalUnits": 811
+    },
+    "verifiedFunctionalUnits": [
+      {
+        "functionalUnitId": "FU-d5e1143438",
+        "representativeCardNo": "OGN·091/298",
+        "representativeCardId": 31309,
+        "cardNos": [
+          "OGN·091/298"
+        ],
+        "cardIds": [
+          31309
+        ],
+        "snapshotEntries": 1,
+        "name": "竞技场勤务小队",
+        "category": "单位",
+        "effectKinds": [
+          "ARENA_SERVICE_CREW_EQUIPMENT_TRIGGER_PLAY_UNIT"
+        ],
+        "riskScore": 3,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C97": {
+          "stage": "4C-97",
+          "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+          "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "representativeEvidence": "Arena Service Crew equipment-play ready trigger and zero-target play rejection",
+          "runtimePath": [
+            "PLAY_ARENA_SERVICE_CREW_FROM_HAND",
+            "ZERO_TARGET_SOURCE_UNIT_TO_BASE",
+            "PLAY_EQUIPMENT_BY_CONTROLLER",
+            "ARENA_SERVICE_CREW_EQUIPMENT_READY",
+            "OPPONENT_EQUIPMENT_NO_TRIGGER"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedArenaMinionAnnieRegression": "6/6 passed",
+            "adjacentArenaMinionAnnieRegression": "87/87 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-97 aligns 竞技场勤务小队 / OGN·091/298 with existing representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "CoreRuleEngineReadiesArenaServiceCrewWhenEquipmentPlayed",
+            "P79ArenaServiceCrewReadiesWhenControllerPlaysEquipment",
+            "P79ArenaServiceCrewSkipsOpponentEquipment",
+            "P4ArenaServiceCrewTargetRejectedFixture"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-fe2295424f",
+        "representativeCardNo": "OGN·271/298",
+        "representativeCardId": 31514,
+        "cardNos": [
+          "OGN·271/298"
+        ],
+        "cardIds": [
+          31514
+        ],
+        "snapshotEntries": 1,
+        "name": "随从（德玛西亚）",
+        "category": "指示物单位",
+        "effectKinds": [
+          "TOKEN_FACTORY_DOMAIN"
+        ],
+        "riskScore": 0,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C97": {
+          "stage": "4C-97",
+          "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+          "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "representativeEvidence": "Official Demacia Minion token factory identity and Minion family tag",
+          "runtimePath": [
+            "P6_TOKEN_FACTORY_CATALOG",
+            "CREATE_OGN_271_DEMACIA_MINION_TOKEN",
+            "CARD_TYPE_UNIT",
+            "TOKEN_FAMILY_MINION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedArenaMinionAnnieRegression": "6/6 passed",
+            "adjacentArenaMinionAnnieRegression": "87/87 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-97 aligns 随从（德玛西亚） / OGN·271/298 with existing representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "P6TokenFactoryMarksOnlyOfficialMinionTokenFamily"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-bf81e73326",
+        "representativeCardNo": "OGN·272/298",
+        "representativeCardId": 31515,
+        "cardNos": [
+          "OGN·272/298"
+        ],
+        "cardIds": [
+          31515
+        ],
+        "snapshotEntries": 1,
+        "name": "随从（诺克萨斯）",
+        "category": "指示物单位",
+        "effectKinds": [
+          "TOKEN_FACTORY_DOMAIN"
+        ],
+        "riskScore": 0,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C97": {
+          "stage": "4C-97",
+          "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+          "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "representativeEvidence": "Official Noxus Minion token factory identity and Minion family tag",
+          "runtimePath": [
+            "P6_TOKEN_FACTORY_CATALOG",
+            "CREATE_OGN_272_NOXUS_MINION_TOKEN",
+            "CARD_TYPE_UNIT",
+            "TOKEN_FAMILY_MINION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedArenaMinionAnnieRegression": "6/6 passed",
+            "adjacentArenaMinionAnnieRegression": "87/87 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-97 aligns 随从（诺克萨斯） / OGN·272/298 with existing representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "P6TokenFactoryMarksOnlyOfficialMinionTokenFamily"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-77e07d2cad",
+        "representativeCardNo": "OGN·273/298",
+        "representativeCardId": 31516,
+        "cardNos": [
+          "OGN·273/298"
+        ],
+        "cardIds": [
+          31516
+        ],
+        "snapshotEntries": 1,
+        "name": "随从（祖安）",
+        "category": "指示物单位",
+        "effectKinds": [
+          "TOKEN_FACTORY_DOMAIN"
+        ],
+        "riskScore": 0,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C97": {
+          "stage": "4C-97",
+          "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+          "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "representativeEvidence": "Official Zaun Minion token factory identity, Minion family tag, and trigger-created runtime route",
+          "runtimePath": [
+            "P6_TOKEN_FACTORY_CATALOG",
+            "CREATE_OGN_273_ZAUN_MINION_TOKEN",
+            "CARD_TYPE_UNIT",
+            "TOKEN_FAMILY_MINION",
+            "VIKTOR_TRIGGER_CREATED_ZAUN_MINION"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedArenaMinionAnnieRegression": "6/6 passed",
+            "adjacentArenaMinionAnnieRegression": "87/87 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-97 aligns 随从（祖安） / OGN·273/298 with existing representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "P6TokenFactoryMarksOnlyOfficialMinionTokenFamily",
+            "Viktor destroyed non-minion trigger creates OGN·273/298 Minion routes"
+          ],
+          "notFullOfficial": true
+        }
+      },
+      {
+        "functionalUnitId": "FU-4faaf1a186",
+        "representativeCardNo": "OGS·017/024",
+        "representativeCardId": 31596,
+        "cardNos": [
+          "OGS·017/024"
+        ],
+        "cardIds": [
+          31596
+        ],
+        "snapshotEntries": 1,
+        "name": "黑暗之女",
+        "category": "传奇",
+        "effectKinds": [
+          "LEGEND_ACTION_DOMAIN"
+        ],
+        "riskScore": 8,
+        "faqRefs": [],
+        "rulesRefs": [],
+        "stage4BStatus": {
+          "freezeStatus": "IMPLEMENTED_TESTED",
+          "statusFlags": [
+            "IMPLEMENTED_TESTED"
+          ],
+          "fullOfficial": false,
+          "fullOfficialBlockers": [],
+          "faqRefs": [],
+          "faqEvidenceStatus": "NO_FAQ_CANDIDATE_IN_MATRIX",
+          "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT"
+        },
+        "stage4C97": {
+          "stage": "4C-97",
+          "overlayRef": "stage4CBatch97ArenaServiceCrewMinionAnnieEvidenceAlignment",
+          "overlayStatus": "ARENA_SERVICE_CREW_MINION_ANNIE_REPRESENTATIVE_EVIDENCE_ALIGNED_NOT_FULL_OFFICIAL",
+          "representativeEvidence": "Dark Child / Annie legend turn-end ready two runes trigger",
+          "runtimePath": [
+            "END_TURN_WITH_OGS_017_ANNIE_LEGEND",
+            "TURN_END_READY_TWO_RUNES",
+            "LEGEND_TRIGGER_RESOLVED",
+            "RUNE_READIED"
+          ],
+          "automatedEvidence": {
+            "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+            "focusedArenaMinionAnnieRegression": "6/6 passed",
+            "adjacentArenaMinionAnnieRegression": "87/87 passed",
+            "backendFull": "3771/3771 passed",
+            "frontendBuildSmoke": "not rerun; no frontend or functional code changed in this matrix-only evidence alignment",
+            "note": "Stage 4C-97 aligns 黑暗之女 / OGS·017/024 with existing representative automated evidence. fullOfficial remains false."
+          },
+          "statusImpact": "stage4B upgraded from IMPLEMENTED_UNTESTED to IMPLEMENTED_TESTED for representative automated evidence alignment; fullOfficial remains false; no final READY claim",
+          "guardEvidence": [
+            "P79LegendTriggerAnnieReadiesTwoRunesAtTurnEnd"
+          ],
+          "notFullOfficial": true
+        }
+      }
+    ],
+    "validation": {
+      "focusedArenaMinionAnnieRegression": "6/6 passed",
+      "adjacentArenaMinionAnnieRegression": "87/87 passed",
+      "backendFull": "3771/3771 passed",
+      "jsonHygiene": "jq empty docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json passed",
+      "diffHygiene": "git diff --check passed"
+    },
+    "runtimeBoundary": {
+      "representativeOnly": true,
+      "fullOfficial": false,
+      "covered": [
+        "Arena Service Crew controller equipment-play ready trigger plus opponent-equipment no-trigger guard",
+        "Arena Service Crew zero-target ordinary play rejection boundary",
+        "Official Demacia / Noxus / Zaun Minion token factory identities and TOKEN_FAMILY:MINION tagging",
+        "Dark Child / Annie turn-end ready up to two exhausted runes legend trigger"
+      ],
+      "notCovered": [
+        "complete equipment trigger family and ordering matrix",
+        "complete token factory domain beyond represented official Minion identity/tag routes",
+        "complete legend action domain beyond represented Annie turn-end trigger",
+        "complete FEPR, PaymentEngine, trigger engine, LayerEngine, hidden-info / redaction matrix, FAQ full adjudication",
         "1009/811 full-official coverage or final READY audit"
       ]
     }
