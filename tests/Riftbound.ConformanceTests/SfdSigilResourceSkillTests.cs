@@ -203,21 +203,6 @@ public sealed class SfdSigilResourceSkillTests
         }
     }
 
-    [Fact]
-    public void OgnSigilsRemainDeferredForSfdResourceSkills()
-    {
-        var profiles = P4ActivatedAbilityCatalog.GetSfdSigilTypedResourceProfiles()
-            .Where(profile => !string.Equals(profile.AbilityId, P4ActivatedAbilityCatalog.RageSigilResourceAbilityId, StringComparison.Ordinal))
-            .ToArray();
-        var state = BuildSigilPriorityState(
-            profiles.Select((profile, index) => profile with { SourceCardNo = OgnSigilCardNos[index] }));
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
-
-        Assert.DoesNotContain(
-            prompt.Candidates ?? [],
-            candidate => string.Equals(candidate.Action, CommandTypes.ActivateAbility, StringComparison.Ordinal));
-    }
-
     private static async Task<ResolutionResult> ResolveSigilAsync(
         MatchState state,
         P4SigilTypedResourceProfile profile)
@@ -311,12 +296,4 @@ public sealed class SfdSigilResourceSkillTests
             controllerId: playerId);
     }
 
-    private static readonly string[] OgnSigilCardNos =
-    [
-        "OGN·081/298",
-        "OGN·120/298",
-        "OGN·163/298",
-        "OGN·204/298",
-        "OGN·245/298"
-    ];
 }
