@@ -314,6 +314,21 @@
         "triggerSourceEvents": "ACTIVE_START_BATTLE_TASK / ATTACK_DECLARED / BATTLEFIELD_TARGET_PRESELECTED / TRIGGER_PAYMENT / PAY_COST / TARGET_POWER_MODIFIED_UNTIL_END_OF_TURN:-1 for the verified Icevale Archer slice only.",
         "boundary": "Does not cover complete attack/battle lifecycle, target prompt selection UI, full FEPR target legality, complete PaymentEngine, hidden/face-down/standby full matrix, or 1009/811 full-official coverage.",
         "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false."
+      },
+      "stage4D03AT": {
+        "overlay": "Post-freeze Stage 4D-03AT Azir matrix evidence overlay. Records representative automated evidence for SFD-050 Azir green swift swap plus optional armament reattach. It does not change stage4B freezeStatus/statusFlags and does not grant full-official coverage.",
+        "overlayStatus": "AZIR_OPTIONAL_ARMAMENT_REATTACH_REPRESENTATIVE_EVIDENCE_RECORDED_NOT_FULL_OFFICIAL",
+        "fields": [
+          "stage",
+          "overlayRef",
+          "overlayStatus",
+          "functionalUnitId",
+          "automatedEvidenceStatus",
+          "runtimePath",
+          "testEvidence",
+          "remainingBlockers",
+          "statusImpact"
+        ]
       }
     },
     "stage3ASmokePayCost": "Stage 3A overlay for smoke baseline, strongly typed complex command parsing, and PAY_COST minimal runtime slice. This explicitly excludes battle/damage/order runtime and 1009 full-official coverage.",
@@ -20916,8 +20931,17 @@
           "SOUL-JFAQ-260114 p21",
           "SOUL-JFAQ-260114 p25"
         ],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4D03AT": {
+        "stage": "4D-03AT",
+        "overlayRef": "stage4D03ATAzirMatrixEvidenceAlignment",
+        "overlayStatus": "AZIR_OPTIONAL_ARMAMENT_REATTACH_REPRESENTATIVE_EVIDENCE_RECORDED_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-105abedc17",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade"
       }
     },
     {
@@ -20974,8 +20998,17 @@
           "SOUL-JFAQ-260114 p21",
           "SOUL-JFAQ-260114 p25"
         ],
-        "automatedTestStatus": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
+        "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
         "fullOfficial": false
+      },
+      "stage4D03AT": {
+        "stage": "4D-03AT",
+        "overlayRef": "stage4D03ATAzirMatrixEvidenceAlignment",
+        "overlayStatus": "AZIR_OPTIONAL_ARMAMENT_REATTACH_REPRESENTATIVE_EVIDENCE_RECORDED_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-105abedc17",
+        "automatedEvidenceStatus": "REPRESENTATIVE_EVIDENCE_RECORDED",
+        "fullOfficial": false,
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; fullOfficial remains false; no full-official upgrade"
       }
     },
     {
@@ -86791,8 +86824,7 @@
         "fullOfficial": false,
         "fullOfficialBlockers": [
           "NEEDS_ENGINE_SUPPORT",
-          "NEEDS_FAQ_REVIEW",
-          "NEEDS_AUTOMATED_TEST_EVIDENCE"
+          "NEEDS_FAQ_REVIEW"
         ],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
@@ -86839,10 +86871,63 @@
           ]
         },
         "automatedTests": {
-          "status": "NO_FU_LEVEL_AUTOMATED_TEST_IN_MATRIX",
-          "sourceScenarios": [],
-          "note": "No FU-level automated test reference is recorded in the matrix."
+          "status": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
+          "sourceScenarios": [
+            "AzirSwiftSwapActivatedAbilityTests.PromptExposesAzirSwiftSwapRequirementWithGreenCostTargetsAndOnceMetadata",
+            "AzirSwiftSwapActivatedAbilityTests.PromptExposesImplementedAzirArmamentReattachChoicesByTarget",
+            "AzirSwiftSwapActivatedAbilityTests.AzirCommandPaysGreenCreatesStackAndResolutionSwapsPreciseLocations",
+            "AzirSwiftSwapActivatedAbilityTests.AzirNoReattachChoiceRemainsLegalWhenTargetHasArmament",
+            "AzirSwiftSwapActivatedAbilityTests.AzirSelectedLegalArmamentReattachesToAzirOnResolution",
+            "AzirSwiftSwapActivatedAbilityTests.AzirRejectsInvalidArmamentReattachChoicesWithoutMutation",
+            "AzirSwiftSwapActivatedAbilityTests.AzirStaleSelectedArmamentSkipsReattachWithoutFalseEventAndStillSwaps"
+          ],
+          "note": "Stage 4D-03AT records representative automated evidence for green typed payment, controlled-unit target, precise location swap, optional armament no-choice, legal reattach, invalid hand-written reattach choices, and stale selected armament no-false-event handling. This is not full-official coverage."
         }
+      },
+      "stage4D03AT": {
+        "stage": "4D-03AT",
+        "overlayRef": "stage4D03ATAzirMatrixEvidenceAlignment",
+        "overlayStatus": "AZIR_OPTIONAL_ARMAMENT_REATTACH_REPRESENTATIVE_EVIDENCE_RECORDED_NOT_FULL_OFFICIAL",
+        "functionalUnitId": "FU-105abedc17",
+        "representativeCardNo": "SFD·050/221",
+        "verifiedSnapshotEntries": [
+          "SFD·050/221",
+          "SFD·050a/221"
+        ],
+        "runtimePath": [
+          "ACTIVATE_ABILITY_SFD_050_AZIR_GREEN_SWIFT_SWAP",
+          "PAY_GREEN_TYPED_POWER",
+          "CONTROLLED_UNIT_TARGET_VALIDATION",
+          "ONCE_PER_TURN_MARKER",
+          "STACK_PASS_PASS_LOCATION_SWAP",
+          "OPTIONAL_AZIR_REATTACH_ARMAMENT_TOKEN",
+          "TARGET_SCOPED_ARMAMENT_CHOICES",
+          "STACK_TIME_ARMAMENT_REVALIDATION",
+          "EQUIPMENT_REATTACHED_WHEN_STILL_LEGAL",
+          "STALE_SELECTED_ARMAMENT_NO_FALSE_REATTACH_EVENT"
+        ],
+        "automatedEvidence": {
+          "status": "REPRESENTATIVE_EVIDENCE_RECORDED",
+          "focusedAzirRegression": "204/204 passed",
+          "adjacentActionPromptGameHubRegression": "397/397 passed",
+          "backendFull": "4355/4355 passed",
+          "diffCheck": "passed"
+        },
+        "evidenceDocs": [
+          "docs/CURRENT_STAGE4D_03AS_AZIR_OPTIONAL_ARMAMENT_REATTACH_AUDIT.md",
+          "docs/CURRENT_STAGE4D_03AS_AZIR_OPTIONAL_ARMAMENT_REATTACH_EVIDENCE.md",
+          "docs/CURRENT_STAGE4D_03AS_CARD_MATRIX_READINESS_AUDIT.md"
+        ],
+        "remainingBlockers": [
+          "NEEDS_ENGINE_SUPPORT",
+          "NEEDS_FAQ_REVIEW",
+          "complete swift timing / reaction-speed policy breadth",
+          "complete FEPR target / stack / timing windows matrix",
+          "complete LayerEngine / continuous effects matrix",
+          "1009 / 811 full-official coverage",
+          "formal frontend final validation"
+        ],
+        "statusImpact": "stage4B freezeStatus/statusFlags unchanged; automated evidence blocker reduced for this representative; fullOfficial remains false; no full-official upgrade"
       }
     },
     {
