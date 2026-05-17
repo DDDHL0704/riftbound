@@ -24705,10 +24705,9 @@
         "collectorId": "SFD·117/221",
         "cardId": 33204,
         "functionalUnitId": "FU-50bdde8c3b",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "ANCIENT_STELE_PLAY_EQUIPMENT"
@@ -93903,14 +93902,12 @@
       ],
       "riskScore": 25,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -134245,6 +134242,110 @@
       "docs/p2-rules-preflight.md"
     ],
     "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Eager Apprentice spell-cost representative while keeping automated evidence residual, fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03FvPaymentCostAncientSteleEquipmentTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03FV-E",
+    "updatedAt": "2026-05-18",
+    "overlayRef": "stage4D03FvPaymentCostAncientSteleEquipmentTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_ANCIENT_STELE_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the thirteenth payment-cost blocker closure candidate after 4D-03FU-E. This candidate narrows one Ancient Stele equipment representative payment-cost plus targeting-stack row from NEEDS_ENGINE_SUPPORT to IMPLEMENTED_UNTESTED by removing one NEEDS_ENGINE_SUPPORT blocker while preserving automated evidence residual, fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03FuCardMatrixReadinessPaymentCostEagerApprenticeSpellCostTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03fu-e-card-matrix-readiness-payment-cost-ancient-stele-equipment-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03FU_PAYMENT_COST_ANCIENT_STELE_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-50bdde8c3b",
+    "selectedCardNo": "SFD·117/221",
+    "selectedCardName": "远古簇碑",
+    "selectedEffectKind": "ANCIENT_STELE_PLAY_EQUIPMENT",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 348,
+      "needsEngineSupportFunctionalUnitsAfter": 347,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 204,
+      "primaryNeedsEngineSupportAfter": 203,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 536,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 535,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 245,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 244,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits",
+      "functionalUnitId": "FU-50bdde8c3b",
+      "cardNo": "SFD·117/221",
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "transition": "one payment-cost Ancient Stele equipment plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced; automated evidence remains required before full-official"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03FV_E_CARD_MATRIX_READINESS_PAYMENT_COST_ANCIENT_STELE_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03FV_E_CARD_MATRIX_READINESS_PAYMENT_COST_ANCIENT_STELE_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/CURRENT_STAGE4D_03FU_E_CARD_MATRIX_READINESS_PAYMENT_COST_EAGER_APPRENTICE_SPELL_COST_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03FU_E_CARD_MATRIX_READINESS_PAYMENT_COST_EAGER_APPRENTICE_SPELL_COST_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Ancient Stele equipment representative while keeping automated evidence residual, fullOfficialTrue=0 and ready=false; no READY claim.",
     "nonClosure": [
       "payment-cost blocker closure remains partially open",
       "B/D_ENGINE_SUPPORT payment-cost residual remains open",
