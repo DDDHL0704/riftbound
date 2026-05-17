@@ -3345,10 +3345,9 @@
         "collectorId": "OGN·045/298",
         "cardId": 31257,
         "functionalUnitId": "FU-476865154d",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "DEFIANCE_COUNTER_SPELL_COST_4_AND_POWER_LIMIT"
@@ -52298,14 +52297,12 @@
       ],
       "riskScore": 22,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -133639,6 +133636,110 @@
       "docs/p2-rules-preflight.md"
     ],
     "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Navori Scout while keeping automated evidence residual, fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03FpPaymentCostCounterSpellTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03FP-E",
+    "updatedAt": "2026-05-17",
+    "overlayRef": "stage4D03FpPaymentCostCounterSpellTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_COUNTER_SPELL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the seventh payment-cost blocker closure candidate after 4D-03FO-E. This candidate narrows one Defiance payment-cost plus counter-spell targeting-stack representative row from NEEDS_ENGINE_SUPPORT to IMPLEMENTED_UNTESTED by removing one NEEDS_ENGINE_SUPPORT blocker while preserving automated evidence residual, fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03FoCardMatrixReadinessPaymentCostKeywordUnitTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03fo-e-card-matrix-readiness-payment-cost-counter-spell-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03FO_PAYMENT_COST_COUNTER_SPELL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-476865154d",
+    "selectedCardNo": "OGN·045/298",
+    "selectedCardName": "蔑视",
+    "selectedEffectKind": "DEFIANCE_COUNTER_SPELL_COST_4_AND_POWER_LIMIT",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 354,
+      "needsEngineSupportFunctionalUnitsAfter": 353,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 210,
+      "primaryNeedsEngineSupportAfter": 209,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 542,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 541,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 251,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 250,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits",
+      "functionalUnitId": "FU-476865154d",
+      "cardNo": "OGN·045/298",
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "transition": "one payment-cost counter-spell plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced; automated evidence remains required before full-official"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03FP_E_CARD_MATRIX_READINESS_PAYMENT_COST_COUNTER_SPELL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03FP_E_CARD_MATRIX_READINESS_PAYMENT_COST_COUNTER_SPELL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/CURRENT_STAGE4D_03FO_E_CARD_MATRIX_READINESS_PAYMENT_COST_KEYWORD_UNIT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03FO_E_CARD_MATRIX_READINESS_PAYMENT_COST_KEYWORD_UNIT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Defiance while keeping automated evidence residual, fullOfficialTrue=0 and ready=false; no READY claim.",
     "nonClosure": [
       "payment-cost blocker closure remains partially open",
       "B/D_ENGINE_SUPPORT payment-cost residual remains open",
