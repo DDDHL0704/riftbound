@@ -19339,8 +19339,7 @@
         "functionalUnitId": "FU-5accdd09f9",
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "LONG_SWORD_AGILE_PLAY_EQUIPMENT"
@@ -83331,13 +83330,10 @@
       "stage4B": {
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -192052,6 +192048,122 @@
       "P1 remains open",
       "full Thundering Drop damage timing and battle/spell-duel breadth remains open",
       "complete cleanup/replacement and hidden/random zone breadth remains open",
+      "full PaymentEngine / PAY_COST matrix remains open",
+      "FEPR / targeting-timing breadth remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03HaPaymentCostLongSwordEquipmentTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03HA-E",
+    "updatedAt": "2026-05-18",
+    "overlayRef": "stage4D03HaPaymentCostLongSwordEquipmentTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_LONG_SWORD_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the forty-fourth payment-cost blocker closure candidate after 4D-03GZ-E. This candidate narrows one Long Sword equipment representative payment-cost plus targeting-stack row by removing one NEEDS_ENGINE_SUPPORT blocker while preserving fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03GzCardMatrixReadinessPaymentCostThunderingDropDamageTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03gz-e-card-matrix-readiness-payment-cost-long-sword-equipment-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03GZ_PAYMENT_COST_LONG_SWORD_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-5accdd09f9",
+    "selectedCardNo": "SFD·022/221",
+    "selectedCardName": "长剑",
+    "selectedEffectKind": "LONG_SWORD_AGILE_PLAY_EQUIPMENT",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 317,
+      "needsEngineSupportFunctionalUnitsAfter": 316,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 505,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 504,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 214,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 213,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits+snapshotEntries",
+      "functionalUnitId": "FU-5accdd09f9",
+      "cardNo": "SFD·022/221",
+      "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+      "afterFreezeStatus": "IMPLEMENTED_TESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_TESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterFullOfficialBlockers": [],
+      "transition": "one payment-cost Long Sword equipment plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced across the functional unit and one snapshot entry; fullOfficial remains false and final readiness remains blocked by the broader matrix path"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03HA_E_CARD_MATRIX_READINESS_PAYMENT_COST_LONG_SWORD_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HA_E_CARD_MATRIX_READINESS_PAYMENT_COST_LONG_SWORD_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/CURRENT_STAGE4C_BATCH76_LONG_SWORD_EQUIPMENT_AUDIT.md",
+      "docs/CURRENT_STAGE4C_BATCH76_LONG_SWORD_EQUIPMENT_EVIDENCE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "tests/Riftbound.ConformanceTests/AgileEquipmentDirectPlayAttachTests.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-long-sword-agile-equipment.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p4-play-long-sword-target-rejected.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p4-assemble-equipment-long-sword-attach.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p5-equipment-state-assemble-long-sword-owner-controller.fixture.json",
+      "docs/CURRENT_STAGE4D_03GZ_E_CARD_MATRIX_READINESS_PAYMENT_COST_THUNDERING_DROP_DAMAGE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03GZ_E_CARD_MATRIX_READINESS_PAYMENT_COST_THUNDERING_DROP_DAMAGE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Long Sword equipment representative while keeping fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "full Agile reaction attach timing and full equipment lifecycle remain open",
+      "LayerEngine equipment modifier breadth remains open",
+      "control-zone movement attachment breadth remains open",
       "full PaymentEngine / PAY_COST matrix remains open",
       "FEPR / targeting-timing breadth remains open",
       "full official PaymentEngine matrix closure remains open",
