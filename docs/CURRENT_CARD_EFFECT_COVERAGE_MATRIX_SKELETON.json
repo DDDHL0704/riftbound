@@ -7070,8 +7070,7 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT"
+          "SHARED_ORACLE_IMPLEMENTATION"
         ],
         "oracleEffectIds": [
           "OGN_TEEMO_ALT_A_STANDBY_DEFEND_REVEAL_PLAY_UNIT",
@@ -7083,7 +7082,8 @@
         "rulesRefs": [],
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
-        "fullOfficial": false
+        "fullOfficial": false,
+        "fullOfficialBlockers": []
       }
     },
     {
@@ -7120,8 +7120,7 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT"
+          "SHARED_ORACLE_IMPLEMENTATION"
         ],
         "oracleEffectIds": [
           "OGN_TEEMO_ALT_A_STANDBY_DEFEND_REVEAL_PLAY_UNIT",
@@ -7133,7 +7132,8 @@
         "rulesRefs": [],
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
-        "fullOfficial": false
+        "fullOfficial": false,
+        "fullOfficialBlockers": []
       }
     },
     {
@@ -30994,8 +30994,7 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT"
+          "SHARED_ORACLE_IMPLEMENTATION"
         ],
         "oracleEffectIds": [
           "OGN_TEEMO_ALT_A_STANDBY_DEFEND_REVEAL_PLAY_UNIT",
@@ -31007,7 +31006,8 @@
         "rulesRefs": [],
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
-        "fullOfficial": false
+        "fullOfficial": false,
+        "fullOfficialBlockers": []
       }
     },
     {
@@ -31044,8 +31044,7 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT"
+          "SHARED_ORACLE_IMPLEMENTATION"
         ],
         "oracleEffectIds": [
           "OGN_TEEMO_ALT_A_STANDBY_DEFEND_REVEAL_PLAY_UNIT",
@@ -31057,7 +31056,8 @@
         "rulesRefs": [],
         "faqRefs": [],
         "automatedTestStatus": "REPRESENTATIVE_AUTOMATED_EVIDENCE_PRESENT",
-        "fullOfficial": false
+        "fullOfficial": false,
+        "fullOfficialBlockers": []
       }
     },
     {
@@ -60307,13 +60307,10 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT"
+          "SHARED_ORACLE_IMPLEMENTATION"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -191703,6 +191700,132 @@
       "P1 remains open",
       "full barrier / steadfast / defending combat-trick layer interactions remain open",
       "complete battle/spell-duel, cleanup/replacement, hidden/random zone and LayerEngine continuous-effect breadth remain open",
+      "full PaymentEngine / PAY_COST matrix remains open",
+      "FEPR / targeting-timing breadth remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03GxPaymentCostTeemoStandbyDefendRevealTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03GX-E",
+    "updatedAt": "2026-05-18",
+    "overlayRef": "stage4D03GxPaymentCostTeemoStandbyDefendRevealTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_TEEMO_STANDBY_DEFEND_REVEAL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the forty-first payment-cost blocker closure candidate after 4D-03GW-E. This candidate narrows one Teemo shared-oracle standby defend-reveal representative payment-cost plus targeting-stack row by removing one NEEDS_ENGINE_SUPPORT blocker while preserving fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03GwCardMatrixReadinessPaymentCostParryBarrierTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03gw-e-card-matrix-readiness-payment-cost-teemo-standby-defend-reveal-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03GW_PAYMENT_COST_TEEMO_STANDBY_DEFEND_REVEAL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-8dae5c40be",
+    "selectedCardNo": "OGN·121/298",
+    "selectedCardName": "提莫",
+    "selectedEffectKind": "OGN_TEEMO_ALT_A_STANDBY_DEFEND_REVEAL_PLAY_UNIT;OGN_TEEMO_STANDBY_DEFEND_REVEAL_PLAY_UNIT;SFD_230_PROMO_TEEMO_STANDBY_DEFEND_REVEAL_PLAY_UNIT;SFD_230_TEEMO_STANDBY_DEFEND_REVEAL_PLAY_UNIT",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 4,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 320,
+      "needsEngineSupportFunctionalUnitsAfter": 319,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 508,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 507,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 217,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 216,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits+snapshotEntries",
+      "functionalUnitId": "FU-8dae5c40be",
+      "cardNo": "OGN·121/298",
+      "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+      "afterFreezeStatus": "IMPLEMENTED_TESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterFullOfficialBlockers": [],
+      "transition": "one payment-cost Teemo standby defend-reveal plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced across the shared-oracle functional unit and four snapshot entries; fullOfficial remains false and final readiness remains blocked by the broader matrix path"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03GX_E_CARD_MATRIX_READINESS_PAYMENT_COST_TEEMO_STANDBY_DEFEND_REVEAL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03GX_E_CARD_MATRIX_READINESS_PAYMENT_COST_TEEMO_STANDBY_DEFEND_REVEAL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_CARD_EFFECT_STAGE3B_BATTLEFIELD_LIFECYCLE_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_STAGE3C_BATTLE_DAMAGE_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_STAGE3D_ORDER_TRIGGERS_EVIDENCE.md",
+      "docs/CURRENT_STAGE4C_BATCH1_TRIGGER_ORDERING_EVIDENCE.md",
+      "docs/CURRENT_STAGE4D_02W_BATTLE_RESPONSE_NESTED_STANDBY_REACTION_STACK_AUDIT.md",
+      "docs/CURRENT_STAGE4D_02W_BATTLE_RESPONSE_NESTED_STANDBY_REACTION_STACK_EVIDENCE.md",
+      "docs/CURRENT_STAGE4D_03E_PAYMENT_ENGINE_HIDE_CARD_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03E_PAYMENT_ENGINE_HIDE_CARD_EVIDENCE.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "src/Riftbound.Engine/MatchSession.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/PaymentEngineUnificationTests.cs",
+      "tests/Riftbound.ConformanceTests/GameHubJoinTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-ogn-teemo-standby-static.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-ogn-teemo-alt-a-standby-static.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-sfd-230-teemo-standby-static.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-sfd-230-promo-teemo-standby-static.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p4-reveal-card-standby-reaction-stack.fixture.json",
+      "docs/CURRENT_STAGE4D_03GW_E_CARD_MATRIX_READINESS_PAYMENT_COST_PARRY_BARRIER_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03GW_E_CARD_MATRIX_READINESS_PAYMENT_COST_PARRY_BARRIER_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Teemo shared-oracle standby defend-reveal representative while keeping fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "full standby defend / reveal damage and recycle interactions remain open",
+      "complete battle/spell-duel, control-zone movement, hidden/random zone and LayerEngine continuous-effect breadth remains open",
       "full PaymentEngine / PAY_COST matrix remains open",
       "FEPR / targeting-timing breadth remains open",
       "full official PaymentEngine matrix closure remains open",
