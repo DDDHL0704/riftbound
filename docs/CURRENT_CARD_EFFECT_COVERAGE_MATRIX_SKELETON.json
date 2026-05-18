@@ -3684,10 +3684,9 @@
         "collectorId": "OGN·053/298",
         "cardId": 31265,
         "functionalUnitId": "FU-3461727400",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "SECRET_ART_MERCY_GRANT_BOON_NO_GLOBAL_BONUS"
@@ -52996,14 +52995,12 @@
       ],
       "riskScore": 83,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -190826,6 +190823,119 @@
       "docs/CURRENT_STAGE4D_03GN_E_CARD_MATRIX_READINESS_PAYMENT_COST_THUNDERING_SKY_COST_REDUCED_DAMAGE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
     ],
     "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Mysterious Weapon equipment representative while keeping automated evidence residual, fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03GpPaymentCostSecretArtMercyBoonTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03GP-E",
+    "updatedAt": "2026-05-18",
+    "overlayRef": "stage4D03GpPaymentCostSecretArtMercyBoonTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_SECRET_ART_MERCY_BOON_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the thirty-third payment-cost blocker closure candidate after 4D-03GO-E. This candidate narrows one Secret Art! Mercy grant-boon representative payment-cost plus targeting-stack row from NEEDS_ENGINE_SUPPORT to IMPLEMENTED_UNTESTED by removing one NEEDS_ENGINE_SUPPORT blocker while preserving automated evidence residual, fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03GoCardMatrixReadinessPaymentCostMysteriousWeaponEquipmentTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03go-e-card-matrix-readiness-payment-cost-secret-art-mercy-boon-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03GO_PAYMENT_COST_SECRET_ART_MERCY_BOON_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-3461727400",
+    "selectedCardNo": "OGN·053/298",
+    "selectedCardName": "秘奥义！慈悲度魂落",
+    "selectedEffectKind": "SECRET_ART_MERCY_GRANT_BOON_NO_GLOBAL_BONUS",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 328,
+      "needsEngineSupportFunctionalUnitsAfter": 327,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 184,
+      "primaryNeedsEngineSupportAfter": 183,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 516,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 515,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 225,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 224,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits",
+      "functionalUnitId": "FU-3461727400",
+      "cardNo": "OGN·053/298",
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "transition": "one payment-cost Secret Art! Mercy boon plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced; automated evidence remains required before full-official"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03GP_E_CARD_MATRIX_READINESS_PAYMENT_COST_SECRET_ART_MERCY_BOON_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03GP_E_CARD_MATRIX_READINESS_PAYMENT_COST_SECRET_ART_MERCY_BOON_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_P2_STATUS.md",
+      "docs/CURRENT_P4_STATUS.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/SecretArtMercyBoonGuardTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-secret-art-mercy-grant-boon.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p4-play-secret-art-mercy-friendly-spellshield-no-tax.fixture.json",
+      "docs/CURRENT_STAGE4C_BATCH56_SECRET_ART_MERCY_BOON_GUARD_AUDIT.md",
+      "docs/CURRENT_STAGE4C_BATCH56_SECRET_ART_MERCY_BOON_GUARD_EVIDENCE.md",
+      "docs/CURRENT_STAGE4D_03GO_E_CARD_MATRIX_READINESS_PAYMENT_COST_MYSTERIOUS_WEAPON_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03GO_E_CARD_MATRIX_READINESS_PAYMENT_COST_MYSTERIOUS_WEAPON_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Secret Art! Mercy grant-boon representative while keeping automated evidence residual, fullOfficialTrue=0 and ready=false; no READY claim.",
     "nonClosure": [
       "payment-cost blocker closure remains partially open",
       "B/D_ENGINE_SUPPORT payment-cost residual remains open",
