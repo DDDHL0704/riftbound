@@ -25204,8 +25204,7 @@
         "functionalUnitId": "FU-95b4531e4e",
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "MIGHTY_FAERIE_MOVE_PAYMENT_PLAY_UNIT"
@@ -94778,13 +94777,10 @@
       "stage4B": {
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -192274,6 +192270,118 @@
       "P1 remains open",
       "full Kerplunk attacking-target stun timing and Echo repeat breadth remain open",
       "complete battle/spell-duel and cleanup/replacement duration breadth remain open",
+      "full PaymentEngine / PAY_COST matrix remains open",
+      "FEPR / targeting-timing breadth remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03HcPaymentCostMightyFaerieMovePaymentTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03HC-E",
+    "updatedAt": "2026-05-18",
+    "overlayRef": "stage4D03HcPaymentCostMightyFaerieMovePaymentTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_MIGHTY_FAERIE_MOVE_PAYMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the forty-sixth payment-cost blocker closure candidate after 4D-03HB-E. This candidate narrows one Mighty Faerie source-unit representative payment-cost plus targeting-stack row by removing one NEEDS_ENGINE_SUPPORT blocker while preserving fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03HbCardMatrixReadinessPaymentCostKerplunkStunTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03hb-e-card-matrix-readiness-payment-cost-mighty-faerie-move-payment-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03HB_PAYMENT_COST_MIGHTY_FAERIE_MOVE_PAYMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-95b4531e4e",
+    "selectedCardNo": "SFD·125/221",
+    "selectedCardName": "大力仙灵",
+    "selectedEffectKind": "MIGHTY_FAERIE_MOVE_PAYMENT_PLAY_UNIT",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 315,
+      "needsEngineSupportFunctionalUnitsAfter": 314,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 503,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 502,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 212,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 211,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits+snapshotEntries",
+      "functionalUnitId": "FU-95b4531e4e",
+      "cardNo": "SFD·125/221",
+      "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+      "afterFreezeStatus": "IMPLEMENTED_TESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_TESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterFullOfficialBlockers": [],
+      "transition": "one payment-cost Mighty Faerie source-unit plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced across the functional unit and one snapshot entry; fullOfficial remains false and final readiness remains blocked by the broader matrix path"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03HC_E_CARD_MATRIX_READINESS_PAYMENT_COST_MIGHTY_FAERIE_MOVE_PAYMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HC_E_CARD_MATRIX_READINESS_PAYMENT_COST_MIGHTY_FAERIE_MOVE_PAYMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_STAGE4C_BATCH83_MIGHTY_FAERIE_SOURCE_UNIT_AUDIT.md",
+      "docs/CURRENT_STAGE4C_BATCH83_MIGHTY_FAERIE_SOURCE_UNIT_EVIDENCE.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureShapeTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-mighty-faerie-move-payment-static.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p4-play-mighty-faerie-target-rejected.fixture.json",
+      "docs/CURRENT_STAGE4D_03HB_E_CARD_MATRIX_READINESS_PAYMENT_COST_KERPLUNK_STUN_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HB_E_CARD_MATRIX_READINESS_PAYMENT_COST_KERPLUNK_STUN_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Mighty Faerie source-unit representative while keeping fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "Mighty Faerie move-to-battlefield trigger, optional purple power payment, same-battlefield friendly-unit movement and full control-zone movement remain open",
       "full PaymentEngine / PAY_COST matrix remains open",
       "FEPR / targeting-timing breadth remains open",
       "full official PaymentEngine matrix closure remains open",
