@@ -26062,8 +26062,7 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT"
+          "SHARED_ORACLE_IMPLEMENTATION"
         ],
         "oracleEffectIds": [
           "SIVIR_ALT_A_PLAY_UNIT_NO_OPTIONAL_HASTE",
@@ -26140,8 +26139,7 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT"
+          "SHARED_ORACLE_IMPLEMENTATION"
         ],
         "oracleEffectIds": [
           "SIVIR_ALT_A_PLAY_UNIT_NO_OPTIONAL_HASTE",
@@ -96789,13 +96787,10 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT"
+          "SHARED_ORACLE_IMPLEMENTATION"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -192382,6 +192377,125 @@
       "P0-004 adjacency audit-sensitive remains open",
       "P1 remains open",
       "Mighty Faerie move-to-battlefield trigger, optional purple power payment, same-battlefield friendly-unit movement and full control-zone movement remain open",
+      "full PaymentEngine / PAY_COST matrix remains open",
+      "FEPR / targeting-timing breadth remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03HdPaymentCostSivirHasteTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03HD-E",
+    "updatedAt": "2026-05-18",
+    "overlayRef": "stage4D03HdPaymentCostSivirHasteTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_SIVIR_HASTE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the forty-seventh payment-cost blocker closure candidate after 4D-03HC-E. This candidate narrows one shared-oracle Sivir Haste representative payment-cost plus targeting-stack row by removing one NEEDS_ENGINE_SUPPORT blocker while preserving fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03HcCardMatrixReadinessPaymentCostMightyFaerieMovePaymentTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03hc-e-card-matrix-readiness-payment-cost-sivir-haste-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03HC_PAYMENT_COST_SIVIR_HASTE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-5bcc4063c2",
+    "selectedCardNo": "SFD·143/221",
+    "selectedCardName": "希维尔",
+    "selectedEffectKind": "SIVIR_ALT_A_PLAY_UNIT_NO_OPTIONAL_HASTE;SIVIR_PLAY_UNIT_NO_OPTIONAL_HASTE",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 2,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 314,
+      "needsEngineSupportFunctionalUnitsAfter": 313,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 502,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 501,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 211,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 210,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits+snapshotEntries",
+      "functionalUnitId": "FU-5bcc4063c2",
+      "cardNo": "SFD·143/221",
+      "sharedCardNos": [
+        "SFD·143/221",
+        "SFD·143a/221"
+      ],
+      "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+      "afterFreezeStatus": "IMPLEMENTED_TESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterFullOfficialBlockers": [],
+      "transition": "one payment-cost Sivir Haste shared-oracle plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced across the functional unit and two snapshot entries; fullOfficial remains false and final readiness remains blocked by the broader matrix path"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03HD_E_CARD_MATRIX_READINESS_PAYMENT_COST_SIVIR_HASTE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HD_E_CARD_MATRIX_READINESS_PAYMENT_COST_SIVIR_HASTE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_STAGE4C_BATCH74_SIVIR_HASTE_AUDIT.md",
+      "docs/CURRENT_STAGE4C_BATCH74_SIVIR_HASTE_EVIDENCE.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-sivir-no-optional-haste.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-sivir-alt-a-no-optional-haste.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p4-play-sivir-haste-ready.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p4-play-sivir-alt-a-haste-ready.fixture.json",
+      "docs/CURRENT_STAGE4D_03HC_E_CARD_MATRIX_READINESS_PAYMENT_COST_MIGHTY_FAERIE_MOVE_PAYMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HC_E_CARD_MATRIX_READINESS_PAYMENT_COST_MIGHTY_FAERIE_MOVE_PAYMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Sivir Haste shared-oracle representative while keeping fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "Sivir purple-resource exactness, paid-two-rune power bonus, Roam movement and full Haste / control-zone / LayerEngine breadth remain open",
       "full PaymentEngine / PAY_COST matrix remains open",
       "FEPR / targeting-timing breadth remains open",
       "full official PaymentEngine matrix closure remains open",
