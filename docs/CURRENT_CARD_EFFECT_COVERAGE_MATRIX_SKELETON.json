@@ -3475,10 +3475,9 @@
         "collectorId": "OGN·048/298",
         "cardId": 34844,
         "functionalUnitId": "FU-3670be95fc",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "MEDITATION_DRAW_1"
@@ -52559,14 +52558,12 @@
       ],
       "riskScore": 35,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -190403,6 +190400,115 @@
       "docs/CURRENT_STAGE4D_03GJ_E_CARD_MATRIX_READINESS_PAYMENT_COST_HUNTING_RHYTHM_BANISH_BATTLEFIELD_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
     ],
     "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Hard Bargain counter-spell representative while keeping automated evidence residual, fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03GlPaymentCostMeditationDrawTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03GL-E",
+    "updatedAt": "2026-05-18",
+    "overlayRef": "stage4D03GlPaymentCostMeditationDrawTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_MEDITATION_DRAW_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the twenty-ninth payment-cost blocker closure candidate after 4D-03GK-E. This candidate narrows one Meditation draw representative payment-cost plus targeting-stack row from NEEDS_ENGINE_SUPPORT to IMPLEMENTED_UNTESTED by removing one NEEDS_ENGINE_SUPPORT blocker while preserving automated evidence residual, fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03GkCardMatrixReadinessPaymentCostHardBargainCounterSpellTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03gk-e-card-matrix-readiness-payment-cost-meditation-draw-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03GK_PAYMENT_COST_MEDITATION_DRAW_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-3670be95fc",
+    "selectedCardNo": "OGN·048/298",
+    "selectedCardName": "冥想",
+    "selectedEffectKind": "MEDITATION_DRAW_1",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 332,
+      "needsEngineSupportFunctionalUnitsAfter": 331,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 188,
+      "primaryNeedsEngineSupportAfter": 187,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 520,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 519,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 229,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 228,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits",
+      "functionalUnitId": "FU-3670be95fc",
+      "cardNo": "OGN·048/298",
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "transition": "one payment-cost Meditation draw plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced; automated evidence remains required before full-official"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03GL_E_CARD_MATRIX_READINESS_PAYMENT_COST_MEDITATION_DRAW_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03GL_E_CARD_MATRIX_READINESS_PAYMENT_COST_MEDITATION_DRAW_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_P2_STATUS.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-meditation-draw-stack.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-meditation-exhaust-friendly-extra-draw.fixture.json",
+      "docs/CURRENT_STAGE4D_03GK_E_CARD_MATRIX_READINESS_PAYMENT_COST_HARD_BARGAIN_COUNTER_SPELL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03GK_E_CARD_MATRIX_READINESS_PAYMENT_COST_HARD_BARGAIN_COUNTER_SPELL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Meditation draw representative while keeping automated evidence residual, fullOfficialTrue=0 and ready=false; no READY claim.",
     "nonClosure": [
       "payment-cost blocker closure remains partially open",
       "B/D_ENGINE_SUPPORT payment-cost residual remains open",
