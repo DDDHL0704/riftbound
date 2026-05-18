@@ -40306,8 +40306,7 @@
         "functionalUnitId": "FU-bf350b5796",
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "SYNDRA_SPELL_DUEL_ECHO_STATIC"
@@ -123058,13 +123057,10 @@
       "stage4B": {
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -192939,6 +192935,122 @@
       "complete control-zone movement matrix remains open",
       "complete cleanup replacement / duration-effect matrix remains open",
       "complete PaymentEngine optional-cost semantics remain open",
+      "complete FEPR target / stack / timing windows remain open",
+      "hidden-info / redaction matrix remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03HiPaymentCostSyndraSpellDuelEchoTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03HI-E",
+    "updatedAt": "2026-05-18",
+    "overlayRef": "stage4D03HiPaymentCostSyndraSpellDuelEchoTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_SYNDRA_SPELL_DUEL_ECHO_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the fifty-second payment-cost blocker closure candidate after 4D-03HH-E. This candidate narrows one Syndra spell-duel Echo representative payment-cost plus targeting-stack row by removing one NEEDS_ENGINE_SUPPORT blocker while preserving fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03HhCardMatrixReadinessPaymentCostForcedConscriptionControlRecallTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03hh-e-card-matrix-readiness-payment-cost-syndra-spell-duel-echo-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03HH_PAYMENT_COST_SYNDRA_SPELL_DUEL_ECHO_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-bf350b5796",
+    "selectedCardNo": "UNL-146/219",
+    "selectedCardName": "辛德拉",
+    "selectedEffectKind": "SYNDRA_SPELL_DUEL_ECHO_STATIC",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 309,
+      "needsEngineSupportFunctionalUnitsAfter": 308,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 497,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 496,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 206,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 205,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits+snapshotEntries",
+      "functionalUnitId": "FU-bf350b5796",
+      "cardNo": "UNL-146/219",
+      "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+      "afterFreezeStatus": "IMPLEMENTED_TESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_TESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterFullOfficialBlockers": [],
+      "transition": "one payment-cost Syndra spell-duel Echo plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced across the functional unit and one snapshot entry; fullOfficial remains false and final readiness remains blocked by the broader matrix path"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03HI_E_CARD_MATRIX_READINESS_PAYMENT_COST_SYNDRA_SPELL_DUEL_ECHO_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HI_E_CARD_MATRIX_READINESS_PAYMENT_COST_SYNDRA_SPELL_DUEL_ECHO_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_STAGE4C_BATCH77_SYNDRA_SPELL_DUEL_ECHO_STATIC_AUDIT.md",
+      "docs/CURRENT_STAGE4C_BATCH77_SYNDRA_SPELL_DUEL_ECHO_STATIC_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_STAGE3C_BATTLE_DAMAGE_EVIDENCE.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-syndra-spell-duel-echo-static.fixture.json",
+      "docs/CURRENT_STAGE4D_03HH_E_CARD_MATRIX_READINESS_PAYMENT_COST_FORCED_CONSCRIPTION_CONTROL_RECALL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HH_E_CARD_MATRIX_READINESS_PAYMENT_COST_FORCED_CONSCRIPTION_CONTROL_RECALL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Syndra spell-duel Echo representative while keeping fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "actual spell-duel detection trigger remains open",
+      "Echo 2 purple grant remains open",
+      "granted Echo payment and repeat effects remain open",
+      "complete spell-duel focus / pending task matrix remains open",
+      "complete PaymentEngine optional-cost semantics remain open",
+      "complete LayerEngine / continuous-effect ordering remains open",
       "complete FEPR target / stack / timing windows remain open",
       "hidden-info / redaction matrix remains open",
       "full official PaymentEngine matrix closure remains open",
