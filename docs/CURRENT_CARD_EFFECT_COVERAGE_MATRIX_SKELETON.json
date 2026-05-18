@@ -4792,7 +4792,6 @@
         "freezeStatus": "NEEDS_FAQ_REVIEW",
         "statusFlags": [
           "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "oracleEffectIds": [
@@ -55439,12 +55438,10 @@
         "freezeStatus": "NEEDS_FAQ_REVIEW",
         "statusFlags": [
           "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
@@ -152850,7 +152847,6 @@
           "freezeStatus": "NEEDS_FAQ_REVIEW",
           "statusFlags": [
             "IMPLEMENTED_UNTESTED",
-            "NEEDS_ENGINE_SUPPORT",
             "NEEDS_FAQ_REVIEW"
           ],
           "faqRefs": [
@@ -153646,7 +153642,6 @@
         "freezeStatus": "NEEDS_FAQ_REVIEW",
         "statusFlags": [
           "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "faqRefs": [
@@ -178329,12 +178324,10 @@
           "freezeStatus": "NEEDS_FAQ_REVIEW",
           "statusFlags": [
             "IMPLEMENTED_UNTESTED",
-            "NEEDS_ENGINE_SUPPORT",
             "NEEDS_FAQ_REVIEW"
           ],
           "fullOfficial": false,
           "fullOfficialBlockers": [
-            "NEEDS_ENGINE_SUPPORT",
             "NEEDS_FAQ_REVIEW",
             "NEEDS_AUTOMATED_TEST_EVIDENCE"
           ],
@@ -191042,6 +191035,121 @@
       "docs/CURRENT_STAGE4D_03GP_E_CARD_MATRIX_READINESS_PAYMENT_COST_SECRET_ART_MERCY_BOON_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
     ],
     "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Shield Wall move-friendly representative while keeping automated evidence residual, fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03GrPaymentCostZhonyasHourglassEquipmentTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03GR-E",
+    "updatedAt": "2026-05-18",
+    "overlayRef": "stage4D03GrPaymentCostZhonyasHourglassEquipmentTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_ZHONYAS_HOURGLASS_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the thirty-fifth payment-cost blocker closure candidate after 4D-03GQ-E. This candidate narrows one Zhonyas Hourglass play-equipment representative payment-cost plus targeting-stack row from NEEDS_ENGINE_SUPPORT to FAQ/automated-evidence residual only by removing one NEEDS_ENGINE_SUPPORT blocker while preserving FAQ review residual, automated evidence residual, fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03GqCardMatrixReadinessPaymentCostShieldWallMoveFriendlyTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03gq-e-card-matrix-readiness-payment-cost-zhonyas-hourglass-equipment-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03GQ_PAYMENT_COST_ZHONYAS_HOURGLASS_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-fb79eea7fc",
+    "selectedCardNo": "OGN·077/298",
+    "selectedCardName": "中娅沙漏",
+    "selectedEffectKind": "ZHONYAS_HOURGLASS_PLAY_EQUIPMENT",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 326,
+      "needsEngineSupportFunctionalUnitsAfter": 325,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 514,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 513,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 223,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 222,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits",
+      "functionalUnitId": "FU-fb79eea7fc",
+      "cardNo": "OGN·077/298",
+      "beforeFreezeStatus": "NEEDS_FAQ_REVIEW",
+      "afterFreezeStatus": "NEEDS_FAQ_REVIEW",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_FAQ_REVIEW",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "transition": "one payment-cost Zhonyas Hourglass play-equipment plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced; FAQ review and automated evidence remain required before full-official"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03GR_E_CARD_MATRIX_READINESS_PAYMENT_COST_ZHONYAS_HOURGLASS_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03GR_E_CARD_MATRIX_READINESS_PAYMENT_COST_ZHONYAS_HOURGLASS_EQUIPMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_STAGE4C_BATCH39_ZHONYAS_HOURGLASS_PLAY_GUARD_AUDIT.md",
+      "docs/CURRENT_STAGE4C_BATCH39_ZHONYAS_HOURGLASS_PLAY_GUARD_EVIDENCE.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "tests/Riftbound.ConformanceTests/ZhonyasHourglassGuardTests.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-zhonyas-hourglass-equipment.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p4-play-zhonyas-hourglass-target-rejected.fixture.json",
+      "docs/CURRENT_STAGE4D_03GQ_E_CARD_MATRIX_READINESS_PAYMENT_COST_SHIELD_WALL_MOVE_FRIENDLY_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03GQ_E_CARD_MATRIX_READINESS_PAYMENT_COST_SHIELD_WALL_MOVE_FRIENDLY_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Zhonyas Hourglass play-equipment representative while keeping FAQ review residual, automated evidence residual, fullOfficialTrue=0 and ready=false; no READY claim.",
     "nonClosure": [
       "payment-cost blocker closure remains partially open",
       "B/D_ENGINE_SUPPORT payment-cost residual remains open",
