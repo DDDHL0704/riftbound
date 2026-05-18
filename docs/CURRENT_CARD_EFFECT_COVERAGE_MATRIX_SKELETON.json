@@ -36947,8 +36947,7 @@
         "functionalUnitId": "FU-4215291160",
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_TESTED"
         ],
         "oracleEffectIds": [
           "DIANA_SPELL_DUEL_INSIGHT_STATIC"
@@ -115177,13 +115176,10 @@
       "stage4B": {
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -192607,6 +192603,120 @@
       "complete target prompt selection UI and FEPR target legality matrix remain open",
       "complete hidden / face-down / standby source and target visibility model remains open",
       "cleanup / duration / modifier matrix remains open",
+      "full PaymentEngine / PAY_COST matrix remains open",
+      "FEPR / targeting-timing breadth remains open",
+      "full official PaymentEngine matrix closure remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03HfPaymentCostDianaSpellDuelInsightTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03HF-E",
+    "updatedAt": "2026-05-18",
+    "overlayRef": "stage4D03HfPaymentCostDianaSpellDuelInsightTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_DIANA_SPELL_DUEL_INSIGHT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_NOT_FULL_OFFICIAL",
+    "purpose": "Record the forty-ninth payment-cost blocker closure candidate after 4D-03HE-E. This candidate narrows one Diana spell-duel Insight representative payment-cost plus targeting-stack row by removing one NEEDS_ENGINE_SUPPORT blocker while preserving fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03HeCardMatrixReadinessPaymentCostIcevaleArcherAttackPaymentTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03he-e-card-matrix-readiness-payment-cost-diana-spell-duel-insight-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03HE_PAYMENT_COST_DIANA_SPELL_DUEL_INSIGHT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-4215291160",
+    "selectedCardNo": "UNL-079/219",
+    "selectedCardName": "黛安娜",
+    "selectedEffectKind": "DIANA_SPELL_DUEL_INSIGHT_STATIC",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 312,
+      "needsEngineSupportFunctionalUnitsAfter": 311,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 500,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 499,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 209,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 208,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits+snapshotEntries",
+      "functionalUnitId": "FU-4215291160",
+      "cardNo": "UNL-079/219",
+      "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+      "afterFreezeStatus": "IMPLEMENTED_TESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_TESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterFullOfficialBlockers": [],
+      "transition": "one payment-cost Diana spell-duel Insight plus targeting-stack NEEDS_ENGINE_SUPPORT blocker reduced across the functional unit and one snapshot entry; fullOfficial remains false and final readiness remains blocked by the broader matrix path"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03HF_E_CARD_MATRIX_READINESS_PAYMENT_COST_DIANA_SPELL_DUEL_INSIGHT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HF_E_CARD_MATRIX_READINESS_PAYMENT_COST_DIANA_SPELL_DUEL_INSIGHT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_STAGE4C_BATCH71_DIANA_SPELL_DUEL_STATIC_AUDIT.md",
+      "docs/CURRENT_STAGE4C_BATCH71_DIANA_SPELL_DUEL_STATIC_EVIDENCE.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-diana-spell-duel-static.fixture.json",
+      "docs/CURRENT_STAGE4D_03HE_E_CARD_MATRIX_READINESS_PAYMENT_COST_ICEVALE_ARCHER_ATTACK_PAYMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HE_E_CARD_MATRIX_READINESS_PAYMENT_COST_ICEVALE_ARCHER_ATTACK_PAYMENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Diana spell-duel Insight representative while keeping fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "actual spell-duel Insight trigger/payment/reveal/draw remains open",
+      "UNL-079a/219 Diana alt A FU coverage remains open",
+      "standby/reaction and quick/spell-duel timing breadth remains open",
+      "full FEPR lifecycle remains open",
+      "LayerEngine and hidden-info/top-card redaction matrix remain open",
       "full PaymentEngine / PAY_COST matrix remains open",
       "FEPR / targeting-timing breadth remains open",
       "full official PaymentEngine matrix closure remains open",
