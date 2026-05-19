@@ -22693,7 +22693,6 @@
         "statusFlags": [
           "IMPLEMENTED_TESTED",
           "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "oracleEffectIds": [
@@ -22783,7 +22782,6 @@
         "statusFlags": [
           "IMPLEMENTED_TESTED",
           "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "oracleEffectIds": [
@@ -22873,7 +22871,6 @@
         "statusFlags": [
           "IMPLEMENTED_TESTED",
           "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "oracleEffectIds": [
@@ -90295,12 +90292,10 @@
         "statusFlags": [
           "IMPLEMENTED_TESTED",
           "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "effectImplementation": {
@@ -194253,6 +194248,143 @@
       "complete non-hand friendly unit gains haste matrix remains open",
       "complete LayerEngine duration and power-modifier matrix remains open",
       "complete hidden-info / random-zone reveal matrix remains open",
+      "complete battle/spell-duel lifecycle matrix remains open",
+      "complete FEPR target order and target legality matrix remains open",
+      "full PaymentEngine / PAY_COST matrix remains open",
+      "FEPR / targeting-timing breadth remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03HtPaymentCostEzrealBlueSwiftMoveTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03HT-E",
+    "updatedAt": "2026-05-19",
+    "overlayRef": "stage4D03HtPaymentCostEzrealBlueSwiftMoveTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_EZREAL_BLUE_SWIFT_MOVE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_FAQ_REMAINS_NOT_FULL_OFFICIAL",
+    "purpose": "Record the sixty-third payment-cost blocker closure candidate after 4D-03HS-E. This candidate narrows one Ezreal shared-oracle blue swift move representative payment-cost row by removing one NEEDS_ENGINE_SUPPORT blocker while preserving NEEDS_FAQ_REVIEW, fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03HsCardMatrixReadinessPaymentCostReksaiHasteOverwhelmTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03hs-e-card-matrix-readiness-payment-cost-ezreal-blue-swift-move-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03HS_PAYMENT_COST_EZREAL_BLUE_SWIFT_MOVE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-2dca1ad450",
+    "selectedCardNo": "SFD·082/221",
+    "selectedCardName": "伊泽瑞尔",
+    "selectedEffectKind": "SFD_082_EZREAL_COMBAT_DAMAGE_MOVE_PLAY_UNIT;SFD_082A_EZREAL_COMBAT_DAMAGE_MOVE_PLAY_UNIT;SFD_082B_EZREAL_COMBAT_DAMAGE_MOVE_PLAY_UNIT",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 3,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 298,
+      "needsEngineSupportFunctionalUnitsAfter": 297,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 486,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 485,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 196,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 195,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits+snapshotEntries",
+      "functionalUnitId": "FU-2dca1ad450",
+      "cardNo": "SFD·082/221 + SFD·082a/221 + SFD·082b/221·P",
+      "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+      "afterFreezeStatus": "IMPLEMENTED_TESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "transition": "one Ezreal shared-oracle blue swift move payment-cost NEEDS_ENGINE_SUPPORT blocker reduced across the functional unit and three snapshot entries; NEEDS_FAQ_REVIEW remains, fullOfficial remains false and final readiness remains blocked by the broader matrix path"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03HT_E_CARD_MATRIX_READINESS_PAYMENT_COST_EZREAL_BLUE_SWIFT_MOVE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HT_E_CARD_MATRIX_READINESS_PAYMENT_COST_EZREAL_BLUE_SWIFT_MOVE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_P2_STATUS.md",
+      "docs/CURRENT_P4_STATUS.md",
+      "docs/CURRENT_STAGE4C_BATCH49_EZREAL_PLAY_UNIT_GUARD_AUDIT.md",
+      "docs/CURRENT_STAGE4C_BATCH49_EZREAL_PLAY_UNIT_GUARD_EVIDENCE.md",
+      "docs/CURRENT_STAGE4D_03AO_CARD_MATRIX_READINESS_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03AO_PAYMENT_ENGINE_EZREAL_BLUE_SWIFT_MOVE_TO_BASE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03AO_PAYMENT_ENGINE_EZREAL_BLUE_SWIFT_MOVE_TO_BASE_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_STAGE3C_BATTLE_DAMAGE_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_STAGE3D_ORDER_TRIGGERS_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_RISK_TOP20.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "src/Riftbound.Engine/P4ActivatedAbilityCatalog.cs",
+      "src/Riftbound.Engine/MatchSession.cs",
+      "tests/Riftbound.ConformanceTests/EzrealCombatDamageTextPlayUnitGuardTests.cs",
+      "tests/Riftbound.ConformanceTests/EzrealBlueSwiftMoveToBaseActivatedAbilityTests.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-sfd-082-ezreal-combat-damage-static.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-sfd-082a-ezreal-combat-damage-static.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-sfd-082b-ezreal-combat-damage-static.fixture.json",
+      "docs/CURRENT_STAGE4D_03HS_E_CARD_MATRIX_READINESS_PAYMENT_COST_REKSAI_HASTE_OVERWHELM_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HS_E_CARD_MATRIX_READINESS_PAYMENT_COST_REKSAI_HASTE_OVERWHELM_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Ezreal shared-oracle blue swift move representative while keeping NEEDS_FAQ_REVIEW, fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "Ezreal FAQ adjudication remains open",
+      "attack / defense damage trigger remains open",
+      "cannot-combat-damage static remains open",
+      "complete blue swift / reaction timing matrix remains open",
+      "complete movement / control-zone matrix remains open",
+      "complete LayerEngine effective-power matrix remains open",
       "complete battle/spell-duel lifecycle matrix remains open",
       "complete FEPR target order and target legality matrix remains open",
       "full PaymentEngine / PAY_COST matrix remains open",
