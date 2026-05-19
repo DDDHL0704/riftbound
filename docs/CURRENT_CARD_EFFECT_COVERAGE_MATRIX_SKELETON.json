@@ -19808,7 +19808,6 @@
         "statusFlags": [
           "IMPLEMENTED_TESTED",
           "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "oracleEffectIds": [
@@ -19892,7 +19891,6 @@
         "statusFlags": [
           "IMPLEMENTED_TESTED",
           "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "oracleEffectIds": [
@@ -84258,12 +84256,10 @@
         "statusFlags": [
           "IMPLEMENTED_TESTED",
           "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "effectImplementation": {
@@ -194124,6 +194120,139 @@
       "complete same-battlefield two-target legality matrix remains open",
       "complete power-swap duration and cleanup / replacement matrix remains open",
       "complete LayerEngine continuous-effect power modifier matrix remains open",
+      "complete battle/spell-duel lifecycle matrix remains open",
+      "complete FEPR target order and target legality matrix remains open",
+      "full PaymentEngine / PAY_COST matrix remains open",
+      "FEPR / targeting-timing breadth remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03HsPaymentCostReksaiHasteOverwhelmTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03HS-E",
+    "updatedAt": "2026-05-19",
+    "overlayRef": "stage4D03HsPaymentCostReksaiHasteOverwhelmTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_REKSAI_HASTE_OVERWHELM_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_FAQ_REMAINS_NOT_FULL_OFFICIAL",
+    "purpose": "Record the sixty-second payment-cost blocker closure candidate after 4D-03HR-E. This candidate narrows one Rek'Sai shared-oracle haste/overwhelm representative payment-cost row by removing one NEEDS_ENGINE_SUPPORT blocker while preserving NEEDS_FAQ_REVIEW, fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03HrCardMatrixReadinessPaymentCostSwitcherooPowerSwapTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03hr-e-card-matrix-readiness-payment-cost-reksai-haste-overwhelm-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03HR_PAYMENT_COST_REKSAI_HASTE_OVERWHELM_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-1945f6918c",
+    "selectedCardNo": "SFD·029/221",
+    "selectedCardName": "雷克塞",
+    "selectedEffectKind": "REKSAI_ALT_A_PLAY_UNIT_NO_OPTIONAL_HASTE_OVERWHELM;REKSAI_PLAY_UNIT_NO_OPTIONAL_HASTE_OVERWHELM",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 2,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 299,
+      "needsEngineSupportFunctionalUnitsAfter": 298,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 487,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 486,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 197,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 196,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits+snapshotEntries",
+      "functionalUnitId": "FU-1945f6918c",
+      "cardNo": "SFD·029/221 + SFD·029a/221",
+      "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+      "afterFreezeStatus": "IMPLEMENTED_TESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "SHARED_ORACLE_IMPLEMENTATION",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "transition": "one Rek'Sai shared-oracle haste/overwhelm payment-cost NEEDS_ENGINE_SUPPORT blocker reduced across the functional unit and two snapshot entries; NEEDS_FAQ_REVIEW remains, fullOfficial remains false and final readiness remains blocked by the broader matrix path"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03HS_E_CARD_MATRIX_READINESS_PAYMENT_COST_REKSAI_HASTE_OVERWHELM_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HS_E_CARD_MATRIX_READINESS_PAYMENT_COST_REKSAI_HASTE_OVERWHELM_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_P2_STATUS.md",
+      "docs/CURRENT_P4_STATUS.md",
+      "docs/CURRENT_STAGE4C_BATCH52_REKSAI_HASTE_OVERWHELM_GUARD_AUDIT.md",
+      "docs/CURRENT_STAGE4C_BATCH52_REKSAI_HASTE_OVERWHELM_GUARD_EVIDENCE.md",
+      "docs/CURRENT_STAGE4D_03AP_CARD_MATRIX_READINESS_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03AP_PAYMENT_ENGINE_REKSAI_HASTE_READY_RED_EXACTNESS_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03AP_PAYMENT_ENGINE_REKSAI_HASTE_READY_RED_EXACTNESS_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_STAGE3C_BATTLE_DAMAGE_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_STAGE3D_ORDER_TRIGGERS_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_RISK_TOP20.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "tests/Riftbound.ConformanceTests/ReksaiNoOptionalHasteOverwhelmGuardTests.cs",
+      "tests/Riftbound.ConformanceTests/ReksaiHasteReadyRedPaymentTests.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-reksai-no-optional-haste.fixture.json",
+      "docs/CURRENT_STAGE4D_03HR_E_CARD_MATRIX_READINESS_PAYMENT_COST_SWITCHEROO_POWER_SWAP_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HR_E_CARD_MATRIX_READINESS_PAYMENT_COST_SWITCHEROO_POWER_SWAP_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Rek'Sai shared-oracle haste/overwhelm representative while keeping NEEDS_FAQ_REVIEW, fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "Rek'Sai FAQ adjudication remains open",
+      "complete Haste timing and ready/exhausted matrix remains open",
+      "complete Overwhelm / battle damage overflow matrix remains open",
+      "complete non-hand friendly unit gains haste matrix remains open",
+      "complete LayerEngine duration and power-modifier matrix remains open",
+      "complete hidden-info / random-zone reveal matrix remains open",
       "complete battle/spell-duel lifecycle matrix remains open",
       "complete FEPR target order and target legality matrix remains open",
       "full PaymentEngine / PAY_COST matrix remains open",
