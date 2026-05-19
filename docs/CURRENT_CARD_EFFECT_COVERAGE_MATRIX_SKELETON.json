@@ -29375,7 +29375,6 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "oracleEffectIds": [
@@ -103846,12 +103845,10 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "effectImplementation": {
@@ -193642,6 +193639,129 @@
       "Bullet Time FAQ adjudication remains open",
       "complete spent-power / cost-scaling damage matrix remains open",
       "complete battle/spell-duel damage assignment and damage prevention matrix remains open",
+      "complete FEPR target order and target legality matrix remains open",
+      "full PaymentEngine / PAY_COST matrix remains open",
+      "FEPR / targeting-timing breadth remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03HoPaymentCostHostileTakeoverControlReadyTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03HO-E",
+    "updatedAt": "2026-05-19",
+    "overlayRef": "stage4D03HoPaymentCostHostileTakeoverControlReadyTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_HOSTILE_TAKEOVER_CONTROL_READY_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_FAQ_REMAINS_NOT_FULL_OFFICIAL",
+    "purpose": "Record the fifty-eighth payment-cost blocker closure candidate after 4D-03HN-E. This candidate narrows one Hostile Takeover control-ready enemy battlefield unit representative payment-cost row by removing one NEEDS_ENGINE_SUPPORT blocker while preserving NEEDS_FAQ_REVIEW, fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03HnCardMatrixReadinessPaymentCostBulletTimeDamagePowerSpentTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03hn-e-card-matrix-readiness-payment-cost-hostile-takeover-control-ready-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03HN_PAYMENT_COST_HOSTILE_TAKEOVER_CONTROL_READY_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-00ee09c2cc",
+    "selectedCardNo": "SFD·202/221",
+    "selectedCardName": "恶意收购",
+    "selectedEffectKind": "HOSTILE_TAKEOVER_GAIN_CONTROL_READY_ENEMY_BATTLEFIELD_UNIT",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 303,
+      "needsEngineSupportFunctionalUnitsAfter": 302,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 491,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 490,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 201,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 200,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits+snapshotEntries",
+      "functionalUnitId": "FU-00ee09c2cc",
+      "cardNo": "SFD·202/221",
+      "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+      "afterFreezeStatus": "IMPLEMENTED_TESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "transition": "one Hostile Takeover control-ready enemy battlefield unit payment-cost NEEDS_ENGINE_SUPPORT blocker reduced across the functional unit and one snapshot entry; NEEDS_FAQ_REVIEW remains, fullOfficial remains false and final readiness remains blocked by the broader matrix path"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03HO_E_CARD_MATRIX_READINESS_PAYMENT_COST_HOSTILE_TAKEOVER_CONTROL_READY_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HO_E_CARD_MATRIX_READINESS_PAYMENT_COST_HOSTILE_TAKEOVER_CONTROL_READY_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_STAGE4C_BATCH36_HOSTILE_TAKEOVER_CONTROL_READY_AUDIT.md",
+      "docs/CURRENT_STAGE4C_BATCH36_HOSTILE_TAKEOVER_CONTROL_READY_EVIDENCE.md",
+      "docs/CURRENT_STAGE4D_01B_CONTROL_CHANGE_PRECISE_BATTLEFIELD_AUDIT.md",
+      "docs/CURRENT_STAGE4D_01B_CONTROL_CHANGE_PRECISE_BATTLEFIELD_EVIDENCE.md",
+      "docs/CURRENT_P5_STATUS.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "tests/Riftbound.ConformanceTests/HostileTakeoverGuardTests.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-hostile-takeover-gain-control-ready-battlefield-unit.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p5-hostile-takeover-end-turn-return-recall.fixture.json",
+      "docs/CURRENT_STAGE4D_03HN_E_CARD_MATRIX_READINESS_PAYMENT_COST_BULLET_TIME_DAMAGE_POWER_SPENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HN_E_CARD_MATRIX_READINESS_PAYMENT_COST_BULLET_TIME_DAMAGE_POWER_SPENT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Hostile Takeover control-ready enemy battlefield unit representative while keeping NEEDS_FAQ_REVIEW, fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "Hostile Takeover FAQ adjudication remains open",
+      "complete control-change matrix remains open",
+      "complete ready/exhausted/standby timing and end-turn cleanup matrix remains open",
+      "complete battle/spell-duel lifecycle matrix remains open",
       "complete FEPR target order and target legality matrix remains open",
       "full PaymentEngine / PAY_COST matrix remains open",
       "FEPR / targeting-timing breadth remains open",
