@@ -27329,7 +27329,6 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "oracleEffectIds": [
@@ -99384,12 +99383,10 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_FAQ_REVIEW"
         ],
         "effectImplementation": {
@@ -194634,6 +194631,128 @@
       "Spellshield target tax remains open",
       "complete battle/spell-duel lifecycle matrix remains open",
       "complete cleanup/replacement duration matrix remains open",
+      "complete FEPR target order and target legality matrix remains open",
+      "full PaymentEngine / PAY_COST matrix remains open",
+      "FEPR / targeting-timing breadth remains open",
+      "READY remains open"
+    ]
+  },
+  "stage4D03HwPaymentCostGlascBartenderLastBreathTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03HW-E",
+    "updatedAt": "2026-05-19",
+    "overlayRef": "stage4D03HwPaymentCostGlascBartenderLastBreathTargetingStackBlockerClosureCandidate",
+    "overlayStatus": "PAYMENT_COST_GLASC_BARTENDER_LAST_BREATH_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_ONE_ENGINE_SUPPORT_BLOCKER_REDUCED_FAQ_REMAINS_NOT_FULL_OFFICIAL",
+    "purpose": "Record the sixty-sixth payment-cost blocker closure candidate after 4D-03HV-E. This candidate narrows one Glasc Bartender last-breath representative payment-cost row by removing one NEEDS_ENGINE_SUPPORT blocker while preserving NEEDS_FAQ_REVIEW, fullOfficial=false and ready=false.",
+    "inputPreviousClosureCandidateManifest": "Post03HvCardMatrixReadinessPaymentCostDravenKeywordUnitTargetingStackBlockerClosureCandidateManifest",
+    "classification": "post-03hv-e-card-matrix-readiness-payment-cost-glasc-bartender-last-breath-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03HV_PAYMENT_COST_GLASC_BARTENDER_LAST_BREATH_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "selectedPartition": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-and-targeting-stack-timing",
+    "selectedFunctionalUnitId": "FU-16d3a6dd4e",
+    "selectedCardNo": "SFD·165/221",
+    "selectedCardName": "戈拉斯克调酒师",
+    "selectedEffectKind": "GLASC_BARTENDER_LAST_BREATH_PLAY_UNIT",
+    "writeScope": {
+      "path": "docs/CURRENT_CARD_EFFECT_COVERAGE_MATRIX_SKELETON.json",
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "officialCatalogChanged": false
+    },
+    "rowCountContinuity": {
+      "snapshotEntriesBefore": 1009,
+      "snapshotEntriesAfter": 1009,
+      "functionalUnitsBefore": 811,
+      "functionalUnitsAfter": 811,
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 295,
+      "needsEngineSupportFunctionalUnitsAfter": 294,
+      "needsAutomatedTestEvidenceFunctionalUnitsBefore": 328,
+      "needsAutomatedTestEvidenceFunctionalUnitsAfter": 328,
+      "needsFaqReviewFunctionalUnitsBefore": 92,
+      "needsFaqReviewFunctionalUnitsAfter": 92,
+      "primaryNeedsEngineSupportBefore": 182,
+      "primaryNeedsEngineSupportAfter": 182,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 483,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 482,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 193,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 192,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "scope": "functionalUnits+snapshotEntries",
+      "functionalUnitId": "FU-16d3a6dd4e",
+      "cardNo": "SFD·165/221",
+      "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+      "afterFreezeStatus": "IMPLEMENTED_TESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_TESTED",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_FAQ_REVIEW"
+      ],
+      "transition": "one Glasc Bartender last-breath payment-cost NEEDS_ENGINE_SUPPORT blocker reduced across the functional unit and one snapshot entry; NEEDS_FAQ_REVIEW remains, fullOfficial remains false and final readiness remains blocked by the broader matrix path"
+    },
+    "evidenceDocs": [
+      "docs/CURRENT_STAGE4D_03HW_E_CARD_MATRIX_READINESS_PAYMENT_COST_GLASC_BARTENDER_LAST_BREATH_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HW_E_CARD_MATRIX_READINESS_PAYMENT_COST_GLASC_BARTENDER_LAST_BREATH_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md",
+      "docs/rules-evidence-index.md",
+      "docs/p2-rules-preflight.md",
+      "docs/CURRENT_P2_STATUS.md",
+      "docs/CURRENT_P4_STATUS.md",
+      "docs/CURRENT_CARD_EFFECT_STAGE3C_BATTLE_DAMAGE_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_STAGE3D_ORDER_TRIGGERS_EVIDENCE.md",
+      "docs/CURRENT_CARD_EFFECT_RISK_TOP20.md",
+      "src/Riftbound.Engine/CardBehaviorRegistry.cs",
+      "src/Riftbound.Engine/CoreRuleEngine.cs",
+      "tests/Riftbound.ConformanceTests/ConformanceFixtureRunnerTests.cs",
+      "tests/Riftbound.ConformanceTests/Fixtures/p2-preflight-play-glasc-bartender-last-breath-static.fixture.json",
+      "tests/Riftbound.ConformanceTests/Fixtures/p4-play-glasc-bartender-target-rejected.fixture.json",
+      "docs/CURRENT_STAGE4D_03HV_E_CARD_MATRIX_READINESS_PAYMENT_COST_DRAVEN_KEYWORD_UNIT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE_AUDIT.md",
+      "docs/CURRENT_STAGE4D_03HV_E_CARD_MATRIX_READINESS_PAYMENT_COST_DRAVEN_KEYWORD_UNIT_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE.md"
+    ],
+    "statusImpact": "Payment-cost blocker closure candidate reduced one NEEDS_ENGINE_SUPPORT blocker for Glasc Bartender last-breath representative while keeping NEEDS_FAQ_REVIEW, fullOfficialTrue=0 and ready=false; no READY claim.",
+    "nonClosure": [
+      "payment-cost blocker closure remains partially open",
+      "B/D_ENGINE_SUPPORT payment-cost residual remains open",
+      "A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE payment-cost residual remains open",
+      "E_CARD_MATRIX_FAQ_REVIEW payment-cost residual remains open",
+      "E_CARD_MATRIX_READINESS remains open",
+      "card matrix remains open",
+      "P0-005 remains open",
+      "P0-004 adjacency audit-sensitive remains open",
+      "P1 remains open",
+      "Glasc Bartender FAQ adjudication remains open",
+      "Last Breath trigger ordering remains open",
+      "cleanup/replacement duration breadth remains open",
+      "hidden-info / random-zone visibility breadth remains open",
       "complete FEPR target order and target legality matrix remains open",
       "full PaymentEngine / PAY_COST matrix remains open",
       "FEPR / targeting-timing breadth remains open",
