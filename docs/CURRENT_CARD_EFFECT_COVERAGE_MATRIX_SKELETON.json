@@ -26986,10 +26986,9 @@
         "collectorId": "SFD·154/221",
         "cardId": 33248,
         "functionalUnitId": "FU-d5a3098ec0",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "PROTECT_THE_EMPEROR_CREATE_SAND_SOLDIER"
@@ -27224,10 +27223,9 @@
         "collectorId": "SFD·160/221",
         "cardId": 33254,
         "functionalUnitId": "FU-153094d703",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "ZAUNITE_THUG_NO_OPTIONAL_EQUIPMENT_PLAY_UNIT"
@@ -27400,10 +27398,9 @@
         "collectorId": "SFD·164/221",
         "cardId": 33258,
         "functionalUnitId": "FU-b4430b54fc",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "QUICKSAND_PIT_DESTROY_BATTLEFIELD_UNIT"
@@ -98404,14 +98401,12 @@
       ],
       "riskScore": 38,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -99063,14 +99058,12 @@
       ],
       "riskScore": 42,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -99445,14 +99438,12 @@
       ],
       "riskScore": 67,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -210740,5 +210731,263 @@
     },
     "nonClosureStatus": "4D-03OC-E payment-cost SFD Fizz graveyard-spell hidden/control/targeting-stack blocker closure candidate only; project remains NOT READY, payment-cost blocker closure remains partially open, B/D_ENGINE_SUPPORT payment-cost residual remains open, A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE residual remains open, SFD Fizz automated evidence disposition remains open, graveyard spell selection / free-play branch remains open, hidden-info / random-zone breadth remains open, complete control-zone movement breadth remains open, complete FEPR target / stack timing matrix remains open, complete PaymentEngine / PAY_COST matrix remains open, E_CARD_MATRIX_READINESS remains open, card matrix remains open and READY remains open.",
     "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to post-03NX bundle baseline/count/manifest synchronization."
+  },
+  "stage4D03OdPaymentCostProtectTheEmperorCreateSandSoldierHiddenTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03OD-E",
+    "updatedAt": "2026-05-21",
+    "classification": "post-03oc-e-card-matrix-readiness-payment-cost-protect-the-emperor-create-sand-soldier-hidden-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03OC_PAYMENT_COST_PROTECT_THE_EMPEROR_CREATE_SAND_SOLDIER_HIDDEN_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "inputPreviousClosureCandidateManifest": "Post03OcCardMatrixReadinessPaymentCostSfdFizzGraveyardSpellHiddenControlTargetingStackBlockerClosureCandidateManifest",
+    "selectedPartitionId": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-cost-protect-the-emperor-create-sand-soldier-hidden-targeting-stack",
+    "selectedFunctionalUnitId": "FU-d5a3098ec0",
+    "selectedCardNo": "SFD·154/221",
+    "selectedCardName": "护驾！",
+    "selectedEffectKind": "PROTECT_THE_EMPEROR_CREATE_SAND_SOLDIER",
+    "rowCountContinuity": {
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 133,
+      "needsEngineSupportFunctionalUnitsAfter": 132,
+      "primaryNeedsEngineSupportBefore": 93,
+      "primaryNeedsEngineSupportAfter": 92,
+      "allFunctionalUnitsNeedsEngineSupportBefore": 531,
+      "allFunctionalUnitsNeedsEngineSupportAfter": 530,
+      "targetingStackTimingNeedsEngineSupportBefore": 276,
+      "targetingStackTimingNeedsEngineSupportAfter": 275,
+      "cleanupReplacementDurationNeedsEngineSupportBefore": 210,
+      "cleanupReplacementDurationNeedsEngineSupportAfter": 210,
+      "hiddenInfoRandomZoneNeedsEngineSupportBefore": 172,
+      "hiddenInfoRandomZoneNeedsEngineSupportAfter": 171,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 320,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 319,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 89,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 88,
+      "needsAutomatedTestEvidenceBefore": 328,
+      "needsAutomatedTestEvidenceAfter": 328,
+      "needsFaqReviewBefore": 92,
+      "needsFaqReviewAfter": 92,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ]
+    },
+    "writeScope": {
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "affectedCleanupReplacementDurationRow": false,
+      "affectedHiddenInfoRandomZoneRow": true,
+      "affectedPaymentOrTargetingStackTimingRow": true,
+      "affectedPaymentAndTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "protocolCoreFieldsChanged": false,
+      "officialCatalogChanged": false,
+      "auditTestBaselineSynchronized": true
+    },
+    "nonClosureStatus": "4D-03OD-E payment-cost Protect the Emperor create-sand-soldier hidden/targeting-stack blocker closure candidate only; project remains NOT READY, payment-cost blocker closure remains partially open, B/D_ENGINE_SUPPORT payment-cost residual remains open, A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE residual remains open, Protect the Emperor automated evidence disposition remains open, yellow optional-ready branch remains open, hidden-info / random-zone breadth remains open, complete FEPR target / stack timing matrix remains open, complete PaymentEngine / PAY_COST matrix remains open, E_CARD_MATRIX_READINESS remains open, card matrix remains open and READY remains open.",
+    "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to post-03OC bundle baseline/count/manifest synchronization."
+  },
+  "stage4D03OePaymentCostZauniteThugNoOptionalEquipmentCleanupTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03OE-E",
+    "updatedAt": "2026-05-21",
+    "classification": "post-03od-e-card-matrix-readiness-payment-cost-zaunite-thug-no-optional-equipment-cleanup-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03OD_PAYMENT_COST_ZAUNITE_THUG_NO_OPTIONAL_EQUIPMENT_CLEANUP_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "inputPreviousClosureCandidateManifest": "Post03OdCardMatrixReadinessPaymentCostProtectTheEmperorCreateSandSoldierHiddenTargetingStackBlockerClosureCandidateManifest",
+    "selectedPartitionId": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-cost-zaunite-thug-no-optional-equipment-cleanup-targeting-stack",
+    "selectedFunctionalUnitId": "FU-153094d703",
+    "selectedCardNo": "SFD·160/221",
+    "selectedCardName": "祖安混混",
+    "selectedEffectKind": "ZAUNITE_THUG_NO_OPTIONAL_EQUIPMENT_PLAY_UNIT",
+    "rowCountContinuity": {
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 132,
+      "needsEngineSupportFunctionalUnitsAfter": 131,
+      "primaryNeedsEngineSupportBefore": 92,
+      "primaryNeedsEngineSupportAfter": 91,
+      "allFunctionalUnitsNeedsEngineSupportBefore": 530,
+      "allFunctionalUnitsNeedsEngineSupportAfter": 529,
+      "targetingStackTimingNeedsEngineSupportBefore": 275,
+      "targetingStackTimingNeedsEngineSupportAfter": 274,
+      "cleanupReplacementDurationNeedsEngineSupportBefore": 210,
+      "cleanupReplacementDurationNeedsEngineSupportAfter": 209,
+      "hiddenInfoRandomZoneNeedsEngineSupportBefore": 171,
+      "hiddenInfoRandomZoneNeedsEngineSupportAfter": 171,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 319,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 318,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 88,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 87,
+      "needsAutomatedTestEvidenceBefore": 328,
+      "needsAutomatedTestEvidenceAfter": 328,
+      "needsFaqReviewBefore": 92,
+      "needsFaqReviewAfter": 92,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ]
+    },
+    "writeScope": {
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "affectedCleanupReplacementDurationRow": true,
+      "affectedHiddenInfoRandomZoneRow": false,
+      "affectedPaymentOrTargetingStackTimingRow": true,
+      "affectedPaymentAndTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "protocolCoreFieldsChanged": false,
+      "officialCatalogChanged": false,
+      "auditTestBaselineSynchronized": true
+    },
+    "nonClosureStatus": "4D-03OE-E payment-cost Zaunite Thug no-optional-equipment cleanup/targeting-stack blocker closure candidate only; project remains NOT READY, payment-cost blocker closure remains partially open, B/D_ENGINE_SUPPORT payment-cost residual remains open, A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE residual remains open, Zaunite Thug automated evidence disposition remains open, optional friendly equipment destroy branch remains open, cleanup / replacement-duration breadth remains open, complete FEPR target / stack timing matrix remains open, complete PaymentEngine / PAY_COST matrix remains open, E_CARD_MATRIX_READINESS remains open, card matrix remains open and READY remains open.",
+    "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to post-03OC bundle baseline/count/manifest synchronization."
+  },
+  "stage4D03OfPaymentCostQuicksandPitDestroyBattlefieldUnitBattleCleanupHiddenTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03OF-E",
+    "updatedAt": "2026-05-21",
+    "classification": "post-03oe-e-card-matrix-readiness-payment-cost-quicksand-pit-destroy-battlefield-unit-battle-cleanup-hidden-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03OE_PAYMENT_COST_QUICKSAND_PIT_DESTROY_BATTLEFIELD_UNIT_BATTLE_CLEANUP_HIDDEN_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "inputPreviousClosureCandidateManifest": "Post03OeCardMatrixReadinessPaymentCostZauniteThugNoOptionalEquipmentCleanupTargetingStackBlockerClosureCandidateManifest",
+    "selectedPartitionId": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-cost-quicksand-pit-destroy-battlefield-unit-battle-cleanup-hidden-targeting-stack",
+    "selectedFunctionalUnitId": "FU-b4430b54fc",
+    "selectedCardNo": "SFD·164/221",
+    "selectedCardName": "流沙陷坑",
+    "selectedEffectKind": "QUICKSAND_PIT_DESTROY_BATTLEFIELD_UNIT",
+    "rowCountContinuity": {
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 131,
+      "needsEngineSupportFunctionalUnitsAfter": 130,
+      "primaryNeedsEngineSupportBefore": 91,
+      "primaryNeedsEngineSupportAfter": 90,
+      "allFunctionalUnitsNeedsEngineSupportBefore": 529,
+      "allFunctionalUnitsNeedsEngineSupportAfter": 528,
+      "targetingStackTimingNeedsEngineSupportBefore": 274,
+      "targetingStackTimingNeedsEngineSupportAfter": 273,
+      "cleanupReplacementDurationNeedsEngineSupportBefore": 209,
+      "cleanupReplacementDurationNeedsEngineSupportAfter": 208,
+      "hiddenInfoRandomZoneNeedsEngineSupportBefore": 171,
+      "hiddenInfoRandomZoneNeedsEngineSupportAfter": 170,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 318,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 317,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 87,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 86,
+      "needsAutomatedTestEvidenceBefore": 328,
+      "needsAutomatedTestEvidenceAfter": 328,
+      "needsFaqReviewBefore": 92,
+      "needsFaqReviewAfter": 92,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ]
+    },
+    "writeScope": {
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "affectedCleanupReplacementDurationRow": true,
+      "affectedHiddenInfoRandomZoneRow": true,
+      "affectedPaymentOrTargetingStackTimingRow": true,
+      "affectedPaymentAndTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "protocolCoreFieldsChanged": false,
+      "officialCatalogChanged": false,
+      "auditTestBaselineSynchronized": true
+    },
+    "nonClosureStatus": "4D-03OF-E payment-cost Quicksand Pit destroy-battlefield-unit battle/cleanup/hidden/targeting-stack blocker closure candidate only; project remains NOT READY, payment-cost blocker closure remains partially open, B/D_ENGINE_SUPPORT payment-cost residual remains open, A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE residual remains open, Quicksand Pit automated evidence disposition remains open, non-hand cost-reduction path remains open, battle / spell-duel lifecycle breadth remains open, cleanup / replacement-duration breadth remains open, hidden-info / random-zone breadth remains open, complete FEPR target / stack timing matrix remains open, complete PaymentEngine / PAY_COST matrix remains open, E_CARD_MATRIX_READINESS remains open, card matrix remains open and READY remains open.",
+    "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to post-03OC bundle baseline/count/manifest synchronization."
   }
 }
