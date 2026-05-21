@@ -42803,10 +42803,9 @@
         "collectorId": "UNL-194/219",
         "cardId": 34747,
         "functionalUnitId": "FU-110ec2c31a",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "SHADOW_BASE_UNIT_STATIC"
@@ -42885,10 +42884,9 @@
         "collectorId": "UNL-196/219",
         "cardId": 34749,
         "functionalUnitId": "FU-646e7bdec3",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "DAISY_ACTIVE_UNIT_NO_TRAIT_DISCOUNT"
@@ -42926,10 +42924,9 @@
         "collectorId": "UNL-197/219",
         "cardId": 34750,
         "functionalUnitId": "FU-9bd7bdab0c",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "LEGEND_ACTION_DOMAIN"
@@ -43326,10 +43323,9 @@
         "collectorId": "UNL-206/219",
         "cardId": 34759,
         "functionalUnitId": "FU-6dc4a6dbed",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "BATTLEFIELD_RULE_DOMAIN"
@@ -43532,10 +43528,9 @@
         "collectorId": "UNL-211/219",
         "cardId": 34764,
         "functionalUnitId": "FU-e009e2e814",
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "oracleEffectIds": [
           "BATTLEFIELD_RULE_DOMAIN"
@@ -128929,14 +128924,12 @@
       ],
       "riskScore": 59,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -129115,14 +129108,12 @@
       ],
       "riskScore": 49,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -129205,14 +129196,12 @@
       ],
       "riskScore": 49,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -130291,14 +130280,12 @@
       ],
       "riskScore": 74,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -130814,14 +130801,12 @@
       ],
       "riskScore": 74,
       "stage4B": {
-        "freezeStatus": "NEEDS_ENGINE_SUPPORT",
+        "freezeStatus": "IMPLEMENTED_UNTESTED",
         "statusFlags": [
-          "IMPLEMENTED_UNTESTED",
-          "NEEDS_ENGINE_SUPPORT"
+          "IMPLEMENTED_UNTESTED"
         ],
         "fullOfficial": false,
         "fullOfficialBlockers": [
-          "NEEDS_ENGINE_SUPPORT",
           "NEEDS_AUTOMATED_TEST_EVIDENCE"
         ],
         "effectImplementation": {
@@ -217992,5 +217977,435 @@
     },
     "nonClosureStatus": "4D-03RJ-E payment-cost 海克斯科技护手 blocker closure candidate only; project remains NOT READY, payment-cost blocker closure remains partially open, B/D_ENGINE_SUPPORT payment-cost residual remains open, A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE residual remains open, 海克斯科技护手 automated evidence disposition remains open; equipment / layer / control breadth remains open; READY remains open, complete PaymentEngine / PAY_COST matrix remains open, E_CARD_MATRIX_READINESS remains open, card matrix remains open and READY remains open.",
     "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to post-03RE bundle baseline/count/manifest synchronization."
+  },
+  "stage4D03RkPaymentCostShadowBaseUnitBattleCleanupTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03RK-E",
+    "updatedAt": "2026-05-22",
+    "classification": "post-03rj-e-card-matrix-readiness-payment-cost-shadow-base-unit-battle-cleanup-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03RJ_PAYMENT_COST_SHADOW_BASE_UNIT_BATTLE_CLEANUP_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "inputPreviousClosureCandidateManifest": "Post03RjCardMatrixReadinessPaymentCostHextechGauntletPlayEquipmentBlockerClosureCandidateManifest",
+    "selectedPartitionId": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-cost-shadow-base-unit-battle-cleanup-targeting-stack",
+    "selectedFunctionalUnitId": "FU-110ec2c31a",
+    "selectedCardNo": "UNL-194/219",
+    "selectedCardName": "黑影",
+    "selectedEffectKind": "SHADOW_BASE_UNIT_STATIC",
+    "rowCountContinuity": {
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 48,
+      "needsEngineSupportFunctionalUnitsAfter": 47,
+      "primaryNeedsEngineSupportBefore": 13,
+      "primaryNeedsEngineSupportAfter": 12,
+      "allFunctionalUnitsNeedsEngineSupportBefore": 446,
+      "allFunctionalUnitsNeedsEngineSupportAfter": 445,
+      "targetingStackTimingNeedsEngineSupportBefore": 216,
+      "targetingStackTimingNeedsEngineSupportAfter": 215,
+      "cleanupReplacementDurationNeedsEngineSupportBefore": 173,
+      "cleanupReplacementDurationNeedsEngineSupportAfter": 172,
+      "hiddenInfoRandomZoneNeedsEngineSupportBefore": 146,
+      "hiddenInfoRandomZoneNeedsEngineSupportAfter": 146,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 235,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 234,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 29,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 28,
+      "needsAutomatedTestEvidenceBefore": 328,
+      "needsAutomatedTestEvidenceAfter": 328,
+      "needsFaqReviewBefore": 92,
+      "needsFaqReviewAfter": 92,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ]
+    },
+    "writeScope": {
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "affectedCleanupReplacementDurationRow": true,
+      "affectedHiddenInfoRandomZoneRow": false,
+      "affectedPaymentOrTargetingStackTimingRow": true,
+      "affectedPaymentAndTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "protocolCoreFieldsChanged": false,
+      "officialCatalogChanged": false,
+      "auditTestBaselineSynchronized": true
+    },
+    "nonClosureStatus": "4D-03RK-E payment-cost 黑影 blocker closure candidate only; project remains NOT READY, payment-cost blocker closure remains partially open, B/D_ENGINE_SUPPORT payment-cost residual remains open, A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE residual remains open, 黑影 automated evidence disposition remains open; full battle response / cleanup / target-stack breadth remains open; complete PaymentEngine / PAY_COST matrix remains open; READY remains open.",
+    "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to post-03RJ bundle baseline/count/manifest synchronization."
+  },
+  "stage4D03RlPaymentCostDaisyActiveUnitNoTraitDiscountBattleCleanupBlockerClosureCandidate": {
+    "stage": "4D-03RL-E",
+    "updatedAt": "2026-05-22",
+    "classification": "post-03rk-e-card-matrix-readiness-payment-cost-daisy-active-unit-no-trait-discount-battle-cleanup-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03RK_PAYMENT_COST_DAISY_ACTIVE_UNIT_NO_TRAIT_DISCOUNT_BATTLE_CLEANUP_BLOCKER_CLOSURE_CANDIDATE",
+    "inputPreviousClosureCandidateManifest": "Post03RkCardMatrixReadinessPaymentCostShadowBaseUnitBattleCleanupTargetingStackBlockerClosureCandidateManifest",
+    "selectedPartitionId": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-cost-daisy-active-unit-no-trait-discount-battle-cleanup",
+    "selectedFunctionalUnitId": "FU-646e7bdec3",
+    "selectedCardNo": "UNL-196/219",
+    "selectedCardName": "小菊！",
+    "selectedEffectKind": "DAISY_ACTIVE_UNIT_NO_TRAIT_DISCOUNT",
+    "rowCountContinuity": {
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 47,
+      "needsEngineSupportFunctionalUnitsAfter": 46,
+      "primaryNeedsEngineSupportBefore": 12,
+      "primaryNeedsEngineSupportAfter": 11,
+      "allFunctionalUnitsNeedsEngineSupportBefore": 445,
+      "allFunctionalUnitsNeedsEngineSupportAfter": 444,
+      "targetingStackTimingNeedsEngineSupportBefore": 215,
+      "targetingStackTimingNeedsEngineSupportAfter": 215,
+      "cleanupReplacementDurationNeedsEngineSupportBefore": 172,
+      "cleanupReplacementDurationNeedsEngineSupportAfter": 171,
+      "hiddenInfoRandomZoneNeedsEngineSupportBefore": 146,
+      "hiddenInfoRandomZoneNeedsEngineSupportAfter": 146,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 234,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 233,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 28,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 28,
+      "needsAutomatedTestEvidenceBefore": 328,
+      "needsAutomatedTestEvidenceAfter": 328,
+      "needsFaqReviewBefore": 92,
+      "needsFaqReviewAfter": 92,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ]
+    },
+    "writeScope": {
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": false,
+      "affectedCleanupReplacementDurationRow": true,
+      "affectedHiddenInfoRandomZoneRow": false,
+      "affectedPaymentOrTargetingStackTimingRow": true,
+      "affectedPaymentAndTargetingStackTimingRow": false,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "protocolCoreFieldsChanged": false,
+      "officialCatalogChanged": false,
+      "auditTestBaselineSynchronized": true
+    },
+    "nonClosureStatus": "4D-03RL-E payment-cost 小菊！ blocker closure candidate only; project remains NOT READY, payment-cost blocker closure remains partially open, B/D_ENGINE_SUPPORT payment-cost residual remains open, A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE residual remains open, 小菊！ automated evidence disposition remains open; trait-discount / battle / cleanup breadth remains open; complete PaymentEngine / PAY_COST matrix remains open; READY remains open.",
+    "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to post-03RJ bundle baseline/count/manifest synchronization."
+  },
+  "stage4D03RmPaymentCostDianaLegendActionDomainBattleTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03RM-E",
+    "updatedAt": "2026-05-22",
+    "classification": "post-03rl-e-card-matrix-readiness-payment-cost-diana-legend-action-domain-battle-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03RL_PAYMENT_COST_DIANA_LEGEND_ACTION_DOMAIN_BATTLE_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "inputPreviousClosureCandidateManifest": "Post03RlCardMatrixReadinessPaymentCostDaisyActiveUnitNoTraitDiscountBattleCleanupBlockerClosureCandidateManifest",
+    "selectedPartitionId": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-cost-diana-legend-action-domain-battle-targeting-stack",
+    "selectedFunctionalUnitId": "FU-9bd7bdab0c",
+    "selectedCardNo": "UNL-197/219",
+    "selectedCardName": "皎月女神",
+    "selectedEffectKind": "LEGEND_ACTION_DOMAIN",
+    "rowCountContinuity": {
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 46,
+      "needsEngineSupportFunctionalUnitsAfter": 45,
+      "primaryNeedsEngineSupportBefore": 11,
+      "primaryNeedsEngineSupportAfter": 10,
+      "allFunctionalUnitsNeedsEngineSupportBefore": 444,
+      "allFunctionalUnitsNeedsEngineSupportAfter": 443,
+      "targetingStackTimingNeedsEngineSupportBefore": 215,
+      "targetingStackTimingNeedsEngineSupportAfter": 214,
+      "cleanupReplacementDurationNeedsEngineSupportBefore": 171,
+      "cleanupReplacementDurationNeedsEngineSupportAfter": 171,
+      "hiddenInfoRandomZoneNeedsEngineSupportBefore": 146,
+      "hiddenInfoRandomZoneNeedsEngineSupportAfter": 146,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 233,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 232,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 28,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 27,
+      "needsAutomatedTestEvidenceBefore": 328,
+      "needsAutomatedTestEvidenceAfter": 328,
+      "needsFaqReviewBefore": 92,
+      "needsFaqReviewAfter": 92,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ]
+    },
+    "writeScope": {
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "affectedCleanupReplacementDurationRow": false,
+      "affectedHiddenInfoRandomZoneRow": false,
+      "affectedPaymentOrTargetingStackTimingRow": true,
+      "affectedPaymentAndTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "protocolCoreFieldsChanged": false,
+      "officialCatalogChanged": false,
+      "auditTestBaselineSynchronized": true
+    },
+    "nonClosureStatus": "4D-03RM-E payment-cost 皎月女神 blocker closure candidate only; project remains NOT READY, payment-cost blocker closure remains partially open, B/D_ENGINE_SUPPORT payment-cost residual remains open, A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE residual remains open, 皎月女神 automated evidence disposition remains open; full legend-action official breadth and spell-duel-only generated-resource breadth remain open beyond representative bridge evidence; complete PaymentEngine / PAY_COST matrix remains open; READY remains open.",
+    "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to post-03RJ bundle baseline/count/manifest synchronization."
+  },
+  "stage4D03RnPaymentCostBloodAltarBattlefieldRuleBattleCleanupControlTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03RN-E",
+    "updatedAt": "2026-05-22",
+    "classification": "post-03rm-e-card-matrix-readiness-payment-cost-blood-altar-battlefield-rule-battle-cleanup-control-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03RM_PAYMENT_COST_BLOOD_ALTAR_BATTLEFIELD_RULE_BATTLE_CLEANUP_CONTROL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "inputPreviousClosureCandidateManifest": "Post03RmCardMatrixReadinessPaymentCostDianaLegendActionDomainBattleTargetingStackBlockerClosureCandidateManifest",
+    "selectedPartitionId": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-cost-blood-altar-battlefield-rule-battle-cleanup-control-targeting-stack",
+    "selectedFunctionalUnitId": "FU-6dc4a6dbed",
+    "selectedCardNo": "UNL-206/219",
+    "selectedCardName": "鲜血祭坛",
+    "selectedEffectKind": "BATTLEFIELD_RULE_DOMAIN",
+    "rowCountContinuity": {
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 45,
+      "needsEngineSupportFunctionalUnitsAfter": 44,
+      "primaryNeedsEngineSupportBefore": 10,
+      "primaryNeedsEngineSupportAfter": 9,
+      "allFunctionalUnitsNeedsEngineSupportBefore": 443,
+      "allFunctionalUnitsNeedsEngineSupportAfter": 442,
+      "targetingStackTimingNeedsEngineSupportBefore": 214,
+      "targetingStackTimingNeedsEngineSupportAfter": 213,
+      "cleanupReplacementDurationNeedsEngineSupportBefore": 171,
+      "cleanupReplacementDurationNeedsEngineSupportAfter": 170,
+      "hiddenInfoRandomZoneNeedsEngineSupportBefore": 146,
+      "hiddenInfoRandomZoneNeedsEngineSupportAfter": 146,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 232,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 231,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 27,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 26,
+      "needsAutomatedTestEvidenceBefore": 328,
+      "needsAutomatedTestEvidenceAfter": 328,
+      "needsFaqReviewBefore": 92,
+      "needsFaqReviewAfter": 92,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ]
+    },
+    "writeScope": {
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "affectedCleanupReplacementDurationRow": true,
+      "affectedHiddenInfoRandomZoneRow": false,
+      "affectedPaymentOrTargetingStackTimingRow": true,
+      "affectedPaymentAndTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "protocolCoreFieldsChanged": false,
+      "officialCatalogChanged": false,
+      "auditTestBaselineSynchronized": true
+    },
+    "nonClosureStatus": "4D-03RN-E payment-cost 鲜血祭坛 blocker closure candidate only; project remains NOT READY, payment-cost blocker closure remains partially open, B/D_ENGINE_SUPPORT payment-cost residual remains open, A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE residual remains open, 鲜血祭坛 automated evidence disposition remains open; complete battlefield rule-domain, battle-destroyed replacement, cleanup/control and target-stack breadth remain open; complete PaymentEngine / PAY_COST matrix remains open; READY remains open.",
+    "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to post-03RJ bundle baseline/count/manifest synchronization."
+  },
+  "stage4D03RoPaymentCostLostLibraryBattlefieldRuleHiddenLayerControlTargetingStackBlockerClosureCandidate": {
+    "stage": "4D-03RO-E",
+    "updatedAt": "2026-05-22",
+    "classification": "post-03rn-e-card-matrix-readiness-payment-cost-lost-library-battlefield-rule-hidden-layer-control-targeting-stack-blocker-closure-candidate",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03RN_PAYMENT_COST_LOST_LIBRARY_BATTLEFIELD_RULE_HIDDEN_LAYER_CONTROL_TARGETING_STACK_BLOCKER_CLOSURE_CANDIDATE",
+    "inputPreviousClosureCandidateManifest": "Post03RnCardMatrixReadinessPaymentCostBloodAltarBattlefieldRuleBattleCleanupControlTargetingStackBlockerClosureCandidateManifest",
+    "selectedPartitionId": "bd-engine-support-payment-cost",
+    "selectedMatrixRowQuery": "payment-cost",
+    "selectedSecondaryMatrixRowQuery": "payment-cost-lost-library-battlefield-rule-hidden-layer-control-targeting-stack",
+    "selectedFunctionalUnitId": "FU-e009e2e814",
+    "selectedCardNo": "UNL-211/219",
+    "selectedCardName": "失落书库",
+    "selectedEffectKind": "BATTLEFIELD_RULE_DOMAIN",
+    "rowCountContinuity": {
+      "paymentCostFunctionalUnitsBefore": 360,
+      "paymentCostFunctionalUnitsAfter": 360,
+      "paymentCostSnapshotEntriesBefore": 446,
+      "paymentCostSnapshotEntriesAfter": 446,
+      "needsEngineSupportFunctionalUnitsBefore": 44,
+      "needsEngineSupportFunctionalUnitsAfter": 43,
+      "primaryNeedsEngineSupportBefore": 9,
+      "primaryNeedsEngineSupportAfter": 8,
+      "allFunctionalUnitsNeedsEngineSupportBefore": 442,
+      "allFunctionalUnitsNeedsEngineSupportAfter": 441,
+      "targetingStackTimingNeedsEngineSupportBefore": 213,
+      "targetingStackTimingNeedsEngineSupportAfter": 212,
+      "cleanupReplacementDurationNeedsEngineSupportBefore": 170,
+      "cleanupReplacementDurationNeedsEngineSupportAfter": 170,
+      "hiddenInfoRandomZoneNeedsEngineSupportBefore": 146,
+      "hiddenInfoRandomZoneNeedsEngineSupportAfter": 145,
+      "paymentOrTargetingStackTimingNeedsEngineSupportBefore": 231,
+      "paymentOrTargetingStackTimingNeedsEngineSupportAfter": 230,
+      "paymentAndTargetingStackTimingNeedsEngineSupportBefore": 26,
+      "paymentAndTargetingStackTimingNeedsEngineSupportAfter": 25,
+      "needsAutomatedTestEvidenceBefore": 328,
+      "needsAutomatedTestEvidenceAfter": 328,
+      "needsFaqReviewBefore": 92,
+      "needsFaqReviewAfter": 92,
+      "primaryNeedsFaqReviewBefore": 61,
+      "primaryNeedsFaqReviewAfter": 61,
+      "fullOfficialTrueBefore": 0,
+      "fullOfficialTrueAfter": 0,
+      "readyBefore": false,
+      "readyAfter": false
+    },
+    "selectedRowTransition": {
+      "beforeFreezeStatus": "NEEDS_ENGINE_SUPPORT",
+      "afterFreezeStatus": "IMPLEMENTED_UNTESTED",
+      "beforeStatusFlags": [
+        "IMPLEMENTED_UNTESTED",
+        "NEEDS_ENGINE_SUPPORT"
+      ],
+      "afterStatusFlags": [
+        "IMPLEMENTED_UNTESTED"
+      ],
+      "beforeFullOfficialBlockers": [
+        "NEEDS_ENGINE_SUPPORT",
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ],
+      "afterFullOfficialBlockers": [
+        "NEEDS_AUTOMATED_TEST_EVIDENCE"
+      ]
+    },
+    "writeScope": {
+      "isolatedToPaymentCostRow": true,
+      "affectedTargetingStackTimingRow": true,
+      "affectedCleanupReplacementDurationRow": false,
+      "affectedHiddenInfoRandomZoneRow": true,
+      "affectedPaymentOrTargetingStackTimingRow": true,
+      "affectedPaymentAndTargetingStackTimingRow": true,
+      "functionalUnitsChanged": 1,
+      "snapshotEntriesChanged": 1,
+      "nonPaymentCostRowsChanged": false,
+      "stage4BFreezeStatusChanged": true,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "protocolCoreFieldsChanged": false,
+      "officialCatalogChanged": false,
+      "auditTestBaselineSynchronized": true
+    },
+    "nonClosureStatus": "4D-03RO-E payment-cost 失落书库 blocker closure candidate only; project remains NOT READY, payment-cost blocker closure remains partially open, B/D_ENGINE_SUPPORT payment-cost residual remains open, A_CONFORMANCE_AUTOMATED_TEST_EVIDENCE residual remains open, 失落书库 automated evidence disposition remains open; complete battlefield rule-domain, hidden-info/redaction, layer/control and target-stack breadth remain open; complete PaymentEngine / PAY_COST matrix remains open; READY remains open.",
+    "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to post-03RJ bundle baseline/count/manifest synchronization."
   }
 }
