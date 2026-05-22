@@ -48475,13 +48475,10 @@
       "stage4B": {
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_FAQ_REVIEW"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_FAQ_REVIEW"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -48511,7 +48508,7 @@
             "JFAQ-251023 p7",
             "SOUL-JFAQ-260114 p10"
           ],
-          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "faqEvidenceStatus": "FAQ_RULE_SOURCE_DISPOSITIONED_REPRESENTATIVE_EVIDENCE_ONLY",
           "p0RuleDomains": [
             "BattleEngine/SpellDuelLifecycle/ASSIGN_COMBAT_DAMAGE",
             "FEPR/Targeting/TimingWindows"
@@ -58258,13 +58255,10 @@
       "stage4B": {
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_FAQ_REVIEW"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_FAQ_REVIEW"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -58293,7 +58287,7 @@
             "SOUL-JFAQ-260114 p10",
             "SOUL-JFAQ-260114 p15"
           ],
-          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "faqEvidenceStatus": "FAQ_RULE_SOURCE_DISPOSITIONED_REPRESENTATIVE_EVIDENCE_ONLY",
           "p0RuleDomains": [
             "CleanupQueue/ReplacementEffects",
             "FEPR/Targeting/TimingWindows"
@@ -76405,13 +76399,10 @@
       "stage4B": {
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_FAQ_REVIEW"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_FAQ_REVIEW"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "non-play-domain-representative",
           "oracleEffectIds": [
@@ -76436,7 +76427,7 @@
             "JFAQ-251023 p5",
             "JFAQ-251023 p6"
           ],
-          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "faqEvidenceStatus": "FAQ_RULE_SOURCE_DISPOSITIONED_REPRESENTATIVE_EVIDENCE_ONLY",
           "p0RuleDomains": [
             "CleanupQueue/ReplacementEffects",
             "ZoneOwnership/ControlChange/Movement"
@@ -77243,13 +77234,10 @@
       "stage4B": {
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
-          "IMPLEMENTED_TESTED",
-          "NEEDS_FAQ_REVIEW"
+          "IMPLEMENTED_TESTED"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_FAQ_REVIEW"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "non-play-domain-representative",
           "oracleEffectIds": [
@@ -77274,7 +77262,7 @@
             "JFAQ-251023 p5",
             "JFAQ-251023 p6"
           ],
-          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "faqEvidenceStatus": "FAQ_RULE_SOURCE_DISPOSITIONED_REPRESENTATIVE_EVIDENCE_ONLY",
           "p0RuleDomains": [
             "BattleEngine/SpellDuelLifecycle/ASSIGN_COMBAT_DAMAGE",
             "FEPR/Targeting/TimingWindows",
@@ -86647,13 +86635,10 @@
         "freezeStatus": "IMPLEMENTED_TESTED",
         "statusFlags": [
           "IMPLEMENTED_TESTED",
-          "SHARED_ORACLE_IMPLEMENTATION",
-          "NEEDS_FAQ_REVIEW"
+          "SHARED_ORACLE_IMPLEMENTATION"
         ],
         "fullOfficial": false,
-        "fullOfficialBlockers": [
-          "NEEDS_FAQ_REVIEW"
-        ],
+        "fullOfficialBlockers": [],
         "effectImplementation": {
           "implementationStatus": "direct-card-behavior",
           "oracleEffectIds": [
@@ -86686,7 +86671,7 @@
             "SOUL-JFAQ-260114 p24",
             "SOUL-OFAQ-260114 p19"
           ],
-          "faqEvidenceStatus": "NEEDS_FAQ_REVIEW",
+          "faqEvidenceStatus": "FAQ_RULE_SOURCE_DISPOSITIONED_REPRESENTATIVE_EVIDENCE_ONLY",
           "p0RuleDomains": [
             "CleanupQueue/ReplacementEffects",
             "FEPR/Targeting/TimingWindows",
@@ -220557,5 +220542,228 @@
     },
     "nonClosureStatus": "4D-03SO-E implemented-tested 暮色玫瑰实验室 blocker closure candidate only; project remains NOT READY, battlefield non-play-domain breadth remains representative-only, cleanup / replacement-duration breadth remains open, control-zone movement breadth remains open, hidden-info / random-zone breadth remains open, complete FEPR target / stack lifecycle matrix remains open and READY remains open.",
     "lockedScope": "runtime, frontend, Chrome / browser scripts, formal 18-step scripts, data/official/card-catalog.zh-CN.json, non-selected matrix rows, fullOfficial status, FAQ status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to current implemented-tested evidence bundle baseline/count/manifest synchronization."
+  },
+  "stage4D03Sp03StFaqRuleSourceDispositionBundle": {
+    "stage": "4D-03SP-E..4D-03ST-E",
+    "updatedAt": "2026-05-22",
+    "classification": "post-03so-e-card-matrix-readiness-nonpayment-faq-rule-source-disposition-bundle",
+    "gate": "E_CARD_MATRIX_READINESS_POST_03SO_NONPAYMENT_FAQ_RULE_SOURCE_DISPOSITION_BUNDLE",
+    "inputPreviousClosureCandidateManifest": "Post03SoCardMatrixReadinessImplementedTestedDuskpetalLabCleanupControlHiddenNonPlayTargetingStackBlockerClosureCandidateManifest",
+    "selectedPartitionId": "current-matrix-nonpayment-faq-rule-source-disposition",
+    "selectedMatrixRowQuery": "all-functional-units",
+    "selectedSecondaryMatrixRowQuery": "implemented-tested-nonpayment-faq-only-representative-evidence",
+    "selectedRows": [
+      {
+        "stage": "4D-03SP-E",
+        "selectedFunctionalUnitId": "FU-441cb9fb7f",
+        "selectedCardNo": "OGN·009/298",
+        "selectedCardName": "海克斯射线",
+        "selectedEffectKind": "HEXTECH_RAY_DAMAGE_3",
+        "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+        "afterFreezeStatus": "IMPLEMENTED_TESTED",
+        "beforeStatusFlags": [
+          "IMPLEMENTED_TESTED",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "afterStatusFlags": [
+          "IMPLEMENTED_TESTED"
+        ],
+        "beforeFullOfficialBlockers": [
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "afterFullOfficialBlockers": [],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p7",
+          "BREAK-JFAQ-260416 p9",
+          "JFAQ-251023 p7",
+          "SOUL-JFAQ-260114 p10"
+        ],
+        "automatedEvidence": [
+          "OfficialDeckSubmitReadyAndMulliganFlowWorksThroughHub",
+          "official opening smoke"
+        ],
+        "fullOfficialChanged": false
+      },
+      {
+        "stage": "4D-03SQ-E",
+        "selectedFunctionalUnitId": "FU-bf81341dd2",
+        "selectedCardNo": "OGN·103/298",
+        "selectedCardName": "拉文布鲁姆学生",
+        "selectedEffectKind": "RAVENBLOOM_STUDENT_SPELL_TRIGGER_PLAY_UNIT",
+        "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+        "afterFreezeStatus": "IMPLEMENTED_TESTED",
+        "beforeStatusFlags": [
+          "IMPLEMENTED_TESTED",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "afterStatusFlags": [
+          "IMPLEMENTED_TESTED"
+        ],
+        "beforeFullOfficialBlockers": [
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "afterFullOfficialBlockers": [],
+        "faqRefs": [
+          "BREAK-JFAQ-260416 p10",
+          "JFAQ-251023 p2",
+          "SOUL-JFAQ-260114 p10",
+          "SOUL-JFAQ-260114 p15"
+        ],
+        "automatedEvidence": [
+          "future-order-triggers-spell-trigger"
+        ],
+        "fullOfficialChanged": false
+      },
+      {
+        "stage": "4D-03SR-E",
+        "selectedFunctionalUnitId": "FU-6c99fc0e2e",
+        "selectedCardNo": "OGN·277/298",
+        "selectedCardName": "后巷酒吧",
+        "selectedEffectKind": "BATTLEFIELD_RULE_DOMAIN",
+        "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+        "afterFreezeStatus": "IMPLEMENTED_TESTED",
+        "beforeStatusFlags": [
+          "IMPLEMENTED_TESTED",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "afterStatusFlags": [
+          "IMPLEMENTED_TESTED"
+        ],
+        "beforeFullOfficialBlockers": [
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "afterFullOfficialBlockers": [],
+        "faqRefs": [
+          "JFAQ-251023 p5",
+          "JFAQ-251023 p6"
+        ],
+        "automatedEvidence": [
+          "3B-cleanup-control-faq-smoke"
+        ],
+        "fullOfficialChanged": false
+      },
+      {
+        "stage": "4D-03SS-E",
+        "selectedFunctionalUnitId": "FU-90673ef9fd",
+        "selectedCardNo": "OGN·285/298",
+        "selectedCardName": "劫掠船巷",
+        "selectedEffectKind": "BATTLEFIELD_RULE_DOMAIN",
+        "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+        "afterFreezeStatus": "IMPLEMENTED_TESTED",
+        "beforeStatusFlags": [
+          "IMPLEMENTED_TESTED",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "afterStatusFlags": [
+          "IMPLEMENTED_TESTED"
+        ],
+        "beforeFullOfficialBlockers": [
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "afterFullOfficialBlockers": [],
+        "faqRefs": [
+          "JFAQ-251023 p5",
+          "JFAQ-251023 p6"
+        ],
+        "automatedEvidence": [
+          "3B-battlefield-faq-smoke"
+        ],
+        "fullOfficialChanged": false
+      },
+      {
+        "stage": "4D-03ST-E",
+        "selectedFunctionalUnitId": "FU-67c6b0186e",
+        "selectedCardNo": "SFD·049/221",
+        "selectedCardName": "厄斐琉斯",
+        "selectedEffectKind": "SFD_049_APHELIOS_WEAPON_TRIGGER_PLAY_UNIT;SFD_APHELIOS_PLAY_UNIT;SFD_APHELIOS_PROMO_PLAY_UNIT",
+        "beforeFreezeStatus": "IMPLEMENTED_TESTED",
+        "afterFreezeStatus": "IMPLEMENTED_TESTED",
+        "beforeStatusFlags": [
+          "IMPLEMENTED_TESTED",
+          "SHARED_ORACLE_IMPLEMENTATION",
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "afterStatusFlags": [
+          "IMPLEMENTED_TESTED",
+          "SHARED_ORACLE_IMPLEMENTATION"
+        ],
+        "beforeFullOfficialBlockers": [
+          "NEEDS_FAQ_REVIEW"
+        ],
+        "afterFullOfficialBlockers": [],
+        "faqRefs": [
+          "SOUL-JFAQ-260114 p21",
+          "SOUL-JFAQ-260114 p24",
+          "SOUL-OFAQ-260114 p19"
+        ],
+        "automatedEvidence": [
+          "future-order-triggers-aphelios"
+        ],
+        "fullOfficialChanged": false
+      }
+    ],
+    "rowCountContinuity": {
+      "before": {
+        "allFunctionalUnitsNeedsFaqReview": 179,
+        "paymentCostNeedsFaqReview": 92,
+        "nonPaymentNeedsFaqReview": 87,
+        "targetingStackTimingNeedsFaqReview": 101,
+        "cleanupReplacementDurationNeedsFaqReview": 59,
+        "hiddenInfoRandomZoneNeedsFaqReview": 53,
+        "paymentOrTargetingStackTimingNeedsFaqReview": 128,
+        "paymentAndTargetingStackTimingNeedsFaqReview": 65,
+        "primaryNeedsFaqReview": 128,
+        "fullOfficialTrue": 0,
+        "ready": false
+      },
+      "after": {
+        "allFunctionalUnitsNeedsFaqReview": 174,
+        "paymentCostNeedsFaqReview": 92,
+        "nonPaymentNeedsFaqReview": 82,
+        "targetingStackTimingNeedsFaqReview": 97,
+        "cleanupReplacementDurationNeedsFaqReview": 56,
+        "hiddenInfoRandomZoneNeedsFaqReview": 53,
+        "paymentOrTargetingStackTimingNeedsFaqReview": 124,
+        "paymentAndTargetingStackTimingNeedsFaqReview": 65,
+        "primaryNeedsFaqReview": 128,
+        "fullOfficialTrue": 0,
+        "ready": false
+      }
+    },
+    "closedBlockers": {
+      "NEEDS_FAQ_REVIEW": [
+        "FU-441cb9fb7f",
+        "FU-bf81341dd2",
+        "FU-6c99fc0e2e",
+        "FU-90673ef9fd",
+        "FU-67c6b0186e"
+      ]
+    },
+    "remainingOpenBlockers": [
+      "NEEDS_ENGINE_SUPPORT remains open in other rows",
+      "NEEDS_AUTOMATED_TEST_EVIDENCE remains open in other rows",
+      "payment-cost NEEDS_FAQ_REVIEW remains 92",
+      "primary freezeStatus NEEDS_FAQ_REVIEW remains 128",
+      "fullOfficial remains false for all 811 functional units",
+      "ready remains false"
+    ],
+    "writeScope": {
+      "docsOnlyFaqRuleSourceDisposition": true,
+      "functionalUnitsChanged": 5,
+      "snapshotEntriesChanged": 5,
+      "paymentCostRowsChanged": false,
+      "nonPaymentCostRowsChanged": true,
+      "stage4BFreezeStatusChanged": false,
+      "stage4BStatusFlagsChanged": true,
+      "fullOfficialChanged": false,
+      "readyChanged": false,
+      "runtimeChanged": false,
+      "frontendChanged": false,
+      "protocolCoreFieldsChanged": false,
+      "officialCatalogChanged": false,
+      "auditTestBaselineSynchronized": true
+    },
+    "nonClosureStatus": "4D-03SP-E..4D-03ST-E closes only five already-implemented, representative-tested, non-payment FAQ/rule-source blockers. Project remains NOT READY; payment-cost FAQ review, automated evidence, engine-support breadth, P0/P1, formal E2E, fullOfficial and READY remain open.",
+    "lockedScope": "runtime, frontend, Chrome / browser scripts, formal E2E scripts, data/official/card-catalog.zh-CN.json, unrelated matrix rows, payment-cost rows, fullOfficial status, final readiness status and riftbound-dotnet.sln remain locked; PaymentEngineCoverageAuditTests changes are limited to current residual count synchronization."
   }
 }

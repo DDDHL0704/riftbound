@@ -34029,7 +34029,9 @@ public sealed class PaymentEngineCoverageAuditTests
                 AdjustPost03FiExpectedNeedsEngineSupportCountForCurrent03GuCandidates(entry.MatrixRowQuery, entry.ExpectedNeedsEngineSupportCount),
                 CountPost03EfMatrixRowsWithBlocker(functionalUnits, entry.MatrixRowQuery, "NEEDS_ENGINE_SUPPORT"));
             Assert.Equal(entry.ExpectedNeedsAutomatedTestEvidenceCount, CountPost03EfMatrixRowsWithBlocker(functionalUnits, entry.MatrixRowQuery, "NEEDS_AUTOMATED_TEST_EVIDENCE"));
-            Assert.Equal(entry.ExpectedNeedsFaqReviewCount, CountPost03EfMatrixRowsWithBlocker(functionalUnits, entry.MatrixRowQuery, "NEEDS_FAQ_REVIEW"));
+            Assert.Equal(
+                AdjustPost03EfExpectedNeedsFaqReviewCountForCurrent03Sp03StCandidates(entry.MatrixRowQuery, entry.ExpectedNeedsFaqReviewCount),
+                CountPost03EfMatrixRowsWithBlocker(functionalUnits, entry.MatrixRowQuery, "NEEDS_FAQ_REVIEW"));
             Assert.Contains("NEEDS_ENGINE_SUPPORT", entry.RequiredBlockerReasons);
             Assert.Contains("NEEDS_AUTOMATED_TEST_EVIDENCE", entry.RequiredBlockerReasons);
             Assert.Contains("NEEDS_FAQ_REVIEW", entry.RequiredBlockerReasons);
@@ -34135,9 +34137,12 @@ public sealed class PaymentEngineCoverageAuditTests
             Assert.Contains(nameof(Post03EeCardMatrixReadinessEvidenceToRowMappingVerifierManifest), entry.SourceManifests);
             Assert.Contains(nameof(Post03EdCardMatrixReadinessMappingPreflightManifest), entry.SourceManifests);
             Assert.True(entry.BlockerReason is "NEEDS_ENGINE_SUPPORT" or "NEEDS_AUTOMATED_TEST_EVIDENCE" or "NEEDS_FAQ_REVIEW");
-            var expectedCurrentBlockedFunctionalUnitCount = string.Equals(entry.BlockerReason, "NEEDS_ENGINE_SUPPORT", StringComparison.Ordinal)
-                ? AdjustPost03FiExpectedNeedsEngineSupportCountForCurrent03GuCandidates(entry.MatrixRowQuery, entry.ExpectedBlockedFunctionalUnitCount)
-                : entry.ExpectedBlockedFunctionalUnitCount;
+            var expectedCurrentBlockedFunctionalUnitCount = entry.BlockerReason switch
+            {
+                "NEEDS_ENGINE_SUPPORT" => AdjustPost03FiExpectedNeedsEngineSupportCountForCurrent03GuCandidates(entry.MatrixRowQuery, entry.ExpectedBlockedFunctionalUnitCount),
+                "NEEDS_FAQ_REVIEW" => AdjustPost03EfExpectedNeedsFaqReviewCountForCurrent03Sp03StCandidates(entry.MatrixRowQuery, entry.ExpectedBlockedFunctionalUnitCount),
+                _ => entry.ExpectedBlockedFunctionalUnitCount
+            };
 
             Assert.Equal(expectedCurrentBlockedFunctionalUnitCount, CountPost03EfMatrixRowsWithBlocker(functionalUnits, entry.MatrixRowQuery, entry.BlockerReason));
             Assert.True(entry.ExpectedBlockedFunctionalUnitCount > 0);
@@ -72821,6 +72826,18 @@ public sealed class PaymentEngineCoverageAuditTests
             "payment-or-targeting-stack-timing" => pre03FjExpectedCount - 340,
             "payment-and-targeting-stack-timing" => pre03FjExpectedCount - 236,
             _ => pre03FjExpectedCount
+        };
+    }
+
+    private static int AdjustPost03EfExpectedNeedsFaqReviewCountForCurrent03Sp03StCandidates(
+        string matrixRowQuery,
+        int pre03SpExpectedCount)
+    {
+        return matrixRowQuery switch
+        {
+            "all-functional-units" => pre03SpExpectedCount - 5,
+            "payment-or-targeting-stack-timing" => pre03SpExpectedCount - 4,
+            _ => pre03SpExpectedCount
         };
     }
 
