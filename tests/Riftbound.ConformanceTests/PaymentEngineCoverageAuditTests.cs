@@ -34030,7 +34030,7 @@ public sealed class PaymentEngineCoverageAuditTests
                 CountPost03EfMatrixRowsWithBlocker(functionalUnits, entry.MatrixRowQuery, "NEEDS_ENGINE_SUPPORT"));
             Assert.Equal(entry.ExpectedNeedsAutomatedTestEvidenceCount, CountPost03EfMatrixRowsWithBlocker(functionalUnits, entry.MatrixRowQuery, "NEEDS_AUTOMATED_TEST_EVIDENCE"));
             Assert.Equal(
-                AdjustPost03EfExpectedNeedsFaqReviewCountForCurrent03Sp03StCandidates(entry.MatrixRowQuery, entry.ExpectedNeedsFaqReviewCount),
+                AdjustPost03EfExpectedNeedsFaqReviewCountForCurrent03Su03SvCandidates(entry.MatrixRowQuery, entry.ExpectedNeedsFaqReviewCount),
                 CountPost03EfMatrixRowsWithBlocker(functionalUnits, entry.MatrixRowQuery, "NEEDS_FAQ_REVIEW"));
             Assert.Contains("NEEDS_ENGINE_SUPPORT", entry.RequiredBlockerReasons);
             Assert.Contains("NEEDS_AUTOMATED_TEST_EVIDENCE", entry.RequiredBlockerReasons);
@@ -34140,7 +34140,7 @@ public sealed class PaymentEngineCoverageAuditTests
             var expectedCurrentBlockedFunctionalUnitCount = entry.BlockerReason switch
             {
                 "NEEDS_ENGINE_SUPPORT" => AdjustPost03FiExpectedNeedsEngineSupportCountForCurrent03GuCandidates(entry.MatrixRowQuery, entry.ExpectedBlockedFunctionalUnitCount),
-                "NEEDS_FAQ_REVIEW" => AdjustPost03EfExpectedNeedsFaqReviewCountForCurrent03Sp03StCandidates(entry.MatrixRowQuery, entry.ExpectedBlockedFunctionalUnitCount),
+                "NEEDS_FAQ_REVIEW" => AdjustPost03EfExpectedNeedsFaqReviewCountForCurrent03Su03SvCandidates(entry.MatrixRowQuery, entry.ExpectedBlockedFunctionalUnitCount),
                 _ => entry.ExpectedBlockedFunctionalUnitCount
             };
 
@@ -72829,14 +72829,14 @@ public sealed class PaymentEngineCoverageAuditTests
         };
     }
 
-    private static int AdjustPost03EfExpectedNeedsFaqReviewCountForCurrent03Sp03StCandidates(
+    private static int AdjustPost03EfExpectedNeedsFaqReviewCountForCurrent03Su03SvCandidates(
         string matrixRowQuery,
         int pre03SpExpectedCount)
     {
         return matrixRowQuery switch
         {
-            "all-functional-units" => pre03SpExpectedCount - 5,
-            "payment-or-targeting-stack-timing" => pre03SpExpectedCount - 4,
+            "all-functional-units" => pre03SpExpectedCount - 7,
+            "payment-or-targeting-stack-timing" => pre03SpExpectedCount - 6,
             _ => pre03SpExpectedCount
         };
     }
