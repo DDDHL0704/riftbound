@@ -6,6 +6,8 @@ Status: accepted as a narrow A_MAIN server-test slice on local `main`.
 
 Runtime changed: no. Test coverage changed: yes.
 
+Correction: Stage 4D-223F records that the pushed code commit `1a5504be` landed the message-type assertions in the DeclareBattle replay loop, not this MoveUnit loop. Corrective commit `ffa69160` adds the intended `MoveUnitDuplicateClientIntentRawPayloadReplaysButChangedRawConflictsWithoutMutation` assertions described below.
+
 ## Scope
 
 This slice extends `MoveUnitDuplicateClientIntentRawPayloadReplaysButChangedRawConflictsWithoutMutation` in `tests/Riftbound.ConformanceTests/GameHubJoinTests.cs`.
