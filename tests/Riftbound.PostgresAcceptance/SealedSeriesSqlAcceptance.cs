@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Npgsql;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -323,9 +324,14 @@ internal static class SealedSeriesSqlAcceptance
                 foreach (var player in tokens.Keys.ToArray())
                 {
                     tokens[player] = (await session.ReconnectPlayerAsync(player, tokens[player], default)).ReconnectToken;
-                    Check(MatchStateHasher.HashValue(session.SnapshotFor(player)) == MatchStateHasher.HashValue(frame.PlayerViews[player].Snapshot)
-                        && MatchStateHasher.HashValue(session.PromptFor(player)) == MatchStateHasher.HashValue(frame.PlayerViews[player].Prompt),
-                        "Real SQL cold reconnect changed a private snapshot or action prompt.");
+                    var savedView = frame.PlayerViews[player];
+                    var checkpoint = $"room '{room}' at '{label}', tick {frame.CurrentTick}, event {frame.LastEventSequence}, for '{player}'";
+                    Check(MatchStateHasher.HashValue(session.SnapshotFor(player)) == MatchStateHasher.HashValue(savedView.Snapshot),
+                        $"Cold private snapshot differs in {checkpoint}.");
+                    // Stored metadata is already camel-case JSON. Apply the same policy to live prompt DTOs.
+                    var savedPrompt = JsonSerializer.SerializeToNode(savedView.Prompt, Json);
+                    var coldPrompt = JsonSerializer.SerializeToNode(session.PromptFor(player), Json);
+                    Check(JsonNode.DeepEquals(savedPrompt, coldPrompt), $"Cold private prompt differs in {checkpoint}.");
                 }
                 Check(MatchStateHasher.HashValue(history) == MatchStateHasher.HashValue(await Rows(HistoryTables)), "Cold recovery rewrote original history tables.");
             }
