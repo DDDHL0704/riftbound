@@ -22,11 +22,15 @@ public static class SealedRoomPools
     public static string? OptionError(MatchSessionOptions options)
     {
         if (options.DeckFormat != OfficialDeckFormat.Sealed)
-            return options.SealedSetCode is not null || options.SealedPacks is not null || options.SealedBestOf != 0
+            return options.SealedSetCode is not null || options.SealedPacks is not null
+                || options.SealedPoolOverridesByPlayer is not null || options.SealedBestOf != 0
                 ? "非现开房间不能设置现开系列或多局配置。" : null;
         if (options.AllowLegacyReadyWithoutDeck || !options.HideSubmittedDeckIdentities)
             return "现开房间必须校验卡组并隐藏提交内容。";
         if (options.SealedBestOf is not (1 or 3)) return "现开比赛只支持单局制或三局两胜。";
+        if (options.SealedPoolOverridesByPlayer is { } overrides
+            && overrides.Any(entry => string.IsNullOrWhiteSpace(entry.Key) || entry.Value is null))
+            return "复用的现开卡池不完整。";
         if (options.SealedPacks is { } choices)
         {
             if (options.SealedSetCode is not null) return "请选择自定义卡包组合或单一系列。";
@@ -64,6 +68,8 @@ public static class SealedRoomPools
         var pools = (state.PlayerSealedPools ?? ImmutableDictionary<string, SealedPoolGeneration>.Empty)
             .ToImmutableSortedDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         if (pools.ContainsKey(playerId)) throw new InvalidOperationException("Player already has a sealed pool.");
+        if (options.SealedPoolOverridesByPlayer is { } overrides)
+            return state with { PlayerSealedPools = pools.Add(playerId, overrides[playerId]) };
         var seed = options.SealedPacks is null
             ? PoolSeed(state.Seed, options.SealedSetCode!, state.Seats[playerId])
             : MixedPoolSeed(state.Seed, options.SealedPacks, state.Seats[playerId]);
@@ -176,7 +182,7 @@ public static class SealedRoomPools
     }
 
     // Structural validation is also used by synchronous checkpoint restore.
-    // Action-log audit independently regenerates each pool from its room seat.
+    // Action-log audit rebuilds each pool from its room seat and creation options.
     public static IReadOnlyList<string> Validate(MatchState state)
     {
         var options = state.SessionOptions ?? MatchSessionOptions.Default;
@@ -190,17 +196,16 @@ public static class SealedRoomPools
             return ["sealed pools do not match room seats"];
         var packSetCodes = (options.SealedPacks ?? [new SealedPackChoiceDto(options.SealedSetCode!, SealedPackGenerator.PacksPerPlayer)])
             .SelectMany(choice => Enumerable.Repeat(choice.SetCode, choice.Count)).ToArray();
+        if (options.SealedPoolOverridesByPlayer is { } overrides
+            && state.Seats.Keys.Any(player => !overrides.ContainsKey(player)))
+            return ["sealed pool reuse room contains an unexpected player"];
         foreach (var (playerId, pool) in pools)
         {
-            var expectedSeed = options.SealedPacks is null
-                ? PoolSeed(state.Seed, options.SealedSetCode!, state.Seats[playerId])
-                : MixedPoolSeed(state.Seed, options.SealedPacks, state.Seats[playerId]);
+            var reusedPool = options.SealedPoolOverridesByPlayer?.GetValueOrDefault(playerId);
             if (pool is null || pool.SetCode != (options.SealedSetCode ?? string.Empty)
-                || pool.Seed != expectedSeed
-                || pool.ConfigurationVersion != SealedSetCatalog.Version
-                || pool.ConfigurationSha256 != SealedSetCatalog.Sha256
-                || pool.GeneratorVersion != (options.SealedPacks is null
-                    ? SealedPackGenerator.Version : MixedGeneratorVersion)
+                || !(reusedPool is null
+                    ? HasGeneratedMetadata(state, options, playerId, pool)
+                    : MatchStateHasher.HashValue(pool) == MatchStateHasher.HashValue(reusedPool))
                 || pool.Packs is null || pool.Packs.Count != packSetCodes.Length
                 || pool.Pool is null || pool.Pool.Any(entry => entry.Value <= 0))
                 return ["sealed pool metadata is invalid"];
@@ -233,6 +238,18 @@ public static class SealedRoomPools
                 return ["sealed pool counts disagree with packs"];
         }
         return [];
+    }
+
+    private static bool HasGeneratedMetadata(MatchState state, MatchSessionOptions options, string playerId,
+        SealedPoolGeneration pool)
+    {
+        var expectedSeed = options.SealedPacks is null
+            ? PoolSeed(state.Seed, options.SealedSetCode!, state.Seats[playerId])
+            : MixedPoolSeed(state.Seed, options.SealedPacks, state.Seats[playerId]);
+        return pool.Seed == expectedSeed
+            && pool.ConfigurationVersion == SealedSetCatalog.Version
+            && pool.ConfigurationSha256 == SealedSetCatalog.Sha256
+            && pool.GeneratorVersion == (options.SealedPacks is null ? SealedPackGenerator.Version : MixedGeneratorVersion);
     }
 
     private static bool IsCardNoInSet(string cardNo, SealedSetDefinition set) =>

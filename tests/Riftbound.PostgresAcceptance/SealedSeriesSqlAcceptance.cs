@@ -19,6 +19,135 @@ internal static class SealedSeriesSqlAcceptance
         await Run("OGN", 1);
         await Run("SFD", 3);
         await Run("MIXED-OGN-SFD", 1, [new("OGN", 3), new("SFD", 3)]);
+        await RunPoolReuse();
+
+        async Task RunPoolReuse()
+        {
+            var folder = Path.Combine(output, "pool-reuse");
+            Directory.CreateDirectory(folder);
+            var sourceRoom = "sealed-pool-source-" + Guid.NewGuid().ToString("N");
+            var newRoom = "sealed-pool-reuse-" + Guid.NewGuid().ToString("N");
+            var engine = new CoreRuleEngine();
+            var players = new PostgresMatchPlayerStore(source);
+            var sourceJournal = new CapturingJournal(new PostgresMatchJournal(source));
+            try
+            {
+                var original = new MatchSession(MatchState.Create(sourceRoom) with
+                {
+                    Seed = 424242,
+                    SessionOptions = MatchSessionOptions.ForSealed("OGN")
+                }, engine, sourceJournal, players);
+                await original.EnsurePlayerAsync("alice", default);
+                await original.EnsurePlayerAsync("bob", default);
+                var sourceState = sourceJournal.Entries[^1].AuthoritativeState;
+                var sourcePools = sourceState.PlayerSealedPools!;
+                var decks = sourcePools.ToDictionary(entry => entry.Key, entry =>
+                    Deck(entry.Value, catalog, 1, withLegend: false, withChampion: false, useRealBattlefield: false));
+                var originalOpening = await Open(original, decks);
+                var sourceFingerprint = await HistoryFingerprint(sourceRoom);
+                var available = await new PostgresDevelopmentMatchStore(source).FindRoomAsync(sourceRoom, default)
+                    ?? throw new InvalidOperationException("Persistent sealed room could not be found for reuse.");
+                Check(available.HasParticipant("alice") && available.State?.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed
+                    && available.State.PlayerSealedPools is not null,
+                    "Pool reuse source must retain the sealed room participants and authoritative pools.");
+
+                var options = MatchSessionOptions.ForSealed("OGN") with
+                {
+                    RewindAllowed = true,
+                    SealedPoolOverridesByPlayer = available.State!.PlayerSealedPools
+                };
+                var newJournal = new CapturingJournal(new PostgresMatchJournal(source));
+                var live = new MatchSession(newRoom, engine, newJournal, players, options);
+                var alice = await live.EnsurePlayerAsync("alice", default);
+                await live.EnsurePlayerAsync("bob", default);
+                var newPools = newJournal.Entries[^1].AuthoritativeState.PlayerSealedPools!;
+                foreach (var player in new[] { "alice", "bob" })
+                    Check(MatchStateHasher.HashValue(sourcePools[player]) == MatchStateHasher.HashValue(newPools[player]),
+                        $"New room changed {player}'s original sealed pool.");
+                Check(sourceJournal.Entries[0].OpeningSeed != newJournal.Entries[0].OpeningSeed,
+                    "Pool reuse must keep the new room's opening seed, shuffle and play order independent.");
+                var newOpening = await Open(live, decks);
+                Check(decks.Keys.Any(player => !OpeningOrder(originalOpening, player).SequenceEqual(OpeningOrder(newOpening, player))),
+                    "Opening deck order must be shuffled independently of the reused pools.");
+                Check(await HistoryFingerprint(sourceRoom) == sourceFingerprint,
+                    "Pool reuse changed the original room's persisted event history.");
+
+                var recovery = new PostgresMatchRecoveryStore(source);
+                var frame = await recovery.LoadAsync(newRoom, default)
+                    ?? throw new InvalidOperationException("New room did not persist a recovery frame.");
+                Check(frame.IsConsistent, string.Join("; ", frame.ValidationErrors));
+                Check((await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default)).Count == 0,
+                    "The new room action log did not replay from the copied sealed pools.");
+                var cold = MatchSession.Restore(frame, engine, NoopMatchJournal.Instance, players);
+                await cold.ReconnectPlayerAsync("alice", alice.ReconnectToken, default);
+                foreach (var player in new[] { "alice", "bob" })
+                    Check(JsonSerializer.Serialize(cold.SnapshotFor(player).SealedPool, Json)
+                        == JsonSerializer.Serialize(live.SnapshotFor(player).SealedPool, Json),
+                        $"Cold recovery changed {player}'s reused pool.");
+                await File.WriteAllTextAsync(Path.Combine(folder, "receipt.json"), JsonSerializer.Serialize(new
+                {
+                    status = "PASSED_SEALED_POOL_REUSE_AND_COLD_RECOVERY",
+                    sourceRoom,
+                    newRoom,
+                    sourceHistoryFingerprint = sourceFingerprint,
+                    sourceHistoryUnchanged = true,
+                    newOpeningSeed = newJournal.Entries[0].OpeningSeed,
+                    sourceOpeningSeed = sourceJournal.Entries[0].OpeningSeed,
+                    actualRuleInputs = RuleInputIdentity.Current
+                }, Json));
+            }
+            finally
+            {
+                await using var connection = await source.OpenConnectionAsync();
+                await using var command = new NpgsqlCommand("delete from matches where match_id = any(@rooms)", connection);
+                command.Parameters.AddWithValue("rooms", new[] { sourceRoom, newRoom });
+                await command.ExecuteNonQueryAsync();
+            }
+
+            async Task<MatchState> Open(MatchSession session, IReadOnlyDictionary<string, OfficialDecklist> decks)
+            {
+                var chooser = session.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
+                var order = new ChoosePlayOrderCommand(true);
+                Check((await session.SubmitAsync(chooser, "choose", order, Raw(order), default)).Accepted,
+                    "The opening order choice was rejected.");
+                foreach (var (player, deck) in decks)
+                {
+                    var submission = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
+                        deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+                    var result = await session.SubmitDeckAsync(player, "deck", submission, Raw(submission), default);
+                    Check(result.Accepted, result.ErrorMessage ?? "The original pool deck was rejected.");
+                }
+                var ready = new ReadyCommand();
+                Check((await session.ReadyAsync("alice", "ready", Raw(ready), default)).Accepted, "Alice could not ready.");
+                var started = await session.ReadyAsync("bob", "ready", Raw(ready), default);
+                Check(started.Accepted && started.State.Phase == MatchPhases.Mulligan, "The reused deck game did not start.");
+                return started.State;
+            }
+
+            async Task<string> HistoryFingerprint(string room)
+            {
+                await using var connection = await source.OpenConnectionAsync();
+                var rows = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var table in HistoryTables)
+                {
+                    await using var command = new NpgsqlCommand(
+                        $"select coalesce(string_agg(to_jsonb(row_value)::text, '' order by id), '') from {table} row_value where match_id=@room",
+                        connection);
+                    command.Parameters.AddWithValue("room", room);
+                    rows[table] = (string)(await command.ExecuteScalarAsync() ?? string.Empty);
+                }
+                return MatchStateHasher.HashValue(rows);
+            }
+
+            static IEnumerable<string> OpeningOrder(MatchState state, string player)
+            {
+                var zones = state.PlayerZones[player];
+                return zones.Hand.Concat(zones.MainDeck).Select(id => state.CardObjects[id].CardNo!);
+            }
+
+            static JsonElement Raw(GameCommand command) => JsonSerializer.SerializeToElement(command, command.GetType(), Json);
+
+        }
 
         async Task Run(string name, int bestOf, IReadOnlyList<SealedPackChoiceDto>? packs = null)
         {

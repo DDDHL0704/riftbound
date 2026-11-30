@@ -27,7 +27,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<IMatchRecoveryStore, PostgresMatchRecoveryStore>();
         services.AddSingleton<IMatchPlayerStore, PostgresMatchPlayerStore>();
         services.AddSingleton<IMatchResultStore, PostgresMatchResultStore>();
-        services.AddSingleton<PostgresDevelopmentMatchStore>();
+        services.AddSingleton<IDevelopmentMatchStore, PostgresDevelopmentMatchStore>();
         services.AddSingleton<IPlayerIdentityStore, PostgresPlayerIdentityStore>();
         services.AddHostedService<PostgresSchemaInitializer>();
         return services;

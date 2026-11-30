@@ -38,6 +38,9 @@ public sealed partial class MatchSession
                     if (seats.Count >= 2) throw new MatchSessionException(ErrorCodes.RoomFull, "房间已有两名玩家。");
                     if (state.Status is not (MatchStatuses.Empty or MatchStatuses.Seating))
                         throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "对局开始后不能新增玩家席位。");
+                    if (options.SealedPoolOverridesByPlayer is { } pools && !pools.ContainsKey(normalizedPlayerId))
+                        throw new MatchSessionException(ErrorCodes.SealedPoolReuseNotAllowed,
+                            "复用卡池的房间仅供旧房间参与者加入。");
                     var seat = NextOpenSeat();
                     player = new PlayerSessionDto(normalizedPlayerId, seat, NewReconnectToken());
                     var nextSeats = new Dictionary<string, string>(seats, StringComparer.Ordinal) { [normalizedPlayerId] = seat };

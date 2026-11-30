@@ -10,6 +10,7 @@ using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
+using Riftbound.Persistence;
 using Xunit;
 
 namespace Riftbound.ConformanceTests;
@@ -17623,7 +17624,8 @@ public sealed partial class GameHubJoinTests
         IPublicMatchDirectory? publicMatches = null,
         IMatchResultStore? matchResultStore = null,
         PlayerConnections? playerConnections = null,
-        string? authenticatedHandle = null)
+        string? authenticatedHandle = null,
+        IDevelopmentMatchStore? developmentMatchStore = null)
     {
         return new GameHub(registry ?? new InMemoryMatchSessionRegistry(
             new PlaceholderRuleEngine(),
@@ -17634,7 +17636,8 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue,
             publicMatches,
             matchResultStore,
-            playerConnections)
+            playerConnections,
+            developmentMatchStore)
         {
             Clients = clients,
             Groups = groups,

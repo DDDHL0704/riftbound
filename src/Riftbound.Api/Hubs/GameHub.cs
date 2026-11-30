@@ -2,8 +2,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
+using Riftbound.Persistence;
 
 namespace Riftbound.Api.Hubs;
 
@@ -30,7 +33,9 @@ public sealed class GameHub(
     IMatchmakingQueue? matchmakingQueue = null,
     IPublicMatchDirectory? publicMatches = null,
     IMatchResultStore? matchResultStore = null,
-    PlayerConnections? playerConnections = null) : Hub<IGameClient>
+    PlayerConnections? playerConnections = null,
+    IDevelopmentMatchStore? developmentMatchStore = null,
+    ILogger<GameHub>? logger = null) : Hub<IGameClient>
 {
     private const string AuthenticatedHandleItemKey = "riftbound:authenticatedHandle";
 
@@ -222,6 +227,57 @@ public sealed class GameHub(
             return null;
         }
 
+        IReadOnlyDictionary<string, SealedPoolGeneration>? poolOverrides = null;
+        if (normalizedOptions.ReuseSealedPoolsFromRoomId is { } sourceRoomId)
+        {
+            if (hostEnvironment?.IsDevelopment() != true)
+            {
+                await SendClientError(string.Empty, normalizedPlayerId, ErrorCodes.SealedPoolReuseDevelopmentOnly,
+                    "复用旧卡池只在 Development 环境开放。");
+                return null;
+            }
+            if (developmentMatchStore is null)
+            {
+                await SendClientError(string.Empty, normalizedPlayerId, ErrorCodes.SealedPoolSourceUnavailable,
+                    "复用旧卡池需要已配置的 PostgreSQL 存档。");
+                return null;
+            }
+
+            var source = await developmentMatchStore.FindRoomAsync(sourceRoomId, Context.ConnectionAborted);
+            var sourceState = source?.State;
+            if (source is null || sourceState?.SessionOptions?.DeckFormat != OfficialDeckFormat.Sealed
+                || sourceState.PlayerSealedPools is not { } sourcePools)
+            {
+                await SendClientError(string.Empty, normalizedPlayerId, ErrorCodes.SealedPoolSourceInvalid,
+                    "旧房间没有可复用的现开卡池。");
+                return null;
+            }
+            if (!source.HasParticipant(normalizedPlayerId)
+                || !sourceState.Seats.ContainsKey(normalizedPlayerId))
+            {
+                await SendClientError(string.Empty, normalizedPlayerId, ErrorCodes.SealedPoolReuseNotAllowed,
+                    "只有旧房间的参与者可以复用卡池。");
+                return null;
+            }
+            if (source.Players.Count != 2 || sourcePools.Count != 2
+                || source.Players.Any(player => !sourcePools.ContainsKey(player.PlayerId))
+                || SealedRoomPools.Validate(sourceState).Count != 0)
+            {
+                await SendClientError(string.Empty, normalizedPlayerId, ErrorCodes.SealedPoolSourceInvalid,
+                    "旧房间需要保有两位参与者的完整现开卡池。");
+                return null;
+            }
+            var sourceOptions = sourceState.SessionOptions!;
+            if (sourceOptions.SealedSetCode != normalizedOptions.SetCode
+                || !(sourceOptions.SealedPacks ?? []).SequenceEqual(normalizedOptions.Packs ?? []))
+            {
+                await SendClientError(string.Empty, normalizedPlayerId, ErrorCodes.SealedPoolSourceInvalid,
+                    "新房间的系列和卡包组合必须与旧房间相同。");
+                return null;
+            }
+            poolOverrides = sourcePools;
+        }
+
         var roomId = RoomCodeGenerator.NewRoomId();
         IMatchSession session;
         PlayerSessionDto playerSession;
@@ -230,10 +286,10 @@ public sealed class GameHub(
         {
             session = normalizedOptions.Format == MatchFormats.Sealed
                 ? await sessions.GetOrCreateAsync(roomId,
-                    (normalizedOptions.Packs is { } packs
+                    ((normalizedOptions.Packs is { } packs
                         ? MatchSessionOptions.ForSealed(packs, normalizedOptions.BestOf)
-                        : MatchSessionOptions.ForSealed(normalizedOptions.SetCode!, normalizedOptions.BestOf))
-                    with { RewindAllowed = true },
+                        : MatchSessionOptions.ForSealed(normalizedOptions.SetCode!, normalizedOptions.BestOf)) with
+                        { RewindAllowed = true, SealedPoolOverridesByPlayer = poolOverrides }),
                     Context.ConnectionAborted)
                 : normalizedOptions.OpeningRule != OpeningRules.Standard
                     ? await sessions.GetOrCreateAsync(roomId,
@@ -245,6 +301,9 @@ public sealed class GameHub(
                 ? await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions, Context.ConnectionAborted)
                 : await publicMatches.CreateAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
             playerConnections?.EnterRoom(Context.ConnectionId, normalizedPlayerId, roomId);
+            if (normalizedOptions.ReuseSealedPoolsFromRoomId is { } reusedRoom)
+                logger?.LogInformation("Created sealed room {RoomId} from pools of room {SourceRoomId} for {PlayerId}",
+                    roomId, reusedRoom, normalizedPlayerId);
         }
         catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException)
         {
