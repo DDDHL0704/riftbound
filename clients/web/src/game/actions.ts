@@ -81,6 +81,55 @@ export function recyclesByLoss(recycles: string[], taps: string[]) {
   return [...recycles].sort((a, b) => Number(tappable.has(a.split(":").pop())) - Number(tappable.has(b.split(":").pop())));
 }
 
+/**
+ * The rune taps and recycles that pay an assembly (#740, #751). Its mana cost depends on the unit it goes
+ * on (`manaCostByTargetObjectId`: some equipment costs less on a stronger unit), so it is only known once
+ * the target is chosen. Each colored power must come from a rune of that color: `paymentResourcePowerByChoice`
+ * names every recycle's own trait. Pool mana and power go first, rainbow power covers any color, and runes
+ * already exhausted are recycled before ready ones. An alternative way (放逐之锋) carries its own cost in
+ * `costsByChoice`; the free way pays nothing. Taps and recycles already in the selection are replaced.
+ */
+export function assemblyPayment(action: ObjectAction, sel: Selection): Selection {
+  const req = action.requirement ?? {};
+  const way = [...action.requiredCosts, ...sel.optionalCosts].find((c) => !isTap(c) && !isRecycle(c));
+  const wayCost = way ? req.costsByChoice?.[way] : undefined;
+  const mana = Number(wayCost ? wayCost.mana ?? 0 : req.manaCostByTargetObjectId?.[sel.targets[0] ?? ""] ?? req.manaCost ?? 0);
+  const taps = action.taps.slice(0, Math.max(0, mana - Number(req.availableMana ?? 0)));
+
+  const byChoice: PowerByChoice = req.paymentResourcePowerByChoice ?? {};
+  const byTrait = (wayCost && !Number(wayCost.power) ? {} : req.powerCostByTrait ?? {}) as Record<string, number>;
+  const have: Record<string, number> = req.availablePowerByTrait ?? {};
+  let rainbow = Number(req.availableRainbowPower ?? 0);
+  const order = recyclesByLoss(action.recycles.map((c) => c.id), action.taps);
+  const recycles: string[] = [];
+  const take = (missing: number, fits: (id: string) => boolean) => {
+    for (const id of order) {
+      if (missing <= 0) break;
+      if (recycles.includes(id) || !fits(id)) continue;
+      recycles.push(id);
+      missing -= byChoice[id]?.power ?? 1;
+    }
+  };
+  let poolLeft = Number(req.availablePower ?? 0);
+  for (const [trait, n] of Object.entries(byTrait)) {
+    const fromPool = Math.min(n, have[trait] ?? 0);
+    poolLeft -= fromPool;
+    let missing = n - fromPool;
+    const fromRainbow = Math.min(rainbow, missing);
+    rainbow -= fromRainbow;
+    poolLeft -= fromRainbow;
+    missing -= fromRainbow;
+    take(missing, (id) => byChoice[id]?.trait === trait);
+  }
+  // Power of no particular color (the part of powerCost no trait names) can come from any rune.
+  const colored = Object.values(byTrait).reduce((a, n) => a + n, 0);
+  const generic = Math.max(0, Number(wayCost ? wayCost.power ?? 0 : req.powerCost ?? 0) - colored);
+  take(generic - Math.max(0, poolLeft), () => true);
+
+  const kept = sel.optionalCosts.filter((c) => !isTap(c) && !isRecycle(c));
+  return { ...sel, optionalCosts: [...kept, ...taps, ...recycles] };
+}
+
 function presetRecycles(req: Record<string, any>, recycles: Choice[], taps: string[], shortfall: number) {
   const out: string[] = [];
   for (const id of recyclesByLoss(recycles.map((c) => c.id), taps)) {
