@@ -29,6 +29,19 @@ function ruleChoiceLabel(prompt: Prompt | null): string | undefined {
   return pay?.metadata?.paymentWindow === "RULE_REPLACEMENT" && pay.label ? pay.label : undefined;
 }
 
+/** "等待对手支付费用" says more than "等待对手"; the server's waiting messages all start with 等待. */
+function waitingText(message?: string) {
+  return message?.startsWith("等待") ? message : "等待对手";
+}
+
+/**
+ * Prompt messages that only restate the title ("请提交战斗伤害分配" under 分配战斗伤害, "当前玩家可让过优先行动权")
+ * are left out; a message with its own content (why a choice is asked) stays.
+ */
+function ownWords(message?: string) {
+  return message && !/^(请|当前玩家)/.test(message) ? message : undefined;
+}
+
 /** A choice naming something on the table (a battlefield, a unit) reads as that card; a base as 基地. */
 function choiceText(c: Choice, objects: Record<string, GameObject>) {
   if (c.id === "BASE" || c.id.startsWith("BASE:")) return "基地";
@@ -90,14 +103,14 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
             <span title={OPENING_HINT[snapshot.openingRule as OpeningRule]}> · {openingTag(snapshot.openingRule)}</span>
           )}
         </p>
-        <h2 className="rail__title">{actionable || type === "MATCH_RESULT" ? ruleChoiceLabel(prompt) ?? view?.title ?? "行动" : "等待对手"}</h2>
-        {type !== "MAIN_ACTION" && !(actionable && ruleChoiceLabel(prompt)) && <p className="rail__msg">{view?.message || prompt?.reason}</p>}
+        {/* One status line: what to do now, or what the opponent is doing. A decision box says it itself. */}
+        <h2 className="rail__title">{actionable || type === "MATCH_RESULT" ? ruleChoiceLabel(prompt) ?? view?.title ?? "行动" : waitingText(view?.message)}</h2>
       </header>
 
       <DecisionBox
         key={prompt?.promptId ?? "none"}
         title={actionable ? ruleChoiceLabel(prompt) ?? view?.title ?? "行动" : "等待对手"}
-        message={type !== "MAIN_ACTION" && !(actionable && ruleChoiceLabel(prompt)) ? view?.message || prompt?.reason : undefined}
+        message={actionable && !ruleChoiceLabel(prompt) ? ownWords(view?.message || prompt?.reason) : undefined}
       >
         <RewindRequestBar snapshot={snapshot} prompt={prompt} meId={meId} />
         {plays}
@@ -488,10 +501,21 @@ function ChoicePanel({ prompt, objects, onHover }: { prompt: Prompt | null; obje
         })}
       </div>
       <button className="btn btn--primary btn--wide" disabled={picked.length < min} onClick={submit}>
-        {choices.length === 0 && !/^(HAND|CARD)_CHOICE$/.test(prompt?.view?.type ?? "") ? cand.label : picked.length === 0 && min === 0 ? (confirmation ? "放弃" : "不选择，继续") : `确认（${picked.length}）`}
+        {choices.length === 0 && !/^(HAND|CARD)_CHOICE$/.test(prompt?.view?.type ?? "") ? cand.label : choiceButtonText(String(md.choiceWindow ?? ""), picked.length, min, confirmation)}
       </button>
     </div>
   );
+}
+
+/**
+ * The confirm button says what the pick does. Insight recycles the picked cards and leaves the rest on top of
+ * the deck (CN 洞察); insight's order step puts the picked cards back top first.
+ */
+function choiceButtonText(window: string, picked: number, min: number, confirmation: boolean) {
+  if (window === "INSIGHT") return picked === 0 ? "都留在牌堆顶" : `回收 ${picked} 张`;
+  if (window === "INSIGHT_ORDER") return `按此顺序放回（${picked}/${min}）`;
+  if (picked === 0 && min === 0) return confirmation ? "放弃" : "不选";
+  return `确认（${picked}）`;
 }
 
 /**

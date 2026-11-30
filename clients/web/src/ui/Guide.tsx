@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
+import { setAutoPass, useAutoPassPreference } from "./table/hooks";
 
 // A first-visit tour of the table: each region is outlined where it actually is on screen, with a
 // short note on what it is for. It opens by itself once per browser and from the rail's "?" button.
@@ -10,7 +11,7 @@ const STEPS: { sel: string; title: string; text: string }[] = [
   { sel: ".fields", title: "战场", text: "双方争夺的战场。把单位移动过去即可争夺；你控制的战场每回合可以据守得分。" },
   { sel: ".side--me", title: "你的区域", text: "传奇与英雄的技能按钮在旁边；基地放打出的单位；点符文横置得法力，或回收得符能。" },
   { sel: ".hand", title: "手牌", text: "把牌拖到桌面上打出，或点一下选择操作。发光的牌现在就能打出，带浅金边的会自动横置符文付费。" },
-  { sel: ".dock", title: "行动按钮", text: "让过、结束回合（空格），以及一键横置全部符文（T）。没有可响应的牌时会自动让过。" },
+  { sel: ".dock", title: "行动按钮", text: "让过、结束回合（空格），以及一键横置全部符文（T）。没有可响应的牌时会自动让过，可在设置里关掉。" },
   { sel: ".rail", title: "提示与记录", text: "顶部说明现在该做什么，中间是结算链（上方先结算），下方是对局记录。" },
 ];
 
@@ -87,9 +88,14 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
   const on = useSoundEnabled();
   const volume = useSoundVolume();
   const ambience = useAmbienceEnabled();
+  const autoPass = useAutoPassPreference();
   return (
     <div className="settings" role="dialog" aria-label="设置" onClick={(e) => e.stopPropagation()}>
       <h3>设置</h3>
+      <label className="settings__row" title="对手行动后，如果你没有任何可以响应的牌或技能，自动让过">
+        <input type="checkbox" checked={autoPass} onChange={(e) => setAutoPass(e.target.checked)} />
+        自动让过
+      </label>
       <label className="settings__row">
         <input type="checkbox" checked={on} onChange={(e) => setSoundEnabled(e.target.checked)} />
         音效

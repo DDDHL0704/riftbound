@@ -126,19 +126,8 @@
   font-size: 24px;
   font-weight: 900;
 }
-.rail__msg {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-.rail__panel {
-  display: grid;
-  gap: 12px;
-  padding: 14px 18px;
-  max-height: 46vh;
-  overflow-y: auto;
-}
-.rail__panel:empty {
+/* While the decision box is up it carries the title; the rail keeps only the turn line. */
+body:has(.decide .decide__body > *) .rail__title {
   display: none;
 }
 .rail__sub {

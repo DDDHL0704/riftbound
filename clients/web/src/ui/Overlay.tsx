@@ -5,7 +5,7 @@ import { revealedCards } from "../game/reveal";
 import { client } from "../net/client";
 import { enabledCandidate } from "../game/actions";
 import type { Prompt, Snapshot } from "../game/types";
-import { cue, setSoundEnabled, useSoundEnabled } from "../game/sound";
+import { cue } from "../game/sound";
 
 const TEMPO: { action: string; label: string }[] = [
   { action: "PASS_PRIORITY", label: "让过" },
@@ -20,15 +20,13 @@ export const TEMPO_ACTIONS = TEMPO.map((t) => t.action);
 type DockProps = {
   prompt: Prompt | null;
   pending: boolean;
-  autoPass: boolean;
-  onToggleAutoPass: () => void;
   /** Cards and units that could still act this turn; ending the turn with some left asks twice. */
   unused: number;
   /** The player must answer a response window; the pass button calls for attention. */
   respond?: boolean;
 };
 
-export function Dock({ prompt, pending, autoPass, onToggleAutoPass, unused, respond }: DockProps) {
+export function Dock({ prompt, pending, unused, respond }: DockProps) {
   const tempo = TEMPO.filter((t) => enabledCandidate(prompt, t.action));
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -50,11 +48,6 @@ export function Dock({ prompt, pending, autoPass, onToggleAutoPass, unused, resp
   const runes = (tap?.sources ?? []).map((s) => s.id).slice(0, Number(tap?.metadata?.maxBatchSize ?? 12));
   return (
     <div className={`dock${respond ? " dock--respond" : ""}`} onClick={(e) => e.stopPropagation()}>
-      <label className="dock__auto" title="对手行动后，如果你没有任何可以响应的牌或技能，自动让过">
-        <input type="checkbox" checked={autoPass} onChange={onToggleAutoPass} />
-        自动让过
-      </label>
-      <SoundToggle />
       {runes.length >= 2 && (
         <button
           className="btn dock__runes"
@@ -165,15 +158,6 @@ function flash(el: Element | null, cls: string, ms: number) {
   void (el as HTMLElement).offsetWidth;
   el.classList.add(cls);
   setTimeout(() => el.classList.remove(cls), ms);
-}
-function SoundToggle() {
-  const on = useSoundEnabled();
-  return (
-    <label className="dock__auto" title="出牌、伤害、得分等时机的提示音">
-      <input type="checkbox" checked={on} onChange={(e) => setSoundEnabled(e.target.checked)} />
-      音效
-    </label>
-  );
 }
 
 let fxSeq = 0;
@@ -286,13 +270,19 @@ export function EventFx({ meId }: { meId: string }) {
 
 type Revealed = { id: number; cards: string[]; verb: string };
 
+/** Something the player is deciding right now: the decision box with content, or a half-built pick. */
+const DECIDING = ".decide .decide__body > *, .pickbar";
+
 /**
  * Cards revealed from a hidden zone (Teemo's five deck cards, a rune deck top, a hand) laid out large in the
  * middle of the table for both players (CN 425.1). They usually go back face down within the same resolution, so
- * the table never shows them otherwise. A click puts the row away early; the record keeps the names.
+ * the table never shows them otherwise. While the player has something to decide, the row waits small at the
+ * board's right edge instead of covering it (styles: preview.css); a click brings it back to the middle, and a
+ * click there puts it away. The record keeps the names.
  */
 export function RevealShow({ meId }: { meId: string }) {
   const [shown, setShown] = useState<Revealed | null>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     let lastSeq = client.state.eventBatches.at(-1)?.seq ?? 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -306,6 +296,7 @@ export function RevealShow({ meId }: { meId: string }) {
         const owner = e.payload?.playerId;
         const where = e.kind === "HAND_REVEALED" ? "的手牌" : "展示";
         setShown({ id: ++spotSeq, cards, verb: `${owner === meId ? "你" : "对手"}${where}` });
+        setOpen(false);
         clearTimeout(timer);
         // Long enough to read five cards; a click closes it sooner.
         timer = setTimeout(() => setShown(null), 3500 + cards.length * 700);
@@ -321,10 +312,10 @@ export function RevealShow({ meId }: { meId: string }) {
       {shown && (
         <motion.div
           key={shown.id}
-          className="reveal"
+          className={`reveal${open ? " is-open" : ""}`}
           role="status"
           aria-label={`${shown.verb}：${shown.cards.map((no) => cardInfo(no)?.name ?? no).join("、")}`}
-          onClick={() => setShown(null)}
+          onClick={() => (open || !document.querySelector(DECIDING) ? setShown(null) : setOpen(true))}
           initial={{ opacity: 0, y: -16 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
