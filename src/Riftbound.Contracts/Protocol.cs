@@ -69,6 +69,10 @@ public static class ErrorCodes
     public const string UnsupportedCardBehavior = "UNSUPPORTED_CARD_BEHAVIOR";
     public const string RecoveryInconsistent = "RECOVERY_INCONSISTENT";
     public const string PromptExpired = "PROMPT_EXPIRED";
+    public const string SealedPoolSourceInvalid = "SEALED_POOL_SOURCE_INVALID";
+    public const string SealedPoolReuseNotAllowed = "SEALED_POOL_REUSE_NOT_ALLOWED";
+    public const string SealedPoolReuseDevelopmentOnly = "SEALED_POOL_REUSE_DEVELOPMENT_ONLY";
+    public const string SealedPoolSourceUnavailable = "SEALED_POOL_SOURCE_UNAVAILABLE";
 }
 
 public static class CommandTypes
