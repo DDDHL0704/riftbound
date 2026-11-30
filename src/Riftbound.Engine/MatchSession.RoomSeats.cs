@@ -22,9 +22,16 @@ public sealed partial class MatchSession
             {
                 if (seats.ContainsKey(normalizedPlayerId))
                 {
-                    if (!reconnectTokens.TryGetValue(normalizedPlayerId, out var token) || string.IsNullOrWhiteSpace(token))
+                    if (allowFreshReconnectTokens && (!reconnectTokens.TryGetValue(normalizedPlayerId, out var freshToken)
+                        || string.IsNullOrWhiteSpace(freshToken)))
+                    {
+                        player = new PlayerSessionDto(normalizedPlayerId, seats[normalizedPlayerId], NewReconnectToken());
+                        reconnectTokens[normalizedPlayerId] = player.ReconnectToken;
+                    }
+                    else if (!reconnectTokens.TryGetValue(normalizedPlayerId, out var token) || string.IsNullOrWhiteSpace(token))
                         throw new MatchSessionException(ErrorCodes.InvalidReconnectToken, "已有玩家重连需要提供重连令牌。");
-                    player = PlayerSessionFor(normalizedPlayerId);
+                    else
+                        player = PlayerSessionFor(normalizedPlayerId);
                 }
                 else
                 {

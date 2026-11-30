@@ -352,6 +352,11 @@
       "id": "sealed-series-recovery",
       "sourceType": "SealedSeriesSqlAcceptance",
       "defaultPartition": 1
+    },
+    {
+      "id": "development-resume",
+      "sourceType": "DevelopmentResumeSqlAcceptance",
+      "defaultPartition": 2
     }
   ]
 }
