@@ -4138,13 +4138,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var optionalCosts = NormalizeOptionalCosts(command.OptionalCosts);
-        if (!TryExtractRecycleRunePaymentResourceActions(
+        if (!TryExtractTapRunePaymentResourceActions(state, intent.PlayerId, optionalCosts,
+                out var withoutTappedRunes, out _, out _)
+            || !TryExtractRecycleRunePaymentResourceActions(
                 state,
                 intent.PlayerId,
-                optionalCosts,
+                withoutTappedRunes,
                 out var behaviorOptionalCosts,
-                out var paymentResourceActions,
-                out var recycledRuneObjectIds))
+                out _,
+                out _))
         {
             return RejectWithCorePrompts(
                 state,
@@ -4158,6 +4160,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var assembleManaCost = amounts.Mana;
         var assembleAnyPowerCost = amounts.GenericPower;
         var assemblePowerCostByTrait = amounts.PowerByTrait;
+        var paymentResourceActions = optionalCosts
+            .Where(cost => IsTapRunePaymentResourceActionId(cost) || IsRecycleRunePaymentResourceActionId(cost))
+            .ToArray();
         const string paymentWindow = "ASSEMBLE_EQUIPMENT";
         var paymentId = PaymentCostRules.BuildPaymentId(
             state.Tick + 1,
@@ -4170,16 +4175,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var playerZones = state.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var objectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
-        var runePools = ApplyRecycleRunePaymentResourceActions(
-            state.RunePools,
-            playerZones,
-            cardObjects,
-            objectLocations,
-            intent.PlayerId,
-            recycledRuneObjectIds,
-            paymentEvents,
-            paymentWindow,
-            paymentId);
+        var runePools = state.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+        // Apply rune taps before recycling so one rune can provide both kinds of resource.
+        if (!TryPreviewOrderedPaymentResources(state, intent.PlayerId,
+                state.RunePools.GetValueOrDefault(intent.PlayerId, RunePool.Empty), paymentResourceActions, out _)
+            || !TryApplyOrderedPaymentResources(state, intent.PlayerId, paymentResourceActions, playerZones,
+                ref cardObjects, objectLocations, ref runePools, paymentEvents, paymentWindow, paymentId))
+        {
+            return RejectWithCorePrompts(state, AssembleEquipmentUnsupportedMessage, ErrorCodes.UnsupportedCommand);
+        }
 
         var paymentAdjustedPool = runePools.TryGetValue(intent.PlayerId, out var adjustedPool)
             ? adjustedPool
@@ -4344,10 +4348,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var optionalCosts = NormalizeOptionalCosts(command.OptionalCosts);
-        if (!TryExtractRecycleRunePaymentResourceActions(
+        if (!TryExtractTapRunePaymentResourceActions(state, intent.PlayerId, optionalCosts,
+                out var withoutTappedRunes, out _, out _)
+            || !TryExtractRecycleRunePaymentResourceActions(
                 state,
                 intent.PlayerId,
-                optionalCosts,
+                withoutTappedRunes,
                 out var behaviorOptionalCosts,
                 out _,
                 out _)

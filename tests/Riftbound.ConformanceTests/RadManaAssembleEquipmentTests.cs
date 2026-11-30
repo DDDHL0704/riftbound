@@ -75,6 +75,198 @@ public sealed class RadManaAssembleEquipmentTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(Blades, Assemble)]
+    [InlineData("SFD·030/221", "ASSEMBLE_RED")]
+    public async Task EmptyManaPoolOffersInlineRuneTapsForAssembly(string no, string assembleCost)
+    {
+        const string rune = "ASSEMBLE-RUNE";
+        var position = Position(no, onField: true);
+        var state = position with {
+            RunePools = new Dictionary<string, RunePool> { ["P1"] = RunePool.Empty, ["P2"] = RunePool.Empty },
+            CardObjects = new Dictionary<string, CardObjectState>(position.CardObjects) {
+                [rune] = new(rune, cardNo: "OGN·007/298", tags: [CardObjectTags.RuneCard, "COLOR:red"],
+                    ownerId: "P1", controllerId: "P1") },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(position.ObjectLocations) {
+                [rune] = new("P1", "BASE") },
+            PlayerZones = new Dictionary<string, PlayerZones>(position.PlayerZones) {
+                ["P1"] = position.PlayerZones["P1"] with { Base = [.. position.PlayerZones["P1"].Base, rune] } }
+        };
+        var game = new Driver(state);
+        var prompt = game.PromptFor("P1");
+        var candidate = Assert.Single(prompt.Candidates!, item => item.Action == CommandTypes.AssembleEquipment);
+        Assert.Contains(candidate.Sources!, choice => choice.Id == "UNIT");
+        Assert.Contains(candidate.Targets!, choice => choice.Id == "ALLY");
+        Assert.Contains(candidate.OptionalCosts!, choice => choice.Id == assembleCost);
+        var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
+        var requirement = Assert.Single(requirements, item => Equals(item["sourceObjectId"], "UNIT"));
+        Assert.Equal(0, requirement["availableMana"]);
+        Assert.Equal(1, requirement["availableManaWithPaymentResources"]);
+        var resources = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(requirement["paymentResourceChoices"]);
+        Assert.Contains(resources, choice => choice.Id == "TAP_RUNE:" + rune);
+        if (no == "SFD·030/221") Assert.Contains(resources, choice => choice.Id == "RECYCLE_RUNE:" + rune);
+
+        var optionalCosts = no == "SFD·030/221"
+            ? new[] { assembleCost, "TAP_RUNE:" + rune, "RECYCLE_RUNE:" + rune }
+            : new[] { assembleCost, "TAP_RUNE:" + rune };
+        await game.Act("P1", new AssembleEquipmentCommand("UNIT", "ALLY", optionalCosts));
+        Assert.True(game.State.CardObjects[rune].IsExhausted || game.State.PlayerZones["P1"].RuneDeck.Contains(rune));
+        Assert.Contains(game.Events(), entry => entry.Event.Kind == "RUNE_TAPPED");
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        if (no == "SFD·030/221") Assert.Contains(rune, game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["UNIT"].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task TargetDependentAssembleCostOffersRunesForTheMostExpensiveHost()
+    {
+        var position = Position("UNL-188/219", onField: true);
+        var cards = position.CardObjects.ToDictionary();
+        cards["ALLY"] = cards["ALLY"] with { Power = 1 };
+        cards["STRONG"] = OfficialGarenConquestBattlefieldCountTests.Printed("STRONG", "OGN·219/298", "P1") with { Power = 3 };
+        foreach (var id in new[] { "RUNE-1", "RUNE-2" })
+            cards[id] = new(id, cardNo: "OGN·007/298", tags: [CardObjectTags.RuneCard, "COLOR:red"],
+                ownerId: "P1", controllerId: "P1");
+        var zones = position.PlayerZones.ToDictionary();
+        zones["P1"] = zones["P1"] with { Base = [.. zones["P1"].Base, "STRONG", "RUNE-1", "RUNE-2"] };
+        var locations = position.ObjectLocations.ToDictionary();
+        foreach (var id in new[] { "STRONG", "RUNE-1", "RUNE-2" }) locations[id] = new("P1", "BASE");
+        var state = position with {
+            RunePools = new Dictionary<string, RunePool> { ["P1"] = RunePool.Empty, ["P2"] = RunePool.Empty },
+            PlayerZones = zones,
+            CardObjects = cards,
+            ObjectLocations = locations
+        };
+        var game = new Driver(state);
+        var prompt = game.PromptFor("P1");
+        var candidate = Assert.Single(prompt.Candidates!, item => item.Action == CommandTypes.AssembleEquipment);
+        Assert.Contains(candidate.Targets!, choice => choice.Id == "ALLY");
+        Assert.Contains(candidate.Targets!, choice => choice.Id == "STRONG");
+        var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
+        var requirement = Assert.Single(requirements, item => Equals(item["sourceObjectId"], "UNIT"));
+        var manaByTarget = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(requirement["manaCostByTargetObjectId"]);
+        Assert.Equal(2, manaByTarget["ALLY"]);
+        Assert.Equal(0, manaByTarget["STRONG"]);
+        var resources = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(requirement["paymentResourceChoices"]);
+        Assert.All(new[] { "RUNE-1", "RUNE-2" }, id => Assert.Contains(resources, choice => choice.Id == "TAP_RUNE:" + id));
+
+        await game.Act("P1", new AssembleEquipmentCommand("UNIT", "ALLY", [
+            "ASSEMBLE_3_ANY_POWER", "TAP_RUNE:RUNE-1", "TAP_RUNE:RUNE-2", "RECYCLE_RUNE:RUNE-1"
+        ]));
+        Assert.Contains("RUNE-1", game.State.PlayerZones["P1"].RuneDeck);
+        Assert.True(game.State.CardObjects["RUNE-2"].IsExhausted);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.Equal(2, game.Events().Count(entry => entry.Event.Kind == "RUNE_TAPPED"));
+        Assert.Single(game.Events(), entry => entry.Event.Kind == "RUNE_RECYCLED");
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["UNIT"].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task ReadyTypedRuneCanBeRecycledForAssemblyWhenManaIsAlreadyAvailable()
+    {
+        const string rune = "RED-ASSEMBLE-RUNE";
+        var position = Position("SFD·030/221", onField: true);
+        var cards = new Dictionary<string, CardObjectState>(position.CardObjects) {
+            [rune] = new(rune, cardNo: "OGN·007/298", isExhausted: true,
+                tags: [CardObjectTags.RuneCard, "COLOR:red"], ownerId: "P1", controllerId: "P1") };
+        var zones = new Dictionary<string, PlayerZones>(position.PlayerZones) {
+            ["P1"] = position.PlayerZones["P1"] with { Base = [.. position.PlayerZones["P1"].Base, rune] } };
+        var locations = new Dictionary<string, ObjectLocationState>(position.ObjectLocations) { [rune] = new("P1", "BASE") };
+        var state = position with {
+            RunePools = new Dictionary<string, RunePool> { ["P1"] = new(1, 0), ["P2"] = RunePool.Empty },
+            PlayerZones = zones,
+            CardObjects = cards,
+            ObjectLocations = locations
+        };
+        var game = new Driver(state);
+        var prompt = game.PromptFor("P1");
+        var candidate = Assert.Single(prompt.Candidates!, item => item.Action == CommandTypes.AssembleEquipment);
+        Assert.Contains(candidate.OptionalCosts!, choice => choice.Id == "ASSEMBLE_RED");
+        var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
+        var requirement = Assert.Single(requirements, item => Equals(item["sourceObjectId"], "UNIT"));
+        Assert.Equal(1, requirement["availableMana"]);
+        Assert.Equal(1, requirement["availableManaWithPaymentResources"]);
+        var resources = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(requirement["paymentResourceChoices"]);
+        Assert.Contains(resources, choice => choice.Id == "RECYCLE_RUNE:" + rune);
+        Assert.DoesNotContain(resources, choice => choice.Id == "TAP_RUNE:" + rune);
+
+        await game.Act("P1", new AssembleEquipmentCommand("UNIT", "ALLY", ["ASSEMBLE_RED", "RECYCLE_RUNE:" + rune]));
+        Assert.Contains(rune, game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["UNIT"].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(Blades)]
+    [InlineData(Shield)]
+    [InlineData("UNL-019/219")]
+    [InlineData("UNL-188/219")]
+    [InlineData("SFD·030/221")]
+    [InlineData("SFD·059/221")]
+    [InlineData("SFD·090/221")]
+    [InlineData("SFD·118/221")]
+    public async Task EveryImplementedManaBearingAssembleProfileAcceptsItsPromptedRuneTaps(string no)
+    {
+        Assert.True(AssembleEquipmentProfileCatalog.TryGet(no, out var profile));
+        Assert.True(profile.ManaCost > 0);
+        var position = Position(no, onField: true);
+        position = position with {
+            RunePools = new Dictionary<string, RunePool> { ["P1"] = RunePool.Empty, ["P2"] = RunePool.Empty },
+            CardObjects = new Dictionary<string, CardObjectState>(position.CardObjects) {
+                ["ALLY"] = position.CardObjects["ALLY"] with { Power = 1 } }
+        };
+        var runeTrait = string.IsNullOrWhiteSpace(profile.PowerTrait) ? RuneTrait.Red : profile.PowerTrait;
+        var runeIds = new[] { "PROFILE-RUNE-1", "PROFILE-RUNE-2", "PROFILE-RUNE-3" };
+        var cards = position.CardObjects.ToDictionary();
+        var zones = position.PlayerZones.ToDictionary();
+        var locations = position.ObjectLocations.ToDictionary();
+        foreach (var id in runeIds)
+        {
+            cards[id] = new(id, cardNo: "OGN·007/298", tags: [CardObjectTags.RuneCard, "COLOR:" + runeTrait],
+                ownerId: "P1", controllerId: "P1");
+            locations[id] = new("P1", "BASE");
+        }
+        zones["P1"] = zones["P1"] with { Base = [.. zones["P1"].Base, .. runeIds] };
+        var game = new Driver(position with { CardObjects = cards, PlayerZones = zones, ObjectLocations = locations });
+        var prompt = game.PromptFor("P1");
+        var candidate = Assert.Single(prompt.Candidates!, item => item.Action == CommandTypes.AssembleEquipment);
+        var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
+        var requirement = Assert.Single(requirements, item => Equals(item["sourceObjectId"], "UNIT"));
+        var manaByTarget = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(requirement["manaCostByTargetObjectId"]);
+        var manaCost = manaByTarget["ALLY"];
+        Assert.True(manaCost > 0, $"{no} should retain a mana cost against the one-power host.");
+        var resources = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(requirement["paymentResourceChoices"]);
+        var taps = runeIds.Take(manaCost)
+            .Select(id => "TAP_RUNE:" + id).ToArray();
+        Assert.All(taps, id => Assert.Contains(resources, choice => choice.Id == id));
+        var selected = new List<string> { profile.OptionalCost };
+        selected.AddRange(taps);
+        if (profile.PowerCost > 0)
+        {
+            const string recycle = "RECYCLE_RUNE:PROFILE-RUNE-1";
+            Assert.Contains(resources, choice => choice.Id == recycle);
+            selected.Add(recycle);
+        }
+
+        await game.Act("P1", new AssembleEquipmentCommand("UNIT", "ALLY", selected));
+        Assert.True(game.State.RunePools["P1"].Mana == 0,
+            $"{no}: base mana {profile.ManaCost}, target mana {manaCost}, payment {JsonSerializer.Serialize(Assert.Single(game.Events(), entry => entry.Event.Kind == "COST_PAID").Event.Payload)}");
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        if (profile.PowerCost > 0) Assert.Contains(runeIds[0], game.State.PlayerZones["P1"].RuneDeck);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["UNIT"].AttachedToObjectId);
+        await game.Replay();
+    }
+
     public static IEnumerable<object[]> IllegalAssembly() => new[] { Blades, Shield }.SelectMany(no =>
         new[] { "mana", "wrong-cost", "missing-cost", "extra-cost", "enemy-source", "face-down", "source-hand",
             "enemy-target", "grave-target", "equipment-target", "self-target", "hidden-target", "wrong-turn" }
