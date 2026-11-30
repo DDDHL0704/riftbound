@@ -15,6 +15,11 @@ function boonCountOf(object?: GameObject) {
   return object.tags?.includes(BOON_TAG) ? 1 : 0;
 }
 
+/** Stunned for this turn: the server marks it with the STUNNED turn effect (or the 眩晕 tag on older states). */
+export function isStunned(object?: GameObject) {
+  return Boolean(object && ((object.untilEndOfTurnEffects as string[] | undefined)?.includes("STUNNED") || object.tags?.includes("眩晕")));
+}
+
 export type HoverHandler = (cardNo: string | null, object?: GameObject, rect?: DOMRect) => void;
 
 type CardProps = {
@@ -45,6 +50,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
   const showStats = size !== "mini" && size !== "rune" && object && object.tags?.includes("CARD_TYPE:UNIT");
   const buffed = object && object.effectivePower !== object.basePower;
   const boons = boonCountOf(object);
+  const stunned = !hidden && isStunned(object);
   const cls = [
     "card",
     `card--${size}`,
@@ -60,7 +66,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
       layout={animate ? "position" : false}
       layoutId={animate && object ? object.objectId : undefined}
       transition={SPRING}
-      className={`card-slot card-slot--${size}${exhausted ? " card-slot--exhausted" : ""}`}
+      className={`card-slot card-slot--${size}${exhausted ? " card-slot--exhausted" : ""}${stunned ? " card-slot--stunned" : ""}`}
       style={style}
     >
       <button
@@ -84,19 +90,27 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
           <CardFallback name={info?.name ?? no} cost={info?.cost} />
         )}
         {peek && <span className="card__ribbon">待命</span>}
-        {showStats && !hidden && <span className={`card__power${buffed ? " card__power--changed" : ""}`}>{power}</span>}
-        {object && object.damage > 0 && <span className="card__damage">{object.damage}</span>}
-        {boons > 0 && !hidden && (
-          <span className={`card__boon${boons > 1 ? " card__boon--many" : ""}`} title={`拥有 ${boons} 个增益（每个 +1 战力）`}>
-            益{boons > 1 ? `×${boons}` : ""}
-          </span>
-        )}
-        {object?.isEmpowered && !hidden && (
-          <span className="card__empower" title={`强化 ${object.empowermentCount ?? 1} 层`}>
-            强{(object.empowermentCount ?? 1) > 1 ? `×${object.empowermentCount}` : ""}
-          </span>
-        )}
       </button>
+      {/* Outside the card face: an exhausted card turns sideways, its numbers stay upright at the slot's corners. */}
+      {showStats && !hidden && <span className={`card__power${buffed ? " card__power--changed" : ""}`}>{power}</span>}
+      {object && object.damage > 0 && <span className="card__damage">{object.damage}</span>}
+      {boons > 0 && !hidden && (
+        <span className={`card__boon${boons > 1 ? " card__boon--many" : ""}`} title={`拥有 ${boons} 个增益（每个 +1 战力）`}>
+          益{boons > 1 ? `×${boons}` : ""}
+        </span>
+      )}
+      {object?.isEmpowered && !hidden && (
+        <span className="card__empower" title={`强化 ${object.empowermentCount ?? 1} 层`}>
+          强{(object.empowermentCount ?? 1) > 1 ? `×${object.empowermentCount}` : ""}
+        </span>
+      )}
+      {stunned && (
+        <span className="card__stun" title={keywordReminder("眩晕") ?? "眩晕"} aria-label="眩晕">
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M12 12m-2.2 0a2.2 2.2 0 1 0 4.4 0a4.4 4.4 0 1 0 -8.8 0a6.6 6.6 0 1 0 13.2 0" />
+          </svg>
+        </span>
+      )}
     </motion.div>
   );
 }
@@ -191,7 +205,7 @@ export function HoverPreview({ cardNo, object, rect }: { cardNo: string; object?
           </p>
         )}
       </div>
-      {object && (unit || object.damage > 0 || object.isExhausted || object.isEmpowered || boonCountOf(object) > 0) && (
+      {object && (unit || object.damage > 0 || object.isExhausted || object.isEmpowered || boonCountOf(object) > 0 || isStunned(object)) && (
         <p className="hoverpreview__state">
           {unit && (
             <span>
@@ -201,6 +215,7 @@ export function HoverPreview({ cardNo, object, rect }: { cardNo: string; object?
           )}
           {object.damage > 0 && <span className="hoverpreview__dmg">已受 {object.damage} 点伤害</span>}
           {object.isExhausted && <span>已横置</span>}
+          {isStunned(object) && <span className="hoverpreview__dmg">眩晕</span>}
           {boonCountOf(object) > 0 && (
             <span className="hoverpreview__boon">{boonCountOf(object) > 1 ? `增益 ×${boonCountOf(object)}` : "拥有增益"}</span>
           )}
