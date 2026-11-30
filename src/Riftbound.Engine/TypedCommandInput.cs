@@ -15,6 +15,7 @@ public sealed record TypedCommandInput(
     private static readonly IReadOnlyDictionary<string, Type> CommandTypes = new Dictionary<string, Type>(StringComparer.Ordinal)
     {
         ["READY"] = typeof(ReadyCommand), ["SUBMIT_DECK"] = typeof(SubmitDeckCommand),
+        [Riftbound.Contracts.CommandTypes.Unready] = typeof(UnreadyCommand),
         ["CHOOSE_PLAY_ORDER"] = typeof(ChoosePlayOrderCommand),
         ["REQUEST_REWIND"] = typeof(RequestRewindCommand), ["ACCEPT_REWIND"] = typeof(AcceptRewindCommand),
         ["REJECT_REWIND"] = typeof(RejectRewindCommand), ["CANCEL_REWIND"] = typeof(CancelRewindCommand),

@@ -143,7 +143,15 @@ internal static partial class ActionPromptBuilder
     }
 
     internal static string PromptIdFor(MatchState state, string playerId, IReadOnlyList<string> actions)
-        => $"{state.RoomId}:{state.Tick}:{playerId}:{string.Join(",", actions)}";
+    {
+        // Replacing a deck is available in the same setup window as READY.
+        // Keep that window's ID so recorded READY commands still replay.
+        var window = state.Status == MatchStatuses.Seating && !CityOpeningRules.Enabled(state)
+            && actions is [CommandTypes.SubmitDeck, CommandTypes.Ready]
+                ? CommandTypes.Ready
+                : string.Join(",", actions);
+        return $"{state.RoomId}:{state.Tick}:{playerId}:{window}";
+    }
 
     private static ActionPromptServerFlowDto ServerFlowFor(
         MatchState state,
@@ -1728,6 +1736,7 @@ internal static partial class ActionPromptBuilder
         return action switch
         {
             CommandTypes.Ready => CandidatePresentation("setup", "ready", "primary", 20),
+            CommandTypes.Unready => CandidatePresentation("setup", "unready", "secondary", 20),
             CommandTypes.SubmitDeck => CandidatePresentation("setup", "submit-deck", "primary", 10),
             CommandTypes.ChoosePlayOrder => CandidatePresentation("setup", "choose-play-order", "primary", 5),
             CommandTypes.Mulligan => CandidatePresentation("setup", "mulligan", "primary", 30),
@@ -1856,6 +1865,7 @@ internal static partial class ActionPromptBuilder
             CommandTypes.PassFocus => CommandTemplate(CommandTypes.PassFocus),
             CommandTypes.Pass => CommandTemplate(CommandTypes.Pass),
             CommandTypes.EndTurn => CommandTemplate(CommandTypes.EndTurn),
+            CommandTypes.Unready => CommandTemplate(CommandTypes.Unready),
             CommandTypes.Surrender => CommandTemplate(CommandTypes.Surrender),
             CommandTypes.PlayCard => CommandTemplate(
                 CommandTypes.PlayCard,
