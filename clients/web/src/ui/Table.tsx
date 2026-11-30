@@ -44,6 +44,8 @@ import { ResultPanel } from "./table/ResultPanel";
 import { RuneBar } from "./table/RuneBar";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
+import { DeckViewer } from "./table/DeckViewer";
+import { loadMatchDeck } from "../game/matchDeck";
 
 export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
 
@@ -67,6 +69,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const [mulligan, setMulligan] = useState<string[]>([]);
   const [hover, setHover] = useState<Hover>(null);
   const [zoneView, setZoneView] = useState<ZoneView>(null);
+  const [deckOpen, setDeckOpen] = useState(false);
+  // Read when the deck pile is opened too: a series game registers its deck again before play.
+  const matchDeck = useMemo(() => loadMatchDeck(state.roomId, meId), [state.roomId, meId, deckOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [runeSel, setRuneSel] = useState<string[]>([]);
   const [autoPass, toggleAutoPass] = useAutoPassPreference();
   const recent = useOpponentArrivals(snapshot, meId);
@@ -562,6 +567,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   useResultSounds(winner, meId);
   const tilt = tiltHandlers();
   const myMainTurn = promptType === "MAIN_ACTION" && (snapshot.timing.turnPlayerId || snapshot.activePlayerId) === meId;
+  // During the mulligan the server already holds the first turn's player as the turn player.
+  const firstPlayerId = snapshot.timing.turnPlayerId || snapshot.activePlayerId;
+  const firstTurnText = firstPlayerId ? (firstPlayerId === meId ? "你先手" : `${opp?.name || "对手"}先手`) : undefined;
   const heroActions = (id: string) => (actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
   const pickOtherActions = pick ? (actions.get(pick.action.sourceObjectId) ?? []).filter((a) => a.key !== pick.action.key) : [];
   const dragObject = drag?.active ? objects[drag.id] : undefined;
@@ -614,6 +622,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             onOpenZone={setZoneView}
             heroActions={heroActions}
             onHeroAction={(a) => (a.cmdType === "PLAY_CARD" ? void playCard(a.sourceObjectId) : start(a))}
+            onOpenDeck={matchDeck ? () => setDeckOpen(true) : undefined}
             runeBar={
               runeSel.length > 0 ? (
                 <RuneBar
@@ -643,7 +652,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
           <AnimatePresence>
             {promptType === "MULLIGAN" && prompt?.actionable && (
-              <MulliganPanel hand={me.zones.hand} objects={objects} mulligan={mulligan} pending={state.pending} onCard={onObject} />
+              <MulliganPanel hand={me.zones.hand} objects={objects} mulligan={mulligan} pending={state.pending} order={firstTurnText} onCard={onObject} />
             )}
           </AnimatePresence>
 
@@ -700,6 +709,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               />
             )}
           </AnimatePresence>
+
+          {deckOpen && matchDeck && <DeckViewer deck={matchDeck} meId={meId} objects={objects} onClose={() => setDeckOpen(false)} />}
 
           {zoneView && (
             <ZoneViewer
