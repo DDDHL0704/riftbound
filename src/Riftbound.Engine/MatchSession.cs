@@ -6673,7 +6673,8 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, command.CmdType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return RewindAllowed || command is UnreadyCommand
+                    ? cached.Result with { IsDuplicate = true } : cached.Result;
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))
@@ -6713,6 +6714,11 @@ public sealed partial class MatchSession : IMatchSession
                 else if (TryRejectUnavailablePromptAction(state, normalizedPlayerId, command, rawCommand, out var unavailableChoice))
                     result = unavailableChoice;
                 else result = RoomMatchSeries.Choose(state, normalizedPlayerId, choice);
+            }
+            else if (command is UnreadyCommand)
+            {
+                result = TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var staleUnready)
+                    ? staleUnready : ResolveUnready(normalizedPlayerId);
             }
             else if (state.Status == MatchStatuses.Finished)
             {

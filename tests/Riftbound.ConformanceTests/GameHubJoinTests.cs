@@ -1782,7 +1782,7 @@ public sealed partial class GameHubJoinTests
         Assert.Contains(EventsFor(p1SubmitClients), gameEvent => string.Equals(gameEvent.Kind, "DECK_SUBMITTED", StringComparison.Ordinal));
         var p1SubmittedPrompt = PromptFor(p1SubmitClients, "P1");
         var p2MissingDeckPrompt = PromptFor(p1SubmitClients, "P2");
-        Assert.Equal(["READY"], p1SubmittedPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], p1SubmittedPrompt.EnabledActions());
         Assert.Equal(["SUBMIT_DECK"], p2MissingDeckPrompt.EnabledActions());
 
         var p2SubmitClients = new RecordingHubClients();
@@ -1790,11 +1790,33 @@ public sealed partial class GameHubJoinTests
             .SubmitIntent(roomId, "P2", "submit-deck-p2", SubmitDeckJson(p2Deck));
         Assert.Empty(p2SubmitClients.CallerClient.Errors);
         Assert.Contains(EventsFor(p2SubmitClients), gameEvent => string.Equals(gameEvent.Kind, "DECK_SUBMITTED", StringComparison.Ordinal));
-        Assert.Equal(["READY"], PromptFor(p2SubmitClients, "P1").EnabledActions());
-        Assert.Equal(["READY"], PromptFor(p2SubmitClients, "P2").EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], PromptFor(p2SubmitClients, "P1").EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], PromptFor(p2SubmitClients, "P2").EnabledActions());
 
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .Ready(roomId, "P1", "ready-official-p1");
+        var session = (await registry.FindAsync(roomId, default))!;
+        var readyPrompt = session.PromptFor("P1");
+        var cancelClients = new RecordingHubClients();
+        var unready = JsonSerializer.SerializeToElement(new
+        {
+            cmdType = CommandTypes.Unready,
+            promptId = readyPrompt.PromptId,
+            snapshotTick = readyPrompt.SnapshotTick
+        });
+        var cancelled = await CreateHub(cancelClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+            .SubmitIntent(roomId, "P1", "unready-official-p1", unready);
+        Assert.True(cancelled.Accepted);
+        Assert.Contains(EventsFor(cancelClients), item => item.Kind == "PLAYER_UNREADY");
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], PromptFor(cancelClients, "P1").EnabledActions());
+        await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+            .Ready(roomId, "P1", "ready-official-p1-again");
+        var retryClients = new RecordingHubClients();
+        var retry = await CreateHub(retryClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+            .SubmitIntent(roomId, "P1", "unready-official-p1", unready);
+        Assert.True(retry.Accepted);
+        Assert.Empty(retryClients.GroupClient.EventMessages);
+        Assert.Equal([CommandTypes.Unready], session.PromptFor("P1").EnabledActions());
         var readyClients = new RecordingHubClients();
         await CreateHub(readyClients, new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
             .Ready(roomId, "P2", "ready-official-p2");
