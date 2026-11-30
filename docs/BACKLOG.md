@@ -1220,6 +1220,8 @@ M 已核对旧远端分支、Windows 本地提交与脏树、主目录半途 che
 
 ## 前端（Claude）
 
+- [x] **网页接入续开、同卡池开新房，旧版本存档退回大厅（`web/resume-and-pool-reuse-20261130`）**：大厅顶部列出未完成的对局，当前版本还能接上的显示「回到对局」，接不上的显示「续开」（ADR 0008），本浏览器玩过的现开房另有「同卡池开新房」（ADR 0009），新房按卡池签名自动带入旧房组好的卡组；收到 `RECOVERY_INCONSISTENT` 时退回大厅并提示可续开。
+
 - [x] **待决定的选择改为牌区正中的浮窗（11-30 用户反馈，`web/centered-decisions-20261130`）**：选牌、付费、分配伤害、触发排序、宣战和回退请求原来都在右侧栏顶部，现在在牌区中间浮出，标题写明要决定什么；「收起」可缩成顶部小条查看牌桌，换了新的提示会自动展开。
 
 - [x] **前端需适配 #740 和 #751（装配支付）**（`web/assembly-payment-20261130` 已适配：选定单位后按 `manaCostByTargetObjectId` 补横置，按 `powerCostByTrait` 与各回收选项的颜色挑同色符文回收，先用池中符能和彩虹符能，已横置的符文优先回收；放逐之锋按所选方式的 `costsByChoice` 付费，一次 `ASSEMBLE_EQUIPMENT` 提交，横置排在回收前）。选定目标后，按该装备的 `sourceRequirements.manaCostByTargetObjectId[targetObjectId]` 和 `availableMana` 显示费用并补足横置符文。按 `powerCostByTrait`、`availablePowerByTrait`、`availableRainbowPower` 与 `paymentResourcePowerByChoice` 匹配有色费用，放逐之锋从 `optionalCostChoices` 和 `costsByChoice` 读取可用方式。用一次 `ASSEMBLE_EQUIPMENT` 提交装备、目标和 `optionalCosts`，包括费用编号及所需资源操作。同一符文的 `TAP_RUNE:<id>` 排在 `RECYCLE_RUNE:<id>` 之前。[#740](https://github.com/DDDHL0704/riftbound/pull/740) [#751](https://github.com/DDDHL0704/riftbound/pull/751)

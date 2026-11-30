@@ -11,6 +11,19 @@ export type ServerMessage<T> = {
 
 export type PlayerSession = { playerId: string; seat: string; reconnectToken: string };
 
+/** Mirrors an item of GET /dev/players/{id}/unfinished-matches (ADR 0008). */
+export type UnfinishedMatch = {
+  roomId: string;
+  status: string;
+  updatedAt: string;
+  players: { playerId: string; seat?: string }[];
+  /** The room still loads on this build: join it again. */
+  canRecoverDirectly: boolean;
+  /** Its last snapshot can open a new room (续开). */
+  canResume: boolean;
+  resumeError?: string | null;
+};
+
 export type Location = {
   playerId: string;
   zone: string;
