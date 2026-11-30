@@ -157,3 +157,71 @@ export const MIX_MAX_PACKS = 12;
 export function packMixLabel(packs: SealedPackChoice[], sets: SealedSet[]) {
   return packs.map((p) => `${sets.find((s) => s.setCode === p.setCode)?.name ?? p.setCode}×${p.count}`).join(" + ");
 }
+
+/**
+ * What a sealed room was opened with, kept per room and player so the lobby can open a new room with the
+ * same pools (ADR 0009) and the new room can pick up the deck built in the old one. `sig` identifies the
+ * player's own pool: reusing pools gives each player back exactly theirs, so the same signature finds the
+ * old room's draft.
+ */
+export type SealedPoolInfo = { sig: string; setCode: string | null; packs?: SealedPackChoice[]; bestOf: 1 | 3 };
+
+const poolKey = (roomId: string, handle: string) => `riftbound.web.sealedPool.${roomId}.${handle}`;
+
+export function poolSignature(pool: SealedPool) {
+  return pool.pool
+    .map((c) => `${c.cardNo}×${c.count}`)
+    .sort()
+    .join("|");
+}
+
+/** The ordered pack mix the room was created with, read back from the packs it opened. */
+function packChoices(pool: SealedPool): SealedPackChoice[] {
+  const out: SealedPackChoice[] = [];
+  for (const p of pool.packs) {
+    const last = out[out.length - 1];
+    if (last && last.setCode === p.setCode) last.count++;
+    else if (p.setCode) out.push({ setCode: p.setCode, count: 1 });
+  }
+  return out;
+}
+
+export function rememberPool(roomId: string, handle: string, pool: SealedPool, bestOf: number) {
+  const info: SealedPoolInfo = {
+    sig: poolSignature(pool),
+    setCode: pool.setCode,
+    ...(pool.setCode ? {} : { packs: packChoices(pool) }),
+    bestOf: bestOf === 3 ? 3 : 1,
+  };
+  try {
+    localStorage.setItem(poolKey(roomId, handle), JSON.stringify(info));
+  } catch {
+    /* the lobby just will not offer the same pools again */
+  }
+}
+
+export function readPoolInfo(roomId: string, handle: string): SealedPoolInfo | null {
+  try {
+    return JSON.parse(localStorage.getItem(poolKey(roomId, handle)) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+/** The deck this player built in another room with the very same pool, for a room that reused it. */
+export function draftFromSamePool(roomId: string, handle: string, pool: SealedPool): SealedDraft | null {
+  const sig = poolSignature(pool);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) ?? "";
+      const m = k.match(/^riftbound\.web\.sealedPool\.(.+)\.([^.]+)$/);
+      if (!m || m[1] === roomId || m[2] !== handle) continue;
+      if (JSON.parse(localStorage.getItem(k) ?? "null")?.sig !== sig) continue;
+      const old = readDraft(m[1], handle);
+      if (old.deck.mainDeck.length) return { deck: old.deck, packsOpened: pool.packs.length };
+    }
+  } catch {
+    /* start from an empty deck */
+  }
+  return null;
+}

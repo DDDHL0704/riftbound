@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { client, type ClientState } from "../net/client";
 import { cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
-import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt } from "../game/types";
-import { MIX_MAX_PACKS, MIX_MIN_PACKS, packMixLabel } from "../game/sealed";
+import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
+import { MIX_MAX_PACKS, MIX_MIN_PACKS, packMixLabel, readPoolInfo } from "../game/sealed";
 import { deckProblems, newDeckFrom, parseDeck, saveDeck, useCustomDecks, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
 import { preloadArt } from "../game/art";
@@ -116,6 +116,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         </p>
       </header>
       <section className="lobby__grid">
+        <Unfinished handle={state.handle} disabled={matching} />
         <div className="lobby__block">
           <h2>快速匹配</h2>
           {matching ? (
@@ -248,6 +249,74 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       </section>
       <Records server={state.server} handle={state.handle} />
     </main>
+  );
+}
+
+const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用的存档", SNAPSHOT_INCOMPATIBLE: "存档和当前版本不兼容" };
+
+/**
+ * This player's unfinished matches on a development server with saves (ADR 0008). A match the running build
+ * still loads is joined again; one saved by another build can be continued in a new room from its last
+ * snapshot (续开). A sealed room this browser played can also open a new room with the same pools, carrying
+ * the deck built there (ADR 0009). The block is absent when there is nothing unfinished.
+ */
+function Unfinished({ handle, disabled }: { handle: string; disabled: boolean }) {
+  const [list, setList] = useState<UnfinishedMatch[]>([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void client.listUnfinished().then((l) => alive && setList(l));
+    return () => {
+      alive = false;
+    };
+  }, [handle]);
+  if (!list.length) return null;
+  const run = async (task: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await task();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="lobby__block lobby__block--wide">
+      <h2>未完成的对局</h2>
+      <ul className="rooms">
+        {list.map((m) => {
+          const others = m.players.map((p) => p.playerId).filter((id) => id !== handle);
+          const pool = readPoolInfo(m.roomId, handle);
+          return (
+            <li key={m.roomId}>
+              <span className="rooms__code">{m.roomId}</span>
+              <span className="muted">
+                {others.length ? `对 ${others.join("、")}` : "等待对手"} · {new Date(m.updatedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+              </span>
+              {m.canRecoverDirectly ? (
+                <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void run(() => client.joinRoom(m.roomId))}>
+                  回到对局
+                </button>
+              ) : m.canResume ? (
+                <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void run(() => client.resumeMatch(m.roomId))}>
+                  续开
+                </button>
+              ) : (
+                <span className="muted small">{RESUME_ERRORS[m.resumeError ?? ""] ?? "暂时无法继续"}</span>
+              )}
+              {pool && !m.canRecoverDirectly && (
+                <button
+                  className="btn btn--small"
+                  disabled={disabled || busy}
+                  onClick={() => void run(() => client.createSealedRoom(pool.setCode, pool.bestOf, pool.packs, m.roomId))}
+                >
+                  同卡池开新房
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

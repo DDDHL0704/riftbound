@@ -14,7 +14,9 @@ import {
   fieldUsesLeft,
   MAX_TRAITS,
   poolCounts,
+  draftFromSamePool,
   readDraft,
+  rememberPool,
   sealedProblems,
   SEALED_MAIN_MIN,
   seriesScore,
@@ -56,16 +58,20 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
   // A new game starts from the last deck, minus any battlefield that has now been used up.
   const gameNumber = series?.gameNumber ?? 1;
   useEffect(() => {
-    if (!pool || draft.forGame === gameNumber) return;
+    if (!pool) return;
+    rememberPool(state.roomId, state.handle, pool, bestOf);
+    if (draft.forGame === gameNumber) return;
     if (lock !== "none") return update({ ...draft, forGame: gameNumber, packsOpened: pool.packs.length, deck });
+    // A room opened with the pools of an earlier one (ADR 0009) starts from the deck built there.
+    const base = draft.deck.mainDeck.length ? draft : (draftFromSamePool(state.roomId, state.handle, pool) ?? draft);
     const owned = poolCounts(pool);
     const left = new Map<string, number>();
-    const battlefields = draft.deck.battlefields.filter((no) => {
+    const battlefields = base.deck.battlefields.filter((no) => {
       const uses = fieldUsesLeft(no, owned.get(no) ?? 0, series?.usedBattlefields[state.handle]) - (left.get(no) ?? 0);
       left.set(no, (left.get(no) ?? 0) + 1);
       return uses > 0;
     });
-    update({ ...draft, forGame: gameNumber, deck: { ...draft.deck, battlefields } });
+    update({ ...base, forGame: gameNumber, deck: { ...base.deck, battlefields } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameNumber, pool]);
 
