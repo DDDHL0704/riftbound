@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Npgsql;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -314,7 +315,11 @@ internal static class RoomSeatJournalSqlAcceptance
                     var reconnected = await session.ReconnectPlayerAsync(actor, tokens[actor], default); tokens[actor] = reconnected.ReconnectToken;
                     var expected = current.PlayerViews[actor];
                     Check(MatchStateHasher.HashValue(session.SnapshotFor(actor)) == MatchStateHasher.HashValue(expected.Snapshot), "Actual cold private snapshot differs.");
-                    Check(MatchStateHasher.HashValue(session.PromptFor(actor)) == MatchStateHasher.HashValue(expected.Prompt), "Actual cold private prompt differs.");
+                    // Stored metadata is JSON with camel-case keys. Apply the same naming policy to the live DTOs.
+                    var savedPrompt = JsonSerializer.SerializeToNode(expected.Prompt, json);
+                    var coldPrompt = JsonSerializer.SerializeToNode(session.PromptFor(actor), json);
+                    Check(JsonNode.DeepEquals(savedPrompt, coldPrompt),
+                        $"Cold private prompt differs in room '{room}' at '{label}', tick {current.CurrentTick}, event {current.LastEventSequence}, for '{actor}'.");
                 }
                 cold++;
                 await session.EnsurePlayerAsync(tokens.Keys.First(), default); warm++;
