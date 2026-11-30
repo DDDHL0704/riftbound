@@ -1543,7 +1543,10 @@ internal static partial class ActionPromptBuilder
         var availableMana = PaymentCostRules.AvailableMana(runePool, ManaPaymentPurpose.Other, state);
         // A host can reduce the assembly mana price. Count ready runes before filtering payable hosts.
         var availableManaWithPaymentResources = AbilityAvailableManaWithRuneTaps(state, playerId, runePool, ManaPaymentPurpose.Other);
-        var paymentResourcePowerByTrait = AssembleEquipmentPaymentResourcePowerByTrait(state, playerId, assembleProfile);
+        var recycleChoices = RecycleRunePaymentResourceChoices(state, playerId, assembleProfile.PaymentResourceReason);
+        var powerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, recycleChoices);
+        // Recycling always produces the rune's own trait, even during an assembly of another color.
+        var paymentResourcePowerByTrait = CandidatePowerByTrait(powerByChoice);
         var targetChoices = AssembleEquipmentTargetChoicesForSource(
             state,
             playerId,
@@ -1563,11 +1566,17 @@ internal static partial class ActionPromptBuilder
         var maximumManaCost = manaCostByTargetObjectId.Count > 0
             ? manaCostByTargetObjectId.Values.Max()
             : assembleProfile.ManaCost;
-        var paymentResourceChoices = AssembleEquipmentPaymentResourceChoices(state, playerId, assembleProfile)
+        var paymentResourceChoices = recycleChoices
             .Concat(availableMana < maximumManaCost
                 ? AbilityTapRunePaymentChoices(state, playerId, "横置符文获得法力并支付装配费用") : [])
             .ToArray();
-        var costChoices = new[] { new ActionPromptChoiceDto(assembleProfile.OptionalCost, assembleProfile.OptionalCostLabel) }
+        var canPayResourceCost = !assembleProfile.HasExhaustUnitAlternative
+            || targetChoices.Any(target => CanPayAssembleEquipmentCost(state, playerId, runePool,
+                assembleProfile, paymentResourcePowerByTrait, availableManaWithPaymentResources,
+                manaCostByTargetObjectId[target.Id]));
+        ActionPromptChoiceDto[] resourceCostChoices = canPayResourceCost
+            ? [new(assembleProfile.OptionalCost, assembleProfile.OptionalCostLabel)] : [];
+        var costChoices = resourceCostChoices
             .Concat(assembleProfile.HasExhaustUnitAlternative
                 ? CoreRuleEngine.EquipmentExhaustCostChoices(state, playerId).Select(id => new ActionPromptChoiceDto(id,
                     "让友方单位变为休眠状态：" + ObjectChoice(state, id[CoreRuleEngine.ExhaustFriendlyUnitOptionalCostPrefix.Length..], "装配费用").Label)) : [])
@@ -1582,7 +1591,7 @@ internal static partial class ActionPromptBuilder
             additionalCostChoices,
             AssembleEquipmentRequiredAdditionalCostChoiceCount(assembleProfile),
             paymentResourceChoices,
-            AssembleEquipmentPaymentResourcePowerByChoice(state, playerId, assembleProfile),
+            powerByChoice,
             PlayCardAvailablePowerByTrait(runePool, new Dictionary<string, int>(StringComparer.Ordinal)),
             PlayCardAvailablePowerByTrait(runePool, paymentResourcePowerByTrait),
             assembleProfile.HasExhaustUnitAlternative ? [] : [assembleProfile.OptionalCost],
@@ -1596,7 +1605,10 @@ internal static partial class ActionPromptBuilder
             null) { PowerReachability = new RunePaymentReachability(runePool, paymentResourcePowerByTrait),
                 HasAlternativeCost = assembleProfile.HasExhaustUnitAlternative,
                 AvailableMana = availableMana,
-                AvailableManaWithPaymentResources = availableManaWithPaymentResources };
+                AvailableManaWithPaymentResources = availableManaWithPaymentResources,
+                AvailablePower = runePool.TotalPower,
+                AvailableRainbowPower = runePool.Power,
+                PowerCostByTrait = CoreRuleEngine.AssembleEquipmentPowerCostByTrait(assembleProfile) };
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> AssembleEquipmentTargetChoicesForSource(
@@ -1611,18 +1623,20 @@ internal static partial class ActionPromptBuilder
             ? currentPool
             : RunePool.Empty;
 
+        var canPayByExhaustingUnit = assembleProfile.HasExhaustUnitAlternative
+            && CoreRuleEngine.EquipmentExhaustCostChoices(state, playerId).Length > 0;
         return ControlledBoardObjects(state, playerId)
             .Where(objectId => !string.Equals(objectId, sourceObjectId, StringComparison.Ordinal))
             .Where(objectId => IsImplementedAssembleEquipmentTarget(state, playerId, objectId))
             .Where(objectId => state.CardObjects.TryGetValue(objectId, out var targetState)
-                && CanPayAssembleEquipmentCost(
+                && (canPayByExhaustingUnit || CanPayAssembleEquipmentCost(
                     state,
                     playerId,
                     runePool,
                     assembleProfile,
                     paymentResourcePowerByTrait,
                     availableManaWithPaymentResources,
-                    AssembleEquipmentManaCost(state, assembleProfile, targetState)))
+                    AssembleEquipmentManaCost(state, assembleProfile, targetState))))
             .Select(objectId => ObjectChoice(state, objectId, "implemented controlled unit host"))
             .ToArray();
     }
@@ -1742,7 +1756,8 @@ internal static partial class ActionPromptBuilder
             ? currentPool
             : RunePool.Empty;
         var availableManaWithPaymentResources = AbilityAvailableManaWithRuneTaps(state, playerId, runePool, ManaPaymentPurpose.Other);
-        var paymentResourcePowerByTrait = AssembleEquipmentPaymentResourcePowerByTrait(state, playerId, assembleProfile);
+        var recycleChoices = RecycleRunePaymentResourceChoices(state, playerId, assembleProfile.PaymentResourceReason);
+        var paymentResourcePowerByTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, recycleChoices);
         var targetChoices = AssembleEquipmentTargetChoicesForSource(
             state,
             playerId,
@@ -1774,15 +1789,7 @@ internal static partial class ActionPromptBuilder
             return false;
         }
 
-        return targetChoices.Any(targetChoice => state.CardObjects.TryGetValue(targetChoice.Id, out var targetState)
-            && CanPayAssembleEquipmentCost(
-                state,
-                playerId,
-                runePool,
-                assembleProfile,
-                paymentResourcePowerByTrait,
-                availableManaWithPaymentResources,
-                AssembleEquipmentManaCost(state, assembleProfile, targetState)));
+        return true;
     }
 
     private static AssembleEquipmentProfile? AssembleEquipmentProfileForObject(MatchState state, string objectId)
@@ -1803,8 +1810,6 @@ internal static partial class ActionPromptBuilder
         int availableManaWithPaymentResources,
         int manaCost)
     {
-        if (assembleProfile.HasExhaustUnitAlternative && CoreRuleEngine.EquipmentExhaustCostChoices(state, playerId).Length > 0)
-            return true;
         runePool = PaymentCostRules.PowerPoolForPurpose(runePool, PowerPaymentPurpose.Equipment);
         if (availableManaWithPaymentResources < manaCost)
         {
@@ -1849,90 +1854,6 @@ internal static partial class ActionPromptBuilder
                 choice => choice.Id,
                 choice => AssembleEquipmentTargetPowerManaReduction(state, assembleProfile, state.CardObjects[choice.Id]),
                 StringComparer.Ordinal);
-    }
-
-    private static IReadOnlyList<ActionPromptChoiceDto> AssembleEquipmentPaymentResourceChoices(
-        MatchState state,
-        string playerId,
-        AssembleEquipmentProfile assembleProfile)
-        => RecycleRunePaymentResourceChoices(state, playerId, assembleProfile.PaymentResourceReason);
-
-    private static IReadOnlyDictionary<string, int> AssembleEquipmentPaymentResourcePowerByTrait(
-        MatchState state,
-        string playerId,
-        AssembleEquipmentProfile assembleProfile)
-    {
-        var choices = AssembleEquipmentPaymentResourceChoices(state, playerId, assembleProfile);
-        if (choices.Count == 0)
-        {
-            return new Dictionary<string, int>(StringComparer.Ordinal);
-        }
-
-        if (AssembleEquipmentUsesAnyPower(assembleProfile))
-        {
-            var choiceIds = choices
-                .Select(choice => choice.Id)
-                .ToHashSet(StringComparer.Ordinal);
-            var powerByTrait = state.PlayerZones.TryGetValue(playerId, out var zones)
-                ? zones.Base
-                    .Where(objectId => choiceIds.Contains($"{RecycleRunePaymentOptionalCostPrefix}{objectId}"))
-                    .Select(objectId => state.CardObjects.TryGetValue(objectId, out var runeState)
-                        && TryGetRuneTrait(runeState, out var runeTrait)
-                            ? runeTrait
-                            : string.Empty)
-                    .Where(trait => !string.IsNullOrWhiteSpace(trait))
-                    .GroupBy(trait => trait, StringComparer.Ordinal)
-                    .ToDictionary(
-                        group => group.Key,
-                        group => group.Count() * BasicRuneRecyclePowerGain,
-                        StringComparer.Ordinal)
-                : new Dictionary<string, int>(StringComparer.Ordinal);
-
-            return powerByTrait;
-        }
-
-        return new Dictionary<string, int>(StringComparer.Ordinal)
-        {
-            [assembleProfile.PowerTrait] = choices.Count * BasicRuneRecyclePowerGain
-        };
-    }
-
-    private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, object?>> AssembleEquipmentPaymentResourcePowerByChoice(
-        MatchState state,
-        string playerId,
-        AssembleEquipmentProfile assembleProfile)
-    {
-        var choices = AssembleEquipmentPaymentResourceChoices(state, playerId, assembleProfile);
-        if (choices.Count == 0)
-        {
-            return new Dictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.Ordinal);
-        }
-
-        var metadata = choices.ToDictionary(
-            choice => choice.Id,
-            choice =>
-            {
-                var trait = assembleProfile.PowerTrait;
-                if (AssembleEquipmentUsesAnyPower(assembleProfile)
-                    && choice.Id.StartsWith(RecycleRunePaymentOptionalCostPrefix, StringComparison.Ordinal))
-                {
-                    var objectId = choice.Id[RecycleRunePaymentOptionalCostPrefix.Length..];
-                    if (state.CardObjects.TryGetValue(objectId, out var runeState)
-                        && TryGetRuneTrait(runeState, out var runeTrait))
-                    {
-                        trait = runeTrait;
-                    }
-                }
-
-                return (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>(StringComparer.Ordinal)
-                {
-                    ["trait"] = trait,
-                    ["power"] = BasicRuneRecyclePowerGain
-                };
-            },
-            StringComparer.Ordinal);
-
-        return metadata;
     }
 
     private static bool AssembleEquipmentUsesAnyPower(AssembleEquipmentProfile assembleProfile)

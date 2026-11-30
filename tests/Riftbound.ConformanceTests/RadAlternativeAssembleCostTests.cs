@@ -136,10 +136,13 @@ public sealed class RadAlternativeAssembleCostTests
         await Reject(state, new AssembleEquipmentCommand("GEAR", "HOST", costs));
     }
 
-    [Fact]
-    public void PromptsOfferOneBaseCostChoiceIncludingTheHostWithItsOwnAmounts()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PromptsOfferPayableBaseCostsIncludingTheHostWithItsOwnAmounts(bool hasPower)
     {
-        var state = Position() with { RunePools = new Dictionary<string, RunePool> { ["P1"] = RunePool.Empty, ["P2"] = RunePool.Empty } };
+        var state = Position() with { RunePools = new Dictionary<string, RunePool> {
+            ["P1"] = new(0, hasPower ? 1 : 0), ["P2"] = RunePool.Empty } };
         var prompt = ResolutionResult.BuildPrompts(state)["P1"];
         var candidate = Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.AssembleEquipment);
         Assert.True(candidate.Enabled);
@@ -147,11 +150,12 @@ public sealed class RadAlternativeAssembleCostTests
         var source = Assert.Single(Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(metadata["sourceRequirements"]),
             r => Equals(r["sourceObjectId"], "GEAR"));
         var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(source["optionalCostChoices"]);
-        Assert.Equal(new[] { PowerCost, Exhaust("HOST") }, choices.Select(c => c.Id));
+        Assert.Equal(hasPower ? [PowerCost, Exhaust("HOST")] : new[] { Exhaust("HOST") }, choices.Select(c => c.Id));
         Assert.Empty(Assert.IsAssignableFrom<IEnumerable<string>>(source["requiredOptionalCosts"]));
         Assert.Equal(1, source["requiredOptionalCostChoiceCount"]);
         var amounts = JsonSerializer.SerializeToElement(source["costsByChoice"]);
-        Assert.Equal(1, amounts.GetProperty(PowerCost).GetProperty("power").GetInt32());
+        if (hasPower) Assert.Equal(1, amounts.GetProperty(PowerCost).GetProperty("power").GetInt32());
+        else Assert.False(amounts.TryGetProperty(PowerCost, out _));
         Assert.Equal(0, amounts.GetProperty(Exhaust("HOST")).GetProperty("power").GetInt32());
         Assert.DoesNotContain(Exhaust("HOST"), JsonSerializer.Serialize(ResolutionResult.BuildPrompts(state)["P2"]));
     }
