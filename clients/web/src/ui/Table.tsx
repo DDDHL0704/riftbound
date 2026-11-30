@@ -47,6 +47,7 @@ import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
 import { DeckViewer } from "./table/DeckViewer";
 import { loadMatchDeck } from "../game/matchDeck";
+import { usePractice } from "../ai/practice";
 
 export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
 
@@ -74,7 +75,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // Read when the deck pile is opened too: a series game registers its deck again before play.
   const matchDeck = useMemo(() => loadMatchDeck(state.roomId, meId), [state.roomId, meId, deckOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [runeSel, setRuneSel] = useState<string[]>([]);
-  const [autoPass, toggleAutoPass] = useAutoPassPreference();
+  const autoPass = useAutoPassPreference();
   const recent = useOpponentArrivals(snapshot, meId);
   const banner = useTurnBanner(snapshot, meId);
 
@@ -585,7 +586,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const myMainTurn = promptType === "MAIN_ACTION" && (snapshot.timing.turnPlayerId || snapshot.activePlayerId) === meId;
   // During the mulligan the server already holds the first turn's player as the turn player.
   const firstPlayerId = snapshot.timing.turnPlayerId || snapshot.activePlayerId;
-  const firstTurnText = firstPlayerId ? (firstPlayerId === meId ? "你先手" : `${opp?.name || "对手"}先手`) : undefined;
+  // In practice the opponent's name is the bot's generated handle; it reads as 电脑, as in the record.
+  const practice = usePractice();
+  const oppName = practice?.roomId === state.roomId ? "电脑" : opp?.name || "对手";
+  const firstTurnText = firstPlayerId ? (firstPlayerId === meId ? "你先手" : `${oppName}先手`) : undefined;
   const heroActions = (id: string) => (actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
   const pickOtherActions = pick ? (actions.get(pick.action.sourceObjectId) ?? []).filter((a) => a.key !== pick.action.key) : [];
   const dragObject = drag?.active ? objects[drag.id] : undefined;
@@ -698,9 +702,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             <Dock
               prompt={prompt}
               pending={state.pending}
-              autoPass={autoPass}
               unused={myMainTurn ? [...actions].filter(([id, list]) => !isRune(id) && list.some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE")).length : 0}
-              onToggleAutoPass={toggleAutoPass}
               respond={awaitingResponse}
             />
           )}
@@ -766,8 +768,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         <ChainArrows snapshot={snapshot} meId={meId} />
         <EventFx meId={meId} />
         <Stage meId={meId} />
-        <Spotlight meId={meId} />
-        <RevealShow meId={meId} />
+        {/* The result page is the last word: a late play or reveal does not cover it. */}
+        {!winner && <Spotlight meId={meId} />}
+        {!winner && <RevealShow meId={meId} />}
         <AnimatePresence>{hover && !drag?.active && <HoverPreview key={hover.cardNo + (hover.object?.objectId ?? "")} {...hover} />}</AnimatePresence>
         {drag?.active && (
           <div className="dragghost" style={{ left: drag.x - drag.ox, top: drag.y - drag.oy }} aria-hidden>

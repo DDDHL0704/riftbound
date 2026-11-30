@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
 import { cue, wantAmbience } from "../../game/sound";
@@ -116,25 +116,37 @@ export function useTurnBanner(snapshot: Snapshot, meId: string) {
 
 const AUTO_PASS_KEY = "riftbound.web.autoPass";
 
-/** The player's auto-pass preference, remembered in this browser (on unless turned off). */
+let autoPassOn = (() => {
+  try {
+    return localStorage.getItem(AUTO_PASS_KEY) !== "off";
+  } catch {
+    return true;
+  }
+})();
+const autoPassListeners = new Set<() => void>();
+
+/**
+ * The player's auto-pass preference, remembered in this browser (on unless turned off). One shared value:
+ * the settings panel changes it and the table reads it.
+ */
 export function useAutoPassPreference() {
-  const [autoPass, setAutoPass] = useState(() => {
-    try {
-      return localStorage.getItem(AUTO_PASS_KEY) !== "off";
-    } catch {
-      return true;
-    }
-  });
-  const toggle = () => {
-    const next = !autoPass;
-    setAutoPass(next);
-    try {
-      localStorage.setItem(AUTO_PASS_KEY, next ? "on" : "off");
-    } catch {
-      /* preference simply isn't remembered */
-    }
-  };
-  return [autoPass, toggle] as const;
+  return useSyncExternalStore(
+    (listener) => {
+      autoPassListeners.add(listener);
+      return () => autoPassListeners.delete(listener);
+    },
+    () => autoPassOn,
+  );
+}
+
+export function setAutoPass(on: boolean) {
+  autoPassOn = on;
+  try {
+    localStorage.setItem(AUTO_PASS_KEY, on ? "on" : "off");
+  } catch {
+    /* preference simply isn't remembered */
+  }
+  autoPassListeners.forEach((l) => l());
 }
 
 /**
