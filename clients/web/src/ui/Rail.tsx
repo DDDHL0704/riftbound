@@ -678,7 +678,8 @@ function compact(entries: ClientState["log"]) {
     prevKind = e.kind;
     if (echo) continue;
     const last = out[out.length - 1];
-    if (last && last.entry.text === e.text && last.entry.tone === e.tone) last.count++;
+    // Two reveals read alike but show different cards, so they are never folded into one line.
+    if (last && last.entry.text === e.text && last.entry.tone === e.tone && !e.cards && !last.entry.cards) last.count++;
     else out.push({ entry: e, count: 1 });
   }
   return out;
@@ -756,6 +757,19 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
           return (
             <li key={entry.id} className={`log__item log__item--${entry.tone}`}>
               {linkNames(text, byName)}
+              {entry.cards && (
+                <>
+                  ：
+                  {entry.cards.map((no, i) => (
+                    <span key={i}>
+                      {i > 0 && "、"}
+                      <span className="cardref" data-card-no={no}>
+                        「{cardName(no)}」
+                      </span>
+                    </span>
+                  ))}
+                </>
+              )}
               {count > 1 && <span className="log__count">×{count}</span>}
             </li>
           );

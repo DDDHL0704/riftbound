@@ -149,3 +149,35 @@
   color: var(--glacier);
   text-shadow: 0 0 18px rgba(111, 208, 238, 0.6);
 }
+
+/* Cards revealed from a hidden zone, in a row across the middle of the table; a click puts them away. */
+.reveal {
+  position: fixed;
+  /* Centered over the board, between the score spine and the rail. */
+  left: calc(var(--spine-w) + (100vw - var(--spine-w) - var(--rail-w)) / 2);
+  top: 50%;
+  translate: -50% -50%;
+  z-index: 70;
+  display: grid;
+  justify-items: center;
+  max-width: calc(100vw - var(--spine-w) - var(--rail-w) - 24px);
+  padding: 16px 20px 20px;
+  border-radius: 18px;
+  background: rgba(15, 11, 22, 0.82);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+}
+.reveal__cards {
+  display: flex;
+  gap: 12px;
+  perspective: 900px;
+}
+.reveal__cards img {
+  width: clamp(96px, 17vh, 170px);
+  min-width: 0;
+  flex: 0 1 auto;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 2px var(--glacier),
+    0 12px 28px rgba(0, 0, 0, 0.6);
+}

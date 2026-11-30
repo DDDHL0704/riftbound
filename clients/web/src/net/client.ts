@@ -1,6 +1,7 @@
 import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { saveMatchDeck } from "../game/matchDeck";
+import { revealedCards } from "../game/reveal";
 import type {
   CommandReceipt,
   GameEvent,
@@ -14,7 +15,8 @@ import type {
   Snapshot,
 } from "../game/types";
 
-export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info" };
+/** `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. */
+export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info"; cards?: string[] };
 
 export type EventBatch = { seq: number; events: GameEvent[] };
 
@@ -233,7 +235,12 @@ export class GameClient {
         tally[who] = { ...tally[who], [e.kind]: (tally[who]?.[e.kind] ?? 0) + 1 };
       }
       this.set({ eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20), tally });
-      this.pushLog(events.map((e) => ({ tick: m.serverTick, kind: e.kind, text: e.description, tone: "event" as const })));
+      this.pushLog(
+        events.map((e) => {
+          const cards = revealedCards(e);
+          return { tick: m.serverTick, kind: e.kind, text: e.description, tone: "event" as const, ...(cards.length ? { cards } : {}) };
+        }),
+      );
     });
     connection.on("Error", (m: ServerMessage<{ code: string; message: string }>) => {
       const text = readableError(m.payload?.code, m.payload?.message);
