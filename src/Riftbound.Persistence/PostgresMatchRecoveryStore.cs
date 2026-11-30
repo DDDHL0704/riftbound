@@ -90,7 +90,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             playerViews,
             authoritativeState,
             metadata.CurrentTick,
-            spectatorReplayFrame).Concat(inputErrors).ToArray();
+            spectatorReplayFrame, metadata.DevelopmentResumeState?.Tick ?? 0).Concat(inputErrors).ToArray();
 
         return new MatchRecoveryFrame(
             metadata.RoomId,

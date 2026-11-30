@@ -215,7 +215,16 @@ public static class MatchActionLogReplayer
             errors.Add("action-log replay audit requires replay initial state");
         }
 
-        if (recovery.ReplayInitialState is { } replayInitialState)
+        if (recovery.ReplayInitialState is { } resumeBaseline && recovery.IsDevelopmentResume)
+        {
+            // The new journal starts at the imported position, including its turn and random cursor.
+            if (resumeBaseline.RoomId != recovery.RoomId || resumeBaseline.Tick < 0
+                || resumeBaseline.Tick != recovery.Commands[0].StartedTick
+                || resumeBaseline.Seed != recovery.OpeningSeed
+                || recovery.AuthoritativeState is { } finalState && !StringMapEquals(resumeBaseline.Seats, finalState.Seats))
+                errors.Add("development resume baseline does not match the new room journal");
+        }
+        else if (recovery.ReplayInitialState is { } replayInitialState)
         {
             if (!string.Equals(replayInitialState.RoomId, recovery.RoomId, StringComparison.Ordinal))
             {
@@ -1195,10 +1204,11 @@ public static partial class MatchRecoveryValidator
         IReadOnlyDictionary<string, RecoveredPlayerView> playerViews,
         MatchState? authoritativeState = null,
         long? currentTick = null,
-        MatchReplayFrame? spectatorReplayFrame = null)
+        MatchReplayFrame? spectatorReplayFrame = null,
+        long initialTick = 0)
     {
         return ValidateFrame(roomId, lastEventSequence, commands, events, playerViews,
-            authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: true);
+            authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: true, initialTick);
     }
 
     // A component fixture has no journal. This checks its state and views, but
@@ -1224,7 +1234,8 @@ public static partial class MatchRecoveryValidator
         MatchState? authoritativeState,
         long? currentTick,
         MatchReplayFrame? spectatorReplayFrame,
-        bool requireAcceptedBattleHistory)
+        bool requireAcceptedBattleHistory,
+        long initialTick = 0)
     {
         var errors = new List<string>();
         if (authoritativeState is { } inputState && !RuleInputIdentity.IsCurrentState(inputState))
@@ -1291,7 +1302,8 @@ public static partial class MatchRecoveryValidator
             commandPlayerIds,
             commandPlayerScopeLabel,
             errors,
-            allowAbsentDeckRoles: authoritativeState?.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed);
+            allowAbsentDeckRoles: authoritativeState?.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed,
+            initialTick: initialTick);
         var visibleState = authoritativeState is null ? null : CoreRuleEngine.VisibleRuleChoiceState(authoritativeState);
         ValidatePlayerViews(currentTick, lastEventSequence, playerViews, errors, visibleState);
         ValidatePlayerViewAgreement(playerViews, errors);
