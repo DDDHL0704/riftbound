@@ -1077,7 +1077,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             recovery.PlayerViews,
             recovery.AuthoritativeState,
             recovery.CurrentTick,
-            recovery.SpectatorReplayFrame);
+            recovery.SpectatorReplayFrame,
+            recovery.IsDevelopmentResume ? recovery.ReplayInitialState?.Tick ?? 0 : 0);
         if (validationErrors.Count > 0)
         {
             logRecoveryFailure?.Invoke(roomId, recovery.LastEventSequence,
