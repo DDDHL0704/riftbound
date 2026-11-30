@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { client, type ClientState } from "../net/client";
 import { cardName, choiceCardNo, paymentChoiceLabel } from "../game/cards";
@@ -93,7 +94,11 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
         {type !== "MAIN_ACTION" && !(actionable && ruleChoiceLabel(prompt)) && <p className="rail__msg">{view?.message || prompt?.reason}</p>}
       </header>
 
-      <div className="rail__panel">
+      <DecisionBox
+        key={prompt?.promptId ?? "none"}
+        title={actionable ? ruleChoiceLabel(prompt) ?? view?.title ?? "行动" : "等待对手"}
+        message={type !== "MAIN_ACTION" && !(actionable && ruleChoiceLabel(prompt)) ? view?.message || prompt?.reason : undefined}
+      >
         <RewindRequestBar snapshot={snapshot} prompt={prompt} meId={meId} />
         {plays}
         {/* Battles usually come from the start-battle prompt, but the server may also offer one as a main action. */}
@@ -107,7 +112,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
         )}
         {enabledCandidate(prompt, "PAY_COST") && <PayPanel prompt={prompt} objects={objects} pool={snapshot.players[meId]?.runePool} />}
         <GenericPanel prompt={prompt} />
-      </div>
+      </DecisionBox>
 
       <Preview snapshot={snapshot} objects={objects} />
       <StackView snapshot={snapshot} objects={objects} meId={meId} onHover={onHover} />
@@ -150,6 +155,30 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
   );
 }
 
+
+/**
+ * Whatever the player has to decide now (cards to choose, a payment, damage, trigger order, a battle, a
+ * rewind request) floats over the middle of the board instead of the corner of the rail, so it is not missed.
+ * It hides itself while none of its panels has anything to show. "收起" folds it into a small bar to look at
+ * the board underneath; a new prompt opens it again (the box is keyed by prompt).
+ * Rendered into <body>: a fixed box inside the rail would be clipped by the rail's own scrolling.
+ */
+function DecisionBox({ title, message, children }: { title: string; message?: string; children: ReactNode }) {
+  const [folded, setFolded] = useState(false);
+  return createPortal(
+    <div className={`decide${folded ? " is-folded" : ""}`} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <header className="decide__head">
+        <h2 className="decide__title">{title}</h2>
+        <button className="btn btn--ghost btn--small" onClick={() => setFolded(!folded)}>
+          {folded ? "展开" : "收起"}
+        </button>
+      </header>
+      {!folded && message && <p className="decide__msg">{message}</p>}
+      <div className="decide__body">{children}</div>
+    </div>,
+    document.body,
+  );
+}
 
 function BattlePanel({ prompt, objects }: { prompt: Prompt | null; objects: Record<string, GameObject> }) {
   const cand = enabledCandidate(prompt, "DECLARE_BATTLE");
