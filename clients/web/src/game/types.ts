@@ -116,6 +116,8 @@ export type TableBattlefield = {
   faceDownStandbyCount: number;
   hiddenStandbyCount: number;
   scoredThisTurn: boolean;
+  /** Who scored here this turn; each player scores a battlefield at most once a turn. */
+  scoredThisTurnPlayerIds?: string[];
   pendingTaskKinds: string[];
 };
 
