@@ -249,7 +249,7 @@ public sealed class RunePaymentCapacityTests
         {
             var profile = PrivateRecord("AssembleEquipmentProfile", new() { ["PowerTrait"] = RuneTrait.Red, ["PowerCost"] = 2 });
             result = (bool)PromptBuilder.GetMethod("CanPayAssembleEquipmentCost", flags)!.Invoke(null,
-                [state, "P1", pool, profile, new Dictionary<string, int> { [RuneTrait.Red] = 2 }, 0])!;
+                [state, "P1", pool, profile, new Dictionary<string, int> { [RuneTrait.Red] = 2 }, 0, 0])!;
         }
         else
         {
