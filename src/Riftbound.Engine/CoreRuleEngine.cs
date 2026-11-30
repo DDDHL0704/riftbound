@@ -18916,13 +18916,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         MatchState nextState;
         if (seatPlayerIds.All(passedPlayerIds.Contains))
         {
-            var activeBattlefieldSpellDuelTask = state.PendingTaskQueue.Tasks.FirstOrDefault(task =>
-                string.Equals(task.Kind, "START_SPELL_DUEL", StringComparison.Ordinal)
-                && !string.IsNullOrWhiteSpace(task.BattlefieldObjectId));
-            var completedBattlefieldObjectIds = (activeBattlefieldSpellDuelTask?.BattlefieldObjectId ?? state.SpellDuelState.BattlefieldObjectId) is { Length: > 0 } battlefieldObjectId
+            // A movement effect can make an earlier-sorting battlefield contested
+            // while this duel is open. Close the battlefield that owns the active
+            // duel, then let the pending task queue start the newly contested one.
+            var completedBattlefieldObjectIds = (BattlefieldTaskMarkers.ActiveSpellDuelBattlefieldId(state)
+                ?? state.SpellDuelState.BattlefieldObjectId ?? state.PendingTaskQueue.Tasks
+                .FirstOrDefault(task => string.Equals(task.Kind, "START_SPELL_DUEL", StringComparison.Ordinal)
+                    && !string.IsNullOrWhiteSpace(task.BattlefieldObjectId))?.BattlefieldObjectId) is { Length: > 0 } battlefieldObjectId
                 ? new[] { battlefieldObjectId }
                 : Array.Empty<string>();
-            var untilEndOfTurnEffects = state.UntilEndOfTurnEffects
+            var untilEndOfTurnEffects = BattlefieldTaskMarkers.ClearActiveSpellDuel(state.UntilEndOfTurnEffects)
                 .Concat(completedBattlefieldObjectIds.Select(BattlefieldTaskMarkers.SpellDuelCompleted))
                 .Where(effectId => !string.IsNullOrWhiteSpace(effectId))
                 .Distinct(StringComparer.Ordinal)
@@ -19366,7 +19369,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             TimingState = TimingStates.SpellDuelOpen,
             FocusPlayerId = focusPlayerId,
             PassedFocusPlayerIds = [],
-            PassedPriorityPlayerIds = []
+            PassedPriorityPlayerIds = [],
+            UntilEndOfTurnEffects = BattlefieldTaskMarkers.SetActiveSpellDuel(
+                state.UntilEndOfTurnEffects, battlefield.BattlefieldObjectId)
         };
         nextState = EstablishBattleDuel(nextState, battlefield.BattlefieldObjectId, focusPlayerId);
         var events = new GameEvent[]
