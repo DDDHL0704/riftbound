@@ -3312,6 +3312,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidTarget);
         }
 
+        if (pendingChoice.ChoiceWindow == BattlefieldCombatChoiceWindow)
+            return ResolveBattlefieldCombatChoice(state, intent.PlayerId, pendingChoice, submittedObjectIds);
         if (pendingChoice.ChoiceWindow is EmpowerRemovalCostWindow or EmpowerOpponentWindow) return ResolveEmpowerInteractionChoice(state, pendingChoice, submittedObjectIds);
         if (pendingChoice.ChoiceWindow == UnitEventModeWindow) return ResolveUnitEventMode(state, pendingChoice, submittedObjectIds);
         if (pendingChoice.ChoiceWindow == ReadiedModeWindow) return ResolveReadiedMode(state, pendingChoice, submittedObjectIds);
@@ -19348,17 +19350,28 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 battleSkip.Events.Concat(taskAdvance.Events).ToArray());
         }
 
-        var battlefield = state.BattlefieldStates.Values
-            .Where(candidate => candidate.Contested
-                && !state.UntilEndOfTurnEffects.Contains(
-                    BattlefieldTaskMarkers.SpellDuelCompleted(candidate.BattlefieldObjectId),
-                    StringComparer.Ordinal)
-                && !state.UntilEndOfTurnEffects.Contains(
-                    BattlefieldTaskMarkers.BattleSkipped(candidate.BattlefieldObjectId),
-                    StringComparer.Ordinal))
+        var pendingDuels = state.BattlefieldStates.Values
+            .Where(candidate => IsPendingBattlefieldDuel(state, candidate))
             .OrderBy(candidate => candidate.BattlefieldObjectId, StringComparer.Ordinal)
-            .FirstOrDefault();
-        if (battlefield is null || battlefield.OccupantControllerIds.Count < 1)
+            .ToArray();
+        var stagedCombats = pendingDuels.Where(IsStagedCombat).ToArray();
+        // CN 323.11–12 and 463.1: staged combats take precedence over
+        // non-combat duels. A choice is needed only with multiple combats.
+        if (stagedCombats.Length > 1)
+        {
+            return RequestBattlefieldCombatChoice(state, stagedCombats);
+        }
+
+        var battlefield = stagedCombats.FirstOrDefault() ?? pendingDuels.FirstOrDefault();
+        return battlefield is null
+            ? (RestoreTurnPlayerAsActiveIfOrdinaryMainOpen(state), [])
+            : OpenBattlefieldSpellDuel(state, battlefield, causingPlayerId);
+    }
+
+    private static (MatchState State, IReadOnlyList<GameEvent> Events) OpenBattlefieldSpellDuel(
+        MatchState state, BattlefieldState battlefield, string causingPlayerId)
+    {
+        if (battlefield.OccupantControllerIds.Count < 1)
         {
             return (RestoreTurnPlayerAsActiveIfOrdinaryMainOpen(state), []);
         }
