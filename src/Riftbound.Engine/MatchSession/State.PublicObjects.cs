@@ -153,19 +153,58 @@ public sealed partial record MatchState
 
     private static BattleState BuildBattleState(MatchState state)
     {
-        var attackerObjectIds = state.CardObjects
+        var locatedAttackers = state.CardObjects
             .Where(entry => entry.Value.IsAttacking
                 && entry.Value.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                && TryFindFieldObjectLocation(state.PlayerZones, entry.Key, out _))
+                && TryFindFieldObjectLocation(state.PlayerZones, entry.Key, out var position)
+                && string.Equals(position.Zone, "BATTLEFIELD", StringComparison.Ordinal))
             .Select(entry => entry.Key)
             .OrderBy(objectId => objectId, StringComparer.Ordinal)
             .ToArray();
-        var defenderObjectIds = state.CardObjects
+        var locatedDefenders = state.CardObjects
             .Where(entry => entry.Value.IsDefending
                 && entry.Value.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                && TryFindFieldObjectLocation(state.PlayerZones, entry.Key, out _))
+                && TryFindFieldObjectLocation(state.PlayerZones, entry.Key, out var position)
+                && string.Equals(position.Zone, "BATTLEFIELD", StringComparison.Ordinal))
             .Select(entry => entry.Key)
             .OrderBy(objectId => objectId, StringComparer.Ordinal)
+            .ToArray();
+        var hasDeclaration = CoreRuleEngine.TryReadBattleResponseDeclarationContext(state, string.Empty, out var declaration);
+        var participantBattlefieldIds = locatedAttackers.Concat(locatedDefenders)
+            .Select(objectId => state.ObjectLocations.TryGetValue(objectId, out var location)
+                ? location.BattlefieldObjectId
+                : null)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .Take(2)
+            .ToArray();
+        // A captured battle stays associated with its original battlefield
+        // even when its last participant leaves during a response.
+        var battlefieldObjectId = hasDeclaration
+            ? declaration.BattlefieldId
+            : participantBattlefieldIds.Length == 1 ? participantBattlefieldIds[0] : null;
+        var hasAmbiguousBattlefieldLocations = !hasDeclaration && participantBattlefieldIds.Length > 1;
+
+        bool IsAtBattlefield(string objectId)
+        {
+            if (hasAmbiguousBattlefieldLocations)
+            {
+                return false;
+            }
+
+            return string.IsNullOrWhiteSpace(battlefieldObjectId)
+                || !state.ObjectLocations.TryGetValue(objectId, out var location)
+                || string.IsNullOrWhiteSpace(location.BattlefieldObjectId)
+                || string.Equals(location.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal);
+        }
+
+        // Role flags last through spell responses, but moving a combatant to
+        // another battlefield removes it from this battle immediately.
+        var attackerObjectIds = locatedAttackers
+            .Where(IsAtBattlefield)
+            .ToArray();
+        var defenderObjectIds = locatedDefenders
+            .Where(IsAtBattlefield)
             .ToArray();
         var participantObjectIds = attackerObjectIds
             .Concat(defenderObjectIds)
@@ -178,21 +217,6 @@ public sealed partial record MatchState
                 objectId => objectId,
                 objectId => EffectiveFieldControllerId(state, objectId, state.CardObjects[objectId]),
                 StringComparer.Ordinal);
-        var battlefieldObjectIds = participantObjectIds
-            .Select(objectId => state.ObjectLocations.TryGetValue(objectId, out var location)
-                ? location.BattlefieldObjectId
-                : null)
-            .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        var battlefieldObjectId = battlefieldObjectIds.Length == 1 ? battlefieldObjectIds[0] : null;
-        // A captured battle continues even when its last unit leaves during a
-        // response. Its declaration is cleared by battle settlement, not by
-        // the lifetime of the participating objects.
-        var hasDeclaration = CoreRuleEngine.TryReadBattleResponseDeclarationContext(state,
-            battlefieldObjectId ?? string.Empty, out var declaration);
-        battlefieldObjectId ??= hasDeclaration ? declaration.BattlefieldId : null;
-
         return new BattleState(
             participantObjectIds.Length > 0 || hasDeclaration,
             BattleLifecycleIds.BattleIdForBattlefield(battlefieldObjectId),
@@ -228,6 +252,10 @@ public sealed partial record MatchState
         if (!isActive)
         {
             return null;
+        }
+        if (BattlefieldTaskMarkers.ActiveSpellDuelBattlefieldId(state) is { Length: > 0 } activeBattlefieldObjectId)
+        {
+            return activeBattlefieldObjectId;
         }
         if (CoreRuleEngine.IsInitialBattleDuel(state, out var captured)
             && !HasBattlefieldSpellDuelCompleted(state, captured.BattlefieldId))
@@ -735,8 +763,12 @@ public sealed partial record MatchState
 
         if (state.SpellDuelState.IsActive)
         {
+            var activeBattlefieldObjectId = state.SpellDuelState.BattlefieldObjectId;
             var activeSpellDuelTask = tasks.FirstOrDefault(task =>
-                string.Equals(task.Kind, "START_SPELL_DUEL", StringComparison.Ordinal));
+                string.Equals(task.Kind, "START_SPELL_DUEL", StringComparison.Ordinal)
+                && (string.IsNullOrWhiteSpace(activeBattlefieldObjectId)
+                    || string.Equals(task.BattlefieldObjectId, activeBattlefieldObjectId, StringComparison.Ordinal)))
+                ?? tasks.FirstOrDefault(task => string.Equals(task.Kind, "START_SPELL_DUEL", StringComparison.Ordinal));
             if (activeSpellDuelTask is not null)
             {
                 return activeSpellDuelTask;

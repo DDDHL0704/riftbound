@@ -51,6 +51,7 @@ public static class TimingStates
 
 public static class BattlefieldTaskMarkers
 {
+    public const string ActiveSpellDuelPrefix = "ACTIVE_BATTLEFIELD_SPELL_DUEL:";
     public const string SpellDuelCompletedPrefix = "BATTLEFIELD_SPELL_DUEL_COMPLETED:";
     public const string BattleSkippedPrefix = "BATTLEFIELD_BATTLE_SKIPPED:";
     public const string ScoreGainedThisTurnPrefix = "BATTLEFIELD_SCORE_GAINED_THIS_TURN:";
@@ -58,6 +59,34 @@ public static class BattlefieldTaskMarkers
     public static string SpellDuelCompleted(string battlefieldObjectId)
     {
         return $"{SpellDuelCompletedPrefix}{battlefieldObjectId}";
+    }
+
+    public static string ActiveSpellDuel(string battlefieldObjectId)
+    {
+        return $"{ActiveSpellDuelPrefix}{battlefieldObjectId}";
+    }
+
+    public static string? ActiveSpellDuelBattlefieldId(MatchState state)
+    {
+        var marker = state.UntilEndOfTurnEffects.FirstOrDefault(effectId =>
+            effectId.StartsWith(ActiveSpellDuelPrefix, StringComparison.Ordinal));
+        return marker is null ? null : marker[ActiveSpellDuelPrefix.Length..];
+    }
+
+    public static IReadOnlyList<string> SetActiveSpellDuel(
+        IReadOnlyList<string> effects,
+        string battlefieldObjectId)
+    {
+        return effects.Where(effectId => !effectId.StartsWith(ActiveSpellDuelPrefix, StringComparison.Ordinal))
+            .Append(ActiveSpellDuel(battlefieldObjectId))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(effectId => effectId, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    public static IReadOnlyList<string> ClearActiveSpellDuel(IReadOnlyList<string> effects)
+    {
+        return effects.Where(effectId => !effectId.StartsWith(ActiveSpellDuelPrefix, StringComparison.Ordinal)).ToArray();
     }
 
     public static string BattleSkipped(string battlefieldObjectId)
