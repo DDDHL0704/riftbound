@@ -81,7 +81,7 @@ class ArmamentSpellSkillDamageAuditTests(unittest.TestCase):
         for filename, token in [
             ('CoreRuleEngine.cs', 'payload[ArmamentDamageCaptureHashKey] = ArmamentDamageCaptureHash(trigger.DamageDistribution!'),
             ('CoreRuleEngine.FieldTriggers.cs', 'payload[DiscardedArmamentDamageHashKey] = MatchStateHasher.HashValue(item.StackItemId)'),
-            ('MatchRecovery.cs', 'ValidateArmamentDamageBonusHistory(authoritativeState, commands, events, errors)')]:
+            ('MatchRecovery.cs', 'ValidateArmamentDamageBonusHistory(authoritativeState, ruleCommands, ruleEvents, errors)')]:
             self.assertEqual('missing', self.outcome(sources=self.mutate(filename, token)))
 
     def test_recovery_checks_origin_and_parent_against_original_accepted_history(self):

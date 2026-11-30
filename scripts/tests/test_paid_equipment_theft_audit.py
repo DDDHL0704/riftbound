@@ -55,7 +55,7 @@ class PaidEquipmentTheftAuditTests(unittest.TestCase):
             ('MatchSession.cs', 'item.TurnUnitPlayDraw is not null || item.Tempered is not null'),
             ('MatchSession.cs', 'trigger.TurnUnitPlayDraw is not null || trigger.Tempered is not null'),
             ('MatchRecovery.cs', 'item.TurnUnitPlayDraw is not null || item.Tempered is not null'),
-            ('MatchRecovery.cs', 'ValidatePermanentPlayOrderingHistory(authoritativeState, commands, events, errors)'),
+            ('MatchRecovery.cs', 'ValidatePermanentPlayOrderingHistory(authoritativeState, ruleCommands, ruleEvents, errors)'),
             ('MatchRecovery.PermanentPlayOrdering.cs', 'command.Accepted'),
             ('MatchRecovery.PermanentPlayOrdering.cs', '!pending.SetEquals('),
             ('MatchRecovery.PermanentPlayOrdering.cs', 'capture.StackId != trigger.PermanentPlayStackItemId'),

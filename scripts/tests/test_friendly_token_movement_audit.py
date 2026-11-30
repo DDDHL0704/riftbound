@@ -175,7 +175,7 @@ class FriendlyTokenMovementAuditTests(unittest.TestCase):
                 ('MatchRecovery.UnitEventTargets.cs', 'command.PlayerId == item.ControllerId'),
                 ('MatchRecovery.UnitEventTargets.cs', 'command.StartedEventSequence < confirmations[0].Sequence'),
                 ('MatchRecovery.UnitEventTargets.cs', 'command.CompletedEventSequence >= confirmations[0].Sequence'),
-                ('MatchRecovery.cs', 'ValidateUnitEventTargetHistory(authoritativeState, commands, events, errors)')]:
+                ('MatchRecovery.cs', 'ValidateUnitEventTargetHistory(authoritativeState, ruleCommands, ruleEvents, errors)')]:
             with self.subTest(token=token):self.missing_consumer(filename,token)
 
     def test_an_accepted_confirmation_cannot_be_rolled_back_to_an_unconfirmed_choice(self):

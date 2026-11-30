@@ -151,4 +151,4 @@ class PaidPlayStunAuditTests(unittest.TestCase):
                       'proof != CoreRuleEngine.PaidPermanentPlayChoicesHash(item)', '!pending.SetEquals(']:
             with self.subTest(token=token): self.require_missing('MatchRecovery.PaidPermanentPlayHistory.cs', token)
         self.require_missing('MatchRecovery.cs',
-                             'ValidatePaidPermanentPlayHistory(authoritativeState, commands, events, errors)')
+                             'ValidatePaidPermanentPlayHistory(authoritativeState, ruleCommands, ruleEvents, errors)')

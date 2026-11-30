@@ -87,6 +87,10 @@ jobs:
           name: l2-main-reuse
           path: var/qa/l2-reuse/
           retention-days: 30
+      # Source-level card audits read engine code and can break after a rule refactor.
+      - name: Card effect audit safeguards
+        if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*audit.py' -v
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'
         env:

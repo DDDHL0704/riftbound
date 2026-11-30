@@ -84,7 +84,7 @@ class SourcePlayConditionMovementAuditTests(unittest.TestCase):
             ('CoreRuleEngine.ObservedUnitEvents.cs', 'HasSourcePlayCondition('),
             ('CoreRuleEngine.ObservedUnitEvents.cs', 'context.SourcePlayCondition'),
             ('MatchRecovery.ObservedUnitEvents.cs', '!expected.SetEquals(current.Select(item => item.Id))'),
-            ('MatchRecovery.cs', 'ValidateObservedUnitEventHistory(authoritativeState, commands, events, errors)'),
+            ('MatchRecovery.cs', 'ValidateObservedUnitEventHistory(authoritativeState, ruleCommands, ruleEvents, errors)'),
         ]:
             with self.subTest(filename=filename, token=token):
                 path = 'src/Riftbound.Engine/' + filename

@@ -38,7 +38,7 @@
             "RecycleCardsToOwnersDecks(",
             "NonFieldDestinationOwner(zones, cards[id], recyclingPlayers[id])",
             "kind: \"RUNE_RECYCLE_ORDER\"",
-            "RandomizeForMainDeckBottom(ids, state.Seed, rngCursor, source)",
+            "MainDeckRecycleShuffle.Shuffle(state, ids, rngCursor, source)",
             "RuneDeck = zones[batch.Owner].RuneDeck.Concat(batch.Ids)",
             "CaptureFieldDeparture(zones, cards, id)",
             "DetachEquipmentFromRemovedHost(cards, id)",
