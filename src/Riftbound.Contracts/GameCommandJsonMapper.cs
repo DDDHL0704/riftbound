@@ -22,6 +22,7 @@ public static class GameCommandJsonMapper
         return cmdType switch
         {
             "READY" => new ReadyCommand(),
+            CommandTypes.Unready => new UnreadyCommand(),
             CommandTypes.RequestRewind => new RequestRewindCommand(RewindStep(cmd, "targetStep")),
             CommandTypes.AcceptRewind => new AcceptRewindCommand(RewindStep(cmd, "requestStep")),
             CommandTypes.RejectRewind => new RejectRewindCommand(RewindStep(cmd, "requestStep")),

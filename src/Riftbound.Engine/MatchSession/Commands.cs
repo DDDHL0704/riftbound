@@ -33,6 +33,26 @@ public sealed partial class MatchSession
         public Dictionary<string, IReadOnlyList<ActionPromptDto>> ByPlayer { get; } = new(StringComparer.Ordinal);
     }
 
+    private ResolutionResult ResolveUnready(string playerId)
+    {
+        if (state.Status == MatchStatuses.Finished)
+            return Rejected(state, "对局已经结束，不能取消准备。", ErrorCodes.MatchFinished);
+
+        if (state.Status != MatchStatuses.Seating || !state.ReadyPlayerIds.Contains(playerId, StringComparer.Ordinal))
+            return Rejected(state, "只能在开局前取消自己的准备。", ErrorCodes.PhaseNotAllowed);
+
+        // READY starts the game as soon as both seats are ready. Under the same
+        // command lock, cancellation only clears readiness for the current game.
+        var next = state with
+        {
+            Tick = state.Tick + 1,
+            ReadyPlayerIds = state.ReadyPlayerIds.Where(ready => ready != playerId).ToArray()
+        };
+        return new(true, null, next, [new GameEvent("PLAYER_UNREADY", $"{playerId} 已取消准备",
+            new Dictionary<string, object?> { ["playerId"] = playerId })],
+            ResolutionResult.BuildSnapshots(next), ResolutionResult.BuildPrompts(next));
+    }
+
     // Match the existing recovery envelope rules before any uncached request can be journaled.
     // Nullable-absent raw remains a separate typed-caller contract; do not fabricate wire JSON.
     private static bool HasCanonicalPresentRawEnvelope(JsonElement? rawCommand, string expectedCommandType)

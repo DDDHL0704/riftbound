@@ -65,7 +65,7 @@ public sealed partial class GameHubJoinTests
             Assert.Equal(reserve, snapshot.OpeningSetup.Sideboard);
             Assert.Empty(run.State.PlayerZones[player].Hand);
             Assert.Empty(run.State.CardObjects);
-            Assert.Contains("READY", run.Live.PromptFor(player).EnabledActions());
+            Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], run.Live.PromptFor(player).EnabledActions());
             AssertCitySetupPrivate(run, player);
         }
         Assert.Null(ResolutionResult.BuildSpectatorSnapshot(run.State).OpeningSetup!.OwnBattlefieldCardNo);
@@ -78,6 +78,11 @@ public sealed partial class GameHubJoinTests
         var changedReserve = reserve.Skip(1).Append(outgoing).ToArray();
         foreach (var player in new[] { first, second })
             await run.Act(player, CityCommand(changed, changedReserve));
+        await run.Act(first, new ReadyCommand());
+        Assert.Equal([CommandTypes.Unready], run.Live.PromptFor(first).EnabledActions());
+        await run.Act(first, new UnreadyCommand());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], run.Live.PromptFor(first).EnabledActions());
+        Assert.Equal(changedReserve, run.Live.SnapshotFor(first).OpeningSetup!.Sideboard);
         await run.Act(first, new ReadyCommand());
         AssertCitySetupPrivate(run, second);
         Assert.Empty(run.State.CardObjects);

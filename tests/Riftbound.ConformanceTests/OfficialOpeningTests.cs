@@ -526,7 +526,7 @@ public sealed class OfficialOpeningTests
         Assert.True(accepted.State.PlayerDecklists.ContainsKey("P1"));
         Assert.False(accepted.State.PlayerDecklists.ContainsKey("P2"));
         Assert.True(accepted.Prompts["P1"].Actionable);
-        Assert.Equal(["READY"], accepted.Prompts["P1"].EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], accepted.Prompts["P1"].EnabledActions());
         Assert.True(accepted.Prompts["P2"].Actionable);
         Assert.Equal(["SUBMIT_DECK"], accepted.Prompts["P2"].EnabledActions());
         AssertOfficialSubmitDeckReadyAndSubmitPromptQueueAudit(accepted, "P1", "P2", decklist);
@@ -549,7 +549,7 @@ public sealed class OfficialOpeningTests
         Assert.Equal(accepted.State.PlayerDecklists["P1"].RuneDeck, replay.State.PlayerDecklists["P1"].RuneDeck);
         Assert.Equal(accepted.State.PlayerDecklists["P1"].Battlefields, replay.State.PlayerDecklists["P1"].Battlefields);
         Assert.True(replay.Prompts["P1"].Actionable);
-        Assert.Equal(["READY"], replay.Prompts["P1"].EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], replay.Prompts["P1"].EnabledActions());
         Assert.True(replay.Prompts["P2"].Actionable);
         Assert.Equal(["SUBMIT_DECK"], replay.Prompts["P2"].EnabledActions());
         AssertOfficialSubmitDeckReadyAndSubmitPromptQueueAudit(replay, "P1", "P2", decklist);
@@ -703,9 +703,9 @@ public sealed class OfficialOpeningTests
         Assert.True(accepted.State.PlayerDecklists.ContainsKey("P1"));
         Assert.True(accepted.State.PlayerDecklists.ContainsKey("P2"));
         Assert.True(accepted.Prompts["P1"].Actionable);
-        Assert.Equal(["READY"], accepted.Prompts["P1"].EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], accepted.Prompts["P1"].EnabledActions());
         Assert.True(accepted.Prompts["P2"].Actionable);
-        Assert.Equal(["READY"], accepted.Prompts["P2"].EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], accepted.Prompts["P2"].EnabledActions());
         AssertOfficialSubmitDeckBothReadyPromptQueueAudit(accepted, p1Deck, p2Deck);
         Assert.Equal(2, journal.Entries.Count);
 
@@ -733,9 +733,9 @@ public sealed class OfficialOpeningTests
         Assert.Equal(accepted.State.PlayerDecklists["P2"].RuneDeck, replay.State.PlayerDecklists["P2"].RuneDeck);
         Assert.Equal(accepted.State.PlayerDecklists["P2"].Battlefields, replay.State.PlayerDecklists["P2"].Battlefields);
         Assert.True(replay.Prompts["P1"].Actionable);
-        Assert.Equal(["READY"], replay.Prompts["P1"].EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], replay.Prompts["P1"].EnabledActions());
         Assert.True(replay.Prompts["P2"].Actionable);
-        Assert.Equal(["READY"], replay.Prompts["P2"].EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], replay.Prompts["P2"].EnabledActions());
         AssertOfficialSubmitDeckBothReadyPromptQueueAudit(replay, p1Deck, p2Deck);
 
         Assert.Equal(journalEntryCountBeforeReplay + 1, journal.Entries.Count);
@@ -872,7 +872,7 @@ public sealed class OfficialOpeningTests
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
         var readyPrompt = submitted.Prompts["P2"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var submittedHash = MatchStateHasher.Hash(submitted.State);
 
         var rejected = await session.ReadyAsync(
@@ -935,7 +935,7 @@ public sealed class OfficialOpeningTests
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
         var readyPrompt = submitted.Prompts["P2"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var submittedHash = MatchStateHasher.Hash(submitted.State);
 
         var rejected = await session.ReadyAsync(
@@ -998,7 +998,7 @@ public sealed class OfficialOpeningTests
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
         var readyPrompt = submitted.Prompts["P2"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var submittedHash = MatchStateHasher.Hash(submitted.State);
 
         var staleSnapshotTick = submitPrompt.SnapshotTick - 1;
@@ -1165,7 +1165,7 @@ public sealed class OfficialOpeningTests
 
         var readyPrompt = submitted.Prompts["P1"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
 
         var accepted = await session.ReadyAsync(
             "P1",
@@ -1180,8 +1180,8 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyWaitingSubmitPromptQueueAudit(accepted, "P1", "P2", p1Deck);
 
         var waitPrompt = accepted.Prompts["P1"];
-        Assert.False(waitPrompt.Actionable);
-        Assert.Equal(["WAIT"], waitPrompt.EnabledActions());
+        Assert.True(waitPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], waitPrompt.EnabledActions());
         var submitPrompt = accepted.Prompts["P2"];
         Assert.True(submitPrompt.Actionable);
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
@@ -1243,7 +1243,7 @@ public sealed class OfficialOpeningTests
 
         var readyPrompt = submitted.Prompts["P1"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var submitPrompt = submitted.Prompts["P2"];
         Assert.True(submitPrompt.Actionable);
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
@@ -1305,7 +1305,7 @@ public sealed class OfficialOpeningTests
 
         var readyPrompt = submitted.Prompts["P1"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var submitPrompt = submitted.Prompts["P2"];
         Assert.True(submitPrompt.Actionable);
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
@@ -1416,8 +1416,8 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyWaitingSubmitPromptQueueAudit(ready, "P1", "P2", p1Deck);
 
         var readyPrompt = ready.Prompts["P1"];
-        Assert.False(readyPrompt.Actionable);
-        Assert.Equal(["WAIT"], readyPrompt.EnabledActions());
+        Assert.True(readyPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], readyPrompt.EnabledActions());
         var submitPrompt = ready.Prompts["P2"];
         Assert.True(submitPrompt.Actionable);
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
@@ -1485,8 +1485,8 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyWaitingSubmitPromptQueueAudit(ready, "P1", "P2", p1Deck);
 
         var readyPrompt = ready.Prompts["P1"];
-        Assert.False(readyPrompt.Actionable);
-        Assert.Equal(["WAIT"], readyPrompt.EnabledActions());
+        Assert.True(readyPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], readyPrompt.EnabledActions());
         var submitPrompt = ready.Prompts["P2"];
         Assert.True(submitPrompt.Actionable);
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
@@ -1555,8 +1555,8 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyWaitingSubmitPromptQueueAudit(ready, "P1", "P2", p1Deck);
 
         var readyPrompt = ready.Prompts["P1"];
-        Assert.False(readyPrompt.Actionable);
-        Assert.Equal(["WAIT"], readyPrompt.EnabledActions());
+        Assert.True(readyPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], readyPrompt.EnabledActions());
         var submitPrompt = ready.Prompts["P2"];
         Assert.True(submitPrompt.Actionable);
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
@@ -1624,8 +1624,8 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyWaitingSubmitPromptQueueAudit(ready, "P1", "P2", p1Deck);
 
         var waitPrompt = ready.Prompts["P1"];
-        Assert.False(waitPrompt.Actionable);
-        Assert.Equal(["WAIT"], waitPrompt.EnabledActions());
+        Assert.True(waitPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], waitPrompt.EnabledActions());
         var submitPrompt = ready.Prompts["P2"];
         Assert.True(submitPrompt.Actionable);
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
@@ -1690,8 +1690,8 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyWaitingSubmitPromptQueueAudit(ready, "P1", "P2", p1Deck);
 
         var waitPrompt = ready.Prompts["P1"];
-        Assert.False(waitPrompt.Actionable);
-        Assert.Equal(["WAIT"], waitPrompt.EnabledActions());
+        Assert.True(waitPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], waitPrompt.EnabledActions());
         var submitPrompt = ready.Prompts["P2"];
         Assert.True(submitPrompt.Actionable);
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
@@ -1759,8 +1759,8 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyWaitingSubmitPromptQueueAudit(ready, "P1", "P2", p1Deck);
 
         var waitPrompt = ready.Prompts["P1"];
-        Assert.False(waitPrompt.Actionable);
-        Assert.Equal(["WAIT"], waitPrompt.EnabledActions());
+        Assert.True(waitPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], waitPrompt.EnabledActions());
         var submitPrompt = ready.Prompts["P2"];
         Assert.True(submitPrompt.Actionable);
         Assert.Equal(["SUBMIT_DECK"], submitPrompt.EnabledActions());
@@ -1899,11 +1899,11 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyBothDecksPromptQueueAudit(ready, "P1", "P2", p1Deck, p2Deck);
 
         var waitPrompt = ready.Prompts["P1"];
-        Assert.False(waitPrompt.Actionable);
-        Assert.Equal(["WAIT"], waitPrompt.EnabledActions());
+        Assert.True(waitPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], waitPrompt.EnabledActions());
         var readyPrompt = ready.Prompts["P2"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var readyHash = MatchStateHasher.Hash(ready.State);
 
         var replay = await session.ReadyAsync(
@@ -1999,11 +1999,11 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyBothDecksPromptQueueAudit(ready, "P1", "P2", p1Deck, p2Deck);
 
         var waitPrompt = ready.Prompts["P1"];
-        Assert.False(waitPrompt.Actionable);
-        Assert.Equal(["WAIT"], waitPrompt.EnabledActions());
+        Assert.True(waitPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], waitPrompt.EnabledActions());
         var readyPrompt = ready.Prompts["P2"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var readyHash = MatchStateHasher.Hash(ready.State);
 
         var staleSnapshotTick = waitPrompt.SnapshotTick - 1;
@@ -2102,11 +2102,11 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyBothDecksPromptQueueAudit(ready, "P1", "P2", p1Deck, p2Deck);
 
         var waitPrompt = ready.Prompts["P1"];
-        Assert.False(waitPrompt.Actionable);
-        Assert.Equal(["WAIT"], waitPrompt.EnabledActions());
+        Assert.True(waitPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], waitPrompt.EnabledActions());
         var readyPrompt = ready.Prompts["P2"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var readyHash = MatchStateHasher.Hash(ready.State);
 
         var rejected = await session.ReadyAsync(
@@ -2204,11 +2204,11 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyBothDecksPromptQueueAudit(ready, "P1", "P2", p1Deck, p2Deck);
 
         var waitPrompt = ready.Prompts["P1"];
-        Assert.False(waitPrompt.Actionable);
-        Assert.Equal(["WAIT"], waitPrompt.EnabledActions());
+        Assert.True(waitPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], waitPrompt.EnabledActions());
         var readyPrompt = ready.Prompts["P2"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var readyHash = MatchStateHasher.Hash(ready.State);
 
         var rejected = await session.SubmitDeckAsync(
@@ -2307,11 +2307,11 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyBothDecksPromptQueueAudit(ready, "P1", "P2", p1Deck, p2Deck);
 
         var waitPrompt = ready.Prompts["P1"];
-        Assert.False(waitPrompt.Actionable);
-        Assert.Equal(["WAIT"], waitPrompt.EnabledActions());
+        Assert.True(waitPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], waitPrompt.EnabledActions());
         var readyPrompt = ready.Prompts["P2"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var readyHash = MatchStateHasher.Hash(ready.State);
 
         var staleSnapshotTick = waitPrompt.SnapshotTick - 1;
@@ -2411,11 +2411,11 @@ public sealed class OfficialOpeningTests
         AssertOfficialSingleReadyBothDecksPromptQueueAudit(ready, "P1", "P2", p1Deck, p2Deck);
 
         var waitPrompt = ready.Prompts["P1"];
-        Assert.False(waitPrompt.Actionable);
-        Assert.Equal(["WAIT"], waitPrompt.EnabledActions());
+        Assert.True(waitPrompt.Actionable);
+        Assert.Equal([CommandTypes.Unready], waitPrompt.EnabledActions());
         var readyPrompt = ready.Prompts["P2"];
         Assert.True(readyPrompt.Actionable);
-        Assert.Equal(["READY"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], readyPrompt.EnabledActions());
         var readyHash = MatchStateHasher.Hash(ready.State);
 
         var rejected = await session.SubmitDeckAsync(
@@ -2507,7 +2507,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
         var rawCommand = PromptScopedReadyRawCommand(prompt);
 
         var firstReady = await session.ReadyAsync(
@@ -2754,7 +2754,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -2875,7 +2875,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
         var rawCommand = PromptScopedReadyRawCommand(prompt);
 
         var firstReady = await session.ReadyAsync(
@@ -3101,7 +3101,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -3212,7 +3212,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -3353,7 +3353,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -3470,7 +3470,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -3582,7 +3582,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -3724,7 +3724,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -3837,7 +3837,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -3978,7 +3978,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -4089,7 +4089,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -4200,7 +4200,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -4311,7 +4311,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -4452,7 +4452,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -4563,7 +4563,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -4704,7 +4704,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -4815,7 +4815,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -4956,7 +4956,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -5067,7 +5067,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -5208,7 +5208,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -5319,7 +5319,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -5460,7 +5460,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -5571,7 +5571,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -5712,7 +5712,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -5823,7 +5823,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -5964,7 +5964,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -6075,7 +6075,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -6216,7 +6216,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -6327,7 +6327,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -6468,7 +6468,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -6579,7 +6579,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -6966,7 +6966,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -7080,7 +7080,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
 
         var firstReady = await session.ReadyAsync(
             "P1",
@@ -7191,7 +7191,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
         var bothSubmittedHash = MatchStateHasher.Hash(bothSubmitted.State);
 
         var staleSnapshotTick = prompt.SnapshotTick - 1;
@@ -7259,7 +7259,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = bothSubmitted.Prompts["P1"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
         var bothSubmittedHash = MatchStateHasher.Hash(bothSubmitted.State);
 
         var rejected = await session.ReadyAsync(
@@ -7760,7 +7760,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = p2Submitted.Prompts["P2"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
         var rawCommand = PromptScopedReadyRawCommand(prompt);
 
         var accepted = await session.ReadyAsync(
@@ -7860,7 +7860,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = p2Submitted.Prompts["P2"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
         var p2SubmittedHash = MatchStateHasher.Hash(p2Submitted.State);
 
         var staleSnapshotTick = prompt.SnapshotTick - 1;
@@ -7951,7 +7951,7 @@ public sealed class OfficialOpeningTests
 
         var prompt = p2Submitted.Prompts["P2"];
         Assert.True(prompt.Actionable);
-        Assert.Equal(["READY"], prompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
         var p2SubmittedHash = MatchStateHasher.Hash(p2Submitted.State);
 
         var rejected = await session.ReadyAsync(
@@ -20177,7 +20177,7 @@ public sealed class OfficialOpeningTests
         Assert.Equal(submittedPlayerId, submittedPrompt.PlayerId);
         Assert.True(submittedPrompt.Actionable);
         Assert.Equal(PromptTypes.RoomSetup, submittedPrompt.View?.Type);
-        Assert.Equal(["READY"], submittedPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], submittedPrompt.EnabledActions());
         Assert.Equal(result.State.Tick, submittedPrompt.SnapshotTick);
 
         var waitingPrompt = result.Prompts[waitingPlayerId];
@@ -20207,8 +20207,7 @@ public sealed class OfficialOpeningTests
             Assert.Equal(playerId, prompt.PlayerId);
             Assert.True(prompt.Actionable);
             Assert.Equal(PromptTypes.RoomSetup, prompt.View?.Type);
-            Assert.Equal(["READY"], prompt.EnabledActions());
-            Assert.DoesNotContain("SUBMIT_DECK", prompt.EnabledActions());
+            Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], prompt.EnabledActions());
             Assert.Equal(result.State.Tick, prompt.SnapshotTick);
         }
     }
@@ -20231,9 +20230,9 @@ public sealed class OfficialOpeningTests
 
         var readyPrompt = result.Prompts[readyPlayerId];
         Assert.Equal(readyPlayerId, readyPrompt.PlayerId);
-        Assert.False(readyPrompt.Actionable);
+        Assert.True(readyPrompt.Actionable);
         Assert.Equal(PromptTypes.RoomSetup, readyPrompt.View?.Type);
-        Assert.Equal(["WAIT"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.Unready], readyPrompt.EnabledActions());
         Assert.DoesNotContain("READY", readyPrompt.EnabledActions());
         Assert.DoesNotContain("SUBMIT_DECK", readyPrompt.EnabledActions());
         Assert.Equal(result.State.Tick, readyPrompt.SnapshotTick);
@@ -20265,9 +20264,9 @@ public sealed class OfficialOpeningTests
 
         var readyPrompt = result.Prompts[readyPlayerId];
         Assert.Equal(readyPlayerId, readyPrompt.PlayerId);
-        Assert.False(readyPrompt.Actionable);
+        Assert.True(readyPrompt.Actionable);
         Assert.Equal(PromptTypes.RoomSetup, readyPrompt.View?.Type);
-        Assert.Equal(["WAIT"], readyPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.Unready], readyPrompt.EnabledActions());
         Assert.DoesNotContain("READY", readyPrompt.EnabledActions());
         Assert.DoesNotContain("SUBMIT_DECK", readyPrompt.EnabledActions());
         Assert.Equal(result.State.Tick, readyPrompt.SnapshotTick);
@@ -20276,8 +20275,7 @@ public sealed class OfficialOpeningTests
         Assert.Equal(waitingPlayerId, waitingPrompt.PlayerId);
         Assert.True(waitingPrompt.Actionable);
         Assert.Equal(PromptTypes.RoomSetup, waitingPrompt.View?.Type);
-        Assert.Equal(["READY"], waitingPrompt.EnabledActions());
-        Assert.DoesNotContain("SUBMIT_DECK", waitingPrompt.EnabledActions());
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], waitingPrompt.EnabledActions());
         Assert.Equal(result.State.Tick, waitingPrompt.SnapshotTick);
     }
 

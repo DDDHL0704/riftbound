@@ -12,6 +12,100 @@ public sealed partial class SealedSubmittedOpeningTests
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task PlayersCanReplaceSubmittedDecksAndCancelReadyBeforeOpening(int bestOf)
+    {
+        var run = new Run(bestOf == 0 ? 1 : bestOf,
+            options: bestOf == 0 ? new MatchSessionOptions(false, OfficialDeckFormat.ChinaStandard20260724) : null);
+        await run.Join("alice");
+        await run.Join("bob");
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var constructed = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724);
+
+        async Task<OfficialDecklist> GetDeck(string player, bool revised) => bestOf == 0
+            ? constructed[revised ? 1 : 0].Decklist
+            : await Deck(run.State.PlayerSealedPools![player], revised, false, bestOf == 3 ? 1 : 3);
+
+        if (bestOf > 0) await run.Choose();
+        if (bestOf == 3)
+        {
+            await run.Act("alice", Command(await GetDeck("alice", false)));
+            await run.Act("bob", Command(await GetDeck("bob", false)));
+            await run.Act("alice", new ReadyCommand());
+            await run.Act("bob", new ReadyCommand());
+            await run.Act("alice", new SurrenderCommand());
+            await run.Choose();
+            Assert.Equal(2, run.State.SeriesState!.Games.Count);
+        }
+
+        async Task<ResolutionResult> Scoped(string player, GameCommand command)
+        {
+            var prompt = run.Live.PromptFor(player);
+            Assert.True(prompt.Actionable);
+            Assert.Contains(command.CmdType, prompt.EnabledActions());
+            return await run.Act(player, command, NativeCommandWire.Bind(command, Stamp(command, prompt)));
+        }
+
+        var aliceOriginal = await GetDeck("alice", false);
+        var aliceRevised = await GetDeck("alice", true);
+        var bobOriginal = await GetDeck("bob", false);
+        await Scoped("alice", Command(aliceOriginal));
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], run.Live.PromptFor("alice").EnabledActions());
+        await Scoped("alice", Command(aliceRevised));
+        Assert.Equal(aliceRevised.LegendCardNo, run.State.PlayerDecklists["alice"].LegendCardNo);
+
+        await Scoped("alice", new ReadyCommand());
+        Assert.Equal([CommandTypes.Unready], run.Live.PromptFor("alice").EnabledActions());
+        Assert.DoesNotContain(CommandTypes.Unready, run.Live.PromptFor("bob").EnabledActions());
+        var cancelled = await Scoped("alice", new UnreadyCommand());
+        var unreadyEntry = run.Journal.Entries[^1];
+        Assert.Empty(cancelled.State.ReadyPlayerIds);
+        Assert.Equal(aliceRevised.LegendCardNo, cancelled.State.PlayerDecklists["alice"].LegendCardNo);
+        var change = Assert.Single(cancelled.Events);
+        Assert.Equal("PLAYER_UNREADY", change.Kind);
+        Assert.Equal("alice", change.Payload["playerId"]);
+        await run.Cold();
+        var duplicate = await run.Live.SubmitAsync("alice", unreadyEntry.ClientIntentId, new UnreadyCommand(), unreadyEntry.RawCommand, default);
+        Assert.True(duplicate.Accepted);
+        Assert.True(duplicate.IsDuplicate);
+        Assert.Same(unreadyEntry, run.Journal.Entries[^1]);
+        var stale = await run.Live.SubmitAsync("alice", "stale-unready", new UnreadyCommand(), unreadyEntry.RawCommand, default);
+        Assert.False(stale.Accepted);
+        Assert.Equal(ErrorCodes.PromptExpired, stale.ErrorCode);
+        Assert.Equal(MatchStateHasher.Hash(cancelled.State), MatchStateHasher.Hash(stale.State));
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], run.Live.PromptFor("alice").EnabledActions());
+        await Scoped("alice", Command(aliceOriginal));
+
+        // The opponent can ready during the edit. The second Ready opens with
+        // each player's final submission, after the first player cancelled.
+        await Scoped("bob", Command(bobOriginal));
+        await Scoped("bob", new ReadyCommand());
+        await Scoped("alice", Command(aliceRevised));
+        Assert.Equal(["bob"], run.State.ReadyPlayerIds);
+        var opened = await Scoped("alice", new ReadyCommand());
+        Assert.Equal(MatchPhases.Mulligan, opened.State.Phase);
+        Assert.Equal(aliceRevised.MainDeck, opened.State.PlayerDecklists["alice"].MainDeck);
+        Assert.Equal(bobOriginal.MainDeck, opened.State.PlayerDecklists["bob"].MainDeck);
+        Assert.DoesNotContain(CommandTypes.Unready, run.Live.PromptFor("alice").EnabledActions());
+        var rejected = await run.Live.SubmitAsync("alice", "unready-after-opening", new UnreadyCommand(),
+            Stamp(new UnreadyCommand(), run.Live.PromptFor("alice")), default);
+        Assert.False(rejected.Accepted);
+        Assert.Equal(ErrorCodes.PhaseNotAllowed, rejected.ErrorCode);
+        Assert.Empty(rejected.Events);
+        Assert.Equal(MatchStateHasher.Hash(opened.State), MatchStateHasher.Hash(rejected.State));
+        var rejectedEntry = run.Journal.Entries[^1];
+        Assert.Equal(CommandTypes.Unready, rejectedEntry.CommandType);
+        Assert.Equal(rejectedEntry.StartedEventSequence, rejectedEntry.CompletedEventSequence);
+        Assert.Equal(rejectedEntry.StartedTick, rejectedEntry.CompletedTick);
+        await run.Cold();
+
+        static JsonElement Stamp(GameCommand command, ActionPromptDto prompt) =>
+            JsonSerializer.SerializeToElement(new { cmdType = command.CmdType, promptId = prompt.PromptId, snapshotTick = prompt.SnapshotTick });
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -206,13 +300,14 @@ public sealed partial class SealedSubmittedOpeningTests
         public IMatchSession Live { get; private set; }
         public MatchState State => Journal.Entries[^1].AuthoritativeState;
         public Run(int bestOf = 1, IRuleEngine? engine = null, long seed = 424242, string setCode = "OGN",
-            bool reorderRecoveryObjects = false, IReadOnlyList<SealedPackChoiceDto>? packs = null, bool rewindAllowed = false)
+            bool reorderRecoveryObjects = false, IReadOnlyList<SealedPackChoiceDto>? packs = null, bool rewindAllowed = false,
+            MatchSessionOptions? options = null)
         {
             this.engine = engine ?? new CoreRuleEngine();
             this.reorderRecoveryObjects = reorderRecoveryObjects;
             var initial = MatchState.Create("sealed-submitted-opening") with { Seed = seed,
-                SessionOptions = (packs is null ? MatchSessionOptions.ForSealed(setCode, bestOf)
-                    : MatchSessionOptions.ForSealed(packs, bestOf)) with { RewindAllowed = rewindAllowed } };
+                SessionOptions = (options ?? (packs is null ? MatchSessionOptions.ForSealed(setCode, bestOf)
+                    : MatchSessionOptions.ForSealed(packs, bestOf))) with { RewindAllowed = rewindAllowed } };
             Live = new MatchSession(initial, this.engine, Journal, players);
         }
         public async Task Join(string player) => tokens[player] = (await Live.EnsurePlayerAsync(player, default)).ReconnectToken;
