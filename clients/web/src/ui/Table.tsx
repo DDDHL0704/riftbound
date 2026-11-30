@@ -3,6 +3,7 @@ import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client, readableError, type ClientState } from "../net/client";
 import {
   anyPowerFrom,
+  assemblyPayment,
   buildCommand,
   choiceObjectIds,
   enabledCandidate,
@@ -264,6 +265,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         },
         p.action.promptId,
       );
+      return;
+    }
+    if (p.action.cmdType === "ASSEMBLE_EQUIPMENT") {
+      // Its cost is known only now that the unit is chosen; one command pays it with taps and color-matched recycles.
+      void client.submit(buildCommand(p.action, tapBeforeRecycle(p.action, assemblyPayment(p.action, p.sel))), p.action.promptId);
       return;
     }
     if (p.action.cmdType !== "PLAY_CARD") {

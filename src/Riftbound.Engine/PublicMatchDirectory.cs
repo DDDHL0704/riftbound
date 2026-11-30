@@ -14,6 +14,10 @@ public static class PublicMatchCreation
         var openingRule = options is null ? OpeningRules.Standard : options.OpeningRule;
         if (!OpeningRules.IsValid(openingRule)) throw new ArgumentException("未知的开局规则。");
         var format = (options?.Format ?? MatchFormats.Constructed).Trim().ToLowerInvariant();
+        var reusePoolsFrom = options?.ReuseSealedPoolsFromRoomId?.Trim();
+        if (string.IsNullOrEmpty(reusePoolsFrom)) reusePoolsFrom = null;
+        if (reusePoolsFrom is not null && format != MatchFormats.Sealed)
+            throw new ArgumentException("只有现开房间可以复用旧卡池。");
         if (format == MatchFormats.Constructed && string.IsNullOrWhiteSpace(options?.SetCode)
             && options?.Packs is null && (options?.BestOf ?? 1) == 1)
             return new(OpeningRule: openingRule);
@@ -24,12 +28,14 @@ public static class PublicMatchCreation
             if (!string.IsNullOrWhiteSpace(options.SetCode))
                 throw new ArgumentException("请选择自定义卡包组合或单一系列。");
             var room = MatchSessionOptions.ForSealed(packs, options.BestOf);
-            return new(MatchFormats.Sealed, null, room.SealedBestOf, room.SealedPacks);
+            return new(MatchFormats.Sealed, null, room.SealedBestOf, room.SealedPacks,
+                OpeningRule: openingRule, ReuseSealedPoolsFromRoomId: reusePoolsFrom);
         }
         if (format == MatchFormats.Sealed && !string.IsNullOrWhiteSpace(options?.SetCode))
         {
             var room = MatchSessionOptions.ForSealed(options.SetCode, options.BestOf);
-            return new(MatchFormats.Sealed, room.SealedSetCode, room.SealedBestOf);
+            return new(MatchFormats.Sealed, room.SealedSetCode, room.SealedBestOf,
+                OpeningRule: openingRule, ReuseSealedPoolsFromRoomId: reusePoolsFrom);
         }
         throw new ArgumentException("建房参数无效：构筑赛只支持单局制；现开赛须指定已开放系列或卡包组合及 1 或 3 局制。");
     }

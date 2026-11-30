@@ -2,6 +2,7 @@ using System.Text.Json;
 using Riftbound.Api;
 using Riftbound.Contracts;
 using Riftbound.Engine;
+using Riftbound.Persistence;
 using Xunit;
 
 namespace Riftbound.ConformanceTests;
@@ -234,5 +235,127 @@ public sealed partial class GameHubJoinTests
         Assert.NotEqual(JsonSerializer.Serialize(session.SnapshotFor("alice").SealedPool),
             JsonSerializer.Serialize(bobSnapshot.SealedPool));
         Assert.Empty(await directory.ListOpenAsync(default));
+    }
+
+    [Fact]
+    public async Task DevelopmentRoomCanReuseAnOriginalParticipantsPoolsWithoutReusingTheOpeningSeed()
+    {
+        var engine = new CoreRuleEngine();
+        var sourceJournal = new CapturingJournal();
+        var sourceSession = new MatchSession("sealed-source", engine, sourceJournal, NoopMatchPlayerStore.Instance,
+            MatchSessionOptions.ForSealed("OGN"));
+        await sourceSession.EnsurePlayerAsync("alice", default);
+        await sourceSession.EnsurePlayerAsync("bob", default);
+        var sourceState = sourceJournal.Entries[^1].AuthoritativeState;
+        var source = new DevelopmentMatchCandidate("sealed-source", MatchStatuses.InProgress, DateTimeOffset.UtcNow,
+            sourceState, [new("alice", "P1"), new("bob", "P2")], null);
+        var store = new FakeDevelopmentMatchStore(source);
+        var newRoomJournal = new CapturingJournal();
+        var registry = new InMemoryMatchSessionRegistry(engine, newRoomJournal);
+        var directory = new InMemoryPublicMatchDirectory();
+        var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        var aliceClients = new RecordingHubClients();
+        var alice = CreateHub(aliceClients, new RecordingGroupManager(), "reuse-alice", registry,
+            hostEnvironment: new TestHostEnvironment("Development"), playerIdentity: identity,
+            publicMatches: directory, developmentMatchStore: store);
+        await alice.Authenticate("Alice", "alice-reuse-pools-key");
+
+        var created = await alice.CreatePublicMatchWithOptions("Alice", new CreatePublicMatchOptionsDto(
+            Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source"));
+
+        Assert.NotNull(created);
+        var aliceSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(aliceClients.CallerClient.Snapshots).Payload);
+        Assert.Equal(JsonSerializer.Serialize(sourceSession.SnapshotFor("alice").SealedPool),
+            JsonSerializer.Serialize(aliceSnapshot.SealedPool));
+        Assert.NotEqual(sourceJournal.Entries[0].OpeningSeed, newRoomJournal.Entries[0].OpeningSeed);
+
+        var intruderClients = new RecordingHubClients();
+        var intruder = CreateHub(intruderClients, new RecordingGroupManager(), "reuse-other", registry,
+            authenticatedHandle: "mallory");
+        await intruder.JoinRoom(created.Match.RoomId, "mallory");
+        Assert.Equal(ErrorCodes.SealedPoolReuseNotAllowed,
+            Assert.IsType<ErrorDto>(Assert.Single(intruderClients.CallerClient.Errors).Payload).Code);
+        Assert.Empty(intruderClients.CallerClient.Snapshots);
+        Assert.Single(newRoomJournal.Entries);
+
+        var bob = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "reuse-bob", registry,
+            hostEnvironment: new TestHostEnvironment("Development"), playerIdentity: identity,
+            publicMatches: directory, developmentMatchStore: store);
+        await bob.Authenticate("Bob", "bob-reuse-pools-key");
+        await bob.JoinRoom(created.Match.RoomId, "Bob");
+        var newSession = Assert.IsAssignableFrom<IMatchSession>(await registry.FindAsync(created.Match.RoomId, default));
+        Assert.Equal(JsonSerializer.Serialize(sourceSession.SnapshotFor("bob").SealedPool),
+            JsonSerializer.Serialize(newSession.SnapshotFor("bob").SealedPool));
+        Assert.Empty(SealedRoomPools.Validate(newRoomJournal.Entries[^1].AuthoritativeState));
+    }
+
+    [Fact]
+    public async Task SealedPoolReuseIsDevelopmentOnlyAndRejectsNonparticipants()
+    {
+        var source = await CreateSourceAsync();
+        var store = new FakeDevelopmentMatchStore(source);
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var directory = new InMemoryPublicMatchDirectory();
+        var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+
+        var intruderClients = new RecordingHubClients();
+        var intruder = CreateHub(intruderClients, new RecordingGroupManager(), "reuse-intruder", registry,
+            hostEnvironment: new TestHostEnvironment("Development"), playerIdentity: identity,
+            publicMatches: directory, developmentMatchStore: store);
+        await intruder.Authenticate("Mallory", "mallory-reuse-pools-key");
+        Assert.Null(await intruder.CreatePublicMatchWithOptions("Mallory", new CreatePublicMatchOptionsDto(
+            Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source")));
+        var forbidden = Assert.IsType<ErrorDto>(Assert.Single(intruderClients.CallerClient.Errors).Payload);
+        Assert.Equal(ErrorCodes.SealedPoolReuseNotAllowed, forbidden.Code);
+        Assert.Empty(await directory.ListOpenAsync(default));
+
+        var productionClients = new RecordingHubClients();
+        var production = CreateHub(productionClients, new RecordingGroupManager(), "reuse-production", registry,
+            hostEnvironment: new TestHostEnvironment("Production"), playerIdentity: identity,
+            publicMatches: directory, developmentMatchStore: store);
+        await production.Authenticate("Alice", "alice-prod-reuse-key");
+        Assert.Null(await production.CreatePublicMatchWithOptions("Alice", new CreatePublicMatchOptionsDto(
+            Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source")));
+        var disabled = Assert.IsType<ErrorDto>(Assert.Single(productionClients.CallerClient.Errors).Payload);
+        Assert.Equal(ErrorCodes.SealedPoolReuseDevelopmentOnly, disabled.Code);
+        Assert.Empty(await directory.ListOpenAsync(default));
+
+        static async Task<DevelopmentMatchCandidate> CreateSourceAsync()
+        {
+            var journal = new CapturingJournal();
+            var session = new MatchSession("sealed-source", new CoreRuleEngine(), journal,
+                NoopMatchPlayerStore.Instance, MatchSessionOptions.ForSealed("OGN"));
+            await session.EnsurePlayerAsync("alice", default);
+            await session.EnsurePlayerAsync("bob", default);
+            var state = journal.Entries[^1].AuthoritativeState;
+            return new DevelopmentMatchCandidate("sealed-source", state.Status, DateTimeOffset.UtcNow,
+                state, [new("alice", "P1"), new("bob", "P2")], null);
+        }
+    }
+
+    private sealed class CapturingJournal : IMatchJournal
+    {
+        public List<MatchJournalEntry> Entries { get; } = [];
+
+        public ValueTask RecordAsync(MatchJournalEntry entry, CancellationToken cancellationToken)
+        {
+            Entries.Add(entry);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FakeDevelopmentMatchStore(DevelopmentMatchCandidate source) : IDevelopmentMatchStore
+    {
+        public ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<DevelopmentMatchCandidate?>(roomId == source.RoomId ? source : null);
+
+        public ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId, CancellationToken cancellationToken) =>
+            FindRoomAsync(roomId, cancellationToken);
+
+        public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListUnfinishedForPlayerAsync(string playerId,
+            CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<DevelopmentMatchCandidate>>([source]);
+
+        public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
+            ValueTask.FromException(new NotSupportedException());
     }
 }

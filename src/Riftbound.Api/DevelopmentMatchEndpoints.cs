@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using Riftbound.Engine;
 using Riftbound.Contracts;
 using Riftbound.Persistence;
@@ -13,39 +14,46 @@ public static class DevelopmentMatchEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ListAsync(string playerId, IHostEnvironment environment,
-        IServiceProvider services, CancellationToken cancellationToken)
+    internal static async Task<IResult> ListAsync(string playerId, HttpRequest request, IHostEnvironment environment,
+        PlayerIdentityService identity, IServiceProvider services, IMatchSessionRegistry sessions, CancellationToken cancellationToken)
     {
         if (!environment.IsDevelopment()) return Results.NotFound();
         var normalizedPlayerId = PlayerIdentityService.NormalizeHandle(playerId);
         if (normalizedPlayerId.Length == 0) return Error(400, "PLAYER_ID_REQUIRED", "请提供玩家名称。");
-        var store = services.GetService<PostgresDevelopmentMatchStore>();
+        if (!await HasVerifiedIdentityAsync(identity, normalizedPlayerId, request, cancellationToken).ConfigureAwait(false))
+            return Error(401, ErrorCodes.AuthenticationRequired, "请使用已注册的玩家凭证。");
+        var store = services.GetService<IDevelopmentMatchStore>();
         if (store is null) return Error(503, "PERSISTENCE_UNAVAILABLE", "续开列表需要已配置的 PostgreSQL 存档。");
         var matches = await store.ListUnfinishedForPlayerAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false);
-        return Results.Ok(matches.Select(match => new DevelopmentMatchListItem(
-            match.RoomId,
-            match.Status,
-            match.UpdatedAt,
-            match.Players,
-            match.CanResume(normalizedPlayerId),
-            match.ResumeErrorFor(normalizedPlayerId))).ToArray());
+        var entries = new List<DevelopmentMatchListItem>(matches.Count);
+        foreach (var match in matches)
+        {
+            var canRecoverDirectly = await CanRecoverDirectlyAsync(match, normalizedPlayerId, sessions, cancellationToken)
+                .ConfigureAwait(false);
+            entries.Add(new DevelopmentMatchListItem(match.RoomId, match.Status, match.UpdatedAt, match.Players,
+                match.CanResume(normalizedPlayerId), match.ResumeErrorFor(normalizedPlayerId), canRecoverDirectly));
+        }
+        return Results.Ok(entries);
     }
 
-    private static async Task<IResult> ResumeAsync(string roomId, ResumeDevelopmentMatchRequest request,
-        IHostEnvironment environment, IServiceProvider services, IMatchSessionRegistry sessions, IRuleEngine ruleEngine,
+    internal static async Task<IResult> ResumeAsync(string roomId, ResumeDevelopmentMatchRequest request,
+        HttpRequest httpRequest, IHostEnvironment environment, PlayerIdentityService identity,
+        IServiceProvider services, IMatchSessionRegistry sessions, IRuleEngine ruleEngine,
         CancellationToken cancellationToken)
     {
         if (!environment.IsDevelopment()) return Results.NotFound();
         var playerId = PlayerIdentityService.NormalizeHandle(request.PlayerId);
         if (playerId.Length == 0) return Error(400, "PLAYER_ID_REQUIRED", "请提供玩家名称。");
-        var store = services.GetService<PostgresDevelopmentMatchStore>();
+        if (!await HasVerifiedIdentityAsync(identity, playerId, httpRequest, cancellationToken).ConfigureAwait(false))
+            return Error(401, ErrorCodes.AuthenticationRequired, "请使用已注册的玩家凭证。");
+        var store = services.GetService<IDevelopmentMatchStore>();
         if (store is null) return Error(503, "PERSISTENCE_UNAVAILABLE", "续开需要已配置的 PostgreSQL 存档。");
         var source = await store.FindUnfinishedAsync(roomId.Trim(), cancellationToken).ConfigureAwait(false);
         if (source is null) return Error(404, "MATCH_NOT_FOUND", "找不到该未结束对局。");
         if (!source.HasParticipant(playerId))
             return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以续开。");
-        if (!source.CanResume(playerId))
-            return Error(409, source.ResumeError ?? "SNAPSHOT_INCOMPATIBLE", "该对局快照无法由当前版本读取。");
+        if (source.ResumeErrorFor(playerId) is { } resumeError)
+            return Error(409, resumeError, "该对局快照无法续开。");
 
         var newRoomId = RoomCodeGenerator.NewRoomId();
         var state = source.State! with
@@ -83,12 +91,37 @@ public static class DevelopmentMatchEndpoints
         }
     }
 
+    private static ValueTask<bool> HasVerifiedIdentityAsync(PlayerIdentityService identity, string playerId,
+        HttpRequest request, CancellationToken cancellationToken)
+    {
+        if (!AuthenticationHeaderValue.TryParse(request.Headers.Authorization.ToString(), out var header)
+            || !header.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase))
+            return ValueTask.FromResult(false);
+        return identity.VerifyAsync(playerId, header.Parameter, cancellationToken);
+    }
+
+    private static async ValueTask<bool> CanRecoverDirectlyAsync(DevelopmentMatchCandidate match, string playerId,
+        IMatchSessionRegistry sessions, CancellationToken cancellationToken)
+    {
+        // Skip replay for fingerprints already known to be incompatible.
+        if (!match.UsesCurrentRuleInputs || match.State?.Seats.ContainsKey(playerId) != true) return false;
+        try
+        {
+            await sessions.GetOrCreateAsync(match.RoomId, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (MatchSessionException exception) when (exception.Code == ErrorCodes.RecoveryInconsistent)
+        {
+            return false;
+        }
+    }
+
     private static IResult Error(int status, string code, string message) =>
         Results.Json(new DevelopmentMatchError(code, message), statusCode: status);
 }
 
 public sealed record ResumeDevelopmentMatchRequest(string PlayerId);
 public sealed record DevelopmentMatchListItem(string RoomId, string Status, DateTimeOffset UpdatedAt,
-    IReadOnlyList<DevelopmentMatchPlayer> Players, bool CanResume, string? ResumeError);
+    IReadOnlyList<DevelopmentMatchPlayer> Players, bool CanResume, string? ResumeError, bool CanRecoverDirectly);
 public sealed record ResumeDevelopmentMatchResponse(string RoomId, string SourceRoomId, PlayerSessionDto PlayerSession);
 public sealed record DevelopmentMatchError(string ErrorCode, string Message);
