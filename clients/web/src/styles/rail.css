@@ -537,3 +537,72 @@
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+
+/* ---------- decision box: what the player must decide now, floating over the middle of the board ---------- */
+.decide {
+  position: fixed;
+  left: calc(var(--spine-w) + (100vw - var(--spine-w) - var(--rail-w)) / 2);
+  top: 46%;
+  translate: -50% -50%;
+  z-index: 52; /* over the pick bar, under the pile viewer, the result and card previews */
+  width: min(560px, calc(100vw - var(--spine-w) - var(--rail-w) - 32px));
+  max-height: 78vh;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: rgba(26, 20, 38, 0.97);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  animation: decide-in 0.18s ease-out;
+}
+/* Nothing to decide: every panel inside rendered nothing. */
+.decide:not(:has(.decide__body > *)) {
+  display: none;
+}
+.decide__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.decide__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--brass);
+}
+.decide__msg {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.decide__body {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* Folded: a small bar at the top of the board, so the board underneath can be read. */
+.decide.is-folded {
+  top: 56px;
+  translate: -50% 0;
+  width: auto;
+  max-height: none;
+  grid-template-rows: auto;
+  gap: 0;
+  padding: 8px 10px 8px 16px;
+}
+.decide.is-folded .decide__title {
+  font-size: 15px;
+}
+.decide.is-folded .decide__body {
+  display: none;
+}
+@keyframes decide-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
