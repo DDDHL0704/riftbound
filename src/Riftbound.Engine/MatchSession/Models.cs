@@ -842,6 +842,11 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SealedPackChoiceDto>? SealedPacks { get; init; }
 
+    // Development sealed-room restarts can keep the exact generated pools while
+    // the new room gets a fresh opening seed for its series and play order.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, SealedPoolGeneration>? SealedPoolOverridesByPlayer { get; init; }
+
     public static MatchSessionOptions ForSealed(string setCode, int bestOf = 1)
     {
         var options = new MatchSessionOptions(false, OfficialDeckFormat.Sealed)
@@ -878,7 +883,9 @@ public sealed record MatchSessionOptions(
         && OpeningRule == other.OpeningRule
         && SealedSetCode == other.SealedSetCode
         && SealedBestOf == other.SealedBestOf
-        && (SealedPacks ?? []).SequenceEqual(other.SealedPacks ?? []);
+        && (SealedPacks ?? []).SequenceEqual(other.SealedPacks ?? [])
+        && (ReferenceEquals(SealedPoolOverridesByPlayer, other.SealedPoolOverridesByPlayer)
+            || MatchStateHasher.HashValue(SealedPoolOverridesByPlayer) == MatchStateHasher.HashValue(other.SealedPoolOverridesByPlayer));
 
     public override int GetHashCode()
     {
@@ -891,6 +898,7 @@ public sealed record MatchSessionOptions(
         hash.Add(SealedSetCode, StringComparer.Ordinal);
         hash.Add(SealedBestOf);
         foreach (var pack in SealedPacks ?? []) hash.Add(pack);
+        hash.Add(MatchStateHasher.HashValue(SealedPoolOverridesByPlayer), StringComparer.Ordinal);
         return hash.ToHashCode();
     }
 }
