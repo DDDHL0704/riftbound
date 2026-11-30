@@ -95,6 +95,74 @@ public sealed class SealedRoomPoolRecoveryTests
     }
 
     [Fact]
+    public async Task ReusedPoolsAcceptTheOriginalDecksAndReplayAnIndependentlyShuffledOpening()
+    {
+        var engine = new CoreRuleEngine();
+        var originalJournal = new Journal();
+        var options = MatchSessionOptions.ForSealed("OGN");
+        var original = Create("sealed-original", 424242, options, originalJournal);
+        await original.EnsurePlayerAsync("alice", default);
+        await original.EnsurePlayerAsync("bob", default);
+        var pools = originalJournal.Entries[^1].AuthoritativeState.PlayerSealedPools!;
+        var decks = new Dictionary<string, OfficialDecklist>(StringComparer.Ordinal);
+        foreach (var (player, pool) in pools)
+            decks[player] = await SealedSubmittedOpeningTests.Deck(pool, withLegend: false, withChampion: false);
+        var originalOpening = await Open(original);
+
+        var newJournal = new Journal();
+        var players = new PlayerStore();
+        var live = Create("sealed-reused", 434343, options with { SealedPoolOverridesByPlayer = pools }, newJournal, players);
+        await live.EnsurePlayerAsync("bob", default);
+        var alice = await live.EnsurePlayerAsync("alice", default);
+        var newOpening = await Open(live);
+        Assert.Contains(decks.Keys, player => !OpeningOrder(originalOpening, player).SequenceEqual(OpeningOrder(newOpening, player)));
+        foreach (var player in decks.Keys)
+            Assert.Equal(JsonSerializer.Serialize(original.SnapshotFor(player).SealedPool, Json),
+                JsonSerializer.Serialize(live.SnapshotFor(player).SealedPool, Json));
+
+        var frame = RoundTripWithReorderedObjectKeys(Frame(newJournal.Entries));
+        Assert.Empty(Validate(frame));
+        Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default));
+        var cold = MatchSession.Restore(frame, engine, NoopMatchJournal.Instance, players);
+        await cold.ReconnectPlayerAsync("alice", alice.ReconnectToken, default);
+        Assert.Null(ResolutionResult.BuildSpectatorSnapshot(frame.AuthoritativeState!).SealedPool);
+        foreach (var player in decks.Keys)
+            Assert.Equal(JsonSerializer.Serialize(live.SnapshotFor(player), Json), JsonSerializer.Serialize(cold.SnapshotFor(player), Json));
+
+        MatchSession Create(string room, long seed, MatchSessionOptions configuration, Journal journal, IMatchPlayerStore? store = null) =>
+            new(MatchState.Create(room) with { Seed = seed, SessionOptions = configuration }, engine, journal,
+                store ?? NoopMatchPlayerStore.Instance);
+
+        async Task<MatchState> Open(MatchSession session)
+        {
+            var chooser = session.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
+            var order = new ChoosePlayOrderCommand(true);
+            Assert.True((await session.SubmitAsync(chooser, "order", order, Raw(order), default)).Accepted);
+            foreach (var (player, deck) in decks)
+            {
+                var submission = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
+                    deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+                var submitted = await session.SubmitDeckAsync(player, "deck", submission, Raw(submission), default);
+                Assert.True(submitted.Accepted, submitted.ErrorMessage);
+            }
+            var ready = new ReadyCommand();
+            Assert.True((await session.ReadyAsync("alice", "ready", Raw(ready), default)).Accepted);
+            var started = await session.ReadyAsync("bob", "ready", Raw(ready), default);
+            Assert.True(started.Accepted, started.ErrorMessage);
+            Assert.Equal(MatchPhases.Mulligan, started.State.Phase);
+            return started.State;
+        }
+
+        static IEnumerable<string> OpeningOrder(MatchState state, string player)
+        {
+            var zones = state.PlayerZones[player];
+            return zones.Hand.Concat(zones.MainDeck).Select(id => state.CardObjects[id].CardNo!);
+        }
+
+        static JsonElement Raw(GameCommand command) => JsonSerializer.SerializeToElement(command, command.GetType(), Json);
+    }
+
+    [Fact]
     public async Task MixedPackPoolsRetainOrderAndCardCountsAcrossColdRecoveryAndReplay()
     {
         var choices = new[] { new SealedPackChoiceDto("OGN", 3), new SealedPackChoiceDto("SFD", 3) };

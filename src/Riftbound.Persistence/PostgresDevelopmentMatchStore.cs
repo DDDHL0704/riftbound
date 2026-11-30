@@ -7,7 +7,16 @@ using Riftbound.Engine;
 
 namespace Riftbound.Persistence;
 
-public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource)
+public interface IDevelopmentMatchStore
+{
+    ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListUnfinishedForPlayerAsync(string playerId,
+        CancellationToken cancellationToken);
+    ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId, CancellationToken cancellationToken);
+    ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken);
+    ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken);
+}
+
+public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) : IDevelopmentMatchStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -16,14 +25,18 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource)
 
     public async ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListUnfinishedForPlayerAsync(
         string playerId, CancellationToken cancellationToken)
-        => await LoadUnfinishedAsync(playerId, null, cancellationToken).ConfigureAwait(false);
+        => await LoadAsync(playerId, null, unfinishedOnly: true, cancellationToken).ConfigureAwait(false);
 
     public async ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId,
         CancellationToken cancellationToken)
-        => (await LoadUnfinishedAsync(null, roomId, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+        => (await LoadAsync(null, roomId, unfinishedOnly: true, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
 
-    private async ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> LoadUnfinishedAsync(
-        string? playerId, string? roomId, CancellationToken cancellationToken)
+    public async ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId,
+        CancellationToken cancellationToken)
+        => (await LoadAsync(null, roomId, unfinishedOnly: false, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+
+    private async ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> LoadAsync(
+        string? playerId, string? roomId, bool unfinishedOnly, CancellationToken cancellationToken)
     {
         const string sql = """
             select m.match_id, m.status, m.updated_at, s.payload::text,
@@ -35,36 +48,41 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource)
                 select payload from state_snapshots where match_id = m.match_id
                 order by state_tick desc, last_event_sequence desc, id desc limit 1
             ) s on true
-            where m.status <> 'FINISHED' and (@player_id::text is null or mine.player_id is not null)
+            where (not @unfinished_only or m.status <> 'FINISHED')
+              and (@player_id::text is null or mine.player_id is not null)
               and (@room_id::text is null or upper(m.match_id) = upper(@room_id))
             order by m.updated_at desc, m.match_id;
             """;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = new NpgsqlCommand(sql, connection);
-        command.Parameters.AddWithValue("player_id", (object?)playerId ?? DBNull.Value);
-        command.Parameters.AddWithValue("room_id", (object?)roomId ?? DBNull.Value);
+        command.Parameters.AddWithValue("player_id", NpgsqlDbType.Text, (object?)playerId ?? DBNull.Value);
+        command.Parameters.AddWithValue("room_id", NpgsqlDbType.Text, (object?)roomId ?? DBNull.Value);
+        command.Parameters.AddWithValue("unfinished_only", unfinishedOnly);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var matches = new List<DevelopmentMatchCandidate>();
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            MatchState? state = null;
-            string? error = null;
-            if (reader.IsDBNull(3)) error = "SNAPSHOT_MISSING";
-            else
-            {
-                try
-                {
-                    state = JsonSerializer.Deserialize<MatchState>(reader.GetString(3), JsonOptions);
-                    if (state is not null && !CanImportState(state)) error = "SNAPSHOT_INCOMPATIBLE";
-                }
-                catch (JsonException) { error = "SNAPSHOT_INCOMPATIBLE"; }
-                if (state is null) error ??= "SNAPSHOT_INCOMPATIBLE";
-            }
-            var seats = JsonSerializer.Deserialize<IReadOnlyList<DevelopmentMatchPlayer>>(reader.GetString(4), JsonOptions) ?? [];
-            matches.Add(new DevelopmentMatchCandidate(reader.GetString(0), reader.GetString(1),
-                reader.GetFieldValue<DateTimeOffset>(2), state, seats, error));
-        }
+            matches.Add(ReadCandidate(reader, validateForResume: unfinishedOnly));
         return matches;
+    }
+
+    private static DevelopmentMatchCandidate ReadCandidate(NpgsqlDataReader reader, bool validateForResume)
+    {
+        MatchState? state = null;
+        string? error = null;
+        if (reader.IsDBNull(3)) error = "SNAPSHOT_MISSING";
+        else
+        {
+            try
+            {
+                state = JsonSerializer.Deserialize<MatchState>(reader.GetString(3), JsonOptions);
+                if (validateForResume && state is not null && !CanImportState(state)) error = "SNAPSHOT_INCOMPATIBLE";
+            }
+            catch (JsonException) { error = "SNAPSHOT_INCOMPATIBLE"; }
+            if (state is null) error ??= "SNAPSHOT_INCOMPATIBLE";
+        }
+        var seats = JsonSerializer.Deserialize<IReadOnlyList<DevelopmentMatchPlayer>>(reader.GetString(4), JsonOptions) ?? [];
+        return new DevelopmentMatchCandidate(reader.GetString(0), reader.GetString(1),
+            reader.GetFieldValue<DateTimeOffset>(2), state, seats, error);
     }
 
     private static bool CanImportState(MatchState state)

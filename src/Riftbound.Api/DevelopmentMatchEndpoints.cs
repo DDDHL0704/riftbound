@@ -19,7 +19,7 @@ public static class DevelopmentMatchEndpoints
         if (!environment.IsDevelopment()) return Results.NotFound();
         var normalizedPlayerId = PlayerIdentityService.NormalizeHandle(playerId);
         if (normalizedPlayerId.Length == 0) return Error(400, "PLAYER_ID_REQUIRED", "请提供玩家名称。");
-        var store = services.GetService<PostgresDevelopmentMatchStore>();
+        var store = services.GetService<IDevelopmentMatchStore>();
         if (store is null) return Error(503, "PERSISTENCE_UNAVAILABLE", "续开列表需要已配置的 PostgreSQL 存档。");
         var matches = await store.ListUnfinishedForPlayerAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false);
         return Results.Ok(matches.Select(match => new DevelopmentMatchListItem(
@@ -38,7 +38,7 @@ public static class DevelopmentMatchEndpoints
         if (!environment.IsDevelopment()) return Results.NotFound();
         var playerId = PlayerIdentityService.NormalizeHandle(request.PlayerId);
         if (playerId.Length == 0) return Error(400, "PLAYER_ID_REQUIRED", "请提供玩家名称。");
-        var store = services.GetService<PostgresDevelopmentMatchStore>();
+        var store = services.GetService<IDevelopmentMatchStore>();
         if (store is null) return Error(503, "PERSISTENCE_UNAVAILABLE", "续开需要已配置的 PostgreSQL 存档。");
         var source = await store.FindUnfinishedAsync(roomId.Trim(), cancellationToken).ConfigureAwait(false);
         if (source is null) return Error(404, "MATCH_NOT_FOUND", "找不到该未结束对局。");
