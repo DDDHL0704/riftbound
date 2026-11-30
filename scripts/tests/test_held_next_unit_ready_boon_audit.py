@@ -137,7 +137,7 @@ class HeldNextUnitReadyBoonAuditTests(unittest.TestCase):
                 ('MatchRecovery.UnitEventTurnPlayGrants.cs','CurrentGameAcceptedEventBoundary(state, commands, events)'),
                 ('MatchRecovery.UnitEventTurnPlayGrants.cs','expectedSkills.SetEquals('),
                 ('MatchRecovery.UnitEventTurnPlayGrants.cs','CoreRuleEngine.TimingCaptureHash(context, origin.TimingAlias)'),
-                ('MatchRecovery.cs','ValidateUnitEventTurnPlayHistory(authoritativeState, commands, events, errors)'),
+                ('MatchRecovery.cs','ValidateUnitEventTurnPlayHistory(authoritativeState, ruleCommands, ruleEvents, errors)'),
                 ('MatchSession/Projection.Timing.cs','UnitEventOrigin = null'),
                 ('MatchSession/Projection.Timing.cs','"TURN_UNIT_PLAY_GRANT_HASH:" + MatchStateHasher.HashValue(context.Grant)')]:
             with self.subTest(token=token):self.missing_consumer(filename,token)
