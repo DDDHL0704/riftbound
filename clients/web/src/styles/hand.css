@@ -121,3 +121,9 @@
   font-size: 12px;
   white-space: nowrap;
 }
+.mulligan__order {
+  margin: -8px 0 0;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: var(--text);
+}
