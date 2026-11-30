@@ -178,13 +178,13 @@ const STEP = async () => {
   if (title === "触发排序") {
     const ups = btns(".order__moves button");
     if (ups.length && Math.random() < 0.5) pick(ups).click();
-    const b = btns(".rail .panel button.btn--primary")[0];
+    const b = btns(".decide .panel button.btn--primary")[0];
     b?.click();
     return b ? "order" : null;
   }
   if (title === "支付费用") {
-    for (const t of document.querySelectorAll(".rail .panel .chip--toggle input")) if (Math.random() < 0.3) t.click();
-    const options = btns(".rail .panel .btn");
+    for (const t of document.querySelectorAll(".decide .panel .chip--toggle input")) if (Math.random() < 0.3) t.click();
+    const options = btns(".decide .panel .btn");
     if (options.length) {
       const o = pick(options);
       o.click();
@@ -193,23 +193,23 @@ const STEP = async () => {
     return null;
   }
   if (title === "选择手牌" || title === "选择卡牌") {
-    const cards = [...document.querySelectorAll(".rail .choices .card, .rail .choices .chip")];
+    const cards = [...document.querySelectorAll(".decide .choices .card, .decide .choices .chip")];
     for (const c of cards) if (Math.random() < 0.5) c.click();
     await sleep(80);
-    let b = btns(".rail .panel button.btn--primary")[0];
+    let b = btns(".decide .panel button.btn--primary")[0];
     if (!b) {
       // Not enough picked yet: pick in order until the button enables.
       for (const c of cards) {
-        if (btns(".rail .panel button.btn--primary")[0]) break;
+        if (btns(".decide .panel button.btn--primary")[0]) break;
         c.click();
         await sleep(40);
       }
-      b = btns(".rail .panel button.btn--primary")[0];
+      b = btns(".decide .panel button.btn--primary")[0];
     }
     b?.click();
     return b ? "choice:" + title : null;
   }
-  const generic = btns(".rail .panel .btn").filter((b) => !b.closest(".panel--battle,.panel--damage"));
+  const generic = btns(".decide .panel .btn").filter((b) => !b.closest(".panel--battle,.panel--damage"));
   if (generic.length && title !== "主行动" && title !== "优先行动" && title !== "法术对决") {
     pick(generic).click();
     return "generic:" + title;
@@ -430,7 +430,7 @@ async function playMatch(browser, a, b, idx) {
           if (idle[i] === 8) {
             // The sealed setup has no rail; its sidebar and button states say what the seat was offered.
             const panel = await p.evaluate(() => {
-              const side = document.querySelector(".rail__panel, .db__side, .sealed__order, .packs__actions");
+              const side = document.querySelector(".decide__body, .db__side, .sealed__order, .packs__actions");
               const buttons = [...(side?.querySelectorAll("button") ?? [])].filter((b) => b.className.includes("btn")).map((b) => `[${b.textContent}${b.disabled ? " 禁用" : ""}]`);
               return `${side?.textContent?.slice(-160) ?? ""} ${buttons.join("")} pending=${window.__rb?.state?.pending}`;
             });
