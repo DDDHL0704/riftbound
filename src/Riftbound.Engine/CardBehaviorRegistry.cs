@@ -9397,7 +9397,7 @@ public static class CardBehaviorRegistry
             6,
             2,
             TargetScope: CardTargetScopes.AnyUnit,
-            MinTargetCount: 1),
+            MinTargetCount: 0),
         new(
             "SFD·077/221",
             "火箭轰击",
