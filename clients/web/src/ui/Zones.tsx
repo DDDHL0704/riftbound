@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { ObjectAction } from "../game/actions";
-import { cardInfo, COLOR_HEX } from "../game/cards";
+import { BLANK_BATTLEFIELD, cardInfo, COLOR_HEX } from "../game/cards";
 import type { GameObject, SnapshotPlayer, TableBattlefield } from "../game/types";
 import type { HoverHandler } from "./Card";
 import { Art } from "./Art";
@@ -252,6 +252,8 @@ export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, h
   const owner = bf.controllerId === meId ? "me" : bf.controllerId ? "opp" : "none";
   const isLegal = legal.has(bf.battlefieldObjectId) || legal.has(`BATTLEFIELD:${bf.battlefieldObjectId}`);
   const status = bf.contested ? "争夺中" : owner === "me" ? "你控制" : owner === "opp" ? "对手控制" : "无人控制";
+  // Older servers only say that someone scored; treat that as the controller.
+  const scoredBy = bf.scoredThisTurnPlayerIds ?? (bf.scoredThisTurn && bf.controllerId ? [bf.controllerId] : []);
   // Standby slots: the owner sees which card is there, everyone else only a face-down card.
   const slots = bf.standbySlots ?? [];
   const mySlots = slots.filter((s) => s.sidePlayerId === meId || s.controllerId === meId);
@@ -277,20 +279,25 @@ export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, h
       <div className="field__mid">
         {theirSlots.length > 0 && <div className="field__standby field__standby--opp">{theirSlots.map(renderSlot)}</div>}
         <div className="field__cardwrap">
-          <div
-            className="field__card"
-            onMouseEnter={(e) => hover(bf.cardNo ?? null, undefined, e.currentTarget.getBoundingClientRect())}
-            onMouseLeave={() => hover(null)}
-          >
-            {info?.image ? (
-              <Art src={info.image} className="field__art" fallback={<span className="field__fallback">{info?.name ?? bf.cardNo}</span>} />
-            ) : (
-              <span className="field__fallback">{info?.name ?? bf.cardNo}</span>
-            )}
-          </div>
-          {(bf.contested || bf.scoredThisTurn) && (
-            <span className="field__status">{[bf.contested && status, bf.scoredThisTurn && "本回合已得分"].filter(Boolean).join(" · ")}</span>
+          {/* A blank battlefield has no art or text: the field itself is the place, outlined where a card would be. */}
+          {bf.cardNo === BLANK_BATTLEFIELD ? (
+            <div className="field__card field__card--blank" />
+          ) : (
+            <div
+              className="field__card"
+              onMouseEnter={(e) => hover(bf.cardNo ?? null, undefined, e.currentTarget.getBoundingClientRect())}
+              onMouseLeave={() => hover(null)}
+            >
+              {info?.image ? (
+                <Art src={info.image} className="field__art" fallback={<span className="field__fallback">{info?.name ?? bf.cardNo}</span>} />
+              ) : (
+                <span className="field__fallback">{info?.name ?? bf.cardNo}</span>
+              )}
+            </div>
           )}
+          {/* Scored here this turn: a +1 on that player's edge of the card (theirs above, yours below). */}
+          {scoredBy.includes(oppId ?? "") && <span className="field__scored field__scored--opp" title="对手本回合已在此得分">+1</span>}
+          {scoredBy.includes(meId) && <span className="field__scored field__scored--me" title="你本回合已在此得分">+1</span>}
         </div>
         {mySlots.length > 0 && <div className="field__standby field__standby--me">{mySlots.map(renderSlot)}</div>}
       </div>
