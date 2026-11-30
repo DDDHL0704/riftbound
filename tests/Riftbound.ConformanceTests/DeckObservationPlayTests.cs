@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -323,9 +325,26 @@ public sealed class DeckObservationPlayTests
         var c=driver.State.PendingCardChoice!;await driver.Act("P2",new ChooseCardsCommand(c.ChoiceId,c.ChoiceWindow,["P1-TEEMO-DEFEND-ATTACKER"]));
         await driver.Top();await Decide(driver,true);
         var reveal=Assert.Single(driver.Events(),e=>e.Event.Kind=="MAIN_DECK_CARDS_REVEALED");Assert.Equal(5,reveal.Event.Payload["count"]);
+        var projectedReveal=Assert.Single(GameEventObjectRefProjector.ProjectEvents([reveal.Event],driver.State));
+        var revealedIds=Assert.IsAssignableFrom<IEnumerable<string>>(reveal.Event.Payload["cardIds"]).ToArray();
+        var revealedFaces=Assert.IsAssignableFrom<IReadOnlyList<GameEventObjectRef>>(projectedReveal.ObjectRefs)
+            .Where(reference=>reference.Role=="展示").ToArray();
+        Assert.Equal(revealedIds,revealedFaces.Select(reference=>reference.ObjectId));
+        Assert.Equal(revealedIds.Select(id=>driver.State.CardObjects[id].CardNo),revealedFaces.Select(reference=>reference.CardNo));
+        var snapshots=ResolutionResult.BuildSnapshots(driver.State);
+        foreach(var player in new[]{"P1","P2"})
+        {
+            var view=JsonSerializer.Serialize(snapshots[player]);
+            Assert.DoesNotContain("\"P2-MAIN-BOTTOM\"",view);
+            foreach(var id in revealedIds.Where(id=>driver.State.PlayerZones.Values.Any(zones=>zones.MainDeck.Contains(id))))
+                Assert.DoesNotContain($"\"{id}\"",view);
+        }
         Assert.Equal(2,reveal.Event.Payload["damageAmount"]);Assert.Equal(4,Assert.Single(driver.Events(),e=>e.Event.Kind=="CARDS_RECYCLED").Event.Payload["count"]);
         await driver.Act("P2",new PlayCardCommand("P2-MAIN-NON-STANDBY-001",Nocturne,[]));
         await RideTheWindCurrentMovementTests.Replay(initial,driver);
+        var replayedReveal=Assert.Single(GameEventObjectRefProjector.ProjectEvents([reveal.Event],driver.State));
+        Assert.Equal(revealedFaces.Select(reference=>(reference.ObjectId,reference.CardNo)),
+            replayedReveal.ObjectRefs!.Where(reference=>reference.Role=="展示").Select(reference=>(reference.ObjectId,reference.CardNo)));
     }
 
     [Fact]
