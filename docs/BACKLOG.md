@@ -1221,7 +1221,7 @@ M 已核对旧远端分支、Windows 本地提交与脏树、主目录半途 che
 - [x] 前端适配 #466：大厅系列列表读取 `GET /sealed/sets`，UNL／VEN／RAD 无需改界面；`cards.json` 已补齐服务端全部准入印次（#468，1501 张），三系列各一局现开压测打完。
 - [x] 前端适配 #478：选择目的地的移动法术读取 `destinationChoicesByTargetObjectId`，选第二个目标起只提供与已选目标仍有共同落点的单位，目的地只列所有移动目标都能去的位置；旧提示仍按“排除目标所在位置”过滤。
 - [x] **前端需适配 #734（天顶之刃可选移动与逐步合法目标）**（`web/optional-target-step-20261130` 已适配：两段式目标范围逐步命名，天顶之刃第二步为「选择友方单位」，跳过写「不选友方单位」；每步候选按 `legalTargetSelections` 过滤，只有已选目标本身构成合法组合时才显示跳过）：试玩局 `RB-M47Z3M` 的命令选了敌方目标和友方移动单位，记录未显示玩家尝试跳过第二目标。服务器提示为 1–2 个目标，服务器接受只选敌方单位，网页的目标步骤也标记第二步可选；服务端修复与零目标回归已由 #734 合入。网页选第二目标时应按 `legalTargetSelections` 过滤组合目标，并把跳过文案说明为「不移动，只眩晕」，避免通用「不选」造成误解。相关文件为 `clients/web/src/game/actions.ts`、`clients/web/src/ui/table/PickBar.tsx` 和 `clients/web/src/ui/Table.tsx`。
-- [ ] **前端需适配 #735（展示牌面）**：网页从 `CARDS_REVEALED`、`MAIN_DECK_CARDS_REVEALED` 的 `payload.cards` 或角色为 `展示` 的 `objectRefs` 读取卡号，让双方在展示时看到卡面，并可在日志里回看。`HAND_REVEALED` 读取 `payload.cards`，`CARD_REVEALED` 读取 `payload.cardNo`。展示本身无需提交命令，有选牌时继续按服务端提示提交。
+- [x] **前端需适配 #735（展示牌面）**（`web/reveal-cards-20261130` 已适配：展示时双方牌桌中间亮出被展示的牌，几秒后或点一下收起；对局记录在该行后列出卡名，可悬停回看。手牌展示读 `payload.cards`，单张读 `payload.cardNo`，待命翻开仍只在桌面显示）：网页从 `CARDS_REVEALED`、`MAIN_DECK_CARDS_REVEALED` 的 `payload.cards` 或角色为 `展示` 的 `objectRefs` 读取卡号，让双方在展示时看到卡面，并可在日志里回看。`HAND_REVEALED` 读取 `payload.cards`，`CARD_REVEALED` 读取 `payload.cardNo`。展示本身无需提交命令，有选牌时继续按服务端提示提交。
 - [x] 对局中任何卡都能预览（用户反馈）：对局记录、战斗／伤害分配／触发排序面板、选择条的来源与选项、调度手牌和符文都可悬停看大图；卡名带虚线下划线。
 - [x] 用户对战反馈（#489）：付款要回收仍活跃的符文时先横置它，法力留在池里；有增益的单位显示「益」标记；战场悬停预览改为横向。
 - [x] 前端适配 #490：战斗伤害分配面板读取 `targetPriorityOptions`，为每个目标标注「先分配／最后分配／可先可后」。命令仍只提交各目标的伤害总量，顺序由服务端按核心 467.2.c.8–9 推定，无需新增字段。
