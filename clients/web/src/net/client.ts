@@ -13,6 +13,7 @@ import type {
   SealedSet,
   ServerMessage,
   Snapshot,
+  UnfinishedMatch,
 } from "../game/types";
 
 /** `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. */
@@ -249,6 +250,10 @@ export class GameClient {
       if (this.state.phase !== "room") this.toast(text);
       if (m.payload?.code === "INVALID_RECONNECT_TOKEN" || m.payload?.code === "PLAYER_NOT_IN_ROOM") {
         this.leaveRoom();
+      } else if (m.payload?.code === "RECOVERY_INCONSISTENT" && this.state.phase === "room") {
+        // A match saved by another build cannot be replayed; the lobby lists it with 续开 (ADR 0008).
+        this.leaveRoom();
+        this.toast("这局是旧版本的存档，接不上了，可以在大厅续开。", "info");
       }
     });
     connection.on("Matchmaking", (m: ServerMessage<{ state: string; roomId?: string; message?: string }>) => {
@@ -336,15 +341,61 @@ export class GameClient {
     return result?.match.roomId ?? null;
   }
 
-  /** One set (official six packs) or, with `packs`, a custom ordered mix where setCode stays empty. */
-  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[]) {
+  /**
+   * One set (official six packs) or, with `packs`, a custom ordered mix where setCode stays empty.
+   * `reuseFrom` opens the same pools as that earlier room, each player getting their own back (ADR 0009, dev only).
+   */
+  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string) {
     this.set({ snapshot: null, prompt: null, log: [], tally: {} });
     const result = await this.connection!.invoke<{ match: { roomId: string } } | null>(
       "CreatePublicMatchWithOptions",
       this.state.handle,
-      packs ? { format: "sealed", setCode: null, bestOf, packs } : { format: "sealed", setCode, bestOf },
+      {
+        ...(packs ? { format: "sealed", setCode: null, bestOf, packs } : { format: "sealed", setCode, bestOf }),
+        ...(reuseFrom ? { reuseSealedPoolsFromRoomId: reuseFrom } : {}),
+      },
     );
     return result?.match.roomId ?? null;
+  }
+
+  private devHeaders() {
+    return { Authorization: `Bearer ${this.key}`, "Content-Type": "application/json" };
+  }
+
+  /** This player's unfinished matches (ADR 0008); empty when the server is not a development server with saves. */
+  async listUnfinished(): Promise<UnfinishedMatch[]> {
+    try {
+      const url = `${this.state.server.replace(/\/$/, "")}/dev/players/${encodeURIComponent(this.state.handle)}/unfinished-matches`;
+      const response = await fetch(url, { headers: this.devHeaders() });
+      return response.ok ? ((await response.json()) as UnfinishedMatch[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Opens a new room from an unfinished match's last snapshot, then sits this player in it (ADR 0008).
+   * The other player finds the new room in their own unfinished list.
+   */
+  async resumeMatch(roomId: string) {
+    let body: { roomId?: string; playerSession?: PlayerSession; message?: string } = {};
+    try {
+      const response = await fetch(`${this.state.server.replace(/\/$/, "")}/dev/matches/${encodeURIComponent(roomId)}/resume`, {
+        method: "POST",
+        headers: this.devHeaders(),
+        body: JSON.stringify({ playerId: this.state.handle }),
+      });
+      body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.roomId || !body.playerSession) {
+        this.toast(body.message || "续开失败");
+        return;
+      }
+    } catch {
+      this.toast("续开失败：连不上服务器");
+      return;
+    }
+    this.set({ snapshot: null, prompt: null, log: [], tally: {}, roomId: body.roomId, phase: "room" });
+    await this.connection!.invoke("Reconnect", body.roomId, this.state.handle, body.playerSession.reconnectToken);
   }
 
   /** Whether the server offers PreviewPlayCardWithRuneTaps (#694); unknown until the first quote. */
