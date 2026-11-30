@@ -73,6 +73,9 @@
 
 ## P1 · 规则缺陷与进行中的规则改动（C 线）
 
+- [x] **11 月 30 日试玩同类复核（M 线）**。装配提示原来漏算可横置符文，并把可回收符文都算成费用要求的颜色。现在按目标费用、可横置法力和符文自身颜色给出选项。付款可在同一条装配命令中先横置再回收。放逐之锋的费用列表只提供当前付得起的方式。依据中国区核心 164.2.a–b.1、204.4.b.1、356–357、430.3、818.1。两批主干定向复验共 364 项通过，10 个法力装配印次的四种资源组合共 40 项通过，颜色修复后的定向回归 195 项通过。[#740](https://github.com/DDDHL0704/riftbound/pull/740) [#751](https://github.com/DDDHL0704/riftbound/pull/751)
+  - **同类机制**。待命替代费用、急速、回响和烬的替代基础费用在已复验场景中与提交一致。嚼火者手雷的弃置替换、实际弃牌观察、被摧毁替换、绝念及返手或摧毁后的离场效果均复验通过。猎风广场和拉克斯塔克沿用当前单局事件边界。展示、交战移动和可选目标分别见 J、K、L 线记录。[弃置 #726](https://github.com/DDDHL0704/riftbound/pull/726) [恢复 #728](https://github.com/DDDHL0704/riftbound/pull/728) [待命 #730](https://github.com/DDDHL0704/riftbound/pull/730)
+
 - [x] **驭风而行跨战场移动后，交战任务错位（K 线）**（[#744](https://github.com/DDDHL0704/riftbound/pull/744)，已合入 `1282cf062`，[L2 九片及门槛全通过](https://github.com/DDDHL0704/riftbound/actions/runs/46373232673)）。在共享流程记录当前法术对决所属战场，先完成当前交战，再处理移动产生的下一处战场；离开本战场的单位不再进入该战斗的伤害来源、目标和提示。依据中国区核心规则 448.3、455、462、462.1、466.2.c.3.a、467.1、467.2.c。`MatchSession` 回归覆盖移出后跳过伤害、两处战场依次结算、提示目标限制、拒绝命令原子性、回放与恢复；288 条定向用例通过。
 - [ ] **多处战场同时待发生战斗的先后选择**。中国区核心规则 463.1 要求由回合玩家选择先处理哪场战斗。服务端当前按战场编号排序，网页战斗面板只采用提示中的首个战场，尚无选择先后顺序的提示与提交流程。需要服务端提供公开战场选项，并由网页呈现回合玩家的选择。
 
@@ -1208,6 +1211,8 @@ M 已核对旧远端分支、Windows 本地提交与脏树、主目录半途 che
 恢复时先核验 bundle，再取所需引用到临时非分支命名空间；按提交取单个文件并与当前 main 比较。归档标签仅用于恢复资料，不作为产品分支合入。
 
 ## 前端（Claude）
+
+- [ ] **前端需适配 #740 和 #751（装配支付）**。选定目标后，按该装备的 `sourceRequirements.manaCostByTargetObjectId[targetObjectId]` 和 `availableMana` 显示费用并补足横置符文。按 `powerCostByTrait`、`availablePowerByTrait`、`availableRainbowPower` 与 `paymentResourcePowerByChoice` 匹配有色费用，放逐之锋从 `optionalCostChoices` 和 `costsByChoice` 读取可用方式。用一次 `ASSEMBLE_EQUIPMENT` 提交装备、目标和 `optionalCosts`，包括费用编号及所需资源操作。同一符文的 `TAP_RUNE:<id>` 排在 `RECYCLE_RUNE:<id>` 之前。[#740](https://github.com/DDDHL0704/riftbound/pull/740) [#751](https://github.com/DDDHL0704/riftbound/pull/751)
 
 - [x] **前端需适配开局前改交卡组和取消准备**（`web/deck-withdraw-20261130` 已适配：提交后卡组不锁；选了别的卡组或改了现开卡组时显示「改用此卡组」「重新提交」，和已交的一致时才显示「准备开战」；出现 `UNREADY` 时三个开局界面都显示「取消准备」。两人房间里实测了改交、准备、取消、再改、开局，开局用的是最后交的那副）。服务端已合入。普通房间、现开房间和城市赛备牌分别检查 `Lobby.tsx`、`Sealed.tsx` 和 `CitySetup.tsx`。`ROOM_SETUP` 同时提供 `SUBMIT_DECK` 和 `READY` 时，保留改交和准备入口，有改动的草稿先提交再准备。提示提供 `UNREADY` 时显示「取消准备」，用 `client.submit({ cmdType: "UNREADY" })` 提交，现有客户端会附带提示编号和快照 tick。成功后服务端发出 `PLAYER_UNREADY`，按最新快照和提示恢复卡组编辑，已提交的卡组仍保留。现开继续按 `series.lockedDeck` 处理局间限制。[#742](https://github.com/DDDHL0704/riftbound/pull/742)
 
