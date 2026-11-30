@@ -1205,6 +1205,8 @@ M 已核对旧远端分支、Windows 本地提交与脏树、主目录半途 che
 
 ## 前端（Claude）
 
+- [ ] **前端需适配开局前改交卡组和取消准备**。服务端已合入。普通房间、现开房间和城市赛备牌分别检查 `Lobby.tsx`、`Sealed.tsx` 和 `CitySetup.tsx`。`ROOM_SETUP` 同时提供 `SUBMIT_DECK` 和 `READY` 时，保留改交和准备入口，有改动的草稿先提交再准备。提示提供 `UNREADY` 时显示「取消准备」，用 `client.submit({ cmdType: "UNREADY" })` 提交，现有客户端会附带提示编号和快照 tick。成功后服务端发出 `PLAYER_UNREADY`，按最新快照和提示恢复卡组编辑，已提交的卡组仍保留。现开继续按 `series.lockedDeck` 处理局间限制。[#742](https://github.com/DDDHL0704/riftbound/pull/742)
+
 - [x] **试玩反馈（11-30，`web/play-feedback-20261130`）**：
   - 起手调度时显示谁先手（读 `timing.turnPlayerId`，调度阶段它就是第一回合的玩家）。
   - 对局中点自己的牌库，可以查看登记的卡组和每张还剩几张。网页在 `SUBMIT_DECK` 被接受时把卡组存在本浏览器，服务端不回传自己的卡组。
