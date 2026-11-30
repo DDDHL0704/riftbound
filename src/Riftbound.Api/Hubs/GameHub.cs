@@ -739,7 +739,11 @@ public sealed class GameHub(
                     receiptState: "REJECTED"));
         }
 
-        var projectedEvents = result.Events.Count > 0
+        // A retried sealed submission keeps its original receipt. Its private views
+        // may predate readiness changes even when both positions have the same tick.
+        var duplicateSealedSubmission = result.IsDuplicate && command is SubmitDeckCommand
+            && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed;
+        var projectedEvents = !duplicateSealedSubmission && result.Events.Count > 0
             ? ProjectEvents(result.Events, result.State)
             : Array.Empty<GameEvent>();
         if (matchResultStore is not null && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed)
@@ -755,7 +759,7 @@ public sealed class GameHub(
                 Context.ConnectionAborted);
         }
 
-        if (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand))
+        if (!duplicateSealedSubmission && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
         {
             if (projectedEvents.Count > 0)
             {
@@ -802,8 +806,8 @@ public sealed class GameHub(
                 accepted: true,
                 serverTick: result.ServerTick,
                 eventCount: projectedEvents.Count,
-                snapshotCount: result.Snapshots.Count,
-                promptCount: result.Prompts.Count,
+                snapshotCount: duplicateSealedSubmission ? 0 : result.Snapshots.Count,
+                promptCount: duplicateSealedSubmission ? 0 : result.Prompts.Count,
                 receiptState: "ACCEPTED",
                 eventKinds: projectedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
                 eventRefs: CommandReceiptFollowups.EventRefs(projectedEvents, result.ServerTick)));
