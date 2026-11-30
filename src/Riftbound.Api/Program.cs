@@ -233,6 +233,8 @@ app.MapGet("/matches", async (IPublicMatchDirectory publicMatches, CancellationT
     return Results.Ok(await publicMatches.ListOpenAsync(cancellationToken));
 });
 
+app.MapDevelopmentMatchEndpoints();
+
 app.MapGet("/players/{handle}", PlayerProfileEndpoints.GetPlayerProfileAsync);
 app.MapGet("/players/{handle}/matches", PlayerProfileEndpoints.GetPlayerMatchesAsync);
 app.MapGet("/leaderboard", PlayerProfileEndpoints.GetLeaderboardAsync);

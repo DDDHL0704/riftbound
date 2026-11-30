@@ -802,6 +802,10 @@ public interface IMatchSessionRegistry
     ValueTask<IMatchSession> GetOrCreateAsync(string roomId, MatchSessionOptions creationOptions,
         CancellationToken cancellationToken) =>
         throw new NotSupportedException("This registry does not support room-specific rule configuration.");
+
+    ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This registry does not support development match resumes.");
 }
 
 public sealed record MatchSessionOptions(
@@ -955,6 +959,24 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
     public ValueTask<IMatchSession> GetOrCreateAsync(string roomId, MatchSessionOptions creationOptions,
         CancellationToken cancellationToken) => GetOrCreateCoreAsync(roomId, creationOptions, true, cancellationToken);
+
+    public async ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (!string.Equals(roomId, state.RoomId, StringComparison.Ordinal))
+            throw new ArgumentException("Development resume state must use the new room ID.", nameof(state));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (sessions.ContainsKey(roomId))
+                throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
+            var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore);
+            sessions.Add(roomId, session);
+            return session;
+        }
+        finally { gate.Release(); }
+    }
 
     private async ValueTask<IMatchSession> GetOrCreateCoreAsync(string roomId, MatchSessionOptions creationOptions,
         bool explicitCreation, CancellationToken cancellationToken)
