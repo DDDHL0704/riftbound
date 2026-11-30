@@ -4621,7 +4621,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return new RecycleResult(events, rngCursor);
     }
 
-    private static IReadOnlyDictionary<string, int> AssembleEquipmentPowerCostByTrait(AssembleEquipmentProfile profile)
+    internal static IReadOnlyDictionary<string, int> AssembleEquipmentPowerCostByTrait(AssembleEquipmentProfile profile)
     {
         if (string.IsNullOrWhiteSpace(profile.PowerTrait))
         {

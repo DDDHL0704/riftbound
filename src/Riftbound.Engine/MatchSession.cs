@@ -2501,6 +2501,9 @@ internal static partial class ActionPromptBuilder
         internal bool HasAlternativeCost { get; init; }
         internal int AvailableMana { get; init; }
         internal int AvailableManaWithPaymentResources { get; init; }
+        internal int AvailablePower { get; init; }
+        internal int AvailableRainbowPower { get; init; }
+        internal IReadOnlyDictionary<string, int> PowerCostByTrait { get; init; } = new Dictionary<string, int>();
     }
 
     private sealed record ActivateAbilityPromptRequirement(

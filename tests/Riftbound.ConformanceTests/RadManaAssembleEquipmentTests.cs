@@ -206,6 +206,57 @@ public sealed class RadManaAssembleEquipmentTests
     }
 
     [Theory]
+    [InlineData("UNL-019/219", "UNL-R01")]
+    [InlineData("SFD·030/221", "UNL-R01")]
+    [InlineData("SFD·059/221", "UNL-R02")]
+    [InlineData("SFD·090/221", "UNL-R03")]
+    [InlineData("SFD·118/221", "UNL-R04")]
+    [InlineData("SFD·118a/221·P", "UNL-R04")]
+    [InlineData("VEN·137", "UNL-R06")]
+    public async Task ColoredAssemblyUsesTheActualRuneTraits(string no, string matchingRuneCardNo)
+    {
+        const string offColor = "OFF-COLOR-RUNE";
+        const string matching = "MATCHING-RUNE";
+        const string tap = "TAP_RUNE:" + offColor;
+        const string wrongRecycle = "RECYCLE_RUNE:" + offColor;
+        const string rightRecycle = "RECYCLE_RUNE:" + matching;
+        Assert.True(AssembleEquipmentProfileCatalog.TryGet(no, out var profile));
+
+        var position = Position(no, onField: true) with {
+            RunePools = new Dictionary<string, RunePool> { ["P1"] = RunePool.Empty, ["P2"] = RunePool.Empty }
+        };
+        var wrongColorOnly = RadGearTestPosition.Put(position, offColor, "UNL-R05", "P1", "BASE");
+        var wrongGame = new Driver(wrongColorOnly);
+        Assert.DoesNotContain(wrongGame.PromptFor("P1").Candidates!,
+            item => item.Action == CommandTypes.AssembleEquipment && item.Sources!.Any(source => source.Id == "UNIT"));
+        await Reject(wrongColorOnly, "P1", new AssembleEquipmentCommand("UNIT", "ALLY",
+            [profile.OptionalCost, tap, wrongRecycle]));
+
+        // The off-color rune can still provide mana. The matching rune provides power even while exhausted.
+        var funded = RadGearTestPosition.Put(wrongColorOnly, matching, matchingRuneCardNo, "P1", "BASE");
+        var cards = funded.CardObjects.ToDictionary();
+        cards[matching] = cards[matching] with { IsExhausted = true };
+        var game = new Driver(funded with { CardObjects = cards });
+        var candidate = Assert.Single(game.PromptFor("P1").Candidates!, item => item.Action == CommandTypes.AssembleEquipment);
+        var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
+        var requirement = Assert.Single(requirements, item => Equals(item["sourceObjectId"], "UNIT"));
+        var resources = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(requirement["paymentResourceChoices"]);
+        Assert.Contains(resources, item => item.Id == tap);
+        var powerByChoice = Assert.IsAssignableFrom<IReadOnlyDictionary<string, IReadOnlyDictionary<string, object?>>>(
+            requirement["paymentResourcePowerByChoice"]);
+        Assert.Equal(RuneTrait.Purple, powerByChoice[wrongRecycle]["trait"]);
+        Assert.Equal(profile.PowerTrait, powerByChoice[rightRecycle]["trait"]);
+        var powerCost = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(requirement["powerCostByTrait"]);
+        Assert.Equal(profile.PowerCost, powerCost[profile.PowerTrait]);
+
+        await game.Act("P1", new AssembleEquipmentCommand("UNIT", "ALLY", [profile.OptionalCost, tap, rightRecycle]));
+        Assert.True(game.State.CardObjects[offColor].IsExhausted);
+        Assert.Contains(matching, game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Equal(RunePool.Empty, game.State.RunePools["P1"]);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData(Blades)]
     [InlineData(Shield)]
     [InlineData("UNL-019/219")]
@@ -214,6 +265,8 @@ public sealed class RadManaAssembleEquipmentTests
     [InlineData("SFD·059/221")]
     [InlineData("SFD·090/221")]
     [InlineData("SFD·118/221")]
+    [InlineData("SFD·118a/221·P")]
+    [InlineData("VEN·137")]
     public async Task EveryImplementedManaBearingAssembleProfileAcceptsItsPromptedRuneTaps(string no)
     {
         Assert.True(AssembleEquipmentProfileCatalog.TryGet(no, out var profile));
