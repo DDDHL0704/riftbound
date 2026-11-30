@@ -181,6 +181,11 @@ public sealed class StandbyReactionSfdTeemoTests
                 MovementDestinations: ["BATTLEFIELD:F", "BATTLEFIELD:" + StandbyTestDriver.BattlefieldId]);
             state = (await OfficialInsightAndSpellLockTests.Act(state, "P2", move)).State;
             state = (await OfficialGraveyardRecastTests.Top(state)).State;
+            var combatOrder = Assert.IsType<PendingCardChoiceState>(state.PendingCardChoice);
+            Assert.Equal(CoreRuleEngine.BattlefieldCombatChoiceWindow, combatOrder.ChoiceWindow);
+            Assert.Equal("P2", combatOrder.PlayerId);
+            state = (await OfficialInsightAndSpellLockTests.Act(state, "P2",
+                new ChooseCardsCommand(combatOrder.ChoiceId, combatOrder.ChoiceWindow, ["F"]))).State;
             Assert.Equal("P2", state.FocusPlayerId);
             Assert.Equal("F", state.SpellDuelState.BattlefieldObjectId);
             state = (await OfficialInsightAndSpellLockTests.Act(state, "P2", new PassFocusCommand())).State;

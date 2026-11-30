@@ -21,6 +21,10 @@ public sealed class BattlefieldTargetRelationTests
         state = RadGearTestPosition.Put(state, "CROSS-FIELD-ENEMY", Unit, "P1", "BATTLEFIELD", "BF2");
         state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P2"] = new(8, 0) } };
         state = (await Act(state, "P1", new MoveUnitCommand("A", "BASE", "BATTLEFIELD:BF", []))).State;
+        var combatOrder = Assert.IsType<PendingCardChoiceState>(state.PendingCardChoice);
+        Assert.Equal(CoreRuleEngine.BattlefieldCombatChoiceWindow, combatOrder.ChoiceWindow);
+        state = (await Act(state, "P1",
+            new ChooseCardsCommand(combatOrder.ChoiceId, combatOrder.ChoiceWindow, ["BF"]))).State;
         if (state.FocusPlayerId == "P1")
             state = (await Act(state, "P1", new PassFocusCommand())).State;
         Assert.Equal("P2", state.FocusPlayerId);

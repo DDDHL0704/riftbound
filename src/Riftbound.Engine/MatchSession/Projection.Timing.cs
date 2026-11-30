@@ -973,19 +973,20 @@ public sealed partial record ResolutionResult
                     : WithSurrender("WAIT")));
         }
 
-        if (state.PendingCardChoice is not null)
+        if (state.PendingCardChoice is { } cardChoice)
         {
+            var battlefieldCombatChoice = cardChoice.ChoiceWindow == CoreRuleEngine.BattlefieldCombatChoiceWindow;
             return state.Seats.Keys.ToDictionary(playerId => playerId, playerId => ActionPromptBuilder.Build(
                 state,
                 playerId,
-                string.Equals(playerId, state.PendingCardChoice.PlayerId, StringComparison.Ordinal),
-                string.Equals(playerId, state.PendingCardChoice.PlayerId, StringComparison.Ordinal)
-                    ? "请选择要处理的卡牌"
-                    : "等待对手选择卡牌",
-                string.Equals(playerId, state.PendingCardChoice.PlayerId, StringComparison.Ordinal)
-                    ? state.PendingCardChoice.ChoiceWindow == CoreRuleEngine.EffectDamageWindow
+                string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal),
+                string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal)
+                    ? battlefieldCombatChoice ? cardChoice.Reason : "请选择要处理的卡牌"
+                    : battlefieldCombatChoice ? "等待回合玩家选择先开始的战斗" : "等待对手选择卡牌",
+                string.Equals(playerId, cardChoice.PlayerId, StringComparison.Ordinal)
+                    ? cardChoice.ChoiceWindow == CoreRuleEngine.EffectDamageWindow
                         ? WithSurrender(CommandTypes.AssignEffectDamage)
-                        : state.PendingCardChoice.ChoiceWindow == "TRIGGER_CONFIRMATION"
+                        : cardChoice.ChoiceWindow == "TRIGGER_CONFIRMATION"
                         ? WithSurrender(CommandTypes.ChooseCards, CommandTypes.LegendAct, CommandTypes.ActivateAbility, CommandTypes.TapRune, CommandTypes.RecycleRune)
                         : WithSurrender(CommandTypes.ChooseCards)
                     : WithSurrender("WAIT")));
