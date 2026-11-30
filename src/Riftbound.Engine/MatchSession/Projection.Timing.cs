@@ -905,9 +905,9 @@ public sealed partial record ResolutionResult
                 {
                     var ready = state.ReadyPlayerIds.Contains(player, StringComparer.Ordinal);
                     var sideboarding = state.CityOpening?.FirstPlayerId is not null;
-                    return ActionPromptBuilder.Build(state, player, !ready,
+                    return ActionPromptBuilder.Build(state, player, true,
                         ready ? "已确认备牌，等待对手" : sideboarding ? "私下查看己方战场，更换备牌后准备" : "登记卡组与备牌，等待确定先后手和随机战场",
-                        ready ? ["WAIT"] : sideboarding ? ["SUBMIT_DECK", "READY"] : ["SUBMIT_DECK"]);
+                        ready ? [CommandTypes.Unready] : sideboarding ? [CommandTypes.SubmitDeck, CommandTypes.Ready] : [CommandTypes.SubmitDeck]);
                 });
             var readyPlayers = state.ReadyPlayerIds.ToHashSet(StringComparer.Ordinal);
             return state.Seats.Keys.ToDictionary(playerId => playerId, playerId =>
@@ -917,13 +917,14 @@ public sealed partial record ResolutionResult
                 return ActionPromptBuilder.Build(
                     state,
                     playerId,
-                    !ready && state.Status != MatchStatuses.Finished,
+                    state.Status != MatchStatuses.Finished,
                     ready
                         ? "已准备，等待对手"
                         : deckSubmitted
                             ? "等待玩家准备"
                             : "等待提交合法卡组",
-                    ready ? ["WAIT"] : deckSubmitted ? ["READY"] : ["SUBMIT_DECK"]);
+                    ready ? state.Status == MatchStatuses.Finished ? ["WAIT"] : [CommandTypes.Unready]
+                        : deckSubmitted ? [CommandTypes.SubmitDeck, CommandTypes.Ready] : [CommandTypes.SubmitDeck]);
             });
         }
 

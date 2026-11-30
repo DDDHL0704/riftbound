@@ -696,7 +696,7 @@ public sealed class GameHub(
                 Context.ConnectionAborted);
         }
 
-        if (!result.IsDuplicate || command is not RewindCommand)
+        if (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand))
         {
             if (projectedEvents.Count > 0)
             {

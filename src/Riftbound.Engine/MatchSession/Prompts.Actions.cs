@@ -1728,6 +1728,7 @@ internal static partial class ActionPromptBuilder
         return action switch
         {
             CommandTypes.Ready => CandidatePresentation("setup", "ready", "primary", 20),
+            CommandTypes.Unready => CandidatePresentation("setup", "unready", "secondary", 20),
             CommandTypes.SubmitDeck => CandidatePresentation("setup", "submit-deck", "primary", 10),
             CommandTypes.ChoosePlayOrder => CandidatePresentation("setup", "choose-play-order", "primary", 5),
             CommandTypes.Mulligan => CandidatePresentation("setup", "mulligan", "primary", 30),
@@ -1856,6 +1857,7 @@ internal static partial class ActionPromptBuilder
             CommandTypes.PassFocus => CommandTemplate(CommandTypes.PassFocus),
             CommandTypes.Pass => CommandTemplate(CommandTypes.Pass),
             CommandTypes.EndTurn => CommandTemplate(CommandTypes.EndTurn),
+            CommandTypes.Unready => CommandTemplate(CommandTypes.Unready),
             CommandTypes.Surrender => CommandTemplate(CommandTypes.Surrender),
             CommandTypes.PlayCard => CommandTemplate(
                 CommandTypes.PlayCard,

@@ -74,6 +74,7 @@ public static class ErrorCodes
 public static class CommandTypes
 {
     public const string Ready = "READY";
+    public const string Unready = "UNREADY";
     public const string SubmitDeck = "SUBMIT_DECK";
     public const string ChoosePlayOrder = "CHOOSE_PLAY_ORDER";
     public const string Mulligan = "MULLIGAN";
@@ -175,6 +176,8 @@ public sealed record LeaderboardEntryDto(
 public abstract record GameCommand(string CmdType);
 
 public sealed record ReadyCommand() : GameCommand("READY");
+
+public sealed record UnreadyCommand() : GameCommand(CommandTypes.Unready);
 
 public sealed record ChoosePlayOrderCommand(bool GoFirst) : GameCommand(CommandTypes.ChoosePlayOrder);
 
