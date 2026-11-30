@@ -27,13 +27,25 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
             }
         }
 
+        return await KeyMatchesAsync(connection, normalizedHandle, keyHash, cancellationToken).ConfigureAwait(false)
+            ? PlayerIdentityStatus.Verified
+            : PlayerIdentityStatus.HandleClaimed;
+    }
+
+    public async ValueTask<bool> VerifyAsync(string normalizedHandle, string keyHash, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await KeyMatchesAsync(connection, normalizedHandle, keyHash, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> KeyMatchesAsync(NpgsqlConnection connection, string normalizedHandle, string keyHash,
+        CancellationToken cancellationToken)
+    {
         await using var select = new NpgsqlCommand(
             "select key_hash from player_identity where handle = @handle",
             connection);
         select.Parameters.AddWithValue("handle", normalizedHandle);
         var stored = (string?)await select.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        return string.Equals(stored, keyHash, StringComparison.Ordinal)
-            ? PlayerIdentityStatus.Verified
-            : PlayerIdentityStatus.HandleClaimed;
+        return string.Equals(stored, keyHash, StringComparison.Ordinal);
     }
 }

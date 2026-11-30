@@ -21,6 +21,8 @@ public interface IPlayerIdentityStore
         string normalizedHandle,
         string keyHash,
         CancellationToken cancellationToken);
+
+    ValueTask<bool> VerifyAsync(string normalizedHandle, string keyHash, CancellationToken cancellationToken);
 }
 
 public enum PlayerIdentityStatus
@@ -49,11 +51,16 @@ public sealed class InMemoryPlayerIdentityStore : IPlayerIdentityStore
             return ValueTask.FromResult(PlayerIdentityStatus.Registered);
         }
 
-        var stored = _keyHashByHandle[normalizedHandle];
-        return ValueTask.FromResult(string.Equals(stored, keyHash, StringComparison.Ordinal)
+        return ValueTask.FromResult(KeyMatches(normalizedHandle, keyHash)
             ? PlayerIdentityStatus.Verified
             : PlayerIdentityStatus.HandleClaimed);
     }
+
+    public ValueTask<bool> VerifyAsync(string normalizedHandle, string keyHash, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(KeyMatches(normalizedHandle, keyHash));
+
+    private bool KeyMatches(string handle, string hash) =>
+        _keyHashByHandle.TryGetValue(handle, out var stored) && string.Equals(stored, hash, StringComparison.Ordinal);
 }
 
 public static class PlayerKeyHasher
@@ -91,6 +98,14 @@ public sealed class PlayerIdentityService(IPlayerIdentityStore store)
             .ConfigureAwait(false);
         var authenticated = status is PlayerIdentityStatus.Registered or PlayerIdentityStatus.Verified;
         return new PlayerIdentityResult(authenticated, status, normalizedHandle);
+    }
+
+    public ValueTask<bool> VerifyAsync(string normalizedHandle, string? playerKey, CancellationToken cancellationToken)
+    {
+        var trimmedKey = playerKey?.Trim() ?? string.Empty;
+        return trimmedKey.Length < MinimumKeyLength
+            ? ValueTask.FromResult(false)
+            : store.VerifyAsync(normalizedHandle, PlayerKeyHasher.Hash(trimmedKey), cancellationToken);
     }
 
     public static string NormalizeHandle(string? handle)
