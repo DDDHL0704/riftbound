@@ -255,6 +255,9 @@ internal static partial class ActionPromptBuilder
             ["manaCostByTargetObjectId"] = requirement.ManaCostByTargetObjectId,
             ["targetPowerManaReductionByTargetObjectId"] = requirement.TargetPowerManaReductionByTargetObjectId,
             ["powerCost"] = requirement.PowerCost,
+            ["powerCostByTrait"] = requirement.PowerCostByTrait,
+            ["availablePower"] = requirement.AvailablePower,
+            ["availableRainbowPower"] = requirement.AvailableRainbowPower,
             ["experienceCost"] = requirement.ExperienceCost,
             ["composable"] = requirement.Composable,
             ["unsupportedReason"] = requirement.UnsupportedReason
