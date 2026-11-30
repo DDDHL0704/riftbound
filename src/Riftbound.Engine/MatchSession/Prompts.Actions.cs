@@ -143,7 +143,15 @@ internal static partial class ActionPromptBuilder
     }
 
     internal static string PromptIdFor(MatchState state, string playerId, IReadOnlyList<string> actions)
-        => $"{state.RoomId}:{state.Tick}:{playerId}:{string.Join(",", actions)}";
+    {
+        // Replacing a deck is available in the same setup window as READY.
+        // Keep that window's ID so recorded READY commands still replay.
+        var window = state.Status == MatchStatuses.Seating && !CityOpeningRules.Enabled(state)
+            && actions is [CommandTypes.SubmitDeck, CommandTypes.Ready]
+                ? CommandTypes.Ready
+                : string.Join(",", actions);
+        return $"{state.RoomId}:{state.Tick}:{playerId}:{window}";
+    }
 
     private static ActionPromptServerFlowDto ServerFlowFor(
         MatchState state,
