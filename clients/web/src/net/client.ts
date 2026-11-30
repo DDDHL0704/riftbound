@@ -1,5 +1,6 @@
 import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
+import { saveMatchDeck } from "../game/matchDeck";
 import type {
   CommandReceipt,
   GameEvent,
@@ -455,6 +456,7 @@ export class GameClient {
         body,
       );
       if (!receipt.accepted) this.toast(readableError(receipt.errorCode, receipt.message));
+      else if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd);
       return receipt;
     } catch (error) {
       this.toast(error instanceof Error ? error.message : "提交失败");

@@ -384,8 +384,32 @@ function ChoicePanel({ prompt, objects, onHover }: { prompt: Prompt | null; obje
   const toggle = (id: string) =>
     setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : max === 1 ? [id] : cur.length < max ? [...cur, id] : cur));
 
-  const submit = () =>
-    void client.submit({ cmdType: cand.action, choiceId: md.choiceId, choiceWindow: md.choiceWindow, chosenObjectIds: picked });
+  const submitIds = (ids: string[]) =>
+    void client.submit({ cmdType: cand.action, choiceId: md.choiceId, choiceWindow: md.choiceWindow, chosenObjectIds: ids });
+  const submit = () => submitIds(picked);
+  // An optional ability asks "pick its source/target to use it; pick nothing to give it up" (艾克's 绝念 recycles
+  // itself as the cost). With one card on offer a plain "continue" button silently declined it, so offer the two
+  // answers as buttons instead.
+  const confirmation = min === 0 && /CONFIRMATION|OPTIONAL/.test(String(md.choiceWindow ?? ""));
+  if (confirmation && choices.length === 1)
+    return (
+      <div className="panel">
+        {md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
+        <div className="choices choices--cards">
+          <span className="choices__slot">
+            <Card object={objects[choices[0].id]} cardNo={objects[choices[0].id] ? undefined : choiceCardNo(choices[0].label, choices[0].id)} size="board" onHover={onHover} />
+          </span>
+        </div>
+        <div className="choice-answer">
+          <button className="btn btn--primary" onClick={() => submitIds([choices[0].id])}>
+            发动
+          </button>
+          <button className="btn btn--ghost" onClick={() => submitIds([])}>
+            放弃
+          </button>
+        </div>
+      </div>
+    );
   // Some choices are an order (insight puts the kept cards back top first in the order picked); number the picks.
   const ordered = max > 1 && /ORDER/.test(String(md.choiceWindow ?? ""));
   const viewed: Choice[] = Array.isArray(md.viewedCards) ? md.viewedCards : [];
@@ -435,7 +459,7 @@ function ChoicePanel({ prompt, objects, onHover }: { prompt: Prompt | null; obje
         })}
       </div>
       <button className="btn btn--primary btn--wide" disabled={picked.length < min} onClick={submit}>
-        {choices.length === 0 && !/^(HAND|CARD)_CHOICE$/.test(prompt?.view?.type ?? "") ? cand.label : picked.length === 0 && min === 0 ? "不选择，继续" : `确认（${picked.length}）`}
+        {choices.length === 0 && !/^(HAND|CARD)_CHOICE$/.test(prompt?.view?.type ?? "") ? cand.label : picked.length === 0 && min === 0 ? (confirmation ? "放弃" : "不选择，继续") : `确认（${picked.length}）`}
       </button>
     </div>
   );

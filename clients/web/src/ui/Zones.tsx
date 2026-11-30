@@ -106,9 +106,10 @@ type SideProps = {
   heroActions: (id: string) => ObjectAction[];
   onHeroAction: (action: ObjectAction) => void;
   runeBar?: ReactNode;
+  onOpenDeck?: () => void;
 };
 
-export function Side({ player, side, render, onZone, legal, onOpenZone, heroActions, onHeroAction, runeBar }: SideProps) {
+export function Side({ player, side, render, onZone, legal, onOpenZone, heroActions, onHeroAction, runeBar, onOpenDeck }: SideProps) {
   const z = player.zones;
   const units = z.baseCards.filter((id) => !player.objects[id]?.attachedToObjectId);
   const pool = player.runePool;
@@ -171,7 +172,7 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
       </div>
 
       <div className="piles">
-        <Pile label="牌库" count={z.mainDeckCount} />
+        <Pile label="牌库" count={z.mainDeckCount} onOpen={onOpenDeck} />
         <Pile label="符文库" count={z.runeDeckCount} rune />
         <div className="piles__meta">
           <button
@@ -204,12 +205,30 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
   );
 }
 
-function Pile({ label, count, rune }: { label: string; count: number; rune?: boolean }) {
-  return (
-    <div className={`pile${rune ? " pile--rune" : ""}${count === 0 ? " pile--empty" : ""}`} title={`${label} ${count} 张`}>
+function Pile({ label, count, rune, onOpen }: { label: string; count: number; rune?: boolean; onOpen?: () => void }) {
+  const className = `pile${rune ? " pile--rune" : ""}${count === 0 ? " pile--empty" : ""}${onOpen ? " pile--open" : ""}`;
+  const body = (
+    <>
       <span className="pile__stack" aria-hidden />
       <span className="pile__count">{count}</span>
       <span className="pile__label">{label}</span>
+    </>
+  );
+  // The viewer's own main deck opens the registered list (and what is still in the deck).
+  return onOpen ? (
+    <button
+      className={className}
+      title={`${label} ${count} 张 · 查看卡组`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      {body}
+    </button>
+  ) : (
+    <div className={className} title={`${label} ${count} 张`}>
+      {body}
     </div>
   );
 }

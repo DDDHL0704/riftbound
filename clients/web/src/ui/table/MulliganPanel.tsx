@@ -4,23 +4,29 @@ import { client } from "../../net/client";
 import { cardInfo, cardName } from "../../game/cards";
 import type { GameObject } from "../../game/types";
 
-/** Opening-hand mulligan: pick up to the allowed number of cards to swap, then keep or swap. */
+/**
+ * Opening-hand mulligan: pick up to the allowed number of cards to swap, then keep or swap.
+ * `order` says who takes the first turn, which decides what is worth keeping.
+ */
 export function MulliganPanel({
   hand,
   objects,
   mulligan,
   pending,
+  order,
   onCard,
 }: {
   hand: string[];
   objects: Record<string, GameObject>;
   mulligan: string[];
   pending: boolean;
+  order?: string;
   onCard: (id: string) => (e: MouseEvent) => void;
 }) {
   return (
     <motion.div className="mulligan" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={(e) => e.stopPropagation()}>
       <h2 className="mulligan__title">起手调度</h2>
+      {order && <p className="mulligan__order">{order}</p>}
       <div className="mulligan__cards">
         {hand.map((id, i) => {
           const o = objects[id];
