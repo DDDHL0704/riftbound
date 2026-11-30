@@ -3702,44 +3702,26 @@ public sealed partial class ConformanceFixtureRunnerTests
         }
     }
 
-    [Fact]
-    public async Task CoreRuleEngineAllowsUpToTwoTargetSpellWithOneTarget()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task StellarConvergenceCanBePlayedWithFewerThanTwoTargets(int targetCount)
     {
-        var state = PunishmentState(mana: 6) with
-        {
-            RunePools = new Dictionary<string, RunePool>(StringComparer.Ordinal)
-            {
-                ["P1"] = new(6, 0),
-                ["P2"] = RunePool.Empty
-            },
-            PlayerZones = new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
-            {
-                ["P1"] = PlayerZones.Empty with
-                {
-                    Hand = ["P1-SPELL-STELLAR-CONVERGENCE"]
-                },
-                ["P2"] = PlayerZones.Empty with
-                {
-                    Battlefields = ["P2-UNIT-001"]
-                }
-            },
-            CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
-            {
-                ["P2-UNIT-001"] = new("P2-UNIT-001")
-            }
-        };
-        state = PrintedCostFixture.Add(state, "P1", "OGN·105/298");
+        const string cardNo = "OGN·105/298";
+        var state = VenUnitEntryBasicTests.Position(cardNo);
+        var driver = new VenBasicFlowSpellTests.Driver(state);
+        var candidate = Assert.Single(driver.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PlayCard);
+        var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
+        var requirement = Assert.Single(requirements, r => Equals(r["sourceObjectId"], "UNIT"));
+        Assert.Equal(0, requirement["minTargetCount"]);
+        Assert.Equal(2, requirement["maxTargetCount"]);
 
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-stellar-convergence-one-target", "P1", "PLAY_CARD"),
-            new PlayCardCommand("P1-SPELL-STELLAR-CONVERGENCE", "OGN·105/298", ["P2-UNIT-001"]),
-            CancellationToken.None);
-
-        Assert.True(result.Accepted);
-        Assert.Equal(1, result.State.Tick);
-        Assert.Single(result.State.StackItems);
-        Assert.Equal(new[] { "P2-UNIT-001" }, result.State.StackItems[0].TargetObjectIds);
+        string[] targets = targetCount == 0 ? [] : ["ENEMY"];
+        await driver.PlayQuoted("P1", new PlayCardCommand("UNIT", cardNo, targets));
+        Assert.Equal(targets, Assert.Single(driver.State.StackItems).TargetObjectIds);
+        await driver.Top();
+        Assert.Empty(driver.State.StackItems);
+        Assert.Equal(targetCount, driver.Events().Count(e => e.Event.Kind == "DAMAGE_APPLIED"));
     }
 
     [Fact]

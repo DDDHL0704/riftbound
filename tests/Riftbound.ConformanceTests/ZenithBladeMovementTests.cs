@@ -13,7 +13,19 @@ public sealed class ZenithBladeMovementTests
     {
         var initial = Position();
         var driver = Driver(initial, move ? "move" : "decline");
-        await driver.Act("P1", new PlayCardCommand("BLADE", "OGN·262/298", move ? ["ENEMY", "HOST"] : ["ENEMY"]));
+        var command = new PlayCardCommand("BLADE", "OGN·262/298", move ? ["ENEMY", "HOST"] : ["ENEMY"]);
+        var prompt = driver.PromptFor("P1");
+        var candidate = Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.PlayCard);
+        var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
+        var requirement = Assert.Single(requirements, r => Equals(r["sourceObjectId"], "BLADE"));
+        Assert.Equal(1, requirement["minTargetCount"]);
+        Assert.Equal(2, requirement["maxTargetCount"]);
+        Assert.Contains(Assert.IsAssignableFrom<IEnumerable<IReadOnlyList<string>>>(requirement["legalTargetSelections"]),
+            selection => selection.SequenceEqual(command.TargetObjectIds));
+        var quote = new CoreRuleEngine().PreviewPlayCard(initial, "P1", new("quote", prompt.PromptId!, initial.Tick, command));
+        Assert.True(quote.IsValid && quote.CanPay, quote.Message);
+
+        await driver.Act("P1", command);
         var resolved = await driver.Top();
         Assert.Contains("STUNNED", driver.State.CardObjects["ENEMY"].UntilEndOfTurnEffects);
         Assert.Equal(move ? "BATTLEFIELD" : "BASE", driver.State.ObjectLocations["HOST"].Zone);
@@ -23,8 +35,13 @@ public sealed class ZenithBladeMovementTests
             Assert.True(driver.State.BattleState.IsActive);
             Assert.True(driver.State.CardObjects["HOST"].IsAttacking);
             var status = resolved.Events.ToList().FindIndex(e => e.Kind == "STATUS_EFFECT_APPLIED");
-            var movement = resolved.Events.ToList().FindIndex(e => e.Kind == "UNIT_MOVED_TO_BATTLEFIELD");
+            var movement = resolved.Events.ToList().FindIndex(e => e.Kind == "UNIT_MOVED_TO_BATTLEFIELD"
+                && Equals(e.Payload["battlefieldObjectId"], "F"));
             Assert.True(status >= 0 && movement > status);
+        }
+        else
+        {
+            Assert.DoesNotContain(resolved.Events, e => e.Kind == "UNIT_MOVED_TO_BATTLEFIELD");
         }
         await Replay(initial, driver);
     }
@@ -34,6 +51,7 @@ public sealed class ZenithBladeMovementTests
     [InlineData("enemy-mover")]
     [InlineData("missing-reference")]
     [InlineData("reverse")]
+    [InlineData("other-field")]
     public async Task PreviewAndRealSubmissionRejectIllegalOptionalMovementWithoutMutation(string branch)
     {
         var initial = Position();
@@ -41,6 +59,11 @@ public sealed class ZenithBladeMovementTests
         var targets = branch == "enemy-mover" ? new[] { "ENEMY", "ENEMY" }
             : branch == "missing-reference" ? new[] { "HOST" } : branch == "reverse" ? new[] { "HOST", "ENEMY" } : new[] { "ENEMY", "HOST" };
         var command = new PlayCardCommand("BLADE", "OGN·262/298", targets);
+        if (branch == "other-field")
+        {
+            Assert.Contains("OTHER", initial.BattlefieldStates.Keys);
+            command = command with { Destination = "BATTLEFIELD:OTHER" };
+        }
         var prompt = ResolutionResult.BuildPrompts(initial)["P1"];
         var engine = new CoreRuleEngine();
         var quote = engine.PreviewPlayCard(initial, "P1", new("quote", prompt.PromptId!, initial.Tick, command));
