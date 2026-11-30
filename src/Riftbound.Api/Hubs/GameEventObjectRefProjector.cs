@@ -58,6 +58,7 @@ public static class GameEventObjectRefProjector
                 var objectRefs = gameEvent.ObjectRefs is { Count: > 0 }
                     ? EnrichEventObjectRefs(gameEvent.ObjectRefs, state)
                     : BuildEventObjectRefs(gameEvent.Payload, state);
+                objectRefs = AddRevealedCardObjectRefs(gameEvent, objectRefs, state);
                 return gameEvent with
                 {
                     Payload = RedactHiddenPayload(gameEvent.Payload, state),
@@ -65,6 +66,32 @@ public static class GameEventObjectRefProjector
                 };
             })
             .ToArray();
+    }
+
+    private static IReadOnlyList<GameEventObjectRef>? AddRevealedCardObjectRefs(
+        GameEvent gameEvent,
+        IReadOnlyList<GameEventObjectRef>? objectRefs,
+        MatchState state)
+    {
+        // Only reveal events publish their listed cards. Recycle events also carry cardIds,
+        // but those identities must not become public just because they share the field name.
+        if (gameEvent.Kind is not ("CARDS_REVEALED" or "MAIN_DECK_CARDS_REVEALED")
+            || !gameEvent.Payload.TryGetValue("cardIds", out var value))
+        {
+            return objectRefs;
+        }
+
+        var refs = objectRefs?.ToList() ?? [];
+        var seen = refs.Select(reference => $"{reference.Role}:{reference.ObjectId}").ToHashSet(StringComparer.Ordinal);
+        foreach (var objectId in ReadStringList(value))
+        {
+            if (seen.Add($"展示:{objectId}"))
+            {
+                refs.Add(BuildEventObjectRef(objectId, "展示", state));
+            }
+        }
+
+        return refs.Count > 0 ? refs : null;
     }
 
     private static IReadOnlyDictionary<string, object?> RedactHiddenPayload(
