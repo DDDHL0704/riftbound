@@ -27,10 +27,13 @@ internal static class DevelopmentResumeSqlAcceptance
                 JsonSerializer.SerializeToElement(new { cmdType = "DEV_SEED_SCENARIO", scenarioId = "basic-play" }), default);
             Check(seeded.Accepted, "Source game setup was rejected.");
 
+            Check((await store.FindUnfinishedAsync(originalRoom, default))?.UsesCurrentRuleInputs == true,
+                "The original room should be a direct recovery candidate before the build changes.");
             var oldHistoryBefore = await ReadHistoryFingerprint(originalRoom);
             await Execute($"update matches set ruleset_version = 'older-build', faq_version = 'older-build' where match_id = '{originalRoom}'");
             var listed = await store.ListUnfinishedForPlayerAsync("dhl", default);
             var candidate = listed.Single(match => match.RoomId == originalRoom);
+            Check(!candidate.UsesCurrentRuleInputs, "The old build fingerprint should require a new room.");
             Check(candidate.CanResume("dhl"), "An original player could not resume the latest state snapshot.");
             Check((await store.ListUnfinishedForPlayerAsync("intruder", default)).All(match => match.RoomId != originalRoom),
                 "A nonparticipant appeared in the player's unfinished match list.");

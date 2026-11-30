@@ -41,7 +41,8 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         const string sql = """
             select m.match_id, m.status, m.updated_at, s.payload::text,
                    coalesce((select jsonb_agg(jsonb_build_object('playerId', p.player_id, 'seat', p.seat)
-                     order by p.seat) from match_players p where p.match_id = m.match_id), '[]'::jsonb)::text
+                     order by p.seat) from match_players p where p.match_id = m.match_id), '[]'::jsonb)::text,
+                   (m.ruleset_version = @ruleset_version and m.faq_version = @faq_version)
             from matches m
             left join match_players mine on mine.match_id = m.match_id and mine.player_id = @player_id
             left join lateral (
@@ -58,6 +59,8 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         command.Parameters.AddWithValue("player_id", NpgsqlDbType.Text, (object?)playerId ?? DBNull.Value);
         command.Parameters.AddWithValue("room_id", NpgsqlDbType.Text, (object?)roomId ?? DBNull.Value);
         command.Parameters.AddWithValue("unfinished_only", unfinishedOnly);
+        command.Parameters.AddWithValue("ruleset_version", RuleInputIdentity.Current.IdentitySha256);
+        command.Parameters.AddWithValue("faq_version", RuleInputIdentity.Current.AuthoritySha256);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var matches = new List<DevelopmentMatchCandidate>();
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -82,7 +85,10 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         }
         var seats = JsonSerializer.Deserialize<IReadOnlyList<DevelopmentMatchPlayer>>(reader.GetString(4), JsonOptions) ?? [];
         return new DevelopmentMatchCandidate(reader.GetString(0), reader.GetString(1),
-            reader.GetFieldValue<DateTimeOffset>(2), state, seats, error);
+            reader.GetFieldValue<DateTimeOffset>(2), state, seats, error)
+        {
+            UsesCurrentRuleInputs = reader.GetBoolean(5) && state is not null && RuleInputIdentity.IsCurrentState(state)
+        };
     }
 
     private static bool CanImportState(MatchState state)
@@ -202,6 +208,8 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 public sealed record DevelopmentMatchCandidate(string RoomId, string Status, DateTimeOffset UpdatedAt,
     MatchState? State, IReadOnlyList<DevelopmentMatchPlayer> Players, string? ResumeError)
 {
+    public bool UsesCurrentRuleInputs { get; init; }
+
     public bool HasParticipant(string playerId) => Players.Any(player => player.PlayerId == playerId);
 
     public string? ResumeErrorFor(string playerId)

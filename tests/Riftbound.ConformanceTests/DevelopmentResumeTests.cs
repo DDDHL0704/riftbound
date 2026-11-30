@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Riftbound.Persistence;
@@ -19,7 +18,8 @@ public sealed class DevelopmentResumeTests
             JsonSerializer.SerializeToElement(new { cmdType = "DEV_SEED_SCENARIO", scenarioId = "basic-play" }), default);
         Assert.True(seeded.Accepted, seeded.ErrorMessage);
 
-        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var journal = new TestJournal();
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var resumedState = seeded.State with { RoomId = "new-room", RuleInputs = RuleInputIdentity.Current };
         var resumed = await registry.CreateDevelopmentResumeAsync("new-room", resumedState, default);
         var firstSeat = await resumed.EnsurePlayerAsync("dhl", default);
@@ -47,9 +47,48 @@ public sealed class DevelopmentResumeTests
         Assert.Equal(seeded.State.Tick + 1, continued.State.Tick);
         Assert.DoesNotContain("P1-UNIT-MIGHTY-FAERIE", continued.State.PlayerZones["dhl"].Hand);
 
+        var entry = Assert.Single(journal.Entries);
+        var recoveredCommand = new RecoveredCommand(entry.PlayerId, entry.ClientIntentId, entry.CommandType, entry.RawCommand,
+            entry.StartedTick, entry.CompletedTick, entry.StartedEventSequence, entry.CompletedEventSequence, entry.Accepted,
+            entry.ErrorMessage) { TypedCommand = entry.TypedCommand, ErrorCode = entry.ErrorCode };
+        var events = entry.Events.Select((item, index) => new RecoveredEvent(index + 1, entry.CompletedTick, index, item)).ToArray();
+        var views = entry.Snapshots.ToDictionary(pair => pair.Key, pair => new RecoveredPlayerView(pair.Key,
+            entry.CompletedTick, entry.CompletedEventSequence, pair.Value, entry.CompletedTick, entry.CompletedEventSequence,
+            entry.Prompts[pair.Key]));
+        var frame = new MatchRecoveryFrame(entry.RoomId, entry.CompletedTick, entry.CompletedEventSequence,
+            [recoveredCommand], events, views, [], continued.State, resumedState, MatchReplayRedactor.BuildSpectatorFrame(entry))
+        {
+            IsDevelopmentResume = true,
+            OpeningSeed = resumedState.Seed
+        };
+        Assert.Contains(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands, frame.Events,
+            frame.PlayerViews, frame.AuthoritativeState, frame.CurrentTick, frame.SpectatorReplayFrame),
+            error => error.Contains("command ticks must be contiguous", StringComparison.Ordinal));
+        var restored = await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance,
+            new TestRecoveryStore(frame)).GetOrCreateAsync(resumedState.RoomId, default);
+        Assert.Equal(JsonSerializer.Serialize(resumed.SnapshotFor("dhl")), JsonSerializer.Serialize(restored.SnapshotFor("dhl")));
+        Assert.Equal(JsonSerializer.Serialize(resumed.PromptFor("zzy")), JsonSerializer.Serialize(restored.PromptFor("zzy")));
+
         var reconnected = await resumed.ReconnectPlayerAsync("dhl", firstSeat.ReconnectToken, default);
         Assert.NotEqual(firstSeat.ReconnectToken, reconnected.ReconnectToken);
         var reconnectedAgain = await resumed.ReconnectPlayerAsync("dhl", reconnected.ReconnectToken, default);
         Assert.NotEqual(reconnected.ReconnectToken, reconnectedAgain.ReconnectToken);
+    }
+
+    private sealed class TestJournal : IMatchJournal
+    {
+        public List<MatchJournalEntry> Entries { get; } = [];
+
+        public ValueTask RecordAsync(MatchJournalEntry entry, CancellationToken cancellationToken)
+        {
+            Entries.Add(entry);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class TestRecoveryStore(MatchRecoveryFrame frame) : IMatchRecoveryStore
+    {
+        public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<MatchRecoveryFrame?>(frame);
     }
 }

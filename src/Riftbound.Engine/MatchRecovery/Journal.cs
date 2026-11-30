@@ -108,7 +108,8 @@ public static partial class MatchRecoveryValidator
         IEnumerable<string> recoveredPlayerIds,
         string recoveredPlayerScopeLabel,
         List<string> errors,
-        bool allowAbsentDeckRoles = false)
+        bool allowAbsentDeckRoles = false,
+        long initialTick = 0)
     {
         var acceptedEventOwners = new Dictionary<long, string>();
         var seenCommandIntents = new HashSet<(string PlayerId, string ClientIntentId)>();
@@ -116,7 +117,7 @@ public static partial class MatchRecoveryValidator
         var knownRecoveredPlayerIds = recoveredPlayerIds.ToHashSet(StringComparer.Ordinal);
         var previousFrameStartedEventSequence = 0L;
         var previousFrameCompletedEventSequence = 0L;
-        var previousFrameCompletedTick = 0L;
+        var previousFrameCompletedTick = initialTick;
         foreach (var command in commands)
         {
             if (command.StartedEventSequence < previousFrameStartedEventSequence
