@@ -57,12 +57,23 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             inputErrors.Add("authoritative state seed differs from recorded opening seed");
         var roomRules = authoritativeState is null ? default
             : await LoadRoomRulesAsync(connection, roomId, inputErrors, cancellationToken).ConfigureAwait(false);
-        var replayInitialState = authoritativeState is not null && commands.Count > 0 && openingSeed is not null
-            ? (await LoadReplayInitialStateAsync(connection, roomId, openingSeed.Value, cancellationToken,
-                commands[0].Accepted && commands[0].CommandType == MatchSession.RoomSeatCommandType).ConfigureAwait(false))
-                with { RuleInputs = metadata.RuleInputs, SessionOptions = roomRules.Options,
-                    RecycleShuffleVersion = roomRules.RecycleShuffleVersion }
-            : null;
+        MatchState? replayInitialState = null;
+        if (authoritativeState is not null && openingSeed is not null)
+        {
+            // A resumed room starts replay from its copied baseline instead of rebuilding
+            // the old room's opening state from events that belong to another match.
+            var initialState = metadata.DevelopmentResumeState;
+            if (initialState is null && commands.Count > 0)
+                initialState = await LoadReplayInitialStateAsync(connection, roomId, openingSeed.Value, cancellationToken,
+                    commands[0].Accepted && commands[0].CommandType == MatchSession.RoomSeatCommandType).ConfigureAwait(false);
+            if (initialState is not null)
+                replayInitialState = initialState with
+                {
+                    RuleInputs = metadata.RuleInputs,
+                    SessionOptions = roomRules.Options,
+                    RecycleShuffleVersion = roomRules.RecycleShuffleVersion
+                };
+        }
         var spectatorReplayFrame = authoritativeState is null
             ? null
             : MatchReplayRedactor.BuildSpectatorFrame(
@@ -91,7 +102,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             validationErrors,
             authoritativeState,
             replayInitialState,
-            spectatorReplayFrame) { OpeningSeed = openingSeed ?? 0 };
+            spectatorReplayFrame) { OpeningSeed = openingSeed ?? 0, IsDevelopmentResume = metadata.DevelopmentResumeState is not null };
     }
 
     private static async Task<MatchRecoveryMetadata?> LoadMetadataAsync(
@@ -100,7 +111,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select match_id, current_tick, last_event_sequence, rule_inputs::text, ruleset_version, faq_version, seed
+            select match_id, current_tick, last_event_sequence, rule_inputs::text, ruleset_version, faq_version, seed,
+                   development_resume_state::text
             from matches
             where match_id = @match_id;
             """;
@@ -117,7 +129,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             reader.GetInt64(1),
             reader.GetInt64(2),
             reader.IsDBNull(3) ? null : ReadRuleInputs(reader.GetString(3)),
-            reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6));
+            reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
+            reader.IsDBNull(7) ? null : Deserialize<MatchState>(reader.GetString(7)));
     }
 
     private static async Task<IReadOnlyList<RecoveredCommand>> LoadCommandsAsync(
@@ -410,7 +423,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         RuleInputIdentity? RuleInputs,
         string RulesetVersion,
         string FaqVersion,
-        string? Seed);
+        string? Seed,
+        MatchState? DevelopmentResumeState);
 
     private static RuleInputIdentity? ReadRuleInputs(string json)
     {

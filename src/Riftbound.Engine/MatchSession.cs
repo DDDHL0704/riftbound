@@ -5838,6 +5838,7 @@ public sealed partial class MatchSession : IMatchSession
     private readonly IMatchJournal journal;
     private readonly IMatchPlayerStore playerStore;
     private readonly MatchSessionOptions options;
+    private readonly bool allowFreshReconnectTokens;
     private readonly long openingSeed;
     private readonly object seatGate = new();
     private readonly SemaphoreSlim serialGate = new(1, 1);
@@ -5924,6 +5925,16 @@ public sealed partial class MatchSession : IMatchSession
     {
     }
 
+    internal static MatchSession CreateDevelopmentResume(MatchState initialState, IRuleEngine ruleEngine,
+        IMatchJournal journal, IMatchPlayerStore playerStore)
+    {
+        // Imported seats have no credentials from the source room. Issue fresh credentials
+        // the first time each original participant joins the new room.
+        return new MatchSession(initialState, 0, initialState.Seats, [], initialState.Seed,
+            ruleEngine, journal, playerStore, initialState.SessionOptions ?? MatchSessionOptions.Default,
+            allowFreshReconnectTokens: true);
+    }
+
     private MatchSession(
         MatchState restoredState,
         long restoredLastEventSequence,
@@ -5933,7 +5944,8 @@ public sealed partial class MatchSession : IMatchSession
         IRuleEngine ruleEngine,
         IMatchJournal journal,
         IMatchPlayerStore playerStore,
-        MatchSessionOptions options)
+        MatchSessionOptions options,
+        bool allowFreshReconnectTokens = false)
     {
         RuleInputIdentity.RequireCurrentState(restoredState);
         if (!Enum.IsDefined(restoredState.RecycleShuffleVersion))
@@ -5942,6 +5954,7 @@ public sealed partial class MatchSession : IMatchSession
         this.ruleEngine = ruleEngine;
         this.journal = journal;
         this.playerStore = playerStore;
+        this.allowFreshReconnectTokens = allowFreshReconnectTokens;
         this.options = restoredState.SessionOptions ?? options ?? MatchSessionOptions.Default;
         if (!Enum.IsDefined(this.options.DeckFormat))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery room deck format is invalid");
@@ -6063,7 +6076,8 @@ public sealed partial class MatchSession : IMatchSession
             ruleEngine,
             journal,
             playerStore,
-            state.SessionOptions ?? MatchSessionOptions.Default);
+            state.SessionOptions ?? MatchSessionOptions.Default,
+            recovery.IsDevelopmentResume);
         if (restored.RewindAllowed && replayed is not null)
             restored.RestoreRewindFrame(recovery, replayed);
         return restored;
