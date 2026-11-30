@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cardInfo } from "../game/cards";
+import { revealedCards } from "../game/reveal";
 import { client } from "../net/client";
 import { enabledCandidate } from "../game/actions";
 import type { Prompt, Snapshot } from "../game/types";
@@ -280,6 +281,72 @@ export function EventFx({ meId }: { meId: string }) {
         </span>
       ))}
     </div>
+  );
+}
+
+type Revealed = { id: number; cards: string[]; verb: string };
+
+/**
+ * Cards revealed from a hidden zone (Teemo's five deck cards, a rune deck top, a hand) laid out large in the
+ * middle of the table for both players (CN 425.1). They usually go back face down within the same resolution, so
+ * the table never shows them otherwise. A click puts the row away early; the record keeps the names.
+ */
+export function RevealShow({ meId }: { meId: string }) {
+  const [shown, setShown] = useState<Revealed | null>(null);
+  useEffect(() => {
+    let lastSeq = client.state.eventBatches.at(-1)?.seq ?? 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = client.subscribe(() => {
+      const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
+      if (!fresh.length) return;
+      lastSeq = fresh[fresh.length - 1].seq;
+      for (const e of fresh.flatMap((b) => b.events)) {
+        const cards = revealedCards(e).filter((no) => cardInfo(no));
+        if (!cards.length) continue;
+        const owner = e.payload?.playerId;
+        const where = e.kind === "HAND_REVEALED" ? "的手牌" : "展示";
+        setShown({ id: ++spotSeq, cards, verb: `${owner === meId ? "你" : "对手"}${where}` });
+        clearTimeout(timer);
+        // Long enough to read five cards; a click closes it sooner.
+        timer = setTimeout(() => setShown(null), 3500 + cards.length * 700);
+      }
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(timer);
+    };
+  }, [meId]);
+  return (
+    <AnimatePresence>
+      {shown && (
+        <motion.div
+          key={shown.id}
+          className="reveal"
+          role="status"
+          aria-label={`${shown.verb}：${shown.cards.map((no) => cardInfo(no)?.name ?? no).join("、")}`}
+          onClick={() => setShown(null)}
+          initial={{ opacity: 0, y: -16 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          transition={{ duration: 0.22 }}
+        >
+          <span className="spotlight__verb">{shown.verb}</span>
+          <div className="reveal__cards">
+            {shown.cards.map((no, i) => (
+              <motion.img
+                key={i}
+                src={cardInfo(no)?.image}
+                alt={cardInfo(no)?.name ?? no}
+                data-card-no={no}
+                initial={{ opacity: 0, rotateY: 90 }}
+                animate={{ opacity: 1, rotateY: 0 }}
+                transition={{ delay: i * 0.08, duration: 0.25 }}
+              />
+            ))}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
