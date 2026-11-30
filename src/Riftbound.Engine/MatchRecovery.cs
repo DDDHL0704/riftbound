@@ -60,6 +60,8 @@ public sealed record MatchRecoveryFrame(
     MatchState? ReplayInitialState = null,
     MatchReplayFrame? SpectatorReplayFrame = null)
 {
+    public bool IsDevelopmentResume { get; init; }
+
     [System.Text.Json.Serialization.JsonRequired]
     public long OpeningSeed { get; init; }
 
