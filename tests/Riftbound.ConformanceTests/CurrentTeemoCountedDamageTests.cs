@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -66,6 +67,33 @@ public sealed class CurrentTeemoCountedDamageTests
         result = await OfficialInsightAndSpellLockTests.Act(result.State, result.State.PriorityPlayerId!, new PassPriorityCommand());
         result = await OfficialInsightAndSpellLockTests.Act(result.State, result.State.PriorityPlayerId!, new PassPriorityCommand());
         var revealed = Assert.Single(result.Events, e => e.Kind == "MAIN_DECK_CARDS_REVEALED" && Equals(e.Payload["sourceObjectId"], Defender));
+        var projectedReveal = Assert.Single(GameEventObjectRefProjector.ProjectEvents([revealed], result.State));
+        var revealedIds = Assert.IsAssignableFrom<IEnumerable<string>>(revealed.Payload["cardIds"]).ToArray();
+        var revealedFaces = Assert.IsAssignableFrom<IReadOnlyList<GameEventObjectRef>>(projectedReveal.ObjectRefs)
+            .Where(reference => reference.Role == "展示").ToArray();
+        Assert.Equal(revealedIds, revealedFaces.Select(reference => reference.ObjectId));
+        Assert.Equal(revealedIds.Select(id => result.State.CardObjects[id].CardNo), revealedFaces.Select(reference => reference.CardNo));
+        var sharedCardsReveal = new GameEvent("CARDS_REVEALED", "展示牌库顶牌", new Dictionary<string, object?>
+        {
+            ["cardIds"] = revealedIds.Take(1).ToArray()
+        });
+        var sharedReveal = Assert.Single(GameEventObjectRefProjector.ProjectEvents([sharedCardsReveal], result.State));
+        var sharedFace = Assert.Single(sharedReveal.ObjectRefs!, reference => reference.Role == "展示");
+        Assert.Equal(revealedIds[0], sharedFace.ObjectId);
+        Assert.Equal(result.State.CardObjects[revealedIds[0]].CardNo, sharedFace.CardNo);
+        var recycle = new GameEvent("CARDS_RECYCLED", "回收未公开的牌", new Dictionary<string, object?>
+        {
+            ["cardIds"] = deck.Skip(5).Take(1).ToArray()
+        });
+        var recycledProjection = Assert.Single(GameEventObjectRefProjector.ProjectEvents([recycle], result.State));
+        Assert.DoesNotContain(recycledProjection.ObjectRefs ?? [], reference => reference.Role == "展示");
+        var snapshots = ResolutionResult.BuildSnapshots(result.State);
+        foreach (var viewer in new[] { "P1", "P2" })
+        {
+            var snapshot = JsonSerializer.Serialize(snapshots[viewer]);
+            foreach (var deckCardId in deck)
+                Assert.DoesNotContain($"\"{deckCardId}\"", snapshot);
+        }
         Assert.Equal(count, revealed.Payload["damageAmount"]);
         Assert.Equal(count, Assert.IsAssignableFrom<IEnumerable<string>>(revealed.Payload["countedCardIds"]).Count());
         var damage = result.Events.Where(e => e.Kind == "DAMAGE_APPLIED" && Equals(e.Payload["sourceObjectId"], Defender)).ToArray();
