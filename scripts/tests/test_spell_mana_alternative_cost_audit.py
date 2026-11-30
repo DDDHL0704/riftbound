@@ -61,8 +61,8 @@ class SpellManaAlternativeCostAuditTests(unittest.TestCase):
             ('SpellManaPaymentHistoryRules.cs', 'c.Accepted'),
             ('SpellManaPaymentHistoryRules.cs', 'command.CommandType == CommandTypes.RevealCard'),
             ('SpellManaPaymentHistoryRules.cs', 'receipt.TurnNumber != state.TurnNumber'),
-            ('MatchRecovery.cs', 'SpellManaPaymentHistoryRules.ValidateOriginalPayments(authoritativeState, commands, events)'),
-            ('MatchRecovery.cs', 'SpellManaPaymentHistoryRules.ValidateOriginalPayments(paymentState, recovery.Commands, recovery.Events)'),
+            ('MatchRecovery.cs', 'SpellManaPaymentHistoryRules.ValidateOriginalPayments(authoritativeState, ruleCommands, ruleEvents)'),
+            ('MatchRecovery.cs', 'SpellManaPaymentHistoryRules.ValidateOriginalPayments(paymentState, retained.Commands, retained.Events)'),
         ]
         for filename, token in consumers:
             with self.subTest(filename=filename, token=token):

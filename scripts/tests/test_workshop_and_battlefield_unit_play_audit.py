@@ -65,12 +65,13 @@ class BattlefieldUnitPlayAuditTests(unittest.TestCase):
         checks = [
             ('CoreRuleEngine.UnitEntryTriggers.cs', 'CaptureBattlefieldUnitPlay(ev, zones, cards, entered, player)'),
             ('CoreRuleEngine.BattleResultContinuation.cs', 'collected = QueueBattlefieldUnitPlays(state, collected)'),
+            ('CoreRuleEngine.cs', '=> BuildTriggerQueuedEvent(trigger,'),
             ('CoreRuleEngine.cs', 'AddBattlefieldUnitPlayReceipt(trigger, payload)'),
             ('CoreRuleEngine.FieldTriggers.cs', 'ResolveBattlefieldUnitPlay(state, item)'),
             ('CoreRuleEngine.BattlefieldUnitPlayTriggers.cs', 'BattlefieldTriggerSpecRules.TriggersForCard(cardNo)'),
             ('CoreRuleEngine.BattlefieldUnitPlayTriggers.cs', 'actor != player'),
             ('CoreRuleEngine.BattlefieldUnitPlayTriggers.cs', 'observation.Player, observation.Source, FieldTriggerEffect, ev.Kind'),
-            ('MatchRecovery.cs', 'ValidateBattlefieldUnitPlayHistory(authoritativeState, commands, events, errors)'),
+            ('MatchRecovery.cs', 'ValidateBattlefieldUnitPlayHistory(authoritativeState, ruleCommands, ruleEvents, errors)'),
             ('MatchRecovery.BattlefieldUnitPlays.cs', 'state.PendingRuleChoice?.Origin'),
             ('MatchRecovery.BattlefieldUnitPlays.cs', 'command.Accepted && command.CompletedTick == entry.Tick'),
         ]
@@ -173,6 +174,8 @@ class SourcePlayHereUnitTokenAuditTests(unittest.TestCase):
 
     def test_actual_factory_capture_independent_dispatch_location_and_no_duplicate_consumers_are_required(self):
         checks = [
+            ('CoreRuleEngine.RuntimePlayTriggers.cs', 'RuleTextParser.Parse(card).Triggers'),
+            ('CoreRuleEngine.SourceUnitTokens.cs', 'RuntimePlayTriggerCatalog.Entries.Value'),
             ('CoreRuleEngine.SourceUnitTokens.cs', 'f.DefaultPower == spec.CreatedTokenPower'),
             ('CoreRuleEngine.SourceUnitTokens.cs', 'new(source.ObjectId, source.ObjectGeneration)'),
             ('CoreRuleEngine.SourceUnitTokens.cs', 'CapturedTick = result.State.Tick'),

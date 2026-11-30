@@ -77,7 +77,7 @@ class StunSourceMovementAuditTests(unittest.TestCase):
             ('MatchRecovery.StunSourceMovement.cs', 'command.Accepted'),
             ('MatchRecovery.StunSourceMovement.cs', 'target == origin.Stunned.ObjectId'),
             ('MatchRecovery.StunSourceMovement.cs', 'selected.SequenceEqual(new[] { item.SourceObjectId })'),
-            ('MatchRecovery.cs', 'ValidateStunSourceMovementHistory(authoritativeState, commands, events, errors)'),
+            ('MatchRecovery.cs', 'ValidateStunSourceMovementHistory(authoritativeState, ruleCommands, ruleEvents, errors)'),
         ]
         for filename, token in checks:
             with self.subTest(filename=filename, token=token):

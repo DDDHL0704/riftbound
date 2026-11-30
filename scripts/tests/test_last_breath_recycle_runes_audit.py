@@ -101,7 +101,7 @@ class LastBreathRecycleRunesAuditTests(unittest.TestCase):
         for file, token in [
             ("CoreRuleEngine.TriggerCosts.cs", "receipt.SourceWasRecycled != cost.RecycleSelf"),
             ("CoreRuleEngine.TriggerCosts.cs", "recycled.ObjectGeneration <= receipt.Source.Generation"),
-            ("MatchRecovery.cs", "ValidateLastBreathRecycleCostHistory(authoritativeState, commands, events, errors)"),
+            ("MatchRecovery.cs", "ValidateLastBreathRecycleCostHistory(authoritativeState, ruleCommands, ruleEvents, errors)"),
             ("MatchRecovery.LastBreathRecycleCost.cs", "command.Accepted"),
             ("MatchRecovery.LastBreathRecycleCost.cs", "command.CompletedTick == recycled[0].Tick"),
             ("MatchRecovery.LastBreathRecycleCost.cs", "choices[0].Trim() == receipt.Source.ObjectId"),

@@ -931,13 +931,11 @@ def armament_spell_skill_damage_route(card: dict, clause: dict, sources: Sources
             'DistributionBonuses(state, player, targets.Select(id => state.ObjectLocations.GetValueOrDefault(id))']),
         ('CoreRuleEngine.AttackAreaDamage.cs', 'ResolveAttackAreaDamage', [
             'DistributionBonuses(state, item.ControllerId, null).Sum(bonus => bonus.Amount)']),
-        ('CoreRuleEngine.cs', 'BuildTriggerQueuedEvent', ['RequiresArmamentDamageHistory(trigger.DamageDistribution)',
-            'payload[ArmamentDamageCaptureHashKey] = ArmamentDamageCaptureHash(trigger.DamageDistribution!']),
         ('CoreRuleEngine.FieldTriggers.cs', 'DiscardUnconfirmedTrigger', [
             'RequiresArmamentDamageHistory(item.DamageDistribution)',
             'payload[DiscardedArmamentDamageHashKey] = MatchStateHasher.HashValue(item.StackItemId)']),
         ('MatchRecovery.cs', 'ValidateFrame', [
-            'ValidateArmamentDamageBonusHistory(authoritativeState, commands, events, errors)']),
+            'ValidateArmamentDamageBonusHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
         ('MatchRecovery.ArmamentDamageBonuses.cs', 'ValidateArmamentDamageBonusHistory', [
             'state.PendingRuleChoice?.Origin', 'entry.Event.Payload?.ContainsKey(CoreRuleEngine.ArmamentDamageCaptureHashKey) == true',
             'command.Accepted && command.CompletedTick == entry.Tick',
@@ -950,6 +948,10 @@ def armament_spell_skill_damage_route(card: dict, clause: dict, sources: Sources
         and not any(token in capture for token in ['context.SourceLocation', 'context.Assignments', 'context.ResolutionDamage']) \
         and all(all(token in executable_member(sources, path, name) for token in tokens)
             for path, name, tokens in checks)
+    queue_event = trigger_queued_event_payload(sources)
+    exact = exact and all(token in queue_event for token in [
+        'RequiresArmamentDamageHistory(trigger.DamageDistribution)',
+        'payload[ArmamentDamageCaptureHashKey] = ArmamentDamageCaptureHash(trigger.DamageDistribution!'])
     paths = sorted({'src/Riftbound.Engine/' + path for path, _, _ in checks})
     return result('route', '精确下栏按公开贴附宿主的当前控制者增加法术和技能伤害；共享实际伤害及分配池消费者，原始捕获凭据约束恢复', paths) \
         if exact else result('missing', '缺少精确已贴附伤害规格、当前宿主绑定、实际伤害消费者或原始捕获恢复校验')
@@ -1619,7 +1621,7 @@ def standby_unit_observer_route(card: dict, clause: dict, sources: Sources) -> d
             "IsObjectOnField(state.PlayerZones, source.ObjectId)" if hidden else "RunStateBasedCleanupLoop(state, zones, cards, item,"]),
         ("MatchRecovery.cs", "ValidateTurnSequenceState", [
             "CoreRuleEngine.ValidStandbyUnitObserverStack(state, item)", "CoreRuleEngine.StandbyObserverEventKind(trigger.EffectKind)"]),
-        ("MatchRecovery.cs", "ValidateFrame", ["ValidateStandbyUnitObserverHistory(authoritativeState, commands, events, errors)"]),
+        ("MatchRecovery.cs", "ValidateFrame", ["ValidateStandbyUnitObserverHistory(authoritativeState, ruleCommands, ruleEvents, errors)"]),
         ("MatchRecovery.StandbyUnitObservers.cs", "ValidateStandbyUnitObserverHistory", [
             'ev.Event.Kind == "TRIGGER_QUEUED"', "CoreRuleEngine.StandbyUnitCaptureHash(context)",
             "command.Accepted", "command.CompletedTick == queued[0].Tick", "CoreRuleEngine.StandbyUnitActionHash(action.Event) == birth.ActionHash"]),
@@ -1838,8 +1840,6 @@ def friendly_token_attack_movement_route(card: dict, clause: dict, sources: Sour
     checks = [
         ('CoreRuleEngine.BattlefieldTimingAliases.cs', 'TimingCaptureContext', [
             'UnitEventTimingMatches(unitEvent.Timing, "ATTACK")']),
-        ('CoreRuleEngine.cs', 'BuildTriggerQueuedEvent', [
-            'TimingCaptureContext(trigger)', 'TimingCaptureHash(timingContext, trigger.TimingAlias)']),
         ('MatchRecovery.BattlefieldTimingAliases.cs', 'ValidateBattlefieldTimingHistory', [
             'hash != CoreRuleEngine.TimingCaptureHash(item.Context, item.Alias)',
             '"TOKEN_CEASED_TO_EXIST"', 'c.Accepted']),
@@ -1866,8 +1866,8 @@ def friendly_token_attack_movement_route(card: dict, clause: dict, sources: Sour
             'command.StartedEventSequence < confirmations[0].Sequence',
             'command.CompletedEventSequence >= confirmations[0].Sequence']),
         ('MatchRecovery.cs', 'ValidateFrame', [
-            'ValidateBattlefieldTimingHistory(authoritativeState, commands, events, errors)',
-            'ValidateUnitEventTargetHistory(authoritativeState, commands, events, errors)']),
+            'ValidateBattlefieldTimingHistory(authoritativeState, ruleCommands, ruleEvents, errors)',
+            'ValidateUnitEventTargetHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
         ('CoreRuleEngine.cs', 'ResolveStackItemEffectCore', ['if (stackItem.UnitEvent is not null) return ResolveUnitEvent(state, stackItem)']),
         ('CoreRuleEngine.UnitEvents.cs', 'ResolveUnitEvent', ['ResolveUnitEventInstruction(state, item)']),
         ('CoreRuleEngine.UnitEvents.cs', 'CaptureUnitEvents', ['IsObjectOnField(zones, id)',
@@ -1909,6 +1909,9 @@ def friendly_token_attack_movement_route(card: dict, clause: dict, sources: Sour
     ]
     exact = exact and all(all(token in member(filename, name) for token in tokens)
                           for filename, name, tokens in checks)
+    queue_event = trigger_queued_event_payload(sources)
+    exact = exact and all(token in queue_event for token in [
+        'TimingCaptureContext(trigger)', 'TimingCaptureHash(timingContext, trigger.TimingAlias)'])
     return result('route' if exact else 'missing',
         '进攻时独立确认任意数量友方单位指示物；结算重查原代际来源的当前位置与各目标，再按一批执行移动、装备跟随及施加费用；恢复绑定原始捕获和目标确认'
         if exact else '缺少进攻触发、任意数量友方单位指示物范围、结算时当前来源位置，或共享批量移动与原代际确认消费者',
@@ -1979,7 +1982,7 @@ def stun_source_movement_route(card: dict, clause: dict, sources: Sources) -> di
             "target == origin.Stunned.ObjectId", '"STUNNED"', "CommandTypes.ChooseCards",
             '"TRIGGER-COST:" + item.StackItemId', "window == CoreRuleEngine.OptionalTriggerWindow",
             "selected.SequenceEqual(new[] { item.SourceObjectId })"]),
-        ("MatchRecovery.cs", "ValidateFrame", ["ValidateStunSourceMovementHistory(authoritativeState, commands, events, errors)"]),
+        ("MatchRecovery.cs", "ValidateFrame", ["ValidateStunSourceMovementHistory(authoritativeState, ruleCommands, ruleEvents, errors)"]),
         ("MatchRecovery.cs", "ValidateSpellContinuations", ["CoreRuleEngine.ValidStunSourceMovementStack(item)"]),
         ("MatchRecovery.cs", "CapturedBattleSourceIsPrivate", ["HasCapturedStunSourceMovement(state, item)"]),
     ]
@@ -2072,16 +2075,19 @@ def paid_power_unit_passive_route(card: dict, clause: dict, sources: Sources) ->
             "TryReadObjectValue(record.Event.Payload, CoreRuleEngine.PowerPaymentReceiptKey, out var payload)",
             'TryReadObjectLong(payload, "amount", out var amount)', 'TryReadObjectLong(payload, "paidPowerTotal", out var total)',
             "command.Accepted", "pool.PaidPowerThisTurn != expected", "ValidateMightyPowerPaymentHistory("]),
-        ("CoreRuleEngine.cs", "BuildTriggerQueuedEvent", ["RequiresMightyPowerPaymentHistory(trigger.MightySkill)",
-            'payload["mightyPowerPaymentHash"] = MightyPowerPaymentHistoryHash(trigger.MightySkill!)']),
         ("MatchRecovery.PowerPayments.cs", "ValidateMightyPowerPaymentHistory", [
             'record.Event.Kind == "TRIGGER_QUEUED"', "MightyPowerPaymentHistoryHash(capture.Context)", "command.Accepted"]),
     ]
     exact = exact and all(any(all(token in body for token in tokens) for body in members(filename, name))
                           for filename, name, tokens in checks)
-    exact = exact and any(body.count("return RecordPowerPayments(state,") == 3
+    exact = exact and any(body.count("return DeferredResolutionViews.Materialize(RecordPowerPayments(state,") == 3
                           for body in members("CoreRuleEngine.RuleChoices.cs", "ResolveAsync"))
-    exact = exact and "ValidatePowerPaymentHistory(authoritativeState, commands, events, errors)" in sources.files.get(prefix + "MatchRecovery.cs", "")
+    exact = exact and "ValidatePowerPaymentHistory(authoritativeState, ruleCommands, ruleEvents, errors)" \
+        in executable_member(sources, "MatchRecovery.cs", "ValidateFrame")
+    queue_event = trigger_queued_event_payload(sources)
+    exact = exact and all(token in queue_event for token in [
+        "RequiresMightyPowerPaymentHistory(trigger.MightySkill)",
+        'payload["mightyPowerPaymentHash"] = MightyPowerPaymentHistoryHash(trigger.MightySkill!)'])
     evidence = sorted({prefix + filename for filename, _, _ in checks}
                       | {prefix + "CoreRuleEngine.RuleChoices.cs", prefix + "MatchRecovery.cs"})
     return result("route" if exact else "missing",
@@ -2274,11 +2280,11 @@ def confirmed_spell_mana_alternative_route(card: dict, clause: dict, sources: So
             "command.TypedCommand?.TryScenario(out var typed)", 'e.Event.Kind == "DEV_SCENARIO_SEEDED"',
             'Text(seeded[0].Event, "scenarioId") == scenario', 'Text(seeded[0].Event, "playerId") == command.PlayerId']),
         ("MatchRecovery.cs", "ValidateFrame", [
-            "SpellManaPaymentHistoryRules.ValidateOriginalPayments(authoritativeState, commands, events)"]),
-        ("MatchRecovery.cs", "ValidateRecoveryFrameAsync", [
-            "SpellManaPaymentHistoryRules.ValidateOriginalPayments(paymentState, recovery.Commands, recovery.Events)"]),
+            "SpellManaPaymentHistoryRules.ValidateOriginalPayments(authoritativeState, ruleCommands, ruleEvents)"]),
     ]
     exact = exact and all(all(token in member(filename, name) for token in tokens) for filename, name, tokens in checks)
+    exact = exact and "SpellManaPaymentHistoryRules.ValidateOriginalPayments(paymentState, retained.Commands, retained.Events)" \
+        in recovery_replay_validation(sources)
     paths = sorted({prefix + filename for filename, _, _ in checks})
     return result("route", "按本回合施法者确认时的单次实际法力付款解锁显式替代基础费用；共享报价、付款、提示和原始历史恢复",
                   paths) if exact else result("missing", "缺少精确实际付款门槛、显式替代基础费用或共享报价／付款／原始历史恢复消费者", paths)
@@ -2473,7 +2479,7 @@ def paid_target_play_stun_route(card: dict, clause: dict, sources: Sources) -> d
             'proof != CoreRuleEngine.PaidPermanentPlayChoicesHash(item)', '!pending.SetEquals(']),
         ('MatchRecovery.cs', 'ValidateFrame', [
             'requireAcceptedBattleHistory && authoritativeState is not null',
-            'ValidatePaidPermanentPlayHistory(authoritativeState, commands, events, errors)']),
+            'ValidatePaidPermanentPlayHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
     ]
     exact = exact and all(all(token in member(filename, name) for token in tokens)
         for filename, name, tokens in checks)
@@ -2573,9 +2579,9 @@ def paid_equipment_theft_route(card: dict, clause: dict, sources: Sources) -> di
             'grant.CreatedAtTick >= 0 && grant.CreatedAtTick <= frame.Tick',
             'lease.Grants.Zip(lease.Grants.Skip(1)).All(pair => pair.First.CreatedAtTick <= pair.Second.CreatedAtTick)',
             '!string.IsNullOrWhiteSpace(grant.Source.ObjectId)']),
-        ('MatchRecovery.cs', 'ValidateFrame', ['ValidateEquipmentControlHistory(authoritativeState, commands, events, errors)',
-            'ValidatePaidPermanentPlayHistory(authoritativeState, commands, events, errors)',
-            'ValidatePermanentPlayOrderingHistory(authoritativeState, commands, events, errors)']),
+        ('MatchRecovery.cs', 'ValidateFrame', ['ValidateEquipmentControlHistory(authoritativeState, ruleCommands, ruleEvents, errors)',
+            'ValidatePaidPermanentPlayHistory(authoritativeState, ruleCommands, ruleEvents, errors)',
+            'ValidatePermanentPlayOrderingHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
     ]
     checks.extend([
         ('CoreRuleEngine.UnitPlayMight.cs', 'CompanionPlayedUnit', ['trigger.Tempered?.Unit']),
@@ -3011,8 +3017,6 @@ def friendly_unit_trait_score_route(card: dict, clause: dict, sources: Sources) 
         ('CoreRuleEngine.UnitEvents.cs', 'UnitEventTrigger', [
             'observation.Controller, observation.Source, UnitEventEffect, eventKind, timing',
             'UnitEvent = captured with { CapturedTick = captured.CapturedTick > 0 ? captured.CapturedTick : tick }']),
-        ('CoreRuleEngine.cs', 'BuildTriggerQueuedEvent', [
-            'TimingCaptureContext(trigger)', 'payload["timingCaptureHash"] = TimingCaptureHash(timingContext, trigger.TimingAlias)']),
         ('CoreRuleEngine.ConquestUnitEvents.cs', 'CaptureConquestEventObservations', [
             'CaptureUnitEvents(state.PlayerZones, state.CardObjects, units, "CONQUEST")']),
         ('CoreRuleEngine.Hold.cs', 'QueueHeldAbilities', [
@@ -3065,10 +3069,13 @@ def friendly_unit_trait_score_route(card: dict, clause: dict, sources: Sources) 
         ('MatchRecovery.cs', 'ValidateSpectatorTriggerQueuePayloadValues', [
             'HasValidatedCeasedBattlefieldUnitEventSource(authoritativeState, triggerId,']),
         ('MatchRecovery.cs', 'ValidateFrame', [
-            'ValidateBattlefieldTimingHistory(authoritativeState, commands, events, errors)']),
+            'ValidateBattlefieldTimingHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
     ]
     exact = exact and all((bodies := members(filename, name))
         and all(all(token in body for token in tokens) for body in bodies) for filename, name, tokens in checks)
+    queue_event = trigger_queued_event_payload(sources)
+    exact = exact and all(token in queue_event for token in [
+        'TimingCaptureContext(trigger)', 'payload["timingCaptureHash"] = TimingCaptureHash(timingContext, trigger.TimingAlias)'])
     exact = exact and unit_event_result_redaction_is_connected(sources)
     exact = exact and any('UnitEventTimingMatches(unitEvent.Timing, "HOLD")' in body
         and 'UnitEventTimingMatches(unitEvent.Timing, "CONQUEST")' in body and '? unitEvent : null' in body
@@ -3176,7 +3183,7 @@ def last_breath_recycle_runes_route(card: dict, clause: dict, sources: Sources) 
             "EffectiveFieldControllerId(zones, id, rune) == item.ControllerId",
             "ApplyReadyState(cards[id], behavior, visible, id", "ResolutionResult.VisibleObjectIdForViewer("]),
         ("MatchRecovery.cs", "Validate", ["ValidateFrame("]),
-        ("MatchRecovery.cs", "ValidateFrame", ["ValidateLastBreathRecycleCostHistory(authoritativeState, commands, events, errors)"]),
+        ("MatchRecovery.cs", "ValidateFrame", ["ValidateLastBreathRecycleCostHistory(authoritativeState, ruleCommands, ruleEvents, errors)"]),
         ("MatchRecovery.LastBreathRecycleCost.cs", "ValidateLastBreathRecycleCostHistory", [
             'e.Event.Kind == "CARDS_RECYCLED"', '"sourceGeneration"', '"deathId"', '"cardIds"',
             'e.Event.Kind == "TRIGGER_CONFIRMED"', "command.Accepted", "CommandTypes.ChooseCards",
@@ -3312,7 +3319,6 @@ def battle_win_and_paid_combat_route(card: dict, clause: dict, sources: Sources)
                 "c.SurvivingAttackerObjectIds : c.SurvivingDefenderObjectIds).Contains(source)"]),
             ("BattleResultRecoveryRules.cs", "ValidateOriginalTriggers", [
                 'e.Event.Kind == "TRIGGER_QUEUED"', '"battleWinContext"', "HasOriginalCommand(origins.SingleOrDefault())"]),
-            ("MatchRecovery.cs", "ValidateRecoveryFrameAsync", ["BattleResultRecoveryRules.ValidateOriginalTriggers(recovery)"]),
             ("MatchRecovery.cs", "ValidateSpectatorSnapshotStackObjectReferences", [
                 "BattleResultRecoveryRules.IsCapturedSkill(authoritativeState, drawSkill)",
                 "!CapturedBattleSourceIsPrivate(authoritativeState, drawSkill)",
@@ -3342,6 +3348,7 @@ def battle_win_and_paid_combat_route(card: dict, clause: dict, sources: Sources)
                     "MainDeck = drawResult.MainDeck", "Hand = drawPlayerZones.Hand.Concat(drawResult.DrawnCards).ToArray()",
                     "playerZones[playerId] = drawPlayerZones", "BuildCardDrawEvents("]),
             ]
+        exact = exact and "BattleResultRecoveryRules.ValidateOriginalTriggers(retained)" in recovery_replay_validation(sources)
         description = "实际获胜且存活的参战单位逐份捕获奖励，保留原结果和技能出生；金币／抽牌在控制和征服前独立结算"
     exact = exact and all(all(token in member(engine + file, name) for token in tokens)
                           for file, name, tokens in checks)
@@ -3450,7 +3457,7 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
         ('MatchRecovery.UnitEventTurnPlayGrants.cs', 'HasValidatedCeasedUnitEventTurnPlaySource', [
             'UnitEventOrigin?.Context?.TokenFactoryCardNo', 'P6TokenFactoryCatalog.IsTokenFactory(factory)',
             'CoreRuleEngine.ValidTurnUnitPlayBoon(state, skill.Context']),
-        ('MatchRecovery.cs', 'ValidateFrame', ['ValidateUnitEventTurnPlayHistory(authoritativeState, commands, events, errors)']),
+        ('MatchRecovery.cs', 'ValidateFrame', ['ValidateUnitEventTurnPlayHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
         ('MatchRecovery.cs', 'ValidateAuthoritativeStateStackItemObjectReferences', ['HasValidatedCeasedUnitEventTurnPlaySource(']),
         ('MatchRecovery.cs', 'ValidateSpectatorSnapshotStackObjectReferences', ['HasValidatedCeasedUnitEventTurnPlaySource(']),
         ('MatchRecovery.cs', 'ValidateSnapshotTimingTriggerQueuePayloadValues', ['HasValidatedCeasedUnitEventTurnPlaySource(']),
@@ -3534,7 +3541,7 @@ def paid_legend_group_movement_route(card: dict, clause: dict, sources: Sources)
             'command.Accepted', 'command.PlayerId == receipt.PlayerId',
             'command.CompletedTick == matching[0].Tick', 'hash == MatchStateHasher.HashValue(receipt)',
             'receipt.PlayId != item.StackItemId', 'originalPaid']),
-        ('MatchRecovery.cs', 'ValidateFrame', ['ValidateLegendPlayCostHistory(authoritativeState, commands, events, errors)']),
+        ('MatchRecovery.cs', 'ValidateFrame', ['ValidateLegendPlayCostHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
     ]
     if text == move:
         expected = dict(timing='PLAY', effect='MOVE_FRIENDLY_GROUP_TO_OPEN_BATTLEFIELD', optional=True,
@@ -3669,7 +3676,7 @@ def source_play_condition_movement_route(card: dict, clause: dict, sources: Sour
             'CoreRuleEngine.ObservedUnitEventCaptureHash(item.Context, item.Source, item.Controller)',
             '!expected.SetEquals(current.Select(item => item.Id))']),
         ('MatchRecovery.cs', 'ValidateFrame', [
-            'ValidateObservedUnitEventHistory(authoritativeState, commands, events, errors)']),
+            'ValidateObservedUnitEventHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
     ]
     exact = exact and all(all(token in member(filename, name) for token in tokens)
         for filename, name, tokens in checks)
@@ -4020,7 +4027,7 @@ def revealed_unit_deck_selection_route(card: dict, clause: dict, sources: Source
         specific = [
             (deck, 'TryGetDeckChoiceBehavior', ['RecyclesUnselectedMainDeckLookCards: true']),
             (deck, 'ResolveDeckChoice', ['DrawSelectedMainDeckTargetsAndRecycleRest(', 'behavior.RecyclesUnselectedMainDeckLookCards']),
-            ('CoreRuleEngine.cs', 'DrawSelectedMainDeckTargetsAndRecycleRest', ['recycleUnselectedCards || graveUnselectedCards', '!selectedCardIds.Contains(cardId, StringComparer.Ordinal)', 'RandomizeForMainDeckBottom(', '.Concat(randomizedRecycledCardIds)', 'CaptureRecycleObservers(new GameEvent(', '"CARDS_RECYCLED"']),
+            ('CoreRuleEngine.cs', 'DrawSelectedMainDeckTargetsAndRecycleRest', ['recycleUnselectedCards || graveUnselectedCards', '!selectedCardIds.Contains(cardId, StringComparer.Ordinal)', 'MainDeckRecycleShuffle.Shuffle(', 'graveUnselectedCards ? [] : unselectedCardIds', '.Concat(randomizedRecycledCardIds)', 'CaptureRecycleObservers(new GameEvent(', '"CARDS_RECYCLED"']),
         ]
     elif index == 3:
         common = common and isinstance(traits, list) and len(traits) == 4 \
@@ -4092,19 +4099,44 @@ def temporary_assault_grant_route(card: dict, clause: dict, sources: Sources) ->
     return result("missing", "本句未授予正确数量的持续强攻；结算当下条件加战力不能代替临时关键词")
 
 
-def executable_member(sources: Sources, filename: str, name: str, *, field=False, registration=False) -> str:
+def executable_member(sources: Sources, filename: str, name: str, *, field=False, registration=False,
+                      parameters="") -> str:
     """Bound evidence to one actual declaration; ambiguous overloads stay open."""
     files = getattr(sources, 'registration_files', {}) if registration else sources.files
     code = files.get('src/Riftbound.Engine/' + filename, '')
     code = re.sub(r'/\*.*?\*/|//[^\n]*', '', code, flags=re.S)
+    declaration_type = r'[^\n=;{}]+' if field else r'[^()\n=;{}]+?'
     declarations = list(re.finditer(
-        r'(?m)^    (?:private|internal|public) (?:static )?[^()\n=;{}]+?\b'
-        + re.escape(name) + (r'\s*=' if field else r'\s*\('), code))
+        r'(?m)^(?P<indent> {4,})(?:private|internal|public) (?:static )?'
+        + declaration_type + r'\b' + re.escape(name)
+        + (r'\s*=' if field else r'\s*\(' + parameters), code))
     if len(declarations) != 1:
         return ''
     start = declarations[0]
-    following = re.search(r'(?m)^    (?:private|internal|public)\b', code[start.end():])
+    indent = start['indent']
+    following = re.search(r'(?m)^(?:' + indent + r'(?:private|internal|public)\b|'
+                          + indent[4:] + r'\})', code[start.end():])
     return code[start.start():start.end() + following.start()] if following else code[start.start():]
+
+
+def trigger_queued_event_payload(sources: Sources) -> str:
+    filename = 'CoreRuleEngine.cs'
+    name = 'BuildTriggerQueuedEvent'
+    entry = executable_member(sources, filename, name, parameters=r'TriggerQueueItemState trigger\)')
+    # Queue callers use the one-argument overload, which delegates payload construction.
+    if '=> BuildTriggerQueuedEvent(trigger,' not in entry:
+        return ''
+    return executable_member(sources, filename, name, parameters=r'TriggerQueueItemState trigger, string description\)')
+
+
+def recovery_replay_validation(sources: Sources) -> str:
+    filename = 'MatchRecovery.cs'
+    name = 'ValidateRecoveryFrameAsync'
+    common = r'\s*MatchRecoveryFrame recovery,\s*IRuleEngine ruleEngine,\s*CancellationToken cancellationToken'
+    entry = executable_member(sources, filename, name, parameters=common + r'\)')
+    if 'ValidateRecoveryFrameAsync(recovery, ruleEngine, cancellationToken, null)' not in entry:
+        return ''
+    return executable_member(sources, filename, name, parameters=common + r',\s*Action<MatchSession>')
 
 
 def armament_conditional_might_route(card: dict, clause: dict, sources: Sources) -> dict | None:
@@ -4153,7 +4185,7 @@ def armament_conditional_might_route(card: dict, clause: dict, sources: Sources)
                 'payload.Remove(PrivateArmamentAttachmentTurn)',
                 'payload[ArmamentAttachmentTurnObjectKey] = MatchStateHasher.HashValue(binding with { Generation = generation })']),
             ('CoreRuleEngine.cs', 'ApplyTurnEndCleanup', ['UntilEndOfTurnEffects = []']),
-            ('MatchRecovery.cs', 'ValidateFrame', ['ValidateArmamentAttachmentTurnHistory(authoritativeState, commands, events, errors)']),
+            ('MatchRecovery.cs', 'ValidateFrame', ['ValidateArmamentAttachmentTurnHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
             ('MatchRecovery.ArmamentConditionalMight.cs', 'ValidateArmamentAttachmentTurnHistory', [
                 'state.PendingRuleChoice?.Origin', 'CurrentGameAcceptedEventBoundary(frame, commands, events)',
                 'entry.Sequence > boundary && entry.Tick <= frame.Tick', '"TURN_END_CLEANUP_STARTED"',
@@ -4233,11 +4265,15 @@ def source_play_here_unit_token_route(card: dict, clause: dict, sources: Sources
             'context.Timing == "PLAY"', 'PredictBindingMatches(', 'AttachedRuleTextRules.ValidCaptured(']),
     ]
     selector = executable_member(sources, filename, 'SourceUnitTokenSpecs', field=True)
-    exact = exact and all(token in selector for token in ['RuleTextParser.Parse(c).Triggers.FirstOrDefault(',
-        'TriggerKinds.SourceUnitPlayedOrScoredCreateUnit or TriggerKinds.UnitBattlefieldHeldCreateUnitHere'])
+    catalog = 'CoreRuleEngine.RuntimePlayTriggers.cs'
+    entries = executable_member(sources, catalog, 'Entries', field=True)
+    exact = exact and all(token in selector for token in ['RuntimePlayTriggerCatalog.Entries.Value',
+        'c.Triggers.FirstOrDefault(',
+        'TriggerKinds.SourceUnitPlayedOrScoredCreateUnit or TriggerKinds.UnitBattlefieldHeldCreateUnitHere']) \
+        and 'RuleTextParser.Parse(card).Triggers' in entries
     exact = exact and all(all(token in executable_member(sources, path, name) for token in tokens)
                           for path, name, tokens in checks)
-    evidence = sorted({'src/Riftbound.Engine/' + path for path, _, _ in checks})
+    evidence = sorted({'src/Riftbound.Engine/' + path for path, _, _ in checks} | {'src/Riftbound.Engine/' + catalog})
     return result('route', '打出后独立结算真实单位指示物，按原来源当前区域判定此处，检查来源代际且不重复执行旧基地生成字段', evidence) if exact else result(
         'missing', '缺少精确打出／此处指示物规格、来源代际与位置、独立结算或防止旧基地路径重复执行的消费者')
 
@@ -4284,7 +4320,6 @@ def battlefield_unit_play_route(card: dict, clause: dict, sources: Sources) -> d
             'before.UntilEndOfTurnEffects', 'BattlefieldUnitPlayObservationKey', 'queue.Add(trigger)',
             'BuildTriggerQueuedEvent(trigger)', 'observation.Player, observation.Source, FieldTriggerEffect, ev.Kind'
         ]),
-        ('CoreRuleEngine.cs', 'BuildTriggerQueuedEvent', ['AddBattlefieldUnitPlayReceipt(trigger, payload)']),
         (family, 'BattlefieldUnitPlayCaptureHash', [
             'source, player, context.CardNo, context.Kind', 'context.SourceGeneration, context.BattlefieldId, context.BattlefieldUnitPlay']),
         ('CoreRuleEngine.FieldTriggers.cs', 'ResolveFieldTrigger', [
@@ -4299,7 +4334,7 @@ def battlefield_unit_play_route(card: dict, clause: dict, sources: Sources) -> d
             'ValidBattlefieldUnitPlayState(state, context, item.SourceObjectId, item.ControllerId',
             'item.TargetObjectIds.Count == 0 && item.TargetGenerations is null', 'item.TriggerCost is null']),
         ('MatchRecovery.cs', 'Validate', ['return ValidateFrame(', 'requireAcceptedBattleHistory: true']),
-        ('MatchRecovery.cs', 'ValidateFrame', ['ValidateBattlefieldUnitPlayHistory(authoritativeState, commands, events, errors)']),
+        ('MatchRecovery.cs', 'ValidateFrame', ['ValidateBattlefieldUnitPlayHistory(authoritativeState, ruleCommands, ruleEvents, errors)']),
         ('MatchRecovery.cs', 'ValidateSpellContinuations', ['!CoreRuleEngine.ValidBattlefieldUnitPlayStack(state, item)']),
         (recovery, 'ValidateBattlefieldUnitPlayHistory', [
             'state.PendingRuleChoice?.Origin', 'command.Accepted && command.CompletedTick == entry.Tick',
@@ -4346,7 +4381,8 @@ def battlefield_unit_play_route(card: dict, clause: dict, sources: Sources) -> d
         checks.append((family, 'CaptureBattlefieldUnitPlay', ['token is null && ev.Kind != "UNIT_TOKEN_CREATED"']))
     exact = exact and all(all(token in executable_member(sources, path, member) for token in tokens)
                           for path, member, tokens in checks)
-    paths = sorted({'src/Riftbound.Engine/' + path for path, _, _ in checks})
+    exact = exact and 'AddBattlefieldUnitPlayReceipt(trigger, payload)' in trigger_queued_event_payload(sources)
+    paths = sorted({'src/Riftbound.Engine/' + path for path, _, _ in checks} | {'src/Riftbound.Engine/CoreRuleEngine.cs'})
     return result('route', '真实打出观察、指定玩家控制、可选确认和响应、原对象代际及原始接受记录校验', paths) \
         if exact else result('missing', '缺少精确战场打出规格、独立确认响应或原始首次事件与对象连续性校验')
 
@@ -4599,10 +4635,12 @@ def friendly_equipment_ready_route(card: dict, clause: dict, sources: Sources) -
         "CoreRuleEngine.RequiresObservedUnitEventHistory", "Scope(state.PendingRuleChoice?.Origin)",
         "CoreRuleEngine.ObservedUnitEventCaptureHash",
         "!expected.SetEquals(current.Select(item => item.Id))"])
-    exact = exact and all(marker in member("CoreRuleEngine.cs", "BuildTriggerQueuedEvent") for marker in [
+    queue_event = trigger_queued_event_payload(sources)
+    exact = exact and all(marker in queue_event for marker in [
         "RequiresObservedUnitEventHistory(trigger.UnitEvent)", 'payload["observedUnitEventCaptureHash"]',
         "ObservedUnitEventCaptureHash(trigger.UnitEvent!"])
-    exact = exact and "ValidateObservedUnitEventHistory(authoritativeState, commands, events, errors);" in sources.files.get(prefix + "MatchRecovery.cs", "")
+    exact = exact and "ValidateObservedUnitEventHistory(authoritativeState, ruleCommands, ruleEvents, errors);" \
+        in executable_member(sources, "MatchRecovery.cs", "ValidateFrame")
     equipment = member("CoreRuleEngine.cs", "PlaySourceEquipmentToBase")
     entry = "playedEvent = CaptureEquipmentPlayed(playedEvent, playerZones, cardObjects, equipmentState, stackItem.ControllerId);" in equipment
     token = bool(re.search(r'CaptureEquipmentPlayed\(new GameEvent\(\s*"EQUIPMENT_TOKEN_CREATED"',

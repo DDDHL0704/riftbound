@@ -61,6 +61,13 @@ class DailyWorkflowTests(unittest.TestCase):
                         '-p test_main_l2_reuse.py']:
             self.assertIn(pattern, jobs['prepare'])
 
+    def test_card_effect_audits_run_before_build_on_unverified_backend_changes(self):
+        prepare = self.jobs()['prepare']
+        audit = prepare.split('- name: Card effect audit safeguards\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertIn("if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'", audit)
+        self.assertIn("python3 -m unittest discover -s scripts/tests -p 'test_*audit.py' -v", audit)
+        self.assertLess(prepare.index('Card effect audit safeguards'), prepare.index('actions/setup-dotnet@'))
+
     def test_docs_are_rechecked_before_selecting_jobs_and_the_gate_only_verifies_receipts(self):
         jobs = self.jobs()
         self.assertNotRegex(jobs['prepare'], r'(?m)^    if:')
