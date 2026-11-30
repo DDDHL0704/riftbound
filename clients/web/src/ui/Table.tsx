@@ -179,8 +179,18 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const moveOf = (id: string) => actions.get(id)?.find((a) => a.cmdType === "MOVE_UNIT");
   const grouping = pick?.action.cmdType === "MOVE_UNIT" && currentStep?.role === "destination";
   const destinationsOf = (id: string): string[] => (moveOf(id)?.requirement?.destinationChoices ?? []).map((d: { id: string }) => d.id);
+  // The server lists every legal target combination (#734): a target step offers only cards that extend the
+  // targets chosen so far into one of them, and may be left empty only if the chosen ones already form one.
+  const legalSelections: string[][] | null = Array.isArray(pick?.action.requirement?.legalTargetSelections) ? pick!.action.requirement!.legalTargetSelections : null;
+  const targetIndex = currentStep?.role === "target" && !currentStep.mode ? Number(currentStep.key.slice("target-".length)) : -1;
+  const fitsSoFar = (s: string[]) => pick!.sel.targets.slice(0, targetIndex).every((id, k) => s[k] === id);
+  const skipAllowed = !legalSelections || targetIndex < 0 || legalSelections.some((s) => s.length === targetIndex && fitsSoFar(s));
   const stepChoices = useMemo(() => {
-    const choices = currentStep?.choices ?? [];
+    let choices = currentStep?.choices ?? [];
+    if (legalSelections && targetIndex >= 0) {
+      const ok = new Set(legalSelections.filter((s) => s.length > targetIndex && fitsSoFar(s)).map((s) => s[targetIndex]));
+      choices = choices.filter((c) => ok.has(c.id));
+    }
     // Spells that move their targets to one chosen place list each target's legal destinations (#478):
     // the chosen place must suit every moving target, so later targets must still share one with the earlier ones.
     const perTarget: Record<string, Choice[]> | null = pick?.action.requirement?.destinationChoicesByTargetObjectId ?? null;
@@ -701,7 +711,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 extraPower={(dest) => Number(pick.action.candidate.metadata?.powerPerExtraUnitByDestination?.[dest] ?? 0) * pick.group.length}
                 objects={objects}
                 onChoose={choose}
-                onSkip={skipStep}
+                onSkip={skipAllowed ? skipStep : undefined}
                 onToggleCost={(id) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: toggleCost(pick, id) } })}
                 onSetCosts={(costs) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: costs } })}
                 onConfirm={() => submitPick(pick)}
