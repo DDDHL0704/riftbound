@@ -1156,6 +1156,12 @@
 
 - [x] **服务端文案中文化**。结算、触发、据守、随从、回收及费用使用可读名称。补齐开局、待命翻开、卡组校验、建房和快速匹配的中文提示。共享记录只写公开名称，隐藏牌和未公开选择用泛称，卡组校验详情只给卡组所有者。定向测试覆盖隐藏信息、回放、重连和客户端收到的完整拒绝原因，三个代码 PR 均通过 L2。 [#715](https://github.com/DDDHL0704/riftbound/pull/715) · [#716](https://github.com/DDDHL0704/riftbound/pull/716) · [#717](https://github.com/DDDHL0704/riftbound/pull/717)
 
+## 开发试玩（N 线）
+
+- [x] **从旧局续开**。`Development` 下可列出本人未结束的对局，区分直接返回原房和从快照开新房。后者检查已登记的玩家密钥，沿用双方原局面，保存独立恢复基线。真实 PostgreSQL 分区 2 通过断线重连和续开后冷恢复。见 [ADR 0008](adr/0008-development-match-resume.md)、[续开 #736](https://github.com/DDDHL0704/riftbound/pull/736)、[身份与恢复 #758](https://github.com/DDDHL0704/riftbound/pull/758)及[实库验收](https://github.com/DDDHL0704/riftbound/actions/runs/46405889977)。
+- [x] **用旧现开卡池建房**。旧房双方各拿回自己的卡池，新房重新抽签和洗牌。重试已接受的现开牌组时，服务端返回原回执，桌面保持当前投影。真实 PostgreSQL 分区 1 和 SignalR 进程重启复验通过。见 [ADR 0009](adr/0009-development-sealed-pool-reuse.md)、[卡池复用 #752](https://github.com/DDDHL0704/riftbound/pull/752)、[重连广播 #760](https://github.com/DDDHL0704/riftbound/pull/760)及[进程重启复验](https://github.com/DDDHL0704/riftbound/actions/runs/46418091389)。
+- [ ] **网页接入（Claude）**。大厅按 `canRecoverDirectly` 和 `canResume` 显示入口。现开建房传旧房号，按新房的私有卡池和最新提示提交本地保存的牌组。
+
 ## 现开赛（F 线）
 
 - [x] **现开赛自由组合卡包**（`f/sealed-mixed-packs`，PR [#457](https://github.com/DDDHL0704/riftbound/pull/457) 已合入）：新增非官方自定义玩法 `packs: [{ setCode, count }]`，官方单系列六包保持默认；服务端按顺序逐包生成、私有种子按包序号派生，保存／恢复／重放与大厅和快照投影保留组合及每包系列，卡池仍按真实印次计数且不泄漏给对手或观战。建房拒绝未开放、重复、数量越界及同时提供 `setCode` 的组合；补完整混合卡池冷恢复和一局完整对局回归。契约见 ADR 0001。 |
