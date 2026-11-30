@@ -1205,7 +1205,7 @@ M 已核对旧远端分支、Windows 本地提交与脏树、主目录半途 che
 
 ## 前端（Claude）
 
-- [ ] **前端需适配开局前改交卡组和取消准备**。服务端已合入。普通房间、现开房间和城市赛备牌分别检查 `Lobby.tsx`、`Sealed.tsx` 和 `CitySetup.tsx`。`ROOM_SETUP` 同时提供 `SUBMIT_DECK` 和 `READY` 时，保留改交和准备入口，有改动的草稿先提交再准备。提示提供 `UNREADY` 时显示「取消准备」，用 `client.submit({ cmdType: "UNREADY" })` 提交，现有客户端会附带提示编号和快照 tick。成功后服务端发出 `PLAYER_UNREADY`，按最新快照和提示恢复卡组编辑，已提交的卡组仍保留。现开继续按 `series.lockedDeck` 处理局间限制。[#742](https://github.com/DDDHL0704/riftbound/pull/742)
+- [x] **前端需适配开局前改交卡组和取消准备**（`web/deck-withdraw-20261130` 已适配：提交后卡组不锁；选了别的卡组或改了现开卡组时显示「改用此卡组」「重新提交」，和已交的一致时才显示「准备开战」；出现 `UNREADY` 时三个开局界面都显示「取消准备」。两人房间里实测了改交、准备、取消、再改、开局，开局用的是最后交的那副）。服务端已合入。普通房间、现开房间和城市赛备牌分别检查 `Lobby.tsx`、`Sealed.tsx` 和 `CitySetup.tsx`。`ROOM_SETUP` 同时提供 `SUBMIT_DECK` 和 `READY` 时，保留改交和准备入口，有改动的草稿先提交再准备。提示提供 `UNREADY` 时显示「取消准备」，用 `client.submit({ cmdType: "UNREADY" })` 提交，现有客户端会附带提示编号和快照 tick。成功后服务端发出 `PLAYER_UNREADY`，按最新快照和提示恢复卡组编辑，已提交的卡组仍保留。现开继续按 `series.lockedDeck` 处理局间限制。[#742](https://github.com/DDDHL0704/riftbound/pull/742)
 
 - [x] **试玩反馈（11-30，`web/play-feedback-20261130`）**：
   - 起手调度时显示谁先手（读 `timing.turnPlayerId`，调度阶段它就是第一回合的玩家）。

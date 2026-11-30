@@ -25,6 +25,7 @@ import {
 } from "../game/sealed";
 import type { CardInfo, MatchSeries, Prompt, SealedPackCard, SealedPool, Snapshot } from "../game/types";
 import { Seat } from "./Lobby";
+import { sameAsSubmitted } from "../game/matchDeck";
 
 /** Sealed rooms stay on this screen until a game is under way, including the gaps between games. */
 export function sealedSetupOpen(snapshot: Snapshot) {
@@ -261,8 +262,11 @@ function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pending, su
 
   const canSubmit = Boolean(enabledCandidate(prompt, "SUBMIT_DECK"));
   const canReady = Boolean(enabledCandidate(prompt, "READY"));
-  // Build freely while the opponent has not sat down yet; only a submitted deck the server holds is frozen.
+  const canUnready = Boolean(enabledCandidate(prompt, "UNREADY"));
+  // Build freely while the opponent has not sat down yet; once ready the deck is frozen until 取消准备 (#742).
   const locked = submitted && !canSubmit;
+  // A submitted deck that was edited since must be sent again before readying.
+  const changed = !submitted || !sameAsSubmitted(client.state.roomId, client.state.handle, deck);
   const owned = useMemo(() => poolCounts(pool), [pool]);
   const used = useMemo(() => usedCounts(deck), [deck]);
   const traits = deckTraits(deck);
@@ -495,21 +499,26 @@ function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pending, su
           <span>备牌 {sideboard} 张</span>
           {opponentSideboard !== undefined && <span className="muted">对手备牌 {opponentSideboard} 张</span>}
         </p>
-        {problems.length > 0 && !submitted && (
+        {problems.length > 0 && changed && (
           <ul className="db__problems">
             {problems.map((p) => (
               <li key={p}>{p}</li>
             ))}
           </ul>
         )}
-        {canSubmit && lock !== "all" && (
+        {canSubmit && lock !== "all" && changed && (
           <button className="btn btn--primary" disabled={pending || problems.length > 0} onClick={submit}>
-            {gameNumber > 1 ? `用这副牌打第 ${gameNumber} 局` : "提交卡组"}
+            {submitted ? "重新提交" : gameNumber > 1 ? `用这副牌打第 ${gameNumber} 局` : "提交卡组"}
           </button>
         )}
-        {canReady && (
+        {canReady && !changed && (
           <button className="btn btn--primary" disabled={pending} onClick={() => void client.submit({ cmdType: "READY" })}>
             准备开战
+          </button>
+        )}
+        {canUnready && (
+          <button className="btn btn--ghost" disabled={pending} onClick={() => void client.submit({ cmdType: "UNREADY" })}>
+            取消准备
           </button>
         )}
         <AnimatePresence>

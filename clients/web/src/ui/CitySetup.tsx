@@ -38,6 +38,8 @@ type Props = {
   ready: boolean;
   canSubmit: boolean;
   canReady: boolean;
+  /** Ready but the opponent is not yet: the player may take it back and swap again (#742). */
+  canUnready?: boolean;
   pending: boolean;
 };
 
@@ -46,7 +48,7 @@ type Props = {
  * settled, every player sees only their own field, and may swap main and sideboard cards one for one
  * before confirming. The opponent's field stays hidden until both confirm.
  */
-export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, pending }: Props) {
+export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, canUnready, pending }: Props) {
   useCards();
   const pool = useMemo(() => [...citySplit(deck).mainDeck, ...citySplit(deck).sideboard], [deck]);
   const registered = setup.sideboard ?? citySplit(deck).sideboard;
@@ -127,6 +129,11 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, p
             </button>
           ) : (
             <p className="muted">等待对手确认</p>
+          )}
+          {canUnready && (
+            <button className="btn btn--ghost" disabled={pending} onClick={() => void client.submit({ cmdType: "UNREADY" })}>
+              取消准备
+            </button>
           )}
           {changed && !ready && (
             <button className="btn btn--ghost" onClick={() => setSide(registered)}>

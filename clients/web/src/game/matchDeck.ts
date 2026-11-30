@@ -38,3 +38,24 @@ export function loadMatchDeck(roomId: string, handle: string): MatchDeck | null 
     return null;
   }
 }
+
+/**
+ * Whether a deck matches the one this browser last registered for the room. Before READY the server takes a
+ * new deck (#742), so the setup screens offer "resubmit" only when the deck on screen differs from it.
+ */
+export function sameAsSubmitted(
+  roomId: string,
+  handle: string,
+  d: { legendCardNo?: string | null; championCardNo?: string | null; mainDeck: string[]; runeDeck: string[]; battlefields: string[] },
+): boolean {
+  const s = loadMatchDeck(roomId, handle);
+  if (!s) return false;
+  const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("|") === [...b].sort().join("|");
+  return (
+    s.legendCardNo === (d.legendCardNo ?? "") &&
+    s.championCardNo === (d.championCardNo ?? "") &&
+    same(s.mainDeck, d.mainDeck) &&
+    same(s.runeDeck, d.runeDeck) &&
+    same(s.battlefields, d.battlefields)
+  );
+}
