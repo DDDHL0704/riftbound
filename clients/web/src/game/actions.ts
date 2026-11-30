@@ -14,6 +14,8 @@ export type ActionStep = {
   choices: Choice[];
   /** For a modal spell, the chosen mode this target belongs to. */
   mode?: string;
+  /** What leaving an optional step empty means, when the server's wording says it (e.g. 不选友方单位). */
+  skipLabel?: string;
 };
 
 /** An action anchored to a source object (a hand card, unit, rune, legend…). */
@@ -136,6 +138,10 @@ function targetSteps(req: Record<string, any>, label: string): ActionStep[] {
   const moves: Record<string, Choice[]> | null = req.movementDestinationChoicesByIndex ?? null;
   const max = Number(req.maxTargetCount ?? Object.keys(byIndex).length);
   const min = Number(req.minTargetCount ?? 0);
+  // A two-part scope such as "敌方战场单位，然后可选友方单位" (天顶之刃) names each target in turn: label each
+  // step with its own part, so an optional second step reads "选择友方单位" and skipping it "不选友方单位".
+  const parts = typeof req.targetScopeLabel === "string" ? req.targetScopeLabel.split("，然后") : [];
+  const own = max > 1 && parts.length === max && label.startsWith("选择") ? parts.map((p: string) => p.replace(/^(可选择?|选择)/, "")) : null;
   const steps: ActionStep[] = [];
   for (let i = 0; i < max; i++) {
     const choices = byIndex[String(i)] || [];
@@ -143,9 +149,10 @@ function targetSteps(req: Record<string, any>, label: string): ActionStep[] {
     steps.push({
       key: `target-${i}`,
       role: "target",
-      label: max > 1 ? `${label} ${i + 1}` : label,
+      label: own ? `选择${own[i]}` : max > 1 ? `${label} ${i + 1}` : label,
       required: i < min,
       choices,
+      ...(own ? { skipLabel: `不选${own[i]}` } : {}),
     });
     if (moves?.[String(i)]?.length) {
       steps.push({ key: `move-${i}`, role: "move", label: `选择第 ${i + 1} 个目标移动到哪里`, required: true, choices: moves[String(i)] });
