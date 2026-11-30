@@ -86,8 +86,10 @@ class RevealedUnitDeckSelectionAuditTests(unittest.TestCase):
         self.assertEqual(['route','missing','route','route'],self.statuses(sources=sources))
 
     def test_missing_real_recycle_only_invalidates_recycling(self):
-        sources=self.remove('CoreRuleEngine.cs','.Concat(randomizedRecycledCardIds)')
-        self.assertEqual(['route','route','missing','route'],self.statuses(sources=sources))
+        for token in ('MainDeckRecycleShuffle.Shuffle(', '.Concat(randomizedRecycledCardIds)'):
+            with self.subTest(token=token):
+                sources=self.remove('CoreRuleEngine.cs',token)
+                self.assertEqual(['route','route','missing','route'],self.statuses(sources=sources))
 
     def test_unused_helpers_cannot_replace_actual_dispatch_or_source_history(self):
         for filename,token in [

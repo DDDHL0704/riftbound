@@ -140,7 +140,7 @@ class BattleWinPaidCombatClauseAuditTests(unittest.TestCase):
 
     def test_the_real_original_result_history_entry_and_reward_shape_are_required(self):
         for file,token in [
-            ("MatchRecovery.cs","BattleResultRecoveryRules.ValidateOriginalTriggers(recovery)"),
+            ("MatchRecovery.cs","BattleResultRecoveryRules.ValidateOriginalTriggers(retained)"),
             ("BattleResultRecoveryRules.cs",'e.Event.Kind == "TRIGGER_QUEUED"'),
             ("BattleResultRecoveryRules.cs",'"battleWinContext"'),
             ("CoreRuleEngine.BattleWinTriggers.cs","context.GoldCount == spec.CreatedTokenCount.GetValueOrDefault()"),

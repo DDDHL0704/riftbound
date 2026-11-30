@@ -95,7 +95,7 @@ class ConditionalArmamentMightAuditTests(unittest.TestCase):
             ('CoreRuleEngine.BattleResultContinuation.cs', 'return RecordArmamentAttachmentTurnHistory(state, NormalizeTurnEffectMarkers('),
             ('CoreRuleEngine.ArmamentConditionalMight.cs', 'payload.Remove(PrivateArmamentAttachmentTurn)'),
             ('CoreRuleEngine.cs', 'UntilEndOfTurnEffects = []'),
-            ('MatchRecovery.cs', 'ValidateArmamentAttachmentTurnHistory(authoritativeState, commands, events, errors)'),
+            ('MatchRecovery.cs', 'ValidateArmamentAttachmentTurnHistory(authoritativeState, ruleCommands, ruleEvents, errors)'),
             ('MatchRecovery.ArmamentConditionalMight.cs', 'state.PendingRuleChoice?.Origin'),
             ('MatchRecovery.ArmamentConditionalMight.cs', 'entry.Sequence > boundary && entry.Tick <= frame.Tick'),
             ('MatchRecovery.ArmamentConditionalMight.cs', 'command.Accepted && command.CompletedTick == entry.Tick'),

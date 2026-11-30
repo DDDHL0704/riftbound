@@ -919,7 +919,7 @@
         {
           "path": "src/Riftbound.Engine/MatchRecovery.cs",
           "contains": [
-            "ValidateStartPhaseUnitDeathHistory(authoritativeState, commands, events, errors)"
+            "ValidateStartPhaseUnitDeathHistory(authoritativeState, ruleCommands, ruleEvents, errors)"
           ]
         }
       ],
@@ -2875,7 +2875,7 @@
         {
           "path": "src/Riftbound.Engine/MatchRecovery.cs",
           "contains": [
-            "ValidateTurnBattleWinRewardHistory(authoritativeState, commands, events, errors)",
+            "ValidateTurnBattleWinRewardHistory(authoritativeState, ruleCommands, ruleEvents, errors)",
             "CoreRuleEngine.ValidCurrentTurnBattleWinRewards(state)"
           ]
         },
@@ -3950,7 +3950,7 @@
         {
           "path": "src/Riftbound.Engine/MatchRecovery.cs",
           "contains": [
-            "ValidateUnitEventOpponentHistory(authoritativeState, commands, events, errors)",
+            "ValidateUnitEventOpponentHistory(authoritativeState, ruleCommands, ruleEvents, errors)",
             "CoreRuleEngine.UnitEventOpponentWindow"
           ]
         }
@@ -4040,7 +4040,7 @@
         {
           "path": "src/Riftbound.Engine/MatchRecovery.cs",
           "contains": [
-            "ValidateUnitEventOpponentHistory(authoritativeState, commands, events, errors)",
+            "ValidateUnitEventOpponentHistory(authoritativeState, ruleCommands, ruleEvents, errors)",
             "CoreRuleEngine.UnitEventOpponentWindow"
           ]
         }
@@ -4202,7 +4202,7 @@
         {
           "path": "src/Riftbound.Engine/MatchRecovery.cs",
           "contains": [
-            "ValidateObservedUnitEventHistory(authoritativeState, commands, events, errors)"
+            "ValidateObservedUnitEventHistory(authoritativeState, ruleCommands, ruleEvents, errors)"
           ]
         }
       ],

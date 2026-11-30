@@ -64,7 +64,7 @@ class StandbyUnitObserverAuditTests(unittest.TestCase):
             (DAMAGE, 'CoreRuleEngine.TriggerTargetPayment.cs', 'StandbyUnitDamageTargets(state, item)'),
             (DAMAGE, 'CoreRuleEngine.StandbyUnitObservers.cs', 'ApplyDamageToCardObject(state, cards, item.ControllerId, target,'),
             (DAMAGE, 'MatchRecovery.StandbyUnitObservers.cs', 'MatchStateHasher.HashValue(item.TargetGenerations)'),
-            (READY, 'MatchRecovery.cs', 'ValidateStandbyUnitObserverHistory(authoritativeState, commands, events, errors)'),
+            (READY, 'MatchRecovery.cs', 'ValidateStandbyUnitObserverHistory(authoritativeState, ruleCommands, ruleEvents, errors)'),
         ]
         for text, filename, token in checks:
             with self.subTest(text=text, filename=filename, token=token):

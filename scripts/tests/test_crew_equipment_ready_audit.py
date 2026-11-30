@@ -25,10 +25,10 @@ class CrewEquipmentReadyAuditTests(unittest.TestCase):
         card = card or self.card()
         return audit.friendly_equipment_ready_route(card, row or audit.card_clauses(card)[0], sources or self.sources)
 
-    def change(self, filename, member, old, new='removed', decoy=False):
+    def change(self, filename, member, old, new='removed', decoy=False, parameters=''):
         sources = copy.copy(self.sources); sources.files = dict(self.sources.files)
         key = 'src/Riftbound.Engine/' + filename; code = sources.files[key]
-        start = re.search(r'(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b' + re.escape(member) + r'\s*\(', code)
+        start = re.search(r'(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b' + re.escape(member) + r'\s*\(' + parameters, code)
         self.assertIsNotNone(start)
         tail = code[start.end():]
         end = re.search(r'\n    (?:private|internal|public) (?:static )?', tail)
@@ -112,7 +112,8 @@ class CrewEquipmentReadyAuditTests(unittest.TestCase):
             '"FRIENDLY_EQUIPMENT_PLAYED"', decoy=True)
         self.assertEqual('missing', self.answer(sources=sources)['status'])
         sources = self.change('CoreRuleEngine.cs', 'BuildTriggerQueuedEvent',
-            'payload["observedUnitEventCaptureHash"]', decoy=True)
+            'payload["observedUnitEventCaptureHash"]', decoy=True,
+            parameters=r'TriggerQueueItemState trigger, string description\)')
         self.assertEqual('missing', self.answer(sources=sources)['status'])
 
     def test_pending_origin_and_erased_completed_observed_skills_use_original_records(self):

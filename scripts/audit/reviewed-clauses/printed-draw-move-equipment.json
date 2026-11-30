@@ -53,7 +53,7 @@
         {
           "path": "src/Riftbound.Engine/CoreRuleEngine.cs",
           "contains": [
-            "RandomizeForMainDeckBottom(",
+            "MainDeckRecycleShuffle.Shuffle(",
             "MainDeck = zones.MainDeck.Concat(randomizedCardIds).ToArray()"
           ],
           "member": "RecycleGraveyardCards"

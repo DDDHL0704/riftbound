@@ -83,7 +83,8 @@ class PaidPowerUnitPassiveAuditTests(unittest.TestCase):
         self.assertEqual('missing', self.outcome())
 
     def test_an_unused_counter_recorder_does_not_cover_accepted_or_paused_commands(self):
-        self.replace('CoreRuleEngine.RuleChoices.cs', 'return RecordPowerPayments(state,', 'return IgnorePowerPayments(state,')
+        self.replace('CoreRuleEngine.RuleChoices.cs', 'return DeferredResolutionViews.Materialize(RecordPowerPayments(state,',
+                     'return DeferredResolutionViews.Materialize(IgnorePowerPayments(state,')
         self.assertEqual('missing', self.outcome())
 
     def test_an_unused_condition_helper_does_not_cover_the_live_contribution(self):
@@ -98,8 +99,8 @@ class PaidPowerUnitPassiveAuditTests(unittest.TestCase):
         self.assertEqual('missing', self.outcome())
 
     def test_runtime_recovery_must_invoke_the_original_history_check(self):
-        self.replace('MatchRecovery.cs', 'ValidatePowerPaymentHistory(authoritativeState, commands, events, errors)',
-                     'IgnorePowerPaymentHistory(authoritativeState, commands, events, errors)')
+        self.replace('MatchRecovery.cs', 'ValidatePowerPaymentHistory(authoritativeState, ruleCommands, ruleEvents, errors)',
+                     'IgnorePowerPaymentHistory(authoritativeState, ruleCommands, ruleEvents, errors)')
         self.assertEqual('missing', self.outcome())
 
     def test_paid_resource_mighty_capture_requires_its_own_chronology(self):

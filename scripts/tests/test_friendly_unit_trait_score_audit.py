@@ -96,7 +96,7 @@ class FriendlyUnitTraitScoreAuditTests(unittest.TestCase):
             ('MatchRecovery.BattlefieldTimingAliases.cs', 'c.Accepted && c.CompletedTick == e.Tick'),
             ('MatchRecovery.BattlefieldTimingAliases.cs', 'CoreRuleEngine.ValidUnitEventTargets(stack)'),
             ('MatchRecovery.cs', 'HasValidatedCeasedBattlefieldUnitEventSource(authoritativeState, stackItemId,'),
-            ('MatchRecovery.cs', 'ValidateBattlefieldTimingHistory(authoritativeState, commands, events, errors)'),
+            ('MatchRecovery.cs', 'ValidateBattlefieldTimingHistory(authoritativeState, ruleCommands, ruleEvents, errors)'),
         ]
         for filename, token in checks:
             with self.subTest(filename=filename, token=token):
