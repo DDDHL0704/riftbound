@@ -13,6 +13,9 @@
   container-type: size;
 }
 .field {
+  /* Units on a battlefield are what the fight is about, so they get the room: as large as the field's height
+     allows (about 150px is kept for the battlefield card between the rows), within 56–104px across. */
+  --board-w: clamp(56px, calc((100cqh - 150px) / 2 / var(--card-ratio)), 104px);
   /* Shrink the battlefield card on short or narrow screens so it and both unit rows fit inside the field. */
   --field-card-w: clamp(
     120px,
@@ -95,9 +98,9 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 .field__cardwrap {
+  position: relative;
   display: grid;
   justify-items: center;
-  gap: 6px;
 }
 .field__card {
   position: relative;
@@ -142,19 +145,36 @@
     0 0 26px rgba(255, 94, 87, 0.4),
     0 10px 26px rgba(0, 0, 0, 0.55);
 }
-.field__status {
-  padding: 1px 12px;
+.field__card--blank {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  box-shadow: none;
+}
+.field--me .field__card--blank,
+.field--opp .field__card--blank,
+.field--contested .field__card--blank {
+  box-shadow: none;
+}
+.field__scored {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0 8px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.4);
-  font-size: 12px;
-  color: var(--muted);
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 20px;
+  color: #1b1405;
+  pointer-events: auto;
 }
-.field--me .field__status {
-  color: var(--brass);
+.field__scored--opp {
+  top: -10px;
+  background: var(--glacier);
+  box-shadow: 0 0 12px rgba(111, 208, 238, 0.6);
 }
-.field--opp .field__status {
-  color: var(--glacier);
-}
-.field--contested .field__status {
-  color: var(--ember);
+.field__scored--me {
+  bottom: -10px;
+  background: var(--brass);
+  box-shadow: 0 0 12px rgba(240, 181, 74, 0.6);
 }

@@ -103,6 +103,7 @@
   font-size: 16px;
   line-height: 1;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
 }
 .card__power--changed {
   color: var(--brass-hi);
@@ -123,6 +124,7 @@
   font-weight: 700;
   font-size: 16px;
   box-shadow: 0 0 10px rgba(255, 94, 87, 0.6);
+  pointer-events: none;
 }
 /* Empowered: how many times, top-left so it never covers power or damage. */
 .card__empower {
@@ -165,6 +167,38 @@
   min-width: 22px;
   padding: 0 5px;
   border-radius: 11px;
+}
+/* Stunned this turn: a slow spiral over the top edge, and the art dimmed like a unit that will not strike. */
+.card__stun {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  translate: -50% 0;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d7c2ff, var(--rift) 70%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 10px rgba(183, 139, 255, 0.7);
+}
+.card__stun svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: #24123f;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  animation: stun-spin 3s linear infinite;
+}
+@keyframes stun-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+.card-slot--stunned .card__art {
+  filter: saturate(0.45) brightness(0.72);
 }
 /* Own face-down standby: dimmed art and a ribbon so it reads as "set, not in play". */
 .card--peek .card__art {
@@ -277,22 +311,29 @@
   flex-direction: column;
   align-items: center;
 }
-.obj__attachments {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 8px;
-  max-width: calc(var(--board-w) + 24px);
+/* A unit with equipment keeps room on its right for the gear peeking out from behind it. */
+.obj--equipped {
+  isolation: isolate;
+  margin-right: calc(var(--mini-w) * 0.45);
 }
-.obj__attachment {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(240, 181, 74, 0.16);
-  border: 1px solid rgba(240, 181, 74, 0.35);
-  font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* No z-index on the column itself, so each item can still come in front of the unit on hover. */
+.obj__gear {
+  position: absolute;
+  top: calc(var(--mini-w) * -0.3);
+  right: calc(var(--mini-w) * -0.55);
+  display: grid;
+}
+.obj__gear-item {
+  position: relative;
+  z-index: -1;
+}
+.obj__gear-item + .obj__gear-item {
+  margin-top: calc(var(--mini-w) * -0.9);
+}
+/* Hovered or choosable gear comes out in front of its unit. */
+.obj__gear-item:hover,
+.obj__gear-item:has(.card--legal, .card--selected, .card--playable) {
+  z-index: 2;
 }
 .crowd {
   min-width: 0;

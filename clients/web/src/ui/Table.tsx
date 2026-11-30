@@ -15,7 +15,7 @@ import {
   type ObjectAction,
   type Selection,
 } from "../game/actions";
-import { cardName, choiceCardNo } from "../game/cards";
+import { choiceCardNo } from "../game/cards";
 import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, Prompt, Snapshot, TableBattlefield } from "../game/types";
@@ -483,19 +483,21 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   useCardNameHover(hoverCard, objects);
   useHoverAutoClear(Boolean(hover), () => setHover(null));
 
+  const isClickable = (id: string) =>
+    promptType === "MULLIGAN"
+      ? me.zones.hand.includes(id)
+      : pick
+        ? legal.has(id)
+        : legal.has(id) || actions.has(id) || (isRune(id) && (tapIds.has(id) || recycleIds.has(id)));
+
   const renderObject: RenderObject = (id, size = "board", opts) => {
     const o = objects[id];
     const attachments = Object.values(objects).filter((x) => x.attachedToObjectId === id);
     const inHand = me.zones.hand.includes(id);
-    const clickable =
-      promptType === "MULLIGAN"
-        ? inHand
-        : pick
-          ? legal.has(id)
-          : legal.has(id) || actions.has(id) || (isRune(id) && (tapIds.has(id) || recycleIds.has(id)));
+    const clickable = isClickable(id);
     const draggable = inHand ? canDragHand(id) : canDragUnit(id);
     return (
-      <div className="obj" key={id} data-oid={id}>
+      <div className={`obj${attachments.length ? " obj--equipped" : ""}`} key={id} data-oid={id}>
         <Card
           object={o}
           cardNo={o?.cardNo}
@@ -506,17 +508,29 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           onPointerDown={draggable ? beginDrag(id, inHand ? "hand" : "unit") : undefined}
           onHover={hoverCard}
         />
+        {/* Attached equipment tucks behind its unit's top-right corner as a small card: seen at a glance, read on
+            hover, and clickable when it can act or be chosen. */}
         {attachments.length > 0 && (
-          <div className="obj__attachments">
+          <div className="obj__gear">
             {attachments.map((a) => (
-              <span
-                key={a.objectId}
-                className="obj__attachment"
-                onMouseEnter={(e) => hoverCard(a.cardNo ?? null, a, e.currentTarget.getBoundingClientRect())}
-                onMouseLeave={() => hoverCard(null)}
-              >
-                {cardName(a.cardNo)}
-              </span>
+              <div key={a.objectId} className="obj__gear-item" data-oid={a.objectId}>
+                <Card
+                  object={a}
+                  cardNo={a.cardNo}
+                  size="mini"
+                  marks={marksFor(a.objectId)}
+                  onClick={isClickable(a.objectId) ? onObject(a.objectId) : undefined}
+                  onHover={hoverCard}
+                />
+                {menuFor === a.objectId && (
+                  <ActionMenu
+                    actions={actions.get(a.objectId) ?? []}
+                    hideRecycles={(me.runePool.power ?? 0) < 1}
+                    onPick={(act) => start(act)}
+                    onClose={() => setMenuFor(null)}
+                  />
+                )}
+              </div>
             ))}
           </div>
         )}
