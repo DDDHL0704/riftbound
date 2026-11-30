@@ -249,6 +249,8 @@ internal static partial class ActionPromptBuilder
             ["availablePowerByTraitWithPaymentResources"] = requirement.AvailablePowerByTraitWithPaymentResources,
             ["requiredOptionalCosts"] = requirement.RequiredOptionalCosts,
             ["manaCost"] = requirement.ManaCost,
+            ["availableMana"] = requirement.AvailableMana,
+            ["availableManaWithPaymentResources"] = requirement.AvailableManaWithPaymentResources,
             ["baseManaCost"] = requirement.BaseManaCost,
             ["manaCostByTargetObjectId"] = requirement.ManaCostByTargetObjectId,
             ["targetPowerManaReductionByTargetObjectId"] = requirement.TargetPowerManaReductionByTargetObjectId,

@@ -2499,6 +2499,8 @@ internal static partial class ActionPromptBuilder
     {
         internal RunePaymentReachability? PowerReachability { get; init; }
         internal bool HasAlternativeCost { get; init; }
+        internal int AvailableMana { get; init; }
+        internal int AvailableManaWithPaymentResources { get; init; }
     }
 
     private sealed record ActivateAbilityPromptRequirement(
