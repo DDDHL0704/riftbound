@@ -181,3 +181,36 @@
     0 0 0 2px var(--glacier),
     0 12px 28px rgba(0, 0, 0, 0.6);
 }
+
+/* While a decision is open the row waits small in the board's right-hand gutter, clear of the decision and the
+   cards it names; a click there brings it back to the middle (.is-open). */
+body:has(.decide .decide__body > *, .pickbar) .reveal:not(.is-open) {
+  left: auto;
+  right: calc(var(--rail-w) + 8px);
+  top: 12px;
+  translate: 0 0;
+  width: calc(var(--dock-w) - 16px);
+  padding: 8px;
+  animation: reveal-dock 0.25s var(--ease-out);
+}
+body:has(.decide .decide__body > *, .pickbar) .reveal:not(.is-open) .spotlight__verb {
+  margin-bottom: 4px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+}
+body:has(.decide .decide__body > *, .pickbar) .reveal:not(.is-open) .reveal__cards {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+body:has(.decide .decide__body > *, .pickbar) .reveal:not(.is-open) .reveal__cards img {
+  width: calc((var(--dock-w) - 16px - 16px - 6px) / 2);
+  flex: none;
+  border-radius: 5px;
+}
+@keyframes reveal-dock {
+  from {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.9);
+  }
+}
