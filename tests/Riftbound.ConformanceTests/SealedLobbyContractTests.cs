@@ -333,6 +333,44 @@ public sealed partial class GameHubJoinTests
         }
     }
 
+    [Fact]
+    public async Task DuplicatePrivateSealedDeckSubmissionReturnsItsOriginalTickWithoutPublishingOldViews()
+    {
+        const string room = "sealed-deck-retry";
+        var engine = new CoreRuleEngine();
+        var journal = new CapturingJournal();
+        var registry = new InMemoryMatchSessionRegistry(engine, journal);
+        var session = await registry.GetOrCreateAsync(room, MatchSessionOptions.ForSealed("OGN") with { RewindAllowed = true }, default);
+        await session.EnsurePlayerAsync("alice", default);
+        await session.EnsurePlayerAsync("bob", default);
+        var chooser = session.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
+        Assert.True((await session.SubmitAsync(chooser, "order", new ChoosePlayOrderCommand(true), null, default)).Accepted);
+        var pool = journal.Entries[^1].AuthoritativeState.PlayerSealedPools!["alice"];
+        var deck = await SealedSubmittedOpeningTests.Deck(pool, withLegend: false, withChampion: false);
+        var raw = SubmitDeckJson(deck);
+        var original = await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "deck-original", registry,
+            authenticatedHandle: "alice").SubmitIntent(room, "alice", "deck", raw);
+        Assert.True(original.Accepted, original.Message);
+        Assert.True((await session.ReadyAsync("alice", "ready", null, default)).Accepted);
+        // One player readying changes the private view at the same tick.
+        var current = session.SnapshotFor("alice");
+        Assert.Equal(original.ServerTick, current.Tick);
+        Assert.Contains("alice", Assert.IsAssignableFrom<IEnumerable<string>>(current.Timing["readyPlayerIds"]));
+        var originalCount = journal.Entries.Count;
+
+        var duplicateClients = new RecordingHubClients();
+        var duplicate = await CreateHub(duplicateClients, new RecordingGroupManager(), "deck-retry", registry,
+            authenticatedHandle: "alice").SubmitIntent(room, "alice", "deck", raw);
+
+        Assert.True(duplicate.Accepted, duplicate.Message);
+        Assert.Equal(original.ServerTick, duplicate.ServerTick);
+        Assert.Empty(duplicateClients.GroupClient.EventMessages);
+        Assert.Empty(duplicateClients.GroupClient.Snapshots);
+        Assert.Empty(duplicateClients.GroupClient.Prompts);
+        Assert.Equal(MatchStateHasher.HashValue(current), MatchStateHasher.HashValue(session.SnapshotFor("alice")));
+        Assert.Equal(originalCount, journal.Entries.Count);
+    }
+
     private sealed class CapturingJournal : IMatchJournal
     {
         public List<MatchJournalEntry> Entries { get; } = [];
