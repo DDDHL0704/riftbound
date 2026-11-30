@@ -548,7 +548,7 @@ function PayPanel({ prompt, objects, pool }: { prompt: Prompt | null; objects: R
 const HANDLED = new Set([
   "PLAY_CARD", "MOVE_UNIT", "TAP_RUNE", "RECYCLE_RUNE", "ACTIVATE_ABILITY", "LEGEND_ACT", "HIDE_CARD", "REVEAL_CARD",
   "ASSEMBLE_EQUIPMENT", "DECLARE_BATTLE", "ASSIGN_COMBAT_DAMAGE", "ORDER_TRIGGERS", "CHOOSE_HAND_CARDS", "CHOOSE_CARDS", "REFUSE_PLAY_PAYMENT",
-  "PAY_COST", "MULLIGAN", "SURRENDER", "WAIT", "SUBMIT_DECK", "READY", ...TEMPO_ACTIONS,
+  "PAY_COST", "MULLIGAN", "SURRENDER", "WAIT", "SUBMIT_DECK", "READY", "UNREADY", ...TEMPO_ACTIONS,
 ]);
 
 /** Fallback for any enabled server action the table has no dedicated control for yet. */

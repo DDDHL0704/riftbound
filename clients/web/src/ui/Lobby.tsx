@@ -12,6 +12,7 @@ import type { Level } from "../ai/policy";
 import { Showcase } from "./Ambient";
 import { CitySetup } from "./CitySetup";
 import { cityDeckProblem, citySplit, isCityRule, OPENING_HINT, OPENING_LABEL, OPENING_RULES, openingTag, type OpeningRule } from "../game/opening";
+import { sameAsSubmitted } from "../game/matchDeck";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
@@ -366,6 +367,7 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   const practice = usePractice();
   const canSubmit = Boolean(enabledCandidate(prompt, "SUBMIT_DECK"));
   const canReady = Boolean(enabledCandidate(prompt, "READY"));
+  const canUnready = Boolean(enabledCandidate(prompt, "UNREADY"));
   const all: PreconstructedDeck[] = [...custom, ...decks];
   const deck = all.find((d) => d.id === deckId);
   // Fetch the chosen deck's art while the player is still in setup, so the table opens fully drawn.
@@ -376,6 +378,10 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   const setup = snapshot?.openingSetup;
   const cityProblem = city && deck ? cityDeckProblem(deck) : null;
   const deckIssues = [...(deck && "custom" in deck ? deckProblems(deck) : []), ...(cityProblem ? [cityProblem] : [])];
+  // Until READY the server takes another deck (#742): a different pick reads "改用此卡组" and must be sent before readying.
+  const submitted = Boolean(me?.deckSubmitted);
+  const split = deck && city ? citySplit(deck) : null;
+  const changed = !submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck });
 
   const submitDeck = () => {
     if (!deck) return;
@@ -451,6 +457,7 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
           ready={!!me?.ready}
           canSubmit={canSubmit}
           canReady={canReady}
+          canUnready={canUnready}
           pending={state.pending}
         />
       ) : (
@@ -481,9 +488,9 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
           })}
         </div>
         <div className="setup__actions">
-          {canSubmit && (
+          {canSubmit && changed && (
             <button className="btn btn--primary" disabled={!deck || state.pending || deckIssues.length > 0} onClick={submitDeck}>
-              使用此卡组
+              {submitted ? "改用此卡组" : "使用此卡组"}
             </button>
           )}
           {canSubmit && deck && (
@@ -502,9 +509,14 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
             </button>
           )}
           {deckIssues.length > 0 && <p className="warn small">这套卡组还不完整：{deckIssues[0]}</p>}
-          {canReady && (
+          {canReady && !changed && (
             <button className="btn btn--primary" disabled={state.pending} onClick={() => void client.submit({ cmdType: "READY" })}>
               准备开战
+            </button>
+          )}
+          {canUnready && (
+            <button className="btn btn--ghost" disabled={state.pending} onClick={() => void client.submit({ cmdType: "UNREADY" })}>
+              取消准备
             </button>
           )}
           {!canSubmit && !canReady && <p className="muted">{prompt?.reason ?? "等待服务器…"}</p>}
