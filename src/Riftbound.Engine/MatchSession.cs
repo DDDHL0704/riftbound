@@ -5550,14 +5550,23 @@ internal static partial class ActionPromptBuilder
             ["allowsRepeatedTargets"] = behavior.AllowsRepeatedTargets,
             ["supportsSeparateExecutions"] = CoreRuleEngine.SupportsSeparateExecution(behavior),
             ["requiredModeCount"] = behavior.SpellModes?.RequiredModes,
-            ["modeChoices"] = behavior.SpellModes?.Modes.Select(mode => new Dictionary<string, object?> {
-                ["mode"] = mode.Mode, ["effectKind"] = mode.EffectKind,
-                ["minTargetCount"] = CoreRuleEngine.IsDeferredDeckChoice(mode) ? 0 : PromptMinTargetCount(mode, false),
-                ["maxTargetCount"] = CoreRuleEngine.IsDeferredDeckChoice(mode) ? 0 : PromptMaxTargetCount(state, playerId, mode, false),
-                ["deferredDeckChoice"] = CoreRuleEngine.IsDeferredDeckChoice(mode),
-                ["targetChoicesByIndex"] = CoreRuleEngine.IsDeferredDeckChoice(mode) ? null : Enumerable.Range(0,
-                    PromptMaxTargetCount(state, playerId, mode, false)).ToDictionary(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        i => (object?)PromptTargetChoicesForIndex(state, playerId, mode, i, sourceObjectId))
+            ["modeChoices"] = behavior.SpellModes?.Modes.Select(mode =>
+            {
+                // These are the choices needed if the player includes this mode.
+                var conditionApplies = PromptTargetCountConditionApplies(state, playerId, mode, sourceObjectId);
+                var maximum = PromptMaxTargetCount(state, playerId, mode, conditionApplies);
+                var deferred = CoreRuleEngine.IsDeferredDeckChoice(mode);
+                return new Dictionary<string, object?>
+                {
+                    ["mode"] = mode.Mode,
+                    ["effectKind"] = mode.EffectKind,
+                    ["minTargetCount"] = PromptMinTargetCount(mode, conditionApplies),
+                    ["maxTargetCount"] = maximum,
+                    ["deferredDeckChoice"] = deferred,
+                    ["targetChoicesByIndex"] = deferred ? null : Enumerable.Range(0, maximum)
+                        .ToDictionary(i => i.ToString(CultureInfo.InvariantCulture),
+                            i => (object?)PromptTargetChoicesForIndex(state, playerId, mode, i, sourceObjectId))
+                };
             }).ToArray(),
             ["targetChoicesByIndex"] = targetChoicesByIndex,
             ["legalTargetSelections"] = PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId),

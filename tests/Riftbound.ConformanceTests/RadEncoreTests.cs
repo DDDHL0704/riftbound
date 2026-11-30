@@ -13,13 +13,42 @@ public sealed class RadEncoreTests
         => new("UNIT", Card, [], ModeChoices: choices);
     private static int Minions(MatchState state) => state.CardObjects.Values.Count(c => c.TokenFactoryCardNo is not null);
 
+    [Fact]
+    public void PlayPromptPublishesEachModesTargetCountAndKeepsTheDeckChoiceDeferred()
+    {
+        var prompt = new Driver(Position()).PromptFor("P1");
+        var candidate = Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.PlayCard);
+        var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
+        var requirement = Assert.Single(requirements, r => Equals(r["sourceObjectId"], "UNIT"));
+        Assert.Equal(2, requirement["requiredModeCount"]);
+        var modes = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(requirement["modeChoices"])
+            .ToDictionary(mode => Assert.IsType<string>(mode["mode"]));
+
+        Assert.Equal(1, modes["DAMAGE"]["minTargetCount"]);
+        Assert.Equal(1, modes["DAMAGE"]["maxTargetCount"]);
+        Assert.Equal(0, modes["MIGHT"]["minTargetCount"]);
+        Assert.Equal(2, modes["MIGHT"]["maxTargetCount"]);
+        Assert.Equal(0, modes["LOOK"]["minTargetCount"]);
+        Assert.Equal(0, modes["LOOK"]["maxTargetCount"]);
+        Assert.Equal(true, modes["LOOK"]["deferredDeckChoice"]);
+        Assert.Null(modes["LOOK"]["targetChoicesByIndex"]);
+
+        foreach (var (mode, count) in new[] { ("DAMAGE", 1), ("MIGHT", 2), ("MINIONS", 0) })
+        {
+            var byIndex = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(modes[mode]["targetChoicesByIndex"]);
+            Assert.Equal(count, byIndex.Count);
+            foreach (var choices in byIndex.Values)
+                Assert.Contains(Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(choices), choice => choice.Id == "ALLY");
+        }
+    }
+
     [Theory]
     [InlineData(0)] [InlineData(1)] [InlineData(2)]
     public async Task TokensAndUpToTwoMightTargetsPayOnceAndResolveInPrintedOrder(int count)
     {
         var initial = Position(); var game = new Driver(initial);
         var targets = new[] { "ALLY", "ENEMY" }.Take(count).ToArray();
-        await game.Act("P1", Cast(new("MIGHT", targets), new("MINIONS", [])));
+        await game.PlayQuoted("P1", Cast(new("MIGHT", targets), new("MINIONS", [])));
         var item = Assert.Single(game.State.StackItems);
         Assert.Equal(new[] { "MINIONS", "MIGHT" }, item.ModeExecutions!.Select(m => m.Mode));
         Assert.Equal(17, game.State.RunePools["P1"].Mana);
