@@ -260,3 +260,15 @@
 .piles__link:hover:not(:disabled) {
   color: var(--text);
 }
+/* The viewer's own main deck is a button that opens the deck list. */
+button.pile {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.pile:hover .pile__stack {
+  filter: brightness(1.25);
+}

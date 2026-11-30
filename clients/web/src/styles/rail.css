@@ -531,3 +531,9 @@
   margin: 0;
   color: var(--muted);
 }
+/* An optional ability's two answers, side by side. */
+.choice-answer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}

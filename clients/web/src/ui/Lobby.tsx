@@ -557,8 +557,11 @@ const SECTIONS: [string, (category: string) => boolean][] = [
   ["装备", (c) => c.includes("装备")],
 ];
 
-/** The chosen deck at a glance: its key cards, the main deck by type and cost, the cost curve and runes. */
-export function DeckPreview({ deck }: { deck: PreconstructedDeck }) {
+/**
+ * The chosen deck at a glance: its key cards, the main deck by type and cost, the cost curve and runes.
+ * In a game, `left` gives how many copies of each main-deck card are still in the deck.
+ */
+export function DeckPreview({ deck, left }: { deck: PreconstructedDeck; left?: Map<string, number> }) {
   useCards(); // re-render once card names and images arrive
   const [peek, setPeek] = useState<string | null>(null);
   const rows = useMemo(() => {
@@ -598,7 +601,7 @@ export function DeckPreview({ deck }: { deck: PreconstructedDeck }) {
         </h4>
         <ul>
           {items.map((r) => (
-            <li key={r.no} onMouseEnter={() => setPeek(r.no)} onMouseLeave={() => setPeek(null)}>
+            <li key={r.no} className={left?.get(r.no) === 0 ? "is-out" : undefined} onMouseEnter={() => setPeek(r.no)} onMouseLeave={() => setPeek(null)}>
               <span className="dp__cost">{r.info?.cost ?? "–"}</span>
               <span className="dp__dots">
                 {(r.info?.colors ?? []).map((c) => (
@@ -606,7 +609,7 @@ export function DeckPreview({ deck }: { deck: PreconstructedDeck }) {
                 ))}
               </span>
               <span className="dp__name">{r.info?.name ?? r.no}</span>
-              <span className="dp__count">×{r.n}</span>
+              <span className="dp__count">{left ? `${left.get(r.no) ?? r.n}/${r.n}` : `×${r.n}`}</span>
             </li>
           ))}
         </ul>
@@ -615,7 +618,7 @@ export function DeckPreview({ deck }: { deck: PreconstructedDeck }) {
 
   return (
     <aside className="dp" aria-label={`卡组预览：${deck.name}`}>
-      <h3 className="dp__title">{deck.name}</h3>
+      {deck.name && <h3 className="dp__title">{deck.name}</h3>}
       {deck.description && <p className="dp__desc">{deck.description}</p>}
       <div className="dp__keys">
         {thumb(deck.legendCardNo, "传奇")}
