@@ -14,7 +14,8 @@ type PickBarProps = {
   extraPower: (destinationId: string) => number;
   objects: Record<string, GameObject>;
   onChoose: (id: string) => void;
-  onSkip: () => void;
+  /** Absent when leaving this optional step empty would make no legal target combination. */
+  onSkip?: () => void;
   onToggleCost: (id: string) => void;
   onSetCosts: (costs: string[]) => void;
   onConfirm: () => void;
@@ -137,9 +138,9 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
                   </button>
                 ))}
               {choices.length === 0 && <span className="muted small">所选单位没有共同的目的地。</span>}
-              {!step.required && (
+              {!step.required && onSkip && (
                 <button className="chip chip--quiet" onClick={onSkip}>
-                  不选
+                  {step.skipLabel ?? "不选"}
                 </button>
               )}
             </div>
