@@ -16765,18 +16765,20 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             || !BattlefieldTriggerSpecRules.TryGetTrigger(
                 battlefieldState.CardNo,
                 BattlefieldTriggerSpecRules.IsBattlefieldConquerDrawForOtherBattlefieldsTrigger,
-                out var trigger)
-            || !playerZones.TryGetValue(playerId, out var zones))
+                out var trigger))
         {
             return false;
         }
 
-        var otherBattlefieldObjectIds = zones.Battlefields
+        // A conquered battlefield stays in its owner's zone (CN core 170.1–2, 190.4).
+        var otherBattlefieldObjectIds = playerZones.Values
+            .SelectMany(zones => zones.Battlefields)
             .Where(objectId => !string.Equals(objectId, battlefieldObjectId, StringComparison.Ordinal))
             .Where(objectId =>
                 cardObjects.TryGetValue(objectId, out var candidate)
                 && IsBattlefieldCardObject(candidate)
-                && SourceObjectControlledByPlayerOrLegacyOwned(candidate, playerId))
+                && string.Equals(candidate.ControllerId, playerId, StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
             .ToArray();
         if (otherBattlefieldObjectIds.Length == 0)
         {
