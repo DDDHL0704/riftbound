@@ -1530,6 +1530,8 @@ public sealed partial class FullGameEndToEndTests
             current,
             "P1",
             "b0-thunder-sigil-conquer");
+        Assert.True(HasPendingConquestEffect(triggered.State, TriggerKinds.BattlefieldConquerRecycleRune));
+        triggered = await ResolveDriverPendingEffectsAsync(session, triggered, "resolve-BattlefieldConquerRecycleRune");
         AssertBattlefieldConquerRecycleRuneResolved(current, triggered);
 
         var result = await DriveBattleCloseToScoreVictoryAsync(
@@ -1539,7 +1541,10 @@ public sealed partial class FullGameEndToEndTests
 
         await AssertActionLogReplaysToFinalStateHashOnlyAsync(initialState, journal, result);
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.DeclareBattle, StringComparison.Ordinal));
-        Assert.DoesNotContain(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PayCost, StringComparison.Ordinal));
+        var runeSelection = Assert.Single(journal.Entries, entry => entry.CommandType == CommandTypes.PayCost);
+        var payment = Assert.IsType<PayCostCommand>(GameCommandJsonMapper.Map(runeSelection.RawCommand!.Value));
+        Assert.Equal(CoreRuleEngine.RuleChoiceWindow, payment.PaymentWindow);
+        Assert.Single(payment.PaymentChoiceIds!);
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
         AssertScoreVictory(result);
     }
@@ -1648,6 +1653,8 @@ public sealed partial class FullGameEndToEndTests
             current,
             "P1",
             "b0-seat-of-power-conquer");
+        Assert.True(HasPendingConquestEffect(triggered.State, TriggerKinds.BattlefieldConquerDrawForOtherBattlefields));
+        triggered = await ResolveDriverPendingEffectsAsync(session, triggered, "resolve-BattlefieldConquerDrawForOtherBattlefields");
         AssertBattlefieldConquerDrawForOtherBattlefieldsResolved(current, triggered);
 
         var result = await DriveBattleCloseToScoreVictoryAsync(
@@ -17334,7 +17341,8 @@ public sealed partial class FullGameEndToEndTests
 
         var result = await PassOpenBattleResponseAsync(session, declared, $"{intentId}-battle-response");
         result = await ResolveOpenBattleDamageAssignmentsAsync(session, result, $"{intentId}-assign-damage");
-        result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment");
+        result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment",
+            stopAtConquestEffect: TriggerKinds.BattlefieldConquerRecycleRune);
         Assert.Null(result.State.PendingPayment);
         AssertNoHiddenZoneLeak(result);
         return result;
@@ -17539,7 +17547,8 @@ public sealed partial class FullGameEndToEndTests
 
         var result = await PassOpenBattleResponseAsync(session, declared, $"{intentId}-battle-response");
         result = await ResolveOpenBattleDamageAssignmentsAsync(session, result, $"{intentId}-assign-damage");
-        result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment");
+        result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment",
+            stopAtConquestEffect: TriggerKinds.BattlefieldConquerDrawForOtherBattlefields);
         Assert.Null(result.State.PendingPayment);
         AssertNoHiddenZoneLeak(result);
         return result;
@@ -22589,6 +22598,12 @@ public sealed partial class FullGameEndToEndTests
                 }
                 else command = new ChooseCardsCommand(cardChoice.ChoiceId, cardChoice.ChoiceWindow,
                     cardChoice.LegalObjectIds.Take(cardChoice.ChoiceWindow == "END_STEP_RUNE_TARGETS" ? cardChoice.MaxCount : cardChoice.RequiredCount).ToArray());
+            }
+            else if (result.State.PendingRuleChoice is { Request.Kind: "BATTLEFIELD_CONQUEST_RECYCLE_RUNE" } rune)
+            {
+                playerId = rune.Request.PlayerId;
+                var firstRune = result.State.PlayerZones[playerId].Base.First(id => rune.Request.Options.Any(option => option.Id == id));
+                command = new PayCostCommand(rune.Request.Id, CoreRuleEngine.RuleChoiceWindow, [firstRune]);
             }
             else if (result.State.PendingPayment is { } payment && payment.LegalPaymentChoiceIds.Contains("DECLINE"))
             {
