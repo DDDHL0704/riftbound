@@ -121,6 +121,7 @@ class BattleWinPaidCombatClauseAuditTests(unittest.TestCase):
             ("CoreRuleEngine.FieldTriggers.cs","NeedsTriggerCostConfirmation(i)"),
             ("CoreRuleEngine.FieldTriggers.cs","if (NeedsTriggerCostConfirmation(item)) return PrepareTriggerCostConfirmation(result, item)"),
             ("CoreRuleEngine.TriggerCosts.cs","PowerTrait: eventSpec.LeadingPowerTrait"),
+            ("CoreRuleEngine.TriggerCosts.cs","PendingPayment = cost.Power + cost.Mana > 0 ? TriggerCostPayment(state, item) : null"),
             ("CoreRuleEngine.cs","return ResolveTriggerCostPayment(state, intent, pendingPayment, submittedChoices, paymentChoiceIds.Count)"),
             ("CoreRuleEngine.TriggerCosts.cs","PaymentCostRules.TryCommitPayment("),
             ("CoreRuleEngine.TriggerCosts.cs","receipt.Power == cost.Power"),
