@@ -83,6 +83,7 @@ public sealed class RadEntryCostHeroTests
         var s = AttackDamageDistributionTests.Spell(Position(no), "SANDCRAFT", "SFD·031/221", "P1");
         s = s with { RunePools = new Dictionary<string, RunePool>(s.RunePools) { ["P1"] = new(20, 20) } };
         var game = new Driver(s); await game.Act("P1", new PlayCardCommand("SANDCRAFT", "SFD·031/221", [])); await game.Top();
+        await game.PlaceTokensInBase();
         var token = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.SandSoldierTokenCardNo).ObjectId;
         await game.Act("P1", Play(no, token));
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Base);
