@@ -213,18 +213,6 @@ public sealed partial class CoreRuleEngine
             pendingPayment ??= naturalUnitConquestPendingPayment;
         }
 
-        if (TryOpenBattlefieldConquerPayReadyLegendPaymentWindow(
-                playerZones,
-                cardObjects,
-                playerId,
-                battlefieldId,
-                sourceObjectId,
-                resolutionTick,
-                events,
-                out var battlefieldReadyLegendPendingPayment))
-        {
-            pendingPayment = battlefieldReadyLegendPendingPayment;
-        }
         if (TryOpenBattlefieldConquerPayOneCreateGoldPaymentWindow(
                 playerZones,
                 cardObjects,

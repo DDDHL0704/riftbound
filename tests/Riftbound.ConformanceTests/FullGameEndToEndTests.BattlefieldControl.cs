@@ -79,13 +79,15 @@ public sealed partial class FullGameEndToEndTests
 
         public string Battlefield(string owner, string cardNo) => BattlefieldObjectIdForCardNo(State, owner, cardNo);
 
-        public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field, string firstPlayer = "P1")
+        public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field,
+            string firstPlayer = "P1", (string Legend, string Champion)? p1Roles = null)
         {
             var catalog = await OfficialCardCatalog.LoadDefaultAsync();
             var deck = BuildLowCurveOfficialDeck(catalog);
             // These seeds assign opposite first players and select the same deck slots.
             var game = new BattlefieldOpening(BuildSeatedInitialState(room, firstPlayer == "P1" ? 7 : 20));
-            var p1Deck = deck with { Battlefields = [p1Field, "OGN·296/298", "OGN·297/298"] };
+            var p1Deck = (p1Roles is { } roles ? BuildLowCurveOfficialDeck(catalog, roles.Legend, roles.Champion) : deck)
+                with { Battlefields = [p1Field, "OGN·296/298", "OGN·297/298"] };
             var p2Deck = deck with { Battlefields = ["OGN·296/298", "OGN·297/298", p2Field] };
             foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), ("P2", p2Deck) })
             {
