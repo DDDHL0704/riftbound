@@ -2748,13 +2748,13 @@ public sealed class CardCatalogBaselineTests
         Assert.Equal("黄沙士兵", trigger.CreatedTokenName);
         Assert.Equal(2, trigger.CreatedTokenPower);
         Assert.Equal(TriggerTokenDestinations.Battlefield, trigger.CreatedTokenDestination);
-        Assert.False(trigger.CreatedTokenExhausted);
+        Assert.True(trigger.CreatedTokenExhausted);
         Assert.Contains("当你征服此处时", trigger.Text, StringComparison.Ordinal);
         Assert.Contains("支付{{1}}", trigger.Text, StringComparison.Ordinal);
         Assert.Contains("返回其所属的手牌", trigger.Text, StringComparison.Ordinal);
         Assert.Contains("打出一名2{{S}}的“黄沙士兵”", trigger.Text, StringComparison.Ordinal);
         Assert.Equal(
-            "Battlefield conquered pay-return-unit-create-token trigger parsed for B4 routing; execution is available as an auto-resolution representative path when engine support reads BehaviorSpec.Triggers.",
+            "Battlefield conquered pay-return-unit-create-token trigger parsed for B4 routing; execution uses the conquest trigger queue and pays the return cost at confirmation.",
             trigger.Reason);
     }
 
@@ -2904,13 +2904,13 @@ public sealed class CardCatalogBaselineTests
         Assert.Equal(1, trigger.CreatedTokenCount);
         Assert.Equal("战鹰", trigger.CreatedTokenName);
         Assert.Equal(1, trigger.CreatedTokenPower);
-        Assert.Equal(TriggerTokenDestinations.Battlefield, trigger.CreatedTokenDestination);
+        Assert.Null(trigger.CreatedTokenDestination);
         Assert.Equal(["法盾"], trigger.CreatedTokenKeywords);
         Assert.Contains("当你征服此处时", trigger.Text, StringComparison.Ordinal);
         Assert.Contains("不低于3点的过量伤害", trigger.Text, StringComparison.Ordinal);
         Assert.Contains("打出一名1{{S}}“战鹰”", trigger.Text, StringComparison.Ordinal);
         Assert.Equal(
-            "Battlefield conquered overkill create-Warhawk trigger parsed for B4 routing; execution is available as an auto-resolution representative path when engine support reads BehaviorSpec.Triggers.",
+            "Battlefield conquered overkill create-Warhawk trigger parsed for B4 routing; execution uses the conquest trigger queue and ordinary unit token destinations.",
             trigger.Reason);
     }
 

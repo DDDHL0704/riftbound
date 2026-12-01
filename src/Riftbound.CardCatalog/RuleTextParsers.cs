@@ -2297,7 +2297,7 @@ public static class TriggerParser
                 TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier,
                 TriggerTimings.BattlefieldConquered,
                 segment,
-                "Battlefield conquered pay-return-unit-create-token trigger parsed for B4 routing; execution is available as an auto-resolution representative path when engine support reads BehaviorSpec.Triggers.",
+                "Battlefield conquered pay-return-unit-create-token trigger parsed for B4 routing; execution uses the conquest trigger queue and pays the return cost at confirmation.",
                 TargetScope: TriggerTargetScopes.ControlledUnitAtThisBattlefield,
                 ManaCost: ParseChineseNumber(battlefieldConquerPayReturnUnitCreateSandSoldierMatch.Groups[1].Value),
                 ReturnCount: 1,
@@ -2307,7 +2307,7 @@ public static class TriggerParser
                 CreatedTokenName: battlefieldConquerPayReturnUnitCreateSandSoldierMatch.Groups[3].Value,
                 CreatedTokenPower: ParseChineseNumber(battlefieldConquerPayReturnUnitCreateSandSoldierMatch.Groups[2].Value),
                 CreatedTokenDestination: TriggerTokenDestinations.Battlefield,
-                CreatedTokenExhausted: false);
+                CreatedTokenExhausted: true);
         }
 
         var battlefieldConquerPayReadyLegendMatch = Regex.Match(
@@ -2407,12 +2407,11 @@ public static class TriggerParser
                 TriggerKinds.BattlefieldConquerOverkillCreateWarhawk,
                 TriggerTimings.BattlefieldConquered,
                 segment,
-                "Battlefield conquered overkill create-Warhawk trigger parsed for B4 routing; execution is available as an auto-resolution representative path when engine support reads BehaviorSpec.Triggers.",
+                "Battlefield conquered overkill create-Warhawk trigger parsed for B4 routing; execution uses the conquest trigger queue and ordinary unit token destinations.",
                 RequiredOverkillDamage: ParseChineseNumber(battlefieldConquerOverkillWarhawkMatch.Groups[1].Value),
                 CreatedTokenCount: 1,
                 CreatedTokenName: battlefieldConquerOverkillWarhawkMatch.Groups[3].Value,
                 CreatedTokenPower: ParseChineseNumber(battlefieldConquerOverkillWarhawkMatch.Groups[2].Value),
-                CreatedTokenDestination: TriggerTokenDestinations.Battlefield,
                 CreatedTokenKeywords: [battlefieldConquerOverkillWarhawkMatch.Groups[4].Value]);
         }
 

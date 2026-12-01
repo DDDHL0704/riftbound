@@ -1954,8 +1954,17 @@ internal static partial class ActionPromptBuilder
     private static IReadOnlyList<ActionPromptChoiceDto> PendingPaymentChoiceDtos(MatchState state, PendingPaymentState payment)
     {
         return PendingPaymentSpendChoiceIds(payment)
-            .Select(choiceId => new ActionPromptChoiceDto(choiceId, state.PendingRuleChoice?.Request.Options.FirstOrDefault(o => o.Id == choiceId)?.Label ?? PaymentChoiceLabel(choiceId), "服务端支付候选", state.PendingRuleChoice?.Request.Options.FirstOrDefault(o => o.Id == choiceId)?.ObjectIds))
+            .Select(choiceId => choiceId.StartsWith(CoreRuleEngine.ReturnLocalUnitPaymentPrefix, StringComparison.Ordinal)
+                ? ReturnLocalUnitPaymentChoiceDto(state, payment, choiceId)
+                : new ActionPromptChoiceDto(choiceId, state.PendingRuleChoice?.Request.Options.FirstOrDefault(o => o.Id == choiceId)?.Label ?? PaymentChoiceLabel(choiceId), "服务端支付候选", state.PendingRuleChoice?.Request.Options.FirstOrDefault(o => o.Id == choiceId)?.ObjectIds))
             .ToArray();
+    }
+
+    private static ActionPromptChoiceDto ReturnLocalUnitPaymentChoiceDto(MatchState state, PendingPaymentState payment, string choiceId)
+    {
+        var id = choiceId[CoreRuleEngine.ReturnLocalUnitPaymentPrefix.Length..];
+        var unit = ObjectChoice(state, id, "支付返手费用的单位");
+        return new(choiceId, $"支付 {payment.ManaCost} 法力并让{unit.Label}返回手牌", "支付返手费用的单位", [id]);
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> PendingPaymentResourceChoiceDtos(

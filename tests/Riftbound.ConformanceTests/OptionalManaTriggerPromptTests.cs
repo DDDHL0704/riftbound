@@ -19,21 +19,23 @@ public sealed class OptionalManaTriggerPromptTests
         var dir = root is null ? null : Path.Combine(root, branch + (decline ? "-decline" : "-pay"));
         var driver = await Open(initial, branch, dir);
         var payment = Assert.IsType<PendingPaymentState>(driver.State.PendingPayment);
-        Assert.Equal("TRIGGER_PAYMENT", payment.PaymentWindow);
-        Assert.Equal(new[] { "SPEND_MANA:1", "DECLINE" }, payment.LegalPaymentChoiceIds);
+        var pay = branch == "sand" ? "RETURN_UNIT:UNIT" : "SPEND_MANA:1";
+        Assert.Equal(branch == "sand" ? "TRIGGER_COST_CONFIRMATION" : "TRIGGER_PAYMENT", payment.PaymentWindow);
+        Assert.Equal(new[] { pay, "DECLINE" }, payment.LegalPaymentChoiceIds);
         var prompt = ResolutionResult.BuildPrompts(driver.State)["P1"];
         var candidate = Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.PayCost);
         var step = Assert.Single(candidate.SelectionSteps ?? []);
         Assert.Equal("target", step.Role); Assert.True(step.Required);
-        Assert.Equal(new[] { "SPEND_MANA:1", "DECLINE" }, step.Choices.Select(c => c.Id));
-        Assert.Equal(new[] { "支付 1 法力", "放弃此效果" }, step.Choices.Select(c => c.Label));
+        Assert.Equal(new[] { pay, "DECLINE" }, step.Choices.Select(c => c.Id));
+        if (branch == "sand") Assert.Equal(new[] { "UNIT" }, step.Choices[0].ObjectIds);
+        else Assert.Equal(new[] { "支付 1 法力", "放弃此效果" }, step.Choices.Select(c => c.Label));
         var binding = Assert.Single(candidate.CommandTemplate!.Bindings, b => b.Field == "paymentChoiceIds");
         Assert.Equal("selectedTargets", binding.Source); Assert.True(binding.Required);
         Assert.DoesNotContain(ResolutionResult.BuildPrompts(driver.State)["P2"].Candidates ?? [],
             c => c.Action == CommandTypes.PayCost && c.Enabled);
         var payStep = "defend-step-" + driver.Commands().Length;
         var done = await driver.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow,
-            [decline ? "DECLINE" : "SPEND_MANA:1"]));
+            [decline ? "DECLINE" : pay]));
         Assert.Null(driver.State.PendingPayment);
         Assert.Equal(decline ? 1 : 0, driver.State.RunePools["P1"].Mana);
         Assert.Contains(done.Events, e => e.Kind == (decline ? "TRIGGER_PAYMENT_DECLINED" : "COST_PAID"));
@@ -44,6 +46,7 @@ public sealed class OptionalManaTriggerPromptTests
             Assert.NotNull(driver.State.PriorityPlayerId);
             await driver.Top();
         }
+        if (branch == "sand" && !decline) await driver.Top();
         if (branch is "vayne" or "sand")
             Assert.Contains("UNIT", decline ? driver.State.PlayerZones["P1"].Battlefields : driver.State.PlayerZones["P1"].Hand);
         if (branch == "legend") Assert.Equal(decline, driver.State.CardObjects["LEGEND"].IsExhausted);
