@@ -3223,7 +3223,7 @@ public sealed class CardCatalogBaselineTests
         Assert.Equal(TriggerZones.MainDeck, trigger.RecycleDestinationZone);
         Assert.Equal(1, trigger.PlayCount);
         Assert.Equal(TriggerZones.Graveyard, trigger.PlayOriginZone);
-        Assert.Equal(TriggerZones.Base, trigger.PlayDestinationZone);
+        Assert.Null(trigger.PlayDestinationZone);
         Assert.Equal($"{TriggerCardFilters.TagPrefix}{CardObjectTags.UnitCard};{TriggerCardFilters.TagPrefix}机械", trigger.PlayCardFilter);
         Assert.True(trigger.ReducePlayManaCostByRecycledUnitPower);
         Assert.True(trigger.Optional);
@@ -7230,8 +7230,7 @@ public sealed class CardCatalogBaselineTests
                     Assert.Equal(0, delegation.DelegatedBehavior.RequiredTargetCount);
                     break;
                 case BehaviorTemplateIds.Banish:
-                    Assert.True(delegation.DelegatedBehavior.BanishesTargetThenPlaysToBase
-                        || delegation.DelegatedBehavior.EffectPlaySourceZone == "BANISHED");
+                    Assert.True(delegation.DelegatedBehavior.EffectPlaySourceZone == "BANISHED");
                     break;
                 case BehaviorTemplateIds.Stun:
                     Assert.Equal("STUNNED", delegation.DelegatedBehavior.StatusEffectId);

@@ -21,6 +21,15 @@ public sealed class RengarUnitPlayLifecycleTests
         return state with { CardObjects = cards };
     }
 
+    private static async Task PlaySandcraft(StandbyDefendObserverTests.Driver driver)
+    {
+        await driver.Act("P1", new PlayCardCommand("SANDCRAFT", "SFD·031/221", []));
+        await driver.Top();
+        var location = Assert.IsType<RuleChoiceContinuation>(driver.State.PendingRuleChoice).Request;
+        Assert.Equal("TOKEN_PLAY_LOCATION", location.Kind);
+        await driver.Act("P1", new PayCostCommand(location.Id, "RULE_REPLACEMENT", ["BASE"]));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -28,7 +37,7 @@ public sealed class RengarUnitPlayLifecycleTests
     {
         var initial = AttackDamageDistributionTests.Spell(Position(), "SANDCRAFT", "SFD·031/221", "P1");
         var driver = new StandbyDefendObserverTests.Driver(initial);
-        await driver.Act("P1", new PlayCardCommand("SANDCRAFT", "SFD·031/221", [])); await driver.Top();
+        await PlaySandcraft(driver);
         var token = Assert.Single(driver.State.CardObjects.Values,
             c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.SandSoldierTokenCardNo);
         var choice = Assert.IsType<PendingCardChoiceState>(driver.State.PendingCardChoice);
@@ -53,7 +62,7 @@ public sealed class RengarUnitPlayLifecycleTests
     {
         var initial = WithReturn(AttackDamageDistributionTests.Spell(Position(), "SANDCRAFT", "SFD·031/221", "P1"));
         var driver = new StandbyDefendObserverTests.Driver(initial);
-        await driver.Act("P1", new PlayCardCommand("SANDCRAFT", "SFD·031/221", [])); await driver.Top();
+        await PlaySandcraft(driver);
         var token = Assert.Single(driver.State.CardObjects.Values,
             c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.SandSoldierTokenCardNo).ObjectId;
         var choice = Assert.IsType<PendingCardChoiceState>(driver.State.PendingCardChoice);
@@ -200,7 +209,7 @@ public sealed class RengarUnitPlayLifecycleTests
     {
         var initial = WithReturn(AttackDamageDistributionTests.Spell(Position(), "SANDCRAFT", "SFD·031/221", "P1"));
         var driver = new StandbyDefendObserverTests.Driver(initial);
-        await driver.Act("P1", new PlayCardCommand("SANDCRAFT", "SFD·031/221", [])); await driver.Top();
+        await PlaySandcraft(driver);
         var token = Assert.Single(driver.State.CardObjects.Values,
             c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.SandSoldierTokenCardNo).ObjectId;
         var choice = driver.State.PendingCardChoice!;

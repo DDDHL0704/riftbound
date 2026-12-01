@@ -274,7 +274,7 @@ public sealed partial class CoreRuleEngine
         if (pending.Parent.FieldContext is { Kind: "ATTACK_DECK_PLAY" }
             && pending.Sources.Keys.SingleOrDefault() is { } chosen && state.CardObjects.TryGetValue(chosen, out var selected)
             && !selected.Tags.Contains(CardObjectTags.UnitCard)) return ["BASE"];
-        // 811.1.d.3 also constrains a unit played by the original shadow controller through an effect.
+        // CN 811.1.d.5 constrains a unit played by the original shadow controller through that play effect.
         if (pending.Parent.PlayedFromStandby is { } origin && playerId == pending.Parent.ControllerId)
             return state.CardObjects.TryGetValue(origin.Battlefield.ObjectId, out var field)
                 && field.ObjectGeneration == origin.Battlefield.Generation
@@ -285,19 +285,21 @@ public sealed partial class CoreRuleEngine
             return !hand.Choosing && IsForcedEffectPlayDestination(state, playerId, "BATTLEFIELD:" + hand.BattlefieldId)
                 && AllowsEntry("BATTLEFIELD:" + hand.BattlefieldId)
                 ? ["BATTLEFIELD:" + hand.BattlefieldId] : [];
-        if (pending.DestinationPolicy == "STACK") return ["BASE"];
+        if (pending.DestinationPolicy == "STACK" || !behavior.PlaysSourceToBaseAsUnit) return ["BASE"];
         if (pending.DestinationPolicy == "ANY_BATTLEFIELD")
             return state.CardObjects.Keys.Select(id => "BATTLEFIELD:" + id)
                 .Where(destination => IsForcedEffectPlayDestination(state, playerId, destination)
                     && AllowsEntry(destination)).ToArray();
+        var controlledOnly = pending.DestinationPolicy == "CONTROLLED_BATTLEFIELD";
         var destinations = new List<string>();
-        if (pending.DestinationPolicy != "CONTROLLED_BATTLEFIELD") destinations.Add("BASE");
+        if (!controlledOnly) destinations.Add("BASE");
+        // CN 354 and 355.2: the source zone and base-cost waiver do not change unit locations.
         if (pending.DestinationPolicy != "BASE")
-            destinations.AddRange(state.CardObjects.Keys.Select(id => "BATTLEFIELD:" + id)
-                .Where(destination => (IsPlayCardUnitBattlefieldDestinationAllowed(state, playerId, destination)
-                        || pending.DestinationPolicy != "CONTROLLED_BATTLEFIELD"
-                            && (EnemyControlledBattlefieldPlayAllowed(state, playerId, behavior, destination)
-                                || AloneEnemyBattlefieldPlayAllowed(state, playerId, behavior, destination)))
+            destinations.AddRange(state.CardObjects.Values.Where(IsBattlefieldCardObject)
+                .Select(field => "BATTLEFIELD:" + field.ObjectId)
+                .Where(destination => (controlledOnly
+                        ? IsPlayCardUnitBattlefieldDestinationAllowed(state, playerId, destination)
+                        : OrdinaryUnitBattlefieldPlayAllowed(state, playerId, behavior, destination))
                     && AllowsEntry(destination)));
         if (AttackDeckPlayHere(state, pending) is { } here && !destinations.Contains(here)
             && AllowsEntry(here)) destinations.Add(here);
@@ -430,7 +432,10 @@ public sealed partial class CoreRuleEngine
         }
         if (sourceZone == "BANISHED")
         {
-            sources = sources.Take(1).ToArray();
+            // A spell may name a different target for a later instruction.
+            var targetIndex = Math.Max(0, behavior.BanishPlayTargetIndex);
+            if (!selfReplay)
+                sources = parent.TargetObjectIds.Skip(targetIndex).Take(1).Where(id => !string.IsNullOrEmpty(id)).ToArray();
             if (sources.Count > 0 && cards.TryGetValue(sources[0], out var target))
             {
                 var id = sources[0];

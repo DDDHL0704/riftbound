@@ -206,7 +206,7 @@ public sealed class OfficialUnitRevivalTests
         p = change switch {
             "waiver" => p with {IgnoreBasePower = false},
             "source-zone" => p with {SourceZone = "HAND"},
-            "destination" => p with {DestinationPolicy = "ANY"},
+            "destination" => p with {DestinationPolicy = "BASE"},
             "actor" => p with {PlayerId = "P2"},
             "optional" => p with {Optional = true},
             "generation" => p with {Sources = new Dictionary<string,long>{{"G", 100}}},

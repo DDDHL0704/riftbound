@@ -16659,63 +16659,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return true;
     }
 
-    private static void CreateWarhawkTokenInControllerBase(
-        Dictionary<string, PlayerZones> playerZones,
-        Dictionary<string, CardObjectState> cardObjects,
-        string playerId,
-        string sourceObjectId,
-        string reason,
-        List<GameEvent> events,
-        IReadOnlyList<string> turnEffects)
-    {
-        if (!playerZones.TryGetValue(playerId, out var zones)
-            || !P6TokenFactoryCatalog.TryGetByCardNo(P6TokenFactoryCatalog.WarhawkTokenCardNo, out var tokenDefinition))
-        {
-            return;
-        }
-
-        var tokenObjectId = NextTokenObjectId(playerZones, cardObjects, sourceObjectId, 1);
-        var tokenState = tokenDefinition.CreateObject(tokenObjectId, playerId, playerId);
-        tokenState = ApplyUnitTokenEntryStaticAbility(
-            playerZones,
-            cardObjects,
-            playerId,
-            tokenObjectId,
-            tokenState,
-            out var entersReadyFromStaticAbility,
-            out var entryStaticAbilitySourceObjectId,
-            out var entryStaticAbilitySourceState,
-            out var entryStaticAbility);
-        cardObjects[tokenObjectId] = tokenState;
-        playerZones[playerId] = zones with
-        {
-            Base = zones.Base.Concat([tokenObjectId]).ToArray()
-        };
-
-        var payload = new Dictionary<string, object?>
-        {
-            ["playerId"] = playerId,
-            ["sourceObjectId"] = sourceObjectId,
-            ["abilityId"] = reason,
-            ["tokenObjectId"] = tokenObjectId,
-            ["tokenCardNo"] = tokenDefinition.CardNo,
-            ["tokenName"] = tokenDefinition.TokenFamilyName,
-            ["power"] = tokenState.Power,
-            ["destinationZone"] = "BASE",
-            ["tokenTags"] = tokenState.Tags.ToArray(),
-            ["reason"] = reason
-        };
-        AddEntryStaticAbilityPayload(
-            payload,
-            entersReadyFromStaticAbility ? entryStaticAbility : null,
-            entryStaticAbilitySourceObjectId,
-            entryStaticAbilitySourceState.CardNo);
-        events.Add(CaptureUnitEntry(new GameEvent(
-            "UNIT_TOKEN_CREATED",
-            $"{GameEventText.ObjectName(playerZones, cardObjects, sourceObjectId, "技能")}打出战鹰",
-            payload), playerZones, cardObjects, turnEffects));
-    }
-
     private static bool TryGetFirstExhaustedFriendlyEquipment(
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects,
@@ -25361,34 +25304,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         continue;
                     }
 
-                    if (ShouldApplyBanishPlayToTarget(behavior, targetIndex)
-                        && behavior.BanishesTargetThenPlaysToBase
-                        && TryBanishTargetThenPlayToOwnerField(
-                            state,
-                            playerZones,
-                            cardObjects,
-                            targetObjectId,
-                            "BASE",
-                            stackItem.ControllerId,
-                            out var rescuedOwnerPlayerId,
-                            out var banishedEvent))
-                    {
-                        const string playedDestinationZone = "BASE";
-                        events.Add(banishedEvent with { Description = $"{behavior.DisplayName}放逐单位",
-                            Payload = new Dictionary<string, object?>(banishedEvent.Payload) { ["sourceObjectId"] = stackItem.SourceObjectId } });
-                        events.Add(CaptureUnitEntry(new GameEvent(
-                            "UNIT_PLAYED_TO_BASE",
-                            $"{behavior.DisplayName}将单位打出到基地",
-                            new Dictionary<string, object?>
-                            {
-                                ["sourceObjectId"] = stackItem.SourceObjectId,
-                                ["targetObjectId"] = targetObjectId,
-                                ["ownerPlayerId"] = rescuedOwnerPlayerId,
-                                ["destinationZone"] = playedDestinationZone
-                            }), playerZones, cardObjects, state.UntilEndOfTurnEffects));
-                        continue;
-                    }
-
                     if (!string.IsNullOrWhiteSpace(behavior.TargetOwnerMainDeckDestination)
                         && TryMoveTargetToOwnerMainDeck(
                             state,
@@ -26877,53 +26792,22 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         MatchState state,
         StackItemState stackItem)
     {
-        var playerZones = NormalizeZonesForSeats(state);
-        var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        var events = new List<GameEvent>
+        var result = CreateUnitTokenBatch(state, stackItem, P4ActivatedAbilityCatalog.WarhawkTokenCardNo,
+            P4ActivatedAbilityCatalog.FluftPoroWarhawkTokenCount + AdditionalUnitTokens(stackItem),
+            entersReady: false, abilityId: P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityId);
+        var resolved = new GameEvent("ABILITY_RESOLVED", "绵绵魄罗的技能结算", new Dictionary<string, object?>
         {
-            new(
-                "ABILITY_RESOLVED",
-                "绵绵魄罗的技能结算",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = stackItem.ControllerId,
-                    ["controllerId"] = stackItem.ControllerId,
-                    ["sourceObjectId"] = stackItem.SourceObjectId,
-                    ["cardNo"] = stackItem.CardNo,
-                    ["stackItemId"] = stackItem.StackItemId,
-                    ["abilityId"] = P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityId,
-                    ["effectKind"] = stackItem.EffectKind,
-                    ["tokenCardNo"] = P4ActivatedAbilityCatalog.WarhawkTokenCardNo,
-                    ["tokenCount"] = P4ActivatedAbilityCatalog.FluftPoroWarhawkTokenCount
-                })
-        };
-
-        for (var index = 0; index < P4ActivatedAbilityCatalog.FluftPoroWarhawkTokenCount; index++)
-        {
-            CreateWarhawkTokenInControllerBase(
-                playerZones,
-                cardObjects,
-                stackItem.ControllerId,
-                stackItem.SourceObjectId,
-                P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityId,
-                events, state.UntilEndOfTurnEffects);
-        }
-
-        return new StackResolutionResult(
-            playerZones,
-            cardObjects,
-            state.PlayerScores,
-            NormalizeExperienceForSeats(state),
-            state.RunePools,
-            state.UntilEndOfTurnEffects,
-            null,
-            events,
-            [],
-            null,
-            [],
-            null,
-            [],
-            state.RngCursor);
+            ["playerId"] = stackItem.ControllerId,
+            ["controllerId"] = stackItem.ControllerId,
+            ["sourceObjectId"] = stackItem.SourceObjectId,
+            ["cardNo"] = stackItem.CardNo,
+            ["stackItemId"] = stackItem.StackItemId,
+            ["abilityId"] = P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityId,
+            ["effectKind"] = stackItem.EffectKind,
+            ["tokenCardNo"] = P4ActivatedAbilityCatalog.WarhawkTokenCardNo,
+            ["tokenCount"] = P4ActivatedAbilityCatalog.FluftPoroWarhawkTokenCount
+        });
+        return result with { Events = [resolved, .. result.Events] };
     }
 
     // DOC-01 CN424.1.a.1: an already stunned unit remains a legal selected
@@ -27983,6 +27867,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var shadowField = stackItem.PlayedFromStandby?.Battlefield;
+        if (behavior.CreatedBaseUnitTokensAtSourceLocation)
+        {
+            if (PlayInstructionSource(state, stackItem) is not { } source
+                || UnitSourceLocation(state, stackItem.ControllerId, source) is not { } location) return;
+            shadowField = location.BattlefieldObjectId is { } fieldId
+                ? new(fieldId, cardObjects[fieldId].ObjectGeneration) : null;
+        }
         if (behavior.CreatedBaseUnitTokensAtTargetBattlefield)
         {
             var targetBattlefieldId = stackItem.TargetObjectIds.FirstOrDefault();
@@ -28080,8 +27971,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 playerZones, cardObjects, runePools, events);
             if (hastePaid) tokenState = tokenState with { IsExhausted = false };
             var entryField = shadowField?.ObjectId;
-            if (entryField is null && ShouldOfferUnitTokenLocationChoice(state, stackItem.ControllerId, stackItem.CardNo,
-                    behavior.CreatedBaseUnitTokenName, playerZones, cardObjects, runePools, turnEffects, behavior))
+            if (entryField is null && !behavior.CreatedBaseUnitTokensAtSourceLocation
+                && UnitTokenInstructionAllowsLocationChoice(stackItem.CardNo, behavior.CreatedBaseUnitTokenName))
                 entryField = ChooseUnitTokenBattlefield(state, stackItem.ControllerId, behavior.CreatedBaseUnitTokenName,
                     playerZones, cardObjects, objectLocations ?? state.ObjectLocations, runePools, turnEffects, tokenState);
             if (entryHasDefinition)
@@ -29969,10 +29860,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return behavior.GrantsFreeStandbyHidePermission;
     }
 
-    private static bool ShouldApplyBanishPlayToTarget(CardBehaviorDefinition behavior, int targetIndex)
-    {
-        return behavior.BanishPlayTargetIndex < 0 || behavior.BanishPlayTargetIndex == targetIndex;
-    }
 
     private static bool ShouldApplyPowerModifierToTarget(CardBehaviorDefinition behavior, int targetIndex)
     {
@@ -30908,59 +30795,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         var normalizedDestination = destination.Trim().ToUpperInvariant();
         return normalizedDestination is "TOP" or "BOTTOM" ? normalizedDestination : string.Empty;
-    }
-
-    private static bool TryBanishTargetThenPlayToOwnerField(
-        MatchState context,
-        Dictionary<string, PlayerZones> playerZones,
-        Dictionary<string, CardObjectState> cardObjects,
-        string targetObjectId,
-        string destinationZone,
-        string actor,
-        out string ownerPlayerId,
-        out GameEvent banishedEvent)
-    {
-        ownerPlayerId = string.Empty;
-        banishedEvent = default!;
-        var playToBattlefield = string.Equals(destinationZone, "BATTLEFIELD", StringComparison.Ordinal);
-        foreach (var (playerId, zones) in playerZones)
-        {
-            var isInBase = zones.Base.Contains(targetObjectId, StringComparer.Ordinal);
-            var isInBattlefield = zones.Battlefields.Contains(targetObjectId, StringComparer.Ordinal);
-            if ((!isInBase && !isInBattlefield)
-                || !IsCardObjectControlledByPlayerOrLegacyOwned(cardObjects, playerId, targetObjectId))
-            {
-                continue;
-            }
-
-            var targetState = cardObjects.TryGetValue(targetObjectId, out var existingTargetState)
-                ? existingTargetState
-                : new CardObjectState(targetObjectId);
-            ownerPlayerId = NonFieldDestinationOwner(playerZones, targetState, playerId);
-            CaptureFieldDeparture(playerZones, cardObjects, targetObjectId);
-            DetachEquipmentFromRemovedHost(cardObjects, targetObjectId);
-            playerZones[playerId] = zones with
-            {
-                Base = RemoveFromZone(zones.Base, targetObjectId),
-                Battlefields = RemoveFromZone(zones.Battlefields, targetObjectId)
-            };
-            banishedEvent = CaptureOwnedBanishObservers(new("UNIT_BANISHED", "放逐单位", new Dictionary<string, object?> {
-                ["targetObjectId"] = targetObjectId, ["ownerPlayerId"] = ownerPlayerId, ["destinationZone"] = "BANISHED" }),
-                playerZones, cardObjects, actor, [targetObjectId]);
-            var ownerZones = playerZones[ownerPlayerId];
-            playerZones[ownerPlayerId] = ownerZones with
-            {
-                Base = playToBattlefield || ownerZones.Base.Contains(targetObjectId, StringComparer.Ordinal)
-                    ? ownerZones.Base : ownerZones.Base.Concat([targetObjectId]).ToArray(),
-                Battlefields = !playToBattlefield || ownerZones.Battlefields.Contains(targetObjectId, StringComparer.Ordinal)
-                    ? ownerZones.Battlefields : ownerZones.Battlefields.Concat([targetObjectId]).ToArray()
-            };
-            InitializeEffectPlayedUnit(context, playerZones, cardObjects, targetState,
-                ownerPlayerId, ownerPlayerId, toBattlefield: playToBattlefield, crossedZones: 2, countsAsPlay: true);
-            return true;
-        }
-
-        return false;
     }
 
     private static GameEvent BuildHandChoiceDiscardedEvent(

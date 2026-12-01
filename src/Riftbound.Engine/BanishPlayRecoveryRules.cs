@@ -6,13 +6,15 @@ namespace Riftbound.Engine;
 // grant an owner a single play with base costs waived, never all costs waived.
 internal static class BanishPlayRecoveryRules
 {
-    private sealed record PrintedInstruction(string EffectKind, string Destination, string Text);
+    private sealed record PrintedInstruction(string EffectKind, string Destination, string Text, int TargetCount = 1);
     private static readonly IReadOnlyDictionary<string, PrintedInstruction> Instructions =
         new Dictionary<string, PrintedInstruction>(StringComparer.Ordinal) {
             ["VEN·066"] = new("TIME_FISSURE_BANISH_UNIT_PLAY_SAME_LOCATION", "ORIGINAL_LOCATION",
                 "放逐一名单位，然后让其拥有者将其打出到同一位置，无视其费用。"),
             ["UNL-184/219"] = new("HUNTING_RHYTHM_BANISH_FRIENDLY_UNIT_PLAY_TO_BATTLEFIELD", "ANY_BATTLEFIELD",
                 "放逐一名友方单位，然后让其拥有者将其打出到任意一处战场，无视其费用。"),
+            ["SFD·200/221"] = new("ARCANE_SHIFT_BANISH_FRIENDLY_UNIT_REPLAY_DAMAGE_ENEMY_BATTLEFIELD_BANISH_SOURCE", "ANY",
+                "放逐一名友方单位，然后让其拥有者将其打出，无视其费用。", TargetCount: 2),
             ["OGN·102/298"] = new("PORTALPAL_RESCUE_BANISH_FRIENDLY_UNIT_PLAY_TO_BASE", "BASE",
                 "放逐一名友方单位，然后让其拥有者将它打出到其所属的基地，无视费用。")
         };
@@ -50,7 +52,8 @@ internal static class BanishPlayRecoveryRules
             || !pending.IgnoreBaseMana || !pending.IgnoreBasePower || pending.IgnoreAllCosts || pending.ManaReduction != 0
             || pending.Optional || pending.ViewedCardIds is not null || pending.RevealedHand is not null || pending.SourceReplay is not null
             || !state.Seats.ContainsKey(parent.ControllerId) || !state.PlayerZones.TryGetValue(pending.PlayerId, out var zones)
-            || pending.Sources.Count != 1 || parent.TargetObjectIds.Count != 1 || parent.TargetGenerations?.Count != 1)
+            || pending.Sources.Count != 1 || parent.TargetObjectIds.Count != instruction.TargetCount || parent.TargetGenerations?.Count != instruction.TargetCount
+            || parent.TargetObjectIds.Any(id => !string.IsNullOrEmpty(id) && !parent.TargetGenerations.ContainsKey(id)))
             return false;
         if (instruction.Destination == "ORIGINAL_LOCATION") {
             if (pending.OriginalLocation is not { Zone: "BASE" or "BATTLEFIELD" } at

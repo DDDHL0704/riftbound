@@ -74,10 +74,7 @@ public sealed partial class CoreRuleEngine
     {
         field = null;
         if (!spec.CreatesUnitTokenHere) return true;
-        var here = CombatMightSourceLocation(state, item.SourceObjectId, item.UnitEvent!.SourceGeneration);
-        if (here is null || here.Zone is not ("BASE" or "BATTLEFIELD")
-            || here.Zone == "BASE" && here.PlayerId != item.ControllerId
-            || here.Zone == "BATTLEFIELD" && BattlefieldLocalRules.Battlefield(state, here.BattlefieldObjectId) is null)
+        if (UnitSourceLocation(state, item.ControllerId, new(item.SourceObjectId, item.UnitEvent!.SourceGeneration)) is not { } here)
             return false;
         field = here.BattlefieldObjectId;
         return true;

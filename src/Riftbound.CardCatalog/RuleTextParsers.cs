@@ -1472,7 +1472,6 @@ public static class TriggerParser
                 RecycleDestinationZone: TriggerZones.MainDeck,
                 PlayCount: 1,
                 PlayOriginZone: TriggerZones.Graveyard,
-                PlayDestinationZone: TriggerZones.Base,
                 PlayCardFilter: $"{TriggerCardFilters.TagPrefix}CARD_TYPE:UNIT;{TriggerCardFilters.TagPrefix}机械",
                 ReducePlayManaCostByRecycledUnitPower: true,
                 Optional: true);
