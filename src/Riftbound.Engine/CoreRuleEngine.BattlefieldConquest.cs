@@ -23,12 +23,13 @@ public sealed partial class CoreRuleEngine
         => BattlefieldTriggerSpecRules.TryGetTrigger(cardNo, trigger =>
             BattlefieldTriggerSpecRules.IsBattlefieldConquerDrawForOtherBattlefieldsTrigger(trigger)
             || BattlefieldTriggerSpecRules.IsBattlefieldConquerRecycleRuneTrigger(trigger)
+            || BattlefieldTriggerSpecRules.IsBattlefieldConquerPayReadyLegendTrigger(trigger)
             || BattlefieldTriggerSpecRules.IsBattlefieldConquerPayReturnUnitCreateSandSoldierTrigger(trigger)
             || BattlefieldTriggerSpecRules.IsBattlefieldConquerOverkillCreateWarhawkTrigger(trigger), out var spec) ? spec : null;
 
     internal static bool IsBattlefieldConquestEffect(string effect)
         => effect is TriggerKinds.BattlefieldConquerDrawForOtherBattlefields or TriggerKinds.BattlefieldConquerRecycleRune
-            or TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier or TriggerKinds.BattlefieldConquerOverkillCreateWarhawk;
+            or TriggerKinds.BattlefieldConquerPayReadyLegend or TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier or TriggerKinds.BattlefieldConquerOverkillCreateWarhawk;
 
     internal static bool BattlefieldConquestReturnsUnitAsCost(StackItemState item)
         => item.BattlefieldConquest is not null && item.EffectKind == TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier;
@@ -39,6 +40,11 @@ public sealed partial class CoreRuleEngine
     private static TriggerSpec? BattlefieldConquestTokenSpec(StackItemState item)
         => item.BattlefieldConquest is { } context && BattlefieldConquestSpec(context.CardNo) is { CreatedTokenCount: > 0 } spec
             ? spec : null;
+
+    private static int BattlefieldConquestManaCost(StackItemState item)
+        => item.BattlefieldConquest is { } context && item.EffectKind == TriggerKinds.BattlefieldConquerPayReadyLegend
+            && BattlefieldConquestSpec(context.CardNo) is { } spec && spec.Kind == item.EffectKind
+            ? spec.ManaCost.GetValueOrDefault() : 0;
 
     internal static string BattlefieldConquestTriggerId(BattlefieldConquestContext context)
         => $"CONQUEST-BATTLEFIELD:{context.ConquestTick}:{context.Source.ObjectId}";
@@ -126,6 +132,8 @@ public sealed partial class CoreRuleEngine
             ["trigger"] = spec.Kind,
             ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(state, context.ConquestSourceObjectId, ProjectionViewers.Spectator)
         };
+        if (spec.Kind == TriggerKinds.BattlefieldConquerPayReadyLegend)
+            return ResolveBattlefieldConquestReadyLegend(state, item, result, payload);
         if (BattlefieldConquestTokenSpec(item) is { } tokenSpec)
         {
             if (BattlefieldConquestReturnsUnitAsCost(item) && item.TriggerCost?.ReturnedUnit is null)
@@ -200,5 +208,29 @@ public sealed partial class CoreRuleEngine
         return result with { PlayerZones = nextZones, CardObjects = nextCards, Events =
             [new("BATTLEFIELD_TRIGGER_RESOLVED", $"{player} 征服战场并回收符文", payload),
                 CaptureRecycleObservers(recycled, nextZones, nextCards)] };
+    }
+
+    private static StackResolutionResult ResolveBattlefieldConquestReadyLegend(MatchState state, StackItemState item,
+        StackResolutionResult result, Dictionary<string, object?> payload)
+    {
+        if (item.TriggerCost is null || !ValidTriggerCostReceipt(state, item))
+            throw new InvalidOperationException("Missing the confirmed battlefield conquest cost.");
+
+        // CN 383.3.b.1 and 355.17. The mana is paid at confirmation. Read the
+        // controller's legends after responses when the instruction resolves.
+        var legend = ChooseControlledLegend(state, item.ControllerId);
+        payload["legendObjectId"] = legend;
+        var events = new List<GameEvent> { new("BATTLEFIELD_TRIGGER_RESOLVED", "征服战场并让传奇变为活跃状态", payload) };
+        if (legend is not null && state.CardObjects[legend].IsExhausted)
+        {
+            var cards = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+            cards[legend] = cards[legend] with { IsExhausted = false };
+            events.Add(new("LEGEND_READIED", $"{GameEventText.ObjectName(state, legend, "传奇")}变为活跃状态",
+                new Dictionary<string, object?> {
+                    ["playerId"] = item.ControllerId, ["sourceObjectId"] = legend, ["reason"] = item.EffectKind
+                }));
+            return result with { CardObjects = cards, Events = events };
+        }
+        return result with { Events = events };
     }
 }

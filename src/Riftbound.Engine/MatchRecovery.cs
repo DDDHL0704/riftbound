@@ -4463,8 +4463,8 @@ public static partial class MatchRecoveryValidator
                 errors.Add("unconfirmed trigger cost");
         if (state.PendingPayment is { PaymentWindow: CoreRuleEngine.TriggerCostWindow } triggerCost
             && !CoreRuleEngine.ValidTriggerCostPayment(state, triggerCost)) errors.Add("invalid trigger cost payment");
-        if (state.PendingPayment is { } conquestReturnPayment && IsUnitConquestReturnPayment(state, conquestReturnPayment)
-            && !CoreRuleEngine.ValidTriggerCostPayment(state, conquestReturnPayment)) errors.Add("invalid trigger cost payment for unit conquest return");
+        if (state.PendingPayment is { } conquestPayment && CoreRuleEngine.IsConquestTriggerCostPayment(state, conquestPayment)
+            && !CoreRuleEngine.ValidTriggerCostPayment(state, conquestPayment)) errors.Add("invalid trigger cost payment");
         foreach (var item in state.StackItems)
             if (!CoreRuleEngine.ValidTriggerCostReceipt(state, item)) errors.Add("invalid trigger cost receipt");
         foreach (var item in state.StackItems)
@@ -4798,7 +4798,7 @@ public static partial class MatchRecoveryValidator
 
         if (state.PendingPayment is { } payment
             && (payment.PaymentWindow is not (CoreRuleEngine.TriggerCostWindow or CoreRuleEngine.TriggerTargetCostWindow or CoreRuleEngine.TemperedPaymentWindow or CoreRuleEngine.MightyCostWindow) && payment.ResolvingStackItemId is not null || payment.PaymentWindow == "INSIGHT_EFFECT")
-            && !IsUnitConquestReturnPayment(state, payment)
+            && !CoreRuleEngine.IsConquestTriggerCostPayment(state, payment)
             && !CoreRuleEngine.ValidInsightPayment(state, payment)) errors.Add("invalid Insight payment continuation");
         foreach (var trigger in state.TriggerQueue)
             if (!CoreRuleEngine.ValidConquestSourceTrigger(state, trigger)) errors.Add("invalid conquest source trigger");
