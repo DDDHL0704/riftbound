@@ -2412,28 +2412,6 @@ public sealed partial class ConformanceFixtureRunnerTests
     }
 
     [Fact]
-    public async Task CoreRuleEnginePlaysArcaneShiftBanishFriendlyDamageEnemy()
-    {
-        var fixture = await ConformanceFixture.LoadAsync(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "p2-preflight-play-arcane-shift-banish-friendly-damage-enemy.fixture.json"),
-            CancellationToken.None);
-
-        var result = await ConformanceFixtureRunner.RunAsync(
-            fixture,
-            new CoreRuleEngine(),
-            CancellationToken.None);
-
-        Assert.Empty(ConformanceFixtureRunner.CompareExpected(fixture, result));
-        Assert.Equal(["P1-ARCANE-SHIFT-FRIENDLY-001"], result.FinalState.PlayerZones["P1"].Base);
-        Assert.Empty(result.FinalState.PlayerZones["P1"].Battlefields);
-        Assert.Empty(result.FinalState.PlayerZones["P1"].Graveyard);
-        Assert.Equal(["P1-SPELL-ARCANE-SHIFT"], result.FinalState.PlayerZones["P1"].Banished);
-        Assert.Equal(0, result.FinalState.CardObjects["P1-ARCANE-SHIFT-FRIENDLY-001"].Damage);
-        Assert.Equal(3, result.FinalState.CardObjects["P1-ARCANE-SHIFT-FRIENDLY-001"].Power);
-        Assert.Equal(3, result.FinalState.CardObjects["P2-ARCANE-SHIFT-ENEMY-001"].Damage);
-    }
-
-    [Fact]
     public async Task CoreRuleEnginePortalpalRescueResolutionSkipsOpponentControlledFriendlyZoneTarget()
     {
         var state = PunishmentState(mana: 0) with

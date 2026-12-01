@@ -43,6 +43,7 @@ public sealed class GrantedTokenHasteTests
         var payment = trait == "" ? "PAY:ANY" : "PAY:TRAIT:" + trait;
         Assert.Contains(pending.Request.Options, o => o.Id == payment);
         await driver.Act("P1", new PayCostCommand(pending.Request.Id, "RULE_REPLACEMENT", [payment]));
+        await driver.PlaceTokensInBase();
         var token = Assert.Single(driver.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier));
         Assert.Equal("SFD·T02", token.CardNo);
         Assert.False(token.IsExhausted);
@@ -66,6 +67,7 @@ public sealed class GrantedTokenHasteTests
         var driver = Driver(initial, "departed-" + grantCard.Replace('/', '-'));
         await driver.Act("P1", new PlayCardCommand(Source, Spell, []));
         await driver.Top();
+        await driver.PlaceTokensInBase();
         Assert.Null(driver.State.PendingRuleChoice);
         var token = Assert.Single(driver.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier));
         Assert.True(token.IsExhausted);
@@ -89,11 +91,13 @@ public sealed class GrantedTokenHasteTests
         Assert.Equal(6, driver.State.RunePools["P1"].Mana);
         await driver.Top();
         await Choose(driver, firstReady ? "PAY:TRAIT:" + RuneTrait.Blue : "DECLINE");
+        await driver.PlaceTokensInBase();
         var preview = driver.State.PendingRuleChoice!.Request.Preview!;
         var first = Assert.Single(preview.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier));
         Assert.Contains(first.ObjectId, preview.PlayerZones["P1"].Base);
         Assert.Equal(!firstReady, first.IsExhausted);
         await Choose(driver, secondReady ? "PAY:TRAIT:" + RuneTrait.Blue : "DECLINE");
+        await driver.PlaceTokensInBase();
         var tokens = driver.State.CardObjects.Values.Where(c => c.Tags.Contains(CardObjectTags.SandSoldier)).OrderBy(c => c.ObjectId).ToArray();
         Assert.Equal(2, tokens.Length);
         Assert.Equal(!firstReady, tokens[0].IsExhausted);
@@ -134,6 +138,7 @@ public sealed class GrantedTokenHasteTests
         await Choose(driver, "RECYCLE_RUNE:TOKEN-RUNE");
         Assert.Contains("TOKEN-RUNE", driver.State.PendingRuleChoice!.Request.Preview!.PlayerZones["P1"].RuneDeck);
         await Choose(driver, "PAY:TRAIT:" + RuneTrait.Red);
+        await driver.PlaceTokensInBase();
         Assert.Equal(0, driver.State.RunePools["P1"].Mana);
         Assert.Equal(0, driver.State.RunePools["P1"].TotalPower);
         Assert.Contains("TOKEN-RUNE", driver.State.PlayerZones["P1"].RuneDeck);
@@ -165,6 +170,7 @@ public sealed class GrantedTokenHasteTests
         Assert.False(rejected.Accepted); Assert.Empty(rejected.Events);
         Assert.Equal(before, MatchStateHasher.Hash(rejected.State));
         await Choose(driver, "DECLINE");
+        await driver.PlaceTokensInBase();
         Assert.True(Assert.Single(driver.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier)).IsExhausted);
         Assert.Equal(8, driver.State.RunePools["P1"].Mana);
         Assert.Equal(1, driver.State.RunePools["P1"].TotalPower);
@@ -183,6 +189,7 @@ public sealed class GrantedTokenHasteTests
         await driver.Top();
         Assert.Contains(Grant, driver.State.PlayerZones["P1"].Hand);
         await driver.Top();
+        await driver.PlaceTokensInBase();
         Assert.Null(driver.State.PendingRuleChoice);
         Assert.True(Assert.Single(driver.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier)).IsExhausted);
         Assert.Equal(7, driver.State.RunePools["P1"].Mana); // Sandcraft2 + actual return spell1.
@@ -219,6 +226,7 @@ public sealed class GrantedTokenHasteTests
         await driver.Top();
         Assert.Equal("TOKEN_HASTE_PAYMENT", driver.State.PendingRuleChoice!.Request.Kind);
         await Choose(driver, "PAY:ANY");
+        await driver.PlaceTokensInBase();
         Assert.False(Assert.Single(driver.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier)).IsExhausted);
         Assert.Equal(28, driver.State.RunePools["P1"].Mana);
         Assert.Equal(29, driver.State.RunePools["P1"].TotalPower);
@@ -243,9 +251,11 @@ public sealed class GrantedTokenHasteTests
         if (branch == "owner")
         {
             Assert.NotNull(driver.State.PendingRuleChoice);
+            Assert.Equal("TOKEN_HASTE_PAYMENT", driver.State.PendingRuleChoice!.Request.Kind);
             await Choose(driver, "PAY:TRAIT:" + RuneTrait.Blue);
         }
-        else Assert.Null(driver.State.PendingRuleChoice);
+        else Assert.NotEqual("TOKEN_HASTE_PAYMENT", driver.State.PendingRuleChoice?.Request.Kind);
+        await driver.PlaceTokensInBase();
         Assert.Equal(branch != "owner", Assert.Single(driver.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier)).IsExhausted);
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }
@@ -271,6 +281,7 @@ public sealed class GrantedTokenHasteTests
         var forged = driver.State with { PendingRuleChoice = pending with { Request = request } };
         Assert.NotEmpty(OfficialInsightAndSpellLockTests.Errors(forged));
         await Choose(driver, "PAY:TRAIT:" + RuneTrait.Blue);
+        await driver.PlaceTokensInBase();
         Assert.Equal(7, driver.State.RunePools["P1"].Mana);
         Assert.Equal(0, driver.State.RunePools["P1"].TotalPower);
         await RideTheWindCurrentMovementTests.Replay(initial, driver);

@@ -77,6 +77,8 @@ public sealed partial class CoreRuleEngine
             && activated.SimpleEffect is { } simple && SimpleActivationUnitTokenCount(simple) > 0)
             return SimpleActivationUnitTokenCount(simple);
         if (TryGetLegendUnitToken(item.EffectKind, out _)) return 1;
+        if (item.EffectKind == P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityEffectKind)
+            return P4ActivatedAbilityCatalog.FluftPoroWarhawkTokenCount;
         if (item.DeathObserver?.Kind is TriggerKinds.UnitDestroyedNonMinionCreateMinion
             or TriggerKinds.BattlefieldFirstNonTokenDestroyedCreateMinion) return 1;
         if (item.HeldContext is { Kind: "LEBLANC_DISCARD" } image && item.TriggerCost is not null)
@@ -89,6 +91,8 @@ public sealed partial class CoreRuleEngine
             && (!behavior.PlaysSourceToBaseAsUnit && !behavior.PlaysSourceToBaseAsEquipment || item.SourceConfirmed)
             && ShouldCreateBaseUnitTokens(behavior, item))
             return behavior.CreatedBaseUnitTokensCopySource && SelfCopyTokenLocation(state, item) is null
+                || behavior.CreatedBaseUnitTokensAtSourceLocation && (PlayInstructionSource(state, item) is not { } source
+                    || UnitSourceLocation(state, item.ControllerId, source) is null)
                 ? 0 : BaseUnitTokenInstructionCount(state, item, behavior);
         return 0;
     }

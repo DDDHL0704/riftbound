@@ -77,7 +77,9 @@ public sealed class IllaoiTentacleTests
         var game = new Driver(state); await game.Act("P1", new PassPriorityCommand());
         Assert.Equal(1, game.State.PlayerScores["P1"]); Assert.Equal("CHANNEL", game.State.TurnStartStep);
         Assert.Equal("SCORE", Assert.Single(game.State.StackItems).SourceUnitTokens!.Timing); Assert.Empty(Tentacles(game.State));
-        await game.Top(); Assert.Single(Tentacles(game.State)); Assert.Equal(5, ArmamentMightTests.Might(game.State)); await game.Replay();
+        await game.Top();
+        await game.PlaceTokensInBase();
+        Assert.Single(Tentacles(game.State)); Assert.Equal(5, ArmamentMightTests.Might(game.State)); await game.Replay();
     }
 
     [Theory]
@@ -102,6 +104,7 @@ public sealed class IllaoiTentacleTests
         {
             Assert.Equal("SCORE", Assert.Single(game.State.StackItems).SourceUnitTokens!.Timing);
             await game.Top();
+            await game.PlaceTokensInBase();
             Assert.Single(Tentacles(game.State));
         }
         Assert.Equal(finalPoint ? 7 : alreadyScored ? 0 : 1, game.State.PlayerScores["P1"]);
@@ -140,6 +143,7 @@ public sealed class IllaoiTentacleTests
         Assert.Contains("FODDER", game.State.PlayerZones["P1"].Graveyard);
         Assert.Single(game.State.StackItems); Assert.Equal(4, ArmamentMightTests.Might(game.State));
         await game.Top();
+        await game.PlaceTokensInBase();
         Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == "VEN·T05");
         Assert.Equal(5, ArmamentMightTests.Might(game.State));
         Assert.Empty(Tentacles(game.State));

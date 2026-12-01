@@ -130,6 +130,7 @@ public sealed class RadHeimerdingerReplacementBoundaryTests
         Assert.Empty(OfficialTokenReplacementTests.Tokens(game.State));
         var firstEvent = game.Events().Length;
         await game.Top();
+        await game.PlaceTokensInBase();
         Assert.Null(game.State.PendingCardChoice);
         Assert.Equal(2, OfficialTokenReplacementTests.Tokens(game.State).Length);
         Assert.All(OfficialTokenReplacementTests.Tokens(game.State), token => {

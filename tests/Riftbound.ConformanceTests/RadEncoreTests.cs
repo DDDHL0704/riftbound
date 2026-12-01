@@ -54,7 +54,7 @@ public sealed class RadEncoreTests
         Assert.Equal(17, game.State.RunePools["P1"].Mana);
         Assert.Equal(19, game.State.RunePools["P1"].TotalPower);
         Assert.Equal(0, Minions(game.State));
-        await game.Top();
+        await game.Top(); await game.PlaceTokensInBase();
         Assert.Equal(2, Minions(game.State)); Assert.Empty(game.State.StackItems);
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
         foreach (var id in targets) Assert.Equal(initial.CardObjects[id].Power + 1, game.State.CardObjects[id].Power);
@@ -76,7 +76,7 @@ public sealed class RadEncoreTests
     public async Task TokensPrecedePrivateLookAndSourceWaitsForTheDeckChoice()
     {
         var game = new Driver(Position());
-        await game.Act("P1", Cast(new("LOOK", []), new("MINIONS", []))); await game.Top();
+        await game.Act("P1", Cast(new("LOOK", []), new("MINIONS", []))); await game.Top(); await game.PlaceTokensInBase();
         Assert.Equal(2, Minions(game.State));
         Assert.DoesNotContain("UNIT", game.State.PlayerZones["P1"].Graveyard);
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
@@ -94,7 +94,7 @@ public sealed class RadEncoreTests
         var game = new Driver(OfficialCopyIdentityTests.AddSpell(Position(), "RETURN", "OGN·104/298"));
         await game.Act("P1", Cast(new("DAMAGE", ["ALLY"]), new("MINIONS", [])));
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["ALLY"]));
-        await game.Top(); await game.Top();
+        await game.Top(); await game.Top(); await game.PlaceTokensInBase();
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Hand);
         Assert.Equal(2, Minions(game.State)); Assert.Empty(game.State.StackItems);
     }
@@ -107,7 +107,7 @@ public sealed class RadEncoreTests
         var command = Cast(new("MINIONS", []), new("MIGHT", ["ALLY"])) with {
             OptionalCosts = ["ECHO"], RepeatChoices = [new("", [], ModeChoices: [new("DAMAGE", ["ENEMY"]), new("LOOK", [])])] };
         await game.Act("P1", command); Assert.Equal(4, Assert.Single(game.State.StackItems).ModeExecutions!.Count);
-        await game.Top(); Assert.Equal(2, Minions(game.State)); Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
+        await game.Top(); await game.PlaceTokensInBase(); Assert.Equal(2, Minions(game.State)); Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
         var choice = game.State.PendingCardChoice!;
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [choice.LegalObjectIds[0]]));
         Assert.Equal(2, Minions(game.State)); Assert.Empty(game.State.StackItems);
@@ -227,10 +227,11 @@ public sealed class RadEncoreTests
         initial = initial with { UntilEndOfTurnEffects = EchoCostRules.AddBaseCostGrant(initial.UntilEndOfTurnEffects, "P1") };
         var game = new Driver(initial);
         await game.Act("P1", Cast(new("MINIONS", []), new("LOOK", [])) with { OptionalCosts = ["ECHO"] });
-        await game.Top();
+        await game.Top(); await game.PlaceTokensInBase();
         Assert.Equal(2, Minions(game.State));
         var first = game.State.PendingCardChoice!;
         await game.Act("P1", new ChooseCardsCommand(first.ChoiceId, first.ChoiceWindow, [first.LegalObjectIds[0]]));
+        await game.PlaceTokensInBase();
         Assert.Equal(4, Minions(game.State));
         var second = game.State.PendingCardChoice!;
         Assert.NotEqual(first.ChoiceId, second.ChoiceId);

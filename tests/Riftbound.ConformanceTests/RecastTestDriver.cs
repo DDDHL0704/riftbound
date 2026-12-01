@@ -24,7 +24,9 @@ internal static class RecastTestDriver
         events.AddRange(result.Events);
         for(var i=0;i<12 && result.State.StackItems.Count>0;i++)
         {
-            result = await OfficialGraveyardRecastTests.Top(result.State);events.AddRange(result.Events);
+            result = await OfficialTokenReplacementTests.ConfirmBaseTokenLocations(
+                await OfficialGraveyardRecastTests.Top(result.State));
+            events.AddRange(result.Events);
             if(result.State.PendingCardChoice is { } choice)
             {
                 result=await OfficialGraveyardRecastTests.Act(result.State,choice.PlayerId,new ChooseCardsCommand(choice.ChoiceId,choice.ChoiceWindow,[]));events.AddRange(result.Events);

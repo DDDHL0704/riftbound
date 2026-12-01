@@ -39,9 +39,16 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.SourceUnitTokens.cs",
           "member": "TrySourceUnitTokenDestination",
           "contains": [
-            "source.ObjectGeneration != context.Source.Generation",
-            "BattlefieldLocalRules.PreventsUnitPlay(",
-            "battlefield = at.BattlefieldObjectId"
+            "UnitSourceLocation(state, item.ControllerId, context.Source)",
+            "battlefield = location.BattlefieldObjectId"
+          ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.SourceUnitTokens.cs",
+          "member": "UnitSourceLocation",
+          "contains": [
+            "card.ObjectGeneration != source.Generation",
+            "BattlefieldLocalRules.PreventsUnitPlay("
           ]
         }
       ],

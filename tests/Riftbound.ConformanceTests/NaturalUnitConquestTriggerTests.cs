@@ -456,22 +456,31 @@ public sealed class NaturalUnitConquestTriggerTests
     }
 
     [Theory]
-    [InlineData(4, 0)]
-    [InlineData(2, 2)]
-    public async Task RumbleCombatConquestUsesChosenRecycleAndNormalCost(int power, int mana)
+    [InlineData(4, 0, "SFD·026/221", "BASE")]
+    [InlineData(2, 2, "SFD·026a/221", "BATTLEFIELD:" + BattlefieldId)]
+    public async Task RumbleCombatConquestUsesChosenRecycleAndNormalCost(int power, int mana, string cardNo, string destination)
     {
-        var result = await OfficialGraveyardRecastTests.Act(BuildNaturalConquestRumbleState(power, mana), "P1",
-            new DeclareBattleCommand(BattlefieldId, [RumbleObjectId], [DefenderObjectId],["COMBAT_ASSIGNMENT"]));
-        result = await OpenRumbleChoice(result);
-        var choice = result.State.PendingCardChoice!;
-        var paid = await OfficialGraveyardRecastTests.Act(result.State,"P1",new ChooseCardsCommand(choice.ChoiceId,choice.ChoiceWindow,[RumbleRecycledUnitObjectId]));
-        Assert.Equal(power,paid.State.PendingEffectPlay!.ManaReduction);
-        var done = await OfficialGraveyardRecastTests.Act(paid.State,"P1",new PlayCardCommand(RumbleGraveyardMechanicalUnitObjectId,"SFD·075/221",[]));
-        Assert.Contains(RumbleRecycledUnitObjectId,done.State.PlayerZones["P1"].MainDeck);
-        Assert.Contains(RumbleGraveyardMechanicalUnitObjectId,done.State.PlayerZones["P1"].Base);
-        Assert.Equal(0,done.State.RunePools["P1"].Mana); Assert.Equal(0,done.State.RunePools["P1"].Power);
-        Assert.True(done.State.CardObjects[RumbleGraveyardMechanicalUnitObjectId].IsExhausted);
-        OfficialGraveyardRecastTests.Restore(done.State);
+        var state = BuildNaturalConquestRumbleState(power, mana);
+        state = state with { Tick = 0, CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects)
+        {
+            [RumbleObjectId] = state.CardObjects[RumbleObjectId] with { CardNo = cardNo }
+        } };
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.Act("P1", new DeclareBattleCommand(BattlefieldId, [RumbleObjectId], [DefenderObjectId], ["COMBAT_ASSIGNMENT"]));
+        for (var i = 0; i < 12 && game.State.PendingCardChoice is null; i++) await game.Top();
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("RECYCLE_FOR_EFFECT_PLAY", choice.ChoiceWindow);
+        Assert.Contains(CommandTypes.ChooseCards, game.PromptFor("P1").EnabledActions());
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [RumbleRecycledUnitObjectId]));
+        Assert.Equal(power, game.State.PendingEffectPlay!.ManaReduction);
+        await game.PlayQuoted("P1", new PlayCardCommand(RumbleGraveyardMechanicalUnitObjectId, "SFD·075/221", [], Destination: destination));
+        Assert.Contains(RumbleRecycledUnitObjectId, game.State.PlayerZones["P1"].MainDeck);
+        var location = game.State.ObjectLocations[RumbleGraveyardMechanicalUnitObjectId];
+        Assert.Equal(destination, location.Zone == "BASE" ? "BASE" : "BATTLEFIELD:" + location.BattlefieldObjectId);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].Power);
+        Assert.True(game.State.CardObjects[RumbleGraveyardMechanicalUnitObjectId].IsExhausted);
+        await game.Replay();
     }
 
     [Fact]
