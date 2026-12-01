@@ -4463,8 +4463,8 @@ public static partial class MatchRecoveryValidator
                 errors.Add("unconfirmed trigger cost");
         if (state.PendingPayment is { PaymentWindow: CoreRuleEngine.TriggerCostWindow } triggerCost
             && !CoreRuleEngine.ValidTriggerCostPayment(state, triggerCost)) errors.Add("invalid trigger cost payment");
-        if (state.PendingPayment is { } conquestReturnPayment && CoreRuleEngine.IsConquestTriggerCostPayment(state, conquestReturnPayment)
-            && !CoreRuleEngine.ValidTriggerCostPayment(state, conquestReturnPayment)) errors.Add("invalid conquest trigger cost payment");
+        if (state.PendingPayment is { } conquestPayment && CoreRuleEngine.IsConquestTriggerCostPayment(state, conquestPayment)
+            && !CoreRuleEngine.ValidTriggerCostPayment(state, conquestPayment)) errors.Add("invalid trigger cost payment");
         foreach (var item in state.StackItems)
             if (!CoreRuleEngine.ValidTriggerCostReceipt(state, item)) errors.Add("invalid trigger cost receipt");
         foreach (var item in state.StackItems)
