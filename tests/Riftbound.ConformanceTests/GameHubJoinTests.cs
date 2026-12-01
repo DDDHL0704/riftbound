@@ -10045,7 +10045,10 @@ public sealed partial class GameHubJoinTests
             }));
 
         Assert.Empty(payClients.CallerClient.Errors);
-        var payEvents = EventsFor(payClients);
+        Assert.DoesNotContain(EventsFor(payClients), e => e.Kind == "LEGEND_READIED");
+        var completed = await CompleteBattlefieldConquestThroughHubAsync(registry, roomId, battleClients,
+            TriggerKinds.BattlefieldConquerPayReadyLegend);
+        var payEvents = completed.Events;
         Assert.Contains(payEvents, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_PAY_1_READY_LEGEND", StringComparison.Ordinal));
@@ -10053,7 +10056,7 @@ public sealed partial class GameHubJoinTests
             string.Equals(gameEvent.Kind, "LEGEND_READIED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["sourceObjectId"] as string, "P1-LEGEND-READY-TARGET", StringComparison.Ordinal));
 
-        var paidSnapshot = SnapshotFor(payClients, "P1");
+        var paidSnapshot = SnapshotFor(completed.Clients, "P1");
         Assert.Null(paidSnapshot.Timing["pendingPayment"]);
         var p1 = Assert.IsType<Dictionary<string, object?>>(paidSnapshot.Players["P1"]);
         var p1RunePool = Assert.IsType<Dictionary<string, object?>>(p1["runePool"]);

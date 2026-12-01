@@ -1986,8 +1986,12 @@ public sealed partial record ResolutionResult(
         }
         if (!hiddenSource && item.BattlefieldConquestMight is not null) view["battlefieldConquestMight"] = item.BattlefieldConquestMight;
         if (!hiddenSource && item.BattlefieldConquest is not null)
-            view["abilityLabel"] = item.EffectKind == TriggerKinds.BattlefieldConquerRecycleRune
-                ? "征服：回收一枚你的符文" : "征服：按控制的其他战场抽牌";
+            view["abilityLabel"] = item.EffectKind switch
+            {
+                TriggerKinds.BattlefieldConquerRecycleRune => "征服：回收一枚你的符文",
+                TriggerKinds.BattlefieldConquerPayReadyLegend => "征服时支付法力，让你的传奇变为活跃",
+                _ => "征服：按控制的其他战场抽牌"
+            };
         if (!hiddenSource && item.BattlefieldConquestMill is not null) view["battlefieldConquestMill"] = CoreRuleEngine.PublicBattlefieldConquestMill(item.BattlefieldConquestMill);
         if (!hiddenSource && item.BattlefieldConquestDiscardDraw is not null) view["battlefieldConquestDiscardDraw"] = CoreRuleEngine.PublicBattlefieldConquestDiscardDraw(item.BattlefieldConquestDiscardDraw);
         if (!hiddenSource && item.BattlefieldConquestReadyEquipment is not null) view["battlefieldConquestReadyEquipment"] = CoreRuleEngine.PublicBattlefieldConquestReadyEquipment(item.BattlefieldConquestReadyEquipment);
@@ -2212,8 +2216,12 @@ public sealed partial record ResolutionResult(
         if (!hiddenSource && item.GraveyardPlay is not null) view["graveyardPlay"] = item.GraveyardPlay;
         if (!hiddenSource && item.BattlefieldConquestMight is not null) view["battlefieldConquestMight"] = item.BattlefieldConquestMight;
         if (!hiddenSource && item.BattlefieldConquest is not null)
-            view["abilityLabel"] = item.EffectKind == TriggerKinds.BattlefieldConquerRecycleRune
-                ? "征服：回收一枚你的符文" : "征服：按控制的其他战场抽牌";
+            view["abilityLabel"] = item.EffectKind switch
+            {
+                TriggerKinds.BattlefieldConquerRecycleRune => "征服：回收一枚你的符文",
+                TriggerKinds.BattlefieldConquerPayReadyLegend => "征服时支付法力，让你的传奇变为活跃",
+                _ => "征服：按控制的其他战场抽牌"
+            };
         if (!hiddenSource && item.BattlefieldConquestMill is not null) view["battlefieldConquestMill"] = CoreRuleEngine.PublicBattlefieldConquestMill(item.BattlefieldConquestMill);
         if (!hiddenSource && item.BattlefieldConquestDiscardDraw is not null) view["battlefieldConquestDiscardDraw"] = CoreRuleEngine.PublicBattlefieldConquestDiscardDraw(item.BattlefieldConquestDiscardDraw);
         if (!hiddenSource && item.BattlefieldConquestReadyEquipment is not null) view["battlefieldConquestReadyEquipment"] = CoreRuleEngine.PublicBattlefieldConquestReadyEquipment(item.BattlefieldConquestReadyEquipment);

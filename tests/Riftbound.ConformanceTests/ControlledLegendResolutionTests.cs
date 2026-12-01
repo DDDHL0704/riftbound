@@ -22,11 +22,12 @@ public sealed class ControlledLegendResolutionTests
         Assert.DoesNotContain("SECOND", payment.Reason, StringComparison.Ordinal);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "TARGETS_CONFIRMED");
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["SPEND_MANA:1"]));
+        await game.Top();
 
         var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
         Assert.Equal("CONTROLLED_LEGEND_SELECTION", choice.Request.Kind);
         Assert.Equal(new[] { "FIRST", "SECOND" }, choice.Request.Options.Select(option => option.Id));
-        Assert.Equal(1, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
         Assert.True(game.State.CardObjects["FIRST"].IsExhausted);
         Assert.True(game.State.CardObjects["SECOND"].IsExhausted);
         var prompt = game.PromptFor("P1");
@@ -73,6 +74,7 @@ public sealed class ControlledLegendResolutionTests
         await Conquer(game);
         var payment = game.State.PendingPayment!;
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["SPEND_MANA:1"]));
+        await game.Top();
         var choice = game.State.PendingRuleChoice!.Request;
         Assert.Contains(choice.Options, option => option.Id == "SECOND");
         await game.Act("P1", new PayCostCommand(choice.Id, "RULE_REPLACEMENT", ["SECOND"]));
@@ -94,6 +96,7 @@ public sealed class ControlledLegendResolutionTests
         await Conquer(game);
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["SPEND_MANA:1"]));
+        await game.Top();
         Assert.Null(game.State.PendingPayment);
         Assert.Null(game.State.PendingRuleChoice);
         Assert.Equal(0, game.State.RunePools["P1"].Mana);
@@ -110,6 +113,7 @@ public sealed class ControlledLegendResolutionTests
         await Conquer(game);
         var payment = game.State.PendingPayment!;
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["SPEND_MANA:1"]));
+        await game.Top();
         var state = game.State;
         var pending = Assert.IsType<RuleChoiceContinuation>(state.PendingRuleChoice);
         var choice = pending.Request;

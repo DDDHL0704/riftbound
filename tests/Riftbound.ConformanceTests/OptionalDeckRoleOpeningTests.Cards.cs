@@ -94,6 +94,7 @@ public sealed partial class OptionalDeckRoleOpeningTests
         Assert.Empty(resolved.State.PlayerZones["P1"].LegendZone);
         Assert.Equal(pay, resolved.Events.Any(item => item.Kind == "COST_PAID"));
         Assert.DoesNotContain(resolved.Events, item => item.Kind is "LEGEND_READIED" or "TARGETS_CONFIRMED" or "RULE_CHOICE_REQUESTED");
+        if (pay) await FinishCardStack(run, resolved);
         await run.Cold();
     }
 
