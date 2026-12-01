@@ -9,6 +9,54 @@ namespace Riftbound.ConformanceTests;
 public sealed class BattlefieldConquestOpeningTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HallOfLegendsReadiesTheLegendOnlyAfterConfirmingAndRespondingFromOpening(bool pay)
+    {
+        const string cardNo = "SFD·210/221";
+        var game = await BattlefieldOpening.Start($"hall-of-legends-{pay}", "OGN·294/298", cardNo,
+            p1Roles: ("OGN·267/298", "OGN·162/298"));
+        var field = game.Battlefield("P2", cardNo);
+        var unit = await game.PlayUnitToBase();
+        await game.Round();
+        var legend = Assert.Single(game.State.PlayerZones["P1"].LegendZone);
+        await game.Act("P1", new LegendActCommand(legend, LegendActionAbilityCatalog.MissFortuneLegendAbilityId, [unit], []));
+        await game.PassResponses();
+        Assert.True(game.State.CardObjects[legend].IsExhausted);
+        var rune = game.State.PlayerZones["P1"].Base.First(id => game.State.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard));
+        await game.Act("P1", new TapRuneCommand(rune));
+        Assert.Equal(1, game.State.RunePools["P1"].Mana);
+
+        await game.MoveToUncontrolledBattlefield(unit, field);
+        Assert.Equal("P1", game.State.BattlefieldStates[field].ControllerId);
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        var candidate = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.PayCost && c.Enabled);
+        var choices = Assert.Single(candidate.SelectionSteps!).Choices;
+        var selected = Assert.Single(choices, c => c.Id == (pay ? "SPEND_MANA:1" : "DECLINE"));
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [selected.Id]));
+
+        Assert.Equal(pay ? 0 : 1, game.State.RunePools["P1"].Mana);
+        Assert.True(game.State.CardObjects[legend].IsExhausted);
+        Assert.DoesNotContain(game.LatestEvents, e => e.Kind == "LEGEND_READIED");
+        if (pay)
+        {
+            var ability = Assert.Single(game.State.StackItems);
+            Assert.Equal(TriggerKinds.BattlefieldConquerPayReadyLegend, ability.EffectKind);
+            Assert.Equal(field, ability.SourceObjectId);
+            Assert.Empty(ability.TargetObjectIds);
+            await game.RestoreFromJournal();
+            await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+            Assert.True(game.State.CardObjects[legend].IsExhausted);
+            await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+            Assert.False(game.State.CardObjects[legend].IsExhausted);
+            Assert.Contains(game.LatestEvents, e => e.Kind == "LEGEND_READIED"
+                && Equals(e.Payload.GetValueOrDefault("sourceObjectId"), legend));
+        }
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ThunderSigilRecyclesTheRuneChosenAtResolutionFromOpening(bool leaveOneRune)

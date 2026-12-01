@@ -46,10 +46,6 @@ public static partial class MatchRecoveryValidator
                 errors.Add("invalid captured unit conquest return stack");
     }
 
-    private static bool IsUnitConquestReturnPayment(MatchState state, PendingPaymentState payment)
-        => payment.PaymentWindow == "TRIGGER_PAYMENT" && payment.ResolvingStackItemId is { } id
-            && state.StackItems.Any(item => item.StackItemId == id && item.UnitConquestReturn is not null);
-
     private static bool HasValidatedPublicUnitConquestReturnEffect(MatchState? state, string? triggerId, string? effect)
         => state is not null && state.TriggerQueue.Any(trigger => trigger.TriggerId == triggerId
             && trigger.EffectKind == effect && ValidUnitConquestReturnQueue(state, trigger));

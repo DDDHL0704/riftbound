@@ -1,3 +1,5 @@
+using Riftbound.Contracts;
+
 namespace Riftbound.Engine;
 
 public static partial class MatchRecoveryValidator
@@ -38,7 +40,11 @@ public static partial class MatchRecoveryValidator
                 || item.StackItemId != "ordered-" + CoreRuleEngine.BattlefieldConquestTriggerId(context)
                 || MatchStateHasher.HashValue(item) != MatchStateHasher.HashValue(new StackItemState(
                     item.StackItemId, item.ControllerId, item.SourceObjectId, item.EffectKind, item.CardNo,
-                    timingContext: item.TimingContext) { BattlefieldConquest = context }))
+                    timingContext: item.TimingContext)
+                {
+                    BattlefieldConquest = context,
+                    TriggerCost = item.EffectKind == TriggerKinds.BattlefieldConquerPayReadyLegend ? item.TriggerCost : null
+                }))
                 errors.Add("invalid captured battlefield conquest stack");
         }
     }
@@ -71,6 +77,22 @@ public static partial class MatchRecoveryValidator
                 || !commands.Any(command => command.Accepted && command.CompletedTick == context.ConquestTick
                     && command.StartedEventSequence < conquests[0].Sequence && command.CompletedEventSequence >= queued[0].Sequence))
                 errors.Add("captured battlefield conquest effect is not bound to accepted conquest history");
+        }
+
+        foreach (var item in state.StackItems.Where(item => item.EffectKind == TriggerKinds.BattlefieldConquerPayReadyLegend
+            && item.TriggerCost is not null))
+        {
+            var paid = events.Where(e => e.Event.Kind == "COST_PAID"
+                && TryReadObjectString(e.Event.Payload, "stackItemId", out var stackId) && stackId == item.StackItemId
+                && TryReadObjectString(e.Event.Payload, "playerId", out var player) && player == item.ControllerId
+                && TryReadObjectString(e.Event.Payload, "reason", out var reason) && reason == item.EffectKind
+                && TryReadObjectLong(e.Event.Payload, "mana", out var mana) && mana == item.TriggerCost!.Mana)
+                .Take(2).ToArray();
+            if (paid.Length != 1 || !commands.Any(command => command.Accepted
+                && command.CommandType == CommandTypes.PayCost && command.PlayerId == item.ControllerId
+                && command.CompletedTick == paid[0].Tick && command.StartedEventSequence < paid[0].Sequence
+                && command.CompletedEventSequence >= paid[0].Sequence))
+                errors.Add("captured battlefield conquest cost is not bound to its original payment");
         }
     }
 }

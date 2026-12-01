@@ -570,6 +570,8 @@ public sealed partial class ConformanceFixtureRunnerTests
 
         Assert.True(paid.Accepted);
         Assert.Null(paid.State.PendingPayment);
+        Assert.True(paid.State.CardObjects["P1-LEGEND-READY-TARGET"].IsExhausted);
+        paid = await OfficialGraveyardRecastTests.Top(paid.State);
         Assert.False(paid.State.CardObjects["P1-LEGEND-READY-TARGET"].IsExhausted);
         Assert.Equal(0, paid.State.RunePools["P1"].Mana);
         Assert.Contains(paid.Events, gameEvent =>

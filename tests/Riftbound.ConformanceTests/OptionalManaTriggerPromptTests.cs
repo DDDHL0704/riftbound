@@ -46,7 +46,12 @@ public sealed class OptionalManaTriggerPromptTests
         }
         if (branch is "vayne" or "sand")
             Assert.Contains("UNIT", decline ? driver.State.PlayerZones["P1"].Battlefields : driver.State.PlayerZones["P1"].Hand);
-        if (branch == "legend") Assert.Equal(decline, driver.State.CardObjects["LEGEND"].IsExhausted);
+        if (branch == "legend")
+        {
+            Assert.True(driver.State.CardObjects["LEGEND"].IsExhausted);
+            if (!decline) await driver.Top();
+            Assert.Equal(decline, driver.State.CardObjects["LEGEND"].IsExhausted);
+        }
         if (branch == "gold") Assert.Equal(decline ? 0 : 1,
             driver.State.PlayerZones["P1"].Base.Count(id => driver.State.CardObjects[id].Tags.Contains("金币")));
         var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, driver.Commands(), driver.State,

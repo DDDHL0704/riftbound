@@ -16901,7 +16901,7 @@ public sealed partial class FullGameEndToEndTests
         var payment = current.State.PendingPayment
             ?? throw new InvalidOperationException("B0 trigger payment decline driver expected a pending payment.");
         Assert.Equal(playerId, payment.PlayerId);
-        Assert.Equal(payment.ResolvingStackItemId is null ? "TRIGGER_PAYMENT" : "TRIGGER_COST_CONFIRMATION", payment.PaymentWindow);
+        Assert.Contains(payment.PaymentWindow, new[] { "TRIGGER_PAYMENT", "TRIGGER_COST_CONFIRMATION" });
         Assert.Contains("DECLINE", payment.LegalPaymentChoiceIds);
         var command = new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["DECLINE"]);
         var result = await session.SubmitAsync(
@@ -17123,7 +17123,7 @@ public sealed partial class FullGameEndToEndTests
             CancellationToken.None);
         AssertAccepted(result);
         AssertNoHiddenZoneLeak(result);
-        return result;
+        return await ResolveDriverPendingEffectsAsync(session, result, intentId + "-responses");
     }
 
     private static async ValueTask<ResolutionResult> SubmitBattlefieldConquerOverkillWarhawkDeclareBattleAsync(
