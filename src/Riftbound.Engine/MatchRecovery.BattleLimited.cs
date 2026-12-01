@@ -99,8 +99,7 @@ public static partial class MatchRecoveryValidator
                 || role.ControllerId != (role.Role == "ATTACKER" ? role.Scope.AttackingPlayerId : role.Scope.DefendingPlayerId)
                 || role.Role == "PLAYER_DEFENDER" && (role.SourceObjectId != role.Scope.BattlefieldId
                     || role.FaceRevision != 0 || role.TokenFactoryCardNo is not null
-                    || !BattleLimitedMarkers.Definition(role.SourceFace, BattleLimitedMarkers.SteadfastDefend)
-                        && !BattleLimitedMarkers.Definition(role.SourceFace, BattleLimitedMarkers.BulwarkDefend))
+                    || !BattleLimitedMarkers.BattlefieldDefenseKinds(role.SourceFace).Any())
                 || state.CardObjects.TryGetValue(role.SourceObjectId, out var source)
                     && (source.ObjectGeneration < role.SourceGeneration || source.ObjectGeneration == role.SourceGeneration
                         && role.Role != "PLAYER_DEFENDER" && (!CopyFaceTimeline.Valid(state, source)
@@ -112,12 +111,15 @@ public static partial class MatchRecoveryValidator
                 errors.Add("missing ordinary battle first-role source");
         }
         var seenGrants = new HashSet<(BattleLimitedScope, string)>();
-        foreach (var trigger in state.TriggerQueue.Where(t => t.FieldContext?.Kind is "BATTLE_DOUBLE_SELF_ATTACK" or "BATTLE_DOUBLE_SELF_DEFEND" or "BATTLE_STEADFAST_DEFEND" or "BATTLE_BULWARK_DEFEND"))
-            if (trigger.TriggeredByEventKind is not ("BATTLE_ROLES_ESTABLISHED" or "BATTLE_ROLE_ACQUIRED"))
+        foreach (var trigger in state.TriggerQueue.Where(t => t.FieldContext is { } field && BattleLimitedMarkers.Kind(field.Kind)))
+            if (trigger.TriggeredByEventKind != "BATTLE_ROLES_ESTABLISHED"
+                && (BattleLimitedMarkers.IsBattlefieldDefense(trigger.FieldContext!.Kind) || trigger.TriggeredByEventKind != "BATTLE_ROLE_ACQUIRED"))
                 errors.Add("battle role skill has an unrelated trigger event");
-        foreach (var item in state.StackItems.Where(i => i.FieldContext?.Kind is "BATTLE_DOUBLE_SELF_ATTACK" or "BATTLE_DOUBLE_SELF_DEFEND" or "BATTLE_STEADFAST_DEFEND" or "BATTLE_BULWARK_DEFEND"))
+        foreach (var item in state.StackItems.Where(i => i.FieldContext is { } field && BattleLimitedMarkers.Kind(field.Kind)))
             if (item.DamageAmount != 0 || item.EffectRepeatCount != 1 || item.Destination.Length != 0
-                || item.TargetedPowerAbility is not null || item.DamageDistribution is not null || item.OptionalCosts.Count != 0)
+                || item.TargetedPowerAbility is not null || item.DamageDistribution is not null || item.OptionalCosts.Count != 0
+                || item.FieldContext!.Kind == BattleLimitedMarkers.RevealSpellDefend
+                    && (item.TargetGenerations is not null || item.TargetObjectIds.Count != 0))
                 errors.Add("battle role skill has unrelated stack instructions");
         foreach (var (id, card) in state.CardObjects) {
             var pairedPowers = new HashSet<string>(StringComparer.Ordinal); var pairedKeywords = new HashSet<string>(StringComparer.Ordinal);
