@@ -106,12 +106,12 @@ public sealed partial class FullGameEndToEndTests
 
         public string Battlefield(string owner, string cardNo) => BattlefieldObjectIdForCardNo(State, owner, cardNo);
 
-        public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field)
+        public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field, string firstPlayer = "P1")
         {
             var catalog = await OfficialCardCatalog.LoadDefaultAsync();
             var deck = BuildLowCurveOfficialDeck(catalog);
-            // The opening seed starts P1 and selects slots 0 and 2 from the submitted decks.
-            var game = new BattlefieldOpening(BuildSeatedInitialState(room, 7));
+            // These seeds assign opposite first players and select the same deck slots.
+            var game = new BattlefieldOpening(BuildSeatedInitialState(room, firstPlayer == "P1" ? 7 : 20));
             var p1Deck = deck with { Battlefields = [p1Field, "OGN·296/298", "OGN·297/298"] };
             var p2Deck = deck with { Battlefields = ["OGN·296/298", "OGN·297/298", p2Field] };
             foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), ("P2", p2Deck) })
@@ -125,9 +125,9 @@ public sealed partial class FullGameEndToEndTests
                 game.current = await game.session.ReadyAsync(player, $"ready-{player}", RawCommand(CommandTypes.Ready), default);
                 AssertAccepted(game.current);
             }
-            Assert.Equal("P1", game.State.ActivePlayerId);
-            await game.Act("P1", new MulliganCommand([]));
-            await game.Act("P2", new MulliganCommand([]));
+            Assert.Equal(firstPlayer, game.State.ActivePlayerId);
+            await game.Act(firstPlayer, new MulliganCommand([]));
+            await game.Act(firstPlayer == "P1" ? "P2" : "P1", new MulliganCommand([]));
             Assert.All(game.State.BattlefieldStates.Values, field => Assert.Null(field.ControllerId));
             return game;
         }
