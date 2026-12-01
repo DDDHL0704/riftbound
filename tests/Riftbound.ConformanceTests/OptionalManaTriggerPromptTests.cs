@@ -55,8 +55,22 @@ public sealed class OptionalManaTriggerPromptTests
             if (!decline) await driver.Top();
             Assert.Equal(decline, driver.State.CardObjects["LEGEND"].IsExhausted);
         }
-        if (branch == "gold") Assert.Equal(decline ? 0 : 1,
-            driver.State.PlayerZones["P1"].Base.Count(id => driver.State.CardObjects[id].Tags.Contains("金币")));
+        if (branch == "gold")
+        {
+            Assert.DoesNotContain(driver.State.PlayerZones["P1"].Base,
+                id => driver.State.CardObjects[id].Tags.Contains("金币"));
+            Assert.DoesNotContain(done.Events, e => e.Kind == "EQUIPMENT_TOKEN_CREATED");
+            if (!decline)
+            {
+                var skill = Assert.Single(driver.State.StackItems);
+                Assert.Equal(TriggerKinds.BattlefieldConquerPayCreateGold, skill.EffectKind);
+                Assert.NotNull(driver.State.PriorityPlayerId);
+                await driver.Top();
+                var gold = Assert.Single(driver.State.PlayerZones["P1"].Base,
+                    id => driver.State.CardObjects[id].Tags.Contains("金币"));
+                Assert.True(driver.State.CardObjects[gold].IsExhausted);
+            }
+        }
         var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, driver.Commands(), driver.State,
             new CoreRuleEngine(), default, driver.Events());
         Assert.True(replay.IsMatch, string.Join("; ", replay.Errors));
