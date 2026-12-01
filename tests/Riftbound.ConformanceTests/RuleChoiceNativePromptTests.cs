@@ -34,6 +34,7 @@ public sealed class RuleChoiceNativePromptTests
         await Choose("RECYCLE_RUNE:CHOICE-RUNE");
         Assert.Contains("CHOICE-RUNE", driver.State.PendingRuleChoice!.Request.Preview!.PlayerZones["P1"].RuneDeck);
         await Choose("PAY:TRAIT:red");
+        await Choose("BASE");
         Assert.Null(driver.State.PendingRuleChoice);
         Assert.Equal(0, driver.State.RunePools["P1"].Mana);
         Assert.Equal(0, driver.State.RunePools["P1"].TotalPower);

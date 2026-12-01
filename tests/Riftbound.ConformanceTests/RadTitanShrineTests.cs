@@ -212,6 +212,7 @@ public sealed class RadTitanShrineTests
         var state = NoOtherUnits(Position());
         var game = new Driver(Put(state, "BATCH", "OGS·015/024", "P1", "HAND"));
         await game.Act("P1", new PlayCardCommand("BATCH", "OGS·015/024", [], Mode: "BASE")); await game.Top();
+        await game.PlaceTokensInBase();
         Assert.Equal(4, game.Events().Count(e => e.Event.Kind == "UNIT_TOKEN_CREATED"));
         Assert.Single(game.State.StackItems); Assert.Empty(game.State.TriggerQueue);
         await Pay(game); await game.Top();

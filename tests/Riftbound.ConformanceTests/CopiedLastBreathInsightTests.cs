@@ -160,6 +160,7 @@ public sealed class CopiedLastBreathInsightTests
         if (song) initial = AttachedRuleTextTests.AddSong(initial, "SONG");
         var driver = new StandbyDefendObserverTests.Driver(initial);
         await driver.Act("P1", new PlayCardCommand("SANDCRAFT", "SFD·031/221", [])); await driver.Top();
+        await driver.PlaceTokensInBase();
         var token = Assert.Single(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.SandSoldierTokenCardNo).ObjectId;
         await Borrow(driver, token);
         if (song) { await driver.Act("P1", new AssembleEquipmentCommand("SONG", token, ["ASSEMBLE_GREEN"])); await driver.Top(); }

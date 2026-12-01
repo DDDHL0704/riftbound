@@ -34,6 +34,7 @@ public sealed partial class AzirTokenAttackMovementTests
         {
             await game.Act("P1", new PlayCardCommand("MAKE-" + i, Sand, []));
             await game.Top();
+            await game.PlaceTokensInBase();
         }
         var tokens = game.State.CardObjects.Values.Where(c => c.Tags.Contains(CardObjectTags.SandSoldier))
             .Select(c => c.ObjectId).Order(StringComparer.Ordinal).ToArray();

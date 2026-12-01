@@ -291,6 +291,7 @@ public sealed class Ven159CurrentBulwarkBattlefieldTests
     {
         for (var i = 0; i < 20; i++)
         {
+            await run.PlaceTokensInBase();
             Assert.Null(run.State.PendingCardChoice);
             if (run.State.StackItems.Count > 0) { await run.Act(run.State.PriorityPlayerId!, new PassPriorityCommand()); continue; }
             if (run.State.TimingState == TimingStates.SpellDuelOpen && run.State.FocusPlayerId is { } focus)
