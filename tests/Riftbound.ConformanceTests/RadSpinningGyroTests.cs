@@ -213,7 +213,9 @@ public sealed class RadSpinningGyroTests
             + game.State.TriggerQueue.Count(item => item.SourceObjectId == "ALLY"));
         for (var i = 0; game.State.StackItems.Count > 0; i++)
         {
-            Assert.InRange(i, 0, 2); await game.Top();
+            Assert.InRange(i, 0, 2);
+            await game.Top();
+            await game.PlaceTokensInBase();
         }
         Assert.Single(game.State.PlayerZones["P1"].Hand); Assert.Single(Tokens(game.State, "机器人")); await game.Replay();
     }
