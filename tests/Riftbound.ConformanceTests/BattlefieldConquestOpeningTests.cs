@@ -1,0 +1,150 @@
+using Riftbound.Contracts;
+using Riftbound.Engine;
+using Xunit;
+using BattlefieldOpening = Riftbound.ConformanceTests.FullGameEndToEndTests.BattlefieldOpening;
+
+namespace Riftbound.ConformanceTests;
+
+public sealed class BattlefieldConquestOpeningTests
+{
+    [Fact]
+    public async Task MinefieldMillsOnlyAfterBothPlayersRespond()
+    {
+        var (game, field, before) = await Conquer("SFD·212/221");
+        var stack = Assert.Single(game.State.StackItems);
+        Assert.Equal(TriggerKinds.BattlefieldConquerMill, stack.EffectKind);
+        Assert.Equal(field, stack.SourceObjectId);
+
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Equal(before.MainDeck, game.State.PlayerZones["P1"].MainDeck);
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+
+        var after = game.State.PlayerZones["P1"];
+        Assert.Equal(before.MainDeck.Skip(2), after.MainDeck);
+        Assert.Equal(before.Graveyard.Concat(before.MainDeck.Take(2)), after.Graveyard);
+        Assert.Equal(before.Hand, after.Hand);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("OGN·298/298", true)]
+    [InlineData("RAD·166/167", true)]
+    [InlineData("RAD·166/167", false)]
+    public async Task ConquestHandChoiceDiscardsBeforeDrawingOrChanneling(string cardNo, bool discard)
+    {
+        var (game, field, before) = await Conquer(cardNo);
+        var draw = cardNo == "OGN·298/298";
+        var stack = Assert.Single(game.State.StackItems);
+        Assert.Equal(draw ? TriggerKinds.BattlefieldConquerDiscardDraw : TriggerKinds.BattlefieldConquerDiscardCallRune, stack.EffectKind);
+        Assert.Equal(field, stack.SourceObjectId);
+        Assert.Null(game.State.PendingHandChoice);
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Null(game.State.PendingHandChoice);
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+
+        var choice = Assert.IsType<PendingHandChoiceState>(game.State.PendingHandChoice);
+        Assert.Equal(draw ? 1 : 0, choice.RequiredCount);
+        Assert.Equal(1, choice.MaxCount);
+        Assert.Equal(before.Hand, choice.LegalObjectIds);
+        Assert.Equal(before.Hand, game.State.PlayerZones["P1"].Hand);
+        var selected = choice.LegalObjectIds[0];
+        await game.Act("P1", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, discard ? [selected] : []));
+
+        var after = game.State.PlayerZones["P1"];
+        Assert.Equal(discard ? before.Graveyard.Append(selected) : before.Graveyard, after.Graveyard);
+        Assert.Equal(draw ? before.MainDeck.Skip(1) : before.MainDeck, after.MainDeck);
+        Assert.Equal(draw ? before.Hand.Skip(1).Append(before.MainDeck[0]) : discard ? before.Hand.Skip(1) : before.Hand, after.Hand);
+        if (!draw && discard)
+        {
+            Assert.Equal(before.RuneDeck.Skip(1), after.RuneDeck);
+            Assert.Contains(before.RuneDeck[0], after.Base);
+            Assert.True(game.State.CardObjects[before.RuneDeck[0]].IsExhausted);
+        }
+        else
+        {
+            Assert.Equal(before.RuneDeck, after.RuneDeck);
+        }
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task CandlelitSanctumLooksPrivatelyAndRecyclesOnlyChosenCard()
+    {
+        var (game, field, before) = await Conquer("OGN·291/298");
+        var stack = Assert.Single(game.State.StackItems);
+        Assert.Equal(field, stack.SourceObjectId);
+        Assert.Equal("CONQUEST_LOOK", stack.InsightContext?.Kind);
+        Assert.Null(game.State.PendingCardChoice);
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Null(game.State.PendingCardChoice);
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("INSIGHT", choice.ChoiceWindow);
+        Assert.Equal(before.MainDeck.Take(2), choice.LegalObjectIds);
+        Assert.Equal(before.MainDeck, game.State.PlayerZones["P1"].MainDeck);
+        var selected = choice.LegalObjectIds[0];
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [selected]));
+
+        Assert.Equal(before.MainDeck.Skip(1).Append(selected), game.State.PlayerZones["P1"].MainDeck);
+        Assert.Equal(before.Hand, game.State.PlayerZones["P1"].Hand);
+        var recycled = Assert.Single(game.LatestEvents, e => e.Kind == "CARDS_RECYCLED");
+        Assert.False(recycled.Payload.ContainsKey("cardIds"));
+        Assert.DoesNotContain(game.Events, e => e.Kind == "CARDS_REVEALED");
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task MountTargonReadiesSelectedRunesOnlyAtEndOfConquestTurn()
+    {
+        var (game, field, _) = await Conquer("OGN·289/298");
+        var stack = Assert.Single(game.State.StackItems);
+        Assert.Equal(field, stack.SourceObjectId);
+        Assert.Equal("DELAYED_READY_RUNES", stack.EndAbility?.Kind);
+        Assert.DoesNotContain(game.Events, e => e.Kind == "RUNE_READY_SCHEDULED");
+        await game.PassResponses();
+        Assert.Contains(game.Events, e => e.Kind == "RUNE_READY_SCHEDULED"
+            && Equals(e.Payload.GetValueOrDefault("sourceObjectId"), field));
+
+        var runes = game.State.PlayerZones["P1"].Base
+            .Where(id => game.State.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard))
+            .Take(3).ToArray();
+        Assert.Equal(3, runes.Length);
+        foreach (var rune in runes)
+            await game.Act("P1", new TapRuneCommand(rune));
+
+        await game.Act("P1", new EndTurnCommand());
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("END_STEP_RUNE_TARGETS", choice.ChoiceWindow);
+        Assert.Equal(2, choice.MaxCount);
+        foreach (var rune in runes)
+            Assert.Contains(rune, choice.LegalObjectIds);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, runes[..2]));
+        Assert.All(runes, id => Assert.True(game.State.CardObjects[id].IsExhausted));
+        await game.PassResponses();
+
+        Assert.All(runes[..2], id => Assert.False(game.State.CardObjects[id].IsExhausted));
+        Assert.True(game.State.CardObjects[runes[2]].IsExhausted);
+        Assert.Equal("P2", game.State.TurnPlayerId);
+        await game.Replay();
+    }
+
+    private static async Task<(BattlefieldOpening Game, string Field, PlayerZones Before)> Conquer(string cardNo)
+    {
+        var game = await BattlefieldOpening.Start($"battlefield-conquest-{cardNo}", "OGN·294/298", cardNo);
+        var field = game.Battlefield("P2", cardNo);
+        var unit = await game.PlayUnitToBase();
+        await game.Round();
+        var before = game.State.PlayerZones["P1"];
+
+        await game.MoveToUncontrolledBattlefield(unit, field);
+        Assert.Equal("P1", game.State.BattlefieldStates[field].ControllerId);
+        Assert.Contains(game.LatestEvents, e => e.Kind == "BATTLEFIELD_CONQUERED"
+            && Equals(e.Payload.GetValueOrDefault("battlefieldId"), field));
+        var after = game.State.PlayerZones["P1"];
+        Assert.Equal(before.MainDeck, after.MainDeck);
+        Assert.Equal(before.Hand, after.Hand);
+        Assert.Equal(before.RuneDeck, after.RuneDeck);
+        return (game, field, before);
+    }
+}
