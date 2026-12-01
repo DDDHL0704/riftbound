@@ -146,7 +146,11 @@ public sealed class SivirOptionalRecycleTests
         Assert.Equal(TriggerKinds.SourceEnemyBatchDestroyedReady,
             Assert.Single(battle.State.StackItems).DeathObserver!.Kind);
         Restore(battle.State);
-        var recycled = await Top(battle.State);
+        var conquered = await Top(battle.State);
+        Assert.DoesNotContain(conquered.Events, e => e.Kind == "CARDS_RECYCLED");
+        Assert.Equal(TriggerKinds.BattlefieldConquerRecycleRune, Assert.Single(conquered.State.StackItems).EffectKind);
+        Restore(conquered.State);
+        var recycled = await Top(conquered.State);
         Assert.Contains(recycled.Events, e => e.Kind == "CARDS_RECYCLED");
         Assert.DoesNotContain(recycled.Events.SelectMany(e => e.Payload.Keys), key => key == "sivirRuneObservation");
         Assert.False(recycled.State.CardObjects["SIVIR"].IsExhausted);

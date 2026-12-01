@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -16,59 +17,31 @@ public sealed partial class FullGameEndToEndTests
     {
         const string seatOfPower = "SFD·217/221";
         const string otherBattlefield = "OGN·294/298";
-        var catalog = await OfficialCardCatalog.LoadDefaultAsync();
-        var deck = BuildLowCurveOfficialDeck(catalog);
-        // The opening seed starts P1 and selects slots 0 and 2 from the submitted decks.
-        var initial = BuildSeatedInitialState(
-            $"seat-of-power-{ownSeatOfPower}-{controlOtherBattlefield}", 7);
-        var p1Deck = deck with
-        {
-            Battlefields = [ownSeatOfPower ? seatOfPower : otherBattlefield, "OGN·296/298", "OGN·297/298"]
-        };
-        var p2Deck = deck with
-        {
-            Battlefields = ["OGN·296/298", "OGN·297/298", ownSeatOfPower ? otherBattlefield : seatOfPower]
-        };
-        var journal = new RecordingMatchJournal();
-        var session = new MatchSession(initial, new CoreRuleEngine(), journal);
-        var intent = 0;
+        var game = await BattlefieldOpening.Start(
+            $"seat-of-power-{ownSeatOfPower}-{controlOtherBattlefield}", ownSeatOfPower ? seatOfPower : otherBattlefield,
+            ownSeatOfPower ? otherBattlefield : seatOfPower);
+        var target = BattlefieldObjectIdForCardNo(game.State, ownSeatOfPower ? "P1" : "P2", seatOfPower);
+        var other = BattlefieldObjectIdForCardNo(game.State, ownSeatOfPower ? "P2" : "P1", otherBattlefield);
 
-        foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), ("P2", p2Deck) })
-        {
-            Assert.Contains(CommandTypes.SubmitDeck, session.PromptFor(player).EnabledActions());
-            AssertAccepted(await SubmitDeckAsync(session, player, submittedDeck, $"deck-{player}"));
-        }
-
-        ResolutionResult current = null!;
-        foreach (var player in new[] { "P1", "P2" })
-        {
-            Assert.Contains(CommandTypes.Ready, session.PromptFor(player).EnabledActions());
-            current = await session.ReadyAsync(player, $"ready-{player}", RawCommand(CommandTypes.Ready), default);
-            AssertAccepted(current);
-        }
-        Assert.Equal("P1", current.State.ActivePlayerId);
-        await Act("P1", new MulliganCommand([]));
-        await Act("P2", new MulliganCommand([]));
-        var target = BattlefieldObjectIdForCardNo(current.State, ownSeatOfPower ? "P1" : "P2", seatOfPower);
-        var other = BattlefieldObjectIdForCardNo(current.State, ownSeatOfPower ? "P2" : "P1", otherBattlefield);
-        Assert.All(current.State.BattlefieldStates.Values, field => Assert.Null(field.ControllerId));
-
-        var firstUnit = await PlayUnitToBase();
-        await Round();
+        var firstUnit = await game.PlayUnitToBase();
+        await game.Round();
         if (controlOtherBattlefield)
         {
-            await MoveAndConquer(firstUnit, other);
-            Assert.Equal("P1", current.State.BattlefieldStates[other].ControllerId);
-            firstUnit = await PlayUnitToBase();
-            await Round();
+            await game.MoveToUncontrolledBattlefield(firstUnit, other);
+            Assert.Equal("P1", game.State.BattlefieldStates[other].ControllerId);
+            firstUnit = await game.PlayUnitToBase();
+            await game.Round();
         }
 
-        var handBefore = current.State.PlayerZones["P1"].Hand.Count;
-        var firstConquestEvent = journal.Entries.Count;
-        await MoveAndConquer(firstUnit, target);
-        Assert.Equal("P1", current.State.BattlefieldStates[target].ControllerId);
-        Assert.Equal(handBefore + (controlOtherBattlefield ? 1 : 0), current.State.PlayerZones["P1"].Hand.Count);
-        var events = journal.Entries.Skip(firstConquestEvent).SelectMany(entry => entry.Events).ToArray();
+        var handBefore = game.State.PlayerZones["P1"].Hand.Count;
+        var firstConquestEvent = game.Journal.Entries.Count;
+        await game.MoveToUncontrolledBattlefield(firstUnit, target);
+        Assert.Equal("P1", game.State.BattlefieldStates[target].ControllerId);
+        Assert.Equal(handBefore, game.State.PlayerZones["P1"].Hand.Count);
+        Assert.True(HasPendingConquestEffect(game.State, TriggerKinds.BattlefieldConquerDrawForOtherBattlefields));
+        await game.PassResponses();
+        Assert.Equal(handBefore + (controlOtherBattlefield ? 1 : 0), game.State.PlayerZones["P1"].Hand.Count);
+        var events = game.Journal.Entries.Skip(firstConquestEvent).SelectMany(entry => entry.Events).ToArray();
         var draw = events.Where(e => e.Kind == "BATTLEFIELD_TRIGGER_RESOLVED"
             && Equals(e.Payload.GetValueOrDefault("trigger"), TriggerKinds.BattlefieldConquerDrawForOtherBattlefields));
         if (controlOtherBattlefield)
@@ -82,9 +55,79 @@ public sealed partial class FullGameEndToEndTests
             Assert.Empty(draw);
         }
 
-        await AssertActionLogReplaysToFinalStateHashOnlyAsync(initial, journal, current);
+        await game.Replay();
 
-        async Task Act(string player, GameCommand command)
+    }
+
+    [Fact]
+    public async Task ThunderSigilLetsTheConquerorChooseARuneAfterBothResponsesFromOpening()
+    {
+        const string cardNo = "OGN·287/298";
+        var game = await BattlefieldOpening.Start("thunder-sigil-conquest", "OGN·294/298", cardNo);
+        var field = BattlefieldObjectIdForCardNo(game.State, "P2", cardNo);
+        var unit = await game.PlayUnitToBase();
+        await game.Round();
+        var runes = game.State.PlayerZones["P1"].Base.Where(id => game.State.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)).ToArray();
+        Assert.True(runes.Length > 1);
+        var deckBefore = game.State.PlayerZones["P1"].RuneDeck;
+        await game.MoveToUncontrolledBattlefield(unit, field);
+        Assert.Equal("P1", game.State.BattlefieldStates[field].ControllerId);
+        Assert.Equal(deckBefore, game.State.PlayerZones["P1"].RuneDeck);
+        Assert.True(HasPendingConquestEffect(game.State, TriggerKinds.BattlefieldConquerRecycleRune));
+
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal(deckBefore, game.State.PlayerZones["P1"].RuneDeck);
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        Assert.Equal("P1", choice.Request.PlayerId);
+        Assert.Equal(runes.Order(StringComparer.Ordinal), choice.Request.Options.Select(option => option.Id));
+        Assert.Equal(deckBefore, game.State.PlayerZones["P1"].RuneDeck);
+        await game.Act("P1", new PayCostCommand(choice.Request.Id, CoreRuleEngine.RuleChoiceWindow, [runes[^1]]));
+
+        Assert.Equal(deckBefore.Append(runes[^1]), game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Contains(runes[0], game.State.PlayerZones["P1"].Base);
+        Assert.Equal("RUNE_DECK", game.State.ObjectLocations[runes[^1]].Zone);
+        await game.Replay();
+    }
+
+    private sealed class BattlefieldOpening(MatchState initial, RecordingMatchJournal journal)
+    {
+        private readonly MatchSession session = new(initial, new CoreRuleEngine(), journal);
+        public RecordingMatchJournal Journal { get; } = journal;
+        private int intent;
+        private ResolutionResult current = null!;
+        public MatchState State => current.State;
+
+        public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field)
+        {
+            var catalog = await OfficialCardCatalog.LoadDefaultAsync();
+            var deck = BuildLowCurveOfficialDeck(catalog);
+            // The opening seed starts P1 and selects slots 0 and 2 from the submitted decks.
+            var game = new BattlefieldOpening(BuildSeatedInitialState(room, 7), new RecordingMatchJournal());
+            var p1Deck = deck with { Battlefields = [p1Field, "OGN·296/298", "OGN·297/298"] };
+            var p2Deck = deck with { Battlefields = ["OGN·296/298", "OGN·297/298", p2Field] };
+            foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), ("P2", p2Deck) })
+            {
+                Assert.Contains(CommandTypes.SubmitDeck, game.session.PromptFor(player).EnabledActions());
+                AssertAccepted(await SubmitDeckAsync(game.session, player, submittedDeck, $"deck-{player}"));
+            }
+            foreach (var player in new[] { "P1", "P2" })
+            {
+                Assert.Contains(CommandTypes.Ready, game.session.PromptFor(player).EnabledActions());
+                game.current = await game.session.ReadyAsync(player, $"ready-{player}", RawCommand(CommandTypes.Ready), default);
+                AssertAccepted(game.current);
+            }
+            Assert.Equal("P1", game.State.ActivePlayerId);
+            await game.Act("P1", new MulliganCommand([]));
+            await game.Act("P2", new MulliganCommand([]));
+            Assert.All(game.State.BattlefieldStates.Values, field => Assert.Null(field.ControllerId));
+            return game;
+        }
+
+        public ValueTask Replay() => AssertActionLogReplaysToFinalStateHashOnlyAsync(initial, Journal, current);
+
+        public async Task Act(string player, GameCommand command)
         {
             var prompt = session.PromptFor(player);
             Assert.Contains(command.CmdType, prompt.EnabledActions());
@@ -92,13 +135,13 @@ public sealed partial class FullGameEndToEndTests
             AssertAccepted(current);
         }
 
-        async Task Round()
+        public async Task Round()
         {
             await Act("P1", new EndTurnCommand());
             await Act("P2", new EndTurnCommand());
         }
 
-        async Task<string> PlayUnitToBase()
+        public async Task<string> PlayUnitToBase()
         {
             var state = current.State;
             var prompt = session.PromptFor("P1");
@@ -135,19 +178,38 @@ public sealed partial class FullGameEndToEndTests
             throw new InvalidOperationException("The opening hand has no affordable unit.");
         }
 
-        async Task MoveAndConquer(string unit, string field)
+        public async Task MoveToUncontrolledBattlefield(string unit, string field)
         {
             await Act("P1", new MoveUnitCommand(unit, "BASE", $"BATTLEFIELD:{field}"));
             while (current.State.FocusPlayerId is { } focused)
                 await Act(focused, new PassFocusCommand());
-            await PassResponses();
             Assert.Equal(field, current.State.ObjectLocations[unit].BattlefieldObjectId);
         }
 
-        async Task PassResponses()
+        public async Task PassResponses()
         {
-            while (current.State.PriorityPlayerId is { } priority)
-                await Act(priority, new PassPriorityCommand());
+            for (var pass = 0; pass < 20; pass++)
+            {
+                if (State.PriorityPlayerId is { } priority)
+                {
+                    await Act(priority, new PassPriorityCommand());
+                    continue;
+                }
+
+                var ordering = State.Seats.Keys.Select(session.PromptFor)
+                    .SingleOrDefault(prompt => prompt.EnabledActions().Contains(CommandTypes.OrderTriggers));
+                if (ordering is null)
+                {
+                    Assert.Empty(State.StackItems);
+                    Assert.Empty(State.TriggerQueue);
+                    return;
+                }
+                var candidate = Assert.Single(ordering.Candidates!, option => option.Action == CommandTypes.OrderTriggers);
+                var metadata = JsonSerializer.SerializeToElement(candidate.Metadata);
+                var ids = metadata.GetProperty("orderedTriggerIds").EnumerateArray().Select(id => id.GetString()!).ToArray();
+                await Act(ordering.PlayerId, new OrderTriggersCommand(OrderedTriggerIds: ids));
+            }
+            throw new InvalidOperationException("The response chain did not finish.");
         }
     }
 }
