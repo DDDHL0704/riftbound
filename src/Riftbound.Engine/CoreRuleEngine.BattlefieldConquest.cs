@@ -24,12 +24,14 @@ public sealed partial class CoreRuleEngine
             BattlefieldTriggerSpecRules.IsBattlefieldConquerDrawForOtherBattlefieldsTrigger(trigger)
             || BattlefieldTriggerSpecRules.IsBattlefieldConquerRecycleRuneTrigger(trigger)
             || BattlefieldTriggerSpecRules.IsBattlefieldConquerPayReadyLegendTrigger(trigger)
+            || BattlefieldTriggerSpecRules.IsBattlefieldConquerPayCreateGoldTrigger(trigger)
             || BattlefieldTriggerSpecRules.IsBattlefieldConquerPayReturnUnitCreateSandSoldierTrigger(trigger)
             || BattlefieldTriggerSpecRules.IsBattlefieldConquerOverkillCreateWarhawkTrigger(trigger), out var spec) ? spec : null;
 
     internal static bool IsBattlefieldConquestEffect(string effect)
         => effect is TriggerKinds.BattlefieldConquerDrawForOtherBattlefields or TriggerKinds.BattlefieldConquerRecycleRune
-            or TriggerKinds.BattlefieldConquerPayReadyLegend or TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier or TriggerKinds.BattlefieldConquerOverkillCreateWarhawk;
+            or TriggerKinds.BattlefieldConquerPayReadyLegend or TriggerKinds.BattlefieldConquerPayCreateGold
+            or TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier or TriggerKinds.BattlefieldConquerOverkillCreateWarhawk;
 
     internal static bool BattlefieldConquestReturnsUnitAsCost(StackItemState item)
         => item.BattlefieldConquest is not null && item.EffectKind == TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier;
@@ -39,12 +41,25 @@ public sealed partial class CoreRuleEngine
 
     private static TriggerSpec? BattlefieldConquestTokenSpec(StackItemState item)
         => item.BattlefieldConquest is { } context && BattlefieldConquestSpec(context.CardNo) is { CreatedTokenCount: > 0 } spec
+            && IsBattlefieldConquestUnitTokenKind(spec.Kind)
             ? spec : null;
 
-    private static int BattlefieldConquestManaCost(StackItemState item)
-        => item.BattlefieldConquest is { } context && item.EffectKind == TriggerKinds.BattlefieldConquerPayReadyLegend
-            && BattlefieldConquestSpec(context.CardNo) is { } spec && spec.Kind == item.EffectKind
+    private static bool IsBattlefieldConquestUnitTokenKind(string kind)
+        => kind is TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier
+            or TriggerKinds.BattlefieldConquerOverkillCreateWarhawk;
+
+    internal static int BattlefieldConquestManaCost(StackItemState item)
+        => item.BattlefieldConquest is { } context && BattlefieldConquestSpec(context.CardNo) is { } spec
+            && spec.Kind == item.EffectKind && !IsBattlefieldConquestUnitTokenKind(spec.Kind)
             ? spec.ManaCost.GetValueOrDefault() : 0;
+
+    private static string BattlefieldConquestManaPaymentReason(StackItemState item)
+    {
+        var context = item.BattlefieldConquest!;
+        return item.EffectKind == TriggerKinds.BattlefieldConquerPayCreateGold
+            ? BuildBattlefieldConquerGoldPaymentReason(item.SourceObjectId, item.SourceObjectId, context.ConquestSourceObjectId)
+            : BuildBattlefieldConquerReadyLegendPaymentReason(item.SourceObjectId, item.SourceObjectId, context.ConquestSourceObjectId);
+    }
 
     internal static string BattlefieldConquestTriggerId(BattlefieldConquestContext context)
         => $"CONQUEST-BATTLEFIELD:{context.ConquestTick}:{context.Source.ObjectId}";
@@ -134,6 +149,8 @@ public sealed partial class CoreRuleEngine
         };
         if (spec.Kind == TriggerKinds.BattlefieldConquerPayReadyLegend)
             return ResolveBattlefieldConquestReadyLegend(state, item, result, payload);
+        if (spec.Kind == TriggerKinds.BattlefieldConquerPayCreateGold)
+            return ResolveBattlefieldConquestEquipmentToken(state, item, spec, result, payload);
         if (BattlefieldConquestTokenSpec(item) is { } tokenSpec)
         {
             if (BattlefieldConquestReturnsUnitAsCost(item) && item.TriggerCost?.ReturnedUnit is null)
@@ -208,6 +225,31 @@ public sealed partial class CoreRuleEngine
         return result with { PlayerZones = nextZones, CardObjects = nextCards, Events =
             [new("BATTLEFIELD_TRIGGER_RESOLVED", $"{player} 征服战场并回收符文", payload),
                 CaptureRecycleObservers(recycled, nextZones, nextCards)] };
+    }
+
+    private static StackResolutionResult ResolveBattlefieldConquestEquipmentToken(MatchState state, StackItemState item,
+        TriggerSpec spec, StackResolutionResult result, Dictionary<string, object?> payload)
+    {
+        if (item.TriggerCost is null || !ValidTriggerCostReceipt(state, item))
+            throw new InvalidOperationException("Missing the confirmed battlefield conquest cost.");
+
+        // CN 383.3.b.1. Confirmation only spends the mana. The equipment
+        // enters when the paid trigger resolves after the response window.
+        var zones = NormalizeZonesForSeats(state);
+        var cards = state.CardObjects.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var name = spec.CreatedTokenName!;
+        var count = spec.CreatedTokenCount!.Value;
+        var exhausted = spec.CreatedTokenExhausted.GetValueOrDefault();
+        payload["tokenName"] = name;
+        payload["tokenCount"] = count;
+        payload["tokenDestination"] = spec.CreatedTokenDestination;
+        payload["tokenExhausted"] = exhausted;
+        var events = new List<GameEvent> { new("BATTLEFIELD_TRIGGER_RESOLVED", "结算征服战场的打出装备指示物技能", payload) };
+        for (var i = 0; i < count; i++)
+            CreateLegendEquipmentToken(zones, cards, item.ControllerId, item.SourceObjectId, item.EffectKind,
+                name, [CardObjectTags.EquipmentCard, name, "反应"], exhausted, events, capturedSourceCardNo: item.CardNo);
+        return result with { PlayerZones = zones, CardObjects = cards,
+            ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones), Events = events };
     }
 
     private static StackResolutionResult ResolveBattlefieldConquestReadyLegend(MatchState state, StackItemState item,
