@@ -56,11 +56,10 @@ public sealed partial class FullGameEndToEndTests
         }
 
         await game.Replay();
-
     }
 
     [Fact]
-    public async Task ThunderSigilLetsTheConquerorChooseARuneAfterBothResponsesFromOpening()
+    public async Task ThunderSigilRecyclesOneRuneAfterBothResponsesFromOpening()
     {
         const string cardNo = "OGN·287/298";
         var game = await BattlefieldOpening.Start("thunder-sigil-conquest", "OGN·294/298", cardNo);
@@ -79,15 +78,12 @@ public sealed partial class FullGameEndToEndTests
         Assert.Null(game.State.PendingRuleChoice);
         Assert.Equal(deckBefore, game.State.PlayerZones["P1"].RuneDeck);
         await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
-        var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
-        Assert.Equal("P1", choice.Request.PlayerId);
-        Assert.Equal(runes.Order(StringComparer.Ordinal), choice.Request.Options.Select(option => option.Id));
-        Assert.Equal(deckBefore, game.State.PlayerZones["P1"].RuneDeck);
-        await game.Act("P1", new PayCostCommand(choice.Request.Id, CoreRuleEngine.RuleChoiceWindow, [runes[^1]]));
-
-        Assert.Equal(deckBefore.Append(runes[^1]), game.State.PlayerZones["P1"].RuneDeck);
-        Assert.Contains(runes[0], game.State.PlayerZones["P1"].Base);
-        Assert.Equal("RUNE_DECK", game.State.ObjectLocations[runes[^1]].Zone);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Null(game.State.PendingCardChoice);
+        Assert.Equal(deckBefore.Append(runes[0]), game.State.PlayerZones["P1"].RuneDeck);
+        Assert.DoesNotContain(runes[0], game.State.PlayerZones["P1"].Base);
+        Assert.All(runes.Skip(1), rune => Assert.Contains(rune, game.State.PlayerZones["P1"].Base));
+        Assert.Equal("RUNE_DECK", game.State.ObjectLocations[runes[0]].Zone);
         await game.Replay();
     }
 

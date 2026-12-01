@@ -32,6 +32,12 @@ public sealed class RuneRecycleDestinationNativeTests
         Assert.Single(current.StackItems);
         Assert.Equal(initial.PlayerZones["P1"].RuneDeck, current.PlayerZones["P1"].RuneDeck);
         await Submit("death-pass-second", current.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Equal(initial.PlayerZones["P1"].RuneDeck, current.PlayerZones["P1"].RuneDeck);
+        Assert.Equal(TriggerKinds.BattlefieldConquerRecycleRune, Assert.Single(current.StackItems).EffectKind);
+        await Submit("conquest-pass-first", current.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Equal(initial.PlayerZones["P1"].RuneDeck, current.PlayerZones["P1"].RuneDeck);
+        await Submit("conquest-pass-second", current.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Null(current.PendingRuleChoice);
         Assert.Equal(initial.PlayerZones["P1"].MainDeck, current.PlayerZones["P1"].MainDeck);
         Assert.Equal(new[] { "BOTTOM", "RUNE" }, current.PlayerZones["P1"].RuneDeck);
         Assert.Equal("RUNE_DECK", current.ObjectLocations["RUNE"].Zone); Assert.False(current.CardObjects["RUNE"].IsExhausted);

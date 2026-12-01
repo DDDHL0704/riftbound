@@ -36,8 +36,14 @@ public sealed class RuneRecycleDestinationTests
             Assert.Single(battle.State.StackItems).DeathObserver!.Kind);
         Restore(battle.State);
         var passed = await Act(battle.State, battle.State.PriorityPlayerId!, new PassPriorityCommand());
-        var done = await Act(passed.State, passed.State.PriorityPlayerId!, new PassPriorityCommand());
-        var events = battle.Events.Concat(passed.Events).Concat(done.Events).ToArray();
+        var conquered = await Act(passed.State, passed.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.DoesNotContain(conquered.Events, e => e.Kind == "CARDS_RECYCLED");
+        Assert.Equal(before.RuneDeck, conquered.State.PlayerZones["P1"].RuneDeck);
+        Assert.Equal(TriggerKinds.BattlefieldConquerRecycleRune, Assert.Single(conquered.State.StackItems).EffectKind);
+        Restore(conquered.State);
+        var done = await Top(conquered.State);
+        var events = battle.Events.Concat(passed.Events).Concat(conquered.Events).Concat(done.Events).ToArray();
+        Assert.Null(done.State.PendingRuleChoice);
         Assert.Equal(before.MainDeck, done.State.PlayerZones["P1"].MainDeck);
         Assert.Equal(runeCount == 0 ? before.RuneDeck : before.RuneDeck.Concat(["RUNE"]).ToArray(), done.State.PlayerZones["P1"].RuneDeck);
         Assert.Equal(initial.RunePools["P1"], done.State.RunePools["P1"]);

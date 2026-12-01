@@ -96,15 +96,11 @@ public sealed partial class CoreRuleEngine
         }
 
         var own = state.PlayerZones[player];
-        var runes = own.Base.Where(id => state.CardObjects.TryGetValue(id, out var rune)
-                && IsRuneObject(id, rune) && IsCardObjectControlledByPlayerOrLegacyOwned(state.CardObjects, player, id))
-            .Order(StringComparer.Ordinal).ToArray();
-        if (runes.Length == 0) return result;
+        // OGN·287's CN erratum recycles automatically. Preserve base order when picking an eligible rune.
+        var selected = own.Base.FirstOrDefault(id => state.CardObjects.TryGetValue(id, out var rune)
+            && IsRuneObject(id, rune) && IsCardObjectControlledByPlayerOrLegacyOwned(state.CardObjects, player, id));
+        if (selected is null) return result;
 
-        // Recycling is an instruction, so the player chooses from the current runes after both responses.
-        var selected = runes.Length == 1 ? runes[0] : RuleChoices.Value!.Choose(player, "选择一枚你的符文回收。",
-            runes.Select(id => new RuleChoiceOption(id, GameEventText.ObjectName(state, id, "符文"), [id])).ToArray(),
-            kind: "BATTLEFIELD_CONQUEST_RECYCLE_RUNE");
         var nextZones = NormalizeZonesForSeats(state);
         nextZones[player] = own with { Base = RemoveFromZone(own.Base, selected), RuneDeck = own.RuneDeck.Append(selected).ToArray() };
         var nextCards = state.CardObjects.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
