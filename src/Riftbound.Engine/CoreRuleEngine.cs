@@ -32647,9 +32647,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static int PlayerTurnOrdinal(MatchState state, string playerId)
     {
         var players = SeatPlayerIds(state);
-        var playerIndex = Array.IndexOf(players, playerId);
-        if (players.Length == 0
-            || playerIndex < 0)
+        var playerIndex = OpeningTurnPlayerIndex(state, players, playerId);
+        if (playerIndex < 0)
         {
             return -1;
         }
@@ -32707,10 +32706,22 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static bool IsTurnPlayersFirstTurn(MatchState state)
     {
-        var players = SeatPlayerIds(state);
-        var turnPlayerIndex = Array.IndexOf(players, state.TurnPlayerId);
+        var turnPlayerIndex = OpeningTurnPlayerIndex(state, SeatPlayerIds(state), state.TurnPlayerId);
         return turnPlayerIndex >= 0
             && state.TurnNumber == turnPlayerIndex + 1;
+    }
+
+    private static int OpeningTurnPlayerIndex(MatchState state, string[] seatPlayers, string playerId)
+    {
+        var seatIndex = Array.IndexOf(seatPlayers, playerId);
+        // A two-player opening can assign either seat to act first.
+        if (seatIndex >= 0 && seatPlayers.Length == 2
+            && Array.IndexOf(seatPlayers, state.OpeningSecondActionPlayerId) is >= 0 and var secondSeatIndex)
+        {
+            return seatIndex == secondSeatIndex ? 1 : 0;
+        }
+
+        return seatIndex;
     }
 
     private static DrawResult TakeTopCardWithBurnout(MatchState state, string playerId, PlayerZones zones, int priorBurnoutCount,
