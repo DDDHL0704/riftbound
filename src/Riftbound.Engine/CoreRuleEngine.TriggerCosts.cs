@@ -221,8 +221,7 @@ public sealed partial class CoreRuleEngine
             ? BuildUnitConquestPayReturnSelfToHandPaymentReason(item.EffectKind,
                 unitReturn.BattlefieldObjectId, unitReturn.BattlefieldObjectId, item.SourceObjectId)
             : BattlefieldConquestManaCost(item) > 0
-                ? BuildBattlefieldConquerReadyLegendPaymentReason(item.SourceObjectId, item.SourceObjectId,
-                    item.BattlefieldConquest!.ConquestSourceObjectId)
+                ? BattlefieldConquestManaPaymentReason(item)
                 : null;
         return conquestReason is not null
             ? new PendingPaymentState("TRIGGER-COST:" + item.StackItemId, TriggerPaymentWindow, item.ControllerId,
@@ -253,9 +252,11 @@ public sealed partial class CoreRuleEngine
         {
             var payload = BuildTriggerPaymentPayload(payment, item.ControllerId);
             payload["battlefieldCardNo"] = item.CardNo;
+            payload["mana"] = payment.ManaCost;
+            payload["power"] = payment.PowerCost;
             payload["paymentChoices"] = payment.LegalPaymentChoiceIds;
             result = result with { Events = result.Events.Append(new GameEvent("PAYMENT_WINDOW_OPENED",
-                "支付法力确认让传奇变为活跃的技能，或放弃", payload)).ToArray() };
+                "支付法力确认征服技能，或放弃", payload)).ToArray() };
         }
         return result with { State = state, Events = item.AttachmentObserver is not null
             ? result.Events.Append(AttachmentPaymentOpened(item, state.PendingPayment!)).ToArray()
@@ -628,6 +629,7 @@ public sealed partial class CoreRuleEngine
             baseManaCost: pending.ManaCost, totalManaCost: pending.ManaCost,
             genericPowerCost: pending.PowerCost - pending.PowerCostByTrait.Values.Sum(), totalPowerCost: pending.PowerCost,
             powerCostByTrait: pending.PowerCostByTrait,
+            legalPaymentChoiceIds: pending.LegalPaymentChoiceIds,
             reason: pending.Reason, sourceObjectId: item.SourceObjectId,
             powerPurpose: item.GraveyardPlay is not null ? PowerPaymentPurpose.PlayUnit
                 : state.CardObjects.TryGetValue(item.SourceObjectId, out var costSource)
@@ -651,6 +653,7 @@ public sealed partial class CoreRuleEngine
         {
             details["reason"] = item.EffectKind;
             details["mana"] = pending.ManaCost;
+            details["paymentChoiceIds"] = choices.ToArray();
             details["stackItemId"] = item.StackItemId;
         }
         var paid = state with { RunePools = committed.RunePools, PlayerExperience = committed.PlayerExperience };

@@ -804,22 +804,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ErrorCodes.InvalidTarget);
         }
 
-        if (TryReadBattlefieldConquerGoldPaymentContext(
-                pendingPayment,
-                out var goldBattlefieldId,
-                out var goldBattlefieldObjectId,
-                out var goldSourceObjectId))
-        {
-            return ResolveBattlefieldConquerGoldTriggerPayment(
-                state,
-                intent,
-                pendingPayment,
-                submittedChoices,
-                goldBattlefieldId,
-                goldBattlefieldObjectId,
-                goldSourceObjectId);
-        }
-
         if (TryReadUnitConquestPayReturnSelfToHandPaymentContext(
                 pendingPayment,
                 out var vayneEffectKind,
@@ -861,113 +845,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             "当前触发支付窗口缺少服务端上下文。",
             ErrorCodes.InvalidTarget);
     }
-
-    private static ResolutionResult ResolveBattlefieldConquerGoldTriggerPayment(
-        MatchState state,
-        PlayerIntent intent,
-        PendingPaymentState pendingPayment,
-        IReadOnlyList<string> submittedChoices,
-        string battlefieldId,
-        string battlefieldObjectId,
-        string sourceObjectId)
-    {
-        var playerZones = NormalizeZonesForSeats(state);
-        var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        if (!TryGetBattlefieldCardObject(playerZones, cardObjects, battlefieldId, out var resolvedBattlefieldObjectId, out var battlefieldState)
-            || !string.Equals(resolvedBattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal)
-            || !BattlefieldTriggerSpecRules.TryGetTrigger(
-                battlefieldState.CardNo,
-                BattlefieldTriggerSpecRules.IsBattlefieldConquerPayCreateGoldTrigger,
-                out var trigger))
-        {
-            return RejectWithCorePrompts(
-                state,
-                "当前触发支付窗口的战场来源已不可用。",
-                ErrorCodes.InvalidTarget);
-        }
-
-        var tokenName = trigger.CreatedTokenName ?? string.Empty;
-        var tokenCount = trigger.CreatedTokenCount.GetValueOrDefault();
-        var tokenExhausted = trigger.CreatedTokenExhausted.GetValueOrDefault();
-        var paymentPlan = BuildPendingPaymentPlan(
-            pendingPayment,
-            intent.PlayerId,
-            TriggerKinds.BattlefieldConquerPayCreateGold,
-            sourceObjectId);
-        var paymentCommit = PaymentCostRules.TryCommitPayment(paymentPlan, state.RunePools, state: state);
-        if (!paymentCommit.Accepted)
-        {
-            return RejectWithCorePrompts(
-                state,
-                paymentCommit.ErrorMessage ?? "支付窗口资源不足。",
-                ErrorCodes.InsufficientCost);
-        }
-
-        var runePools = paymentCommit.RunePools;
-        var events = new List<GameEvent>
-        {
-            new(
-                "COST_PAID",
-                $"{intent.PlayerId} 支付珍宝堆征服触发费用",
-                PaymentCostRules.BuildCostPaidPayload(
-                    paymentPlan,
-                    runePools,
-                    null,
-                    new Dictionary<string, object?>
-                    {
-                        ["mana"] = pendingPayment.ManaCost,
-                        ["power"] = pendingPayment.PowerCost,
-                        ["powerByTrait"] = pendingPayment.PowerCostByTrait,
-                        ["paymentChoiceIds"] = submittedChoices.ToArray(),
-                        ["reason"] = TriggerKinds.BattlefieldConquerPayCreateGold
-                    })),
-            new(
-                "BATTLEFIELD_TRIGGER_RESOLVED",
-                $"{intent.PlayerId} 征服战场并打出金币",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = intent.PlayerId,
-                    ["battlefieldId"] = battlefieldId,
-                    ["battlefieldObjectId"] = battlefieldObjectId,
-                    ["battlefieldCardNo"] = battlefieldState.CardNo,
-                    ["trigger"] = trigger.Kind,
-                    ["sourceObjectId"] = sourceObjectId,
-                    ["tokenName"] = tokenName,
-                    ["tokenCount"] = tokenCount,
-                    ["tokenDestination"] = trigger.CreatedTokenDestination,
-                    ["tokenExhausted"] = tokenExhausted,
-                    ["paymentId"] = pendingPayment.PaymentId,
-                    ["paymentWindow"] = pendingPayment.PaymentWindow
-                })
-        };
-        for (var tokenIndex = 0; tokenIndex < tokenCount; tokenIndex++)
-        {
-            CreateLegendEquipmentToken(
-                playerZones,
-                cardObjects,
-                intent.PlayerId,
-                battlefieldObjectId,
-                trigger.Kind,
-                tokenName,
-                [CardObjectTags.EquipmentCard, tokenName, "反应"],
-                isExhausted: tokenExhausted,
-                events);
-        }
-        events.Add(BuildPaymentWindowClosedEvent(pendingPayment, intent.PlayerId, declined: false));
-
-        var objectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
-        var nextState = state with
-        {
-            Tick = state.Tick + 1,
-            RunePools = runePools,
-            PlayerZones = playerZones,
-            ObjectLocations = objectLocations,
-            CardObjects = cardObjects,
-            PendingPayment = null
-        };
-        return BuildAcceptedResolutionAfterPaymentWindowClosed(nextState, state, events, intent.PlayerId);
-    }
-
 
     private static ResolutionResult ResolveUnitConquestPayReturnSelfToHandTriggerPayment(
         MatchState state,
@@ -15553,68 +15430,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         return false;
-    }
-
-    private static bool TryOpenBattlefieldConquerPayOneCreateGoldPaymentWindow(
-        Dictionary<string, PlayerZones> playerZones,
-        Dictionary<string, CardObjectState> cardObjects,
-        string playerId,
-        string battlefieldId,
-        string sourceObjectId,
-        long paymentTick,
-        List<GameEvent> events,
-        out PendingPaymentState? pendingPayment)
-    {
-        pendingPayment = null;
-        if (!TryGetBattlefieldCardObject(playerZones, cardObjects, battlefieldId, out var battlefieldObjectId, out var battlefieldState)
-            || !BattlefieldTriggerSpecRules.TryGetTrigger(
-                battlefieldState.CardNo,
-                BattlefieldTriggerSpecRules.IsBattlefieldConquerPayCreateGoldTrigger,
-                out var trigger))
-        {
-            return false;
-        }
-
-        var manaCost = trigger.ManaCost.GetValueOrDefault();
-        var effectKind = RuntimeTriggerEffectKind(trigger);
-        var spendManaChoiceId = BuildSpendManaPaymentChoiceId(manaCost);
-        var paymentId = PaymentCostRules.BuildPaymentId(
-            paymentTick,
-            TriggerPaymentWindow,
-            playerId,
-            sourceObjectId: battlefieldObjectId);
-        pendingPayment = new PendingPaymentState(
-            paymentId,
-            TriggerPaymentWindow,
-            playerId,
-            manaCost: manaCost,
-            legalPaymentChoiceIds: [spendManaChoiceId, DeclinePaymentChoiceId],
-            reason: BuildBattlefieldConquerGoldPaymentReason(battlefieldId, battlefieldObjectId, sourceObjectId));
-        events.Add(new GameEvent(
-            "PAYMENT_WINDOW_OPENED",
-            $"{playerId} 征服战场后等待支付金币触发费用",
-            new Dictionary<string, object?>
-            {
-                ["paymentId"] = paymentId,
-                ["paymentWindow"] = TriggerPaymentWindow,
-                ["playerId"] = playerId,
-                ["battlefieldId"] = battlefieldId,
-                ["battlefieldObjectId"] = battlefieldObjectId,
-                ["battlefieldCardNo"] = battlefieldState.CardNo,
-                ["trigger"] = trigger.Kind,
-                ["sourceObjectId"] = sourceObjectId,
-                ["mana"] = manaCost,
-                ["power"] = 0,
-                ["cost"] = new Dictionary<string, object?>
-                {
-                    ["mana"] = manaCost,
-                    ["power"] = 0,
-                    ["powerByTrait"] = new Dictionary<string, int>(StringComparer.Ordinal)
-                },
-                ["paymentChoices"] = new[] { spendManaChoiceId, DeclinePaymentChoiceId },
-                ["reason"] = trigger.Kind
-            }));
-        return true;
     }
 
     private static bool TryOpenUnitConquestPayReturnSelfToHandPaymentWindow(

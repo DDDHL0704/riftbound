@@ -10388,7 +10388,25 @@ public sealed partial class GameHubJoinTests
             }));
 
         Assert.Empty(payClients.CallerClient.Errors);
-        var payEvents = EventsFor(payClients);
+        Assert.DoesNotContain(EventsFor(payClients), gameEvent => gameEvent.Kind == "EQUIPMENT_TOKEN_CREATED");
+        var session = await registry.GetOrCreateAsync(roomId, CancellationToken.None);
+        var responseClients = new RecordingHubClients();
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var player = new[] { "P1", "P2" }.Single(id => session.PromptFor(id).EnabledActions().Contains(CommandTypes.PassPriority));
+            var response = session.PromptFor(player);
+            responseClients = new RecordingHubClients();
+            await CreateHub(responseClients, new RecordingGroupManager(), "connection-" + player[1], registry, authenticatedHandle: player)
+                .SubmitIntent(roomId, player, $"intent-gold-response-{pass}", JsonSerializer.SerializeToElement(new
+                {
+                    cmdType = CommandTypes.PassPriority,
+                    promptId = response.PromptId,
+                    snapshotTick = response.SnapshotTick
+                }));
+            Assert.Empty(responseClients.CallerClient.Errors);
+        }
+
+        var payEvents = EventsFor(responseClients);
         Assert.Contains(payEvents, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_PAY_1_CREATE_GOLD", StringComparison.Ordinal));
@@ -10397,7 +10415,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(gameEvent.Payload["abilityId"] as string, "BATTLEFIELD_CONQUERED_PAY_1_CREATE_GOLD", StringComparison.Ordinal));
         var tokenObjectId = Assert.IsType<string>(tokenEvent.Payload["tokenObjectId"]);
 
-        var paidSnapshot = SnapshotFor(payClients, "P1");
+        var paidSnapshot = SnapshotFor(responseClients, "P1");
         Assert.Null(paidSnapshot.Timing["pendingPayment"]);
         var p1 = Assert.IsType<Dictionary<string, object?>>(paidSnapshot.Players["P1"]);
         var p1RunePool = Assert.IsType<Dictionary<string, object?>>(p1["runePool"]);

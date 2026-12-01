@@ -720,6 +720,7 @@ public sealed partial class FullGameEndToEndTests
             paymentOpened,
             "P1",
             "b0-treasure-pile-pay-trigger");
+        paid = await ResolveDriverPendingEffectsAsync(session, paid, "b0-treasure-pile-responses");
         AssertBattlefieldConquerGoldPaid(paid);
 
         var result = await DriveBattleCloseToScoreVictoryAsync(
