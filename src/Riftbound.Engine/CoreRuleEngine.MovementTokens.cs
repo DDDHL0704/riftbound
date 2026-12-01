@@ -14,16 +14,9 @@ public sealed partial class CoreRuleEngine
         if (item.MovementObserver is not { Kind: TriggerKinds.UnitMovedCreateUnitToken } context
             || !ValidMovementObserver(state, context, item.EffectKind, item.ControllerId, item.SourceObjectId, item.CardNo)
             || !UnitMovedTriggerSpecRules.TryGetTrigger(context.CardNo, UnitMovedTriggerSpecRules.IsMovementUnitTokenTrigger, out var spec)) return false;
-        ObjectLocationState? location;
-        if (spec.CreatedTokenDestination == TriggerTokenDestinations.MovementOrigin)
-            location = context.Unit.Origin;
-        else
-        {
-            if (!state.CardObjects.TryGetValue(item.SourceObjectId, out var source)
-                || source.ObjectGeneration != context.SourceGeneration || !IsFaceUpNonStandbyUnit(source)
-                || !IsObjectOnField(state.PlayerZones, source.ObjectId)) return false;
-            location = state.ObjectLocations.GetValueOrDefault(source.ObjectId);
-        }
+        var location = spec.CreatedTokenDestination == TriggerTokenDestinations.MovementOrigin
+            ? context.Unit.Origin
+            : UnitSourceLocation(state, item.ControllerId, new(item.SourceObjectId, context.SourceGeneration));
         if (location is null || location.Zone is not ("BASE" or "BATTLEFIELD")) return false;
         if (location.Zone == "BASE")
         {

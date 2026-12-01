@@ -193,10 +193,15 @@ public sealed class OfficialTokenReplacementTests
     internal static CardObjectState[] Tokens(MatchState s)=>s.CardObjects.Values.Where(c=>c.TokenFactoryCardNo is not null).ToArray();
     internal static async Task<ResolutionResult> Open(MatchState s,string source="C")
     {var cast=await Act(s,"P1",new PlayCardCommand(source,"UNL-200/219",["TARGET"]));return await Top(cast.State);}
-    internal static async Task<ResolutionResult> Choose(MatchState s, params string[] ids)
+    internal static async Task<ResolutionResult> Choose(MatchState state, params string[] ids)
     {
-        var result = await Act(s, s.PendingCardChoice!.PlayerId,
-            new ChooseCardsCommand(s.PendingCardChoice.ChoiceId, s.PendingCardChoice.ChoiceWindow, ids));
+        var choice = state.PendingCardChoice!;
+        return await ConfirmBaseTokenLocations(await Act(state, choice.PlayerId,
+            new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ids)));
+    }
+
+    internal static async Task<ResolutionResult> ConfirmBaseTokenLocations(ResolutionResult result)
+    {
         var events = result.Events.ToList();
         // These fixtures ask for base entry. Confirm it through the same command
         // used by players when an unrestricted token has additional locations.

@@ -214,8 +214,11 @@ public sealed class KennenLegendOutsideHandTests
         var initial = AttackDamageDistributionTests.Spell(TurnUnitPlayGrantsTests.Position(TurnUnitPlayGrantsTests.Confront),
             "SANDCRAFT", "SFD·031/221", "P1");
         var game = new VenBasicFlowSpellTests.Driver(WithLegend(initial));
-        await game.Act("P1", new PlayCardCommand("SANDCRAFT", "SFD·031/221", []));
+        await game.PlayQuoted("P1", new PlayCardCommand("SANDCRAFT", "SFD·031/221", []));
         await game.Top();
+        var location = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal("TOKEN_PLAY_LOCATION", location.Kind);
+        await game.Act("P1", new PayCostCommand(location.Id, "RULE_REPLACEMENT", ["BASE"]));
         var token = Assert.Single(game.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier));
         Assert.DoesNotContain(game.State.CardPlays.Resolved, p => p.Source.ObjectId == token.ObjectId);
         Assert.DoesNotContain(game.State.StackItems, i => i.OutsideHandPlayObserver is not null);

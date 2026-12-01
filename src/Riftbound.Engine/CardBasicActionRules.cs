@@ -233,7 +233,6 @@ public static class CardBasicActionRules
             && (behavior.BanishesIfDestroyedThisTurn
                 || behavior.BanishesTarget
                 || behavior.EffectPlaySourceZone == "BANISHED"
-                || behavior.BanishesTargetThenPlaysToBase
                 || behavior.BanishesAllFriendlyGraveyardUnits
                 || behavior.BanishesSourceOnResolution);
     }

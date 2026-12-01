@@ -90,7 +90,7 @@ public sealed partial class CoreRuleEngine
         // CN 420.3.c: no eligible card means there is no play to choose.
         if (sources.Count == 0) return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true });
         var pending = new PendingEffectPlayState($"EFFECT-PLAY:{state.Tick + 1}:{parent.StackItemId}", parent.ControllerId, parent,
-            "GRAVEYARD", sources, !mechanical, false, parent.RecycledUnit?.Power ?? 0, mechanical ? "BASE" : "STACK", !mechanical);
+            "GRAVEYARD", sources, !mechanical, false, parent.RecycledUnit?.Power ?? 0, mechanical ? "ANY" : "STACK", !mechanical);
         return NoopStackResolutionResult(state) with { PendingEffectPlay = pending };
     }
 
@@ -163,7 +163,7 @@ public sealed partial class CoreRuleEngine
             && (pending.Parent.RecastContext?.Kind == TriggerKinds.UnitConquestRecycleFriendlyPlayGraveyardMechanicalUnit) == (pending.Parent.RecycledUnit is not null)
             && pending.SourceZone == "GRAVEYARD" && !pending.IgnoreBasePower
             && (pending.Parent.RecycledUnit is { } recycled
-                ? ValidRecycledUnit(pending.Parent) && pending.DestinationPolicy == "BASE" && !pending.IgnoreBaseMana
+                ? ValidRecycledUnit(pending.Parent) && pending.DestinationPolicy == "ANY" && !pending.IgnoreBaseMana
                     && pending.ManaReduction == recycled.Power && !pending.Optional
                 : pending.DestinationPolicy == "STACK" && pending.IgnoreBaseMana && pending.ManaReduction == 0 && pending.Optional)
             && pending.ViewedCardIds is null && !pending.Parent.EffectPlayCompleted
