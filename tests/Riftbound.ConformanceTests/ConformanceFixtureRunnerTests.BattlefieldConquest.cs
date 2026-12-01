@@ -207,6 +207,8 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.True(result.Accepted);
+        Assert.DoesNotContain(result.Events, gameEvent => gameEvent.Kind == "CARDS_RECYCLED");
+        result = await OfficialGraveyardRecastTests.Top(result.State);
         Assert.Empty(result.State.PlayerZones["P1"].Base);
         Assert.Equal(["P1-MAIN-001"], result.State.PlayerZones["P1"].MainDeck);
         Assert.Equal(["P1-BATTLEFIELD-RECYCLE-RUNE-001"], result.State.PlayerZones["P1"].RuneDeck);
@@ -255,6 +257,8 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.True(result.Accepted);
+        Assert.DoesNotContain(result.Events, gameEvent => gameEvent.Kind == "CARDS_RECYCLED");
+        result = await OfficialGraveyardRecastTests.Top(result.State);
         Assert.Equal(["P1-BATTLEFIELD-RECYCLE-DIRTY-P2-RUNE"], result.State.PlayerZones["P1"].Base);
         Assert.Equal(["P1-MAIN-001"], result.State.PlayerZones["P1"].MainDeck);
         Assert.Equal(["P1-BATTLEFIELD-RECYCLE-RUNE-001"], result.State.PlayerZones["P1"].RuneDeck);
@@ -724,6 +728,8 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.True(result.Accepted);
+        Assert.Equal(state.PlayerZones["P1"].Hand, result.State.PlayerZones["P1"].Hand);
+        result = await OfficialGraveyardRecastTests.Top(result.State);
         var triggerEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_DRAW_FOR_OTHER_BATTLEFIELDS", StringComparison.Ordinal));
@@ -780,6 +786,8 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.True(result.Accepted);
+        Assert.Equal(state.PlayerZones["P1"].Hand, result.State.PlayerZones["P1"].Hand);
+        result = await OfficialGraveyardRecastTests.Top(result.State);
         var triggerEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_DRAW_FOR_OTHER_BATTLEFIELDS", StringComparison.Ordinal));

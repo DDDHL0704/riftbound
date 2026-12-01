@@ -1345,6 +1345,7 @@ public static partial class MatchRecoveryValidator
             ValidateFirstConquestUseHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateObservedDeckPlayHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateBattlefieldConquestMillHistory(authoritativeState, ruleCommands, ruleEvents, errors);
+            ValidateBattlefieldConquestEffectHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateUnitConquestReturnHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateStandbyUnitObserverHistory(authoritativeState, ruleCommands, ruleEvents, errors);
             ValidateStunSourceMovementHistory(authoritativeState, ruleCommands, ruleEvents, errors);
@@ -4290,6 +4291,7 @@ public static partial class MatchRecoveryValidator
     {
         ValidateUnitConquestReturnContinuations(state, errors);
         ValidateBattlefieldTimingAliases(state, errors);
+        ValidateBattlefieldConquestEffects(state, errors);
         ValidateBattlefieldConquestChoiceContinuations(state, errors);
         ValidateHandDiscardObservers(state, errors);
         foreach (var item in state.StackItems)

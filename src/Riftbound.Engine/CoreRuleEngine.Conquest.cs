@@ -154,6 +154,8 @@ public sealed partial class CoreRuleEngine
             playerId,battlefieldId,resolutionTick)).ToArray();
         recastTriggers = recastTriggers.Concat(CaptureBattlefieldConquestLook(playerZones,cardObjects,
             playerId,battlefieldId,resolutionTick)).ToArray();
+        recastTriggers = recastTriggers.Concat(CaptureBattlefieldConquest(playerZones, cardObjects,
+            playerId, battlefieldId, sourceObjectId, resolutionTick)).ToArray();
         recastTriggers = recastTriggers.Concat(CaptureBattlefieldConquestMill(playerZones, cardObjects,
             playerId, battlefieldId, sourceObjectId, resolutionTick)).ToArray();
         recastTriggers = recastTriggers.Concat(CaptureBattlefieldConquestDiscardDraw(state with { PlayerZones = playerZones,
@@ -211,16 +213,6 @@ public sealed partial class CoreRuleEngine
             pendingPayment ??= naturalUnitConquestPendingPayment;
         }
 
-        var battlefieldRecycleRuneTrigger = ResolveBattlefieldConquerRecycleRuneTrigger(
-            playerZones,
-            cardObjects,
-            playerId,
-            battlefieldId,
-            sourceObjectId,
-            rngCursor);
-        rngCursor = battlefieldRecycleRuneTrigger.RngCursor;
-        events.AddRange(battlefieldRecycleRuneTrigger.Events);
-
         if (TryOpenBattlefieldConquerPayReadyLegendPaymentWindow(
                 playerZones,
                 cardObjects,
@@ -256,22 +248,6 @@ public sealed partial class CoreRuleEngine
                 out var battlefieldSandSoldierPendingPayment))
         {
             pendingPayment = battlefieldSandSoldierPendingPayment;
-        }
-        if (TryResolveBattlefieldConquerDrawForOtherBattlefieldsTrigger(
-                state,
-                playerZones,
-                cardObjects,
-                playerScores,
-                playerId,
-                battlefieldId,
-                sourceObjectId,
-                rngCursor,
-                events,
-                out var battlefieldOtherDrawApplication))
-        {
-            playerScores = battlefieldOtherDrawApplication.PlayerScores;
-            winnerPlayerId = battlefieldOtherDrawApplication.WinnerPlayerId ?? winnerPlayerId;
-            rngCursor = battlefieldOtherDrawApplication.RngCursor;
         }
         TryResolveBattlefieldConquerOverkillCreateWarhawkTrigger(
             playerZones,

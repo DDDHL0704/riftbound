@@ -32,7 +32,7 @@ public sealed class RuneDestinationConquestPreconditionTests
         var events = battle.Events.Concat(passed.Events).Concat(declared.Events).ToArray();
         Assert.Equal(new[] { "D1" }, driver.State.PlayerZones["P1"].MainDeck);
         Assert.Equal(initial.RunePools["P1"], driver.State.RunePools["P1"]);
-        Assert.DoesNotContain(events, e => e.Kind is "MANA_GAINED" or "POWER_GAINED");
+        Assert.DoesNotContain(events, e => e.Kind is "MANA_GAINED" or "POWER_GAINED" or "CARDS_RECYCLED");
         if (alreadyControlled)
         {
             Assert.DoesNotContain(events, e => e.Kind == "BATTLEFIELD_CONQUERED");
@@ -44,6 +44,13 @@ public sealed class RuneDestinationConquestPreconditionTests
         else
         {
             Assert.Single(events, e => e.Kind == "BATTLEFIELD_CONQUERED");
+            Assert.Equal(new[] { "BOTTOM" }, driver.State.PlayerZones["P1"].RuneDeck);
+            Assert.Equal(TriggerKinds.BattlefieldConquerRecycleRune, Assert.Single(driver.State.StackItems).EffectKind);
+            var recycled = await driver.Top();
+            Assert.Single(recycled.Events, e => e.Kind == "CARDS_RECYCLED");
+            Assert.Null(driver.State.PendingRuleChoice);
+            Assert.Equal(initial.RunePools["P1"], driver.State.RunePools["P1"]);
+            Assert.DoesNotContain(recycled.Events, e => e.Kind is "MANA_GAINED" or "POWER_GAINED");
             Assert.Equal(new[] { "BOTTOM", "RUNE" }, driver.State.PlayerZones["P1"].RuneDeck);
             Assert.Equal("RUNE_DECK", driver.State.ObjectLocations["RUNE"].Zone);
             Assert.False(driver.State.CardObjects["RUNE"].IsExhausted);

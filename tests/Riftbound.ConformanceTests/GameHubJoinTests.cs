@@ -9561,7 +9561,9 @@ public sealed partial class GameHubJoinTests
             .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-conquer-recycle-rune", declareBattle);
 
         Assert.Empty(battleClients.CallerClient.Errors);
-        var battleEvents = EventsFor(battleClients);
+        var completed = await CompleteBattlefieldConquestThroughHubAsync(registry, roomId, battleClients,
+            TriggerKinds.BattlefieldConquerRecycleRune);
+        var battleEvents = completed.Events;
         Assert.Contains(battleEvents, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_RECYCLE_RUNE", StringComparison.Ordinal)
@@ -9571,7 +9573,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(gameEvent.Payload["sourceObjectId"] as string, "P1-BATTLEFIELD-THUNDER-RUNE", StringComparison.Ordinal));
         Assert.Equal(["P1-BATTLEFIELD-RECYCLE-RUNE-001"], Assert.IsAssignableFrom<IReadOnlyList<string>>(recycleEvent.Payload["cardIds"]));
 
-        var battleSnapshot = SnapshotFor(battleClients, "P1");
+        var battleSnapshot = SnapshotFor(completed.Clients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P1"]);
         var p1Zones = Assert.IsType<Dictionary<string, object?>>(p1["zones"]);
         Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<string>>(p1Zones["base"]));
@@ -10148,15 +10150,17 @@ public sealed partial class GameHubJoinTests
             .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-draw-other", declareBattle);
 
         Assert.Empty(battleClients.CallerClient.Errors);
-        var triggerEvent = Assert.Single(EventsFor(battleClients), gameEvent =>
+        var completed = await CompleteBattlefieldConquestThroughHubAsync(registry, roomId, battleClients,
+            TriggerKinds.BattlefieldConquerDrawForOtherBattlefields);
+        var triggerEvent = Assert.Single(completed.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_DRAW_FOR_OTHER_BATTLEFIELDS", StringComparison.Ordinal));
         Assert.Equal(2, triggerEvent.Payload["drawCount"]);
-        Assert.Contains(EventsFor(battleClients), gameEvent =>
+        Assert.Contains(completed.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "CARD_DRAWN", StringComparison.Ordinal)
             && Equals(gameEvent.Payload["count"], 2));
 
-        var battleSnapshot = SnapshotFor(battleClients, "P1");
+        var battleSnapshot = SnapshotFor(completed.Clients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P1"]);
         var p1Zones = Assert.IsType<Dictionary<string, object?>>(p1["zones"]);
         Assert.Equal(
