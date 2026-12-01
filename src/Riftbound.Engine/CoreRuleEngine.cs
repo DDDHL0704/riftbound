@@ -11881,7 +11881,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var defendingPlayerId = ResolveSingleDefendingPlayerId(playerZones, defenderObjectIds);
         var icevaleArcherAttackTargetObjectId = string.Empty;
-        if (submittedDamage is null && !TryResolveIcevaleArcherAttackPaymentChoice(
+        if (submittedDamage is null && (!establishedBattleDuel || establishedContext.BattlefieldTargetObjectIds.Length > 0)
+            && !TryResolveIcevaleArcherAttackPaymentChoice(
                 state,
                 playerZones,
                 intent.PlayerId,
@@ -11897,7 +11898,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ? command.BattlefieldTargetObjectIds
             : [];
         const bool hasUnitDefendTriggerTargetChoice = false;
-        var hasDefenderBattlefieldMoveTargets = TryGetBattlefieldCardObject(
+        var hasDefenderBattlefieldMoveTargets = !establishedBattleDuel && TryGetBattlefieldCardObject(
                 playerZones, state.CardObjects, battlefieldId, out _, out var defenderBattlefieldState)
             && !string.IsNullOrWhiteSpace(defendingPlayerId)
             && SourceObjectControlledByPlayerOrLegacyOwned(defenderBattlefieldState, defendingPlayerId)
@@ -11915,7 +11916,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 "只有需要选择战场效果目标时才能提交战场目标。",
                 ErrorCodes.InvalidTarget);
         }
-        if (!TryResolveBattlefieldDefenderMoveToBaseChoice(
+        string? battlefieldDefenderMoveObjectId = null;
+        string battlefieldDefenderMoveObjectSourceId = string.Empty;
+        string? battlefieldDefenderMoveCardNo = null;
+        if (hasDefenderBattlefieldMoveTargets && !TryResolveBattlefieldDefenderMoveToBaseChoice(
                 state,
                 playerZones,
                 defendingPlayerId ?? string.Empty,
@@ -11923,9 +11927,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 defenderBattlefieldTargetObjectIds,
                 defenderObjectIds,
                 hasUnitDefendTriggerTargetChoice,
-                out var battlefieldDefenderMoveObjectId,
-                out var battlefieldDefenderMoveObjectSourceId,
-                out var battlefieldDefenderMoveCardNo,
+                out battlefieldDefenderMoveObjectId,
+                out battlefieldDefenderMoveObjectSourceId,
+                out battlefieldDefenderMoveCardNo,
                 out var battlefieldDefenderMoveRejection))
         {
             return battlefieldDefenderMoveRejection;
@@ -12170,17 +12174,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var combatEvents = new List<GameEvent>();
         var damageTriggeredDestroyTargetObjectIds = new HashSet<string>(StringComparer.Ordinal);
-        var revealRunePools = state.RunePools.ToDictionary();
-        var battlefieldRevealSpellTrigger = ResolveBattlefieldDefendRevealSpellTrigger(
-            state, playerZones,
-            cardObjects, revealRunePools,
-            defendingPlayerId ?? string.Empty,
-            battlefieldId,
-            attackerObjectId,
-            rngCursor);
-        state = state with { RunePools = revealRunePools };
-        rngCursor = battlefieldRevealSpellTrigger.RngCursor;
-        combatEvents.AddRange(battlefieldRevealSpellTrigger.Events);
+        // Imported declarations can skip the battle duel. Live battles
+        // already handled the defense skill on the battle chain.
+        if (!establishedBattleDuel)
+        {
+            var revealPools = state.RunePools.ToDictionary();
+            combatEvents.AddRange(ResolveLegacyBattlefieldDefenseReveal(state, playerZones, cardObjects, revealPools,
+                defendingPlayerId ?? string.Empty, battlefieldId, attackerObjectId));
+            state = state with { RunePools = revealPools };
+        }
         var hasMultipleAttackers = attackerObjectIds.Count > 1;
         var hasMultipleDefenders = defenderObjectIds.Count > 1;
         var combatState = state with { CardObjects = cardObjects, PlayerZones = playerZones };
@@ -12366,7 +12368,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             cardNo: attackerState.CardNo,
             targetObjectIds: attackerObjectIds.Concat(defenderObjectIds).ToArray(),
             optionalCosts: optionalCosts);
-        IReadOnlyDictionary<string, RunePool> runePools = revealRunePools;
+        IReadOnlyDictionary<string, RunePool> runePools = state.RunePools;
         IReadOnlyList<string> untilEndOfTurnEffects = state.UntilEndOfTurnEffects;
         PendingPaymentState? pendingPayment = null;
         PendingHandChoiceState? pendingHandChoice = null;
@@ -15724,37 +15726,43 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             || requiredKeywords.All(keyword => tokenDefinition.Tags.Contains(keyword, StringComparer.Ordinal));
     }
 
-    private static RecycleResult ResolveBattlefieldDefendRevealSpellTrigger(
+    private static IReadOnlyList<GameEvent> ResolveLegacyBattlefieldDefenseReveal(
         MatchState state, Dictionary<string, PlayerZones> playerZones,
         Dictionary<string, CardObjectState> cardObjects, Dictionary<string, RunePool> runePools,
         string playerId,
         string battlefieldId,
-        string sourceObjectId,
-        long rngCursor)
+        string sourceObjectId)
     {
-        var events = new List<GameEvent>();
         if (string.IsNullOrWhiteSpace(playerId)
             || !TryGetBattlefieldCardObject(playerZones, cardObjects, battlefieldId, out var battlefieldObjectId, out var battlefieldState)
             || !SourceObjectControlledByPlayerOrLegacyOwned(battlefieldState, playerId)
             || !BattlefieldTriggerSpecRules.TryGetTrigger(
                 battlefieldState.CardNo,
                 BattlefieldTriggerSpecRules.IsBattlefieldDefendRevealTopDrawSpellOrRecycleTrigger,
-                out var trigger)
-            || !playerZones.TryGetValue(playerId, out var zones)
-            || zones.MainDeck.Count == 0)
+                out var trigger))
         {
-            return new RecycleResult(events, rngCursor);
+            return [];
         }
 
-        var observer=new StackItemState($"field-defend-observe-{state.Tick}-{battlefieldObjectId}",playerId,battlefieldObjectId,
-            trigger.Kind,battlefieldState.CardNo);
+        var observer = new StackItemState($"field-defend-observe-{state.Tick}-{battlefieldObjectId}", playerId,
+            battlefieldObjectId, trigger.Kind, battlefieldState.CardNo);
+        var events = new List<GameEvent>();
+        ResolveBattlefieldDefenseReveal(state, playerZones, cardObjects, runePools, observer, trigger, sourceObjectId, events);
+        return events;
+    }
+
+    private static void ResolveBattlefieldDefenseReveal(MatchState state, Dictionary<string, PlayerZones> playerZones,
+        Dictionary<string, CardObjectState> cardObjects, Dictionary<string, RunePool> runePools,
+        StackItemState observer, TriggerSpec trigger, string sourceObjectId, List<GameEvent> events)
+    {
+        var playerId = observer.ControllerId;
+        var battlefieldObjectId = observer.SourceObjectId;
+        if (playerZones[playerId].MainDeck.Count == 0) return;
         BeforeDeckReveal(state, playerZones, cardObjects, observer, playerId, events);
-        zones=playerZones[playerId];
+        var zones = playerZones[playerId];
         var revealedObjectIds = TakeControlledMainDeckPrefix(cardObjects, playerId, zones.MainDeck, 1);
         if (revealedObjectIds.Length == 0)
-        {
-            return new RecycleResult(events, rngCursor);
-        }
+            return;
 
         var revealedObjectId = revealedObjectIds[0];
         var revealedIsSpell = cardObjects.TryGetValue(revealedObjectId, out var revealedState)
@@ -15765,9 +15773,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             new Dictionary<string, object?>
             {
                 ["playerId"] = playerId,
-                ["battlefieldId"] = battlefieldId,
+                ["battlefieldId"] = battlefieldObjectId,
                 ["battlefieldObjectId"] = battlefieldObjectId,
-                ["battlefieldCardNo"] = battlefieldState.CardNo,
+                ["battlefieldCardNo"] = observer.CardNo,
                 ["trigger"] = trigger.Kind,
                 ["sourceObjectId"] = sourceObjectId,
                 ["revealedObjectId"] = revealedObjectId,
@@ -15785,9 +15793,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ["zone"] = trigger.RevealSourceZone
             }));
 
-        var remaining=ObserveDeckCards(state,playerZones,cardObjects,observer,playerId,revealedObjectIds,"REVEAL",0,events,pools:runePools);
-        if(remaining.Length==0)return new RecycleResult(events,rngCursor);
-        zones=playerZones[playerId];
+        var remaining = ObserveDeckCards(state, playerZones, cardObjects, observer, playerId, revealedObjectIds, "REVEAL", 0, events, pools: runePools);
+        if (remaining.Length == 0) return;
+        zones = playerZones[playerId];
 
         if (revealedIsSpell)
         {
@@ -15827,8 +15835,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["destinationZone"] = trigger.RevealMissDestinationZone
                 }), playerZones, cardObjects));
         }
-
-        return new RecycleResult(events, rngCursor);
     }
 
     private static RecycleResult ResolveBattlefieldConquerRecycleRuneTrigger(

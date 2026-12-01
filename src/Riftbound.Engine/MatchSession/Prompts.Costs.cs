@@ -1115,7 +1115,8 @@ internal static partial class ActionPromptBuilder
         string battlefieldObjectId,
         IReadOnlyList<string> defenderObjectIds)
     {
-        if (string.IsNullOrWhiteSpace(defendingPlayerId)
+        if (CoreRuleEngine.IsInitialBattleDuel(state, out _)
+            || string.IsNullOrWhiteSpace(defendingPlayerId)
             || string.IsNullOrWhiteSpace(battlefieldObjectId)
             || !state.CardObjects.TryGetValue(battlefieldObjectId, out var battlefieldState)
             || !IsPromptBattlefieldCardObject(battlefieldState)
