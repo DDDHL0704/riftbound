@@ -29,11 +29,6 @@ function ruleChoiceLabel(prompt: Prompt | null): string | undefined {
   return pay?.metadata?.paymentWindow === "RULE_REPLACEMENT" && pay.label ? pay.label : undefined;
 }
 
-/** "等待对手支付费用" says more than "等待对手"; the server's waiting messages all start with 等待. */
-function waitingText(message?: string) {
-  return message?.startsWith("等待") ? message : "等待对手";
-}
-
 /**
  * Prompt messages that only restate the title ("请提交战斗伤害分配" under 分配战斗伤害, "当前玩家可让过优先行动权")
  * are left out; a message with its own content (why a choice is asked) stays.
@@ -103,8 +98,8 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
             <span title={OPENING_HINT[snapshot.openingRule as OpeningRule]}> · {openingTag(snapshot.openingRule)}</span>
           )}
         </p>
-        {/* One status line: what to do now, or what the opponent is doing. A decision box says it itself. */}
-        <h2 className="rail__title">{actionable || type === "MATCH_RESULT" ? ruleChoiceLabel(prompt) ?? view?.title ?? "行动" : waitingText(view?.message)}</h2>
+        {/* What to do now. A decision box says it itself; while the opponent acts, the dock beside the hand says so. */}
+        {(actionable || type === "MATCH_RESULT") && <h2 className="rail__title">{ruleChoiceLabel(prompt) ?? view?.title ?? "行动"}</h2>}
       </header>
 
       <DecisionBox

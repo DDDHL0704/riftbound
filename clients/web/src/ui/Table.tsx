@@ -457,6 +457,21 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     beginCardDrag(id, kind, e);
   };
 
+  // ---------- payment preview ----------
+  // Runes a play will exhaust or recycle, shown before anything is sent: the half-built pick's chosen costs, or
+  // the preset ones of the hand card under the pointer or being dragged (what a drop would pay with).
+  const payPlan = useMemo(() => {
+    const runeOf = (cost: string) => cost.split(":").pop() ?? cost;
+    let costs: string[] = [];
+    if (pick) costs = [...pick.action.requiredCosts, ...pick.sel.optionalCosts];
+    else {
+      const id = drag?.active ? drag.id : hover?.object?.objectId;
+      const play = id && me.zones.hand.includes(id) ? actions.get(id)?.find((a) => a.cmdType === "PLAY_CARD") : undefined;
+      if (play) costs = play.presetCosts;
+    }
+    return { tap: new Set(costs.filter(isTap).map(runeOf)), recycle: new Set(costs.filter(isRecycle).map(runeOf)) };
+  }, [pick, hover, drag?.active, drag?.id, actions, me.zones.hand]);
+
   // ---------- rendering ----------
   const marksFor = (id: string): CardMark[] => {
     const o = objects[id];
@@ -474,6 +489,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (o?.isDefending) marks.push("defending");
     if (drag?.active && drag.id === id) marks.push("dragging");
     if (recent.has(id)) marks.push("recent");
+    if (payPlan.recycle.has(id)) marks.push("payrecycle");
+    else if (payPlan.tap.has(id) && !o?.isExhausted) marks.push("paytap");
     return marks;
   };
 
@@ -631,6 +648,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           )}
 
           <div className="fields">
+            {/* The tempo controls sit at the foot of the right gutter, next to the player's own side and hand. */}
+            {!winner && (
+              <Dock
+                prompt={prompt}
+                pending={state.pending}
+                unused={myMainTurn ? [...actions].filter(([id, list]) => !isRune(id) && list.some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE")).length : 0}
+                respond={awaitingResponse}
+                waiting={!prompt?.actionable && snapshot.timing.roomStatus === "IN_PROGRESS" && promptType !== "MULLIGAN" ? prompt?.view?.message : undefined}
+              />
+            )}
             {battlefields.map((bf) => (
               <Battlefield
                 key={bf.battlefieldObjectId}
@@ -712,14 +739,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           {!winner && <StackShow snapshot={snapshot} meId={meId} />}
           {!winner && <LastPlayed snapshot={snapshot} meId={meId} onHover={hoverCard} />}
           {awaitingResponse && !winner && <div className="respond" aria-hidden />}
-          {!winner && (
-            <Dock
-              prompt={prompt}
-              pending={state.pending}
-              unused={myMainTurn ? [...actions].filter(([id, list]) => !isRune(id) && list.some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE")).length : 0}
-              respond={awaitingResponse}
-            />
-          )}
 
           <AnimatePresence>
             {pick && (
@@ -785,7 +804,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {/* The result page is the last word: a late play or reveal does not cover it. */}
         {!winner && <Spotlight meId={meId} />}
         {!winner && <RevealShow meId={meId} />}
-        <AnimatePresence>{hover && !drag?.active && <HoverPreview key={hover.cardNo + (hover.object?.objectId ?? "")} {...hover} />}</AnimatePresence>
+        <AnimatePresence>{hover && !drag?.active && (
+            <HoverPreview key={hover.cardNo + (hover.object?.objectId ?? "")} {...hover} docked={Boolean(hover.object && me.zones.hand.includes(hover.object.objectId))} />
+          )}</AnimatePresence>
         {drag?.active && (
           <div className="dragghost" style={{ left: drag.x - drag.ox, top: drag.y - drag.oy }} aria-hidden>
             <Card object={dragObject} cardNo={dragObject?.cardNo} size={drag.kind === "hand" ? "hand" : "board"} animate={false} />

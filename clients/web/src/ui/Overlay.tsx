@@ -24,9 +24,11 @@ type DockProps = {
   unused: number;
   /** The player must answer a response window; the pass button calls for attention. */
   respond?: boolean;
+  /** Set while the opponent acts: the server's waiting message, shown where the buttons were. */
+  waiting?: string;
 };
 
-export function Dock({ prompt, pending, unused, respond }: DockProps) {
+export function Dock({ prompt, pending, unused, respond, waiting }: DockProps) {
   const tempo = TEMPO.filter((t) => enabledCandidate(prompt, t.action));
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -46,6 +48,12 @@ export function Dock({ prompt, pending, unused, respond }: DockProps) {
   };
   const tap = enabledCandidate(prompt, "TAP_RUNE");
   const runes = (tap?.sources ?? []).map((s) => s.id).slice(0, Number(tap?.metadata?.maxBatchSize ?? 12));
+  if (waiting !== undefined)
+    return (
+      <div className="dock" onClick={(e) => e.stopPropagation()}>
+        <p className="dock__wait">{waiting.startsWith("等待") ? waiting : "等待对手"}</p>
+      </div>
+    );
   return (
     <div className={`dock${respond ? " dock--respond" : ""}`} onClick={(e) => e.stopPropagation()}>
       {runes.length >= 2 && (
