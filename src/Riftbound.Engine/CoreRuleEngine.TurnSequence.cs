@@ -70,10 +70,6 @@ public sealed partial class CoreRuleEngine
                     state = QueueBeginningUnitEventAbilities(state, events);
                     break;
                 case "SCORE":
-                    var firstScore = ApplyBattlefieldFirstTurnScore(state, player);
-                    events.AddRange(firstScore.Events);
-                    state = state with { PlayerScores = firstScore.PlayerScores, WinnerPlayerId = firstScore.WinnerPlayerId,
-                        UntilEndOfTurnEffects = firstScore.UntilEndOfTurnEffects };
                     if (state.WinnerPlayerId is null)
                     {
                         // Capture actual Hold actions before points change. Point prevention and draw replacement retain Hold.

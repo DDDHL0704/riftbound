@@ -90,7 +90,7 @@ public sealed partial class FullGameEndToEndTests
     internal sealed class BattlefieldOpening
     {
         private readonly MatchState initial;
-        private readonly MatchSession session;
+        private MatchSession session;
         private readonly RecordingMatchJournal journal = new();
         public IEnumerable<GameEvent> Events => journal.Entries.SelectMany(entry => entry.Events);
         public IReadOnlyList<GameEvent> LatestEvents => journal.Entries[^1].Events;
@@ -133,6 +133,28 @@ public sealed partial class FullGameEndToEndTests
         }
 
         public ValueTask Replay() => AssertActionLogReplaysToFinalStateHashOnlyAsync(initial, journal, current);
+
+        public async Task RestoreFromJournal()
+        {
+            var last = journal.Entries[^1];
+            var views = last.Snapshots.ToDictionary(p => p.Key, p => new RecoveredPlayerView(
+                p.Key, last.CompletedTick, last.CompletedEventSequence, p.Value,
+                last.CompletedTick, last.CompletedEventSequence, last.Prompts[p.Key]));
+            var frame = new MatchRecoveryFrame(session.RoomId, last.CompletedTick, last.CompletedEventSequence,
+                journal.Entries.Select(ToRecoveredCommand).ToArray(), ToRecoveredEvents(journal.Entries), views,
+                [], last.AuthoritativeState, initial) { OpeningSeed = last.OpeningSeed };
+            var engine = new CoreRuleEngine();
+            Assert.Empty(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands,
+                frame.Events, views, frame.AuthoritativeState, frame.CurrentTick));
+            Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default));
+            var restored = MatchSession.Restore(frame, engine, journal);
+            foreach (var player in State.Seats.Keys)
+            {
+                Assert.Equal(JsonSerializer.Serialize(session.PromptFor(player)),
+                    JsonSerializer.Serialize(restored.PromptFor(player)));
+            }
+            session = restored;
+        }
 
         public async Task Act(string player, GameCommand command)
         {

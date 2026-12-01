@@ -3,20 +3,22 @@ using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
-// Independent CN 190.6 / 191.5 checks for the two current start consumers.
+// CN 190.6 / 191.5 checks for captured battlefield start abilities.
 // A source can change control after capture; its current controller is not an oracle.
 internal static class BattlefieldStartRecoveryRules
 {
     private const string Damage = "CAPTURED_BATTLEFIELD_START_DAMAGE";
     private const string Draw = "CAPTURED_BATTLEFIELD_START_DESTROY_DRAW";
+    private const string Score = TriggerKinds.BattlefieldFirstTurnScore;
 
     internal static bool Valid(MatchState state, BattlefieldStartContext? context,
         string effect, string controller, string source, string? cardNo = null)
     {
-        if (context is null) return effect is not (Damage or Draw);
+        if (context is null) return effect is not (Damage or Draw or Score);
         var number = context.CardNo?.Replace('\u00b7', '-');
         var definition = effect == Damage && number == "UNL-212/219" && context.Damage == 1 && context.DrawCount == 0
-            || effect == Draw && number == "UNL-209/219" && context.Damage == 0 && context.DrawCount == 1;
+            || effect == Draw && number == "UNL-209/219" && context.Damage == 0 && context.DrawCount == 1
+            || effect == Score && CoreRuleEngine.ValidBattlefieldStartDefinition(context, effect, cardNo);
         return definition && context.SourceGeneration >= 0 && (cardNo is null || cardNo == context.CardNo)
             && !string.IsNullOrWhiteSpace(context.BattlefieldObjectId) && source == context.BattlefieldObjectId
             && context.ControllerId == controller && state.Seats.ContainsKey(controller)
@@ -30,9 +32,9 @@ internal static class BattlefieldStartRecoveryRules
     {
         if (frame.AuthoritativeState is not { } state) return [];
         var errors = new List<string>();
-        foreach (var item in state.TriggerQueue.Where(t => t.BattlefieldStart is not null || t.EffectKind is Damage or Draw))
+        foreach (var item in state.TriggerQueue.Where(t => t.BattlefieldStart is not null || t.EffectKind is Damage or Draw or Score))
             Check(item.TriggerId, item.BattlefieldStart, item.EffectKind, item.ControllerId, item.SourceObjectId, item.SourceCardNo);
-        foreach (var item in state.StackItems.Where(t => t.BattlefieldStart is not null || t.EffectKind is Damage or Draw))
+        foreach (var item in state.StackItems.Where(t => t.BattlefieldStart is not null || t.EffectKind is Damage or Draw or Score))
         {
             if (!item.StackItemId.StartsWith("ordered-", StringComparison.Ordinal))
                 errors.Add("captured battlefield start ability has no original ordered trigger identity");

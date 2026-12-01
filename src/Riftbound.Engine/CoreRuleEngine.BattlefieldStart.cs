@@ -14,6 +14,7 @@ public sealed partial class CoreRuleEngine
     private static MatchState QueueBattlefieldStartAbilities(MatchState state, List<GameEvent> events)
     {
         var queue = state.TriggerQueue.ToList();
+        var firstTurn = IsTurnPlayersFirstTurn(state);
         foreach (var id in state.PlayerZones.Values.SelectMany(z => z.Battlefields).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             if (!state.CardObjects.TryGetValue(id, out var source) || !IsBattlefieldCardObject(source) || source.IsFaceDown) continue;
@@ -22,8 +23,12 @@ public sealed partial class CoreRuleEngine
             var draw = source.ControllerId == state.TurnPlayerId && BattlefieldTriggerSpecRules.TryGetTrigger(source.CardNo,
                 BattlefieldTriggerSpecRules.IsBattlefieldTurnStartDestroyUnitDrawTrigger, out var drawSpec)
                 && drawSpec.DestroyCount == 1 ? drawSpec.DrawCount!.Value : 0;
-            if (damage == 0 && draw == 0) continue;
-            var effect = draw > 0 ? BattlefieldStartDrawEffect : BattlefieldStartDamageEffect;
+            var firstTurnScore = firstTurn && BattlefieldTriggerSpecRules.TryGetTrigger(source.CardNo,
+                BattlefieldTriggerSpecRules.IsBattlefieldFirstTurnScoreTrigger, out _);
+            if (damage == 0 && draw == 0 && !firstTurnScore) continue;
+            var effect = firstTurnScore ? TriggerKinds.BattlefieldFirstTurnScore
+                : draw > 0 ? BattlefieldStartDrawEffect : BattlefieldStartDamageEffect;
+            // CN 190.6.a–b. An uncontrolled battlefield's trigger uses the turn player.
             var controller = source.ControllerId ?? state.TurnPlayerId;
             var context = new BattlefieldStartContext(source.CardNo!, id, damage, source.ObjectGeneration, draw, controller);
             if (!ValidBattlefieldStart(state, context, effect, controller, id)) continue;
@@ -43,12 +48,14 @@ public sealed partial class CoreRuleEngine
                 && context.Damage == damage.DamageAmount
                 || effect == BattlefieldStartDrawEffect && context.Damage == 0
                 && BattlefieldTriggerSpecRules.TryGetTrigger(context.CardNo, BattlefieldTriggerSpecRules.IsBattlefieldTurnStartDestroyUnitDrawTrigger, out var draw)
-                && draw.DestroyCount == 1 && context.DrawCount == draw.DrawCount);
+                && draw.DestroyCount == 1 && context.DrawCount == draw.DrawCount
+                || effect == TriggerKinds.BattlefieldFirstTurnScore && context.Damage == 0 && context.DrawCount == 0
+                && BattlefieldTriggerSpecRules.TryGetTrigger(context.CardNo, BattlefieldTriggerSpecRules.IsBattlefieldFirstTurnScoreTrigger, out _));
 
     internal static bool ValidBattlefieldStart(MatchState state, BattlefieldStartContext? context,
         string effect, string controller, string source, string? cardNo = null)
     {
-        if (context is null) return effect is not (BattlefieldStartDamageEffect or BattlefieldStartDrawEffect);
+        if (context is null) return effect is not (BattlefieldStartDamageEffect or BattlefieldStartDrawEffect or TriggerKinds.BattlefieldFirstTurnScore);
         return ValidBattlefieldStartDefinition(context, effect, cardNo) && state.TurnStartStep == "SCORE"
             && state.Phase == MatchPhases.TurnStart && state.Seats.ContainsKey(controller)
             && context.ControllerId == controller
@@ -59,6 +66,7 @@ public sealed partial class CoreRuleEngine
     private static StackResolutionResult ResolveBattlefieldStart(MatchState state, StackItemState item)
     {
         var context = item.BattlefieldStart!;
+        if (item.EffectKind == TriggerKinds.BattlefieldFirstTurnScore) return ResolveBattlefieldStartScore(state, item);
         if (context.DrawCount > 0) return ResolveBattlefieldStartDraw(state, item);
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value);
@@ -104,6 +112,43 @@ public sealed partial class CoreRuleEngine
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, PlayerScores = draw.PlayerScores,
             WinnerPlayerId = draw.WinnerPlayerId, RngCursor = draw.RngCursor, Events = events,
             ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones) };
+    }
+
+    private static StackResolutionResult ResolveBattlefieldStartScore(MatchState state, StackItemState item)
+    {
+        var result = NoopStackResolutionResult(state);
+        var context = item.BattlefieldStart!;
+        if (!BattlefieldTriggerSpecRules.TryGetTrigger(context.CardNo,
+            BattlefieldTriggerSpecRules.IsBattlefieldFirstTurnScoreTrigger, out var spec))
+            return result;
+
+        // Each player gains the point on their own first turn, even if the
+        // opponent controlled the battlefield when the ability triggered.
+        var player = state.TurnPlayerId;
+        var amount = spec.ScoreAmount!.Value;
+        string[] sources = [context.BattlefieldObjectId];
+        if (TryBuildBattlefieldScorePreventedEvent(state, player, item.EffectKind, sources, out var blocked)
+            && blocked is not null)
+            return result with { Events = [blocked] };
+
+        var events = new List<GameEvent>();
+        if (TryPreventPointGain(state, player, amount, item.EffectKind, context.BattlefieldObjectId, events))
+            return result with { Events = events };
+
+        var scores = NormalizeScoresForSeats(state);
+        scores[player] += amount;
+        // CN 468–470. Gaining a point this way leaves Conquer and Hold available.
+        events.Add(new("BATTLEFIELD_TRIGGER_RESOLVED", $"{player} 因战场获得分数", new Dictionary<string, object?>
+        {
+            ["playerId"] = player, ["trigger"] = item.EffectKind, ["sourceObjectIds"] = sources,
+            ["amount"] = amount, ["score"] = scores[player], ["stackItemId"] = item.StackItemId
+        }));
+        events.Add(new("SCORE_GAINED", $"{player} 获得 {amount} 分", new Dictionary<string, object?>
+        {
+            ["playerId"] = player, ["reason"] = item.EffectKind, ["sourceObjectIds"] = sources,
+            ["amount"] = amount, ["score"] = scores[player]
+        }));
+        return result with { PlayerScores = scores, Events = events };
     }
 
 }

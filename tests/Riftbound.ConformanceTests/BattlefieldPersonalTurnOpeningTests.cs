@@ -1,4 +1,5 @@
 using Riftbound.Contracts;
+using Riftbound.Engine;
 using Xunit;
 using BattlefieldOpening = Riftbound.ConformanceTests.FullGameEndToEndTests.BattlefieldOpening;
 
@@ -13,12 +14,17 @@ public sealed class BattlefieldPersonalTurnOpeningTests
     {
         var second = first == "P1" ? "P2" : "P1";
         var game = await BattlefieldOpening.Start($"first-turn-battlefields-{first}", "OGN·284/298", "OGN·290/298", first);
+        AssertGloryArenaWaitingForResponses(game, first, first);
+        await game.Act(first, new PassPriorityCommand());
+        AssertGloryArenaWaitingForResponses(game, first, second);
+        await game.RestoreFromJournal();
         await game.PassResponses();
         Assert.Equal(1, game.State.PlayerScores[first]);
         Assert.Equal(0, game.State.PlayerScores[second]);
         Assert.Equal(3, game.State.PlayerZones[first].Base.Count);
 
         await game.Act(first, new EndTurnCommand());
+        AssertGloryArenaWaitingForResponses(game, second, second);
         await game.PassResponses();
         Assert.Equal(1, game.State.PlayerScores[second]);
         Assert.Equal(4, game.State.PlayerZones[second].Base.Count);
@@ -32,6 +38,17 @@ public sealed class BattlefieldPersonalTurnOpeningTests
         Assert.Equal(1, game.State.PlayerScores[second]);
         Assert.Equal(6, game.State.PlayerZones[second].Base.Count);
         await game.Replay();
+    }
+
+    private static void AssertGloryArenaWaitingForResponses(BattlefieldOpening game, string turnPlayer, string priority)
+    {
+        Assert.Equal(0, game.State.PlayerScores[turnPlayer]);
+        Assert.Equal(MatchPhases.TurnStart, game.State.Phase);
+        Assert.Equal(priority, game.State.PriorityPlayerId);
+        var skill = Assert.Single(game.State.StackItems);
+        Assert.Equal(game.Battlefield("P2", "OGN·290/298"), skill.SourceObjectId);
+        Assert.Equal(turnPlayer, skill.ControllerId);
+        Assert.DoesNotContain(game.LatestEvents, e => e.Kind is "SCORE_GAINED" or "RUNES_CALLED");
     }
 
     [Theory]

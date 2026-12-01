@@ -634,7 +634,7 @@ public sealed partial class ConformanceFixtureRunnerTests
     }
 
     [Fact]
-    public async Task P79BattlefieldStaticFirstTurnScoreGainsOneScore()
+    public async Task P79BattlefieldFirstTurnSkillGainsOneScore()
     {
         var state = BattlefieldFirstTurnScoreState();
 
@@ -645,6 +645,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.True(result.Accepted);
+        result = await TurnSequenceTestDriver.Complete(result);
         Assert.Equal("P2", result.State.TurnPlayerId);
         Assert.Equal(1, result.State.PlayerScores["P2"]);
         Assert.Null(result.State.WinnerPlayerId);
@@ -659,28 +660,43 @@ public sealed partial class ConformanceFixtureRunnerTests
     }
 
     [Fact]
-    public async Task P79BattlefieldStaticFirstTurnScoreIgnoresBattlefieldControlChange()
+    public async Task P79BattlefieldFirstTurnSkillPointAndHoldScoreAreSeparate()
     {
         var state = BattlefieldFirstTurnScoreState();
-        var dirtyObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        dirtyObjects["P1-BATTLEFIELD-GLORY-ARENA"] = dirtyObjects["P1-BATTLEFIELD-GLORY-ARENA"] with
+        const string field = "P1-BATTLEFIELD-GLORY-ARENA";
+        const string unit = "P2-HOLDER";
+        var cards = new Dictionary<string, CardObjectState>(state.CardObjects, StringComparer.Ordinal)
         {
-            ControllerId = "P2"
+            [field] = state.CardObjects[field] with { ControllerId = "P2" },
+            [unit] = new(unit, tags: [CardObjectTags.UnitCard], ownerId: "P2", controllerId: "P2", power: 2)
+        };
+        var zones = new Dictionary<string, PlayerZones>(state.PlayerZones, StringComparer.Ordinal)
+        {
+            ["P1"] = state.PlayerZones["P1"] with { Battlefields = [field, unit] }
+        };
+        var locations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations, StringComparer.Ordinal)
+        {
+            [field] = new("P1", "BATTLEFIELD", field),
+            [unit] = new("P1", "BATTLEFIELD", field)
         };
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state with { CardObjects = dirtyObjects },
+            state with { CardObjects = cards, PlayerZones = zones, ObjectLocations = locations },
             new PlayerIntent("intent-p7-9-battlefield-first-turn-score-control-change", "P1", "END_TURN"),
             new EndTurnCommand(),
             CancellationToken.None);
 
         Assert.True(result.Accepted);
+        Assert.Equal("P2", Assert.Single(result.State.StackItems).ControllerId);
+        result = await TurnSequenceTestDriver.Complete(result);
         Assert.Equal("P2", result.State.TurnPlayerId);
-        Assert.Equal(1, result.State.PlayerScores["P2"]);
+        Assert.Equal(2, result.State.PlayerScores["P2"]);
+        Assert.Contains(result.Events, e => e.Kind == "BATTLEFIELD_HELD");
         Assert.Contains(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_FIRST_TURN_GAIN_SCORE", StringComparison.Ordinal));
-        var scoreEvent = Assert.Single(result.Events, gameEvent => string.Equals(gameEvent.Kind, "SCORE_GAINED", StringComparison.Ordinal));
+        var scoreEvent = Assert.Single(result.Events, e => e.Kind == "SCORE_GAINED"
+            && Equals(e.Payload["reason"], TriggerKinds.BattlefieldFirstTurnScore));
         Assert.Equal("P2", scoreEvent.Payload["playerId"]);
         Assert.Equal(1, scoreEvent.Payload["amount"]);
     }
@@ -716,6 +732,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.True(result.Accepted);
+        result = await TurnSequenceTestDriver.Complete(result);
         Assert.Equal("P2", result.State.TurnPlayerId);
         // Official SFD 209: "from here" never prevents Glory Arena's separate score.
         Assert.Equal(1, result.State.PlayerScores["P2"]);
@@ -757,6 +774,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.True(result.Accepted);
+        result = await TurnSequenceTestDriver.Complete(result);
         Assert.Equal("P2", result.State.TurnPlayerId);
         // Official SFD 209: "from here" never prevents Glory Arena's separate score.
         Assert.Equal(1, result.State.PlayerScores["P2"]);
