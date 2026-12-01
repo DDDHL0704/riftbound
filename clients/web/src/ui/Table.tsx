@@ -183,7 +183,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const destinationsOf = (id: string): string[] => (moveOf(id)?.requirement?.destinationChoices ?? []).map((d: { id: string }) => d.id);
   // The server lists every legal target combination (#734): a target step offers only cards that extend the
   // targets chosen so far into one of them, and may be left empty only if the chosen ones already form one.
-  const legalSelections: string[][] | null = Array.isArray(pick?.action.requirement?.legalTargetSelections) ? pick!.action.requirement!.legalTargetSelections : null;
+  // An empty list means the targets constrain nothing between them (the server skips listing them, e.g. 星落 may
+  // hit any unit twice); a play is only offered when it has a legal target, so empty never means "none".
+  const listed = pick?.action.requirement?.legalTargetSelections;
+  const legalSelections: string[][] | null = Array.isArray(listed) && listed.length ? listed : null;
   const targetIndex = currentStep?.role === "target" && !currentStep.mode ? Number(currentStep.key.slice("target-".length)) : -1;
   const fitsSoFar = (s: string[]) => pick!.sel.targets.slice(0, targetIndex).every((id, k) => s[k] === id);
   const skipAllowed = !legalSelections || targetIndex < 0 || legalSelections.some((s) => s.length === targetIndex && fitsSoFar(s));
