@@ -746,6 +746,8 @@ public sealed partial class ConformanceFixtureRunnerTests
     [Fact]
     public async Task P79BattlefieldScoreDelayDoesNotAffectOtherBattlefieldsAfterControlChange()
     {
+        const string monument = "P1-BATTLEFIELD-FORGOTTEN-MONUMENT";
+        const string holder = "P2-HOLDER";
         var baseState = BattlefieldFirstTurnScoreState();
         var state = baseState with
         {
@@ -753,17 +755,23 @@ public sealed partial class ConformanceFixtureRunnerTests
             {
                 ["P1"] = baseState.PlayerZones["P1"] with
                 {
-                    Battlefields = ["P1-BATTLEFIELD-GLORY-ARENA", "P1-BATTLEFIELD-FORGOTTEN-MONUMENT"]
+                    Battlefields = ["P1-BATTLEFIELD-GLORY-ARENA", monument, holder]
                 }
             },
             CardObjects = new Dictionary<string, CardObjectState>(baseState.CardObjects, StringComparer.Ordinal)
             {
-                ["P1-BATTLEFIELD-FORGOTTEN-MONUMENT"] = new(
-                    "P1-BATTLEFIELD-FORGOTTEN-MONUMENT",
+                [monument] = new(
+                    monument,
                     cardNo: "SFD·209/221",
                     tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
                     ownerId: "P1",
-                    controllerId: "P2")
+                    controllerId: "P2"),
+                [holder] = new(holder, tags: [CardObjectTags.UnitCard], ownerId: "P2", controllerId: "P2", power: 2)
+            },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(baseState.ObjectLocations, StringComparer.Ordinal)
+            {
+                [monument] = new("P1", "BATTLEFIELD", monument),
+                [holder] = new("P1", "BATTLEFIELD", monument)
             }
         };
 
@@ -779,7 +787,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         // Official SFD 209: "from here" never prevents Glory Arena's separate score.
         Assert.Equal(1, result.State.PlayerScores["P2"]);
         var prevented = Assert.Single(result.Events, e => e.Kind == "BATTLEFIELD_SCORE_PREVENTED");
-        Assert.Equal(new[] { "P1-BATTLEFIELD-FORGOTTEN-MONUMENT" }, Assert.IsType<string[]>(prevented.Payload["sourceObjectIds"]));
+        Assert.Equal(new[] { monument }, Assert.IsType<string[]>(prevented.Payload["sourceObjectIds"]));
         var scoreEvent = Assert.Single(result.Events, e => e.Kind == "SCORE_GAINED");
         Assert.Equal("BATTLEFIELD_FIRST_TURN_GAIN_SCORE", scoreEvent.Payload["reason"]);
         Assert.Equal("P2", scoreEvent.Payload["playerId"]);
