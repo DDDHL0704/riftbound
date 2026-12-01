@@ -1541,10 +1541,7 @@ public sealed partial class FullGameEndToEndTests
 
         await AssertActionLogReplaysToFinalStateHashOnlyAsync(initialState, journal, result);
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.DeclareBattle, StringComparison.Ordinal));
-        var runeSelection = Assert.Single(journal.Entries, entry => entry.CommandType == CommandTypes.PayCost);
-        var payment = Assert.IsType<PayCostCommand>(GameCommandJsonMapper.Map(runeSelection.RawCommand!.Value));
-        Assert.Equal(CoreRuleEngine.RuleChoiceWindow, payment.PaymentWindow);
-        Assert.Single(payment.PaymentChoiceIds!);
+        Assert.DoesNotContain(journal.Entries, entry => entry.CommandType == CommandTypes.PayCost);
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
         AssertScoreVictory(result);
     }
@@ -22598,12 +22595,6 @@ public sealed partial class FullGameEndToEndTests
                 }
                 else command = new ChooseCardsCommand(cardChoice.ChoiceId, cardChoice.ChoiceWindow,
                     cardChoice.LegalObjectIds.Take(cardChoice.ChoiceWindow == "END_STEP_RUNE_TARGETS" ? cardChoice.MaxCount : cardChoice.RequiredCount).ToArray());
-            }
-            else if (result.State.PendingRuleChoice is { Request.Kind: "BATTLEFIELD_CONQUEST_RECYCLE_RUNE" } rune)
-            {
-                playerId = rune.Request.PlayerId;
-                var firstRune = result.State.PlayerZones[playerId].Base.First(id => rune.Request.Options.Any(option => option.Id == id));
-                command = new PayCostCommand(rune.Request.Id, CoreRuleEngine.RuleChoiceWindow, [firstRune]);
             }
             else if (result.State.PendingPayment is { } payment && payment.LegalPaymentChoiceIds.Contains("DECLINE"))
             {

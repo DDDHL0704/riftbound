@@ -57,6 +57,13 @@ internal static class RuneRecycleDestinationSqlAcceptance
                 && current.PlayerZones["P1"].RuneDeck.SequenceEqual(["BOTTOM"]), "Death skill must precede conquest rune recycling.");
             await Submit(current.PriorityPlayerId!, new PassPriorityCommand());
             await Submit(current.PriorityPlayerId!, new PassPriorityCommand());
+            Check(current.StackItems.Count == 1
+                && current.StackItems[0].EffectKind == TriggerKinds.BattlefieldConquerRecycleRune
+                && current.PlayerZones["P1"].RuneDeck.SequenceEqual(["BOTTOM"]), "The conquest skill must be on the chain before recycling.");
+            await Submit(current.PriorityPlayerId!, new PassPriorityCommand());
+            Check(current.PlayerZones["P1"].RuneDeck.SequenceEqual(["BOTTOM"]), "The rune must remain in base until both players pass.");
+            await Submit(current.PriorityPlayerId!, new PassPriorityCommand());
+            Check(current.PendingRuleChoice is null, "The erratum requires automatic recycling.");
             Check(current.PlayerZones["P1"].MainDeck.SequenceEqual(["D1"]) && current.PlayerZones["P1"].RuneDeck.SequenceEqual(["BOTTOM", "RUNE"]), "Preserve main deck and return rune to rune-deck bottom.");
             Check(current.ObjectLocations["RUNE"].Zone == "RUNE_DECK" && !current.CardObjects["RUNE"].IsExhausted, "Returned rune location/readiness mismatch.");
             Check(current.RunePools["P1"] == initial.RunePools["P1"], "Effect recycling must not create resource power.");
