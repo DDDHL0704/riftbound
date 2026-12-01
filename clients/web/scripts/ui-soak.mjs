@@ -147,7 +147,8 @@ const STEP = async () => {
     return "pick:cancel-empty:" + what;
   }
 
-  if (title === "等待对手" || title === "对局结束") return null;
+  // While the opponent acts, the dock beside the hand says so (the rail shows no title then).
+  if (title === "对局结束" || document.querySelector(".dock__wait")) return null;
 
   // 2. Sidebar panels for prompts that are not plain main actions.
   if (title === "起手调度") {

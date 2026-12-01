@@ -651,6 +651,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           )}
 
           <div className="fields">
+            {/* The last plays sit at the top of the right gutter, beside the battlefields and clear of both sides' piles. */}
+            {!winner && <LastPlayed meId={meId} onHover={hoverCard} />}
             {/* The tempo controls sit at the foot of the right gutter, next to the player's own side and hand. */}
             {!winner && (
               <Dock
@@ -739,7 +741,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           </div>
 
 
-          {!winner && <LastPlayed meId={meId} onHover={hoverCard} />}
           {awaitingResponse && !winner && <div className="respond" aria-hidden />}
 
           <AnimatePresence>
