@@ -176,6 +176,13 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.True(result.Accepted);
+        Assert.DoesNotContain(result.Events, e => e.Kind == "UNIT_TOKEN_CREATED");
+        result = await OfficialGraveyardRecastTests.Top(result.State);
+        var placement = Assert.IsType<RuleChoiceContinuation>(result.State.PendingRuleChoice);
+        result = await new CoreRuleEngine().ResolveAsync(result.State,
+            new PlayerIntent("warhawk-destination", "P1", CommandTypes.PayCost),
+            new PayCostCommand(placement.Request.Id, "RULE_REPLACEMENT", ["BATTLEFIELD:P2-BATTLEFIELD-HUNTING-GROUNDS"]), default);
+        Assert.True(result.Accepted, result.ErrorMessage);
         var triggerEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_OVERKILL_CREATE_WARHAWK", StringComparison.Ordinal));
@@ -975,8 +982,8 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal(1, result.State.RunePools["P1"].Mana);
         var payment = result.State.PendingPayment;
         Assert.NotNull(payment);
-        Assert.Equal("TRIGGER_PAYMENT", payment.PaymentWindow);
-        Assert.Equal(["SPEND_MANA:1", "DECLINE"], payment.LegalPaymentChoiceIds);
+        Assert.Equal("TRIGGER_COST_CONFIRMATION", payment.PaymentWindow);
+        Assert.Equal(["RETURN_UNIT:P1-BATTLEFIELD-SAND-ATTACKER", "DECLINE"], payment.LegalPaymentChoiceIds);
         Assert.Contains("P1-BATTLEFIELD-SAND-ATTACKER", result.State.PlayerZones["P1"].Battlefields);
         Assert.DoesNotContain("P1-BATTLEFIELD-SAND-ATTACKER", result.State.PlayerZones["P1"].Hand);
         Assert.Contains("P1-BATTLEFIELD-SAND-ATTACKER", result.State.CardObjects.Keys);
@@ -991,7 +998,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var paid = await engine.ResolveAsync(
             result.State,
             new PlayerIntent("intent-p7-9-battlefield-sand-soldier-pay", "P1", "PAY_COST"),
-            new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["SPEND_MANA:1"]),
+            new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["RETURN_UNIT:P1-BATTLEFIELD-SAND-ATTACKER"]),
             CancellationToken.None);
 
         Assert.True(paid.Accepted);
@@ -1000,6 +1007,8 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Contains("P1-BATTLEFIELD-SAND-ATTACKER", paid.State.PlayerZones["P1"].Hand);
         Assert.DoesNotContain("P1-BATTLEFIELD-SAND-ATTACKER", paid.State.PlayerZones["P1"].Battlefields);
         CardZoneTestAssertions.RetainedOutsidePlay(paid.State, "P1-BATTLEFIELD-SAND-ATTACKER", "HAND");
+        Assert.DoesNotContain(paid.Events, e => e.Kind == "UNIT_TOKEN_CREATED");
+        paid = await OfficialGraveyardRecastTests.Top(paid.State);
         var triggerEvent = Assert.Single(paid.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_PAY_1_RETURN_UNIT_CREATE_SAND_SOLDIER", StringComparison.Ordinal));

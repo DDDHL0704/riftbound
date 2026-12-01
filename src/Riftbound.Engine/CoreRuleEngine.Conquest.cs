@@ -155,7 +155,7 @@ public sealed partial class CoreRuleEngine
         recastTriggers = recastTriggers.Concat(CaptureBattlefieldConquestLook(playerZones,cardObjects,
             playerId,battlefieldId,resolutionTick)).ToArray();
         recastTriggers = recastTriggers.Concat(CaptureBattlefieldConquest(playerZones, cardObjects,
-            playerId, battlefieldId, sourceObjectId, resolutionTick)).ToArray();
+            playerId, battlefieldId, sourceObjectId, assignedOverkillDamageToEnemyUnits, resolutionTick)).ToArray();
         recastTriggers = recastTriggers.Concat(CaptureBattlefieldConquestMill(playerZones, cardObjects,
             playerId, battlefieldId, sourceObjectId, resolutionTick)).ToArray();
         recastTriggers = recastTriggers.Concat(CaptureBattlefieldConquestDiscardDraw(state with { PlayerZones = playerZones,
@@ -225,27 +225,6 @@ public sealed partial class CoreRuleEngine
         {
             pendingPayment = battlefieldGoldPendingPayment;
         }
-        if (TryOpenBattlefieldConquerPayOneReturnUnitCreateSandSoldierPaymentWindow(
-                playerZones,
-                cardObjects,
-                playerId,
-                battlefieldId,
-                sourceObjectId,
-                resolutionTick,
-                events,
-                out var battlefieldSandSoldierPendingPayment))
-        {
-            pendingPayment = battlefieldSandSoldierPendingPayment;
-        }
-        TryResolveBattlefieldConquerOverkillCreateWarhawkTrigger(
-            playerZones,
-            cardObjects,
-            playerId,
-            battlefieldId,
-            sourceObjectId,
-            assignedOverkillDamageToEnemyUnits,
-            events, untilEndOfTurnEffects);
-
         var objectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
         foreach (var objectId in cardObjects.Keys.Where(id => !originalObjectIds.Contains(id)))
         {
@@ -337,7 +316,7 @@ public sealed partial class CoreRuleEngine
         var events = new List<GameEvent>();
         if (returned)
         {
-            var payment = TriggerCostPayment(item);
+            var payment = TriggerCostPayment(state, item);
             events.Add(new("BATTLEFIELD_TRIGGER_RESOLVED", $"{item.ControllerId} 的征服回手来源单位返回手牌",
                 new Dictionary<string, object?> { ["playerId"] = item.ControllerId,
                     ["battlefieldId"] = context.BattlefieldObjectId, ["battlefieldObjectId"] = context.BattlefieldObjectId,

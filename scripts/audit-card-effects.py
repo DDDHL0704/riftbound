@@ -3257,7 +3257,7 @@ def battle_win_and_paid_combat_route(card: dict, clause: dict, sources: Sources)
             ("CoreRuleEngine.TriggerCosts.cs", "LeadingTriggerCost", [
                 "SelectedUnitEventSpec(unitEvent)", "Power: eventSpec.LeadingPowerCost", "PowerTrait: eventSpec.LeadingPowerTrait"]),
             ("CoreRuleEngine.TriggerCosts.cs", "PrepareTriggerCostConfirmation", [
-                "PendingPayment = cost.Power + cost.Mana > 0 ? TriggerCostPayment(item) : null"]),
+                "PendingPayment = cost.Power + cost.Mana > 0 ? TriggerCostPayment(state, item) : null"]),
             ("CoreRuleEngine.TriggerCosts.cs", "TriggerCostPayment", [
                 "TriggerCostWindow, item.ControllerId", "powerCost: LeadingTriggerCost(item)!.Power",
                 "powerCostByTrait: LeadingTriggerCost(item)!.PowerTrait", 'legalPaymentChoiceIds: ["PAY", "DECLINE"]']),

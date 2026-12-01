@@ -243,6 +243,153 @@ public sealed class BattlefieldConquestOpeningTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public async Task ImperialShrineConfirmationOffersBothLocalUnitsAndThenPlayersCanRespond(int returnedIndex)
+    {
+        const string shrine = "SFD·207/221";
+        const string otherField = "OGN·294/298";
+        var game = await BattlefieldOpening.Start($"imperial-shrine-{returnedIndex}", otherField, shrine);
+        var field = game.Battlefield("P2", shrine);
+        var other = game.Battlefield("P1", otherField);
+        var remoteUnit = await game.PlayUnitToBase();
+        await game.Round();
+        await game.MoveToUncontrolledBattlefield(remoteUnit, other);
+        var first = await game.PlayUnitToBase();
+        await game.Round();
+        var second = await game.PlayUnitToBase();
+        await game.Round();
+        var rune = game.State.PlayerZones["P1"].Base.First(id => game.State.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard));
+        await game.Act("P1", new TapRuneCommand(rune));
+        await game.Act("P1", new MoveUnitCommand(first, "BASE", $"BATTLEFIELD:{field}", SourceObjectIds: [first, second]));
+        await AdvanceToTokenConquest(game, field, TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier);
+
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        var prompt = game.PromptFor("P1");
+        var step = Assert.Single(Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.PayCost && c.Enabled).SelectionSteps!);
+        Assert.Equal(new[] { "DECLINE", $"RETURN_UNIT:{first}", $"RETURN_UNIT:{second}" }.Order(),
+            step.Choices.Select(choice => choice.Id).Order());
+        Assert.DoesNotContain(remoteUnit, step.Choices.SelectMany(choice => choice.ObjectIds ?? []));
+        Assert.DoesNotContain(CommandTypes.PayCost, game.PromptFor("P2").EnabledActions());
+        await game.RestoreFromJournal();
+
+        var mana = game.State.RunePools["P1"].Mana;
+        var selected = returnedIndex == 0 ? first : second;
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow,
+            [returnedIndex < 0 ? "DECLINE" : $"RETURN_UNIT:{selected}"]));
+        Assert.DoesNotContain(game.Events, e => e.Kind == "UNIT_TOKEN_CREATED");
+        if (returnedIndex < 0)
+        {
+            Assert.Equal(mana, game.State.RunePools["P1"].Mana);
+            Assert.All(new[] { first, second }, id => Assert.Equal(field, game.State.ObjectLocations[id].BattlefieldObjectId));
+        }
+        else
+        {
+            Assert.Contains(selected, game.State.PlayerZones["P1"].Hand);
+            Assert.Equal(mana - 1, game.State.RunePools["P1"].Mana);
+            await game.RestoreFromJournal();
+            await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+            Assert.DoesNotContain(game.Events, e => e.Kind == "UNIT_TOKEN_CREATED");
+            await game.PassResponses();
+            var token = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == "SFD·T02");
+            Assert.Equal(field, game.State.ObjectLocations[token.ObjectId].BattlefieldObjectId);
+            Assert.True(token.IsExhausted);
+        }
+        Assert.Equal(other, game.State.ObjectLocations[remoteUnit].BattlefieldObjectId);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("BASE")]
+    [InlineData("OTHER")]
+    [InlineData("HUNTING_GROUNDS")]
+    public async Task HuntingGroundsOffersOrdinaryTokenLocationsAfterResponses(string location)
+    {
+        const string huntingGrounds = "UNL-217/219";
+        const string otherField = "OGN·294/298";
+        var game = await BattlefieldOpening.Start($"hunting-grounds-{location}", otherField, huntingGrounds);
+        var field = game.Battlefield("P2", huntingGrounds);
+        var other = game.Battlefield("P1", otherField);
+        var remote = await game.PlayUnitToBase();
+        await game.Act("P1", new EndTurnCommand());
+        var defender = await game.PlayUnitToBase("P2");
+        await game.Act("P2", new EndTurnCommand());
+
+        await game.MoveToUncontrolledBattlefield(remote, other);
+        var attackers = new List<string> { await game.PlayUnitToBase() };
+        await game.Act("P1", new EndTurnCommand());
+        await game.MoveToUncontrolledBattlefield(defender, field, "P2");
+        await game.Act("P2", new EndTurnCommand());
+        for (var turn = 0; turn < 4; turn++)
+        {
+            attackers.Add(await game.PlayUnitToBase());
+            await game.Round();
+            if (attackers.Sum(id => game.State.CardObjects[id].Power) >= game.State.CardObjects[defender].Power + 3)
+                break;
+        }
+        Assert.True(attackers.Sum(id => game.State.CardObjects[id].Power) >= game.State.CardObjects[defender].Power + 3);
+        await game.Act("P1", new MoveUnitCommand(attackers[0], "BASE", $"BATTLEFIELD:{field}", SourceObjectIds: attackers));
+        await AdvanceToTokenConquest(game, field, TriggerKinds.BattlefieldConquerOverkillCreateWarhawk);
+        var conquest = Assert.Single(game.Events, e => e.Kind == "BATTLEFIELD_CONQUERED"
+            && Equals(e.Payload.GetValueOrDefault("battlefieldId"), field) && Equals(e.Payload.GetValueOrDefault("playerId"), "P1"));
+        Assert.True(Assert.IsType<int>(conquest.Payload["assignedOverkillDamageToEnemyUnits"]) >= 3);
+        Assert.Equal(TriggerKinds.BattlefieldConquerOverkillCreateWarhawk, game.State.StackItems[^1].EffectKind);
+        for (var response = 0; response < 2; response++)
+        {
+            Assert.DoesNotContain(game.Events, e => e.Kind == "UNIT_TOKEN_CREATED");
+            await game.Act(Assert.IsType<string>(game.State.PriorityPlayerId), new PassPriorityCommand());
+        }
+        var placement = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        var prompt = game.PromptFor("P1");
+        var stepChoices = Assert.Single(Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.PayCost && c.Enabled).SelectionSteps!);
+        Assert.Equal(new[] { "BASE", $"BATTLEFIELD:{field}", $"BATTLEFIELD:{other}" }.Order(), stepChoices.Choices.Select(c => c.Id).Order());
+        Assert.DoesNotContain(CommandTypes.PayCost, game.PromptFor("P2").EnabledActions());
+        await game.RestoreFromJournal();
+        var selected = location == "BASE" ? null : location == "OTHER" ? other : field;
+        await game.Act("P1", new PayCostCommand(placement.Request.Id, "RULE_REPLACEMENT",
+            [selected is null ? "BASE" : $"BATTLEFIELD:{selected}"]));
+        var warhawk = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == "UNL·T02");
+        Assert.Equal(new ObjectLocationState("P1", selected is null ? "BASE" : "BATTLEFIELD", selected),
+            game.State.ObjectLocations[warhawk.ObjectId]);
+        Assert.Contains(CardObjectTags.Spellshield, warhawk.Tags);
+        await game.Replay();
+    }
+
+    private static async Task AdvanceToTokenConquest(BattlefieldOpening game, string field, string effect)
+    {
+        for (var step = 0; step < 20; step++)
+        {
+            if (game.State.StackItems.Any(item => item.EffectKind == effect)) return;
+            var prompts = game.State.Seats.Keys.Select(game.PromptFor).ToArray();
+            if (prompts.FirstOrDefault(p => p.EnabledActions().Contains(CommandTypes.OrderTriggers)) is { } ordering)
+            {
+                var candidate = Assert.Single(ordering.Candidates!, c => c.Action == CommandTypes.OrderTriggers && c.Enabled);
+                var metadata = JsonSerializer.SerializeToElement(candidate.Metadata);
+                var ids = metadata.GetProperty("orderedTriggerIds").EnumerateArray().Select(id => id.GetString()!).ToArray();
+                // The prompt orders skills by resolution, with the top of the chain first.
+                var ordered = ids.OrderByDescending(id => game.State.TriggerQueue.Any(t => t.TriggerId == id && t.EffectKind == effect)).ToArray();
+                await game.Act(ordering.PlayerId, new OrderTriggersCommand(OrderedTriggerIds: ordered));
+            }
+            else if (prompts.FirstOrDefault(p => p.EnabledActions().Contains(CommandTypes.AssignCombatDamage)) is { } assignment)
+                await game.Act(assignment.PlayerId, new AssignCombatDamageCommand(game.State.BattleState.BattleId!, field,
+                    CombatTestDriver.Assignments(assignment)));
+            else if (game.State.PriorityPlayerId is { } priority)
+                await game.Act(priority, new PassPriorityCommand());
+            else if (game.State.FocusPlayerId is { } focus)
+                await game.Act(focus, new PassFocusCommand());
+            else
+            {
+                var declaration = Assert.Single(prompts, p => p.EnabledActions().Contains(CommandTypes.DeclareBattle));
+                var battle = game.State.BattleState;
+                await game.Act(declaration.PlayerId, new DeclareBattleCommand(field,
+                    battle.AttackerObjectIds, battle.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]));
+            }
+        }
+        throw new InvalidOperationException($"The conquest of {field} did not reach {effect}.");
+    }
+
     private static async Task<(BattlefieldOpening Game, string Field, PlayerZones Before)> Conquer(string cardNo)
     {
         var game = await BattlefieldOpening.Start($"battlefield-conquest-{cardNo}", "OGN·294/298", cardNo);

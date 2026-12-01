@@ -9,7 +9,11 @@ public sealed record BattlefieldConquestContext(
     [property: JsonRequired] string CardNo,
     [property: JsonRequired] string ControllerId,
     [property: JsonRequired] string ConquestSourceObjectId,
-    [property: JsonRequired] long ConquestTick);
+    [property: JsonRequired] long ConquestTick)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int AssignedOverkillDamage { get; init; }
+}
 
 public sealed partial class CoreRuleEngine
 {
@@ -19,11 +23,23 @@ public sealed partial class CoreRuleEngine
         => BattlefieldTriggerSpecRules.TryGetTrigger(cardNo, trigger =>
             BattlefieldTriggerSpecRules.IsBattlefieldConquerDrawForOtherBattlefieldsTrigger(trigger)
             || BattlefieldTriggerSpecRules.IsBattlefieldConquerRecycleRuneTrigger(trigger)
-            || BattlefieldTriggerSpecRules.IsBattlefieldConquerPayReadyLegendTrigger(trigger), out var spec) ? spec : null;
+            || BattlefieldTriggerSpecRules.IsBattlefieldConquerPayReadyLegendTrigger(trigger)
+            || BattlefieldTriggerSpecRules.IsBattlefieldConquerPayReturnUnitCreateSandSoldierTrigger(trigger)
+            || BattlefieldTriggerSpecRules.IsBattlefieldConquerOverkillCreateWarhawkTrigger(trigger), out var spec) ? spec : null;
 
     internal static bool IsBattlefieldConquestEffect(string effect)
         => effect is TriggerKinds.BattlefieldConquerDrawForOtherBattlefields or TriggerKinds.BattlefieldConquerRecycleRune
-            or TriggerKinds.BattlefieldConquerPayReadyLegend;
+            or TriggerKinds.BattlefieldConquerPayReadyLegend or TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier or TriggerKinds.BattlefieldConquerOverkillCreateWarhawk;
+
+    internal static bool BattlefieldConquestReturnsUnitAsCost(StackItemState item)
+        => item.BattlefieldConquest is not null && item.EffectKind == TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier;
+
+    internal static bool BattlefieldConquestCreatesUnitToken(StackItemState item)
+        => BattlefieldConquestTokenSpec(item) is not null;
+
+    private static TriggerSpec? BattlefieldConquestTokenSpec(StackItemState item)
+        => item.BattlefieldConquest is { } context && BattlefieldConquestSpec(context.CardNo) is { CreatedTokenCount: > 0 } spec
+            ? spec : null;
 
     private static int BattlefieldConquestManaCost(StackItemState item)
         => item.BattlefieldConquest is { } context && item.EffectKind == TriggerKinds.BattlefieldConquerPayReadyLegend
@@ -35,11 +51,13 @@ public sealed partial class CoreRuleEngine
 
     private static IEnumerable<TriggerQueueItemState> CaptureBattlefieldConquest(
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
-        string controller, string battlefield, string conqueror, long tick)
+        string controller, string battlefield, string conqueror, int assignedOverkillDamage, long tick)
     {
         if (!TryGetBattlefieldCardObject(zones, cards, battlefield, out var id, out var card)
-            || BattlefieldConquestSpec(card.CardNo) is not { } spec) yield break;
-        var context = new BattlefieldConquestContext(new(id, card.ObjectGeneration), card.CardNo!, controller, conqueror, tick);
+            || BattlefieldConquestSpec(card.CardNo) is not { } spec
+            || assignedOverkillDamage < spec.RequiredOverkillDamage.GetValueOrDefault()) yield break;
+        var context = new BattlefieldConquestContext(new(id, card.ObjectGeneration), card.CardNo!, controller, conqueror, tick)
+        { AssignedOverkillDamage = spec.RequiredOverkillDamage is null ? 0 : assignedOverkillDamage };
         yield return new(BattlefieldConquestTriggerId(context), controller, id, spec.Kind, "BATTLEFIELD_CONQUERED")
         {
             EnqueuedAtTick = tick,
@@ -51,7 +69,8 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidBattlefieldConquestContext(MatchState state, BattlefieldConquestContext context,
         string effect, string source, string controller, string? cardNo)
         => context.Source is { Generation: >= 0 } && context.Source.ObjectId == source
-            && context.CardNo == cardNo && BattlefieldConquestSpec(cardNo)?.Kind == effect
+            && context.CardNo == cardNo && BattlefieldConquestSpec(cardNo) is { } spec && spec.Kind == effect
+            && (spec.RequiredOverkillDamage is { } overkill ? context.AssignedOverkillDamage >= overkill : context.AssignedOverkillDamage == 0)
             && context.ControllerId == controller && state.Seats.ContainsKey(controller)
             && !string.IsNullOrWhiteSpace(context.ConquestSourceObjectId)
             && context.ConquestTick >= 0 && context.ConquestTick <= state.Tick
@@ -64,6 +83,36 @@ public sealed partial class CoreRuleEngine
                 // Full recovery checks the accepted journal when this result has aged out of the public view.
                 || state.BattlefieldResolutions.Count == 12
                     && state.BattlefieldResolutions.All(result => result.Tick > context.ConquestTick));
+
+    internal const string ReturnLocalUnitPaymentPrefix = "RETURN_UNIT:";
+
+    private static string[] ReturnLocalUnitPaymentChoices(MatchState state, StackItemState item)
+        => state.PlayerZones[item.ControllerId].Battlefields
+            .Where(id => state.CardObjects.TryGetValue(id, out var card) && !card.IsFaceDown
+                && card.Tags.Contains(CardObjectTags.UnitCard)
+                && SourceObjectControlledByPlayerOrLegacyOwned(card, item.ControllerId)
+                && BattlefieldLocalRules.AtUnit(state, id)?.ObjectId == item.SourceObjectId)
+            .Select(id => ReturnLocalUnitPaymentPrefix + id)
+            .ToArray();
+
+    private static bool TryPayReturnLocalUnitCost(MatchState state, StackItemState item, string unitId,
+        List<GameEvent> events, out MatchState paid)
+    {
+        paid = state;
+        var zones = NormalizeZonesForSeats(state);
+        var cards = state.CardObjects.ToDictionary();
+        var canCallRune = TryGetBattlefieldUnitReturnContext(zones, cards, unitId, out var returnPlayer);
+        if (!TryReturnTargetToHand(zones, cards, unitId, out var owner, out _)) return false;
+        events.Add(BuildReturnedToHandEvent(GameEventText.ObjectName(state, item.SourceObjectId, "技能"),
+            item, unitId, owner, wasEquipment: false, reason: item.EffectKind));
+        var pools = state.RunePools;
+        if (canCallRune && TryResolveBattlefieldUnitReturnedCallRuneTrigger(state,
+            zones, cards, pools, returnPlayer, unitId, item.SourceObjectId, events, out var updatedPools))
+            pools = updatedPools;
+        paid = state with { PlayerZones = zones, CardObjects = cards, RunePools = pools,
+            ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones) };
+        return true;
+    }
 
     private static StackResolutionResult ResolveBattlefieldConquest(MatchState state, StackItemState item)
     {
@@ -85,6 +134,31 @@ public sealed partial class CoreRuleEngine
         };
         if (spec.Kind == TriggerKinds.BattlefieldConquerPayReadyLegend)
             return ResolveBattlefieldConquestReadyLegend(state, item, result, payload);
+        if (BattlefieldConquestTokenSpec(item) is { } tokenSpec)
+        {
+            if (BattlefieldConquestReturnsUnitAsCost(item) && item.TriggerCost?.ReturnedUnit is null)
+                return result;
+            var factory = ConquestUnitTokenFactory(tokenSpec)!;
+            // The opening clause "征服此处" identifies the trigger. Only the token
+            // instruction itself can constrain placement to the conquered field.
+            var destination = tokenSpec.CreatedTokenDestination == TriggerTokenDestinations.Battlefield
+                ? item.SourceObjectId : null;
+            var played = CreateUnitTokenBatch(state, item, factory.CardNo,
+                tokenSpec.CreatedTokenCount!.Value + AdditionalUnitTokens(item),
+                entersReady: tokenSpec.CreatedTokenExhausted == false, battlefieldId: destination,
+                abilityId: spec.Kind, instructionAllowsLocationChoice: destination is null);
+            if (context.AssignedOverkillDamage > 0)
+                payload["assignedOverkillDamageToEnemyUnits"] = context.AssignedOverkillDamage;
+            if (item.TriggerCost?.ReturnedUnit is { } returnedUnit)
+                payload["returnedObjectId"] = returnedUnit.ObjectId;
+            if (played.Events.FirstOrDefault(e => e.Kind == "UNIT_TOKEN_CREATED") is { } token)
+            {
+                payload["tokenObjectId"] = token.Payload["tokenObjectId"];
+                payload["tokenCardNo"] = token.Payload["tokenCardNo"];
+            }
+            return played with { Events =
+                [new("BATTLEFIELD_TRIGGER_RESOLVED", "结算征服战场的打出指示物技能", payload), ..played.Events] };
+        }
         if (spec.Kind == TriggerKinds.BattlefieldConquerDrawForOtherBattlefields)
         {
             // Read current controllers at resolution. The card belongs to its original zone after conquest.

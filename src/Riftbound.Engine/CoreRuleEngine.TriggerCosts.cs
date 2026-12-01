@@ -12,6 +12,8 @@ public sealed record TriggerCostReceipt(ObjectBinding Source, ObjectBinding? Dis
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ObjectBinding? ConsumedBoon { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ObjectBinding? ReturnedUnit { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ObjectBinding>? ConsumedBoons { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? DestroyedPermanentManaCosts { get; init; }
@@ -43,7 +45,10 @@ public sealed partial class CoreRuleEngine
             && UnitConquestReturnSpec(context.CardNo) is { } spec
             && UnitConquestTriggerSpecRules.IsGraveyardConquestDiscardReturnSelfTrigger(spec);
 
-    private static LeadingCost? LeadingTriggerCost(StackItemState item) => BattlefieldConquestManaCost(item) is > 0 and var conquestMana ? new(Mana: conquestMana) : item.FieldContext?.Kind == BattlefieldEntryBoonKind ? new(Mana: 1) : item.FieldContext?.Kind == StunMoveSourceKind ? new() : HasLastBreathSourceRecycleCost(item) ? new(RecycleSelf: true) : HasGraveyardConquestDiscardCost(item) ? new(Discard: true) : HasDeathObserverExhaustCost(item) ? new(Exhaust: true) : HasMovedEnemyStunCost(item) ? new(Exhaust: true) : item.BattlefieldConquestConsumeBoon is { } boon && BattlefieldConquestConsumeBoonDefinition(boon.CardNo) is not null ? new(ConsumeBoon: true) : item.UnitConquestReturn is { } unitReturn && UnitConquestReturnSpec(unitReturn.CardNo) is { } returnSpec ? new(Mana: returnSpec.ManaCost ?? 0) : item.FieldContext?.Kind == EquipmentDeathReturnKind ? new(Mana: EquipmentDeathReturnSpecs.Value[item.FieldContext.CardNo].ManaCost ?? 0) : HasPlayGraveyardBanishCost(item) ? new(BanishGraveyardCard: true) : item.UnitEvent is { } manyBoons && SelectedUnitEventSpec(manyBoons) is { LeadingConsumeAnyNumberOfBoons: true } ? new(ConsumeAnyNumberOfBoons: true, ConsumeBoonFromUnitsOnly: true) : item.UnitEvent is { } boonEvent && SelectedUnitEventSpec(boonEvent) is { LeadingConsumeBoon: true } ? new(ConsumeBoon: true, ConsumeBoonFromUnitsOnly: true) : item.UnitEvent is { } optional && (IsOptionalUnitEventDraw(optional) || IsOptionalArmamentPlayEvent(optional)) ? new() : item.UnitEvent is { } exhausting && SelectedUnitEventSpec(exhausting) is { LeadingSourceExhaust: true } exhaustSpec ? new(Exhaust: true,
+    private static LeadingCost? LeadingTriggerCost(StackItemState item)
+        => BattlefieldConquestManaCost(item) is > 0 and var conquestMana ? new(Mana: conquestMana)
+        : BattlefieldConquestReturnsUnitAsCost(item) ? new(Mana: BattlefieldConquestSpec(item.CardNo)?.ManaCost ?? 0)
+        : item.FieldContext?.Kind == BattlefieldEntryBoonKind ? new(Mana: 1) : item.FieldContext?.Kind == StunMoveSourceKind ? new() : HasLastBreathSourceRecycleCost(item) ? new(RecycleSelf: true) : HasGraveyardConquestDiscardCost(item) ? new(Discard: true) : HasDeathObserverExhaustCost(item) ? new(Exhaust: true) : HasMovedEnemyStunCost(item) ? new(Exhaust: true) : item.BattlefieldConquestConsumeBoon is { } boon && BattlefieldConquestConsumeBoonDefinition(boon.CardNo) is not null ? new(ConsumeBoon: true) : item.UnitConquestReturn is { } unitReturn && UnitConquestReturnSpec(unitReturn.CardNo) is { } returnSpec ? new(Mana: returnSpec.ManaCost ?? 0) : item.FieldContext?.Kind == EquipmentDeathReturnKind ? new(Mana: EquipmentDeathReturnSpecs.Value[item.FieldContext.CardNo].ManaCost ?? 0) : HasPlayGraveyardBanishCost(item) ? new(BanishGraveyardCard: true) : item.UnitEvent is { } manyBoons && SelectedUnitEventSpec(manyBoons) is { LeadingConsumeAnyNumberOfBoons: true } ? new(ConsumeAnyNumberOfBoons: true, ConsumeBoonFromUnitsOnly: true) : item.UnitEvent is { } boonEvent && SelectedUnitEventSpec(boonEvent) is { LeadingConsumeBoon: true } ? new(ConsumeBoon: true, ConsumeBoonFromUnitsOnly: true) : item.UnitEvent is { } optional && (IsOptionalUnitEventDraw(optional) || IsOptionalArmamentPlayEvent(optional)) ? new() : item.UnitEvent is { } exhausting && SelectedUnitEventSpec(exhausting) is { LeadingSourceExhaust: true } exhaustSpec ? new(Exhaust: true,
             Power: exhaustSpec.LeadingPowerCost, Mana: exhaustSpec.LeadingManaCost, PowerTrait: exhaustSpec.LeadingPowerTrait) : item.UnitEvent is { } destroying && SelectedUnitEventSpec(destroying)?.LeadingDestruction is { } destruction ? new(DestroyPermanents: destruction.Count,
             DestroyPermanentsRequiredTag: destruction.RequiredTag, DestructionMaximumMana: destruction.MaximumMana,
             DestructionAnyController: destruction.AnyController, DestructionAllowsSource: destruction.AllowsSource,
@@ -61,9 +66,14 @@ public sealed partial class CoreRuleEngine
     };
     internal static bool NeedsTriggerCostConfirmation(StackItemState item) => LeadingTriggerCost(item) is not null && item.TriggerCost is null;
 
-    private static bool ValidLeadingCostContext(StackItemState item) => BattlefieldConquestManaCost(item) > 0
+    private static bool ValidLeadingCostContext(StackItemState item)
+        => BattlefieldConquestManaCost(item) > 0
         ? item.BattlefieldConquest is { Source: { } field } captured && field.ObjectId == item.SourceObjectId
             && captured.CardNo == item.CardNo && captured.ControllerId == item.ControllerId && item.TargetObjectIds.Count == 0
+        : BattlefieldConquestReturnsUnitAsCost(item)
+        ? item.BattlefieldConquest!.Source.ObjectId == item.SourceObjectId
+            && item.BattlefieldConquest.CardNo == item.CardNo && item.BattlefieldConquest.ControllerId == item.ControllerId
+            && BattlefieldConquestSpec(item.CardNo)?.Kind == item.EffectKind
         : item.FieldContext is { Kind: BattlefieldEntryBoonKind } battlefield
         ? ValidBattlefieldUnitPlayShape(battlefield, item.EffectKind, item.CardNo)
             && battlefield.BattlefieldId == item.SourceObjectId && battlefield.BattlefieldUnitPlay!.PlayerId == item.ControllerId
@@ -192,16 +202,21 @@ public sealed partial class CoreRuleEngine
                 : "选择横置此传奇以确认触发技能；不选则放弃。费用支付后双方可以响应，效果随后结算。",
             item.SourceObjectId, item.EffectKind) { ResolvingStackItemId = item.StackItemId };
 
-    private static long TriggerCostSourceGeneration(StackItemState item) => HasLastBreathSourceRecycleCost(item) ? item.LastBreathRuneCall!.Source.Generation + 1 : item.BattlefieldConquestConsumeBoon?.Source.Generation ?? item.UnitConquestReturn?.Source.Generation ?? item.BattlefieldConquest?.Source.Generation ?? item.FieldContext?.SourceGeneration ?? item.MovementObserver?.SourceGeneration ?? item.DeathObserver?.SourceGeneration ?? item.UnitEvent?.SourceGeneration ?? item.PermanentPlaySource?.Generation ?? item.GraveyardPlay?.Source.Generation ?? item.CreatedTokenReady?.Source.Generation ?? item.SivirRuneRecycle?.SourceGeneration ?? item.BattlefieldConquestMight?.Source.Generation ?? item.AttachmentObserver?.SourceGeneration ?? item.BattlefieldStart?.SourceGeneration ?? item.LegendConquest?.SourceGeneration ?? item.HeldContext!.SourceGeneration;
+    private static long TriggerCostSourceGeneration(StackItemState item) => HasLastBreathSourceRecycleCost(item) ? item.LastBreathRuneCall!.Source.Generation + 1 : item.BattlefieldConquest?.Source.Generation ?? item.BattlefieldConquestConsumeBoon?.Source.Generation ?? item.UnitConquestReturn?.Source.Generation ?? item.FieldContext?.SourceGeneration ?? item.MovementObserver?.SourceGeneration ?? item.DeathObserver?.SourceGeneration ?? item.UnitEvent?.SourceGeneration ?? item.PermanentPlaySource?.Generation ?? item.GraveyardPlay?.Source.Generation ?? item.CreatedTokenReady?.Source.Generation ?? item.SivirRuneRecycle?.SourceGeneration ?? item.BattlefieldConquestMight?.Source.Generation ?? item.AttachmentObserver?.SourceGeneration ?? item.BattlefieldStart?.SourceGeneration ?? item.LegendConquest?.SourceGeneration ?? item.HeldContext!.SourceGeneration;
 
     internal static bool IsConquestTriggerCostPayment(MatchState state, PendingPaymentState payment)
         => payment.PaymentWindow == TriggerPaymentWindow && payment.ResolvingStackItemId is { } id
             && state.StackItems.Any(item => item.StackItemId == id
                 && (item.UnitConquestReturn is not null || BattlefieldConquestManaCost(item) > 0));
 
-    private static PendingPaymentState TriggerCostPayment(StackItemState item)
+    private static PendingPaymentState TriggerCostPayment(MatchState state, StackItemState item)
     {
         var cost = LeadingTriggerCost(item)!;
+        if (BattlefieldConquestReturnsUnitAsCost(item))
+            return new PendingPaymentState("TRIGGER-COST:" + item.StackItemId, TriggerCostWindow, item.ControllerId,
+                manaCost: cost.Mana, legalPaymentChoiceIds: [..ReturnLocalUnitPaymentChoices(state, item), DeclinePaymentChoiceId],
+                reason: "支付法力并让此处的一名己方单位返回手牌，或放弃技能。")
+                { ResolvingStackItemId = item.StackItemId };
         var conquestReason = item.UnitConquestReturn is { } unitReturn
             ? BuildUnitConquestPayReturnSelfToHandPaymentReason(item.EffectKind,
                 unitReturn.BattlefieldObjectId, unitReturn.BattlefieldObjectId, item.SourceObjectId)
@@ -215,8 +230,8 @@ public sealed partial class CoreRuleEngine
                 legalPaymentChoiceIds: [BuildSpendManaPaymentChoiceId(cost.Mana), DeclinePaymentChoiceId],
                 reason: conquestReason) { ResolvingStackItemId = item.StackItemId }
             : new PendingPaymentState("TRIGGER-COST:" + item.StackItemId, TriggerCostWindow, item.ControllerId,
-            manaCost: cost.Mana, powerCost: cost.Power,
-            powerCostByTrait: cost.PowerTrait is { } trait ? new Dictionary<string, int> { [trait] = cost.Power } : null,
+            manaCost: LeadingTriggerCost(item)!.Mana, powerCost: LeadingTriggerCost(item)!.Power,
+            powerCostByTrait: LeadingTriggerCost(item)!.PowerTrait is { } trait ? new Dictionary<string, int> { [trait] = LeadingTriggerCost(item)!.Power } : null,
             legalPaymentChoiceIds: ["PAY", "DECLINE"],
             reason: item.FieldContext?.Kind == BattlefieldEntryBoonKind ? "支付 1 法力确认给予原单位增益的技能，或放弃；双方响应后才给予增益。" : item.FieldContext?.Kind == EquipmentDeathReturnKind ? "支付法力确认装备返回手牌的技能，或放弃；双方响应后才返回。" : item.UnitEvent is not null ? "支付此触发技能的费用，或放弃；确认后双方可以响应。" : item.GraveyardPlay is not null ? "支付 1 法力和 1 炽烈符能确认技能，或放弃；双方响应后，从废牌堆打出原卡牌。" : item.CreatedTokenReady is not null ? "黄沙士兵已进场：支付 1 黄色符能确认后续活跃技能，或放弃；双方响应后才活跃。" : item.BattlefieldConquestMight is not null ? "支付法力以确认征服抽牌技能，或放弃；双方响应后才抽牌。" : item.AttachmentObserver is not null ? "支付法力以确认贴附后的抽牌技能，或放弃；双方响应后才抽牌。" : item.LegendConquest is not null ? "支付 1 法力以确认征服技能，或放弃；双方响应后传奇才变为活跃。" : "支付 4 点任意符能以确认据守技能；确认后双方可以响应，结算时额外获得 1 分。")
             { ResolvingStackItemId = item.StackItemId };
@@ -226,11 +241,13 @@ public sealed partial class CoreRuleEngine
     {
         var state = result.State;
         var cost = LeadingTriggerCost(item)!;
-        if (!ValidLeadingCostContext(item) || (cost.Exhaust || cost.Power + cost.Mana == 0)
+        if (!ValidLeadingCostContext(item)
+            || BattlefieldConquestReturnsUnitAsCost(item) && ReturnLocalUnitPaymentChoices(state, item).Length == 0
+            || (cost.Exhaust || cost.Power + cost.Mana == 0)
             && TriggerCostChoices(state, item).Length < Math.Max(1, cost.DestroyPermanents))
             return PrepareTriggerConfirmation(DiscardUnconfirmedTrigger(result, item));
         state = state with { PendingCardChoice = cost.Power + cost.Mana == 0 ? TriggerCostChoice(state, item) : null,
-            PendingPayment = cost.Power + cost.Mana > 0 ? TriggerCostPayment(item) : null,
+            PendingPayment = cost.Power + cost.Mana > 0 ? TriggerCostPayment(state, item) : null,
             PriorityPlayerId = null, ActivePlayerId = item.ControllerId };
         if (state.PendingPayment is { } payment && BattlefieldConquestManaCost(item) > 0)
         {
@@ -243,10 +260,22 @@ public sealed partial class CoreRuleEngine
         return result with { State = state, Events = item.AttachmentObserver is not null
             ? result.Events.Append(AttachmentPaymentOpened(item, state.PendingPayment!)).ToArray()
             : item.BattlefieldConquestMight is not null ? result.Events.Append(BattlefieldConquestMightPaymentOpened(item, state.PendingPayment!)).ToArray()
+            : BattlefieldConquestReturnsUnitAsCost(item) && state.PendingPayment is { } battlefieldPayment
+                ? result.Events.Append(BattlefieldConquestReturnPaymentOpened(item, battlefieldPayment)).ToArray()
             : item.UnitConquestReturn is not null && state.PendingPayment is not null
                 ? result.Events.Append(UnitConquestReturnPaymentOpened(item, state.PendingPayment)).ToArray() : result.Events,
             Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
     }
+
+    private static GameEvent BattlefieldConquestReturnPaymentOpened(StackItemState item, PendingPaymentState payment)
+        => new("PAYMENT_WINDOW_OPENED", "征服战场后可支付法力并让单位返手",
+            new Dictionary<string, object?> {
+                ["paymentId"] = payment.PaymentId, ["paymentWindow"] = payment.PaymentWindow,
+                ["playerId"] = item.ControllerId, ["battlefieldId"] = item.SourceObjectId,
+                ["battlefieldObjectId"] = item.SourceObjectId, ["battlefieldCardNo"] = item.CardNo,
+                ["sourceObjectId"] = item.SourceObjectId, ["trigger"] = item.EffectKind,
+                ["cost"] = payment.CostView(), ["mana"] = payment.ManaCost, ["power"] = 0,
+                ["paymentChoices"] = payment.LegalPaymentChoiceIds, ["reason"] = item.EffectKind });
 
     private static GameEvent UnitConquestReturnPaymentOpened(StackItemState item, PendingPaymentState payment)
     {
@@ -293,7 +322,7 @@ public sealed partial class CoreRuleEngine
             || item.BattlefieldConquest is { } conquest && !ValidBattlefieldConquestContext(state, conquest,
                 item.EffectKind, item.SourceObjectId, item.ControllerId, item.CardNo)
             || LeadingTriggerCost(item) is not { } cost || cost.Power + cost.Mana <= 0) return false;
-        var expected = TriggerCostPayment(item);
+        var expected = TriggerCostPayment(state, item);
         return payment.PaymentId == expected.PaymentId && payment.PaymentWindow == expected.PaymentWindow
             && payment.PlayerId == item.ControllerId && payment.PowerCost == expected.PowerCost && payment.ManaCost == expected.ManaCost
             && payment.PowerCostByTrait.Count == expected.PowerCostByTrait.Count
@@ -322,6 +351,11 @@ public sealed partial class CoreRuleEngine
             || cost.RecycleSelf && (!state.CardObjects.TryGetValue(receipt.Source.ObjectId, out var recycled)
                 || IsTokenObject(recycled) || recycled.ObjectGeneration <= receipt.Source.Generation)) return false;
         if (receipt.SourceWasBanished != cost.BanishSelf) return false;
+        if (BattlefieldConquestReturnsUnitAsCost(item)
+            ? receipt.ReturnedUnit is not { Generation: >= 0 } returned || string.IsNullOrWhiteSpace(returned.ObjectId)
+                || returned.ObjectId == item.SourceObjectId
+                || state.CardObjects.TryGetValue(returned.ObjectId, out var currentUnit) && currentUnit.ObjectGeneration <= returned.Generation
+            : receipt.ReturnedUnit is not null) return false;
         if (cost.DestroySelf
             ? receipt.DestroyedPermanents is not { Count: 1 } selfCost || selfCost[0] != receipt.Source
             : cost.DestroyPermanents > 0
@@ -364,6 +398,12 @@ public sealed partial class CoreRuleEngine
         TriggerCostReceipt? receipt, List<GameEvent> events)
     {
         var conquestCost = item.UnitConquestReturn is not null || BattlefieldConquestManaCost(item) > 0 ? state.PendingPayment : null;
+        if (BattlefieldConquestReturnsUnitAsCost(item) && state.PendingPayment is { } battlefieldPayment)
+        {
+            var closed = BuildPaymentWindowClosedEvent(battlefieldPayment, item.ControllerId, declined: receipt is null);
+            events.Add(closed with { Payload = new Dictionary<string, object?>(closed.Payload) {
+                ["trigger"] = item.EffectKind, ["sourceObjectId"] = item.SourceObjectId } });
+        }
         if ((item.AttachmentObserver is not null || item.BattlefieldConquestMight is not null) && state.PendingPayment is { } payment) {
             var closed = BuildPaymentWindowClosedEvent(payment, item.ControllerId, declined: receipt is null);
             if (item.BattlefieldConquestMight is not null) closed = closed with { Payload = new Dictionary<string, object?>(closed.Payload) {
@@ -388,9 +428,15 @@ public sealed partial class CoreRuleEngine
             ? BuildTriggerPaymentPayload(conquestCost, item.ControllerId)
             : new Dictionary<string, object?> { ["playerId"] = item.ControllerId, ["sourceObjectId"] = item.FieldContext?.Kind is EquipmentDeathReturnKind or StunMoveSourceKind || HasLastBreathSourceRecycleCost(item) ? ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator) : item.SourceObjectId };
         confirmation["stackItemId"] = item.StackItemId;
+        if (receipt?.ReturnedUnit is { } returned)
+        {
+            confirmation["returnedObjectId"] = returned.ObjectId;
+            confirmation["returnedObjectGeneration"] = returned.Generation;
+        }
         if (receipt is not null && LeadingTriggerCost(item)!.DestructionUsesLastKnownMana)
             confirmation["destructionCostReceiptHash"] = DestructionCostReceiptHash(receipt);
-        if (item.BattlefieldConquestMight is not null && state.PendingPayment is { } conquestPayment) {
+        if ((item.BattlefieldConquestMight is not null || BattlefieldConquestReturnsUnitAsCost(item))
+            && state.PendingPayment is { } conquestPayment) {
             confirmation["trigger"] = item.EffectKind; confirmation["paymentId"] = conquestPayment.PaymentId;
             confirmation["paymentWindow"] = conquestPayment.PaymentWindow;
         }
@@ -596,7 +642,7 @@ public sealed partial class CoreRuleEngine
             details["unitOrEquipmentPlayOnlyPowerSpent"] = restrictedBefore - restrictedAfter;
             details["remainingUnitOrEquipmentPlayOnlyPower"] = restrictedAfter;
         }
-        if (item.BattlefieldConquestMight is not null || item.UnitConquestReturn is not null) {
+        if (item.BattlefieldConquestMight is not null || item.UnitConquestReturn is not null || BattlefieldConquestReturnsUnitAsCost(item)) {
             details["reason"] = item.EffectKind; details["paymentChoiceIds"] = choices.ToArray();
             details["mana"] = pending.ManaCost; details["power"] = pending.PowerCost;
             if (item.UnitConquestReturn is not null) details["powerByTrait"] = pending.PowerCostByTrait;
@@ -623,7 +669,16 @@ public sealed partial class CoreRuleEngine
             events.Add(new(kind, "支付触发技能的休眠费用", new Dictionary<string, object?> {
                 ["playerId"] = item.ControllerId, ["sourceObjectId"] = source.ObjectId, ["reason"] = TriggerCostWindow }));
         }
-        return CompleteTriggerCost(paid, item,
-            new(new(item.SourceObjectId, TriggerCostSourceGeneration(item)), Power: pending.PowerCost, Mana: pending.ManaCost), events);
+        var receipt = new TriggerCostReceipt(new(item.SourceObjectId, TriggerCostSourceGeneration(item)),
+            Power: pending.PowerCost, Mana: pending.ManaCost);
+        if (BattlefieldConquestReturnsUnitAsCost(item))
+        {
+            var unitId = choices[0][ReturnLocalUnitPaymentPrefix.Length..];
+            var unit = state.CardObjects[unitId];
+            if (!TryPayReturnLocalUnitCost(paid, item, unitId, events, out paid))
+                return RejectWithCorePrompts(state, "无法让所选单位返回手牌。", ErrorCodes.InvalidTarget);
+            receipt = receipt with { ReturnedUnit = new(unitId, unit.ObjectGeneration) };
+        }
+        return CompleteTriggerCost(paid, item, receipt, events);
     }
 }

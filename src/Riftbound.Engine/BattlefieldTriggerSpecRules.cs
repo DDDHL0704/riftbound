@@ -375,7 +375,7 @@ internal static class BattlefieldTriggerSpecRules
             && trigger.CreatedTokenCount is 1
             && !string.IsNullOrWhiteSpace(trigger.CreatedTokenName)
             && trigger.CreatedTokenPower is > 0
-            && string.Equals(trigger.CreatedTokenDestination, TriggerTokenDestinations.Battlefield, StringComparison.Ordinal);
+            && trigger.CreatedTokenDestination is null;
     }
 
     public static bool IsBattlefieldFriendlySpellDrawTrigger(TriggerSpec trigger)

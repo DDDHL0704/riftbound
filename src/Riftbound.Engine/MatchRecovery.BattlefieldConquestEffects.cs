@@ -43,7 +43,9 @@ public static partial class MatchRecoveryValidator
                     timingContext: item.TimingContext)
                 {
                     BattlefieldConquest = context,
-                    TriggerCost = item.EffectKind == TriggerKinds.BattlefieldConquerPayReadyLegend ? item.TriggerCost : null
+                    TriggerCost = CoreRuleEngine.BattlefieldConquestReturnsUnitAsCost(item)
+                        || item.EffectKind == TriggerKinds.BattlefieldConquerPayReadyLegend ? item.TriggerCost : null,
+                    TokenEntryPlan = CoreRuleEngine.BattlefieldConquestCreatesUnitToken(item) ? item.TokenEntryPlan : null
                 }))
                 errors.Add("invalid captured battlefield conquest stack");
         }
@@ -52,6 +54,16 @@ public static partial class MatchRecoveryValidator
     private static void ValidateBattlefieldConquestEffectHistory(MatchState state,
         IReadOnlyList<RecoveredCommand> commands, IReadOnlyList<RecoveredEvent> events, List<string> errors)
     {
+        foreach (var item in state.StackItems)
+        {
+            if (item.BattlefieldConquest is not { } context || item.TriggerCost?.ReturnedUnit is not { } returned) continue;
+            if (!events.Any(e => e.Tick > context.ConquestTick && e.Event.Kind == "TRIGGER_CONFIRMED"
+                && TryReadObjectString(e.Event.Payload, "stackItemId", out var stackId) && stackId == item.StackItemId
+                && TryReadObjectString(e.Event.Payload, "returnedObjectId", out var unitId) && unitId == returned.ObjectId
+                && TryReadObjectLong(e.Event.Payload, "returnedObjectGeneration", out var generation)
+                && generation == returned.Generation))
+                errors.Add("battlefield conquest return cost is not bound to accepted confirmation history");
+        }
         var pending = state.TriggerQueue.Select(trigger => (trigger.BattlefieldConquest, trigger.EffectKind))
             .Concat(state.StackItems.Select(item => (item.BattlefieldConquest, item.EffectKind)));
         foreach (var (context, effect) in pending)
@@ -64,7 +76,10 @@ public static partial class MatchRecoveryValidator
                 && TryReadObjectString(e.Event.Payload, "sourceObjectId", out var conqueror)
                 && conqueror == context.ConquestSourceObjectId
                 && TryReadObjectLong(e.Event.Payload, "conqueredBattlefieldGeneration", out var generation)
-                && generation == source.Generation).Take(2).ToArray();
+                && generation == source.Generation
+                && (context.AssignedOverkillDamage == 0
+                    || TryReadObjectLong(e.Event.Payload, "assignedOverkillDamageToEnemyUnits", out var overkill)
+                        && overkill == context.AssignedOverkillDamage)).Take(2).ToArray();
             var queued = events.Where(e => e.Tick == context.ConquestTick && e.Event.Kind == "TRIGGER_QUEUED"
                 && TryReadObjectString(e.Event.Payload, "triggerId", out var id) && id == triggerId
                 && TryReadObjectString(e.Event.Payload, "controllerId", out var player) && player == context.ControllerId
