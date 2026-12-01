@@ -1530,6 +1530,8 @@ public sealed partial class FullGameEndToEndTests
             current,
             "P1",
             "b0-thunder-sigil-conquer");
+        Assert.True(HasPendingConquestEffect(triggered.State, TriggerKinds.BattlefieldConquerRecycleRune));
+        triggered = await ResolveDriverPendingEffectsAsync(session, triggered, "resolve-BattlefieldConquerRecycleRune");
         AssertBattlefieldConquerRecycleRuneResolved(current, triggered);
 
         var result = await DriveBattleCloseToScoreVictoryAsync(
@@ -1539,7 +1541,7 @@ public sealed partial class FullGameEndToEndTests
 
         await AssertActionLogReplaysToFinalStateHashOnlyAsync(initialState, journal, result);
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.DeclareBattle, StringComparison.Ordinal));
-        Assert.DoesNotContain(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PayCost, StringComparison.Ordinal));
+        Assert.DoesNotContain(journal.Entries, entry => entry.CommandType == CommandTypes.PayCost);
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
         AssertScoreVictory(result);
     }
@@ -1648,6 +1650,8 @@ public sealed partial class FullGameEndToEndTests
             current,
             "P1",
             "b0-seat-of-power-conquer");
+        Assert.True(HasPendingConquestEffect(triggered.State, TriggerKinds.BattlefieldConquerDrawForOtherBattlefields));
+        triggered = await ResolveDriverPendingEffectsAsync(session, triggered, "resolve-BattlefieldConquerDrawForOtherBattlefields");
         AssertBattlefieldConquerDrawForOtherBattlefieldsResolved(current, triggered);
 
         var result = await DriveBattleCloseToScoreVictoryAsync(
@@ -17334,7 +17338,8 @@ public sealed partial class FullGameEndToEndTests
 
         var result = await PassOpenBattleResponseAsync(session, declared, $"{intentId}-battle-response");
         result = await ResolveOpenBattleDamageAssignmentsAsync(session, result, $"{intentId}-assign-damage");
-        result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment");
+        result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment",
+            stopAtConquestEffect: TriggerKinds.BattlefieldConquerRecycleRune);
         Assert.Null(result.State.PendingPayment);
         AssertNoHiddenZoneLeak(result);
         return result;
@@ -17539,7 +17544,8 @@ public sealed partial class FullGameEndToEndTests
 
         var result = await PassOpenBattleResponseAsync(session, declared, $"{intentId}-battle-response");
         result = await ResolveOpenBattleDamageAssignmentsAsync(session, result, $"{intentId}-assign-damage");
-        result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment");
+        result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment",
+            stopAtConquestEffect: TriggerKinds.BattlefieldConquerDrawForOtherBattlefields);
         Assert.Null(result.State.PendingPayment);
         AssertNoHiddenZoneLeak(result);
         return result;
