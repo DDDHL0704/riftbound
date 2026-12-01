@@ -67,6 +67,7 @@ public sealed class StandbyDefendObserverTests
         {
             await driver.Act("P1", new PlayCardCommand("SANDCRAFT", "SFD·031/221", []));
             await driver.Top();
+            await driver.PlaceTokensInBase();
             host = Assert.Single(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.SandSoldierTokenCardNo).ObjectId;
             Assert.True(TokenObjectRules.IsToken(driver.State.CardObjects[host]));
         }

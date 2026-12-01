@@ -20,10 +20,11 @@ public sealed class RadHeimerdingerTokenReplacementTests
                 ["P1"] = s.PlayerZones["P1"] with { Battlefields = [..s.PlayerZones["P1"].Battlefields, "HEIMER"] } }
         };
     }
-    private static Task Choose(Driver g, params string[] ids)
+    private static async Task Choose(Driver g, params string[] ids)
     {
         var p = Assert.IsType<PendingCardChoiceState>(g.State.PendingCardChoice);
-        return g.Act(p.PlayerId, new ChooseCardsCommand(p.ChoiceId, p.ChoiceWindow, ids));
+        await g.Act(p.PlayerId, new ChooseCardsCommand(p.ChoiceId, p.ChoiceWindow, ids));
+        await g.PlaceTokensInBase();
     }
     private static CardObjectState[] Tokens(MatchState s) => OfficialTokenReplacementTests.Tokens(s);
 
@@ -59,6 +60,7 @@ public sealed class RadHeimerdingerTokenReplacementTests
         await g.Act("P1", new PlayCardCommand("CREATE", "UNL-069/219", [])); await g.Top();
         if (detachSong)
         {
+            await g.PlaceTokensInBase();
             Assert.Null(g.State.PendingCardChoice);
             Assert.Equal(2, Tokens(g.State).Length);
             Assert.DoesNotContain(Tokens(g.State), t => t.TokenFactoryCardNo == "SFD·T01");
@@ -109,6 +111,7 @@ public sealed class RadHeimerdingerTokenReplacementTests
         await g.Act("P1", new PlayCardCommand("C", "SFD·076/221", [])); await g.Top();
         if (robotFirst) { await Choose(g, "HEIMER"); await Choose(g, "Z1"); }
         else { await Choose(g, "Z1"); await Choose(g, "HEIMER"); await Choose(g, "HEIMER"); }
+        await g.PlaceTokensInBase();
         Assert.Null(g.State.PendingCardChoice); Assert.Equal(2, Tokens(g.State).Length);
         Assert.All(Tokens(g.State), t => Assert.Equal("SFD·T01", t.TokenFactoryCardNo)); await g.Replay();
     }
@@ -146,10 +149,12 @@ public sealed class RadHeimerdingerTokenReplacementTests
         if (mode == "unlocated")
         {
             var cast = await OfficialGraveyardRecastTests.Act(s, "P1", new PlayCardCommand("C", "UNL-069/219", []));
-            var done = await OfficialGraveyardRecastTests.Top(cast.State);
+            var done = await OfficialTokenReplacementTests.ConfirmBaseTokenLocations(
+                await OfficialGraveyardRecastTests.Top(cast.State));
             Assert.Null(done.State.PendingCardChoice); Assert.Equal(2, Tokens(done.State).Length); return;
         }
         var g = new Driver(s); await g.Act("P1", new PlayCardCommand("C", "UNL-069/219", [])); await g.Top();
+        await g.PlaceTokensInBase();
         Assert.Null(g.State.PendingCardChoice); Assert.Equal(2, Tokens(g.State).Length);
     }
 

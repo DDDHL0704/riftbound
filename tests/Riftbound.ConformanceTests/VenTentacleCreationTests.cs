@@ -52,6 +52,7 @@ public sealed class VenTentacleCreationTests
         Assert.Equal(17, driver.State.RunePools["P1"].Mana);
         Assert.Empty(Tokens(driver.State));
         await driver.Top();
+        await driver.PlaceTokensInBase();
         var tokens = Tokens(driver.State);
         Assert.Equal(2, tokens.Length);
         Assert.All(tokens, token => {

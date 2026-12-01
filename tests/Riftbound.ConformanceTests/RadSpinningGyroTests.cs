@@ -64,7 +64,7 @@ public sealed class RadSpinningGyroTests
         Assert.Empty(skill.TargetObjectIds); Assert.Null(skill.TargetGenerations); Assert.Empty(Tokens(game.State, "随从"));
         if (id == "GEAR") Assert.DoesNotContain(id, game.State.PlayerZones["P1"].Base);
         else Assert.True(game.State.CardObjects["GEAR"].IsExhausted);
-        await game.Top(); var minion = Assert.Single(Tokens(game.State, "随从"));
+        await game.Top(); await game.PlaceTokensInBase(); var minion = Assert.Single(Tokens(game.State, "随从"));
         Assert.Equal(1, minion.Power); Assert.True(minion.IsExhausted);
         Assert.Contains(minion.ObjectId, game.State.PlayerZones["P1"].Base); await game.Replay();
     }
@@ -81,7 +81,7 @@ public sealed class RadSpinningGyroTests
         Assert.Contains("UNIT-COST", game.State.PlayerZones[owner].Graveyard);
         Assert.True(game.State.CardObjects["GEAR"].IsExhausted); Assert.Empty(Tokens(game.State, "机器人"));
         Assert.Empty(Assert.Single(game.State.StackItems).TargetObjectIds);
-        await game.Top(); var robot = Assert.Single(Tokens(game.State, "机器人"));
+        await game.Top(); await game.PlaceTokensInBase(); var robot = Assert.Single(Tokens(game.State, "机器人"));
         Assert.Equal(3, robot.Power); Assert.True(robot.IsExhausted); Assert.Contains("机械", robot.Tags);
         Assert.Equal("P1", robot.OwnerId); Assert.Equal("P1", robot.ControllerId); await game.Replay();
     }
@@ -100,7 +100,7 @@ public sealed class RadSpinningGyroTests
         Assert.Contains("COST", game.State.PlayerZones["P1"].Graveyard);
         Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Base);
         Assert.Empty(Assert.Single(game.State.StackItems).TargetObjectIds);
-        await game.Top(); Assert.Single(Tokens(game.State, "随从")); await game.Replay();
+        await game.Top(); await game.PlaceTokensInBase(); Assert.Single(Tokens(game.State, "随从")); await game.Replay();
     }
 
     [Theory]
@@ -116,7 +116,7 @@ public sealed class RadSpinningGyroTests
         await game.Act("P1", new ActivateAbilityCommand("GEAR", skill, [], OptionalCosts: [Cost + "TOKEN-COST"]));
         Assert.False(game.State.CardObjects.ContainsKey("TOKEN-COST"));
         Assert.DoesNotContain("TOKEN-COST", game.State.PlayerZones["P1"].Graveyard);
-        await game.Top(); Assert.Single(Tokens(game.State, created)); await game.Replay();
+        await game.Top(); await game.PlaceTokensInBase(); Assert.Single(Tokens(game.State, created)); await game.Replay();
     }
 
     [Theory]
@@ -199,7 +199,7 @@ public sealed class RadSpinningGyroTests
         Assert.Contains("GLASS", game.State.PlayerZones["P1"].Graveyard);
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base); Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
         Assert.Empty(Assert.Single(game.State.StackItems).TargetObjectIds);
-        await game.Top(); Assert.Single(Tokens(game.State, "机器人")); Assert.Empty(game.State.PlayerZones["P1"].Hand); await game.Replay();
+        await game.Top(); await game.PlaceTokensInBase(); Assert.Single(Tokens(game.State, "机器人")); Assert.Empty(game.State.PlayerZones["P1"].Hand); await game.Replay();
     }
 
     [Fact]
