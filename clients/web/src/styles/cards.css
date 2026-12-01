@@ -269,6 +269,25 @@
     0 0 22px rgba(255, 255, 255, 0.55);
   animation: none;
 }
+/* Payment preview: runes the play will exhaust tilt part way, as if starting to turn; runes it will recycle sink
+   and fade with a rift-purple edge. */
+.card--paytap {
+  transform: rotate(24deg);
+  box-shadow:
+    0 0 0 2px var(--brass),
+    0 0 14px rgba(240, 181, 74, 0.6);
+}
+.card--paytap,
+.card--payrecycle {
+  animation: none;
+}
+.card--payrecycle {
+  transform: translateY(8px);
+  opacity: 0.6;
+  box-shadow:
+    0 0 0 2px var(--rift),
+    0 0 14px rgba(183, 139, 255, 0.7);
+}
 .card--dragging {
   opacity: 0.25;
 }

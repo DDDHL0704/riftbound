@@ -4,7 +4,8 @@ import { cardInfo, COLOR_HEX, keywordReminder, tokenizeEffect } from "../game/ca
 import type { GameObject } from "../game/types";
 import { Art } from "./Art";
 
-export type CardMark = "selected" | "legal" | "playable" | "autopay" | "attacking" | "defending" | "dragging" | "recent" | null;
+/** paytap / payrecycle: a rune the play being looked at will exhaust or recycle (a preview, nothing sent yet). */
+export type CardMark = "selected" | "legal" | "playable" | "autopay" | "attacking" | "defending" | "dragging" | "recent" | "paytap" | "payrecycle" | null;
 
 const BOON_TAG = "增益";
 
@@ -163,8 +164,11 @@ export function EffectText({ text }: { text: string }) {
   );
 }
 
-/** Large card image beside the hovered card, kept inside the viewport. */
-export function HoverPreview({ cardNo, object, rect }: { cardNo: string; object?: GameObject; rect?: DOMRect }) {
+/**
+ * Large card image beside the hovered card, kept inside the viewport. A card in the hand reads at a fixed place
+ * at the board's left edge instead (`docked`): beside the hand it would cover the runes the play is about to use.
+ */
+export function HoverPreview({ cardNo, object, rect, docked }: { cardNo: string; object?: GameObject; rect?: DOMRect; docked?: boolean }) {
   const info = cardInfo(cardNo);
   if (!info || !rect) return null;
   // Battlefield scans are portrait with the text turned clockwise; preview them lying down so they read upright.
@@ -174,8 +178,11 @@ export function HoverPreview({ cardNo, object, rect }: { cardNo: string; object?
   const gap = 18;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const left = rect.right + gap + width < vw - 8 ? rect.right + gap : Math.max(8, rect.left - gap - width);
-  const top = Math.min(Math.max(8, rect.top + rect.height / 2 - height / 2), vh - height - 8);
+  const spine = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--spine-w")) || 60;
+  const left = docked ? spine + 24 : rect.right + gap + width < vw - 8 ? rect.right + gap : Math.max(8, rect.left - gap - width);
+  const top = docked
+    ? Math.max(8, Math.min(vh * 0.42 - height / 2, vh - height - 8))
+    : Math.min(Math.max(8, rect.top + rect.height / 2 - height / 2), vh - height - 8);
   const unit = object?.tags?.includes("CARD_TYPE:UNIT");
   // Keywords on this card that the catalog explains, shown in a column on whichever side has room.
   const keywords = [...new Set(tokenizeEffect(info.effect ?? "").flatMap((t) => (t.kind === "keyword" ? [t.text] : [])))]
