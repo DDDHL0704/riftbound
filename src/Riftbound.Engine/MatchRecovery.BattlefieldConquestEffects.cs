@@ -44,7 +44,7 @@ public static partial class MatchRecoveryValidator
                 {
                     BattlefieldConquest = context,
                     TriggerCost = CoreRuleEngine.BattlefieldConquestReturnsUnitAsCost(item)
-                        || item.EffectKind == TriggerKinds.BattlefieldConquerPayReadyLegend ? item.TriggerCost : null,
+                        || CoreRuleEngine.BattlefieldConquestManaCost(item) > 0 ? item.TriggerCost : null,
                     TokenEntryPlan = CoreRuleEngine.BattlefieldConquestCreatesUnitToken(item) ? item.TokenEntryPlan : null
                 }))
                 errors.Add("invalid captured battlefield conquest stack");
@@ -94,7 +94,7 @@ public static partial class MatchRecoveryValidator
                 errors.Add("captured battlefield conquest effect is not bound to accepted conquest history");
         }
 
-        foreach (var item in state.StackItems.Where(item => item.EffectKind == TriggerKinds.BattlefieldConquerPayReadyLegend
+        foreach (var item in state.StackItems.Where(item => CoreRuleEngine.BattlefieldConquestManaCost(item) > 0
             && item.TriggerCost is not null))
         {
             var paid = events.Where(e => e.Event.Kind == "COST_PAID"

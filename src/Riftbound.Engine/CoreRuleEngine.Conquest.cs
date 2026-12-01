@@ -213,18 +213,6 @@ public sealed partial class CoreRuleEngine
             pendingPayment ??= naturalUnitConquestPendingPayment;
         }
 
-        if (TryOpenBattlefieldConquerPayOneCreateGoldPaymentWindow(
-                playerZones,
-                cardObjects,
-                playerId,
-                battlefieldId,
-                sourceObjectId,
-                resolutionTick,
-                events,
-                out var battlefieldGoldPendingPayment))
-        {
-            pendingPayment = battlefieldGoldPendingPayment;
-        }
         var objectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
         foreach (var objectId in cardObjects.Keys.Where(id => !originalObjectIds.Contains(id)))
         {

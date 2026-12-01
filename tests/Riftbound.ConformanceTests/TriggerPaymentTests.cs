@@ -159,6 +159,8 @@ public sealed class TriggerPaymentTests
         Assert.Equal(GoldTrigger, costEvent.Payload["reason"]);
         Assert.Equal([PayOneMana], Assert.IsType<string[]>(costEvent.Payload["paymentChoiceIds"]));
         Assert.Equal([PayOneMana, Decline], Assert.IsType<string[]>(costEvent.Payload["legalPaymentChoiceIds"]));
+        Assert.Empty(GoldTokenIds(paid.State));
+        paid = await ResolveGoldResponses(paid);
         Assert.Contains(paid.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, GoldTrigger, StringComparison.Ordinal));
@@ -173,7 +175,7 @@ public sealed class TriggerPaymentTests
     }
 
     [Fact]
-    public async Task BattlefieldConquerGoldTriggerPaymentBlocksNextContestedBattlefieldUntilAccepted()
+    public async Task BattlefieldConquerGoldTriggerPaymentBlocksNextContestedBattlefieldUntilResolution()
     {
         var engine = new CoreRuleEngine();
         var opened = await DeclareBattleAsync(BuildBattlefieldConquerGoldState(includeNextContest: true), engine);
@@ -189,6 +191,8 @@ public sealed class TriggerPaymentTests
 
         Assert.True(paid.Accepted, paid.ErrorMessage);
         Assert.Null(paid.State.PendingPayment);
+        AssertNextContestedBattlefieldNotAdvanced(paid);
+        paid = await ResolveGoldResponses(paid);
         AssertNextContestedBattlefieldAdvancedAfterPaymentClosed(paid, declined: false);
         Assert.Contains(paid.Events, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
         Assert.Contains(paid.Events, gameEvent =>
@@ -340,6 +344,7 @@ public sealed class TriggerPaymentTests
 
         Assert.True(paid.Accepted, paid.ErrorMessage);
         Assert.Null(paid.State.PendingPayment);
+        paid = await ResolveGoldResponses(paid);
         Assert.Single(GoldTokenIds(paid.State));
         AssertNextContestedBattlefieldAdvancedAfterPaymentClosed(paid, declined: false);
         var postPaymentHash = MatchStateHasher.Hash(paid.State);
@@ -392,6 +397,16 @@ public sealed class TriggerPaymentTests
         Assert.True(paid.Accepted, paid.ErrorMessage);
         Assert.Null(paid.ErrorCode);
         Assert.Null(paid.State.PendingPayment);
+        var confirmation = paid;
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var player = Assert.IsType<string>(paid.State.PriorityPlayerId);
+            var priority = new PassPriorityCommand();
+            paid = await session.SubmitAsync(player, $"gold-response-{pass}", priority,
+                JsonSerializer.SerializeToElement(new { cmdType = priority.CmdType }), CancellationToken.None);
+            Assert.True(paid.Accepted, paid.ErrorMessage);
+        }
+        paid = paid with { Events = journal.Entries.SelectMany(entry => entry.Events).ToArray() };
         Assert.Single(GoldTokenIds(paid.State));
         AssertNextContestedBattlefieldAdvancedAfterPaymentClosed(paid, declined: false);
         Assert.Contains(paid.Events, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
@@ -404,7 +419,7 @@ public sealed class TriggerPaymentTests
         var paidSnapshotsHash = MatchStateHasher.HashValue(paid.Snapshots);
         var paidGoldTokenIds = GoldTokenIds(paid.State);
 
-        var acceptedEntry = Assert.Single(journal.Entries);
+        var acceptedEntry = journal.Entries[0];
         Assert.Equal(opened.State.RoomId, acceptedEntry.RoomId);
         Assert.Equal("P1", acceptedEntry.PlayerId);
         Assert.Equal(acceptedClientIntentId, acceptedEntry.ClientIntentId);
@@ -420,9 +435,9 @@ public sealed class TriggerPaymentTests
             acceptedEntry.RawCommand.Value.GetProperty("paymentChoiceIds").EnumerateArray().Select(choice => choice.GetString()!).ToArray());
         Assert.Equal(prompt.PromptId, acceptedEntry.RawCommand.Value.GetProperty("promptId").GetString());
         Assert.Equal(prompt.SnapshotTick, acceptedEntry.RawCommand.Value.GetProperty("snapshotTick").GetInt64());
-        Assert.Equal(postPaymentHash, MatchStateHasher.Hash(acceptedEntry.AuthoritativeState));
-        Assert.Equal(paidPromptsHash, MatchStateHasher.HashValue(acceptedEntry.Prompts));
-        Assert.Equal(paidSnapshotsHash, MatchStateHasher.HashValue(acceptedEntry.Snapshots));
+        Assert.Equal(MatchStateHasher.Hash(confirmation.State), MatchStateHasher.Hash(acceptedEntry.AuthoritativeState));
+        Assert.Equal(MatchStateHasher.HashValue(confirmation.Prompts), MatchStateHasher.HashValue(acceptedEntry.Prompts));
+        Assert.Equal(MatchStateHasher.HashValue(confirmation.Snapshots), MatchStateHasher.HashValue(acceptedEntry.Snapshots));
 
         var replay = await session.SubmitAsync(
             "P1",
@@ -443,8 +458,8 @@ public sealed class TriggerPaymentTests
         AssertNextContestedBattlefieldStillAdvancedOnceAfterReplay(paid, replay, declined: false);
         AssertNoPendingPayCostPrompt(replay);
 
-        Assert.Equal(2, journal.Entries.Count);
-        var rejectedEntry = journal.Entries[1];
+        Assert.Equal(4, journal.Entries.Count);
+        var rejectedEntry = journal.Entries[^1];
         Assert.Equal(opened.State.RoomId, rejectedEntry.RoomId);
         Assert.Equal("P1", rejectedEntry.PlayerId);
         Assert.Equal(staleClientIntentId, rejectedEntry.ClientIntentId);
@@ -485,7 +500,7 @@ public sealed class TriggerPaymentTests
         Assert.Equal(paidGoldTokenIds, GoldTokenIds(duplicateReplay.State));
         AssertNextContestedBattlefieldStillAdvancedOnceAfterReplay(paid, duplicateReplay, declined: false);
         AssertNoPendingPayCostPrompt(duplicateReplay);
-        Assert.Equal(2, journal.Entries.Count);
+        Assert.Equal(4, journal.Entries.Count);
 
         var conflict = await session.SubmitAsync(
             "P1",
@@ -505,7 +520,7 @@ public sealed class TriggerPaymentTests
         Assert.Equal(paidGoldTokenIds, GoldTokenIds(conflict.State));
         AssertNextContestedBattlefieldStillAdvancedOnceAfterReplay(paid, conflict, declined: false);
         AssertNoPendingPayCostPrompt(conflict);
-        Assert.Equal(2, journal.Entries.Count);
+        Assert.Equal(4, journal.Entries.Count);
         Assert.DoesNotContain(journal.Entries, entry =>
             entry.RawCommand is { } entryRaw
             && entryRaw.TryGetProperty("clientNote", out var clientNote)
@@ -1730,6 +1745,16 @@ public sealed class TriggerPaymentTests
             new PassPriorityCommand(),
             CancellationToken.None);
         return p2Pass;
+    }
+
+    private static async Task<ResolutionResult> ResolveGoldResponses(ResolutionResult paid)
+    {
+        var first = await OfficialGraveyardRecastTests.Act(paid.State, paid.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.True(first.Accepted, first.ErrorMessage);
+        Assert.Empty(GoldTokenIds(first.State));
+        var resolved = await OfficialGraveyardRecastTests.Act(first.State, first.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.True(resolved.Accepted, resolved.ErrorMessage);
+        return resolved with { Events = [..paid.Events, ..first.Events, ..resolved.Events] };
     }
 
     private static PendingPaymentState AssertTriggerPaymentOpen(ResolutionResult result)

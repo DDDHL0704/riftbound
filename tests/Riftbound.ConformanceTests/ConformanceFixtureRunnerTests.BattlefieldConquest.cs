@@ -950,6 +950,8 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.True(paid.Accepted);
         Assert.Null(paid.State.PendingPayment);
         Assert.Equal(0, paid.State.RunePools["P1"].Mana);
+        Assert.DoesNotContain(paid.Events, gameEvent => gameEvent.Kind == "EQUIPMENT_TOKEN_CREATED");
+        paid = await OfficialGraveyardRecastTests.Top(paid.State);
         Assert.Contains(paid.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_PAY_1_CREATE_GOLD", StringComparison.Ordinal));
