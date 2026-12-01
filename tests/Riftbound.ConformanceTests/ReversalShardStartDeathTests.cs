@@ -93,7 +93,7 @@ public sealed class ReversalShardStartDeathTests
     [Theory, InlineData(false), InlineData(true)]
     public async Task TwoSeparateEphemeralDestructionsInTheSameStartPhaseStillEarnOnlyOneInstruction(bool reverse)
     {
-        var state = Position("OGN·290/298");
+        var state = Position("OGN·294/298");
         state = RadGearTestPosition.Put(state, "SECOND", "OGN·219/298", "P1", "BASE");
         var cards = state.CardObjects.ToDictionary();
         foreach (var id in new[] { "ALLY", "SECOND" }) cards[id] = cards[id] with { Tags = cards[id].Tags.Append(CardObjectTags.Ephemeral).ToArray() };
