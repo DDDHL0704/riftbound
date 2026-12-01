@@ -9389,7 +9389,34 @@ public sealed partial class GameHubJoinTests
             .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-conquer-warhawk", declareBattle);
 
         Assert.Empty(battleClients.CallerClient.Errors);
-        var battleEvents = EventsFor(battleClients);
+        Assert.DoesNotContain(EventsFor(battleClients), e => e.Kind == "UNIT_TOKEN_CREATED");
+        var match = await registry.GetOrCreateAsync(roomId, default);
+        for (var index = 0; index < 2; index++)
+        {
+            var actor = Assert.IsType<string>(match.SnapshotFor("P1").Timing["priorityPlayerId"]);
+            var prompt = match.PromptFor(actor);
+            Assert.Contains(CommandTypes.PassPriority, prompt.EnabledActions());
+            var responses = new RecordingHubClients();
+            await CreateHub(responses, new RecordingGroupManager(), actor == "P1" ? "connection-1" : "connection-2",
+                registry, authenticatedHandle: actor).SubmitIntent(roomId, actor, $"warhawk-response-{index}",
+                JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.PassPriority, promptId = prompt.PromptId,
+                    snapshotTick = prompt.SnapshotTick }));
+            Assert.Empty(responses.CallerClient.Errors);
+            Assert.DoesNotContain(EventsFor(responses), e => e.Kind == "UNIT_TOKEN_CREATED");
+        }
+        var placement = match.PromptFor("P1");
+        var candidate = Assert.Single(placement.Candidates!, c => c.Action == CommandTypes.PayCost && c.Enabled);
+        const string destination = "BATTLEFIELD:P2-BATTLEFIELD-HUNTING-GROUNDS";
+        Assert.Contains(Assert.Single(candidate.SelectionSteps!).Choices, c => c.Id == destination);
+        var metadata = JsonSerializer.SerializeToElement(candidate.Metadata);
+        var destinationClients = new RecordingHubClients();
+        await CreateHub(destinationClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+            .SubmitIntent(roomId, "P1", "warhawk-location", JsonSerializer.SerializeToElement(new {
+                cmdType = CommandTypes.PayCost, paymentWindow = "RULE_REPLACEMENT",
+                paymentId = metadata.GetProperty("paymentId").GetString(), paymentChoiceIds = new[] { destination },
+                promptId = placement.PromptId, snapshotTick = placement.SnapshotTick }));
+        Assert.Empty(destinationClients.CallerClient.Errors);
+        var battleEvents = EventsFor(destinationClients);
         Assert.Contains(battleEvents, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_OVERKILL_CREATE_WARHAWK", StringComparison.Ordinal));
@@ -9398,7 +9425,7 @@ public sealed partial class GameHubJoinTests
             && string.Equals(gameEvent.Payload["tokenCardNo"] as string, "UNL·T02", StringComparison.Ordinal));
         var tokenObjectId = Assert.IsType<string>(tokenEvent.Payload["tokenObjectId"]);
 
-        var battleSnapshot = SnapshotFor(battleClients, "P1");
+        var battleSnapshot = SnapshotFor(destinationClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P1"]);
         var p1Zones = Assert.IsType<Dictionary<string, object?>>(p1["zones"]);
         var p1Objects = Assert.IsType<Dictionary<string, object?>>(p1["objects"]);
@@ -10433,9 +10460,9 @@ public sealed partial class GameHubJoinTests
         var metadata = Assert.IsType<Dictionary<string, object?>>(payCandidate.Metadata);
         var paymentId = Assert.IsType<string>(metadata["paymentId"]);
         var paymentWindow = Assert.IsType<string>(metadata["paymentWindow"]);
-        Assert.Equal("TRIGGER_PAYMENT", paymentWindow);
+        Assert.Equal("TRIGGER_COST_CONFIRMATION", paymentWindow);
         var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(metadata["paymentChoices"]).ToArray();
-        Assert.Contains(choices, choice => string.Equals(choice.Id, "SPEND_MANA:1", StringComparison.Ordinal));
+        Assert.Contains(choices, choice => string.Equals(choice.Id, "RETURN_UNIT:P1-BATTLEFIELD-SAND-ATTACKER", StringComparison.Ordinal));
         Assert.Contains(choices, choice => string.Equals(choice.Id, "DECLINE", StringComparison.Ordinal));
 
         var payClients = new RecordingHubClients();
@@ -10445,12 +10472,25 @@ public sealed partial class GameHubJoinTests
                 cmdType = "PAY_COST",
                 paymentId,
                 paymentWindow,
-                paymentChoiceIds = new[] { "SPEND_MANA:1" },
+                paymentChoiceIds = new[] { "RETURN_UNIT:P1-BATTLEFIELD-SAND-ATTACKER" },
                 promptId = payPrompt.PromptId,
                 snapshotTick = payPrompt.SnapshotTick
             }));
 
         Assert.Empty(payClients.CallerClient.Errors);
+        Assert.DoesNotContain(EventsFor(payClients), e => e.Kind == "UNIT_TOKEN_CREATED");
+        var match = await registry.GetOrCreateAsync(roomId, default);
+        for (var index = 0; index < 2; index++)
+        {
+            var actor = Assert.IsType<string>(match.SnapshotFor("P1").Timing["priorityPlayerId"]);
+            var prompt = match.PromptFor(actor);
+            payClients = new RecordingHubClients();
+            await CreateHub(payClients, new RecordingGroupManager(), actor == "P1" ? "connection-1" : "connection-2",
+                registry, authenticatedHandle: actor).SubmitIntent(roomId, actor, $"shrine-response-{index}",
+                JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.PassPriority,
+                    promptId = prompt.PromptId, snapshotTick = prompt.SnapshotTick }));
+            Assert.Empty(payClients.CallerClient.Errors);
+        }
         var payEvents = EventsFor(payClients);
         var triggerEvent = Assert.Single(payEvents, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)

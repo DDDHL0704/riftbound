@@ -1280,6 +1280,8 @@ public sealed partial class FullGameEndToEndTests
             paymentOpened,
             "P1",
             "b0-imperial-shrine-pay-trigger");
+        Assert.DoesNotContain(paid.Events, e => e.Kind == "UNIT_TOKEN_CREATED");
+        paid = await ResolveDriverPendingEffectsAsync(session, paid, "imperial-shrine-responses");
         AssertBattlefieldConquerSandSoldierResolved(paymentOpened, paid);
 
         var result = await DriveBattleCloseToScoreVictoryAsync(
@@ -1453,6 +1455,9 @@ public sealed partial class FullGameEndToEndTests
             current,
             "P1",
             "b0-hunting-grounds-conquer");
+        Assert.DoesNotContain(triggered.Events, e => e.Kind == "UNIT_TOKEN_CREATED");
+        triggered = await ResolveDriverPendingEffectsAsync(session, triggered, "hunting-grounds-responses",
+            tokenDestination: "BATTLEFIELD:" + BattlefieldObjectIdForCardNo(triggered.State, "P1", HuntingGroundsBattlefieldConquerOverkillWarhawkCardNo));
         AssertBattlefieldConquerOverkillWarhawkResolved(current, triggered);
 
         var result = await DriveBattleCloseToScoreVictoryAsync(
@@ -1462,7 +1467,7 @@ public sealed partial class FullGameEndToEndTests
 
         await AssertActionLogReplaysToFinalStateHashOnlyAsync(initialState, journal, result);
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.DeclareBattle, StringComparison.Ordinal));
-        Assert.DoesNotContain(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PayCost, StringComparison.Ordinal));
+        Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PayCost, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
         AssertScoreVictory(result);
     }
@@ -6551,15 +6556,15 @@ public sealed partial class FullGameEndToEndTests
             ImperialShrineBattlefieldConquerSandSoldierCardNo);
         var payment = result.State.PendingPayment;
         Assert.NotNull(payment);
-        Assert.Equal("TRIGGER_PAYMENT", payment.PaymentWindow);
-        Assert.Equal(["SPEND_MANA:1", "DECLINE"], payment.LegalPaymentChoiceIds);
+        Assert.Equal("TRIGGER_COST_CONFIRMATION", payment.PaymentWindow);
+        Assert.Contains("DECLINE", payment.LegalPaymentChoiceIds);
         var openedEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "PAYMENT_WINDOW_OPENED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier, StringComparison.Ordinal));
         Assert.Equal(battlefieldObjectId, openedEvent.Payload["battlefieldObjectId"]);
         Assert.Equal(ImperialShrineBattlefieldConquerSandSoldierCardNo, openedEvent.Payload["battlefieldCardNo"]);
-        var returnedObjectId = Assert.IsType<string>(openedEvent.Payload["returnedObjectId"]);
-        Assert.Equal(WildclawBeastmasterCardNo, result.State.CardObjects[returnedObjectId].CardNo);
+        Assert.Contains(payment.LegalPaymentChoiceIds, id => id.StartsWith("RETURN_UNIT:", StringComparison.Ordinal)
+            && result.State.CardObjects[id[12..]].CardNo == WildclawBeastmasterCardNo);
         Assert.DoesNotContain(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier, StringComparison.Ordinal));
@@ -7049,7 +7054,7 @@ public sealed partial class FullGameEndToEndTests
         Assert.Contains(tokenObjectId, result.State.PlayerZones["P1"].Battlefields);
         Assert.Equal(SandSoldierTokenCardNo, result.State.CardObjects[tokenObjectId].CardNo);
         Assert.Equal(2, result.State.CardObjects[tokenObjectId].Power);
-        Assert.False(result.State.CardObjects[tokenObjectId].IsExhausted);
+        Assert.True(result.State.CardObjects[tokenObjectId].IsExhausted);
         Assert.Contains(CardObjectTags.SandSoldier, result.State.CardObjects[tokenObjectId].Tags);
         AssertNoHiddenZoneLeak(result);
     }
@@ -17022,9 +17027,10 @@ public sealed partial class FullGameEndToEndTests
         var payment = current.State.PendingPayment
             ?? throw new InvalidOperationException("B0 Imperial Shrine payment driver expected a pending payment.");
         Assert.Equal(playerId, payment.PlayerId);
-        Assert.Equal("TRIGGER_PAYMENT", payment.PaymentWindow);
-        Assert.Contains("SPEND_MANA:1", payment.LegalPaymentChoiceIds);
-        var command = new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["SPEND_MANA:1"]);
+        Assert.Equal("TRIGGER_COST_CONFIRMATION", payment.PaymentWindow);
+        var choice = Assert.Single(payment.LegalPaymentChoiceIds, id => id.StartsWith("RETURN_UNIT:", StringComparison.Ordinal)
+            && current.State.CardObjects[id[12..]].CardNo == WildclawBeastmasterCardNo);
+        var command = new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [choice]);
         var result = await session.SubmitAsync(
             playerId,
             intentId,
@@ -17185,9 +17191,11 @@ public sealed partial class FullGameEndToEndTests
         AssertAccepted(declared);
         AssertNoHiddenZoneLeak(declared);
 
-        var result = await PassOpenBattleResponseAsync(session, declared, $"{intentId}-battle-response");
+        var result = await PassOpenBattleResponseAsync(session, declared, $"{intentId}-battle-response",
+            stopAtConquestEffect: TriggerKinds.BattlefieldConquerOverkillCreateWarhawk);
         result = await ResolveOpenBattleDamageAssignmentsAsync(session, result, $"{intentId}-assign-damage");
-        result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment");
+        result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment",
+            stopAtConquestEffect: TriggerKinds.BattlefieldConquerOverkillCreateWarhawk);
         Assert.Null(result.State.PendingPayment);
         AssertNoHiddenZoneLeak(result);
         return result;
@@ -22555,7 +22563,7 @@ public sealed partial class FullGameEndToEndTests
 
     private static async ValueTask<ResolutionResult> ResolveDriverPendingEffectsAsync(
         MatchSession session, ResolutionResult current, string intentPrefix, bool declineEffectPlay = true,
-        string? conquestEquipmentToDetach = null)
+        string? conquestEquipmentToDetach = null, string? tokenDestination = null)
     {
         var result = current;
         for (var index = 0; index < 40; index++)
@@ -22601,6 +22609,14 @@ public sealed partial class FullGameEndToEndTests
                 }
                 else command = new ChooseCardsCommand(cardChoice.ChoiceId, cardChoice.ChoiceWindow,
                     cardChoice.LegalObjectIds.Take(cardChoice.ChoiceWindow == "END_STEP_RUNE_TARGETS" ? cardChoice.MaxCount : cardChoice.RequiredCount).ToArray());
+            }
+            else if (tokenDestination is not null && result.State.PendingRuleChoice is { Request.Kind: "TOKEN_PLAY_LOCATION" } placement)
+            {
+                playerId = placement.Request.PlayerId;
+                var prompt = session.PromptFor(playerId);
+                var candidate = Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.PayCost && c.Enabled);
+                Assert.Contains(Assert.Single(candidate.SelectionSteps!).Choices, c => c.Id == tokenDestination);
+                command = new PayCostCommand(placement.Request.Id, "RULE_REPLACEMENT", [tokenDestination]);
             }
             else if (result.State.PendingPayment is { } payment && payment.LegalPaymentChoiceIds.Contains("DECLINE"))
             {

@@ -76,6 +76,8 @@ public sealed partial class CoreRuleEngine
         if (P4ActivatedAbilityCatalog.TryGetByEffectKind(item.EffectKind, out var activated)
             && activated.SimpleEffect is { } simple && SimpleActivationUnitTokenCount(simple) > 0)
             return SimpleActivationUnitTokenCount(simple);
+        if (BattlefieldConquestTokenSpec(item) is { } battlefieldToken)
+            return battlefieldToken.CreatedTokenCount!.Value;
         if (TryGetLegendUnitToken(item.EffectKind, out _)) return 1;
         if (item.EffectKind == P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityEffectKind)
             return P4ActivatedAbilityCatalog.FluftPoroWarhawkTokenCount;

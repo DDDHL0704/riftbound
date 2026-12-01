@@ -204,9 +204,10 @@ public sealed class BattlefieldSourceRestrictionTests
         }
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
         var mana = game.State.RunePools["P2"].Mana;
-        await game.Act("P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["SPEND_MANA:1"]));
+        await game.Act("P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["RETURN_UNIT:ENEMY"]));
         Assert.Equal(mana - 1, game.State.RunePools["P2"].Mana);
         Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Hand);
+        await game.Top();
         var trigger = Assert.Single(game.Events(), entry => entry.Event.Kind == "BATTLEFIELD_TRIGGER_RESOLVED"
             && Equals(entry.Event.Payload.GetValueOrDefault("trigger"), TriggerKinds.BattlefieldConquerPayReturnUnitCreateSandSoldier));
         Assert.Equal(!onBattlefield, trigger.Event.Payload.ContainsKey("tokenObjectId"));
