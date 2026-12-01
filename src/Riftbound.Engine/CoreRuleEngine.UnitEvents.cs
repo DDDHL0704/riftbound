@@ -256,10 +256,16 @@ public sealed partial class CoreRuleEngine
                 .Select(o => o with { InstructionEventKind = "OBJECT_LEFT_FIELD" }));
     }
 
+    internal const string MightUnitHereEffect = "MIGHT_UNIT_HERE";
+
     private static TriggerQueueItemState[] CaptureAttackUnitEvents(MatchState state, IEnumerable<string> attackers,
         string timing, string eventKind, long? capturedTick = null)
         => CaptureUnitEvents(state.PlayerZones, state.CardObjects, attackers, "ATTACK")
-            .Where(o => UnitEventCaptureConditionSatisfied(state, o))
+            // Imported declarations with a preselected target go through their
+            // payment path. The battle duel supplies the ordinary skill prompt.
+            .Where(o => (UnitEventSpecForContext(o.Context)?.Effect != MightUnitHereEffect || timing == TimingStates.SpellDuelOpen
+                && IsInitialBattleDuel(state, out var battle) && battle.BattlefieldTargetObjectIds.Length == 0)
+                && UnitEventCaptureConditionSatisfied(state, o))
             .Concat(CaptureFriendlyAttackHere(state, attackers))
             .Concat(CaptureSoloRoleObservers(state, attackers, "ATTACK")).Select(o => CaptureUnitEventFacts(state, o))
             .Select((o, i) => UnitEventTrigger(o, capturedTick ?? state.Tick + 1, i, eventKind, timing)).ToArray();
@@ -493,7 +499,7 @@ public sealed partial class CoreRuleEngine
                 : PredictBindingMatches(state, new(source, c.SourceGeneration), c.CardNo, c.FaceRevision, c.CapturedTick, c.TokenFactoryCardNo));
 
     private static bool NeedsUnitEventTarget(StackItemState item) => item.UnitEvent is { } c
-        && (SelectedUnitEventSpec(c)?.Effect is AgilePlayAttachEffect or UnitEventGraveyardPlayEffect or UnitEventGraveyardReturnEffect or UnitEventEnemyDamageEffect or ArmamentUnitEventRules.FixedDamageEffect or RuneDomainDamageEffect or PlayedUnitReadyRunes or "BANISH_LINKED_UNIT_HERE" or DeploymentPlayMoveEffect or MoveFriendlyToArrivalBattlefieldEffect or MoveEnemyToCapturedBattlefieldEffect or MoveEnemyToArrivalBattlefieldEffect or MoveWeakerEnemyHereToAnotherBattlefieldEffect or MoveFriendlyGroupToOpenBattlefieldEffect or "STUN_ENEMY" or "BOON_FRIENDLY" or "READY_HERE" or FriendlyUnitTokensMoveHere or "MOVE_ENEMY_HERE" or MoveEnemyHereToBaseEffect or "MOVE_ENEMY" or "READY_ANOTHER_FRIENDLY" or "MATCH_POWER_THEN_BUFF" or "DESTROY_CHEAPER_EQUIPMENT" or ConquestEquipmentBoon or "MOVE_ENEMIES_TO_BASE" or "MIGHT_FRIENDLY" or "MIGHT_ATTACKERS" or EquipmentUnitTransformationEffect
+        && (SelectedUnitEventSpec(c)?.Effect is AgilePlayAttachEffect or UnitEventGraveyardPlayEffect or UnitEventGraveyardReturnEffect or UnitEventEnemyDamageEffect or ArmamentUnitEventRules.FixedDamageEffect or RuneDomainDamageEffect or PlayedUnitReadyRunes or "BANISH_LINKED_UNIT_HERE" or DeploymentPlayMoveEffect or MoveFriendlyToArrivalBattlefieldEffect or MoveEnemyToCapturedBattlefieldEffect or MoveEnemyToArrivalBattlefieldEffect or MoveWeakerEnemyHereToAnotherBattlefieldEffect or MoveFriendlyGroupToOpenBattlefieldEffect or "STUN_ENEMY" or "BOON_FRIENDLY" or "READY_HERE" or FriendlyUnitTokensMoveHere or "MOVE_ENEMY_HERE" or MoveEnemyHereToBaseEffect or "MOVE_ENEMY" or "READY_ANOTHER_FRIENDLY" or "MATCH_POWER_THEN_BUFF" or "DESTROY_CHEAPER_EQUIPMENT" or ConquestEquipmentBoon or "MOVE_ENEMIES_TO_BASE" or "MIGHT_FRIENDLY" or MightUnitHereEffect or "MIGHT_ATTACKERS" or EquipmentUnitTransformationEffect
             || UnitEventSpecForContext(c)?.Effect == "BURN_MIGHT_FRIENDLY" && c.BurnedUnit is not null);
     internal static bool ValidUnitEventTargets(StackItemState item)
         => item.UnitEvent is { } grant && SelectedUnitEventSpec(grant)?.Effect == UnitEventTurnPlayGrantEffect
@@ -567,6 +573,7 @@ public sealed partial class CoreRuleEngine
                     && MovementRestrictionRules.CanMove(c, item.ControllerId),
                 "READY_ANOTHER_FRIENDLY" => c.ObjectId != item.SourceObjectId && IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId,
+                MightUnitHereEffect => IsFaceUpNonStandbyUnit(c),
                 "MIGHT_FRIENDLY" or "BURN_MIGHT_FRIENDLY" => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId,
                 "MIGHT_ATTACKERS" => IsFaceUpNonStandbyUnit(c)
@@ -762,9 +769,11 @@ public sealed partial class CoreRuleEngine
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
                 ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones), Events = events };
         }
-        if ((spec.Effect == "MIGHT_FRIENDLY" && (LeadingTriggerCost(item) is null || item.TriggerCost is not null) || spec.Effect == "MIGHT_ATTACKERS") && item.TargetObjectIds.SingleOrDefault() is { } buffed
+        if (spec.Effect is "MIGHT_FRIENDLY" or MightUnitHereEffect or "MIGHT_ATTACKERS"
+            && (LeadingTriggerCost(item) is null || item.TriggerCost is not null)
+            && item.TargetObjectIds.SingleOrDefault() is { } buffed
             && StackObjectRules.ReferencesCurrentObject(state, item, buffed) && UnitEventTargets(state, item).Contains(buffed)) {
-            var behavior = new CardBehaviorDefinition(context.CardNo, "触发技能给予战力加成", 0, item.EffectKind, 0, 1, PowerModifierAmount: spec.Amount);
+            var behavior = new CardBehaviorDefinition(context.CardNo, "触发技能改变战力", 0, item.EffectKind, 0, 1, PowerModifierAmount: spec.Amount);
             cards[buffed] = ApplyPowerModifier(state, cards[buffed], behavior, item, buffed, spec.Amount, out var power);
             events.Add(power);
             if (spec.GrantedCombatKeyword is { } keyword)

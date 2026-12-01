@@ -1,3 +1,4 @@
+using Riftbound.Contracts;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Security.Cryptography;
@@ -62,20 +63,34 @@ internal static class BattleLimitedMarkers
     internal const string DoubleDefend = "BATTLE_DOUBLE_SELF_DEFEND";
     internal const string SteadfastDefend = "BATTLE_STEADFAST_DEFEND";
     internal const string BulwarkDefend = "BATTLE_BULWARK_DEFEND";
+    internal const string MoveToBaseDefend = TriggerKinds.BattlefieldDefendMoveFriendlyUnitToBase;
+    internal const string RevealSpellDefend = TriggerKinds.BattlefieldDefendRevealTopDrawSpellOrRecycle;
     internal const string SourcePath = "CoreRuleEngine.ResolveBattleLimitedRoleSkill";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) {
         PropertyNameCaseInsensitive = false,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
-    internal static bool Kind(string value) => value is DoubleAttack or DoubleDefend or SteadfastDefend or BulwarkDefend;
+    internal static bool Kind(string value) => value is DoubleAttack or DoubleDefend || IsBattlefieldDefense(value);
+    internal static bool IsBattlefieldDefense(string? kind) => kind is SteadfastDefend or BulwarkDefend or MoveToBaseDefend or RevealSpellDefend;
+    private static readonly string[] DefenseKinds = [SteadfastDefend, BulwarkDefend, MoveToBaseDefend, RevealSpellDefend];
+
+    internal static IEnumerable<string> BattlefieldDefenseKinds(string? cardNo)
+    {
+        foreach (var kind in DefenseKinds)
+            if (Definition(cardNo, kind)) yield return kind;
+    }
     internal static bool IsDefendGrant(string kind) => kind is SteadfastDefend or BulwarkDefend;
     internal static string Role(string kind) => kind == DoubleAttack ? "ATTACKER" : "DEFENDER";
-    internal static bool Definition(string cardNo, string kind) => kind switch {
+    internal static bool Definition(string? cardNo, string kind) => kind switch {
         DoubleAttack or DoubleDefend => cardNo is "SFD·110/221" or "SFD·110a/221",
         SteadfastDefend => BattlefieldTriggerSpecRules.TryGetTrigger(cardNo,
             BattlefieldTriggerSpecRules.IsBattlefieldDefendGrantSteadfastTrigger, out _),
         BulwarkDefend => BattlefieldTriggerSpecRules.TryGetTrigger(cardNo,
             BattlefieldTriggerSpecRules.IsBattlefieldDefendGrantBulwarkTrigger, out _),
+        MoveToBaseDefend => BattlefieldTriggerSpecRules.TryGetTrigger(cardNo,
+            BattlefieldTriggerSpecRules.IsBattlefieldDefendMoveFriendlyUnitToBaseTrigger, out _),
+        RevealSpellDefend => BattlefieldTriggerSpecRules.TryGetTrigger(cardNo,
+            BattlefieldTriggerSpecRules.IsBattlefieldDefendRevealTopDrawSpellOrRecycleTrigger, out _),
         _ => false };
     internal static string ScopeId(BattleLimitedScope scope) => ScopePrefix + JsonSerializer.Serialize(scope, Json);
     internal static string RoleId(BattleFirstRole role) => RolePrefix + JsonSerializer.Serialize(role, Json);

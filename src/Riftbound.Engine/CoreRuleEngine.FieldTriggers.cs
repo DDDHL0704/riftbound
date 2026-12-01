@@ -181,7 +181,7 @@ public sealed partial class CoreRuleEngine
                 : item.FieldContext.Kind == BattleLimitedMarkers.SteadfastDefend ? true
                 : item.FieldContext.Kind == CombatKeywordDoubleKind ? EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId
                     && IsCombatMightTargetHere(state, item, c.ObjectId)
-                : item.FieldContext.Kind == BattleLimitedMarkers.BulwarkDefend
+                : item.FieldContext.Kind is BattleLimitedMarkers.BulwarkDefend or BattleLimitedMarkers.MoveToBaseDefend
                     ? EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId
                         && IsObjectLocatedAtBattlefield(state.PlayerZones, state.ObjectLocations, c.ObjectId, item.FieldContext.BattlefieldId!)
                 : item.FieldContext.Kind is "COMBAT_MIGHT" or CombatMightDamageKind or "STANDBY_DEFEND" or AttackMightDamageKind ? c.ControllerId != item.ControllerId
@@ -208,7 +208,7 @@ public sealed partial class CoreRuleEngine
             || i.CreatedTokenReady is not null && !CreatedTokenReadyHasPayment(i) && i.TargetGenerations is null
             || i.HighCostPlayObserver is not null && !HighCostReadiesSource(i.CardNo) && i.TargetGenerations is null
             || i.SpellContext is { } spell && NeedsSpellTriggerChoice(spell) && i.TargetGenerations is null
-            || i.FieldContext is not null and not { Kind: BattlefieldEntryBoonKind or "ENEMY_ATTACK_MIGHT" or "ATTACK_DECK_PLAY" or AttackAreaDamageKind or StunReadyPowerKind or StunMoveSourceKind or SelfActionPowerKind or BattleLimitedMarkers.DoubleAttack or BattleLimitedMarkers.DoubleDefend or EquipmentDeathReturnKind } && i.TargetGenerations is null
+            || i.FieldContext is not null and not { Kind: BattlefieldEntryBoonKind or "ENEMY_ATTACK_MIGHT" or "ATTACK_DECK_PLAY" or AttackAreaDamageKind or StunReadyPowerKind or StunMoveSourceKind or SelfActionPowerKind or BattleLimitedMarkers.DoubleAttack or BattleLimitedMarkers.DoubleDefend or BattleLimitedMarkers.RevealSpellDefend or EquipmentDeathReturnKind } && i.TargetGenerations is null
             || i.InsightContext is { Kind: "DUEL", PaymentAccepted: false } || NeedsMovementDiscardRuneConfirmation(i)
             || NeedsBattlefieldConquestReadyEquipmentConfirmation(i)
             || NeedsMovementInstructionConfirmation(i);
@@ -294,6 +294,7 @@ public sealed partial class CoreRuleEngine
                     : item.FieldContext.Kind == BombDestructionKind ? "选择该处一名敌方单位受到2点伤害；确认后双方可以响应"
                     : item.FieldContext.Kind == StunBoonKind ? "选择一名友方单位获得增益；确认后双方可以响应"
                     : item.FieldContext.Kind == "RECYCLE_BOON" ? "选择一名友方单位获得增益；确认后双方可以响应"
+                    : item.FieldContext.Kind == BattleLimitedMarkers.MoveToBaseDefend ? "选择此处一名友方单位移动到基地，或不选以放弃。"
                     : item.FieldContext.Kind == BattleLimitedMarkers.SteadfastDefend ? "选择一名单位，在本次战斗期间获得坚守2；确认目标和法盾费用后开放响应"
                     : item.FieldContext.Kind == BattleLimitedMarkers.BulwarkDefend ? "选择一名此处友方单位，在本次战斗期间获得壁垒；确认目标和法盾费用后开放响应"
                     : "选择一名友方单位获得本回合 +2 战力；确认后开放响应",
@@ -337,7 +338,7 @@ public sealed partial class CoreRuleEngine
     }
 
     private static int FieldTriggerMinimumTargets(FieldTriggerContext context)
-        => context.Kind is BattlefieldFirstEntryMoveKind or "DEFEND" or AttackMightDamageKind or AttackGraveyardBanishKind or PaidUnitDestroyKind or AttackRallyKind
+        => context.Kind is BattlefieldFirstEntryMoveKind or BattleLimitedMarkers.MoveToBaseDefend or "DEFEND" or AttackMightDamageKind or AttackGraveyardBanishKind or PaidUnitDestroyKind or AttackRallyKind
             || context.Kind == PaidUnitStunKind && PaidUnitStunSpec(context.CardNo)!.Optional == true ? 0 : 1;
 
     internal static bool ValidTriggerChoice(MatchState state, PendingCardChoiceState choice)
@@ -534,6 +535,8 @@ public sealed partial class CoreRuleEngine
                 throw new InvalidOperationException("Invalid combat Might damage context.");
             return ResolveSourceMightDamage(state, item);
         }
+        if (item.FieldContext?.Kind is BattleLimitedMarkers.MoveToBaseDefend or BattleLimitedMarkers.RevealSpellDefend)
+            return ResolveBattlefieldDefenseSkill(state, item);
         if (item.FieldContext is { } battleLimited && BattleLimitedMarkers.Kind(battleLimited.Kind))
             return ResolveBattleLimitedRoleSkill(state, item);
         if (item.FieldContext is { } observer && IsStunObserverKind(observer.Kind)) return ResolveStunObserver(state, item);
