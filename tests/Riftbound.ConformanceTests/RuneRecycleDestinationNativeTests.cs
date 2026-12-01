@@ -37,10 +37,17 @@ public sealed class RuneRecycleDestinationNativeTests
         await Submit("conquest-pass-first", current.PriorityPlayerId!, new PassPriorityCommand());
         Assert.Equal(initial.PlayerZones["P1"].RuneDeck, current.PlayerZones["P1"].RuneDeck);
         await Submit("conquest-pass-second", current.PriorityPlayerId!, new PassPriorityCommand());
+        var selectedRune = runeCount == 1 ? "RUNE" : "RUNE2";
+        if (runeCount == 2)
+        {
+            var request = Assert.IsType<RuleChoiceContinuation>(current.PendingRuleChoice).Request;
+            Assert.Equal(initial.PlayerZones["P1"].RuneDeck, current.PlayerZones["P1"].RuneDeck);
+            await Submit("select-rune", "P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [selectedRune]));
+        }
         Assert.Null(current.PendingRuleChoice);
         Assert.Equal(initial.PlayerZones["P1"].MainDeck, current.PlayerZones["P1"].MainDeck);
-        Assert.Equal(new[] { "BOTTOM", "RUNE" }, current.PlayerZones["P1"].RuneDeck);
-        Assert.Equal("RUNE_DECK", current.ObjectLocations["RUNE"].Zone); Assert.False(current.CardObjects["RUNE"].IsExhausted);
+        Assert.Equal(new[] { "BOTTOM", selectedRune }, current.PlayerZones["P1"].RuneDeck);
+        Assert.Equal("RUNE_DECK", current.ObjectLocations[selectedRune].Zone); Assert.False(current.CardObjects[selectedRune].IsExhausted);
         var choice = Assert.IsType<PendingCardChoiceState>(current.PendingCardChoice);
         Assert.Equal("TRIGGER_COST_CONFIRMATION", choice.ChoiceWindow);
         await Submit("choose", "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));

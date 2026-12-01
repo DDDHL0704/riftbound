@@ -47,6 +47,12 @@ public sealed class RuneDestinationConquestPreconditionTests
             Assert.Equal(new[] { "BOTTOM" }, driver.State.PlayerZones["P1"].RuneDeck);
             Assert.Equal(TriggerKinds.BattlefieldConquerRecycleRune, Assert.Single(driver.State.StackItems).EffectKind);
             var recycled = await driver.Top();
+            if (runeCount == 2)
+            {
+                var request = Assert.IsType<RuleChoiceContinuation>(driver.State.PendingRuleChoice).Request;
+                Assert.Equal(new[] { "BOTTOM" }, driver.State.PlayerZones["P1"].RuneDeck);
+                recycled = await driver.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["RUNE"]));
+            }
             Assert.Single(recycled.Events, e => e.Kind == "CARDS_RECYCLED");
             Assert.Null(driver.State.PendingRuleChoice);
             Assert.Equal(initial.RunePools["P1"], driver.State.RunePools["P1"]);
@@ -59,8 +65,7 @@ public sealed class RuneDestinationConquestPreconditionTests
                 Assert.Contains("RUNE2", driver.State.PlayerZones["P1"].Base);
                 Assert.True(driver.State.CardObjects["RUNE2"].IsExhausted);
             }
-            // The current exact-print erratum requires recycling without a
-            // rune-choice window. This separate observer may still be declined.
+            // Sivir makes a separate decision after the rune has moved.
             var choice = Assert.IsType<PendingCardChoiceState>(driver.State.PendingCardChoice);
             Assert.Equal("TRIGGER_COST_CONFIRMATION", choice.ChoiceWindow);
             await driver.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
