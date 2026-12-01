@@ -109,6 +109,8 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
 
       <DecisionBox
         key={prompt?.promptId ?? "none"}
+        // Damage is assigned on the cards themselves, so its box waits at the board's edge instead of covering them.
+        side={type === "ASSIGN_COMBAT_DAMAGE" || Boolean(enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE"))}
         title={actionable ? ruleChoiceLabel(prompt) ?? view?.title ?? "行动" : "等待对手"}
         message={actionable && !ruleChoiceLabel(prompt) ? ownWords(view?.message || prompt?.reason) : undefined}
       >
@@ -175,15 +177,17 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
  * the board underneath; a new prompt opens it again (the box is keyed by prompt).
  * Rendered into <body>: a fixed box inside the rail would be clipped by the rail's own scrolling.
  */
-function DecisionBox({ title, message, children }: { title: string; message?: string; children: ReactNode }) {
+function DecisionBox({ title, message, side, children }: { title: string; message?: string; side?: boolean; children: ReactNode }) {
   const [folded, setFolded] = useState(false);
   return createPortal(
-    <div className={`decide${folded ? " is-folded" : ""}`} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+    <div className={`decide${folded ? " is-folded" : ""}${side ? " is-side" : ""}`} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
       <header className="decide__head">
         <h2 className="decide__title">{title}</h2>
-        <button className="btn btn--ghost btn--small" onClick={() => setFolded(!folded)}>
-          {folded ? "展开" : "收起"}
-        </button>
+        {!side && (
+          <button className="btn btn--ghost btn--small" onClick={() => setFolded(!folded)}>
+            {folded ? "展开" : "收起"}
+          </button>
+        )}
       </header>
       {!folded && message && <p className="decide__msg">{message}</p>}
       <div className="decide__body">{children}</div>
@@ -288,84 +292,172 @@ function DamagePanel({ prompt, objects, kind }: { prompt: Prompt | null; objects
   const action = kind === "combat" ? "ASSIGN_COMBAT_DAMAGE" : "ASSIGN_EFFECT_DAMAGE";
   const cand = enabledCandidate(prompt, action);
   const md = cand?.metadata;
+  const suggestion = () => (md ? (kind === "combat" ? suggestCombat(md) : suggestEffect(md)) : []);
   const [plan, setPlan] = useState<Assignment[]>([]);
+  // The source a click on a target takes damage from first; any other source with points left follows.
+  const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
-    setPlan(md ? (kind === "combat" ? suggestCombat(md) : suggestEffect(md)) : []);
+    setPlan(suggestion());
+    setActive(null);
   }, [prompt?.promptId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const required: Required[] = md?.requiredAssignments ?? [];
+  const targets = useMemo(() => [...new Set(required.flatMap((r) => r.legalTargetObjectIds))], [md]); // eslint-disable-line react-hooks/exhaustive-deps
+  const placed = useCardRects(md && md.assignmentState !== "WAIT" ? targets : []);
   if (!cand || !md || md.assignmentState === "WAIT") return null;
-  const required: Required[] = md.requiredAssignments ?? [];
   // Already net of marked damage and prevention, in original (pre-doubling) points.
   const lethal: Record<string, number> = md.lethalDamageThreshold ?? {};
   const targetCount = Number(md.minimumAssignedTargets ?? 0);
   // Combat order per target (CN 467.2.c): 0 bulwark first, 1 ordinary, 2 back row last; a unit with both may be either.
   const priorityOptions: Record<string, number[]> = md.targetPriorityOptions ?? {};
   const priorityOf: Record<string, number> = md.targetPriority ?? {};
-  const orderLabel = (t: string) => {
+  const orderMark = (t: string) => {
+    if (kind !== "combat") return null;
     const opts = priorityOptions[t] ?? (t in priorityOf ? [priorityOf[t]] : []);
-    if (opts.includes(0) && opts.includes(2)) return "可先可后";
-    if (opts.length === 1 && opts[0] === 0) return "先分配";
-    if (opts.length === 1 && opts[0] === 2) return "最后分配";
+    if (opts.includes(0) && opts.includes(2)) return "先/后";
+    if (opts.length === 1 && opts[0] === 0) return "先";
+    if (opts.length === 1 && opts[0] === 2) return "后";
     return null;
   };
 
   const amount = (s: string, t: string) => plan.find((a) => a.sourceObjectId === s && a.targetObjectId === t)?.damage ?? 0;
-  const bump = (s: string, t: string, delta: number, total: number) => {
+  const used = (s: string) => plan.filter((a) => a.sourceObjectId === s).reduce((n, a) => n + a.damage, 0);
+  const onTarget = (t: string) => plan.filter((a) => a.targetObjectId === t).reduce((n, a) => n + a.damage, 0);
+  const change = (s: string, t: string, delta: number) =>
     setPlan((cur) => {
-      const used = cur.filter((a) => a.sourceObjectId === s).reduce((n, a) => n + a.damage, 0);
-      const now = cur.find((a) => a.sourceObjectId === s && a.targetObjectId === t)?.damage ?? 0;
-      const next = Math.max(0, now + delta);
-      if (delta > 0 && used >= total) return cur;
+      const next = (cur.find((a) => a.sourceObjectId === s && a.targetObjectId === t)?.damage ?? 0) + delta;
       const rest = cur.filter((a) => !(a.sourceObjectId === s && a.targetObjectId === t));
       return next > 0 ? [...rest, { sourceObjectId: s, targetObjectId: t, damage: next }] : rest;
     });
+  const canTake = (r: Required, t: string) => r.legalTargetObjectIds.includes(t) && used(r.sourceObjectId) < r.damage;
+  const add = (t: string) => {
+    const preferred = required.find((r) => r.sourceObjectId === active);
+    const r = preferred && canTake(preferred, t) ? preferred : required.find((x) => canTake(x, t));
+    if (r) change(r.sourceObjectId, t, 1);
   };
-  const used = (s: string) => plan.filter((a) => a.sourceObjectId === s).reduce((n, a) => n + a.damage, 0);
+  const remove = (t: string) => {
+    const s = active && amount(active, t) > 0 ? active : [...required].reverse().find((r) => amount(r.sourceObjectId, t) > 0)?.sourceObjectId;
+    if (s) change(s, t, -1);
+  };
   const totalsOk = required.every((r) => used(r.sourceObjectId) === r.damage);
   const targetsOk = kind === "combat" || plan.filter((a) => a.damage > 0).length === targetCount;
+  const ordered = targets.some((t) => orderMark(t));
+  const unplaced = targets.filter((t) => !placed[t]);
 
   return (
     <div className="panel panel--damage">
-      {md.assignmentGuidance && <p className="muted small">{md.assignmentGuidance}</p>}
-      {kind === "effect" && targetCount > 0 && (
-        <p className={`small${targetsOk ? "" : " warn"}`}>需要正好分给 {targetCount} 个目标，每个至少 1 点。</p>
-      )}
-      {required.map((r) => (
-        <div key={r.sourceObjectId} className="dmg">
-          <p className="dmg__src">
-            <Named id={r.sourceObjectId} objects={objects} /> 造成 <b>{r.damage}</b> 点
-            {used(r.sourceObjectId) !== r.damage && <span className="warn small">（还剩 {r.damage - used(r.sourceObjectId)} 点）</span>}
-          </p>
-          {r.legalTargetObjectIds.map((t) => (
-            <div key={t} className="dmg__row">
-              <span>
-                <Named id={t} objects={objects} />
-                <span className="muted small">（致命 {lethal[t] ?? 0}）</span>
-                {kind === "combat" && orderLabel(t) && <span className="dmg__order">{orderLabel(t)}</span>}
-              </span>
-              <span className="stepper">
-                <button onClick={() => bump(r.sourceObjectId, t, -1, r.damage)} aria-label="减少">−</button>
-                <b>{amount(r.sourceObjectId, t)}</b>
-                <button onClick={() => bump(r.sourceObjectId, t, 1, r.damage)} aria-label="增加">+</button>
-              </span>
-            </div>
-          ))}
+      <div className="dmg-sources">
+        {required.map((r) => (
+          <button
+            key={r.sourceObjectId}
+            className={`dmg-source${active === r.sourceObjectId ? " is-active" : ""}${used(r.sourceObjectId) === r.damage ? " is-done" : ""}`}
+            onClick={() => setActive(active === r.sourceObjectId ? null : r.sourceObjectId)}
+            disabled={required.length < 2}
+          >
+            <Named id={r.sourceObjectId} objects={objects} />
+            <b>
+              {used(r.sourceObjectId)}/{r.damage}
+            </b>
+          </button>
+        ))}
+      </div>
+      {kind === "effect" && targetCount > 0 && <p className={`small${targetsOk ? " muted" : " warn"}`}>正好分给 {targetCount} 个目标，每个至少 1 点</p>}
+      {ordered && md.assignmentGuidance && <p className="muted small">{md.assignmentGuidance}</p>}
+      {/* A target not on the table (rare) keeps a row here. */}
+      {unplaced.map((t) => (
+        <div key={t} className="dmg__row">
+          <span>
+            <Named id={t} objects={objects} />
+            <span className="muted small">（致命 {lethal[t] ?? 0}）</span>
+          </span>
+          <span className="stepper">
+            <button onClick={() => remove(t)} aria-label="减少">−</button>
+            <b>{onTarget(t)}</b>
+            <button onClick={() => add(t)} aria-label="增加">+</button>
+          </span>
         </div>
       ))}
-      <button
-        className="btn btn--primary btn--wide"
-        disabled={!totalsOk || !targetsOk}
-        onClick={() =>
-          void client.submit(
-            kind === "combat"
-              ? { cmdType: action, battleId: md.battleId, battlefieldId: md.battlefieldId, assignments: plan.filter((a) => a.damage > 0) }
-              : { cmdType: action, stackItemId: md.stackItemId, assignments: plan.filter((a) => a.damage > 0) },
-          )
-        }
-      >
-        确认伤害分配
-      </button>
+      <div className="dmg-actions">
+        <button className="btn btn--ghost btn--small" onClick={() => setPlan(suggestion())}>
+          重置
+        </button>
+        <button
+          className="btn btn--primary"
+          disabled={!totalsOk || !targetsOk}
+          onClick={() =>
+            void client.submit(
+              kind === "combat"
+                ? { cmdType: action, battleId: md.battleId, battlefieldId: md.battlefieldId, assignments: plan.filter((a) => a.damage > 0) }
+                : { cmdType: action, stackItemId: md.stackItemId, assignments: plan.filter((a) => a.damage > 0) },
+            )
+          }
+        >
+          确认伤害分配
+        </button>
+      </div>
+      {createPortal(
+        <div className="dmgmarks">
+          {targets.map((t) => {
+            const r = placed[t];
+            if (!r) return null;
+            const n = onTarget(t);
+            const l = lethal[t] ?? 0;
+            const full = !required.some((x) => canTake(x, t));
+            return (
+              <div key={t} className={`dmgmark${n > 0 && n >= l ? " is-lethal" : ""}${n > 0 ? " is-hit" : ""}`} style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>
+                {/* The card itself: a click adds a point. */}
+                <button className="dmgmark__hit" onClick={() => add(t)} disabled={full} aria-label={`给 ${cardName(objects[t]?.cardNo)} 加 1 点`} />
+                {orderMark(t) && <span className="dmgmark__order">{orderMark(t)}</span>}
+                <span className="dmgmark__ctl">
+                  <button onClick={() => remove(t)} disabled={n === 0} aria-label="减少">
+                    −
+                  </button>
+                  <b>{n}</b>
+                  <i>/{l}</i>
+                  <button onClick={() => add(t)} disabled={full} aria-label="增加">
+                    +
+                  </button>
+                </span>
+              </div>
+            );
+          })}
+        </div>,
+        document.body,
+      )}
     </div>
   );
+}
+
+/**
+ * Where the given objects' cards are on screen, followed every frame while the hook is in use (cards move when
+ * the table re-lays out); an object not on the table has no entry. Updates only when something moved.
+ */
+function useCardRects(ids: string[]) {
+  const [rects, setRects] = useState<Record<string, { left: number; top: number; width: number; height: number }>>({});
+  const key = ids.join(",");
+  useEffect(() => {
+    if (!ids.length) {
+      setRects({});
+      return;
+    }
+    let frame = 0;
+    let last = "";
+    const tick = () => {
+      const next: Record<string, { left: number; top: number; width: number; height: number }> = {};
+      for (const id of ids) {
+        const r = document.querySelector(`.board [data-oid="${CSS.escape(id)}"] > .card-slot`)?.getBoundingClientRect();
+        if (r && r.width) next[id] = { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
+      }
+      const now = JSON.stringify(next);
+      if (now !== last) {
+        last = now;
+        setRects(next);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return rects;
 }
 
 function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objects: Record<string, GameObject> }) {

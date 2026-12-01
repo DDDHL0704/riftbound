@@ -228,21 +228,43 @@ body:has(.decide .decide__body > *) .rail__title {
   margin: 4px 0 0;
   padding-left: 16px;
 }
-.dmg {
+/* Damage sources: whose points are being handed out, and how many are placed. */
+.dmg-sources {
   display: grid;
-  gap: 4px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.22);
+  gap: 6px;
 }
-/* Combat damage order for this target: bulwark first, back row last, or either when it has both. */
-.dmg__order {
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: 8px;
+.dmg-source {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
   border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.dmg-source:disabled {
+  cursor: default;
+}
+.dmg-source b {
+  font-family: var(--font-num);
+  font-size: 18px;
+  color: var(--warn, #f3c3b4);
+}
+.dmg-source.is-done b {
   color: var(--brass);
-  font-size: 11px;
+}
+.dmg-source.is-active {
+  border-color: var(--legal);
+  background: rgba(255, 241, 184, 0.1);
+}
+.dmg-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
 }
 .dmg__row {
   display: flex;
@@ -624,4 +646,120 @@ body:has(.decide .decide__body > *) .rail__title {
     opacity: 0;
     transform: translateY(8px);
   }
+}
+
+/* Damage boxes wait at the board's right edge: the cards being hit carry their own controls (.dmgmark). */
+.decide.is-side {
+  left: auto;
+  right: calc(var(--rail-w) + 8px);
+  top: 50%;
+  translate: 0 -50%;
+  width: calc(var(--dock-w) + 24px);
+  padding: 12px;
+  gap: 8px;
+}
+.decide.is-side .decide__title {
+  font-size: 17px;
+}
+.decide.is-side .dmg-actions {
+  grid-template-columns: 1fr;
+}
+
+/* One control per damage target, laid over its card on the table. */
+.dmgmarks {
+  position: fixed;
+  inset: 0;
+  z-index: 51;
+  pointer-events: none;
+}
+.dmgmark {
+  position: fixed;
+  pointer-events: none;
+}
+.dmgmark__hit {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  box-shadow:
+    0 0 0 2px var(--legal),
+    0 0 18px rgba(255, 241, 184, 0.55);
+  cursor: crosshair;
+  pointer-events: auto;
+}
+.dmgmark__hit:disabled {
+  cursor: default;
+  box-shadow: 0 0 0 1px rgba(255, 241, 184, 0.35);
+}
+.dmgmark.is-hit .dmgmark__hit {
+  background: rgba(255, 94, 87, 0.14);
+}
+.dmgmark.is-lethal .dmgmark__hit {
+  background: rgba(255, 94, 87, 0.3);
+  box-shadow:
+    0 0 0 2px var(--ember),
+    0 0 20px rgba(255, 94, 87, 0.6);
+}
+.dmgmark__ctl {
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(21, 17, 31, 0.95);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.dmgmark__ctl button {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--glass-hi);
+  cursor: pointer;
+  font-weight: 700;
+}
+.dmgmark__ctl button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.dmgmark__ctl b {
+  min-width: 14px;
+  text-align: center;
+  font-family: var(--font-num);
+  font-size: 18px;
+}
+.dmgmark__ctl i {
+  margin-right: 4px;
+  font-style: normal;
+  font-family: var(--font-num);
+  font-size: 13px;
+  color: var(--muted);
+}
+.dmgmark.is-lethal .dmgmark__ctl {
+  border-color: var(--ember);
+}
+.dmgmark.is-lethal .dmgmark__ctl b {
+  color: var(--ember);
+}
+/* Combat order: bulwark first (先), back row last (后). */
+.dmgmark__order {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgba(21, 17, 31, 0.95);
+  border: 1px solid var(--brass);
+  color: var(--brass);
+  font-size: 11px;
+  line-height: 18px;
 }
