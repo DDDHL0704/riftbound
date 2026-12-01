@@ -34,14 +34,14 @@ public sealed partial class FullGameEndToEndTests
         }
 
         var handBefore = game.State.PlayerZones["P1"].Hand.Count;
-        var firstConquestEvent = game.Journal.Entries.Count;
+        var firstConquestEvent = game.Events.Count();
         await game.MoveToUncontrolledBattlefield(firstUnit, target);
         Assert.Equal("P1", game.State.BattlefieldStates[target].ControllerId);
         Assert.Equal(handBefore, game.State.PlayerZones["P1"].Hand.Count);
         Assert.True(HasPendingConquestEffect(game.State, TriggerKinds.BattlefieldConquerDrawForOtherBattlefields));
         await game.PassResponses();
         Assert.Equal(handBefore + (controlOtherBattlefield ? 1 : 0), game.State.PlayerZones["P1"].Hand.Count);
-        var events = game.Journal.Entries.Skip(firstConquestEvent).SelectMany(entry => entry.Events).ToArray();
+        var events = game.Events.Skip(firstConquestEvent).ToArray();
         var draw = events.Where(e => e.Kind == "BATTLEFIELD_TRIGGER_RESOLVED"
             && Equals(e.Payload.GetValueOrDefault("trigger"), TriggerKinds.BattlefieldConquerDrawForOtherBattlefields));
         if (controlOtherBattlefield)
@@ -87,20 +87,31 @@ public sealed partial class FullGameEndToEndTests
         await game.Replay();
     }
 
-    private sealed class BattlefieldOpening(MatchState initial, RecordingMatchJournal journal)
+    internal sealed class BattlefieldOpening
     {
-        private readonly MatchSession session = new(initial, new CoreRuleEngine(), journal);
-        public RecordingMatchJournal Journal { get; } = journal;
+        private readonly MatchState initial;
+        private readonly MatchSession session;
+        private readonly RecordingMatchJournal journal = new();
+        public IEnumerable<GameEvent> Events => journal.Entries.SelectMany(entry => entry.Events);
+        public IReadOnlyList<GameEvent> LatestEvents => journal.Entries[^1].Events;
         private int intent;
         private ResolutionResult current = null!;
         public MatchState State => current.State;
+
+        private BattlefieldOpening(MatchState initial)
+        {
+            this.initial = initial;
+            session = new MatchSession(initial, new CoreRuleEngine(), journal);
+        }
+
+        public string Battlefield(string owner, string cardNo) => BattlefieldObjectIdForCardNo(State, owner, cardNo);
 
         public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field)
         {
             var catalog = await OfficialCardCatalog.LoadDefaultAsync();
             var deck = BuildLowCurveOfficialDeck(catalog);
             // The opening seed starts P1 and selects slots 0 and 2 from the submitted decks.
-            var game = new BattlefieldOpening(BuildSeatedInitialState(room, 7), new RecordingMatchJournal());
+            var game = new BattlefieldOpening(BuildSeatedInitialState(room, 7));
             var p1Deck = deck with { Battlefields = [p1Field, "OGN·296/298", "OGN·297/298"] };
             var p2Deck = deck with { Battlefields = ["OGN·296/298", "OGN·297/298", p2Field] };
             foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), ("P2", p2Deck) })
@@ -121,7 +132,7 @@ public sealed partial class FullGameEndToEndTests
             return game;
         }
 
-        public ValueTask Replay() => AssertActionLogReplaysToFinalStateHashOnlyAsync(initial, Journal, current);
+        public ValueTask Replay() => AssertActionLogReplaysToFinalStateHashOnlyAsync(initial, journal, current);
 
         public async Task Act(string player, GameCommand command)
         {
@@ -137,46 +148,46 @@ public sealed partial class FullGameEndToEndTests
             await Act("P2", new EndTurnCommand());
         }
 
-        public async Task<string> PlayUnitToBase()
+        public async Task<string> PlayUnitToBase(string player = "P1")
         {
             var state = current.State;
-            var prompt = session.PromptFor("P1");
-            var taps = state.PlayerZones["P1"].Base
+            var prompt = session.PromptFor(player);
+            var taps = state.PlayerZones[player].Base
                 .Where(id => state.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)
                     && !state.CardObjects[id].IsExhausted)
                 .Select(id => "TAP_RUNE:" + id)
                 .ToArray();
-            foreach (var id in state.PlayerZones["P1"].Hand)
+            foreach (var id in state.PlayerZones[player].Hand)
             {
                 var card = state.CardObjects[id];
                 if (!card.Tags.Contains(CardObjectTags.UnitCard))
                     continue;
 
                 var play = new PlayCardCommand(id, card.CardNo!, [], Destination: "BASE");
-                var quote = await session.PreviewPlayCardAsync("P1",
+                var quote = await session.PreviewPlayCardAsync(player,
                     new($"quote-{id}", prompt.PromptId!, prompt.SnapshotTick!.Value, play), default);
                 if (!quote.IsValid || quote.Cost is not { } cost || cost.MissingMana > taps.Length)
                     continue;
                 if (cost.MissingMana > 0)
                 {
                     play = play with { OptionalCosts = taps.Take(cost.MissingMana).ToArray() };
-                    quote = await session.PreviewPlayCardAsync("P1",
+                    quote = await session.PreviewPlayCardAsync(player,
                         new($"with-taps-{id}", prompt.PromptId!, prompt.SnapshotTick.Value, play), default);
                 }
                 if (!quote.CanPay || quote.RequiresTargetSelection)
                     continue;
 
-                await Act("P1", play);
+                await Act(player, play);
                 await PassResponses();
-                Assert.Contains(id, current.State.PlayerZones["P1"].Base);
+                Assert.Contains(id, current.State.PlayerZones[player].Base);
                 return id;
             }
             throw new InvalidOperationException("The opening hand has no affordable unit.");
         }
 
-        public async Task MoveToUncontrolledBattlefield(string unit, string field)
+        public async Task MoveToUncontrolledBattlefield(string unit, string field, string player = "P1")
         {
-            await Act("P1", new MoveUnitCommand(unit, "BASE", $"BATTLEFIELD:{field}"));
+            await Act(player, new MoveUnitCommand(unit, "BASE", $"BATTLEFIELD:{field}"));
             while (current.State.FocusPlayerId is { } focused)
                 await Act(focused, new PassFocusCommand());
             Assert.Equal(field, current.State.ObjectLocations[unit].BattlefieldObjectId);
