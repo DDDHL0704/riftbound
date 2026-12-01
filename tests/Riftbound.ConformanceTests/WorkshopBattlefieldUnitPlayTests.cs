@@ -243,6 +243,14 @@ public sealed partial class WorkshopBattlefieldUnitPlayTests
         state = RadGearTestPosition.Put(state, "NEST", "UNL-160/219", "P1", "BATTLEFIELD", "BF");
         var game = new Driver(state);
         await game.Act("P1", new ActivateAbilityCommand("NEST", P4ActivatedAbilityCatalog.FluftPoroWarhawkAbilityId, [])); await game.Top();
+        foreach (var destination in new[] { "BATTLEFIELD:BF", "BASE" })
+        {
+            var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+            Assert.Equal("TOKEN_PLAY_LOCATION", choice.Kind);
+            await game.Act("P1", new PayCostCommand(choice.Id, "RULE_REPLACEMENT", [destination]));
+        }
+        Assert.Contains(game.Events(), entry => entry.Event.Kind == "UNIT_TOKEN_CREATED"
+            && Equals(entry.Event.Payload.GetValueOrDefault("battlefieldId"), "BF"));
         Assert.DoesNotContain(game.Events(), entry => entry.Event.Payload.ContainsKey(CoreRuleEngine.BattlefieldFirstEntryUseKey));
         await Enter(game); Assert.NotNull(game.State.PendingCardChoice);
         await SelectReturn(game, ["ALLY"]); await game.Top(); await game.ColdCheckpoint();
