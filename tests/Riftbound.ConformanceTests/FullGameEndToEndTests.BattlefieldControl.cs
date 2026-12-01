@@ -58,35 +58,6 @@ public sealed partial class FullGameEndToEndTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task ThunderSigilRecyclesOneRuneAfterBothResponsesFromOpening()
-    {
-        const string cardNo = "OGN·287/298";
-        var game = await BattlefieldOpening.Start("thunder-sigil-conquest", "OGN·294/298", cardNo);
-        var field = BattlefieldObjectIdForCardNo(game.State, "P2", cardNo);
-        var unit = await game.PlayUnitToBase();
-        await game.Round();
-        var runes = game.State.PlayerZones["P1"].Base.Where(id => game.State.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)).ToArray();
-        Assert.True(runes.Length > 1);
-        var deckBefore = game.State.PlayerZones["P1"].RuneDeck;
-        await game.MoveToUncontrolledBattlefield(unit, field);
-        Assert.Equal("P1", game.State.BattlefieldStates[field].ControllerId);
-        Assert.Equal(deckBefore, game.State.PlayerZones["P1"].RuneDeck);
-        Assert.True(HasPendingConquestEffect(game.State, TriggerKinds.BattlefieldConquerRecycleRune));
-
-        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
-        Assert.Null(game.State.PendingRuleChoice);
-        Assert.Equal(deckBefore, game.State.PlayerZones["P1"].RuneDeck);
-        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
-        Assert.Null(game.State.PendingRuleChoice);
-        Assert.Null(game.State.PendingCardChoice);
-        Assert.Equal(deckBefore.Append(runes[0]), game.State.PlayerZones["P1"].RuneDeck);
-        Assert.DoesNotContain(runes[0], game.State.PlayerZones["P1"].Base);
-        Assert.All(runes.Skip(1), rune => Assert.Contains(rune, game.State.PlayerZones["P1"].Base));
-        Assert.Equal("RUNE_DECK", game.State.ObjectLocations[runes[0]].Zone);
-        await game.Replay();
-    }
-
     internal sealed class BattlefieldOpening
     {
         private readonly MatchState initial;
@@ -97,6 +68,8 @@ public sealed partial class FullGameEndToEndTests
         private int intent;
         private ResolutionResult current = null!;
         public MatchState State => current.State;
+
+        public ActionPromptDto PromptFor(string player) => session.PromptFor(player);
 
         private BattlefieldOpening(MatchState initial)
         {

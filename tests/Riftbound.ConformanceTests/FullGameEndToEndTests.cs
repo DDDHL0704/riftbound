@@ -1541,7 +1541,8 @@ public sealed partial class FullGameEndToEndTests
 
         await AssertActionLogReplaysToFinalStateHashOnlyAsync(initialState, journal, result);
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.DeclareBattle, StringComparison.Ordinal));
-        Assert.DoesNotContain(journal.Entries, entry => entry.CommandType == CommandTypes.PayCost);
+        var runeChoice = Assert.Single(journal.Entries, entry => entry.CommandType == CommandTypes.PayCost);
+        Assert.Equal("RULE_REPLACEMENT", runeChoice.RawCommand?.GetProperty("paymentWindow").GetString());
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
         AssertScoreVictory(result);
     }
@@ -22562,7 +22563,12 @@ public sealed partial class FullGameEndToEndTests
             if (result.State.Status == MatchStatuses.Finished) return result;
             GameCommand command;
             string playerId;
-            if (result.State.PendingEffectPlay is { Optional: true } replay)
+            if (result.State.PendingRuleChoice?.Request is { Kind: "RUNE_RECYCLE_SELECTION" } runeSelection)
+            {
+                playerId = runeSelection.PlayerId;
+                command = new PayCostCommand(runeSelection.Id, "RULE_REPLACEMENT", [runeSelection.Options[0].Id]);
+            }
+            else if (result.State.PendingEffectPlay is { Optional: true } replay)
             {
                 if (!declineEffectPlay) return result;
                 playerId = replay.PlayerId;

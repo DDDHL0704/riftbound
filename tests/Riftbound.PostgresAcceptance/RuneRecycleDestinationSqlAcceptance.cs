@@ -63,7 +63,14 @@ internal static class RuneRecycleDestinationSqlAcceptance
             await Submit(current.PriorityPlayerId!, new PassPriorityCommand());
             Check(current.PlayerZones["P1"].RuneDeck.SequenceEqual(["BOTTOM"]), "The rune must remain in base until both players pass.");
             await Submit(current.PriorityPlayerId!, new PassPriorityCommand());
-            Check(current.PendingRuleChoice is null, "The erratum requires automatic recycling.");
+            if (runeCount == 2)
+            {
+                var request = current.PendingRuleChoice?.Request
+                    ?? throw new InvalidOperationException("Missing recovered rune selection.");
+                Check(current.PlayerZones["P1"].RuneDeck.SequenceEqual(["BOTTOM"]), "The rune must remain in base until chosen.");
+                await Submit("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["RUNE"]));
+            }
+            Check(current.PendingRuleChoice is null, "Rune selection must be complete.");
             Check(current.PlayerZones["P1"].MainDeck.SequenceEqual(["D1"]) && current.PlayerZones["P1"].RuneDeck.SequenceEqual(["BOTTOM", "RUNE"]), "Preserve main deck and return rune to rune-deck bottom.");
             Check(current.ObjectLocations["RUNE"].Zone == "RUNE_DECK" && !current.CardObjects["RUNE"].IsExhausted, "Returned rune location/readiness mismatch.");
             Check(current.RunePools["P1"] == initial.RunePools["P1"], "Effect recycling must not create resource power.");
