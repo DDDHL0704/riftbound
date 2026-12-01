@@ -12031,7 +12031,8 @@ public sealed partial class GameHubJoinTests
             .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-first-turn-score", endTurn);
 
         Assert.Empty(endTurnClients.CallerClient.Errors);
-        var endTurnEvents = EventsFor(endTurnClients);
+        Assert.DoesNotContain(EventsFor(endTurnClients), e => e.Kind == "SCORE_GAINED");
+        var (endTurnEvents, finalClients) = await PassGloryArenaResponsesAsync(roomId, registry);
         Assert.Contains(endTurnEvents, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_FIRST_TURN_GAIN_SCORE", StringComparison.Ordinal));
@@ -12039,7 +12040,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("P2", scoreEvent.Payload["playerId"]);
         Assert.Equal(1, scoreEvent.Payload["score"]);
 
-        var p2Snapshot = SnapshotFor(endTurnClients, "P2");
+        var p2Snapshot = SnapshotFor(finalClients, "P2");
         var p2 = Assert.IsType<Dictionary<string, object?>>(p2Snapshot.Players["P2"]);
         Assert.Equal(1, Assert.IsType<int>(p2["score"]));
         Assert.Null(p2Snapshot.Timing["winnerPlayerId"]);
@@ -12069,17 +12070,44 @@ public sealed partial class GameHubJoinTests
             .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-score-delay", endTurn);
 
         Assert.Empty(endTurnClients.CallerClient.Errors);
-        var endTurnEvents = EventsFor(endTurnClients);
+        Assert.DoesNotContain(EventsFor(endTurnClients), e => e.Kind == "SCORE_GAINED");
+        var (endTurnEvents, finalClients) = await PassGloryArenaResponsesAsync(roomId, registry);
         Assert.DoesNotContain(endTurnEvents, e => e.Kind == "BATTLEFIELD_SCORE_PREVENTED");
         var scoreEvent = Assert.Single(endTurnEvents, e => e.Kind == "SCORE_GAINED");
         Assert.Equal("P2", scoreEvent.Payload["playerId"]);
         Assert.Equal("BATTLEFIELD_FIRST_TURN_GAIN_SCORE", scoreEvent.Payload["reason"]);
 
-        var p2Snapshot = SnapshotFor(endTurnClients, "P2");
+        var p2Snapshot = SnapshotFor(finalClients, "P2");
         var p2 = Assert.IsType<Dictionary<string, object?>>(p2Snapshot.Players["P2"]);
         Assert.Equal(1, Assert.IsType<int>(p2["score"]));
         Assert.Null(p2Snapshot.Timing["winnerPlayerId"]);
         Assert.Equal(MatchStatuses.InProgress, p2Snapshot.Timing["roomStatus"]);
+    }
+
+    private static async Task<(IReadOnlyList<GameEvent> Events, RecordingHubClients FinalClients)> PassGloryArenaResponsesAsync(
+        string roomId, InMemoryMatchSessionRegistry registry)
+    {
+        var session = await registry.GetOrCreateAsync(roomId, default);
+        var firstClients = await Pass("P1", "connection-1");
+        Assert.DoesNotContain(EventsFor(firstClients), e => e.Kind == "SCORE_GAINED");
+        var finalClients = await Pass("P2", "connection-2");
+        return (EventsFor(finalClients).ToArray(), finalClients);
+
+        async Task<RecordingHubClients> Pass(string player, string connection)
+        {
+            var prompt = session.PromptFor(player);
+            Assert.Contains(CommandTypes.PassPriority, prompt.EnabledActions());
+            var clients = new RecordingHubClients();
+            await CreateHub(clients, new RecordingGroupManager(), connection, registry, authenticatedHandle: player)
+                .SubmitIntent(roomId, player, $"glory-arena-pass-{player}", JsonSerializer.SerializeToElement(new
+                {
+                    cmdType = CommandTypes.PassPriority,
+                    promptId = prompt.PromptId,
+                    snapshotTick = prompt.SnapshotTick
+                }));
+            Assert.Empty(clients.CallerClient.Errors);
+            return clients;
+        }
     }
 
     [Fact]
