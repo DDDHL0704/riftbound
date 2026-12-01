@@ -261,11 +261,12 @@ public sealed partial class CoreRuleEngine
     private static TriggerQueueItemState[] CaptureAttackUnitEvents(MatchState state, IEnumerable<string> attackers,
         string timing, string eventKind, long? capturedTick = null)
         => CaptureUnitEvents(state.PlayerZones, state.CardObjects, attackers, "ATTACK")
+            .Where(o => UnitEventCaptureConditionSatisfied(state, o))
             // Imported declarations with a preselected target go through their
             // payment path. The battle duel supplies the ordinary skill prompt.
-            .Where(o => (UnitEventSpecForContext(o.Context)?.Effect != MightUnitHereEffect || timing == TimingStates.SpellDuelOpen
-                && IsInitialBattleDuel(state, out var battle) && battle.BattlefieldTargetObjectIds.Length == 0)
-                && UnitEventCaptureConditionSatisfied(state, o))
+            .Where(o => UnitEventSpecForContext(o.Context)?.Effect != MightUnitHereEffect
+                || timing == TimingStates.SpellDuelOpen && IsInitialBattleDuel(state, out var battle)
+                    && battle.BattlefieldTargetObjectIds.Length == 0)
             .Concat(CaptureFriendlyAttackHere(state, attackers))
             .Concat(CaptureSoloRoleObservers(state, attackers, "ATTACK")).Select(o => CaptureUnitEventFacts(state, o))
             .Select((o, i) => UnitEventTrigger(o, capturedTick ?? state.Tick + 1, i, eventKind, timing)).ToArray();
@@ -769,8 +770,9 @@ public sealed partial class CoreRuleEngine
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
                 ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones), Events = events };
         }
-        if (spec.Effect is "MIGHT_FRIENDLY" or MightUnitHereEffect or "MIGHT_ATTACKERS"
-            && (LeadingTriggerCost(item) is null || item.TriggerCost is not null)
+        if (((spec.Effect == "MIGHT_FRIENDLY" || spec.Effect == MightUnitHereEffect)
+                && (LeadingTriggerCost(item) is null || item.TriggerCost is not null)
+            || spec.Effect == "MIGHT_ATTACKERS")
             && item.TargetObjectIds.SingleOrDefault() is { } buffed
             && StackObjectRules.ReferencesCurrentObject(state, item, buffed) && UnitEventTargets(state, item).Contains(buffed)) {
             var behavior = new CardBehaviorDefinition(context.CardNo, "触发技能改变战力", 0, item.EffectKind, 0, 1, PowerModifierAmount: spec.Amount);
