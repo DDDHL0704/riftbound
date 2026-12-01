@@ -103,7 +103,8 @@ public sealed partial class CoreRuleEngine
         if (!TrySourceUnitTokenDestination(state, item, out var battlefield)) return NoopStackResolutionResult(state);
         return CreateUnitTokenBatch(state, item, SourceUnitTokenFactory(item.SourceUnitTokens.CardNo)!.CardNo,
             spec.CreatedTokenCount!.Value + AdditionalUnitTokens(item), entersReady: spec.CreatedTokenExhausted != true,
-            battlefieldId: battlefield);
+            battlefieldId: battlefield, instructionAllowsLocationChoice:
+                spec.CreatedTokenDestination == TriggerTokenDestinations.SourceLocation ? false : null);
     }
 
     // CN 359.3.f.2: "here" is the original source object's location when this
@@ -115,14 +116,23 @@ public sealed partial class CoreRuleEngine
         if (!SourceUnitTokenSpecs.Value.TryGetValue(context.CardNo, out var spec)) return false;
         if (spec.CreatedTokenDestination == TriggerTokenDestinations.OwnerBase) return true;
         if (spec.CreatedTokenDestination != TriggerTokenDestinations.SourceLocation
-            || !state.CardObjects.TryGetValue(context.Source.ObjectId, out var source)
-            || source.ObjectGeneration != context.Source.Generation || !IsFaceUpNonStandbyUnit(source)
-            || !IsObjectOnField(state.PlayerZones, source.ObjectId)
-            || !state.ObjectLocations.TryGetValue(source.ObjectId, out var at)) return false;
-        if (at.Zone == "BASE") return at.PlayerId == item.ControllerId && at.BattlefieldObjectId is null;
-        if (at.Zone != "BATTLEFIELD" || BattlefieldLocalRules.Battlefield(state, at.BattlefieldObjectId) is null
-            || BattlefieldLocalRules.PreventsUnitPlay(state, "BATTLEFIELD:" + at.BattlefieldObjectId)) return false;
-        battlefield = at.BattlefieldObjectId;
+            || UnitSourceLocation(state, item.ControllerId, context.Source) is not { } location) return false;
+        battlefield = location.BattlefieldObjectId;
         return true;
+    }
+
+    // CN 359.3.f.1–2: resolve “here” against the original unit's current location.
+    private static ObjectLocationState? UnitSourceLocation(MatchState state, string controller, ObjectBinding source)
+    {
+        if (!state.CardObjects.TryGetValue(source.ObjectId, out var card)
+            || card.ObjectGeneration != source.Generation || !IsFaceUpNonStandbyUnit(card)
+            || !IsObjectOnField(state.PlayerZones, source.ObjectId)
+            || !state.ObjectLocations.TryGetValue(source.ObjectId, out var location)) return null;
+        if (location.Zone == "BASE")
+            return location.PlayerId == controller && location.BattlefieldObjectId is null ? location : null;
+        return location.Zone == "BATTLEFIELD"
+            && BattlefieldLocalRules.Battlefield(state, location.BattlefieldObjectId) is not null
+            && !BattlefieldLocalRules.PreventsUnitPlay(state, "BATTLEFIELD:" + location.BattlefieldObjectId)
+                ? location : null;
     }
 }

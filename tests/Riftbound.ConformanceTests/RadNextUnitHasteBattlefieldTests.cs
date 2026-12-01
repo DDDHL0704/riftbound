@@ -77,6 +77,7 @@ public sealed class RadNextUnitHasteBattlefieldTests
         var request = game.State.PendingRuleChoice!.Request;
         Assert.Equal("TOKEN_HASTE_PAYMENT", request.Kind);
         await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [pay ? "PAY:ANY" : "DECLINE"]));
+        await game.PlaceTokensInBase();
         var token = Assert.Single(game.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier));
         Assert.Equal(!pay, token.IsExhausted);
         Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, m => m.StartsWith(GrantPrefix));
@@ -112,6 +113,7 @@ public sealed class RadNextUnitHasteBattlefieldTests
         var request = game.State.PendingRuleChoice!.Request;
         Assert.Equal("TOKEN_HASTE_PAYMENT", request.Kind);
         await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [pay ? "PAY:ANY" : "DECLINE"]));
+        await game.PlaceTokensInBase();
         Assert.Null(game.State.PendingRuleChoice);
         var tokens = game.State.CardObjects.Values.Where(c => c.Tags.Contains(CardObjectTags.SandSoldier)).ToArray();
         Assert.Equal(2, tokens.Length);

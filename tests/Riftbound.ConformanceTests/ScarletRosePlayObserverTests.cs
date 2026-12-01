@@ -57,6 +57,7 @@ public sealed class ScarletRosePlayObserverTests
     {
         var game = new Driver(UnitPlayObserverTestPosition.Create(Rose));
         await game.Act("P1", new PlayCardCommand("BURST", "UNL-069/219", [])); await game.Top();
+        await game.PlaceTokensInBase();
         Assert.Equal(2, game.State.CardObjects.Values.Count(TokenObjectRules.IsToken));
         await UnitPlayObserverTestPosition.Order(game); var mana = game.State.RunePools["P1"].Mana;
         for (var i = 0; i < 2; i++) await UnitPlayObserverTestPosition.PayRose(game);

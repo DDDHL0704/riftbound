@@ -52,6 +52,7 @@ public sealed class RuleChoiceRuneCapacityTests
         Assert.Equal(snapshotHash, MatchStateHasher.HashValue(result.Snapshots));
         Assert.Equal(promptHash, MatchStateHasher.HashValue(result.Prompts));
         await run.Accept(new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+        await run.PlaceTokensInBase();
         Assert.False(run.State.CardObjects["CAP-RUNE"].IsExhausted);
         Assert.Contains("CAP-RUNE", run.State.PlayerZones[run.Player].Base);
         Assert.Null(run.State.PendingRuleChoice);
@@ -107,6 +108,7 @@ public sealed class RuleChoiceRuneCapacityTests
         await run.Reject(new PayCostCommand(request.Id, "RULE_REPLACEMENT", [prefix + "SPARE-RUNE"]));
         var payment = kind == "counter" ? "SPEND_MANA:2" : working.Power > 0 ? "PAY:ANY" : "PAY:TRAIT:red";
         await run.Accept(new PayCostCommand(request.Id, "RULE_REPLACEMENT", [pay ? payment : "DECLINE"]));
+        await run.PlaceTokensInBase();
         Assert.Null(run.State.PendingRuleChoice);
         var final = run.State.RunePools[run.Player];
         Assert.True(final.HasSupportedAmounts);
@@ -229,8 +231,10 @@ public sealed class RuleChoiceRuneCapacityTests
         Assert.Equal(expected, run.State.RunePools[run.Player]);
         Assert.Single(paid.Events, e => e.Kind == "COST_PAID" && Equals(e.Payload.GetValueOrDefault("reason"), reason));
         await run.Cold(); await run.RepeatLast(); Assert.Equal(expected, run.State.RunePools[run.Player]);
+        if (!concede) await run.PlaceTokensInBase();
         if (concede) await run.Accept(new SurrenderCommand());
         else await run.Accept(new PayCostCommand(run.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+        await run.PlaceTokensInBase();
         Assert.Null(run.State.PendingRuleChoice); Assert.Equal(expected, run.State.RunePools[run.Player]);
         Assert.Single(run.Events(), e => e.Event.Kind == "COST_PAID" && Equals(e.Event.Payload.GetValueOrDefault("reason"), reason));
         await run.Cold(); await run.Replay();
@@ -247,6 +251,7 @@ public sealed class RuleChoiceRuneCapacityTests
         var run = await Open(kind, "finite", 0, echo: true);
         await run.Accept(new PayCostCommand(run.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT",
             [kind == "counter" ? "SPEND_MANA:2" : "PAY:ANY"]));
+        await run.PlaceTokensInBase();
         var state = run.State; var pool = state.RunePools[run.Player];
         Assert.Empty(OfficialInsightAndSpellLockTests.Errors(state));
         var refunded = currency == "mana" ? pool with { Mana = pool.Mana + (kind == "counter" ? 2 : 1) }
@@ -261,6 +266,7 @@ public sealed class RuleChoiceRuneCapacityTests
         Assert.Equal(pool, run.State.RunePools[run.Player]);
         await run.Cold();
         await run.Accept(new PayCostCommand(run.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+        await run.PlaceTokensInBase();
         Assert.Equal(pool, run.State.RunePools[run.Player]); await run.Replay();
         Evidence("forged-payment-refund-" + kind + "-" + currency, new { state, forged, command, rejected,
             final = run.State, commands = run.Commands(), events = run.Events() });
@@ -364,6 +370,12 @@ public sealed class RuleChoiceRuneCapacityTests
             FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
             return result;
         }
+        public async Task PlaceTokensInBase()
+        {
+            while (State.PendingRuleChoice is { Request.Kind: "TOKEN_PLAY_LOCATION" } choice)
+                await Accept(new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", ["BASE"]), choice.Request.PlayerId);
+        }
+
         public async Task Accept(GameCommand command, string? player = null)
         { var result = await Submit(command, player); Assert.True(result.Accepted, result.ErrorMessage); }
         public async Task Reject(GameCommand command)

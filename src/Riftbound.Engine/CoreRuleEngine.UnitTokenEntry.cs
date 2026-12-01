@@ -31,12 +31,7 @@ public sealed partial class CoreRuleEngine
             if (hastePaid) token = token with { IsExhausted = false };
             var entryField = battlefieldId;
             if (entryField is null
-                && (item.SourceUnitTokens is null
-                    || FriendlyUnitPlayToAloneEnemyBattlefieldGranted(state with { PlayerZones = zones, CardObjects = cards }, item.ControllerId)
-                    || UnitTokenLocationChoiceGranted(state.UntilEndOfTurnEffects, item.ControllerId))
-                && ShouldOfferUnitTokenLocationChoice(state, item.ControllerId, item.CardNo,
-                    factory.TokenFamilyName, zones, cards, pools, state.UntilEndOfTurnEffects,
-                    instructionAllowsLocationChoice: instructionAllowsLocationChoice))
+                && (instructionAllowsLocationChoice ?? UnitTokenInstructionAllowsLocationChoice(item.CardNo, factory.TokenFamilyName)))
                 entryField = ChooseUnitTokenBattlefield(state, item.ControllerId, factory.TokenFamilyName,
                     zones, cards, locations, pools, state.UntilEndOfTurnEffects, token);
             token = ApplyUnitTokenEntryStaticAbility(zones, cards, item.ControllerId, id, token,

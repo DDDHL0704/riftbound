@@ -82,7 +82,7 @@ public sealed class LastBreathGoldRepetitionTests
         else Assert.Contains("UNIT", game.State.PlayerZones["P2"].Graveyard);
         if (game.State.TriggerQueue.Count > 0) await Order(game);
         for (var step = 0; game.State.StackItems.Count > 0; step++)
-        { Assert.InRange(step, 0, 3); await game.Top(); }
+        { Assert.InRange(step, 0, 3); await game.Top(); await game.PlaceTokensInBase(); }
         Assert.Equal(replaced ? 0 : 2, Gold(game.State).Length);
         Assert.All(Gold(game.State), c => Assert.Equal("P1", c.ControllerId));
         Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is { } no

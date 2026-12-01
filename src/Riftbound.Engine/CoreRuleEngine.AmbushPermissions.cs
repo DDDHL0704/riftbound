@@ -70,6 +70,20 @@ public sealed partial class CoreRuleEngine
                 .SelectMany(opponent => BattlefieldLocalRules.ControlledBy(state, opponent))
                 .Any(field => field.ObjectId == destination[12..]);
 
+    private static bool OrdinaryUnitBattlefieldPlayAllowed(MatchState state, string player,
+        CardBehaviorDefinition behavior, string destination)
+        => IsPlayCardUnitBattlefieldDestinationAllowed(state, player, destination)
+            || GrantedUnitPlayBattlefieldAllowed(state, player, behavior, destination)
+            || OpenBattlefieldPlayAllowed(state, player, behavior, destination)
+            || EnemyControlledBattlefieldPlayAllowed(state, player, behavior, destination)
+            || AloneEnemyBattlefieldPlayAllowed(state, player, behavior, destination)
+            || AmbushLocationAllowed(state, player, behavior, destination)
+            || RengarAttackingBattlefieldPlayAllowed(state, player, behavior, destination)
+            || behavior.AllowsPlayAtDestroyedAdditionalCostLocation && state.CardObjects.Values.Any(unit =>
+                CanDestroyFriendlyTraitUnitAsAdditionalCost(state, player, unit.ObjectId)
+                && state.ObjectLocations.TryGetValue(unit.ObjectId, out var at) && at.Zone == "BATTLEFIELD"
+                && at.BattlefieldObjectId == destination["BATTLEFIELD:".Length..]);
+
     internal static IReadOnlyList<ActionPromptChoiceDto> UnitPlayDestinationChoices(MatchState state, string player,
         CardBehaviorDefinition behavior)
     {
@@ -84,18 +98,8 @@ public sealed partial class CoreRuleEngine
         foreach (var field in state.CardObjects.Values.Where(c => IsBattlefieldCardObject(c) && IsObjectOnField(state.PlayerZones, c.ObjectId))) {
             var destination = "BATTLEFIELD:" + field.ObjectId;
             if ((DeployedEquipmentDestinationAllowed(state, behavior, destination)
-                    || IsPlayCardUnitBattlefieldDestinationAllowed(state, player, destination)
-                    || GrantedUnitPlayBattlefieldAllowed(state, player, behavior, destination)
-                    || OpenBattlefieldPlayAllowed(state, player, behavior, destination)
-                    || EnemyControlledBattlefieldPlayAllowed(state, player, behavior, destination)
-                    || AloneEnemyBattlefieldPlayAllowed(state, player, behavior, destination)
-                    || BattlefieldUnitPlayGrants(state, player, behavior).Any(g => g.Field.ObjectId == field.ObjectId)
-                    || AmbushLocationAllowed(state, player, behavior, destination)
-                    || RengarAttackingBattlefieldPlayAllowed(state, player, behavior, destination)
-                    || behavior.AllowsPlayAtDestroyedAdditionalCostLocation && state.CardObjects.Values.Any(unit =>
-                        CanDestroyFriendlyTraitUnitAsAdditionalCost(state, player, unit.ObjectId)
-                        && state.ObjectLocations.TryGetValue(unit.ObjectId, out var at) && at.Zone == "BATTLEFIELD"
-                        && at.BattlefieldObjectId == field.ObjectId))
+                    || OrdinaryUnitBattlefieldPlayAllowed(state, player, behavior, destination)
+                    || BattlefieldUnitPlayGrants(state, player, behavior).Any(g => g.Field.ObjectId == field.ObjectId))
                 && CardPermissionKeywordRules.EvaluatePlayTiming(state, player,
                     AmbushTimingBehavior(state, player, behavior, destination)).IsAllowed
                 && UnitPlayLocationRestrictionAllows(state, player, behavior, destination)

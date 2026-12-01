@@ -152,6 +152,7 @@ public sealed class TiannaPointGainTests
         Assert.Equal(0, game.State.PlayerScores["P1"]);
         Assert.Equal("SCORE", Assert.Single(game.State.StackItems).SourceUnitTokens!.Timing);
         await game.Top();
+        await game.PlaceTokensInBase();
         Assert.Single(game.State.CardObjects.Values, card => card.TokenFactoryCardNo is { } no
             && P6TokenFactoryCatalog.TryGetByCardNo(no, out var factory) && factory.TokenFamilyName == "触手");
         Assert.Equal(0, game.State.PlayerScores["P1"]); await game.Replay();

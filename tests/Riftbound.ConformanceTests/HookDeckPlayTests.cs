@@ -88,6 +88,7 @@ public sealed class HookDeckPlayTests
     {
         var initial=AttackDamageDistributionTests.Spell(Position(),"SANDCRAFT","SFD·031/221","P1");var driver=Driver(initial,"actual-killed-token");
         await driver.Act("P1",new PlayCardCommand("SANDCRAFT","SFD·031/221",[]));await driver.Top();
+        await driver.PlaceTokensInBase();
         var token=Assert.Single(driver.State.CardObjects.Values,c=>c.TokenFactoryCardNo==P6TokenFactoryCatalog.SandSoldierTokenCardNo).ObjectId;
         await Activate(driver,token);await driver.Top();Assert.False(driver.State.CardObjects.ContainsKey(token));
         Assert.Equal(2,driver.State.StackItems.Last().DestroyDeckPlay!.KilledMight);await DeckPlaySequenceTests.Select(driver,"HOOK_TOP");
@@ -102,6 +103,7 @@ public sealed class HookDeckPlayTests
         initial=AttackDamageDistributionTests.Spell(initial,"RETURN","UNL-128/219","P2");
         initial=OfficialHoldSequenceTests.AddUnit(initial,"P2_TARGET","OGN·001/298","F","P2");initial=LocalDestructionRecallTests.At(initial,"P2_TARGET","P2","BASE");
         var driver=Driver(initial,"declared-token-returned");await driver.Act("P1",new PlayCardCommand("SANDCRAFT","SFD·031/221",[]));await driver.Top();
+        await driver.PlaceTokensInBase();
         var token=Assert.Single(driver.State.CardObjects.Values,c=>c.TokenFactoryCardNo==P6TokenFactoryCatalog.SandSoldierTokenCardNo).ObjectId;
         await Activate(driver,token);await driver.Act("P1",new PassPriorityCommand());await driver.Act("P2",new PlayCardCommand("RETURN","UNL-128/219",["P2_TARGET",token]));await driver.Top();
         Assert.False(driver.State.CardObjects.ContainsKey(token));await driver.Top();Assert.Null(driver.State.PendingCardChoice);Assert.Null(driver.State.PendingEffectPlay);

@@ -309,6 +309,7 @@ public sealed class LastStandTurnBattleWinTests
         state = RadGearTestPosition.Put(state, "ANNIE", "OGS·010/024", "P1", "HAND");
         state = RadGearTestPosition.Put(state, "ANNIE-PURPLE", "UNL-R05", "P1", "BASE");
         var game = new Driver(state); await game.Act("P1", new PlayCardCommand("SUMMON", "OGN·094/298", [])); await game.Top();
+        await game.PlaceTokensInBase();
         var created = Assert.Single(game.Events(), entry => entry.Event.Kind == "UNIT_TOKEN_CREATED");
         var original = game.State.CardObjects[(string)created.Event.Payload["tokenObjectId"]!];
         Assert.Equal(3, original.Power); Assert.NotNull(original.TokenFactoryCardNo);

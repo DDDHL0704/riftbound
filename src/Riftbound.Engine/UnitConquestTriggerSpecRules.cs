@@ -119,7 +119,7 @@ internal static class UnitConquestTriggerSpecRules
                 && string.Equals(trigger.RecycleDestinationZone, TriggerZones.MainDeck, StringComparison.Ordinal)
                 && trigger.PlayCount is > 0
                 && string.Equals(trigger.PlayOriginZone, TriggerZones.Graveyard, StringComparison.Ordinal)
-                && string.Equals(trigger.PlayDestinationZone, TriggerZones.Base, StringComparison.Ordinal)
+                && trigger.PlayDestinationZone is null
                 && string.Equals(
                     trigger.PlayCardFilter,
                     $"{TriggerCardFilters.TagPrefix}{CardObjectTags.UnitCard};{TriggerCardFilters.TagPrefix}机械",

@@ -10,6 +10,16 @@ public sealed class SandSoldierEmbeddedReadyTests
     internal const string Rise = "SFD·198/221";
     internal const string Source = "SAND-PARENT";
 
+    private static async Task<ResolutionResult> ResolveTokenEntries(StandbyDefendObserverTests.Driver driver)
+        => await ChooseBaseForTokens(driver, await driver.Top());
+
+    private static async Task<ResolutionResult> ChooseBaseForTokens(StandbyDefendObserverTests.Driver driver, ResolutionResult result)
+    {
+        while (driver.State.PendingRuleChoice is { Request.Kind: "TOKEN_PLAY_LOCATION" } choice)
+            result = await driver.Act(choice.Request.PlayerId, new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", ["BASE"]));
+        return result;
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -18,7 +28,7 @@ public sealed class SandSoldierEmbeddedReadyTests
         var initial = Position(Protect);
         var driver = Driver(initial, "protect-" + pay);
         await driver.Act("P1", new PlayCardCommand(Source, Protect, []));
-        var entered = await driver.Top();
+        var entered = await ResolveTokenEntries(driver);
         var token = Assert.Single(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == "SFD·T02");
         Assert.True(token.IsExhausted);
         Assert.Contains(Source, driver.State.PlayerZones["P1"].Graveyard);
@@ -51,7 +61,7 @@ public sealed class SandSoldierEmbeddedReadyTests
         var initial = Position(Protect) with { RunePools = new Dictionary<string, RunePool> {
             ["P1"] = trait == "" ? new(20, 0) : new(20, 0, new Dictionary<string, int> { [trait] = 2 }), ["P2"] = RunePool.Empty } };
         var driver = Driver(initial, "wrong-color-" + trait);
-        await driver.Act("P1", new PlayCardCommand(Source, Protect, [])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand(Source, Protect, [])); await ResolveTokenEntries(driver);
         var pending = Assert.IsType<PendingPaymentState>(driver.State.PendingPayment);
         var before = MatchStateHasher.Hash(driver.State);
         var rejected = await new CoreRuleEngine().ResolveAsync(driver.State, new("wrong-color", "P1", CommandTypes.PayCost),
@@ -76,7 +86,7 @@ public sealed class SandSoldierEmbeddedReadyTests
         var driver = Driver(initial, "rise-" + equipment);
         var prompt = ResolutionResult.BuildPrompts(initial)["P1"].Candidates!.Single(c => c.Action == CommandTypes.PlayCard && (c.Sources ?? []).Any(s => s.Id == Source));
         Assert.Empty(prompt.Targets ?? []);
-        await driver.Act("P1", new PlayCardCommand(Source, Rise, [])); var entered = await driver.Top();
+        await driver.Act("P1", new PlayCardCommand(Source, Rise, [])); var entered = await ResolveTokenEntries(driver);
         var tokens = driver.State.CardObjects.Values.Where(c => c.TokenFactoryCardNo == "SFD·T02").OrderBy(c => c.ObjectId).ToArray();
         Assert.Equal(equipment, tokens.Length); Assert.All(tokens, c => Assert.True(c.IsExhausted));
         Assert.Contains(entered.Events, e => e.Kind == "TRIGGER_QUEUED");
@@ -107,7 +117,7 @@ public sealed class SandSoldierEmbeddedReadyTests
             initial = AddBase(initial, new("YELLOW-RUNE", cardNo: rune.CardNo, ownerId: "P1", controllerId: "P1",
                 isExhausted: true, tags: [CardObjectTags.RuneCard, "COLOR:yellow"]));
             var driver = Driver(initial, "resource-" + rainbow);
-            await driver.Act("P1", new PlayCardCommand(Source, Protect, [])); await driver.Top();
+            await driver.Act("P1", new PlayCardCommand(Source, Protect, [])); await ResolveTokenEntries(driver);
             Assert.Equal(0, driver.State.RunePools["P1"].Mana);
             if (!rainbow) await driver.Act("P1", new RecycleRuneCommand("YELLOW-RUNE"));
             var pending = driver.State.PendingPayment!;
@@ -130,7 +140,7 @@ public sealed class SandSoldierEmbeddedReadyTests
         if (card == Rise) initial = AddBase(initial, new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
         initial = AttackDamageDistributionTests.Spell(initial, "BOUNCE", "OGN·104/298", "P1");
         var driver = Driver(initial, "response-" + card.Replace('/', '-'));
-        await driver.Act("P1", new PlayCardCommand(Source, card, [])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand(Source, card, [])); await ResolveTokenEntries(driver);
         var token = Assert.Single(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == "SFD·T02");
         if (card == Protect)
         {
@@ -155,7 +165,7 @@ public sealed class SandSoldierEmbeddedReadyTests
     {
         var initial = AddBase(Position(Rise), new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
         var driver = Driver(initial, "rise-zero-choice");
-        await driver.Act("P1", new PlayCardCommand(Source, Rise, [])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand(Source, Rise, [])); await ResolveTokenEntries(driver);
         var choice = driver.State.PendingCardChoice!;
         var confirmed = await driver.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
         Assert.Single(driver.State.StackItems); Assert.NotNull(driver.State.PriorityPlayerId);
@@ -174,7 +184,7 @@ public sealed class SandSoldierEmbeddedReadyTests
     public async Task InvalidPaymentCannotStealTheWindowOrChangeState(string mutation)
     {
         var initial = Position(Protect); var driver = Driver(initial, "forged-payment-" + mutation);
-        await driver.Act("P1", new PlayCardCommand(Source, Protect, [])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand(Source, Protect, [])); await ResolveTokenEntries(driver);
         var p = driver.State.PendingPayment!;
         var before = MatchStateHasher.Hash(driver.State);
         var command = new PayCostCommand(mutation == "id" ? "forged" : p.PaymentId,
@@ -195,7 +205,7 @@ public sealed class SandSoldierEmbeddedReadyTests
         var initial = Position(card);
         if (card == Rise) initial = AddBase(initial, new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
         var driver = Driver(initial, "forged-binding-" + card.Replace('/', '-'));
-        await driver.Act("P1", new PlayCardCommand(Source, card, [])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand(Source, card, [])); await ResolveTokenEntries(driver);
         var state = driver.State; var item = Assert.Single(state.StackItems); var captured = Assert.IsType<CreatedTokenReadyContext>(item.CreatedTokenReady);
         var unit = Assert.Single(captured.Units);
         foreach (var invalid in new[] {
@@ -235,11 +245,12 @@ public sealed class SandSoldierEmbeddedReadyTests
             RunePools = new Dictionary<string, RunePool> { ["P1"] = new(20, 0,
                 new Dictionary<string, int> { [RuneTrait.Yellow] = 3, [RuneTrait.Red] = 1 }), ["P2"] = RunePool.Empty } };
         var driver = Driver(initial, "distinct-" + grant.Replace('/', '-') + "-" + haste + "-" + ready);
-        await driver.Act("P1", new PlayCardCommand(Source, Protect, [])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand(Source, Protect, [])); await ResolveTokenEntries(driver);
         var unborn = driver.State.PendingRuleChoice!.Request;
         Assert.Equal("TOKEN_HASTE_PAYMENT", unborn.Kind);
         Assert.DoesNotContain(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == "SFD·T02");
-        await driver.Act("P1", new PayCostCommand(unborn.Id, "RULE_REPLACEMENT", [haste ? "PAY:TRAIT:red" : "DECLINE"]));
+        var paidHaste = await driver.Act("P1", new PayCostCommand(unborn.Id, "RULE_REPLACEMENT", [haste ? "PAY:TRAIT:red" : "DECLINE"]));
+        await ChooseBaseForTokens(driver, paidHaste);
         var token = Assert.Single(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == "SFD·T02");
         Assert.Equal(!haste, token.IsExhausted);
         var afterEntry = driver.State.PendingPayment!;
@@ -261,7 +272,7 @@ public sealed class SandSoldierEmbeddedReadyTests
     {
         var initial = AddBase(Position(card), new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
         var driver = Driver(initial, "incarnation-" + card.Replace('/', '-'));
-        await driver.Act("P1", new PlayCardCommand(Source, card, [])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand(Source, card, [])); await ResolveTokenEntries(driver);
         var token = Assert.Single(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == "SFD·T02");
         if (driver.State.PendingPayment is { } payment)
             await driver.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
@@ -286,7 +297,7 @@ public sealed class SandSoldierEmbeddedReadyTests
     {
         var initial = AddBase(Position(Rise), new("GEAR-NEW", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.EquipmentCard]));
         var driver = Driver(initial, "ward-prefix");
-        await driver.Act("P1", new PlayCardCommand(Source, Rise, [])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand(Source, Rise, [])); await ResolveTokenEntries(driver);
         var token = Assert.Single(driver.State.CardObjects.Values, c => c.TokenFactoryCardNo == "SFD·T02");
         var state = driver.State with {
             CardObjects = new Dictionary<string, CardObjectState>(driver.State.CardObjects) { [token.ObjectId] = token with {

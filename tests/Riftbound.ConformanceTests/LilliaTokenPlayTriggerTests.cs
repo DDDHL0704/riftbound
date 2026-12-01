@@ -25,6 +25,7 @@ public sealed class LilliaTokenPlayTriggerTests
         await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.LilliaLegendAbilityId, [], [$"SPEND_MANA:{mana}"]));
         Assert.DoesNotContain(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.FaerieTokenCardNo);
         await game.Top();
+        await game.PlaceTokensInBase();
         Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.FaerieTokenCardNo);
     }
 
@@ -80,6 +81,7 @@ public sealed class LilliaTokenPlayTriggerTests
         var game = new Driver(initial);
         await game.Act("P1", new PlayCardCommand("BURST", "UNL-069/219", []));
         await game.Top();
+        await game.PlaceTokensInBase();
         var tokens = game.State.CardObjects.Values.Where(TokenObjectRules.IsToken).ToArray();
         Assert.Equal(2, tokens.Length);
         Assert.All(tokens, token => { Assert.Equal(3, token.Power); Assert.Contains(CardObjectTags.Ephemeral, token.Tags); });
