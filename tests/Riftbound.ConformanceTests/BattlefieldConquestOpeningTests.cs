@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -7,6 +8,71 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class BattlefieldConquestOpeningTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ThunderSigilRecyclesTheRuneChosenAtResolutionFromOpening(bool leaveOneRune)
+    {
+        const string cardNo = "OGN·287/298";
+        var game = await BattlefieldOpening.Start($"thunder-sigil-conquest-{leaveOneRune}", "OGN·294/298", cardNo);
+        var field = game.Battlefield("P2", cardNo);
+        var unit = await game.PlayUnitToBase();
+        await game.Round();
+        var runes = game.State.PlayerZones["P1"].Base
+            .Where(id => game.State.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)).ToArray();
+        Assert.True(runes.Length > 1);
+        var selected = runes[^1];
+        if (leaveOneRune)
+        {
+            foreach (var rune in runes.SkipLast(1))
+                await game.Act("P1", new RecycleRuneCommand(rune));
+            runes = [selected];
+        }
+
+        var before = game.State.PlayerZones["P1"];
+        var poolBefore = game.State.RunePools["P1"];
+        await game.MoveToUncontrolledBattlefield(unit, field);
+        var baseAfterConquest = game.State.PlayerZones["P1"].Base;
+        Assert.Equal("P1", game.State.BattlefieldStates[field].ControllerId);
+        var ability = Assert.Single(game.State.StackItems);
+        Assert.Equal(TriggerKinds.BattlefieldConquerRecycleRune, ability.EffectKind);
+        Assert.Empty(ability.TargetObjectIds);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal(before.RuneDeck, game.State.PlayerZones["P1"].RuneDeck);
+
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal(before.RuneDeck, game.State.PlayerZones["P1"].RuneDeck);
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        if (!leaveOneRune)
+        {
+            Assert.Equal(before.RuneDeck, game.State.PlayerZones["P1"].RuneDeck);
+            Assert.DoesNotContain(game.LatestEvents, e => e.Kind == "CARDS_RECYCLED");
+            await game.RestoreFromJournal();
+
+            Assert.DoesNotContain(CommandTypes.PayCost, game.PromptFor("P2").EnabledActions());
+            var prompt = game.PromptFor("P1");
+            var candidate = Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.PayCost && c.Enabled);
+            var choices = Assert.Single(candidate.SelectionSteps!).Choices;
+            Assert.Equal(runes.Order(StringComparer.Ordinal), choices.Select(c => Assert.Single(c.ObjectIds)).Order(StringComparer.Ordinal));
+            var option = Assert.Single(choices, c => c.ObjectIds.Contains(selected));
+            var metadata = JsonSerializer.SerializeToElement(candidate.Metadata);
+            Assert.Equal("RULE_REPLACEMENT", metadata.GetProperty("paymentWindow").GetString());
+            await game.Act("P1", new PayCostCommand(
+                metadata.GetProperty("paymentId").GetString()!, "RULE_REPLACEMENT", [option.Id]));
+        }
+
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Null(game.State.PendingCardChoice);
+        Assert.Equal(before.RuneDeck.Append(selected), game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Equal(baseAfterConquest.Where(id => id != selected), game.State.PlayerZones["P1"].Base);
+        Assert.Equal(poolBefore, game.State.RunePools["P1"]);
+        Assert.Equal("RUNE_DECK", game.State.ObjectLocations[selected].Zone);
+        var recycled = Assert.Single(game.LatestEvents, e => e.Kind == "CARDS_RECYCLED");
+        Assert.Equal([selected], Assert.IsAssignableFrom<IReadOnlyList<string>>(recycled.Payload["cardIds"]));
+        await game.Replay();
+    }
+
     [Fact]
     public async Task MinefieldMillsOnlyAfterBothPlayersRespond()
     {

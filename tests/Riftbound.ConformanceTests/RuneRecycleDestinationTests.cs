@@ -42,6 +42,14 @@ public sealed class RuneRecycleDestinationTests
         Assert.Equal(TriggerKinds.BattlefieldConquerRecycleRune, Assert.Single(conquered.State.StackItems).EffectKind);
         Restore(conquered.State);
         var done = await Top(conquered.State);
+        if (runeCount == 2)
+        {
+            var request = Assert.IsType<RuleChoiceContinuation>(done.State.PendingRuleChoice).Request;
+            Assert.Equal(new[] { "RUNE", "RUNE2" }, request.Options.Select(option => option.Id));
+            Assert.DoesNotContain(done.Events, e => e.Kind == "CARDS_RECYCLED");
+            Restore(done.State);
+            done = await Act(done.State, "P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["RUNE"]));
+        }
         var events = battle.Events.Concat(passed.Events).Concat(conquered.Events).Concat(done.Events).ToArray();
         Assert.Null(done.State.PendingRuleChoice);
         Assert.Equal(before.MainDeck, done.State.PlayerZones["P1"].MainDeck);

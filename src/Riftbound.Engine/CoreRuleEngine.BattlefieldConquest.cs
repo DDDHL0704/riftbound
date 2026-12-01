@@ -13,6 +13,8 @@ public sealed record BattlefieldConquestContext(
 
 public sealed partial class CoreRuleEngine
 {
+    internal const string RuneRecycleSelectionKind = "RUNE_RECYCLE_SELECTION";
+
     private static TriggerSpec? BattlefieldConquestSpec(string? cardNo)
         => BattlefieldTriggerSpecRules.TryGetTrigger(cardNo, trigger =>
             BattlefieldTriggerSpecRules.IsBattlefieldConquerDrawForOtherBattlefieldsTrigger(trigger)
@@ -96,10 +98,15 @@ public sealed partial class CoreRuleEngine
         }
 
         var own = state.PlayerZones[player];
-        // OGN·287's CN erratum recycles automatically. Preserve base order when picking an eligible rune.
-        var selected = own.Base.FirstOrDefault(id => state.CardObjects.TryGetValue(id, out var rune)
-            && IsRuneObject(id, rune) && IsCardObjectControlledByPlayerOrLegacyOwned(state.CardObjects, player, id));
-        if (selected is null) return result;
+        var runes = own.Base.Where(id => state.CardObjects.TryGetValue(id, out var rune)
+            && !rune.IsFaceDown && IsRuneObject(id, rune)
+            && SourceObjectControlledByPlayerOrLegacyOwned(rune, player)).ToArray();
+        if (runes.Length == 0) return result;
+
+        // CN 355.10.f: the mandatory recycle selects from the current runes at resolution.
+        var selected = runes.Length == 1 ? runes[0] : RuleChoices.Value!.Choose(player, "选择一枚符文回收",
+            runes.Select(id => new RuleChoiceOption(id, "回收 " + DeckChoiceLabel(state, id), [id])).ToArray(),
+            kind: RuneRecycleSelectionKind);
 
         var nextZones = NormalizeZonesForSeats(state);
         nextZones[player] = own with { Base = RemoveFromZone(own.Base, selected), RuneDeck = own.RuneDeck.Append(selected).ToArray() };
