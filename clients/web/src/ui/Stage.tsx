@@ -1,8 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { client } from "../net/client";
 import { cardInfo } from "../game/cards";
-import type { Snapshot } from "../game/types";
 import type { HoverHandler } from "./Card";
 
 /*
@@ -127,48 +126,15 @@ export function Stage({ meId }: { meId: string }) {
   );
 }
 
-/** Art for a chain entry; hidden sources and abilities without a card show a card back. */
-const art = (item: Snapshot["stack"][number]) =>
-  item.sourceVisibility === "HIDDEN" || typeof item.cardNo !== "string" ? undefined : cardInfo(item.cardNo)?.image;
-
-/** The chain shown on the table beside the tempo controls: what will resolve next, on top. */
-export function StackShow({ snapshot, meId }: { snapshot: Snapshot; meId: string }) {
-  const items = snapshot.stack ?? [];
-  return (
-    <div className="stackshow" aria-hidden>
-      <AnimatePresence>
-        {items.map((s, i) => {
-          const depth = items.length - 1 - i;
-          const mine = s.controllerId === meId;
-          return (
-            <motion.div
-              key={String(s.stackItemId ?? i)}
-              className={`stackshow__card stackshow__card--${mine ? "me" : "opp"}${depth === 0 ? " is-top" : ""}`}
-              initial={{ opacity: 0, y: mine ? 80 : -80, scale: 0.6, rotate: mine ? -8 : 8 }}
-              animate={{ opacity: depth > 3 ? 0 : 1 - depth * 0.15, y: depth * -16, x: depth * 16, scale: 1 - depth * 0.06, rotate: (i % 2 ? 1 : -1) * Math.min(depth, 3) * 3 }}
-              exit={{ opacity: 0, y: -40, scale: 1.15, filter: "brightness(2)" }}
-              transition={{ type: "spring", stiffness: 320, damping: 26 }}
-              style={{ zIndex: i }}
-            >
-              {art(s) ? <img src={art(s)} alt="" /> : <span className="card__back" />}
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
-      {items.length > 0 && <span className="stackshow__label">结算链 · {items.length}</span>}
-    </div>
-  );
-}
-
 type Played = { cardNo: string; seq: number };
 let playedSeq = 0;
 
 /**
- * The last card each player played, kept in the chain's place once the chain is empty, so a play that
- * resolved while the player looked away can still be read. The opponent's sits above, the player's
+ * The last card each player played, kept in the right-hand gutter, so a play that resolved while the player
+ * looked away can still be read. The opponent's sits above, the player's
  * below, the newer one in front; hovering previews it.
  */
-export function LastPlayed({ snapshot, meId, onHover }: { snapshot: Snapshot; meId: string; onHover: HoverHandler }) {
+export function LastPlayed({ meId, onHover }: { meId: string; onHover: HoverHandler }) {
   const [last, setLast] = useState<Record<string, Played>>({});
   useEffect(() => {
     let lastSeq = 0;
@@ -190,7 +156,6 @@ export function LastPlayed({ snapshot, meId, onHover }: { snapshot: Snapshot; me
       unsubscribe();
     };
   }, []);
-  if (snapshot.stack?.length) return null;
   const opp = Object.entries(last).find(([id]) => id !== meId)?.[1];
   const mine = last[meId];
   const newest = Math.max(opp?.seq ?? 0, mine?.seq ?? 0);
