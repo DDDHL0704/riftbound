@@ -184,7 +184,9 @@ class SourcePlayHereUnitTokenAuditTests(unittest.TestCase):
             ('CoreRuleEngine.cs', 'sourceTokens.Timing is TriggerTimings.SourceUnitPlayed or TriggerTimings.SourceUnitPlayedOrScored)\n            return false'),
             ('CoreRuleEngine.cs', 'if (stackItem.SourceUnitTokens is not null) return ResolveSourceUnitTokens(state, stackItem)'),
             ('CoreRuleEngine.SourceUnitTokens.cs', 'if (!TrySourceUnitTokenDestination(state, item, out var battlefield)) return NoopStackResolutionResult(state)'),
-            ('CoreRuleEngine.SourceUnitTokens.cs', 'source.ObjectGeneration != context.Source.Generation'),
+            ('CoreRuleEngine.SourceUnitTokens.cs', 'UnitSourceLocation(state, item.ControllerId, context.Source)'),
+            ('CoreRuleEngine.SourceUnitTokens.cs', 'card.ObjectGeneration != source.Generation'),
+            ('CoreRuleEngine.SourceUnitTokens.cs', 'location.PlayerId == controller && location.BattlefieldObjectId is null'),
             ('CoreRuleEngine.SourceUnitTokens.cs', 'BattlefieldLocalRules.PreventsUnitPlay('),
             ('CoreRuleEngine.SourceUnitTokens.cs', 'battlefieldId: battlefield'),
         ]

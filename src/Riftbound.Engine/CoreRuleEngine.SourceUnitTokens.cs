@@ -128,7 +128,8 @@ public sealed partial class CoreRuleEngine
             || card.ObjectGeneration != source.Generation || !IsFaceUpNonStandbyUnit(card)
             || !IsObjectOnField(state.PlayerZones, source.ObjectId)
             || !state.ObjectLocations.TryGetValue(source.ObjectId, out var location)) return null;
-        if (location.Zone == "BASE") return location.PlayerId == controller ? location : null;
+        if (location.Zone == "BASE")
+            return location.PlayerId == controller && location.BattlefieldObjectId is null ? location : null;
         return location.Zone == "BATTLEFIELD"
             && BattlefieldLocalRules.Battlefield(state, location.BattlefieldObjectId) is not null
             && !BattlefieldLocalRules.PreventsUnitPlay(state, "BATTLEFIELD:" + location.BattlefieldObjectId)
