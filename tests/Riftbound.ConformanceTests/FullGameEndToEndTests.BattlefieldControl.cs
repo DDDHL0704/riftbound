@@ -138,7 +138,19 @@ public sealed partial class FullGameEndToEndTests
         {
             var prompt = session.PromptFor(player);
             Assert.Contains(command.CmdType, prompt.EnabledActions());
-            current = await session.SubmitAsync(player, $"act-{++intent}", command, RawCommand(command), default);
+            var raw = command is ChooseHandCardsCommand hand
+                ? JsonSerializer.SerializeToElement(new
+                {
+                    cmdType = hand.CmdType,
+                    choiceId = hand.ChoiceId,
+                    choiceWindow = hand.ChoiceWindow,
+                    chosenObjectIds = hand.ChosenObjectIds ?? []
+                })
+                : RawCommand(command);
+            var fields = raw.EnumerateObject().ToDictionary(property => property.Name, property => property.Value);
+            fields["promptId"] = JsonSerializer.SerializeToElement(prompt.PromptId);
+            fields["snapshotTick"] = JsonSerializer.SerializeToElement(prompt.SnapshotTick);
+            current = await session.SubmitAsync(player, $"act-{++intent}", command, JsonSerializer.SerializeToElement(fields), default);
             AssertAccepted(current);
         }
 
