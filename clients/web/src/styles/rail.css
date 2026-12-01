@@ -688,7 +688,7 @@ body:has(.decide .decide__body > *) .rail__title {
   cursor: crosshair;
   pointer-events: auto;
 }
-.dmgmark__hit:disabled {
+.dmgmark__hit[aria-disabled="true"] {
   cursor: default;
   box-shadow: 0 0 0 1px rgba(255, 241, 184, 0.35);
 }
@@ -709,7 +709,7 @@ body:has(.decide .decide__body > *) .rail__title {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
+  padding: 2px 4px 2px 8px;
   border-radius: 999px;
   background: rgba(21, 17, 31, 0.95);
   border: 1px solid var(--line-strong);
@@ -729,6 +729,24 @@ body:has(.decide .decide__body > *) .rail__title {
 .dmgmark__ctl button:disabled {
   opacity: 0.35;
   cursor: default;
+}
+/* Crowded rows put the cards close together: each control shows just its numbers until its card is under the
+   pointer, then opens its -/+ in front of the neighbours. */
+.dmgmark__ctl button {
+  display: none;
+}
+.dmgmark:hover,
+.dmgmark:focus-within {
+  z-index: 1;
+}
+.dmgmark:hover .dmgmark__ctl,
+.dmgmark:focus-within .dmgmark__ctl {
+  padding: 2px;
+}
+.dmgmark:hover .dmgmark__ctl button,
+.dmgmark:focus-within .dmgmark__ctl button {
+  display: grid;
+  place-items: center;
 }
 .dmgmark__ctl b {
   min-width: 14px;

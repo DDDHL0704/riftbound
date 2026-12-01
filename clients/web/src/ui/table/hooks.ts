@@ -213,7 +213,7 @@ export function useHoverAutoClear(hovering: boolean, clear: () => void) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const el = document.elementFromPoint(e.clientX, e.clientY);
-        if (!el?.closest(".card, .field__card, .obj__attachment, .stack li, [data-card-no]")) clearRef.current();
+        if (!el?.closest(".card, .field__card, .chain__item, .dmgmark__hit, [data-card-no]")) clearRef.current();
       });
     };
     window.addEventListener("pointermove", check);
