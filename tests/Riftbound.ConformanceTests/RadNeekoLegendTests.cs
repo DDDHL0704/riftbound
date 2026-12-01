@@ -494,7 +494,9 @@ public sealed class RadNeekoLegendTests
         Assert.Contains(legend, game.State.PlayerZones["P1"].LegendZone);
         await game.ColdCheckpoint();
         var eventStart = game.Events().Length;
-        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["SPEND_MANA:1"]));
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [$"RETURN_UNIT:{conqueror}"]));
+        var departureTick = game.State.Tick;
+        await game.Top();
         var events = game.Events().Skip(eventStart).Select(recovered => recovered.Event).ToArray();
         var created = Assert.Single(events, ev => ev.Kind == "UNIT_TOKEN_CREATED");
         var token = game.State.CardObjects[Assert.IsType<string>(created.Payload["tokenObjectId"])];
@@ -510,7 +512,7 @@ public sealed class RadNeekoLegendTests
         {
             Assert.False(game.State.ObjectLocations.ContainsKey(legend));
             Assert.Empty(game.State.PlayerZones["P1"].LegendZone);
-            Assert.Equal(game.State.Tick, binding.DepartedAtTick);
+            Assert.Equal(departureTick, binding.DepartedAtTick);
         }
         await game.ColdCheckpoint(); await game.Replay();
     }
