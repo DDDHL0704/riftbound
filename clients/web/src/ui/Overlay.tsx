@@ -82,16 +82,27 @@ export function Dock({ prompt, pending, unused, respond }: DockProps) {
 
 type Arrow = { key: string; d: string; mine: boolean; x2: number; y2: number };
 
-/** Draws a line from each chain entry in the sidebar to the objects it targets. */
+/**
+ * Draws a line from a chain entry in the sidebar to the objects it targets: for the entry that resolves next,
+ * and for any entry under the pointer. Lines for every entry at once crossed each other into a tangle.
+ */
 export function ChainArrows({ snapshot, meId }: { snapshot: Snapshot; meId: string }) {
   const [arrows, setArrows] = useState<Arrow[]>([]);
+  const [hovered, setHovered] = useState<string | null>(null);
+  useEffect(() => {
+    const over = (e: MouseEvent) => setHovered((e.target as Element | null)?.closest?.("[data-stack]")?.getAttribute("data-stack") ?? null);
+    document.addEventListener("mouseover", over);
+    return () => document.removeEventListener("mouseover", over);
+  }, []);
 
   useLayoutEffect(() => {
     let frame = 0;
     const measure = () => {
       const next: Arrow[] = [];
-      for (const item of snapshot.stack ?? []) {
+      const stack = snapshot.stack ?? [];
+      for (const [i, item] of stack.entries()) {
         const id = String(item.stackItemId ?? "");
+        if (i !== stack.length - 1 && id !== hovered) continue;
         const targets = (item.targetObjectIds as string[] | undefined) ?? [];
         const from = document.querySelector(`[data-stack="${CSS.escape(id)}"]`)?.getBoundingClientRect();
         if (!from || !targets.length) continue;
@@ -124,7 +135,7 @@ export function ChainArrows({ snapshot, meId }: { snapshot: Snapshot; meId: stri
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", onResize);
     };
-  }, [snapshot, meId]);
+  }, [snapshot, meId, hovered]);
 
   if (!arrows.length) return null;
   return (
