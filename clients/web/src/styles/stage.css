@@ -260,10 +260,15 @@
 
 /* ---------- the last card each side played, in the right-hand gutter ---------- */
 
+/* Rendered inside .fields, like the dock: the top of the right gutter. A damage box in the same gutter takes
+   its place while open. */
+body:has(.decide.is-side .decide__body > *) .lastplayed {
+  visibility: hidden;
+}
 .lastplayed {
   position: absolute;
-  right: 14px;
-  top: calc(50% - 270px);
+  left: calc(100% + 14px);
+  top: 10px;
   width: calc(var(--dock-w) - 28px);
   height: 170px;
   z-index: 19;

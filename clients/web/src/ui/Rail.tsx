@@ -113,8 +113,8 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
         {plays}
         {/* Battles usually come from the start-battle prompt, but the server may also offer one as a main action. */}
         {enabledCandidate(prompt, "DECLARE_BATTLE") && <BattlePanel prompt={prompt} objects={objects} />}
-        {type === "ASSIGN_COMBAT_DAMAGE" && <DamagePanel prompt={prompt} objects={objects} kind="combat" />}
-        {enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE") && <DamagePanel prompt={prompt} objects={objects} kind="effect" />}
+        {type === "ASSIGN_COMBAT_DAMAGE" && <DamagePanel prompt={prompt} objects={objects} kind="combat" onHover={onHover} />}
+        {enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE") && <DamagePanel prompt={prompt} objects={objects} kind="effect" onHover={onHover} />}
         {type === "ORDER_TRIGGERS" && <TriggerPanel prompt={prompt} objects={objects} />}
         {/* Usually its own prompt, but an effect's optional play offers its decline as a card choice inside another one. */}
         {(type === "HAND_CHOICE" || type === "CARD_CHOICE" || enabledCandidate(prompt, "CHOOSE_CARDS")) && (
@@ -283,7 +283,7 @@ function BattlePanel({ prompt, objects }: { prompt: Prompt | null; objects: Reco
   );
 }
 
-function DamagePanel({ prompt, objects, kind }: { prompt: Prompt | null; objects: Record<string, GameObject>; kind: "combat" | "effect" }) {
+function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null; objects: Record<string, GameObject>; kind: "combat" | "effect"; onHover: HoverHandler }) {
   const action = kind === "combat" ? "ASSIGN_COMBAT_DAMAGE" : "ASSIGN_EFFECT_DAMAGE";
   const cand = enabledCandidate(prompt, action);
   const md = cand?.metadata;
@@ -400,7 +400,16 @@ function DamagePanel({ prompt, objects, kind }: { prompt: Prompt | null; objects
             return (
               <div key={t} className={`dmgmark${n > 0 && n >= l ? " is-lethal" : ""}${n > 0 ? " is-hit" : ""}`} style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>
                 {/* The card itself: a click adds a point. */}
-                <button className="dmgmark__hit" onClick={() => add(t)} disabled={full} aria-label={`给 ${cardName(objects[t]?.cardNo)} 加 1 点`} />
+                {/* Lies over the card, so it passes the card's hover preview on; not `disabled`, which would stop
+                    the mouse events that preview needs. */}
+                <button
+                  className="dmgmark__hit"
+                  onClick={() => !full && add(t)}
+                  onMouseEnter={(e) => onHover(objects[t]?.cardNo ?? null, objects[t], e.currentTarget.getBoundingClientRect())}
+                  onMouseLeave={() => onHover(null)}
+                  aria-disabled={full}
+                  aria-label={`给 ${cardName(objects[t]?.cardNo)} 加 1 点`}
+                />
                 {orderMark(t) && <span className="dmgmark__order">{orderMark(t)}</span>}
                 <span className="dmgmark__ctl">
                   <button onClick={() => remove(t)} disabled={n === 0} aria-label="减少">
@@ -738,6 +747,8 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
           // An ability names itself; a spell's own text is what it will do.
           const ability = typeof item.abilityLabel === "string" && item.abilityLabel ? item.abilityLabel : undefined;
           const name = hidden ? "未公开的效果" : info?.name ?? ability ?? String(item.effectKind ?? "效果");
+          // The server's label often repeats the card's name ("学徒铁匠：移动后…"); the row already shows it.
+          const abilityText = ability && info?.name && ability.startsWith(`${info.name}：`) ? ability.slice(info.name.length + 1) : ability;
           const next = i === 0;
           return (
             <li
@@ -750,7 +761,7 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
               {info?.image ? <img className="chain__art" src={info.image} alt="" /> : <span className="chain__art card__back" />}
               <div className="chain__body">
                 <p className="chain__name">{name}</p>
-                {!hidden && ability && info && <p className="chain__ability">{ability}</p>}
+                {!hidden && abilityText && info && <p className="chain__ability">{abilityText}</p>}
                 {next && !hidden && !ability && info?.effect && (
                   <p className="chain__text">
                     <EffectText text={info.effect} />
