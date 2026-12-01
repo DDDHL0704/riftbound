@@ -69,13 +69,13 @@ public sealed partial class FullGameEndToEndTests
         private ResolutionResult current = null!;
         public MatchState State => current.State;
 
-        public ActionPromptDto PromptFor(string player) => session.PromptFor(player);
-
         private BattlefieldOpening(MatchState initial)
         {
             this.initial = initial;
             session = new MatchSession(initial, new CoreRuleEngine(), journal);
         }
+
+        public ActionPromptDto PromptFor(string player) => session.PromptFor(player);
 
         public string Battlefield(string owner, string cardNo) => BattlefieldObjectIdForCardNo(State, owner, cardNo);
 
