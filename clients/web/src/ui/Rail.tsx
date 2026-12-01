@@ -127,8 +127,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
         <GenericPanel prompt={prompt} />
       </DecisionBox>
 
-      <Preview snapshot={snapshot} objects={objects} />
-      <StackView snapshot={snapshot} objects={objects} meId={meId} onHover={onHover} />
+      <Chain snapshot={snapshot} objects={objects} meId={meId} onHover={onHover} />
       <Log entries={state.log} objects={objects} meId={state.handle} />
 
       <footer className="rail__foot">
@@ -632,54 +631,45 @@ function GenericPanel({ prompt }: { prompt: Prompt | null }) {
   );
 }
 
-/** What is about to resolve, readable without hovering. Hover previews float beside the card itself. */
-function Preview({ snapshot, objects }: { snapshot: Snapshot; objects: Record<string, GameObject> }) {
-  const top = snapshot.stack?.length ? snapshot.stack[snapshot.stack.length - 1] : undefined;
-  const cardNo = top && top.sourceVisibility !== "HIDDEN" ? ((top.cardNo as string) ?? objects[top.sourceObjectId as string]?.cardNo) : undefined;
-  const info = cardInfo(cardNo);
-  if (!cardNo || !info) return null;
-  return (
-    <section className="preview" aria-live="polite">
-      {info.image && <img className="preview__art" src={info.image} alt="" />}
-      <div className="preview__body">
-        <p className="rail__sub">即将结算</p>
-        <h3 className="preview__name">{info.name}</h3>
-        <p className="preview__meta">
-          {info.category}
-          {info.cost != null && <span className="sym sym--mana">{info.cost}</span>}
-          {info.errata && <span className="preview__errata">已按勘误</span>}
-        </p>
-        {info.effect && (
-          <p className="preview__effect">
-            <EffectText text={info.effect} />
-          </p>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function StackView({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objects: Record<string, GameObject>; meId: string; onHover: RailProps["onHover"] }) {
+/**
+ * The chain, in one place: what resolves next leads, with its art and text; whatever waits under it follows as
+ * compact rows. The side's colour runs down each row's edge. Arrows to targets are drawn for the leading entry
+ * and for a row under the pointer (ChainArrows).
+ */
+function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objects: Record<string, GameObject>; meId: string; onHover: RailProps["onHover"] }) {
   if (!snapshot.stack?.length) return null;
+  const items = [...snapshot.stack].reverse();
   return (
-    <section className="stack" aria-label="结算链">
-      <h3 className="rail__sub">结算链（上方先结算）</h3>
+    <section className="chain" aria-label="结算链">
+      <h3 className="rail__sub">结算链</h3>
       <ol>
-        {[...snapshot.stack].reverse().map((item, i) => {
+        {items.map((item, i) => {
           const hidden = item.sourceVisibility === "HIDDEN";
           const src = (item.sourceObjectId as string) ?? "";
-          const no = hidden ? undefined : (item.cardNo as string) ?? objects[src]?.cardNo;
-          const mine = item.controllerId === meId;
+          const no = hidden ? undefined : (item.cardNo as string) ?? objects[src]?.cardNo ?? undefined;
+          const info = cardInfo(no);
+          // An ability names itself; a spell's own text is what it will do.
+          const ability = typeof item.abilityLabel === "string" && item.abilityLabel ? item.abilityLabel : undefined;
+          const name = hidden ? "未公开的效果" : info?.name ?? ability ?? String(item.effectKind ?? "效果");
+          const next = i === 0;
           return (
             <li
               key={(item.stackItemId as string) ?? i}
               data-stack={item.stackItemId as string}
-              className={mine ? "is-me" : "is-opp"}
+              className={`chain__item chain__item--${item.controllerId === meId ? "me" : "opp"}${next ? " is-next" : ""}`}
               onMouseEnter={(e) => onHover(no ?? null, undefined, e.currentTarget.getBoundingClientRect())}
               onMouseLeave={() => onHover(null)}
             >
-              {hidden ? "未公开的效果" : no ? cardName(no) : String(item.abilityLabel ?? item.effectKind ?? "效果")}
-              <span className="muted small">{mine ? "你" : "对手"}</span>
+              {info?.image ? <img className="chain__art" src={info.image} alt="" /> : <span className="chain__art card__back" />}
+              <div className="chain__body">
+                <p className="chain__name">{name}</p>
+                {!hidden && ability && info && <p className="chain__ability">{ability}</p>}
+                {next && !hidden && !ability && info?.effect && (
+                  <p className="chain__text">
+                    <EffectText text={info.effect} />
+                  </p>
+                )}
+              </div>
             </li>
           );
         })}
@@ -748,6 +738,15 @@ const ROUTINE = new Set([
 ]);
 const LOG_KEY = "riftbound.web.fullLog";
 
+// Steps of a larger action that the action's own lines already tell (a battle's opening, cleanup and close, a
+// played unit arriving): folded under their action until opened. Anything not listed stays in view.
+const PROCEDURAL = new Set([
+  "BATTLEFIELD_CONTESTED", "SPELL_DUEL_STARTED", "SPELL_DUEL_CLOSED", "BATTLE_DAMAGE_ASSIGNMENT_OPENED", "DAMAGE_REMOVED",
+  "BATTLE_CLEANUP_COMPLETED", "BATTLE_RESULT_DETERMINED", "CONTROL_CONFIRMED", "BATTLE_CLOSED", "TRIGGER_CONFIRMED",
+  "REFLEXIVE_COPY_CREATED", "UNIT_PLAYED_TO_BASE", "UNIT_PLAYED_TO_BATTLEFIELD", "TOKEN_CEASED_TO_EXIST", "TRIGGERS_ORDERED",
+  "PAYMENT_WINDOW_OPENED", "PAYMENT_WINDOW_CLOSED", "BATTLE_ROLES_ASSIGNED", "LEGEND_EXHAUSTED",
+]);
+
 function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects: Record<string, GameObject>; meId: string }) {
   const ref = useRef<HTMLOListElement>(null);
   const [full, setFull] = useState(() => {
@@ -785,9 +784,30 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
     return map;
   }, [objects]);
   const shown = full ? entries : entries.filter((e) => !ROUTINE.has(e.kind));
+  // Lines from one server message (one tick) belong to one action; its procedural steps fold under it.
+  const [opened, setOpened] = useState<Set<number>>(new Set());
+  const rows = useMemo(() => {
+    const lines = compact(shown);
+    const out: { entry: ClientState["log"][number]; count: number; first: boolean; more?: { tick: number; n: number } }[] = [];
+    for (let i = 0; i < lines.length; ) {
+      const tick = lines[i].entry.tick;
+      let j = i;
+      while (j < lines.length && lines[j].entry.tick === tick) j++;
+      const group = lines.slice(i, j);
+      const open = full || opened.has(tick);
+      const visible = group.filter((l, k) => k === 0 || open || !PROCEDURAL.has(l.entry.kind));
+      visible.forEach((l, k) => out.push({ ...l, first: k === 0 }));
+      if (group.length > visible.length || (opened.has(tick) && group.some((l, k) => k > 0 && PROCEDURAL.has(l.entry.kind))))
+        out[out.length - 1].more = { tick, n: group.length - visible.length };
+      i = j;
+    }
+    return out;
+  }, [shown, full, opened]);
+  // New lines scroll the record down only while the reader is at the bottom; reading back holds still.
+  const atBottom = useRef(true);
   useEffect(() => {
-    ref.current?.scrollTo({ top: ref.current.scrollHeight });
-  }, [shown.length, full]);
+    if (atBottom.current) ref.current?.scrollTo({ top: ref.current.scrollHeight });
+  }, [rows.length, full]);
   return (
     <section className="log" aria-label="对局记录">
       <h3 className="rail__sub log__head">
@@ -796,8 +816,14 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
           {full ? "全部" : "关键"}
         </button>
       </h3>
-      <ol ref={ref}>
-        {compact(shown).map(({ entry, count }) => {
+      <ol
+        ref={ref}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
+        }}
+      >
+        {rows.map(({ entry, count, first, more }) => {
           const named = readable(entry.text, objects, pattern).replace(me, "$1你");
           const text = bot ? named.replace(bot, "$1电脑") : named;
           // A new turn starts a new block in the record.
@@ -808,7 +834,7 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
               </li>
             );
           return (
-            <li key={entry.id} className={`log__item log__item--${entry.tone}`}>
+            <li key={entry.id} className={`log__item log__item--${entry.tone}${first ? " log__item--lead" : ""}`}>
               {linkNames(text, byName)}
               {entry.cards && (
                 <>
@@ -824,6 +850,21 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
                 </>
               )}
               {count > 1 && <span className="log__count">×{count}</span>}
+              {more && (
+                <button
+                  className="log__more"
+                  onClick={() =>
+                    setOpened((cur) => {
+                      const next = new Set(cur);
+                      if (more.n > 0) next.add(more.tick);
+                      else next.delete(more.tick);
+                      return next;
+                    })
+                  }
+                >
+                  {more.n > 0 ? `…${more.n} 步` : "收起"}
+                </button>
+              )}
             </li>
           );
         })}
