@@ -1,14 +1,26 @@
 /* ---------- dock ---------- */
 
+/* Rendered inside .fields: it hangs in the right gutter, at the foot of the battlefields, beside the player's
+   own side and hand. It grows upward when the end-turn warning shows. */
 .dock {
   position: absolute;
-  right: 14px;
-  top: 50%;
-  translate: 0 -50%;
+  left: calc(100% + 14px);
+  bottom: 10px;
   z-index: 20;
   width: calc(var(--dock-w) - 28px);
   display: grid;
   gap: 10px;
+}
+/* The opponent is acting: said once, where the buttons will be. */
+.dock__wait {
+  margin: 0;
+  padding: 10px 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
 }
 .dock__warn {
   margin: 0;
