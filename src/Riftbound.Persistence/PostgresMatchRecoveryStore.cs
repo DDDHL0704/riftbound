@@ -111,15 +111,13 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select match_id, current_tick, last_event_sequence, rule_inputs::text, ruleset_version, faq_version, seed,
-                   development_resume_state::text, false as removed
-            from matches
-            where match_id = @match_id
-            union all
-            select room_id, 0, 0, null, null, null, null, true
-            from development_removed_rooms
-            where room_id = upper(@match_id)
-              and not exists (select 1 from matches where match_id = @match_id);
+            select m.match_id, m.current_tick, m.last_event_sequence, m.rule_inputs::text,
+                   m.ruleset_version, m.faq_version, m.seed, m.development_resume_state::text
+            from (values (@match_id)) requested(room_id)
+            left join matches m on m.match_id = requested.room_id
+            left join development_removed_rooms removed
+                   on m.match_id is null and removed.room_id = upper(requested.room_id)
+            where m.match_id is not null or removed.room_id is not null;
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("match_id", roomId);
@@ -129,7 +127,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             return null;
         }
 
-        if (reader.GetBoolean(8))
+        // A row without match metadata is a removed code; no row is a previously unused code.
+        if (reader.IsDBNull(0))
             throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
 
         return new MatchRecoveryMetadata(
