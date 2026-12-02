@@ -229,18 +229,69 @@
 .db__list .dp__count {
   text-align: center;
 }
-.db__runes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+.db__power {
+  margin: 4px 0 6px;
 }
-.db__runes i {
+/* Scoped under .db__power so the deck list's own `li` grid does not apply to these rows. */
+.db__power .db__power-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px 36px 36px;
+  gap: 0;
+  align-items: center;
+  padding: 3px 4px;
+  border-radius: 6px;
+  text-align: right;
+}
+.db__power .db__power-row > :first-child {
+  text-align: left;
+}
+.db__power-head {
+  font-size: 11px;
+}
+.db__power summary {
+  list-style: none;
+  cursor: pointer;
+}
+.db__power summary::-webkit-details-marker {
+  display: none;
+}
+.db__power summary:hover,
+.db__power details[open] > summary {
+  background: rgba(255, 255, 255, 0.05);
+}
+.db__power-color {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.db__power-color i {
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-right: 3px;
   border-radius: 50%;
+}
+.db__power-color i:last-of-type {
+  margin-right: 3px;
+}
+.db__power-color i.is-any {
+  border: 1px solid var(--muted);
+}
+.db__power ul {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.db__power ul .db__power-row {
+  padding: 1px 4px 1px 18px;
+  font-size: 12px;
+}
+.db__power ul .db__power-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.db__power li.db__power-note {
+  display: block;
+  padding: 1px 4px 1px 18px;
+  font-size: 11.5px;
 }
 .db__step {
   width: 22px;
