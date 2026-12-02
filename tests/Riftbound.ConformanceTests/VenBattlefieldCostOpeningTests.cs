@@ -18,13 +18,13 @@ public sealed class VenBattlefieldCostOpeningTests
         await PlayUnit(game, unit);
 
         await game.Act("P1", new EndTurnCommand());
-        await Cast(game, "P2", spell, unit, expectedPower: 1);
+        await Cast(game, "P2", spell, [unit], expectedPower: 1);
         await game.Act("P2", new EndTurnCommand());
 
         await game.MoveToUncontrolledBattlefield(unit, game.Battlefield("P1", fieldCard));
         await game.PassResponses();
         await game.Act("P1", new EndTurnCommand());
-        await Cast(game, "P2", spell, unit, expectedPower: 0);
+        await Cast(game, "P2", spell, [unit], expectedPower: 0);
         await game.Replay();
     }
 
@@ -39,13 +39,41 @@ public sealed class VenBattlefieldCostOpeningTests
         await PlayUnit(game, poros[0]);
         await game.Round();
         await PlayUnit(game, poros[1]);
-        await Cast(game, "P1", spell, poros[1], expectedPower: 1, runeColor: "green");
+        await Cast(game, "P1", spell, [poros[1]], expectedPower: 1, runeColor: "green");
         await game.Round();
         await game.PassResponses();
         Assert.Contains(poros[1], game.State.PlayerZones["P1"].Graveyard);
         await game.MoveToUncontrolledBattlefield(poros[0], game.Battlefield("P1", fieldCard));
         await game.PassResponses();
-        await Cast(game, "P1", spell, poros[0], expectedPower: 0);
+        await Cast(game, "P1", spell, [poros[0]], expectedPower: 0);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("VEN·160", 1)]
+    [InlineData("OGN·294/298", 0)]
+    public async Task MysticVortexTaxesReactionOnlyDuringItsOwnDuel(string fieldCard, int duelPower)
+    {
+        const string poro = "OGN·210/298", reaction = "OGN·048/298";
+        var game = await BattlefieldOpening.Start($"vortex-cost-opening-{fieldCard}", fieldCard, "OGN·276/298",
+            p1Roles: ("OGN·261/298", "OGN·238/298"), p1MainCards: [poro, poro, poro, reaction, reaction, reaction]);
+        await DrawUntil(game, () => Hand(game, "P1", poro).Length > 0 && Hand(game, "P1", reaction).Length > 0);
+        var unit = Hand(game, "P1", poro)[0];
+        await PlayUnit(game, unit);
+        await game.Round();
+
+        var spell = Hand(game, "P1", reaction)[0];
+        var outsideDuel = await game.Quote("P1", new PlayCardCommand(spell, reaction, []));
+        Assert.Equal(0, Assert.IsType<PlayCostBreakdownDto>(outsideDuel.Cost).GenericPower);
+        var field = game.Battlefield("P1", fieldCard);
+        await game.Act("P1", new MoveUnitCommand(unit, "BASE", $"BATTLEFIELD:{field}", []));
+        Assert.Equal("P1", game.State.FocusPlayerId);
+        Assert.Equal(field, game.State.SpellDuelState.BattlefieldObjectId);
+        await Cast(game, "P1", reaction, [], duelPower);
+        while (game.State.FocusPlayerId is { } focused)
+            await game.Act(focused, new PassFocusCommand());
+        await game.PassResponses();
+        Assert.Equal("P1", game.State.BattlefieldStates[field].ControllerId);
         await game.Replay();
     }
 
@@ -78,11 +106,11 @@ public sealed class VenBattlefieldCostOpeningTests
         Assert.Contains(unit, game.State.PlayerZones["P1"].Base);
     }
 
-    private static async Task Cast(BattlefieldOpening game, string player, string cardNo, string target,
+    private static async Task Cast(BattlefieldOpening game, string player, string cardNo, IReadOnlyList<string> targets,
         int expectedPower, string? runeColor = null)
     {
         var source = Hand(game, player, cardNo)[0];
-        var play = new PlayCardCommand(source, cardNo, [target]);
+        var play = new PlayCardCommand(source, cardNo, targets);
         var quote = await game.Quote(player, play);
         var cost = Assert.IsType<PlayCostBreakdownDto>(quote.Cost);
         Assert.Equal(expectedPower, cost.GenericPower + cost.PowerByTrait.Values.Sum());
