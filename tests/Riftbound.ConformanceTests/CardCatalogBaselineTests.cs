@@ -1663,7 +1663,7 @@ public sealed class CardCatalogBaselineTests
         var farronCaptainAura = Assert.Single(farronCaptain.StaticAuras);
         Assert.Equal(StaticAuraKinds.SameBattlefieldOtherFriendlyUnitsKeyword, farronCaptainAura.Kind);
         Assert.Equal(ContinuousEffectLayers.RuleText, farronCaptainAura.Layer);
-        Assert.Equal("WHILE_SOURCE_AND_TARGET_AT_SAME_BATTLEFIELD", farronCaptainAura.Duration);
+        Assert.Equal("WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD", farronCaptainAura.Duration);
         Assert.Equal(StaticAuraTargetScopes.SameBattlefieldOtherFriendlyUnits, farronCaptainAura.TargetScope);
         Assert.Equal(StaticAuraParticipantScopes.SameBattlefieldOtherFriendlyPublicUnits, farronCaptainAura.ParticipantScope);
         Assert.Equal(0, farronCaptainAura.PowerDeltaPerParticipant);
@@ -1675,7 +1675,7 @@ public sealed class CardCatalogBaselineTests
         var taricAura = Assert.Single(taric.StaticAuras);
         Assert.Equal(StaticAuraKinds.SameBattlefieldOtherFriendlyUnitsKeyword, taricAura.Kind);
         Assert.Equal(ContinuousEffectLayers.RuleText, taricAura.Layer);
-        Assert.Equal("WHILE_SOURCE_AND_TARGET_AT_SAME_BATTLEFIELD", taricAura.Duration);
+        Assert.Equal("WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD", taricAura.Duration);
         Assert.Equal(StaticAuraTargetScopes.SameBattlefieldOtherFriendlyUnits, taricAura.TargetScope);
         Assert.Equal(StaticAuraParticipantScopes.SameBattlefieldOtherFriendlyPublicUnits, taricAura.ParticipantScope);
         Assert.Equal(0, taricAura.PowerDeltaPerParticipant);
