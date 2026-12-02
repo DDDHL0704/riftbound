@@ -89,9 +89,9 @@ public sealed partial class CoreRuleEngine
                     var applies = friendly && StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura(aura)
                         && PublicFieldFriendlyKeywordStaticAuraAppliesToParticipant(aura, id, target.ObjectId, target);
                     applies |= friendly && id != target.ObjectId && source.Tags.Contains(CardObjectTags.UnitCard)
-                        && battlefield is not null && BattlefieldLocalRules.AtUnit(state, id)?.ObjectId == battlefield.ObjectId
                         && StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyKeywordStaticAura(aura)
-                        && SameBattlefieldOtherFriendlyKeywordStaticAuraAppliesToParticipant(aura, target);
+                        && SameBattlefieldOtherFriendlyKeywordStaticAuraAppliesToParticipant(aura, target, battlefield is not null)
+                        && IsSameFieldLocation(zones, state.ObjectLocations, target.ObjectId, id);
                     applies |= friendly && battlefield is not null
                         && state.ObjectLocations.TryGetValue(id, out var sourceLocation) && sourceLocation.Zone == "BATTLEFIELD"
                         && sourceLocation.BattlefieldObjectId == battlefield.ObjectId

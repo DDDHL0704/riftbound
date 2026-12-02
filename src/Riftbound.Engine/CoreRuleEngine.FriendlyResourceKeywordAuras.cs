@@ -24,8 +24,7 @@ public sealed partial class CoreRuleEngine
         if (!IsFaceUpNonStandbyUnit(target) || !IsObjectOnField(zones, target.ObjectId)) return [];
         var controller = EffectiveFieldControllerId(zones, target.ObjectId, target);
         if (string.IsNullOrWhiteSpace(controller)) return [];
-        var battlefield = state.ObjectLocations.GetValueOrDefault(target.ObjectId) is { Zone: "BATTLEFIELD" } at
-            ? at.BattlefieldObjectId : null;
+        var atBattlefield = state.ObjectLocations.GetValueOrDefault(target.ObjectId)?.Zone == MoveUnitBattlefieldZone;
         var candidates = new List<FriendlyResourceKeywordAuraContribution>();
         foreach (var id in PublicStaticAuraSourceObjectIds(zones)) {
             if (!state.CardObjects.TryGetValue(id, out var source) || source.IsFaceDown
@@ -33,12 +32,10 @@ public sealed partial class CoreRuleEngine
             foreach (var aura in StaticAuraSpecRules.GetStaticAuras(source.CardNo)) {
                 var applies = StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura(aura)
                     && PublicFieldFriendlyKeywordStaticAuraAppliesToParticipant(aura, id, target.ObjectId, target);
-                applies |= id != target.ObjectId && battlefield is not null
-                    && source.Tags.Contains(CardObjectTags.UnitCard) && IsObjectOnField(zones, id)
-                    && state.ObjectLocations.GetValueOrDefault(id) is { Zone: "BATTLEFIELD" } sourceAt
-                    && sourceAt.BattlefieldObjectId == battlefield
+                applies |= id != target.ObjectId && source.Tags.Contains(CardObjectTags.UnitCard)
                     && StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyKeywordStaticAura(aura)
-                    && SameBattlefieldOtherFriendlyKeywordStaticAuraAppliesToParticipant(aura, target);
+                    && SameBattlefieldOtherFriendlyKeywordStaticAuraAppliesToParticipant(aura, target, atBattlefield)
+                    && IsSameFieldLocation(zones, state.ObjectLocations, target.ObjectId, id);
                 if (applies && GrantedResourceKeywordAmount(aura, keyword) is > 0 and var amount)
                     candidates.Add(new(id, aura, amount));
             }
