@@ -11674,7 +11674,19 @@ public sealed partial class GameHubJoinTests
             .SubmitIntent(roomId, "P2", "intent-p7-9-battlefield-return-call-rune-p2-pass", passPriority);
         Assert.Empty(passP2Clients.CallerClient.Errors);
 
-        var events = EventsFor(passP2Clients);
+        var payment = Assert.Single(PromptFor(passP2Clients, "P1").Candidates!,
+            candidate => candidate.Action == CommandTypes.PayCost && candidate.Enabled);
+        var metadata = JsonSerializer.SerializeToElement(payment.Metadata);
+        await Submit("P1", "confirm", JsonSerializer.SerializeToElement(new
+        {
+            cmdType = CommandTypes.PayCost,
+            paymentId = metadata.GetProperty("paymentId").GetString(),
+            paymentWindow = metadata.GetProperty("paymentWindow").GetString(),
+            paymentChoiceIds = new[] { "PAY" }
+        }));
+        await Submit("P1", "skill-pass-p1", passPriority);
+        var settledClients = await Submit("P2", "skill-pass-p2", passPriority);
+        var events = EventsFor(passP2Clients).Concat(EventsFor(settledClients)).ToArray();
         Assert.Contains(events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_UNIT_RETURNED_PAY_1_CALL_RUNE", StringComparison.Ordinal));
@@ -11685,13 +11697,23 @@ public sealed partial class GameHubJoinTests
             && string.Equals(reason as string, "BATTLEFIELD_UNIT_RETURNED_PAY_1_CALL_RUNE", StringComparison.Ordinal));
         Assert.Equal(1, ghostBayRuneEvent.Payload["count"]);
 
-        var snapshot = SnapshotFor(passP2Clients, "P1");
+        var snapshot = SnapshotFor(settledClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(snapshot.Players["P1"]);
         var zones = Assert.IsType<Dictionary<string, object?>>(p1["zones"]);
         Assert.Equal(0, Assert.IsType<int>(zones["runeDeckCount"]));
         var baseZone = Assert.IsType<string[]>(zones["base"]);
         Assert.Contains("P1-GHOST-BAY-RUNE-001", baseZone);
         Assert.Contains("P1-GHOST-BAY-RUNE-002", baseZone);
+
+        async Task<RecordingHubClients> Submit(string player, string suffix, JsonElement command)
+        {
+            var clients = new RecordingHubClients();
+            await CreateHub(clients, new RecordingGroupManager(), player == "P1" ? "connection-1" : "connection-2",
+                    registry, authenticatedHandle: player)
+                .SubmitIntent(roomId, player, roomId + "-" + suffix, command);
+            Assert.Empty(clients.CallerClient.Errors);
+            return clients;
+        }
     }
 
     [Fact]

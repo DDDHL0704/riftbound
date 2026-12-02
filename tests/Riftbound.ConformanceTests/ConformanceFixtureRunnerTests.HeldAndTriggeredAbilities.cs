@@ -99,153 +99,63 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Empty(result.Events);
     }
 
-    [Fact]
-    public async Task P79BattlefieldReturnedUnitPaysOneAndCallsRune()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task P79BattlefieldReturnedUnitConfirmsOptionalRuneCall(bool opponentOwnsBattlefield, bool emptyRuneDeck)
     {
+        const string bay = "P1-BATTLEFIELD-GHOST-BAY", unit = "P1-BATTLEFIELD-RETURN-UNIT";
         var state = BattlefieldReturnCallRuneState();
-        var engine = new CoreRuleEngine();
-
-        var play = await engine.ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-return-call-rune-play", "P1", "PLAY_CARD"),
-            new PlayCardCommand(
-                "P1-SPELL-RECONSIDER",
-                "OGN·104/298",
-                ["P1-BATTLEFIELD-RETURN-UNIT"]),
-            CancellationToken.None);
-        var p1Pass = await engine.ResolveAsync(
-            play.State,
-            new PlayerIntent("intent-p7-9-battlefield-return-call-rune-p1-pass", "P1", "PASS_PRIORITY"),
-            new PassPriorityCommand(),
-            CancellationToken.None);
-        var p2Pass = await engine.ResolveAsync(
-            p1Pass.State,
-            new PlayerIntent("intent-p7-9-battlefield-return-call-rune-p2-pass", "P2", "PASS_PRIORITY"),
-            new PassPriorityCommand(),
-            CancellationToken.None);
-
-        Assert.True(play.Accepted);
-        Assert.True(p1Pass.Accepted);
-        Assert.True(p2Pass.Accepted);
-        Assert.Equal(new RunePool(0, 0), p2Pass.State.RunePools["P1"]);
-        Assert.Equal(["P1-BATTLEFIELD-RETURN-UNIT"], p2Pass.State.PlayerZones["P1"].Hand);
-        Assert.Equal(["P1-GHOST-BAY-RUNE-001", "P1-GHOST-BAY-RUNE-002"], p2Pass.State.PlayerZones["P1"].Base);
-        Assert.Empty(p2Pass.State.PlayerZones["P1"].RuneDeck);
-        var trigger = Assert.Single(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_UNIT_RETURNED_PAY_1_CALL_RUNE", StringComparison.Ordinal));
-        Assert.Equal("P1-BATTLEFIELD-GHOST-BAY", trigger.Payload["battlefieldObjectId"]);
-        Assert.Equal("P1-BATTLEFIELD-RETURN-UNIT", trigger.Payload["returnedObjectId"]);
-        Assert.Contains(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["reason"] as string, "BATTLEFIELD_UNIT_RETURNED_PAY_1_CALL_RUNE", StringComparison.Ordinal));
-        Assert.Equal(2, p2Pass.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "RUNES_CALLED", StringComparison.Ordinal)));
-        var ghostBayRuneEvent = Assert.Single(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "RUNES_CALLED", StringComparison.Ordinal)
-            && gameEvent.Payload.TryGetValue("reason", out var reason)
-            && string.Equals(reason as string, "BATTLEFIELD_UNIT_RETURNED_PAY_1_CALL_RUNE", StringComparison.Ordinal));
-        Assert.Equal(["P1-GHOST-BAY-RUNE-002"], Assert.IsAssignableFrom<IReadOnlyList<string>>(ghostBayRuneEvent.Payload["runeObjectIds"]));
-    }
-
-    [Fact]
-    public async Task P79BattlefieldReturnedUnitDoesNotPayWhenNoRuneCanBeCalled()
-    {
-        var baseState = BattlefieldReturnCallRuneState();
-        var state = baseState with
+        var cards = state.CardObjects.ToDictionary();
+        var zones = state.PlayerZones.ToDictionary();
+        if (opponentOwnsBattlefield)
         {
-            PlayerZones = new Dictionary<string, PlayerZones>(baseState.PlayerZones, StringComparer.Ordinal)
-            {
-                ["P1"] = baseState.PlayerZones["P1"] with
-                {
-                    RuneDeck = []
-                }
-            }
-        };
+            cards[bay] = cards[bay] with { OwnerId = "P2", ControllerId = null };
+            zones["P1"] = zones["P1"] with { Battlefields = [unit] };
+            zones["P2"] = zones["P2"] with { Battlefields = [bay] };
+        }
+        if (emptyRuneDeck)
+            zones["P1"] = zones["P1"] with { RuneDeck = [] };
+        state = state with { CardObjects = cards, PlayerZones = zones };
         var engine = new CoreRuleEngine();
-
-        var play = await engine.ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-return-call-rune-no-rune-play", "P1", "PLAY_CARD"),
-            new PlayCardCommand(
-                "P1-SPELL-RECONSIDER",
-                "OGN·104/298",
-                ["P1-BATTLEFIELD-RETURN-UNIT"]),
-            CancellationToken.None);
-        var p1Pass = await engine.ResolveAsync(
-            play.State,
-            new PlayerIntent("intent-p7-9-battlefield-return-call-rune-no-rune-p1-pass", "P1", "PASS_PRIORITY"),
-            new PassPriorityCommand(),
-            CancellationToken.None);
-        var p2Pass = await engine.ResolveAsync(
-            p1Pass.State,
-            new PlayerIntent("intent-p7-9-battlefield-return-call-rune-no-rune-p2-pass", "P2", "PASS_PRIORITY"),
-            new PassPriorityCommand(),
-            CancellationToken.None);
-
-        Assert.True(play.Accepted);
-        Assert.True(p1Pass.Accepted);
-        Assert.True(p2Pass.Accepted);
-        Assert.Equal(new RunePool(1, 0), p2Pass.State.RunePools["P1"]);
-        Assert.Equal(["P1-BATTLEFIELD-RETURN-UNIT"], p2Pass.State.PlayerZones["P1"].Hand);
-        Assert.Empty(p2Pass.State.PlayerZones["P1"].Base);
-        Assert.DoesNotContain(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_UNIT_RETURNED_PAY_1_CALL_RUNE", StringComparison.Ordinal));
-        Assert.DoesNotContain(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal)
-            && gameEvent.Payload.TryGetValue("reason", out var reason)
-            && string.Equals(reason as string, "BATTLEFIELD_UNIT_RETURNED_PAY_1_CALL_RUNE", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task P79BattlefieldReturnedUnitDoesNotPayWhenGhostBayIsOpponentOwned()
-    {
-        var baseState = BattlefieldReturnCallRuneState();
-        var cardObjects = baseState.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        cardObjects["P1-BATTLEFIELD-GHOST-BAY"] = cardObjects["P1-BATTLEFIELD-GHOST-BAY"] with
+        var count = 0;
+        var play = await Act("P1", new PlayCardCommand("P1-SPELL-RECONSIDER", "OGN·104/298", [unit]));
+        await Act(play.State.PriorityPlayerId!, new PassPriorityCommand());
+        var returned = await Act(state.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Equal([unit], returned.State.PlayerZones["P1"].Hand);
+        Assert.Equal(1, returned.State.RunePools["P1"].Mana);
+        Assert.DoesNotContain(returned.Events, gameEvent => gameEvent.Kind == "BATTLEFIELD_TRIGGER_RESOLVED");
+        var payment = Assert.IsType<PendingPaymentState>(returned.State.PendingPayment);
+        Assert.Equal("P1", payment.PlayerId);
+        Assert.Equal(bay, Assert.Single(returned.State.StackItems).SourceObjectId);
+        Assert.Equal(1, payment.ManaCost);
+        var confirmed = await Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow,
+            [emptyRuneDeck ? "DECLINE" : "PAY"]));
+        if (emptyRuneDeck)
         {
-            OwnerId = "P2",
-            ControllerId = ""
-        };
-        var state = baseState with
+            Assert.Equal(1, confirmed.State.RunePools["P1"].Mana);
+            Assert.Empty(confirmed.State.PlayerZones["P1"].Base);
+            return;
+        }
+
+        Assert.Equal(0, confirmed.State.RunePools["P1"].Mana);
+        Assert.Equal(["P1-GHOST-BAY-RUNE-001"], confirmed.State.PlayerZones["P1"].Base);
+        await Act(confirmed.State.PriorityPlayerId!, new PassPriorityCommand());
+        var resolved = await Act(state.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Equal(["P1-GHOST-BAY-RUNE-001", "P1-GHOST-BAY-RUNE-002"], resolved.State.PlayerZones["P1"].Base);
+        var trigger = Assert.Single(resolved.Events, gameEvent => gameEvent.Kind == "BATTLEFIELD_TRIGGER_RESOLVED");
+        Assert.Equal(bay, trigger.Payload["battlefieldObjectId"]);
+        Assert.Equal(unit, trigger.Payload["returnedObjectId"]);
+
+        async Task<ResolutionResult> Act(string player, GameCommand command)
         {
-            CardObjects = cardObjects
-        };
-        var engine = new CoreRuleEngine();
-
-        var play = await engine.ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-battlefield-return-call-rune-dirty-play", "P1", "PLAY_CARD"),
-            new PlayCardCommand(
-                "P1-SPELL-RECONSIDER",
-                "OGN·104/298",
-                ["P1-BATTLEFIELD-RETURN-UNIT"]),
-            CancellationToken.None);
-        var p1Pass = await engine.ResolveAsync(
-            play.State,
-            new PlayerIntent("intent-p7-9-battlefield-return-call-rune-dirty-p1-pass", "P1", "PASS_PRIORITY"),
-            new PassPriorityCommand(),
-            CancellationToken.None);
-        var p2Pass = await engine.ResolveAsync(
-            p1Pass.State,
-            new PlayerIntent("intent-p7-9-battlefield-return-call-rune-dirty-p2-pass", "P2", "PASS_PRIORITY"),
-            new PassPriorityCommand(),
-            CancellationToken.None);
-
-        Assert.True(play.Accepted);
-        Assert.True(p1Pass.Accepted);
-        Assert.True(p2Pass.Accepted);
-        Assert.Equal(new RunePool(1, 0), p2Pass.State.RunePools["P1"]);
-        Assert.Equal(["P1-BATTLEFIELD-RETURN-UNIT"], p2Pass.State.PlayerZones["P1"].Hand);
-        Assert.Equal(["P1-GHOST-BAY-RUNE-001"], p2Pass.State.PlayerZones["P1"].Base);
-        Assert.Equal(["P1-GHOST-BAY-RUNE-002"], p2Pass.State.PlayerZones["P1"].RuneDeck);
-        Assert.DoesNotContain(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_UNIT_RETURNED_PAY_1_CALL_RUNE", StringComparison.Ordinal));
-        Assert.DoesNotContain(p2Pass.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal)
-            && gameEvent.Payload.TryGetValue("reason", out var reason)
-            && string.Equals(reason as string, "BATTLEFIELD_UNIT_RETURNED_PAY_1_CALL_RUNE", StringComparison.Ordinal));
+            var result = await engine.ResolveAsync(state, new PlayerIntent($"return-{++count}", player, command.CmdType),
+                command, CancellationToken.None);
+            Assert.True(result.Accepted, result.ErrorMessage);
+            state = result.State;
+            return result;
+        }
     }
 
     [Fact]

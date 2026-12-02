@@ -49,6 +49,8 @@ public sealed record FieldTriggerContext(string CardNo, string Kind, long Source
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public BattlefieldUnitPlayOrigin? BattlefieldUnitPlay { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BattlefieldUnitReturnOrigin? BattlefieldUnitReturn { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LastKnownMightFrame? AttackConditionFrame { get; init; }
 }
 internal sealed record CapturedDrawSource(string SourceId, string ControllerId, FieldTriggerContext Context);
@@ -62,6 +64,8 @@ public sealed partial class CoreRuleEngine
         .Contains(OfficialCardSourceIdentityGroups.NormalizeCardNo(cardNo), StringComparer.Ordinal);
     internal static bool ValidFieldContext(FieldTriggerContext context, string effect, string? cardNo = null)
     {
+        if (context.Kind == BattlefieldUnitReturnKind) return ValidBattlefieldUnitReturnShape(context, effect, cardNo);
+        if (context.BattlefieldUnitReturn is not null) return false;
         if (IsBattlefieldUnitPlayKind(context.Kind)) return ValidBattlefieldUnitPlayShape(context, effect, cardNo);
         if (context.BattlefieldUnitPlay is not null) return false;
         if (context.Kind == BombDestructionKind) return ValidBombDestructionShape(context, effect, cardNo);
@@ -165,7 +169,7 @@ public sealed partial class CoreRuleEngine
 
     private static string[] FieldTriggerTargets(MatchState state, StackItemState item)
         => item.FieldContext?.Kind == BattlefieldFirstEntryMoveKind ? BattlefieldUnitPlayTargets(state, item)
-        : item.FieldContext?.Kind == BattlefieldEntryBoonKind ? []
+        : item.FieldContext?.Kind is BattlefieldEntryBoonKind or BattlefieldUnitReturnKind ? []
         : item.FieldContext?.Kind == PaidUnitDestroyKind ? DiscardDestroyTargets(state, item)
         : item.FieldContext?.Kind == AttackGraveyardBanishKind ? AttackGraveyardBanishTargets(state, item.ControllerId)
         : state.CardObjects.Values
@@ -208,7 +212,7 @@ public sealed partial class CoreRuleEngine
             || i.CreatedTokenReady is not null && !CreatedTokenReadyHasPayment(i) && i.TargetGenerations is null
             || i.HighCostPlayObserver is not null && !HighCostReadiesSource(i.CardNo) && i.TargetGenerations is null
             || i.SpellContext is { } spell && NeedsSpellTriggerChoice(spell) && i.TargetGenerations is null
-            || i.FieldContext is not null and not { Kind: BattlefieldEntryBoonKind or "ENEMY_ATTACK_MIGHT" or "ATTACK_DECK_PLAY" or AttackAreaDamageKind or StunReadyPowerKind or StunMoveSourceKind or SelfActionPowerKind or BattleLimitedMarkers.DoubleAttack or BattleLimitedMarkers.DoubleDefend or BattleLimitedMarkers.RevealSpellDefend or EquipmentDeathReturnKind } && i.TargetGenerations is null
+            || i.FieldContext is not null and not { Kind: BattlefieldEntryBoonKind or BattlefieldUnitReturnKind or "ENEMY_ATTACK_MIGHT" or "ATTACK_DECK_PLAY" or AttackAreaDamageKind or StunReadyPowerKind or StunMoveSourceKind or SelfActionPowerKind or BattleLimitedMarkers.DoubleAttack or BattleLimitedMarkers.DoubleDefend or BattleLimitedMarkers.RevealSpellDefend or EquipmentDeathReturnKind } && i.TargetGenerations is null
             || i.InsightContext is { Kind: "DUEL", PaymentAccepted: false } || NeedsMovementDiscardRuneConfirmation(i)
             || NeedsBattlefieldConquestReadyEquipmentConfirmation(i)
             || NeedsMovementInstructionConfirmation(i);
@@ -523,6 +527,7 @@ public sealed partial class CoreRuleEngine
 
     private static StackResolutionResult ResolveFieldTrigger(MatchState state, StackItemState item)
     {
+        if (item.FieldContext?.Kind == BattlefieldUnitReturnKind) return ResolveBattlefieldUnitReturn(state, item);
         if (IsBattlefieldUnitPlayKind(item.FieldContext?.Kind)) return ResolveBattlefieldUnitPlay(state, item);
         if (item.FieldContext?.Kind == BombDestructionKind) return ResolveBombDestruction(state, item);
         if (item.FieldContext?.Kind == EquipmentDeathReturnKind) return ResolveEquipmentDeathReturn(state, item);

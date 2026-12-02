@@ -459,7 +459,7 @@ public sealed partial class MatchSession
 
     private static MatchState BuildBattlefieldReturnCallRuneScenario(MatchState current, DevScenarioSeed seed)
     {
-        return BuildScenarioState(
+        var state = BuildScenarioState(
             current,
             seed,
             2603303076,
@@ -515,6 +515,11 @@ public sealed partial class MatchSession
                     ownerId: seed.P1,
                     controllerId: seed.P1)
             });
+        return state with { ObjectLocations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations)
+        {
+            ["P1-BATTLEFIELD-GHOST-BAY"] = new(seed.P1, "BATTLEFIELD", "P1-BATTLEFIELD-GHOST-BAY"),
+            ["P1-BATTLEFIELD-RETURN-UNIT"] = new(seed.P1, "BATTLEFIELD", "P1-BATTLEFIELD-GHOST-BAY")
+        } };
     }
 
     private static MatchState BuildBattlefieldTargetDamageBonusScenario(MatchState current, DevScenarioSeed seed)
