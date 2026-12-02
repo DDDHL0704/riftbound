@@ -87,15 +87,18 @@ public sealed partial class FullGameEndToEndTests
         public string Battlefield(string owner, string cardNo) => BattlefieldObjectIdForCardNo(State, owner, cardNo);
 
         public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field,
-            string firstPlayer = "P1", (string Legend, string Champion)? p1Roles = null)
+            string firstPlayer = "P1", (string Legend, string Champion)? p1Roles = null,
+            IReadOnlyList<string>? p1MainCards = null)
         {
             var catalog = await OfficialCardCatalog.LoadDefaultAsync();
             var deck = BuildLowCurveOfficialDeck(catalog);
             // These seeds assign opposite first players and select the same deck slots.
             var game = new BattlefieldOpening(BuildSeatedInitialState(room, firstPlayer == "P1" ? 7 : 20));
             string[] reserves = ["OGN·296/298", "OGN·297/298", "OGN·276/298"];
-            var p1Deck = (p1Roles is { } roles ? BuildLowCurveOfficialDeck(catalog, roles.Legend, roles.Champion) : deck)
-                with { Battlefields = [p1Field, ..reserves.Where(card => card != p1Field).Take(2)] };
+            var (legend, champion) = p1Roles ?? (JhinLegendCardNo, JhinChampionCardNo);
+            var p1Deck = (p1Roles is not null || p1MainCards is not null
+                ? BuildLowCurveOfficialDeck(catalog, legend, champion, p1MainCards ?? [])
+                : deck) with { Battlefields = [p1Field, ..reserves.Where(card => card != p1Field).Take(2)] };
             var p2Deck = deck with { Battlefields = [..reserves.Where(card => card != p2Field).Take(2), p2Field] };
             foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), ("P2", p2Deck) })
             {
