@@ -30,7 +30,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
         var intentId = NormalizeClientIntentId(decisionId);
         var input = TypedCommandInput.CaptureGameLoss(decision);
         var fingerprint = InputFingerprint(null, input);
-        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (tournamentDecisions.TryGetValue(intentId, out var cached))

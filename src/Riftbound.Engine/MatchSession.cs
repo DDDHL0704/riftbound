@@ -5882,6 +5882,27 @@ public sealed partial class MatchSession : IMatchSession
     private readonly Dictionary<string, CachedResolution> intentCache = new();
     private MatchState state;
     private long lastEventSequence;
+    private bool removed;
+
+    private async ValueTask EnterSessionAsync(CancellationToken cancellationToken)
+    {
+        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (!removed) return;
+        serialGate.Release();
+        throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
+    }
+
+    internal async ValueTask<bool> RemoveDevelopmentMatchAsync(Func<CancellationToken, ValueTask<bool>> delete,
+        CancellationToken cancellationToken)
+    {
+        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            removed = await delete(cancellationToken).ConfigureAwait(false);
+            return removed;
+        }
+        finally { serialGate.Release(); }
+    }
 
     public MatchSession(string roomId, IRuleEngine ruleEngine)
         : this(roomId, ruleEngine, NoopMatchJournal.Instance)
@@ -6228,7 +6249,7 @@ public sealed partial class MatchSession : IMatchSession
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         RequirePlayer(normalizedPlayerId);
-        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (request.Command is null || string.IsNullOrWhiteSpace(request.RequestId))
@@ -6264,7 +6285,7 @@ public sealed partial class MatchSession : IMatchSession
         var typedInput = TypedCommandInput.CaptureScenario(normalizedScenarioId);
         var rawCommandHash = InputFingerprint(rawCommand, typedInput);
 
-        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (intentCache.TryGetValue(cacheKey, out var cached))
@@ -6348,7 +6369,7 @@ public sealed partial class MatchSession : IMatchSession
         command = (SubmitDeckCommand)typedInput.Restore();
         var rawCommandHash = InputFingerprint(rawCommand, typedInput);
 
-        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (intentCache.TryGetValue(cacheKey, out var cached))
@@ -6482,7 +6503,7 @@ public sealed partial class MatchSession : IMatchSession
         var typedInput = TypedCommandInput.Capture(new ReadyCommand());
         var rawCommandHash = InputFingerprint(rawCommand, typedInput);
 
-        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (intentCache.TryGetValue(cacheKey, out var cached))
@@ -6681,7 +6702,7 @@ public sealed partial class MatchSession : IMatchSession
         command = (GameCommand)typedInput.Restore();
         var rawCommandHash = InputFingerprint(rawCommand, typedInput);
 
-        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (command.CmdType == TournamentGameLossDecision.CommandType)

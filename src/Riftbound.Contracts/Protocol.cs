@@ -58,6 +58,8 @@ public static class ErrorCodes
     public const string ClientIntentIdRequired = "CLIENT_INTENT_ID_REQUIRED";
     public const string ClientIntentConflict = "CLIENT_INTENT_CONFLICT";
     public const string MatchNotStarted = "MATCH_NOT_STARTED";
+    public const string MatchNotFound = "MATCH_NOT_FOUND";
+    public const string MatchInUse = "MATCH_IN_USE";
     public const string MatchFinished = "MATCH_FINISHED";
     public const string UnsupportedCommand = "UNSUPPORTED_COMMAND";
     public const string PhaseNotAllowed = "PHASE_NOT_ALLOWED";
