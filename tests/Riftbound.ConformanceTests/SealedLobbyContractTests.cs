@@ -393,6 +393,15 @@ public sealed partial class GameHubJoinTests
         public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListUnfinishedForPlayerAsync(string playerId,
             CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<DevelopmentMatchCandidate>>([source]);
 
+        public ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(DateTimeOffset emptyBefore,
+            DateTimeOffset staleBefore, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
             ValueTask.FromException(new NotSupportedException());
     }

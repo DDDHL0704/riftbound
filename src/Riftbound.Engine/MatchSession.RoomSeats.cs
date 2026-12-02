@@ -13,7 +13,7 @@ public sealed partial class MatchSession
         string playerId, CancellationToken cancellationToken)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
-        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             PlayerSessionDto player;
