@@ -116,15 +116,10 @@ public sealed partial class CoreRuleEngine
         paid = state;
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary();
-        var canCallRune = TryGetBattlefieldUnitReturnContext(zones, cards, unitId, out var returnPlayer);
-        if (!TryReturnTargetToHand(zones, cards, unitId, out var owner, out _)) return false;
+        if (!TryReturnTargetToHand(state.ObjectLocations, zones, cards, unitId, out var owner, out _)) return false;
         events.Add(BuildReturnedToHandEvent(GameEventText.ObjectName(state, item.SourceObjectId, "技能"),
             item, unitId, owner, wasEquipment: false, reason: item.EffectKind));
-        var pools = state.RunePools;
-        if (canCallRune && TryResolveBattlefieldUnitReturnedCallRuneTrigger(state,
-            zones, cards, pools, returnPlayer, unitId, item.SourceObjectId, events, out var updatedPools))
-            pools = updatedPools;
-        paid = state with { PlayerZones = zones, CardObjects = cards, RunePools = pools,
+        paid = state with { PlayerZones = zones, CardObjects = cards,
             ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones) };
         return true;
     }

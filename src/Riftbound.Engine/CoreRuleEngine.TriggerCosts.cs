@@ -48,6 +48,8 @@ public sealed partial class CoreRuleEngine
     private static LeadingCost? LeadingTriggerCost(StackItemState item)
         => BattlefieldConquestManaCost(item) is > 0 and var conquestMana ? new(Mana: conquestMana)
         : BattlefieldConquestReturnsUnitAsCost(item) ? new(Mana: BattlefieldConquestSpec(item.CardNo)?.ManaCost ?? 0)
+        : item.FieldContext is { Kind: BattlefieldUnitReturnKind } returned
+            && BattlefieldUnitReturnSpec(returned.CardNo)?.ManaCost is > 0 and var returnMana ? new(Mana: returnMana)
         : item.FieldContext?.Kind == BattlefieldEntryBoonKind ? new(Mana: 1) : item.FieldContext?.Kind == StunMoveSourceKind ? new() : HasLastBreathSourceRecycleCost(item) ? new(RecycleSelf: true) : HasGraveyardConquestDiscardCost(item) ? new(Discard: true) : HasDeathObserverExhaustCost(item) ? new(Exhaust: true) : HasMovedEnemyStunCost(item) ? new(Exhaust: true) : item.BattlefieldConquestConsumeBoon is { } boon && BattlefieldConquestConsumeBoonDefinition(boon.CardNo) is not null ? new(ConsumeBoon: true) : item.UnitConquestReturn is { } unitReturn && UnitConquestReturnSpec(unitReturn.CardNo) is { } returnSpec ? new(Mana: returnSpec.ManaCost ?? 0) : item.FieldContext?.Kind == EquipmentDeathReturnKind ? new(Mana: EquipmentDeathReturnSpecs.Value[item.FieldContext.CardNo].ManaCost ?? 0) : HasPlayGraveyardBanishCost(item) ? new(BanishGraveyardCard: true) : item.UnitEvent is { } manyBoons && SelectedUnitEventSpec(manyBoons) is { LeadingConsumeAnyNumberOfBoons: true } ? new(ConsumeAnyNumberOfBoons: true, ConsumeBoonFromUnitsOnly: true) : item.UnitEvent is { } boonEvent && SelectedUnitEventSpec(boonEvent) is { LeadingConsumeBoon: true } ? new(ConsumeBoon: true, ConsumeBoonFromUnitsOnly: true) : item.UnitEvent is { } optional && (IsOptionalUnitEventDraw(optional) || IsOptionalArmamentPlayEvent(optional)) ? new() : item.UnitEvent is { } exhausting && SelectedUnitEventSpec(exhausting) is { LeadingSourceExhaust: true } exhaustSpec ? new(Exhaust: true,
             Power: exhaustSpec.LeadingPowerCost, Mana: exhaustSpec.LeadingManaCost, PowerTrait: exhaustSpec.LeadingPowerTrait) : item.UnitEvent is { } destroying && SelectedUnitEventSpec(destroying)?.LeadingDestruction is { } destruction ? new(DestroyPermanents: destruction.Count,
             DestroyPermanentsRequiredTag: destruction.RequiredTag, DestructionMaximumMana: destruction.MaximumMana,
@@ -74,6 +76,8 @@ public sealed partial class CoreRuleEngine
         ? item.BattlefieldConquest!.Source.ObjectId == item.SourceObjectId
             && item.BattlefieldConquest.CardNo == item.CardNo && item.BattlefieldConquest.ControllerId == item.ControllerId
             && BattlefieldConquestSpec(item.CardNo)?.Kind == item.EffectKind
+        : item.FieldContext is { Kind: BattlefieldUnitReturnKind } returned
+        ? ValidBattlefieldUnitReturnStack(item, returned)
         : item.FieldContext is { Kind: BattlefieldEntryBoonKind } battlefield
         ? ValidBattlefieldUnitPlayShape(battlefield, item.EffectKind, item.CardNo)
             && battlefield.BattlefieldId == item.SourceObjectId && battlefield.BattlefieldUnitPlay!.PlayerId == item.ControllerId
@@ -232,7 +236,8 @@ public sealed partial class CoreRuleEngine
             manaCost: LeadingTriggerCost(item)!.Mana, powerCost: LeadingTriggerCost(item)!.Power,
             powerCostByTrait: LeadingTriggerCost(item)!.PowerTrait is { } trait ? new Dictionary<string, int> { [trait] = LeadingTriggerCost(item)!.Power } : null,
             legalPaymentChoiceIds: ["PAY", "DECLINE"],
-            reason: item.FieldContext?.Kind == BattlefieldEntryBoonKind ? "支付 1 法力确认给予原单位增益的技能，或放弃；双方响应后才给予增益。" : item.FieldContext?.Kind == EquipmentDeathReturnKind ? "支付法力确认装备返回手牌的技能，或放弃；双方响应后才返回。" : item.UnitEvent is not null ? "支付此触发技能的费用，或放弃；确认后双方可以响应。" : item.GraveyardPlay is not null ? "支付 1 法力和 1 炽烈符能确认技能，或放弃；双方响应后，从废牌堆打出原卡牌。" : item.CreatedTokenReady is not null ? "黄沙士兵已进场：支付 1 黄色符能确认后续活跃技能，或放弃；双方响应后才活跃。" : item.BattlefieldConquestMight is not null ? "支付法力以确认征服抽牌技能，或放弃；双方响应后才抽牌。" : item.AttachmentObserver is not null ? "支付法力以确认贴附后的抽牌技能，或放弃；双方响应后才抽牌。" : item.LegendConquest is not null ? "支付 1 法力以确认征服技能，或放弃；双方响应后传奇才变为活跃。" : "支付 4 点任意符能以确认据守技能；确认后双方可以响应，结算时额外获得 1 分。")
+            reason: item.FieldContext?.Kind == BattlefieldUnitReturnKind ? "可支付 1 法力确认技能。双方让过后召出一枚休眠符文。"
+                : item.FieldContext?.Kind == BattlefieldEntryBoonKind ? "支付 1 法力确认给予原单位增益的技能，或放弃；双方响应后才给予增益。" : item.FieldContext?.Kind == EquipmentDeathReturnKind ? "支付法力确认装备返回手牌的技能，或放弃；双方响应后才返回。" : item.UnitEvent is not null ? "支付此触发技能的费用，或放弃；确认后双方可以响应。" : item.GraveyardPlay is not null ? "支付 1 法力和 1 炽烈符能确认技能，或放弃；双方响应后，从废牌堆打出原卡牌。" : item.CreatedTokenReady is not null ? "黄沙士兵已进场：支付 1 黄色符能确认后续活跃技能，或放弃；双方响应后才活跃。" : item.BattlefieldConquestMight is not null ? "支付法力以确认征服抽牌技能，或放弃；双方响应后才抽牌。" : item.AttachmentObserver is not null ? "支付法力以确认贴附后的抽牌技能，或放弃；双方响应后才抽牌。" : item.LegendConquest is not null ? "支付 1 法力以确认征服技能，或放弃；双方响应后传奇才变为活跃。" : "支付 4 点任意符能以确认据守技能；确认后双方可以响应，结算时额外获得 1 分。")
             { ResolvingStackItemId = item.StackItemId };
     }
 
@@ -313,6 +318,8 @@ public sealed partial class CoreRuleEngine
     {
         var item = state.StackItems.FirstOrDefault(i => i.StackItemId == payment.ResolvingStackItemId);
         if (item is null || !NeedsTriggerCostConfirmation(item) || !ValidLeadingCostContext(item)
+            || item.FieldContext is { Kind: BattlefieldUnitReturnKind } returned
+                && !ValidBattlefieldUnitReturnSource(state, returned, item.SourceObjectId, item.ControllerId)
             || item.FieldContext is { Kind: BattlefieldEntryBoonKind } battlefield
                 && !ValidBattlefieldUnitPlayState(state, battlefield, item.SourceObjectId, item.ControllerId, item.EffectKind, item.CardNo)
             || item.FieldContext is { Kind: EquipmentDeathReturnKind } equipment && !ValidFieldContextState(state, equipment, item.SourceObjectId, item.ControllerId, item.EffectKind, item.CardNo)

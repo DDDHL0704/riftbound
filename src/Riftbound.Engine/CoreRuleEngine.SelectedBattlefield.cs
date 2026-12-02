@@ -71,7 +71,7 @@ public sealed partial class CoreRuleEngine
                 var target = item.TargetObjectIds[returnIndex];
                 if (IsLegalChosenCardTarget(current, item.ControllerId, target, returnIndex, item.TargetObjectIds,
                         PlayCardTargetScopeForBehavior(behavior), behavior)
-                    && TryReturnTargetToHand(zones, cards, target, out var owner, out var equipment))
+                    && TryReturnTargetToHand(locations, zones, cards, target, out var owner, out var equipment))
                     events.Add(BuildReturnedToHandEvent(behavior.DisplayName, item, target, owner, equipment));
             }
             var friendlyCountMatches = spec.RequiredFriendlyUnitCount is not { } required

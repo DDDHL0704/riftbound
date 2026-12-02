@@ -4725,6 +4725,8 @@ public static partial class MatchRecoveryValidator
                     || !CoreRuleEngine.ValidAttackMightDamageTrigger(trigger)
                     || !CoreRuleEngine.ValidDisarmTrigger(trigger)
                     || !CoreRuleEngine.ValidBombDestructionTrigger(trigger)
+                    || field.Kind == CoreRuleEngine.BattlefieldUnitReturnKind
+                        && (trigger.SourceCardNo != field.CardNo || trigger.TriggeredByEventKind != "UNIT_RETURNED_TO_HAND")
                     || CoreRuleEngine.IsBattlefieldUnitPlayKind(field.Kind) && (trigger.SourceCardNo != field.CardNo
                         || trigger.TriggeredByEventKind is not ("UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_TOKEN_CREATED"))
                     || field.Kind == CoreRuleEngine.BombDestructionKind && (trigger.TriggeredByEventKind is not ("EQUIPMENT_DESTROYED" or "OBJECT_DESTROYED" or "UNIT_DESTROYED") || trigger.SourceCardNo != field.CardNo)
@@ -4756,6 +4758,7 @@ public static partial class MatchRecoveryValidator
                 || !CoreRuleEngine.ValidBombDestructionStack(item)
                 || !CoreRuleEngine.ValidEquipmentDeathStack(item)
                 || !CoreRuleEngine.ValidStunSourceMovementStack(item)
+                || field.Kind == CoreRuleEngine.BattlefieldUnitReturnKind && !CoreRuleEngine.ValidBattlefieldUnitReturnStack(item, field)
                 || !CoreRuleEngine.ValidBattlefieldUnitPlayStack(state, item)
                 || !CoreRuleEngine.ValidDiscardDestroyStack(state, item)
                 || item.TargetGenerations is not null && (item.TargetObjectIds.Count != 1 || item.TargetGenerations.Count != 1
