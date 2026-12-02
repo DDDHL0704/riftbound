@@ -1214,6 +1214,7 @@
 ## 开发试玩（N 线）
 
 - [x] **从旧局续开**。`Development` 下可列出本人未结束的对局，区分直接返回原房和从快照开新房。后者检查已登记的玩家密钥，沿用双方原局面，保存独立恢复基线。真实 PostgreSQL 分区 2 通过断线重连和续开后冷恢复。见 [ADR 0008](adr/0008-development-match-resume.md)、[续开 #736](https://github.com/DDDHL0704/riftbound/pull/736)、[身份与恢复 #758](https://github.com/DDDHL0704/riftbound/pull/758)及[实库验收](https://github.com/DDDHL0704/riftbound/actions/runs/46405889977)。
+- [x] **清理未完成的对局（U 线，服务端）**。配置 PostgreSQL 的开发服在启动时和每小时清理空房、过期对局和读不了的旧存档。续开成功后清理原局，参与者也可手动移除。有人连着、已结束或已有战绩的局均保留。L2、进程重启和 PostgreSQL 分区 2 均通过。 [ADR 0008](adr/0008-development-match-resume.md) · [#832](https://github.com/DDDHL0704/riftbound/pull/832) · [实库验收](https://github.com/DDDHL0704/riftbound/actions/runs/46840891182)
 - [x] **用旧现开卡池建房**。旧房双方各拿回自己的卡池，新房重新抽签和洗牌。重试已接受的现开牌组时，服务端返回原回执，桌面保持当前投影。真实 PostgreSQL 分区 1 和 SignalR 进程重启复验通过。见 [ADR 0009](adr/0009-development-sealed-pool-reuse.md)、[卡池复用 #752](https://github.com/DDDHL0704/riftbound/pull/752)、[重连广播 #760](https://github.com/DDDHL0704/riftbound/pull/760)及[进程重启复验](https://github.com/DDDHL0704/riftbound/actions/runs/46418091389)。
 - [x] **网页接入（Claude）**。大厅按 `canRecoverDirectly` 和 `canResume` 显示入口。现开建房传旧房号，按新房的私有卡池和最新提示提交本地保存的牌组。已由 [#763](https://github.com/DDDHL0704/riftbound/pull/763) 合入，见下方「前端」一节。
 
