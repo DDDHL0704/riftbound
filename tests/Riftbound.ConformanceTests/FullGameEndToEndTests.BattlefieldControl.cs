@@ -156,6 +156,8 @@ public sealed partial class FullGameEndToEndTests
                 })
                 : RawCommand(command);
             var fields = raw.EnumerateObject().ToDictionary(property => property.Name, property => property.Value);
+            if (command is PlayCardCommand { RepeatChoices: { } repeats })
+                fields["repeatChoices"] = JsonSerializer.SerializeToElement(repeats, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             fields["promptId"] = JsonSerializer.SerializeToElement(prompt.PromptId);
             fields["snapshotTick"] = JsonSerializer.SerializeToElement(prompt.SnapshotTick);
             var clientIntentId = $"act-{++intent}";
