@@ -491,6 +491,9 @@ export class GameClient {
   leaveRoom() {
     save(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key });
     this.set({ phase: "lobby", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {} });
+    // Tell the server this connection is back in the lobby, otherwise the room still counts as in use and
+    // removing it from 未完成的对局 is refused (ADR 0008). The seat and its reconnect token are kept.
+    void this.connection?.invoke("LeaveRoom").catch(() => undefined);
   }
 
   /**
