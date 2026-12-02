@@ -73,7 +73,13 @@ public sealed class HereLocationOpeningTests(ITestOutputHelper output)
         var controlCard = state.PlayerZones[opponent].Battlefields.Single(id => state.CardObjects[id].CardNo == control);
         await TapAll(actor);
         await Submit(actor, new RecycleRuneCommand(Runes(actor).First(id => state.CardObjects[id].CardNo == "UNL-R04")));
-        await Submit(actor, new PlayCardCommand(source, merfolk, [enemy!], Destination: "BASE")); await Drain();
+        await Submit(actor, new PlayCardCommand(source, merfolk, [], Destination: "BASE"));
+        var baseChoice = Assert.IsType<PendingCardChoiceState>(state.PendingCardChoice);
+        Assert.Equal("UNIT_PLAYED_POWER_PLUS_1", baseChoice.EffectKind);
+        await Submit(actor, new ChooseCardsCommand(baseChoice.ChoiceId, baseChoice.ChoiceWindow, [enemy!]));
+        await Drain();
+        Assert.Contains(source, state.PlayerZones[actor].Base);
+        Assert.Equal(0, state.CardObjects[enemy!].Damage);
         await Submit(actor, new PlayCardCommand(hunt, BanishEffectPlayTests.Hunt, [source])); await Drain();
         await Submit(actor, new PlayCardCommand(source, merfolk, [], Destination: "BATTLEFIELD:" + battlefield));
         var legendTrigger = Assert.Single(state.TriggerQueue, t => t.UnitPlayMight is not null);
@@ -173,8 +179,19 @@ public sealed class HereLocationOpeningTests(ITestOutputHelper output)
         }
         async Task<ResolutionResult> Submit(string id, GameCommand command)
         {
+            var prompt = live.PromptFor(id);
+            Assert.Contains(command.CmdType, prompt.EnabledActions());
+            if (command is PlayCardCommand play)
+            {
+                var quote = await live.PreviewPlayCardAsync(id,
+                    new($"quote-{journal.Entries.Count}", prompt.PromptId!, prompt.SnapshotTick!.Value, play), default);
+                Assert.True(quote.CanPay, quote.Message);
+                Assert.False(quote.RequiresTargetSelection);
+            }
+
             var node = JsonSerializer.SerializeToNode(command, command.GetType(), json)!.AsObject();
-            node["promptId"] = live.PromptFor(id).PromptId; node["snapshotTick"] = state.Tick;
+            node["promptId"] = prompt.PromptId;
+            node["snapshotTick"] = prompt.SnapshotTick;
             var raw = JsonSerializer.SerializeToElement(node); var intent = "here-opening-" + journal.Entries.Count;
             var result = command switch {
                 SubmitDeckCommand deck => await live.SubmitDeckAsync(id, intent, deck, raw, default),
