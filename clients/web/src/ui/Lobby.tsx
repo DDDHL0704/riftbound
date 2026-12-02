@@ -258,11 +258,14 @@ const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用�
  * This player's unfinished matches on a development server with saves (ADR 0008). A match the running build
  * still loads is joined again; one saved by another build can be continued in a new room from its last
  * snapshot (续开). A sealed room this browser played can also open a new room with the same pools, carrying
- * the deck built there (ADR 0009). The block is absent when there is nothing unfinished.
+ * the deck built there (ADR 0009). Any entry can be removed for both players; the server cleans up the obviously
+ * dead ones by itself. The block is absent when there is nothing unfinished.
  */
 function Unfinished({ handle, disabled }: { handle: string; disabled: boolean }) {
   const [list, setList] = useState<UnfinishedMatch[]>([]);
   const [busy, setBusy] = useState(false);
+  // Removal deletes the match for the other player too, so it takes a second click on the same entry.
+  const [confirming, setConfirming] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     void client.listUnfinished().then((l) => alive && setList(l));
@@ -312,6 +315,22 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
                   同卡池开新房
                 </button>
               )}
+              <button
+                className={`btn btn--small ${confirming === m.roomId ? "btn--danger" : "btn--ghost"}`}
+                disabled={disabled || busy}
+                onBlur={() => setConfirming(null)}
+                onMouseLeave={() => setConfirming(null)}
+                onClick={() =>
+                  confirming === m.roomId
+                    ? void run(async () => {
+                        setConfirming(null);
+                        if (await client.removeUnfinished(m.roomId)) setList((l) => l.filter((x) => x.roomId !== m.roomId));
+                      })
+                    : setConfirming(m.roomId)
+                }
+              >
+                {confirming === m.roomId ? "确认移除" : "移除"}
+              </button>
             </li>
           );
         })}

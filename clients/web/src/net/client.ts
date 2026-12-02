@@ -374,6 +374,27 @@ export class GameClient {
   }
 
   /**
+   * Deletes an unfinished match for both players (ADR 0008). The server refuses while a player is still in it.
+   * Returns whether it is gone, so the list can drop it.
+   */
+  async removeUnfinished(roomId: string): Promise<boolean> {
+    try {
+      const response = await fetch(`${this.state.server.replace(/\/$/, "")}/dev/matches/${encodeURIComponent(roomId)}/remove`, {
+        method: "POST",
+        headers: this.devHeaders(),
+        body: JSON.stringify({ playerId: this.state.handle }),
+      });
+      // Already gone (cleaned up by the server or removed by the other player) counts as done.
+      if (response.ok || response.status === 404) return true;
+      const body: { message?: string } = await response.json().catch(() => ({}));
+      this.toast(body.message || "移除失败");
+    } catch {
+      this.toast("移除失败：连不上服务器");
+    }
+    return false;
+  }
+
+  /**
    * Opens a new room from an unfinished match's last snapshot, then sits this player in it (ADR 0008).
    * The other player finds the new room in their own unfinished list.
    */
