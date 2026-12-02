@@ -118,8 +118,8 @@ public sealed class MandatoryRecastHeldTaxOpeningTests
             Assert.Equal(1, State().RunePools[actor].Mana); Assert.Equal(0, State().RunePools[actor].TotalPower);
             var play = new PlayCardCommand(pirate, Pirate, []);
             var discounted = play with { OptionalCosts = ["DISCARD_HAND_CARD:" + fodder] };
-            defaultQuote = engine.PreviewPlayCard(State(), actor, new("held-default", session.PromptFor(actor).PromptId!, State().Tick, play));
-            discountQuote = engine.PreviewPlayCard(State(), actor, new("held-discard", session.PromptFor(actor).PromptId!, State().Tick, discounted));
+            defaultQuote = await Quote(actor, play, "held-default");
+            discountQuote = await Quote(actor, discounted, "held-discard");
             Assert.True(defaultQuote.CanPay, defaultQuote.Message); Assert.True(discountQuote.CanPay, discountQuote.Message);
             Assert.Equal(1, defaultQuote.Cost!.Mana); Assert.Equal(0, discountQuote.Cost!.Mana);
             Assert.Equal(0, defaultQuote.Cost.GenericPower + defaultQuote.Cost.PowerByTrait.Values.Sum());
@@ -220,12 +220,25 @@ public sealed class MandatoryRecastHeldTaxOpeningTests
             }
             auditedReplayHash = OriginalHistoryHash();
         }
+        ValueTask<PlayCostQuoteDto> Quote(string player, PlayCardCommand command, string requestId)
+        {
+            var prompt = session.PromptFor(player);
+            return session.PreviewPlayCardAsync(player,
+                new(requestId, prompt.PromptId!, prompt.SnapshotTick!.Value, command), default);
+        }
+
         async Task<ResolutionResult> Act(string player, GameCommand command)
         {
             var raw = JsonSerializer.SerializeToNode(command, command.GetType(), Json)!.AsObject();
-            raw["promptId"] = session.PromptFor(player).PromptId; raw["snapshotTick"] = State().Tick;
+            var prompt = session.PromptFor(player);
+            raw["promptId"] = prompt.PromptId; raw["snapshotTick"] = prompt.SnapshotTick;
             var wire = JsonSerializer.SerializeToElement(raw, Json); command = GameCommandJsonMapper.Map(wire);
             var intent = "held-tax-recast-" + journal.Entries.Count;
+            if (command is PlayCardCommand play)
+            {
+                var quote = await Quote(player, play, intent + "-quote");
+                Assert.True(quote.CanPay, quote.Message);
+            }
             async ValueTask<ResolutionResult> Send() => command switch {
                 SubmitDeckCommand submitted => await session.SubmitDeckAsync(player, intent, submitted, wire, default),
                 ReadyCommand => await session.ReadyAsync(player, intent, wire, default),
