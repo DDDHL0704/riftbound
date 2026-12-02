@@ -72,6 +72,12 @@ public sealed class GameHub(
         await base.OnDisconnectedAsync(exception);
     }
 
+    public Task LeaveRoom()
+    {
+        playerConnections?.LeaveRoom(Context.ConnectionId);
+        return Task.CompletedTask;
+    }
+
     public async Task<MatchmakingStatusDto> EnqueueMatchmaking(string playerId)
     {
         var normalizedPlayerId = PlayerIdentityService.NormalizeHandle(playerId);
