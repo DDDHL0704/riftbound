@@ -75,6 +75,7 @@
 
 ## P1 · 规则缺陷与进行中的规则改动（C 线）
 
+- [x] **黑焰祭坛和禁忌荒原的正式开局验证（S 线）**。黑焰祭坛的瞬息防守单位分配 4 点伤害，普通战场为 3 点。禁忌荒原的落单防守单位分配 1 点伤害，同处有友方时为 3 点。依据卡面和核心 146.1、198.1、364、814.1.d。定向 7 项、Release 受影响 1,307 项及回放通过。[#836](https://github.com/DDDHL0704/riftbound/pull/836) 已合入，[L2](https://github.com/DDDHL0704/riftbound/actions/runs/46847169633) 全部通过。
 - [x] **班德尔斥候学院的正式开局验证（S 线）**。控制两处战场后，只有在学院布置待命才会入链。双方让过后在布置者基地生成休眠金币。公开布置事件隐藏牌号。依据卡面和核心 811.1.b–c、383.3、187.5。定向 10 项、Release 受影响 1,321 项及回放通过。[#833](https://github.com/DDDHL0704/riftbound/pull/833) 已合入，[L2](https://github.com/DDDHL0704/riftbound/actions/runs/46842489726) 全部通过。
 - [x] **海力亚秘库的正式开局验证（S 线）**。双方席位从正常开局验证据守后本回合的非指示物单位加费。每次出牌先报价，核对可选折扣、实付、放弃、冷恢复和回放。依据核心 315.2.b、356、471.2.b。定向 9 项和 Release 受影响 1,309 项通过。[#830](https://github.com/DDDHL0704/riftbound/pull/830) 已合入，[L2](https://github.com/DDDHL0704/riftbound/actions/runs/46836023173) 全部通过。
 - [x] **失落书库的正式开局验证（S 线）**。控制后实付 4 法力才触发洞察。回响计入实付。双方让过后，玩家私下查看并可回收主牌堆顶部牌。核心 190.6.d、383.3、436.1–4、820.1.c.1、820.3.a。定向 21 项和 Release 受影响 1,306 项通过。[#827](https://github.com/DDDHL0704/riftbound/pull/827) 已合入，[L2](https://github.com/DDDHL0704/riftbound/actions/runs/46832018409) 全部通过。
