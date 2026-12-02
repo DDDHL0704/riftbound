@@ -8,19 +8,21 @@ namespace Riftbound.ConformanceTests;
 public sealed class GhostBayOpeningTests
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task GhostBayOffersPaymentOnlyForAUnitReturningFromHere(bool fromGhostBay)
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task GhostBayOffersPaymentOnlyForAUnitReturningFromHere(bool fromGhostBay, bool pay)
     {
         const string bay = "UNL-214/219", otherField = "OGN·294/298", reconsider = "OGN·104/298", sentinel = "OGN·096/298";
-        var game = await BattlefieldOpening.Start($"ghost-bay-opening-{fromGhostBay}", bay, otherField,
+        var game = await BattlefieldOpening.Start($"ghost-bay-opening-{fromGhostBay}-{pay}", otherField, bay,
             p1MainCards: [reconsider, reconsider, reconsider, sentinel, sentinel, sentinel]);
-        var ghostBay = game.Battlefield("P1", bay);
-        var other = game.Battlefield("P2", otherField);
+        var ghostBay = game.Battlefield("P2", bay);
+        var other = game.Battlefield("P1", otherField);
         for (var round = 0; round < 34 && (InHand(reconsider).Length == 0 || InHand(sentinel).Length < 2); round++)
             await game.Round();
-        var source = InHand(reconsider)[0];
+        var source = Assert.IsType<string>(InHand(reconsider).FirstOrDefault());
         var units = InHand(sentinel).Take(2).ToArray();
+        Assert.Equal(2, units.Length);
         foreach (var unit in units)
         {
             var taps = Runes().Where(id => !game.State.CardObjects[id].IsExhausted)
@@ -62,6 +64,29 @@ public sealed class GhostBayOpeningTests
         Assert.DoesNotContain(game.Events.Skip(eventCount), e => e.Kind == "COST_PAID");
         var payOffered = game.PromptFor("P1").EnabledActions().Contains(CommandTypes.PayCost);
         Assert.Equal(fromGhostBay, payOffered);
+        if (fromGhostBay)
+        {
+            var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+            Assert.Equal(1, payment.ManaCost);
+            Assert.Equal("P1", payment.PlayerId);
+            var item = Assert.Single(game.State.StackItems);
+            Assert.Equal(ghostBay, item.SourceObjectId);
+            Assert.Empty(item.TargetObjectIds);
+            Assert.DoesNotContain(CommandTypes.PayCost, game.PromptFor("P2").EnabledActions());
+            await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow,
+                [pay ? "PAY" : "DECLINE"]), verifyColdRetry: pay);
+            Assert.Equal(deck.Skip(1), game.State.PlayerZones["P1"].RuneDeck);
+            Assert.Equal(pay ? 0 : 1, game.State.RunePools["P1"].Mana);
+            if (pay)
+                Assert.NotNull(game.State.PriorityPlayerId);
+            await game.PassResponses();
+        }
+        Assert.Equal(deck.Skip(pay ? 2 : 1), game.State.PlayerZones["P1"].RuneDeck);
+        if (pay)
+        {
+            Assert.Contains(deck[1], game.State.PlayerZones["P1"].Base);
+            Assert.True(game.State.CardObjects[deck[1]].IsExhausted);
+        }
         await game.Replay();
 
         string[] InHand(string cardNo) => game.State.PlayerZones["P1"].Hand.Where(id =>

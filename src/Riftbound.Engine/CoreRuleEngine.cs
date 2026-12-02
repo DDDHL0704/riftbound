@@ -866,7 +866,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 UnitConquestTriggerSpecRules.IsUnitConquestPayReturnSelfToHandTrigger,
                 out var trigger)
             || !string.Equals(RuntimeTriggerEffectKind(trigger), effectKind, StringComparison.Ordinal)
-            || !TryReturnTargetToHand(playerZones, cardObjects, sourceObjectId, out var ownerPlayerId, out _))
+            || !TryReturnTargetToHand(state.ObjectLocations, playerZones, cardObjects, sourceObjectId, out var ownerPlayerId, out _))
         {
             return RejectWithCorePrompts(
                 state,
@@ -3482,7 +3482,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         foreach (var additionalCostTargetObjectId in plan.ReturnedAdditionalCostTargetObjectIds)
         {
-            if (!TryReturnTargetToHand(playerZones, cardObjects, additionalCostTargetObjectId, out var returnedOwnerPlayerId, out var returnedWasEquipment))
+            if (!TryReturnTargetToHand(state.ObjectLocations, playerZones, cardObjects, additionalCostTargetObjectId, out var returnedOwnerPlayerId, out var returnedWasEquipment))
             {
                 continue;
             }
@@ -14235,117 +14235,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             out _);
     }
 
-    private static bool TryResolveBattlefieldUnitReturnedCallRuneTrigger(MatchState state,
-        Dictionary<string, PlayerZones> playerZones,
-        Dictionary<string, CardObjectState> cardObjects,
-        IReadOnlyDictionary<string, RunePool> runePools,
-        string playerId,
-        string returnedObjectId,
-        string sourceObjectId,
-        List<GameEvent> events,
-        out IReadOnlyDictionary<string, RunePool> nextRunePools)
-    {
-        nextRunePools = runePools;
-        if (!playerZones.TryGetValue(playerId, out var zones))
-        {
-            return false;
-        }
-
-        var battlefieldObjectId = string.Empty;
-        var triggerKind = string.Empty;
-        var manaCost = 0;
-        var runeCallCount = 0;
-        foreach (var objectId in zones.Battlefields.OrderBy(objectId => objectId, StringComparer.Ordinal))
-        {
-            if (!cardObjects.TryGetValue(objectId, out var candidate)
-                || !BattlefieldTriggerSpecRules.TryGetTrigger(
-                    candidate.CardNo,
-                    BattlefieldTriggerSpecRules.IsBattlefieldUnitReturnedPayCallRuneTrigger,
-                    out var trigger)
-                || !SourceObjectControlledByPlayerOrLegacyOwned(candidate, playerId))
-            {
-                continue;
-            }
-
-            var triggerManaCost = trigger.ManaCost.GetValueOrDefault();
-            var triggerRuneCallCount = trigger.RuneCallCount.GetValueOrDefault();
-            if (triggerManaCost <= 0 || triggerRuneCallCount <= 0)
-            {
-                continue;
-            }
-
-            battlefieldObjectId = objectId;
-            triggerKind = trigger.Kind;
-            manaCost = triggerManaCost;
-            runeCallCount = triggerRuneCallCount;
-            break;
-        }
-
-        if (string.IsNullOrWhiteSpace(battlefieldObjectId)
-            || manaCost <= 0
-            || runeCallCount <= 0
-            || !cardObjects.TryGetValue(battlefieldObjectId, out var battlefieldState))
-        {
-            return false;
-        }
-
-        if (zones.RuneDeck.Count == 0)
-        {
-            return false;
-        }
-
-        var currentPool = runePools.TryGetValue(playerId, out var runePool) ? runePool : RunePool.Empty;
-        if (PaymentCostRules.AvailableMana(currentPool, ManaPaymentPurpose.Other, state) < manaCost)
-        {
-            return false;
-        }
-
-        var mutableRunePools = runePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        mutableRunePools[playerId] = PaymentCostRules.SpendMana(currentPool, manaCost, state: state);
-        nextRunePools = mutableRunePools;
-
-        events.Add(new GameEvent(
-            "BATTLEFIELD_TRIGGER_RESOLVED",
-            $"{playerId} 的单位返回手牌并通过鬼影湾召出符文",
-            new Dictionary<string, object?>
-            {
-                ["playerId"] = playerId,
-                ["battlefieldObjectId"] = battlefieldObjectId,
-                ["battlefieldCardNo"] = battlefieldState.CardNo,
-                ["trigger"] = triggerKind,
-                ["sourceObjectId"] = sourceObjectId,
-                ["returnedObjectId"] = returnedObjectId
-            }));
-        events.Add(new GameEvent(
-            "COST_PAID",
-            $"{playerId} 支付鬼影湾触发费用",
-            new Dictionary<string, object?>
-            {
-                ["playerId"] = playerId,
-                ["mana"] = manaCost,
-                ["power"] = 0,
-                ["reason"] = triggerKind
-            }));
-        var runeCallResult = CallRunes(
-            playerZones,
-            cardObjects,
-            playerId,
-            runeCallCount);
-        events.Add(new GameEvent(
-            "RUNES_CALLED",
-            $"{playerId} 召出 {runeCallResult.CalledRuneObjectIds.Count} 张符文",
-            new Dictionary<string, object?>
-            {
-                ["playerId"] = playerId,
-                ["sourceObjectId"] = battlefieldObjectId,
-                ["count"] = runeCallResult.CalledRuneObjectIds.Count,
-                ["runeObjectIds"] = runeCallResult.CalledRuneObjectIds.ToArray(),
-                ["reason"] = triggerKind,
-                ["returnedObjectId"] = returnedObjectId
-            }));
-        return true;
-    }
-
     private static bool TriggerZoneIsEmpty(PlayerZones zones, string? zone)
     {
         return TriggerZoneObjectIds(zones, zone).Count == 0;
@@ -15813,32 +15702,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         battlefieldObjectId = battlefieldId.Trim();
         battlefieldState = candidate;
         return true;
-    }
-
-    private static bool TryGetBattlefieldUnitReturnContext(
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        IReadOnlyDictionary<string, CardObjectState> cardObjects,
-        string targetObjectId,
-        out string ownerPlayerId)
-    {
-        ownerPlayerId = string.Empty;
-        foreach (var (playerId, zones) in playerZones)
-        {
-            if (!zones.Battlefields.Contains(targetObjectId, StringComparer.Ordinal)
-                || !cardObjects.TryGetValue(targetObjectId, out var targetState)
-                || !targetState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
-            {
-                continue;
-            }
-
-            ownerPlayerId = !string.IsNullOrWhiteSpace(targetState.OwnerId)
-                && playerZones.ContainsKey(targetState.OwnerId)
-                    ? targetState.OwnerId
-                    : playerId;
-            return true;
-        }
-
-        return false;
     }
 
     private static bool IsBattlefieldCardObject(CardObjectState cardObject)
@@ -23151,19 +23014,14 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         else if (behavior.ReturnsAllUnitsToHand)
         {
-            runePools = ReturnFieldUnitGroup(state, stackItem, playerZones, cardObjects, runePools, events,
-                GetFieldUnitObjectIds(playerZones, cardObjects).ToArray()).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            ReturnFieldUnitGroup(state, stackItem, playerZones, cardObjects, events,
+                GetFieldUnitObjectIds(playerZones, cardObjects).ToArray());
         }
         else if (behavior.ReturnsAllFieldObjectsToHand)
         {
             foreach (var targetObjectId in GetFieldObjectIds(playerZones, cardObjects))
             {
-                var canResolveBattlefieldReturnTrigger = TryGetBattlefieldUnitReturnContext(
-                    playerZones,
-                    cardObjects,
-                    targetObjectId,
-                    out var battlefieldReturnPlayerId);
-                if (!TryReturnTargetToHand(playerZones, cardObjects, targetObjectId, out var returnedOwnerPlayerId, out var returnedWasEquipment))
+                if (!TryReturnTargetToHand(resolvedObjectLocations ?? state.ObjectLocations, playerZones, cardObjects, targetObjectId, out var returnedOwnerPlayerId, out var returnedWasEquipment))
                 {
                     continue;
                 }
@@ -23174,20 +23032,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     targetObjectId,
                     returnedOwnerPlayerId,
                     returnedWasEquipment));
-                if (canResolveBattlefieldReturnTrigger
-                    && !returnedWasEquipment
-                    && TryResolveBattlefieldUnitReturnedCallRuneTrigger(state,
-                        playerZones,
-                        cardObjects,
-                        runePools,
-                        battlefieldReturnPlayerId,
-                        targetObjectId,
-                        stackItem.SourceObjectId,
-                        events,
-                        out var battlefieldReturnRunePools))
-                {
-                    runePools = battlefieldReturnRunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-                }
             }
         }
         else if (DamageDestructionSpec(behavior.CardNo) is { } damageDestructionSpec)
@@ -24032,7 +23876,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         }
                         if (behavior.ReturnsTargetToHandIfAlreadyHasStatusEffect
                             && targetState.UntilEndOfTurnEffects.Contains(primaryStatusEffectId, StringComparer.Ordinal)
-                            && TryReturnTargetToHand(playerZones, cardObjects, targetObjectId, out var statusReturnOwnerPlayerId, out _))
+                            && TryReturnTargetToHand(resolvedObjectLocations ?? state.ObjectLocations, playerZones, cardObjects, targetObjectId, out var statusReturnOwnerPlayerId, out _))
                         {
                             events.Add(new GameEvent(
                                 "UNIT_RETURNED_TO_HAND",
@@ -24262,60 +24106,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     }
 
                     if ((behavior.ReturnsTargetToHand || removalAction == "RETURN_TO_HAND")
-                        && TryGetBattlefieldUnitReturnContext(
-                            playerZones,
-                            cardObjects,
-                            targetObjectId,
-                            out var battlefieldReturnPlayerId))
-                    {
-                        if (TryReturnTargetToHand(playerZones, cardObjects, targetObjectId, out var battlefieldReturnedOwnerPlayerId, out var battlefieldReturnedWasEquipment))
-                        {
-                            events.Add(BuildReturnedToHandEvent(
-                                behavior.DisplayName,
-                                stackItem,
-                                targetObjectId,
-                                battlefieldReturnedOwnerPlayerId,
-                                battlefieldReturnedWasEquipment));
-                            if (behavior.RuneCallCountAfterTargetReturn > 0
-                                && !IsReturnedAdditionalCostPaymentUnit(state, stackItem, targetObjectId))
-                            {
-                                var runeCallResult = CallRunes(
-                                    playerZones,
-                                    cardObjects,
-                                    battlefieldReturnedOwnerPlayerId,
-                                    behavior.RuneCallCountAfterTargetReturn);
-                                events.Add(new GameEvent(
-                                    "RUNES_CALLED",
-                                    $"{battlefieldReturnedOwnerPlayerId} 召出 {runeCallResult.CalledRuneObjectIds.Count} 张符文",
-                                    new Dictionary<string, object?>
-                                    {
-                                        ["playerId"] = battlefieldReturnedOwnerPlayerId,
-                                        ["sourceObjectId"] = stackItem.SourceObjectId,
-                                        ["count"] = runeCallResult.CalledRuneObjectIds.Count,
-                                        ["runeObjectIds"] = runeCallResult.CalledRuneObjectIds.ToArray()
-                                    }));
-                            }
-
-                            if (!battlefieldReturnedWasEquipment
-                                && TryResolveBattlefieldUnitReturnedCallRuneTrigger(state,
-                                    playerZones,
-                                    cardObjects,
-                                    runePools,
-                                    battlefieldReturnPlayerId,
-                                    targetObjectId,
-                                    stackItem.SourceObjectId,
-                                    events,
-                                    out var battlefieldReturnRunePools))
-                            {
-                                runePools = battlefieldReturnRunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-                            }
-                        }
-
-                        continue;
-                    }
-
-                    if ((behavior.ReturnsTargetToHand || removalAction == "RETURN_TO_HAND")
-                        && TryReturnTargetToHand(playerZones, cardObjects, targetObjectId, out var normalReturnedOwnerPlayerId, out var normalReturnedWasEquipment))
+                        && TryReturnTargetToHand(resolvedObjectLocations ?? state.ObjectLocations, playerZones, cardObjects, targetObjectId, out var normalReturnedOwnerPlayerId, out var normalReturnedWasEquipment))
                     {
                         events.Add(BuildReturnedToHandEvent(
                             behavior.DisplayName,
@@ -29731,6 +29522,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static bool TryReturnTargetToHand(
+        IReadOnlyDictionary<string, ObjectLocationState> locations,
         Dictionary<string, PlayerZones> playerZones,
         Dictionary<string, CardObjectState> cardObjects,
         string targetObjectId,
@@ -29754,6 +29546,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var targetState = cardObjects.GetValueOrDefault(targetObjectId) ?? new CardObjectState(targetObjectId);
             ownerPlayerId = NonFieldDestinationOwner(playerZones, targetState, playerId);
             wasEquipment = targetState.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal);
+            if (isInBattlefield)
+                CaptureBattlefieldUnitReturn(playerZones, cardObjects, locations, targetState, ownerPlayerId);
             CaptureFieldDeparture(playerZones, cardObjects, targetObjectId);
             DetachEquipmentFromRemovedHost(cardObjects, targetObjectId);
             playerZones[playerId] = zones with

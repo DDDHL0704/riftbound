@@ -56,7 +56,7 @@ public sealed partial class CoreRuleEngine
         }
         else
         {
-            if (!TryReturnTargetToHand(zones, cards, targetId, out var ownerPlayerId, out var wasEquipment))
+            if (!TryReturnTargetToHand(state.ObjectLocations, zones, cards, targetId, out var ownerPlayerId, out var wasEquipment))
             {
                 events.Add(new("ABILITY_NO_EFFECT", "易位法师结算时无法返回目标",
                     new Dictionary<string, object?> {
