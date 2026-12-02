@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { client, type ClientState } from "../net/client";
 import { cardName, choiceCardNo, paymentChoiceLabel } from "../game/cards";
-import { enabledCandidate, isRecycle, isTap } from "../game/actions";
+import { choiceObjectIds, enabledCandidate, isRecycle, isTap } from "../game/actions";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Candidate, Choice, GameObject, Prompt, Snapshot } from "../game/types";
 import { Card, EffectText, type HoverHandler } from "./Card";
@@ -40,8 +40,12 @@ function ownWords(message?: string) {
 /** A choice naming something on the table (a battlefield, a unit) reads as that card; a base as 基地. */
 function choiceText(c: Choice, objects: Record<string, GameObject>) {
   if (c.id === "BASE" || c.id.startsWith("BASE:")) return "基地";
+  // The server's label says what the option does (恢复 X, 抵挡伤害（剩余 2 点）); only a bare card number or
+  // object id is swapped for the card's name.
+  const cardNumber = /^[A-Z]{2,4}·\S+$/.test(c.label);
+  if (c.label && c.label !== c.id && !objects[c.label] && !cardNumber) return c.label;
   const o = [...(c.objectIds ?? []), c.id, c.id.split(":").pop() ?? ""].map((id) => objects[id]).find((x) => x?.cardNo);
-  return o ? cardName(o.cardNo) : c.label;
+  return o ? cardName(o.cardNo) : cardNumber ? cardName(c.label) : c.label;
 }
 
 /** A card's name that previews the card on hover (see the delegated listener in Table). */
@@ -120,7 +124,9 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
         {(type === "HAND_CHOICE" || type === "CARD_CHOICE" || enabledCandidate(prompt, "CHOOSE_CARDS")) && (
           <ChoicePanel prompt={prompt} objects={objects} onHover={onHover} />
         )}
-        {enabledCandidate(prompt, "PAY_COST") && <PayPanel prompt={prompt} objects={objects} pool={snapshot.players[meId]?.runePool} />}
+        {enabledCandidate(prompt, "PAY_COST") && (
+          <PayPanel prompt={prompt} objects={objects} pool={snapshot.players[meId]?.runePool} onHover={onHover} />
+        )}
         <GenericPanel prompt={prompt} />
       </DecisionBox>
 
@@ -617,15 +623,47 @@ function choiceButtonText(window: string, picked: number, min: number, confirmat
  * Payment windows come in two shapes. With selection steps the player picks one option
  * (pay / decline / a rule choice), optionally adding rune recycles. Without steps the player
  * pays every listed spend item and may add rune recycles to raise power.
+ *
+ * An option that is a rune or unit on the table (雷霆之纹 recycles one of your runes, 帝王神坛 returns one of
+ * your units there) shows as that card: same-named runes would be identical buttons, and the card shows which
+ * one is exhausted. The player picks a card, then confirms.
  */
-function PayPanel({ prompt, objects, pool }: { prompt: Prompt | null; objects: Record<string, GameObject>; pool?: { mana: number; power: number } }) {
+function PayPanel({
+  prompt,
+  objects,
+  pool,
+  onHover,
+}: {
+  prompt: Prompt | null;
+  objects: Record<string, GameObject>;
+  pool?: { mana: number; power: number };
+  onHover: RailProps["onHover"];
+}) {
   const cand = enabledCandidate(prompt, "PAY_COST");
   const [recycles, setRecycles] = useState<string[]>([]);
-  useEffect(() => setRecycles([]), [prompt?.promptId]);
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    setRecycles([]);
+    setPicked(null);
+  }, [prompt?.promptId]);
   if (!cand) return null;
   const md = cand.metadata ?? {};
   if (md.serverPaymentState === "WAIT") return null;
   const steps = cand.selectionSteps ?? [];
+  const tableObject = (c: Choice) =>
+    choiceObjectIds(c)
+      .map((id) => objects[id])
+      .find((o) => o?.cardNo && o.tags.some((t) => t === "CARD_TYPE:RUNE" || t === "CARD_TYPE:UNIT"));
+  // Cards only when every option does the same thing to its own rune or unit. Two options on one card (keep or
+  // banish it) or different verbs (remove one target, restore another) stay buttons that say what they do.
+  const options = (steps[0]?.choices ?? []).filter((c: Choice) => !/DECLINE/.test(c.id));
+  const optionObjects = options.map((c) => tableObject(c)?.objectId);
+  const verbs = new Set(options.map((c) => (c.id.includes(":") ? c.id.split(":")[0] : "")));
+  const cardOptions =
+    options.length > 0 && verbs.size === 1 && optionObjects.every(Boolean) && new Set(optionObjects).size === options.length
+      ? options
+      : [];
+  const chosen = cardOptions.length === 1 ? cardOptions[0].id : picked;
   const spend: Choice[] = md.paymentChoices ?? [];
   const resources: Choice[] = steps.length ? steps.slice(1).flatMap((s) => s.choices as Choice[]) : md.paymentResourceChoices ?? [];
   const recycleOptions = resources.filter((c, i) => isRecycle(c.id) && resources.findIndex((x) => x.id === c.id) === i);
@@ -671,9 +709,33 @@ function PayPanel({ prompt, objects, pool }: { prompt: Prompt | null; objects: R
           </div>
         </div>
       )}
+      {cardOptions.length > 0 && (
+        <div className="choices choices--cards">
+          {cardOptions.map((c: Choice) => {
+            const o = tableObject(c)!;
+            return (
+              <span key={c.id} className="choices__slot">
+                <Card
+                  object={o}
+                  size="board"
+                  marks={chosen === c.id ? ["selected"] : ["legal"]}
+                  onClick={() => setPicked(c.id)}
+                  onHover={onHover}
+                  title={c.label}
+                />
+              </span>
+            );
+          })}
+        </div>
+      )}
       {steps.length ? (
         <div className="tempo">
-          {steps[0].choices.map((c) => (
+          {cardOptions.length > 0 && (
+            <button className="btn btn--wide btn--primary" disabled={!chosen || !canPay} onClick={() => chosen && void pay([chosen])}>
+              {payLabel("确认")}
+            </button>
+          )}
+          {steps[0].choices.filter((c) => !cardOptions.includes(c)).map((c) => (
             <button
               key={c.id}
               className={`btn btn--wide${/DECLINE/.test(c.id) ? "" : " btn--primary"}`}
