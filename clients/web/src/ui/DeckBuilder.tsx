@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
+import { cardInfo, cardName, useCards } from "../game/cards";
 import { copyLimit, deckProblems, deleteDeck, exportDeck, extraLegendAllowance, isBanned, FIELDS, fitsLegend, MAIN_CATEGORIES, MAIN_MIN, RUNES, saveDeck, type CustomDeck } from "../game/decks";
 import type { CardInfo } from "../game/types";
+import { PowerTable } from "./PowerTable";
 
 type Tab = "legend" | "champion" | "fields" | "runes" | "main";
 const TABS: [Tab, string][] = [
@@ -297,14 +298,6 @@ function DeckList({ deck, onPeek, onAdd, onRemove }: { deck: CustomDeck; onPeek:
     }
     return [...m.values()].sort((a, b) => (cardInfo(a.no)?.cost ?? 0) - (cardInfo(b.no)?.cost ?? 0));
   }, [deck.mainDeck]);
-  const runes = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const no of deck.runeDeck) {
-      const color = cardInfo(no)?.colors?.[0] ?? "colorless";
-      m.set(color, (m.get(color) ?? 0) + 1);
-    }
-    return [...m];
-  }, [deck.runeDeck]);
   return (
     <div className="db__list">
       <p className="small">
@@ -313,14 +306,7 @@ function DeckList({ deck, onPeek, onAdd, onRemove }: { deck: CustomDeck; onPeek:
       <p className="small">
         <span className="muted">战场</span> {deck.battlefields.map((no) => cardName(no)).join("、") || "—"}
       </p>
-      <p className="small db__runes">
-        <span className="muted">符文 {deck.runeDeck.length}</span>
-        {runes.map(([color, n]) => (
-          <span key={color}>
-            <i style={{ background: COLOR_HEX[color] ?? COLOR_HEX.colorless }} />×{n}
-          </span>
-        ))}
-      </p>
+      <PowerTable deck={deck} onPeek={onPeek} />
       <h4>
         主牌 <span className="muted">{deck.mainDeck.length}</span>
       </h4>

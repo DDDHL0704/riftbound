@@ -320,6 +320,10 @@ export type CardInfo = {
   colors: string[];
   cost?: number;
   power?: number;
+  /** Printed power cost: this many power, each of any of the card's colours (CN 131.3). */
+  powerCost?: number;
+  /** Power the card's text may ask its controller to pay, besides the printed cost. */
+  runeCosts?: RuneCost[];
   effect?: string;
   /** The effect is a reviewed CN erratum, so it differs from the text printed on the image. */
   errata?: boolean;
@@ -328,6 +332,16 @@ export type CardInfo = {
   hero?: string;
   limit?: number;
   sort?: number;
+};
+
+/** One payment in a card's text, e.g. 待命 {{A}} or an ability's {{红色}}{{红色}}. */
+export type RuneCost = {
+  use: string;
+  /** Each group is `amount` power of any one of `colors`; no colours means any colour ({{A}}). */
+  power: { amount: number; colors: string[] }[];
+  /** X or "任意数量" costs: `amount` is the least that can be paid. */
+  variable?: boolean;
+  text: string;
 };
 
 /** Mirrors PlayCostQuoteDto in src/Riftbound.Contracts/PlayCostQuote.cs. */
