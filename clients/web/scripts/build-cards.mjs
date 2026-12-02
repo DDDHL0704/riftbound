@@ -112,6 +112,11 @@ function effectiveText(card) {
   return printed.replace(rule.replace[0], rule.replace[1]);
 }
 
+// Power the card text asks its controller to pay (待命, 急速, abilities, extra and alternative costs),
+// curated from the CN text in rune-costs.json; the deck builder adds it to the printed power cost.
+const runeCostsFile = path.resolve(here, "rune-costs.json");
+const runeCosts = fs.existsSync(runeCostsFile) ? JSON.parse(fs.readFileSync(runeCostsFile, "utf8")).cards : {};
+
 const cards = {};
 const base = [...catalog.cards, ...(Array.isArray(catalog.scopedAdditions) ? catalog.scopedAdditions : [])];
 const known = new Set(base.map((c) => c?.cardNo));
@@ -126,6 +131,9 @@ for (const card of [...base, ...admittedAdditions().filter((c) => !known.has(c.c
     colors: card.cardColorList ?? [],
     cost: card.energy ?? undefined,
     power: card.power ?? undefined,
+    // Printed power cost: a total payable with any of the card's colours (CN 131.3; PrintedPowerCostRules.cs).
+    powerCost: card.returnEnergy || undefined,
+    runeCosts: runeCosts[card.cardNo],
     effect: effectiveText(card) || undefined,
     errata: errata.has(`${card.id}|${card.cardNo}`) || undefined,
     tag: card.tag || undefined,
@@ -136,6 +144,8 @@ for (const card of [...base, ...admittedAdditions().filter((c) => !known.has(c.c
     sort: card.listSort ?? undefined,
   };
 }
+const unknown = Object.keys(runeCosts).filter((no) => !cards[no]);
+if (unknown.length) console.warn(`build-cards: rune-costs.json names unknown cards: ${unknown.join(", ")}`);
 // public/ also holds the committed art-sw.js; this generated file is git-ignored.
 fs.mkdirSync(path.dirname(target), { recursive: true });
 fs.writeFileSync(target, JSON.stringify(cards));
