@@ -112,9 +112,14 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
     {
         const string sql = """
             select match_id, current_tick, last_event_sequence, rule_inputs::text, ruleset_version, faq_version, seed,
-                   development_resume_state::text
+                   development_resume_state::text, false as removed
             from matches
-            where match_id = @match_id;
+            where match_id = @match_id
+            union all
+            select room_id, 0, 0, null, null, null, null, true
+            from development_removed_rooms
+            where room_id = upper(@match_id)
+              and not exists (select 1 from matches where match_id = @match_id);
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("match_id", roomId);
@@ -123,6 +128,9 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         {
             return null;
         }
+
+        if (reader.GetBoolean(8))
+            throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
 
         return new MatchRecoveryMetadata(
             reader.GetString(0),

@@ -259,9 +259,7 @@ public sealed class GameHub(
                     "只有旧房间的参与者可以复用卡池。");
                 return null;
             }
-            if (source.Players.Count != 2 || sourcePools.Count != 2
-                || source.Players.Any(player => !sourcePools.ContainsKey(player.PlayerId))
-                || SealedRoomPools.Validate(sourceState).Count != 0)
+            if (!source.HasReusableSealedPools())
             {
                 await SendClientError(string.Empty, normalizedPlayerId, ErrorCodes.SealedPoolSourceInvalid,
                     "旧房间需要保有两位参与者的完整现开卡池。");
@@ -348,6 +346,7 @@ public sealed class GameHub(
         PlayerSessionDto playerSession;
         try
         {
+            using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
             session = await sessions.GetOrCreatePlayerRoomAsync(roomId, Context.ConnectionAborted);
             playerSession = await session.EnsurePlayerAsync(normalizedPlayerId, Context.ConnectionAborted);
             playerConnections?.EnterRoom(Context.ConnectionId, normalizedPlayerId, roomId);
@@ -388,6 +387,7 @@ public sealed class GameHub(
         PlayerSessionDto playerSession;
         try
         {
+            using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
             session = await sessions.GetOrCreateAsync(roomId, Context.ConnectionAborted);
             playerSession = await session.ReconnectPlayerAsync(
                 normalizedPlayerId,

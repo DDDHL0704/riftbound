@@ -101,6 +101,15 @@ public sealed class DevelopmentResumeEndpointTests
         public ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        public ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(DateTimeOffset emptyBefore,
+            DateTimeOffset staleBefore, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Rejected requests cannot create a baseline.");
     }
