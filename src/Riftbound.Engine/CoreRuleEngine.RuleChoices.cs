@@ -40,6 +40,7 @@ public sealed partial class CoreRuleEngine
         public StackItemState? ResolutionItem { get; set; }
         public List<AppliedDamageFact> AppliedDamages { get; } = [];
         public List<UnitEventObservation> InstructionUnitEvents { get; } = [];
+        public List<FieldTriggerContext> BattlefieldUnitReturns { get; } = [];
         public int UnitEventOrdinal { get; set; }
         public List<TriggerQueueItemState> NestedTriggers { get; } = [];
         public List<ObservedDeckPlayContext> ObservedPlays {get;}=[];

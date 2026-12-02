@@ -1183,6 +1183,10 @@ public sealed partial class ConformanceFixtureRunnerTests
                 },
                 ["P2"] = PlayerZones.Empty
             },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
+            {
+                ["P1-BATTLEFIELD-RETURN-UNIT"] = new("P1", "BATTLEFIELD", "P1-BATTLEFIELD-GHOST-BAY")
+            },
             CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
                 ["P1-SPELL-RECONSIDER"] = new(

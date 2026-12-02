@@ -2667,10 +2667,19 @@ public sealed partial class FullGameEndToEndTests
             session,
             spellPlayed,
             "b0-ghost-bay-return-call-rune-resolve");
-        AssertBattlefieldUnitReturnedCallRuneResolved(current, spellResolved);
+        var pending = Assert.IsType<PendingPaymentState>(spellResolved.State.PendingPayment);
+        Assert.Contains(CommandTypes.PayCost, session.PromptFor("P1").EnabledActions());
+        var pay = new PayCostCommand(pending.PaymentId, pending.PaymentWindow, ["PAY"]);
+        var confirmed = await session.SubmitAsync("P1", "b0-ghost-bay-pay", pay, RawCommand(pay), CancellationToken.None);
+        AssertAccepted(confirmed);
+        var skillResolved = await ResolveStackPassPassAsync(session, confirmed, "b0-ghost-bay-skill");
+        AssertBattlefieldUnitReturnedCallRuneResolved(current, skillResolved with
+        {
+            Events = spellResolved.Events.Concat(skillResolved.Events).ToArray()
+        });
         var result = await DriveBattleCloseToScoreVictoryAsync(
             session,
-            spellResolved,
+            skillResolved,
             "b0-ghost-bay-score");
 
         await AssertActionLogReplaysToFinalStateHashOnlyAsync(initialState, journal, result);
@@ -9039,14 +9048,14 @@ public sealed partial class FullGameEndToEndTests
         Assert.Equal("P1", triggerEvent.Payload["playerId"]);
         Assert.Equal(battlefieldObjectId, triggerEvent.Payload["battlefieldObjectId"]);
         Assert.Equal(GhostBayBattlefieldUnitReturnedCallRuneCardNo, triggerEvent.Payload["battlefieldCardNo"]);
-        Assert.Equal(reconsiderObjectId, triggerEvent.Payload["sourceObjectId"]);
+        Assert.Equal(battlefieldObjectId, triggerEvent.Payload["sourceObjectId"]);
         Assert.Equal(returnedObjectId, triggerEvent.Payload["returnedObjectId"]);
 
         var costPaid = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["reason"] as string, TriggerKinds.BattlefieldUnitReturnedPayCallRune, StringComparison.Ordinal));
+            && Equals(gameEvent.Payload.GetValueOrDefault("sourceObjectId"), battlefieldObjectId));
         Assert.Equal("P1", costPaid.Payload["playerId"]);
-        Assert.Equal(1, costPaid.Payload["mana"]);
+        Assert.Equal(1, costPaid.Payload["totalManaCost"]);
         Assert.Equal(beforeSpell.State.RunePools["P1"].Mana - 2, result.State.RunePools["P1"].Mana);
 
         Assert.Equal(2, result.Events.Count(gameEvent => string.Equals(gameEvent.Kind, "RUNES_CALLED", StringComparison.Ordinal)));
