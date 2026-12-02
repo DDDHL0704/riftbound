@@ -25552,6 +25552,13 @@ public sealed partial class FullGameEndToEndTests
                 optionalCosts = playCard.OptionalCosts ?? [],
                 destination = playCard.Destination
             }),
+            AssembleEquipmentCommand assemble => JsonSerializer.SerializeToElement(new
+            {
+                cmdType = assemble.CmdType,
+                sourceObjectId = assemble.SourceObjectId,
+                targetObjectId = assemble.TargetObjectId,
+                optionalCosts = assemble.OptionalCosts ?? []
+            }),
             HideCardCommand hideCard => JsonSerializer.SerializeToElement(new
             {
                 cmdType = hideCard.CmdType,
