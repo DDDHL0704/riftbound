@@ -315,7 +315,8 @@ public sealed partial record MatchState
             if (string.IsNullOrWhiteSpace(source.CardNo)
                 || source.IsFaceDown
                 || !source.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                || !TryFindBattlefieldUnitLocation(state, sourceObjectId, source, out var battlefieldObjectId))
+                || !TryFindFieldObjectLocation(state.PlayerZones, sourceObjectId, out var sourceLocation)
+                || !IsPublicFieldObjectLocationCompatible(state, sourceObjectId, sourceLocation.Zone))
             {
                 continue;
             }
@@ -326,19 +327,22 @@ public sealed partial record MatchState
                 continue;
             }
 
-            var participantObjectIds = SameBattlefieldOtherFriendlyUnitObjectIds(
-                state,
-                sourceObjectId,
-                battlefieldObjectId,
-                controllerId);
+            var battlefieldObjectId = state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.BattlefieldObjectId;
+            var atBase = sourceLocation.Zone == "BASE";
+            IReadOnlyList<string>? participantObjectIds = null;
             foreach (var aura in StaticAuraSpecRules.GetStaticAuras(source.CardNo)
                 .Where(StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyKeywordStaticAura))
             {
-                if (string.IsNullOrWhiteSpace(aura.GrantedKeyword))
+                if (atBase && aura.Duration != "WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD")
                 {
                     continue;
                 }
 
+                participantObjectIds ??= atBase
+                    ? SameLocationOtherFriendlyUnitObjectIds(state, sourceObjectId, sourceLocation, controllerId)
+                    : battlefieldObjectId is not null
+                        ? SameBattlefieldOtherFriendlyUnitObjectIds(state, sourceObjectId, battlefieldObjectId, controllerId)
+                        : [];
                 foreach (var participantObjectId in participantObjectIds)
                 {
                     if (!state.CardObjects.TryGetValue(participantObjectId, out var participant)
@@ -351,7 +355,7 @@ public sealed partial record MatchState
                         $"RULE_TEXT:SAME_BATTLEFIELD_OTHER_FRIENDLY_UNITS_KEYWORD:{sourceObjectId}:{participantObjectId}:{aura.GrantedKeyword}",
                         "OBJECT",
                         ContinuousEffectLayers.RuleText,
-                        aura.Duration,
+                        atBase ? aura.Duration : "WHILE_SOURCE_AND_TARGET_AT_SAME_BATTLEFIELD",
                         participantObjectId,
                         sourceObjectId));
                 }
@@ -379,7 +383,8 @@ public sealed partial record MatchState
             if (string.IsNullOrWhiteSpace(source.CardNo)
                 || source.IsFaceDown
                 || !source.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                || !TryFindBattlefieldUnitLocation(state, sourceObjectId, source, out var battlefieldObjectId))
+                || !TryFindFieldObjectLocation(state.PlayerZones, sourceObjectId, out var sourceLocation)
+                || !IsPublicFieldObjectLocationCompatible(state, sourceObjectId, sourceLocation.Zone))
             {
                 continue;
             }
@@ -390,15 +395,19 @@ public sealed partial record MatchState
                 continue;
             }
 
+            var battlefieldObjectId = state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.BattlefieldObjectId;
+            var atBase = sourceLocation.Zone == "BASE";
             foreach (var aura in StaticAuraSpecRules.GetStaticAuras(source.CardNo)
                 .Where(StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyPowerStaticAura))
             {
-                var participantObjectIds = SameBattlefieldOtherFriendlyPowerStaticAuraParticipantObjectIds(
-                    state,
-                    sourceObjectId,
-                    battlefieldObjectId,
-                    controllerId,
-                    aura);
+                // Bare "here" includes the source's base (CN 198). Text that
+                // names the source's battlefield still requires a battlefield.
+                var participantObjectIds = atBase && StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyUnitsPowerStaticAura(aura)
+                    ? SameLocationOtherFriendlyUnitObjectIds(state, sourceObjectId, sourceLocation, controllerId)
+                    : battlefieldObjectId is not null
+                        ? SameBattlefieldOtherFriendlyPowerStaticAuraParticipantObjectIds(
+                            state, sourceObjectId, battlefieldObjectId, controllerId, aura)
+                        : [];
                 if (participantObjectIds.Count == 0)
                 {
                     continue;
@@ -413,9 +422,9 @@ public sealed partial record MatchState
                     var targetDependencyObjectIds = PublicFieldDependencyObjectIds(state, [participantObjectId]);
                     effects.Add(new ContinuousEffectState(
                         $"{metadata.EffectIdPrefix}:{sourceObjectId}:{participantObjectId}",
-                        "BATTLEFIELD",
+                        atBase ? "OBJECT" : "BATTLEFIELD",
                         ContinuousEffectLayers.StaticAura,
-                        aura.Duration,
+                        atBase ? "WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD" : aura.Duration,
                         participantObjectId,
                         sourceObjectId,
                         StaticAuraSpecRules.PowerDeltaForSource(aura, source),
@@ -426,8 +435,8 @@ public sealed partial record MatchState
                         metadata.SourcePath,
                         true,
                         LayerEngineFoundationResiduals(),
-                        Condition: metadata.Condition,
-                        Lifecycle: metadata.Lifecycle,
+                        Condition: atBase ? "SOURCE_AND_OTHER_FRIENDLY_UNITS_AT_SAME_BASE" : metadata.Condition,
+                        Lifecycle: atBase ? "DERIVED_FROM_CURRENT_SAME_BASE_FRIENDLY_UNIT_LOCATIONS" : metadata.Lifecycle,
                         ParticipantObjectIds: participantObjectIds,
                         SourceDependencyObjectIds: sourceDependencyObjectIds,
                         TargetDependencyObjectIds: targetDependencyObjectIds,

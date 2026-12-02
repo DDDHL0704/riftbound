@@ -77,6 +77,8 @@ public sealed partial class FullGameEndToEndTests
 
         public ActionPromptDto PromptFor(string player) => session.PromptFor(player);
 
+        public SnapshotDto SnapshotFor(string player) => session.SnapshotFor(player);
+
         public ValueTask<PlayCostQuoteDto> Quote(string player, PlayCardCommand command)
         {
             var prompt = session.PromptFor(player);
