@@ -75,6 +75,7 @@ internal static class DevelopmentResumeSqlAcceptance
 
             var oldHistoryAfter = await ReadHistoryFingerprint(originalRoom);
             Check(oldHistoryAfter == oldHistoryBefore, "Creating a new room changed the original room's event history.");
+            await VerifyCleanupAsync(dataSource, store, originalRoom, resumedRoom);
             await File.WriteAllTextAsync(Path.Combine(output, "receipt.json"), JsonSerializer.Serialize(new
             {
                 status = "PASS_DEVELOPMENT_RESUME_SNAPSHOT_PRIVACY_CONTINUATION_AND_COLD_RECOVERY",
@@ -120,4 +121,96 @@ internal static class DevelopmentResumeSqlAcceptance
             if (!condition) throw new InvalidOperationException(message);
         }
     }
+
+    private static async Task VerifyCleanupAsync(NpgsqlDataSource dataSource, PostgresDevelopmentMatchStore store,
+        string sourceRoom, string resumedRoom)
+    {
+        var finishedRoom = "N-CLEANUP-FINISHED-" + Guid.NewGuid().ToString("N");
+        var resultRoom = "N-CLEANUP-RESULT-" + Guid.NewGuid().ToString("N");
+        var oldRoom = "N-CLEANUP-OLD-" + Guid.NewGuid().ToString("N");
+        var currentRoom = "N-CLEANUP-CURRENT-" + Guid.NewGuid().ToString("N");
+        var fixtureRooms = new[] { finishedRoom, resultRoom, oldRoom, currentRoom };
+        var now = DateTimeOffset.UtcNow;
+        await using var connection = await dataSource.OpenConnectionAsync();
+        try
+        {
+            const string setupSql = """
+                insert into matches (match_id, status, updated_at) values
+                    (@finished, 'FINISHED', @stale), (@result, 'IN_PROGRESS', @stale), (@old, 'IN_PROGRESS', @now);
+                insert into matches (match_id, status, updated_at, ruleset_version, faq_version)
+                    values (@current, 'IN_PROGRESS', @now, @ruleset, @faq);
+                insert into match_players (match_id, player_id, seat)
+                    values (@finished, 'cleanup-player', 'P1'), (@result, 'cleanup-player', 'P1'),
+                           (@old, 'cleanup-player', 'P1'), (@current, 'cleanup-player', 'P1');
+                insert into match_results (match_id, winner_player_id, finished_at)
+                    values (@result, 'cleanup-player', @stale);
+                """;
+            await using (var command = new NpgsqlCommand(setupSql, connection))
+            {
+                command.Parameters.AddWithValue("finished", finishedRoom);
+                command.Parameters.AddWithValue("result", resultRoom);
+                command.Parameters.AddWithValue("old", oldRoom);
+                command.Parameters.AddWithValue("current", currentRoom);
+                command.Parameters.AddWithValue("now", now);
+                command.Parameters.AddWithValue("stale", now.AddDays(-5));
+                command.Parameters.AddWithValue("ruleset", RuleInputIdentity.Current.IdentitySha256);
+                command.Parameters.AddWithValue("faq", RuleInputIdentity.Current.AuthoritySha256);
+                await command.ExecuteNonQueryAsync();
+            }
+
+            var cleanup = await store.ListCleanupCandidatesAsync(now.AddHours(-1), now.AddDays(-3), default);
+            var old = cleanup.Single(candidate => candidate.RoomId == oldRoom);
+            Check(!old.UsesCurrentRuleInputs && old.ResumeErrorFor("cleanup-player") == "SNAPSHOT_MISSING",
+                "An older save without a snapshot was not marked unreadable.");
+            Check(cleanup.All(candidate => candidate.RoomId != currentRoom && candidate.RoomId != resultRoom
+                && candidate.RoomId != finishedRoom), "Cleanup selected a protected or current room.");
+            var listed = await store.ListUnfinishedForPlayerAsync("cleanup-player", default);
+            Check(listed.All(candidate => candidate.RoomId != resultRoom && candidate.RoomId != finishedRoom),
+                "A protected room appeared in the unfinished list.");
+            Check(!await store.DeleteUnfinishedAsync(finishedRoom, null, default), "Cleanup deleted a finished room.");
+            Check(!await store.DeleteUnfinishedAsync(resultRoom, null, default), "Cleanup deleted a recorded result.");
+            Check(await new PostgresMatchResultStore(dataSource).GetMatchResultAsync(resultRoom, default) is not null,
+                "The protected result disappeared.");
+
+            var source = await store.FindRemovalCandidateAsync(sourceRoom, default)
+                ?? throw new InvalidOperationException("Resume source was missing before cleanup.");
+            Check(!await store.DeleteUnfinishedAsync(sourceRoom, source.UpdatedAt.AddSeconds(-1), default),
+                "Cleanup deleted a match updated after candidate selection.");
+            Check(await store.DeleteUnfinishedAsync(sourceRoom, source.UpdatedAt, default),
+                "Cleanup did not remove the original resumed room.");
+            Check(await store.FindRoomAsync(sourceRoom, default) is null, "The deleted room was still visible.");
+            Check(await store.FindRoomAsync(resumedRoom, default) is not null, "Cleanup deleted the resumed room.");
+            await using var history = new NpgsqlCommand("""
+                select exists (select 1 from match_players where match_id = @room)
+                    or exists (select 1 from state_snapshots where match_id = @room)
+                    or exists (select 1 from command_log where match_id = @room);
+                """, connection);
+            history.Parameters.AddWithValue("room", sourceRoom);
+            Check(await history.ExecuteScalarAsync() is false, "Dependent room rows were left behind.");
+
+            var recovery = new PostgresMatchRecoveryStore(dataSource);
+            try
+            {
+                await recovery.LoadAsync(sourceRoom.ToLowerInvariant(), default);
+                throw new InvalidOperationException("A cold lookup of a deleted room allowed reuse of its code.");
+            }
+            catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
+        }
+        finally
+        {
+            await using var cleanup = new NpgsqlCommand("""
+                delete from development_removed_rooms where room_id = upper(@source);
+                delete from matches where match_id = any(@rooms);
+                """, connection);
+            cleanup.Parameters.AddWithValue("source", sourceRoom);
+            cleanup.Parameters.AddWithValue("rooms", fixtureRooms);
+            await cleanup.ExecuteNonQueryAsync();
+        }
+
+        static void Check(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
+
 }

@@ -99,6 +99,13 @@ builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchma
 builder.Services.AddSingleton<IPublicMatchDirectory>(services => new InMemoryPublicMatchDirectory(
     () => DateTimeOffset.UtcNow, services.GetRequiredService<PlayerConnections>()));
 
+if (builder.Environment.IsDevelopment()
+    && builder.Services.Any(service => service.ServiceType == typeof(IDevelopmentMatchStore)))
+{
+    builder.Services.AddSingleton<DevelopmentMatchCleanup>();
+    builder.Services.AddHostedService<DevelopmentMatchCleanupService>();
+}
+
 var app = builder.Build();
 app.Logger.LogInformation("SignalR transport initialized. MessagePackEnabled={MessagePackEnabled} RedisBackplaneEnabled={RedisBackplaneEnabled}",
     messagePackEnabled, redisBackplaneEnabled);

@@ -1,0 +1,249 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Riftbound.Api;
+using Riftbound.Contracts;
+using Riftbound.Engine;
+using Riftbound.Persistence;
+using Xunit;
+
+namespace Riftbound.ConformanceTests;
+
+public sealed partial class GameHubJoinTests
+{
+    [Fact]
+    public async Task DevelopmentCleanupRemovesOnlyEligibleRooms()
+    {
+        var now = DateTimeOffset.UnixEpoch.AddDays(10);
+        var setup = new CleanupFixture();
+        var journal = new RecordingMatchJournal();
+        var sealedRoom = new MatchSession("reusable", setup.Engine, journal, NoopMatchPlayerStore.Instance,
+            MatchSessionOptions.ForSealed("OGN"));
+        await sealedRoom.EnsurePlayerAsync("alice", default);
+        await sealedRoom.EnsurePlayerAsync("bob", default);
+        var sealedState = journal.Entries[^1].AuthoritativeState;
+        var candidates = new[]
+        {
+            Candidate("empty", now.AddHours(-1).AddTicks(-1), seating: true, seats: 1),
+            Candidate("empty-boundary", now.AddHours(-1), seating: true, seats: 1),
+            Candidate("two-seats", now.AddHours(-2), seating: true),
+            Candidate("stale", now.AddDays(-3).AddTicks(-1)),
+            Candidate("stale-boundary", now.AddDays(-3)),
+            Candidate("old-missing", now, current: false) with { ResumeError = "SNAPSHOT_MISSING" },
+            Candidate("old-invalid", now, current: false) with { ResumeError = "SNAPSHOT_INCOMPATIBLE" },
+            Candidate("old-usable", now, current: false) with { State = new MatchState("old-usable", 0, 1, "alice",
+                new Dictionary<string, string> { ["alice"] = "P1", ["bob"] = "P2" }) },
+            Candidate("current-invalid", now) with { ResumeError = "SNAPSHOT_INCOMPATIBLE" },
+            Candidate("reusable", now, current: false) with { State = sealedState, ResumeError = "SNAPSHOT_INCOMPATIBLE" },
+            Candidate("stale-reusable", now.AddDays(-4), current: false) with
+                { State = sealedState with { RoomId = "stale-reusable" }, ResumeError = "SNAPSHOT_INCOMPATIBLE" },
+            Candidate("incomplete-pools", now, current: false) with
+                { State = sealedState with { RoomId = "incomplete-pools", PlayerSealedPools = null },
+                    ResumeError = "SNAPSHOT_INCOMPATIBLE" },
+            Candidate("finished", now.AddDays(-4)) with { Status = MatchStatuses.Finished },
+            Candidate("with-result", now.AddDays(-4)),
+            Candidate("online", now.AddDays(-4))
+        };
+        foreach (var candidate in candidates) setup.Store.Matches.Add(candidate.RoomId, candidate);
+        setup.Store.ResultRooms.Add("with-result");
+        await setup.Registry.GetOrCreateAsync("online", default);
+        setup.Connections.EnterRoom("online-connection", "alice", "online");
+
+        await setup.Cleanup.CleanAsync(now, default);
+
+        Assert.Equal(new[] { "empty", "incomplete-pools", "old-invalid", "old-missing", "stale", "stale-reusable" },
+            setup.Store.Removed.Order(StringComparer.Ordinal));
+        Assert.NotNull(await setup.Registry.FindAsync("online", default));
+    }
+
+    [Fact]
+    public async Task DevelopmentRemoveRejectsInvalidRequestsAndEvictsAnOfflineRoom()
+    {
+        var setup = new CleanupFixture();
+        await setup.RegisterPlayersAsync();
+        var room = Candidate("target", DateTimeOffset.UtcNow);
+        setup.Store.Matches.Add(room.RoomId, room);
+        setup.Store.Matches.Add("finished", room with { RoomId = "finished", Status = MatchStatuses.Finished });
+        setup.Store.Matches.Add("with-result", room with { RoomId = "with-result" });
+        setup.Store.ResultRooms.Add("with-result");
+        using var services = setup.Services();
+        var session = await setup.Registry.GetOrCreatePlayerRoomAsync("target", default);
+        await session.EnsurePlayerAsync("alice", default);
+
+        CheckError(await Remove("target", "alice", CleanupFixture.BobKey), 401, ErrorCodes.AuthenticationRequired);
+        CheckError(await Remove("target", "visitor", CleanupFixture.VisitorKey), 403, "NOT_A_PARTICIPANT");
+        CheckError(await Remove("finished"), 404, ErrorCodes.MatchNotFound);
+        CheckError(await Remove("with-result"), 404, ErrorCodes.MatchNotFound);
+        Assert.Equal(404, Assert.IsAssignableFrom<IStatusCodeHttpResult>(
+            await Remove("target", environment: Environments.Production)).StatusCode);
+
+        setup.Connections.EnterRoom("alice-connection", "alice", "target");
+        CheckError(await Remove("target"), 409, ErrorCodes.MatchInUse);
+        Assert.Same(session, await setup.Registry.FindAsync("target", default));
+        setup.Connections.Disconnect("alice-connection");
+
+        Assert.Equal(204, Assert.IsAssignableFrom<IStatusCodeHttpResult>(await Remove("target")).StatusCode);
+        Assert.Null(await setup.Registry.FindAsync("target", default));
+        var retired = await Assert.ThrowsAsync<MatchSessionException>(
+            () => session.EnsurePlayerAsync("bob", default).AsTask());
+        Assert.Equal(ErrorCodes.MatchNotFound, retired.Code);
+        Assert.Empty(await setup.Store.ListUnfinishedForPlayerAsync("alice", default));
+        Assert.Empty(await setup.Store.ListUnfinishedForPlayerAsync("bob", default));
+        Assert.Equal(2, setup.Store.Matches.Count);
+
+        var clients = new RecordingHubClients();
+        var hub = CreateHub(clients, new RecordingGroupManager(), "late-join", setup.Registry,
+            playerConnections: setup.Connections, authenticatedHandle: "bob");
+        await hub.JoinRoom("TARGET", "bob");
+        Assert.Empty(clients.CallerClient.JoinedMessages);
+        var error = Assert.IsType<ErrorDto>(Assert.Single(clients.CallerClient.Errors).Payload);
+        Assert.Equal(ErrorCodes.MatchNotFound, error.Code);
+        CheckError(await Remove("target"), 404, ErrorCodes.MatchNotFound);
+
+        Task<IResult> Remove(string roomId, string player = "alice", string key = CleanupFixture.AliceKey,
+            string environment = "Development") =>
+            DevelopmentMatchEndpoints.RemoveAsync(roomId, new(player), Request(key),
+                new CleanupEnvironment(environment), setup.Identity, services, default);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DevelopmentResumeKeepsNewRoomEvenIfSourceRemovalFails(bool deleteFails)
+    {
+        var setup = new CleanupFixture();
+        await setup.RegisterPlayersAsync();
+        var original = await setup.Registry.GetOrCreatePlayerRoomAsync("source", default);
+        await original.EnsurePlayerAsync("alice", default);
+        await original.EnsurePlayerAsync("bob", default);
+        var seeded = await original.SeedScenarioAsync("alice", "seed", "basic-play",
+            JsonSerializer.SerializeToElement(new { cmdType = "DEV_SEED_SCENARIO", scenarioId = "basic-play" }), default);
+        Assert.True(seeded.Accepted, seeded.ErrorMessage);
+        setup.Store.Matches.Add("source", Candidate("source", DateTimeOffset.UtcNow, current: false) with { State = seeded.State });
+        setup.Store.FailDelete = deleteFails;
+        using var services = setup.Services();
+
+        var response = await DevelopmentMatchEndpoints.ResumeAsync("source", new("alice"),
+            Request(CleanupFixture.AliceKey), new CleanupEnvironment(Environments.Development),
+            setup.Identity, services, setup.Registry, setup.Engine, default);
+
+        var resumed = Assert.IsType<ResumeDevelopmentMatchResponse>(Assert.IsAssignableFrom<IValueHttpResult>(response).Value);
+        Assert.Equal("source", resumed.SourceRoomId);
+        Assert.Equal(deleteFails, setup.Store.Matches.ContainsKey("source"));
+        Assert.Equal(deleteFails, await setup.Registry.FindAsync("source", default) is not null);
+        var newSession = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync(resumed.RoomId, default));
+        var reconnected = await newSession.ReconnectPlayerAsync("alice", resumed.PlayerSession.ReconnectToken, default);
+        Assert.Equal("alice", reconnected.PlayerId);
+        Assert.Equal("bob", (await newSession.EnsurePlayerAsync("bob", default)).PlayerId);
+        Assert.Equal(seeded.State.Tick, setup.Store.Matches[resumed.RoomId].State!.Tick);
+    }
+
+    private static DevelopmentMatchCandidate Candidate(string roomId, DateTimeOffset updatedAt,
+        bool seating = false, int seats = 2, bool current = true) =>
+        new(roomId, seating ? MatchStatuses.Seating : MatchStatuses.InProgress, updatedAt, null,
+            seats == 1 ? [new("alice", "P1")] : [new("alice", "P1"), new("bob", "P2")], null)
+        { UsesCurrentRuleInputs = current };
+
+    private static HttpRequest Request(string token)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.Headers.Authorization = "Bearer " + token;
+        return request;
+    }
+
+    private static void CheckError(IResult result, int status, string code)
+    {
+        Assert.Equal(status, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        Assert.Equal(code, Assert.IsType<DevelopmentMatchError>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value).ErrorCode);
+    }
+
+    private sealed class CleanupFixture
+    {
+        internal const string AliceKey = "alice-cleanup-test-key";
+        internal const string BobKey = "bob-cleanup-test-key";
+        internal const string VisitorKey = "visitor-cleanup-test-key";
+        internal readonly CoreRuleEngine Engine = new();
+        internal readonly PlayerIdentityService Identity = new(new InMemoryPlayerIdentityStore());
+        internal readonly PlayerConnections Connections = new();
+        internal readonly CleanupStore Store = new();
+        internal readonly InMemoryMatchSessionRegistry Registry;
+        internal readonly DevelopmentMatchCleanup Cleanup;
+
+        internal CleanupFixture()
+        {
+            Registry = new(Engine, NoopMatchJournal.Instance, Store);
+            Cleanup = new(Store, Registry, Connections, NullLogger<DevelopmentMatchCleanup>.Instance);
+        }
+
+        internal async Task RegisterPlayersAsync()
+        {
+            await Identity.AuthenticateAsync("alice", AliceKey, default);
+            await Identity.AuthenticateAsync("bob", BobKey, default);
+            await Identity.AuthenticateAsync("visitor", VisitorKey, default);
+        }
+
+        internal ServiceProvider Services() => new ServiceCollection()
+            .AddSingleton<IDevelopmentMatchStore>(Store).AddSingleton(Cleanup).BuildServiceProvider();
+    }
+
+    private sealed class CleanupStore : IDevelopmentMatchStore, IMatchRecoveryStore
+    {
+        internal readonly Dictionary<string, DevelopmentMatchCandidate> Matches = new(StringComparer.OrdinalIgnoreCase);
+        internal readonly HashSet<string> ResultRooms = new(StringComparer.OrdinalIgnoreCase);
+        internal readonly HashSet<string> Removed = new(StringComparer.OrdinalIgnoreCase);
+        internal bool FailDelete;
+
+        private bool Removable(DevelopmentMatchCandidate match) =>
+            match.Status != MatchStatuses.Finished && !ResultRooms.Contains(match.RoomId);
+
+        public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListUnfinishedForPlayerAsync(string playerId,
+            CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<DevelopmentMatchCandidate>>(
+                Matches.Values.Where(match => Removable(match) && match.HasParticipant(playerId)).ToArray());
+
+        public ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId, CancellationToken cancellationToken) =>
+            FindRemovalCandidateAsync(roomId, cancellationToken);
+
+        public ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(Matches.GetValueOrDefault(roomId));
+
+        public ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId, CancellationToken cancellationToken)
+            => ValueTask.FromResult(Matches.TryGetValue(roomId, out var match) && Removable(match) ? match : null);
+
+        public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(DateTimeOffset emptyBefore,
+            DateTimeOffset staleBefore, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<DevelopmentMatchCandidate>>(Matches.Values.ToArray());
+
+        public ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt,
+            CancellationToken cancellationToken)
+        {
+            if (FailDelete) throw new InvalidOperationException("Simulated database failure.");
+            if (!Matches.TryGetValue(roomId, out var match) || !Removable(match)
+                || expectedUpdatedAt is { } expected && match.UpdatedAt != expected) return ValueTask.FromResult(false);
+            Matches.Remove(roomId);
+            Removed.Add(roomId);
+            return ValueTask.FromResult(true);
+        }
+
+        public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken)
+        {
+            Matches.Add(state.RoomId, Candidate(state.RoomId, DateTimeOffset.UtcNow) with { State = state });
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken) =>
+            Removed.Contains(roomId)
+                ? throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。")
+                : ValueTask.FromResult<MatchRecoveryFrame?>(null);
+    }
+
+    private sealed class CleanupEnvironment(string name) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+        public string ApplicationName { get; set; } = nameof(GameHubJoinTests);
+        public string ContentRootPath { get; set; } = string.Empty;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+}

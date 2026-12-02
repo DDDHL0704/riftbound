@@ -832,9 +832,20 @@ public interface IMatchSessionRegistry
         CancellationToken cancellationToken) =>
         throw new NotSupportedException("This registry does not support room-specific rule configuration.");
 
+    ValueTask<DevelopmentMatchRemoval> RemoveDevelopmentMatchAsync(string roomId, PlayerConnections connections,
+        Func<CancellationToken, ValueTask<bool>> delete, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This registry does not support development match removal.");
+
     ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,
         CancellationToken cancellationToken) =>
         throw new NotSupportedException("This registry does not support development match resumes.");
+}
+
+public enum DevelopmentMatchRemoval
+{
+    NotFound,
+    InUse,
+    Removed
 }
 
 public sealed record MatchSessionOptions(
@@ -996,6 +1007,42 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
     public ValueTask<IMatchSession> GetOrCreateAsync(string roomId, MatchSessionOptions creationOptions,
         CancellationToken cancellationToken) => GetOrCreateCoreAsync(roomId, creationOptions, true, cancellationToken);
+
+    public async ValueTask<DevelopmentMatchRemoval> RemoveDevelopmentMatchAsync(string roomId,
+        PlayerConnections connections, Func<CancellationToken, ValueTask<bool>> delete,
+        CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (sessions.GetValueOrDefault(roomId) is not MatchSession session)
+                return await delete(cancellationToken).ConfigureAwait(false)
+                    ? DevelopmentMatchRemoval.Removed : DevelopmentMatchRemoval.NotFound;
+
+            if (connections.IsRoomInUse(roomId)) return DevelopmentMatchRemoval.InUse;
+
+            // Keep recovery out until deletion commits. The session lock drains writers that
+            // already obtained this reference and stops queued writers after a successful delete.
+            async ValueTask<bool> DetachAndDeleteAsync(CancellationToken token)
+            {
+                sessions.Remove(roomId);
+                var removed = false;
+                try
+                {
+                    removed = await delete(token).ConfigureAwait(false);
+                    return removed;
+                }
+                finally
+                {
+                    if (!removed) sessions.Add(roomId, session);
+                }
+            }
+
+            return await session.RemoveDevelopmentMatchAsync(DetachAndDeleteAsync, cancellationToken).ConfigureAwait(false)
+                ? DevelopmentMatchRemoval.Removed : DevelopmentMatchRemoval.NotFound;
+        }
+        finally { gate.Release(); }
+    }
 
     public async ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,
         CancellationToken cancellationToken)

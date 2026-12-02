@@ -11,6 +11,7 @@ public static class DevelopmentMatchEndpoints
     {
         endpoints.MapGet("/dev/players/{playerId}/unfinished-matches", ListAsync);
         endpoints.MapPost("/dev/matches/{roomId}/resume", ResumeAsync);
+        endpoints.MapPost("/dev/matches/{roomId}/remove", RemoveAsync);
         return endpoints;
     }
 
@@ -49,7 +50,7 @@ public static class DevelopmentMatchEndpoints
         var store = services.GetService<IDevelopmentMatchStore>();
         if (store is null) return Error(503, "PERSISTENCE_UNAVAILABLE", "续开需要已配置的 PostgreSQL 存档。");
         var source = await store.FindUnfinishedAsync(roomId.Trim(), cancellationToken).ConfigureAwait(false);
-        if (source is null) return Error(404, "MATCH_NOT_FOUND", "找不到该未结束对局。");
+        if (source is null) return MatchNotFound();
         if (!source.HasParticipant(playerId))
             return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以续开。");
         if (source.ResumeErrorFor(playerId) is { } resumeError)
@@ -75,6 +76,8 @@ public static class DevelopmentMatchEndpoints
             await store.CreateResumeBaselineAsync(state, cancellationToken).ConfigureAwait(false);
             var session = await sessions.CreateDevelopmentResumeAsync(newRoomId, state, cancellationToken).ConfigureAwait(false);
             var playerSession = await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
+            await services.GetRequiredService<DevelopmentMatchCleanup>().RemoveResumedSourceAsync(source)
+                .ConfigureAwait(false);
             return Results.Ok(new ResumeDevelopmentMatchResponse(newRoomId, source.RoomId, playerSession));
         }
         catch (MatchSessionException exception)
@@ -90,6 +93,33 @@ public static class DevelopmentMatchEndpoints
             return Error(409, "SNAPSHOT_INCOMPATIBLE", "该对局快照不符合当前版本的状态结构。");
         }
     }
+
+    internal static async Task<IResult> RemoveAsync(string roomId, RemoveDevelopmentMatchRequest request,
+        HttpRequest httpRequest, IHostEnvironment environment, PlayerIdentityService identity,
+        IServiceProvider services, CancellationToken cancellationToken)
+    {
+        if (!environment.IsDevelopment()) return Results.NotFound();
+        var playerId = PlayerIdentityService.NormalizeHandle(request.PlayerId);
+        if (!await HasVerifiedIdentityAsync(identity, playerId, httpRequest, cancellationToken).ConfigureAwait(false))
+            return Error(401, ErrorCodes.AuthenticationRequired, "请使用已注册的玩家凭证。");
+        var store = services.GetService<IDevelopmentMatchStore>();
+        if (store is null) return MatchNotFound();
+        var match = await store.FindRemovalCandidateAsync(roomId.Trim(), cancellationToken).ConfigureAwait(false);
+        if (match is null) return MatchNotFound();
+        if (!match.HasParticipant(playerId))
+            return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以移除。");
+
+        var result = await services.GetRequiredService<DevelopmentMatchCleanup>()
+            .RemoveAsync(match, "manual", cancellationToken).ConfigureAwait(false);
+        return result switch
+        {
+            DevelopmentMatchRemoval.Removed => Results.NoContent(),
+            DevelopmentMatchRemoval.InUse => Error(409, ErrorCodes.MatchInUse, "仍有玩家连接到该房间。"),
+            _ => MatchNotFound()
+        };
+    }
+
+    private static IResult MatchNotFound() => Error(404, ErrorCodes.MatchNotFound, "找不到该未结束对局。");
 
     private static ValueTask<bool> HasVerifiedIdentityAsync(PlayerIdentityService identity, string playerId,
         HttpRequest request, CancellationToken cancellationToken)
@@ -110,7 +140,7 @@ public static class DevelopmentMatchEndpoints
             await sessions.GetOrCreateAsync(match.RoomId, cancellationToken).ConfigureAwait(false);
             return true;
         }
-        catch (MatchSessionException exception) when (exception.Code == ErrorCodes.RecoveryInconsistent)
+        catch (MatchSessionException exception) when (exception.Code is ErrorCodes.RecoveryInconsistent or ErrorCodes.MatchNotFound)
         {
             return false;
         }
@@ -120,6 +150,7 @@ public static class DevelopmentMatchEndpoints
         Results.Json(new DevelopmentMatchError(code, message), statusCode: status);
 }
 
+public sealed record RemoveDevelopmentMatchRequest(string PlayerId);
 public sealed record ResumeDevelopmentMatchRequest(string PlayerId);
 public sealed record DevelopmentMatchListItem(string RoomId, string Status, DateTimeOffset UpdatedAt,
     IReadOnlyList<DevelopmentMatchPlayer> Players, bool CanResume, string? ResumeError, bool CanRecoverDirectly);
