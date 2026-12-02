@@ -13481,7 +13481,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return 0;
         }
 
-        // These parsed scopes describe "here", which includes a shared base.
+        var atBattlefield = state.ObjectLocations.GetValueOrDefault(objectId)?.Zone == MoveUnitBattlefieldZone;
         var bonus = 0;
         foreach (var entry in state.ObjectLocations.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
@@ -13502,6 +13502,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
             foreach (var aura in StaticAuraSpecRules.GetStaticAuras(sourceState.CardNo)
                 .Where(StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyPowerStaticAura)
+                .Where(aura => atBattlefield || StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyUnitsPowerStaticAura(aura))
                 .Where(aura => SameBattlefieldOtherFriendlyPowerStaticAuraAppliesToParticipant(aura, cardObject)))
             {
                 bonus += aura.PowerDeltaPerParticipant;
@@ -13537,8 +13538,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (!cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
             || cardObject.IsFaceDown
             || !state.ObjectLocations.TryGetValue(objectId, out var objectLocation)
-            || !string.Equals(objectLocation.Zone, MoveUnitBattlefieldZone, StringComparison.Ordinal)
-            || string.IsNullOrWhiteSpace(objectLocation.BattlefieldObjectId)
             || !IsObjectOnField(playerZones, objectId))
         {
             return 0;
@@ -13550,15 +13549,14 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return 0;
         }
 
-        var battlefieldObjectId = objectLocation.BattlefieldObjectId;
+        var atBattlefield = objectLocation.Zone == MoveUnitBattlefieldZone;
         var bonus = 0;
         foreach (var entry in state.ObjectLocations.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
             var sourceObjectId = entry.Key;
             if (string.Equals(sourceObjectId, objectId, StringComparison.Ordinal)
-                || !string.Equals(entry.Value.Zone, MoveUnitBattlefieldZone, StringComparison.Ordinal)
-                || !string.Equals(entry.Value.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal)
-                || !IsObjectOnField(playerZones, sourceObjectId)
+                || entry.Value.Zone != objectLocation.Zone
+                || !IsSameFieldLocation(playerZones, state.ObjectLocations, objectId, sourceObjectId)
                 || !state.CardObjects.TryGetValue(sourceObjectId, out var sourceState)
                 || sourceState.IsFaceDown
                 || !sourceState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
@@ -13572,7 +13570,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
             foreach (var aura in StaticAuraSpecRules.GetStaticAuras(sourceState.CardNo)
                 .Where(StaticAuraSpecRules.IsSameBattlefieldOtherFriendlyKeywordStaticAura)
-                .Where(aura => SameBattlefieldOtherFriendlyKeywordStaticAuraAppliesToParticipant(aura, cardObject)))
+                .Where(aura => SameBattlefieldOtherFriendlyKeywordStaticAuraAppliesToParticipant(aura, cardObject, atBattlefield)))
             {
                 bonus += GrantedCombatKeywordAmount(aura, combatKeyword);
             }
@@ -13583,10 +13581,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static bool SameBattlefieldOtherFriendlyKeywordStaticAuraAppliesToParticipant(
         StaticAuraSpec aura,
-        CardObjectState cardObject)
+        CardObjectState cardObject,
+        bool atBattlefield)
     {
-        return string.IsNullOrWhiteSpace(aura.TargetFilter)
-            || StaticAuraSpecRules.TargetMatchesFilter(aura, cardObject);
+        // An explicit battlefield condition still applies to a "here" grant.
+        return (atBattlefield || aura.Duration == "WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD")
+            && (string.IsNullOrWhiteSpace(aura.TargetFilter)
+                || StaticAuraSpecRules.TargetMatchesFilter(aura, cardObject));
     }
 
     private static int GrantedCombatKeywordAmount(StaticAuraSpec aura, string combatKeyword)

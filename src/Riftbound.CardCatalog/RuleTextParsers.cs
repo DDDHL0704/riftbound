@@ -4797,7 +4797,8 @@ public static class StaticAuraParser
                 && TryAddSameBattlefieldOtherFriendlyUnitsKeywordAuras(
                     auras,
                     segment,
-                    conditionalSameBattlefieldOtherFriendlyKeywordMatch.Groups["grants"].Value))
+                    conditionalSameBattlefieldOtherFriendlyKeywordMatch.Groups["grants"].Value,
+                    "WHILE_SOURCE_AND_TARGET_AT_SAME_BATTLEFIELD"))
             {
                 continue;
             }
@@ -4810,7 +4811,8 @@ public static class StaticAuraParser
                 && TryAddSameBattlefieldOtherFriendlyUnitsKeywordAuras(
                     auras,
                     segment,
-                    sameBattlefieldOtherFriendlyKeywordMatch.Groups["grants"].Value))
+                    sameBattlefieldOtherFriendlyKeywordMatch.Groups["grants"].Value,
+                    "WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD"))
             {
                 continue;
             }
@@ -5180,7 +5182,8 @@ public static class StaticAuraParser
     private static bool TryAddSameBattlefieldOtherFriendlyUnitsKeywordAuras(
         List<StaticAuraSpec> auras,
         string segment,
-        string grantsText)
+        string grantsText,
+        string duration)
     {
         var added = false;
         foreach (Match keywordMatch in Regex.Matches(
@@ -5198,7 +5201,7 @@ public static class StaticAuraParser
             auras.Add(new StaticAuraSpec(
                 StaticAuraKinds.SameBattlefieldOtherFriendlyUnitsKeyword,
                 RuleTextLayer,
-                "WHILE_SOURCE_AND_TARGET_AT_SAME_BATTLEFIELD",
+                duration,
                 StaticAuraTargetScopes.SameBattlefieldOtherFriendlyUnits,
                 StaticAuraParticipantScopes.SameBattlefieldOtherFriendlyPublicUnits,
                 0,

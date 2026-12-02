@@ -2078,6 +2078,13 @@ public static partial class MatchRecoveryValidator
 
             if (string.Equals(duration, "WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD", StringComparison.Ordinal))
             {
+                if (effectKind == StaticAuraKinds.SameBattlefieldOtherFriendlyUnitsPowerPlusOne)
+                {
+                    ValidateContinuousEffectStaticAuraExpectedEffectId(effectLabel, effectId,
+                        $"STATIC_AURA:{effectKind}:{sourceObjectId}:{targetObjectId}", "object static aura effect id", errors);
+                    return;
+                }
+
                 if (string.Equals(effectKind, StaticAuraKinds.FriendlyUnitsPower, StringComparison.Ordinal))
                 {
                     ValidateContinuousEffectStaticAuraExpectedEffectId(
@@ -2613,6 +2620,19 @@ public static partial class MatchRecoveryValidator
 
             if (string.Equals(duration, "WHILE_SOURCE_AND_TARGET_ON_PUBLIC_FIELD", StringComparison.Ordinal))
             {
+                if (effectKind == StaticAuraKinds.SameBattlefieldOtherFriendlyUnitsPowerPlusOne)
+                {
+                    ValidateContinuousEffectStaticAuraSameBattlefieldOtherFriendlySourceCardSpecConsistency(
+                        effectLabel, sourceCardNo, errors);
+                    ValidateContinuousEffectStaticAuraMetadataValue(effectLabel, sourcePath,
+                        "CoreRuleEngine.ResolveSameBattlefieldOtherFriendlyUnitsPowerBonus", "object static aura source path", errors);
+                    ValidateContinuousEffectStaticAuraMetadataValue(effectLabel, condition,
+                        "SOURCE_AND_OTHER_FRIENDLY_UNITS_AT_SAME_BASE", "object static aura condition", errors);
+                    ValidateContinuousEffectStaticAuraMetadataValue(effectLabel, lifecycle,
+                        "DERIVED_FROM_CURRENT_SAME_BASE_FRIENDLY_UNIT_LOCATIONS", "object static aura lifecycle", errors);
+                    return;
+                }
+
                 if (string.Equals(effectKind, StaticAuraKinds.FriendlyUnitsPower, StringComparison.Ordinal))
                 {
                     ValidateContinuousEffectStaticAuraFriendlyUnitsSourceCardSpecConsistency(
