@@ -217,8 +217,12 @@
   font-weight: 600;
   letter-spacing: 0.06em;
 }
+/* The first button takes the free space, so a row's actions sit together at the right. */
 .rooms li .btn {
   margin-left: auto;
+}
+.rooms li .btn ~ .btn {
+  margin-left: 0;
 }
 
 .gate--setup {
