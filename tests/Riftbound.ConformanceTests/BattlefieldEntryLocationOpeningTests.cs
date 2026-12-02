@@ -53,11 +53,13 @@ public sealed class BattlefieldEntryLocationOpeningTests
         int Boons(string id) => game.State.CardObjects[id].BoonCount;
     }
 
-    [Fact]
-    public async Task BlitzcrankOffersThePullOnlyWhenPlayedAtABattlefield()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BlitzcrankOffersThePullOnlyWhenPlayedAtABattlefield(bool pullEnemy)
     {
         const string blitzcrank = "OGN·067/298", fieldCard = "OGN·297/298";
-        var game = await BattlefieldOpening.Start("blitzcrank-battlefield-entry-opening", fieldCard, "OGN·276/298",
+        var game = await BattlefieldOpening.Start($"blitzcrank-battlefield-entry-opening-{pullEnemy}", fieldCard, "OGN·276/298",
             p1Roles: ("OGN·261/298", "OGN·238/298"), p1MainCards: [blitzcrank, blitzcrank, blitzcrank]);
         var field = game.Battlefield("P1", fieldCard);
         var ally = await game.PlayUnitToBase();
@@ -84,15 +86,34 @@ public sealed class BattlefieldEntryLocationOpeningTests
         Assert.Equal(copies[1], choice.SourceObjectId);
         Assert.Equal(0, choice.RequiredCount);
         Assert.Equal(enemy, Assert.Single(choice.LegalObjectIds));
-        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [enemy]));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, pullEnemy ? [enemy] : []));
         Assert.Contains(enemy, game.State.PlayerZones["P2"].Base);
-        for (var pass = 0; pass < 2; pass++)
+        if (pullEnemy)
         {
-            var priority = Assert.IsType<string>(game.State.PriorityPlayerId);
-            await game.Act(priority, new PassPriorityCommand());
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var priority = Assert.IsType<string>(game.State.PriorityPlayerId);
+                await game.Act(priority, new PassPriorityCommand());
+            }
+            Assert.Equal(field, game.State.ObjectLocations[enemy].BattlefieldObjectId);
+            Assert.Equal("P2", game.State.CardObjects[enemy].ControllerId);
         }
-        Assert.Equal(field, game.State.ObjectLocations[enemy].BattlefieldObjectId);
-        Assert.Equal("P2", game.State.CardObjects[enemy].ControllerId);
+        else
+        {
+            Assert.Empty(game.State.StackItems);
+            Assert.Equal(field, game.State.ObjectLocations[copies[1]].BattlefieldObjectId);
+            var score = game.State.PlayerScores["P1"];
+            await game.Round();
+            Assert.Equal(score + 1, game.State.PlayerScores["P1"]);
+            var hold = Assert.Single(game.State.StackItems);
+            Assert.Equal(copies[1], hold.SourceObjectId);
+            Assert.Equal("HOLD_RETURN_SELF", hold.EffectKind);
+            Assert.Equal(field, game.State.ObjectLocations[copies[1]].BattlefieldObjectId);
+            await game.PassResponses();
+            Assert.Contains(copies[1], game.State.PlayerZones["P1"].Hand);
+            Assert.Contains(copies[0], game.State.PlayerZones["P1"].Base);
+            Assert.Contains(enemy, game.State.PlayerZones["P2"].Base);
+        }
         await game.Replay();
     }
 
