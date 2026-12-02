@@ -142,7 +142,7 @@ public sealed partial class FullGameEndToEndTests
             session = restored;
         }
 
-        public async Task Act(string player, GameCommand command)
+        public async Task Act(string player, GameCommand command, bool verifyColdRetry = false)
         {
             var prompt = session.PromptFor(player);
             Assert.Contains(command.CmdType, prompt.EnabledActions());
@@ -158,8 +158,19 @@ public sealed partial class FullGameEndToEndTests
             var fields = raw.EnumerateObject().ToDictionary(property => property.Name, property => property.Value);
             fields["promptId"] = JsonSerializer.SerializeToElement(prompt.PromptId);
             fields["snapshotTick"] = JsonSerializer.SerializeToElement(prompt.SnapshotTick);
-            current = await session.SubmitAsync(player, $"act-{++intent}", command, JsonSerializer.SerializeToElement(fields), default);
+            var clientIntentId = $"act-{++intent}";
+            var wire = JsonSerializer.SerializeToElement(fields);
+            current = await session.SubmitAsync(player, clientIntentId, command, wire, default);
             AssertAccepted(current);
+            if (verifyColdRetry)
+            {
+                await RestoreFromJournal();
+                var journalCount = journal.Entries.Count;
+                var duplicate = await session.SubmitAsync(player, clientIntentId, command, wire, default);
+                AssertAccepted(duplicate);
+                Assert.Equal(journalCount, journal.Entries.Count);
+                Assert.Equal(MatchStateHasher.Hash(current.State), MatchStateHasher.Hash(duplicate.State));
+            }
         }
 
         public async Task Round()
