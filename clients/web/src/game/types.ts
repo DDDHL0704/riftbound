@@ -273,7 +273,8 @@ export type GameEvent = {
   kind: string;
   description: string;
   payload: Record<string, unknown>;
-  objectRefs?: { objectId: string; role: string; cardNo?: string | null }[] | null;
+  /** Mirrors GameEventObjectRef; the server sends a card this viewer may not see as objectId "HIDDEN", isHidden. */
+  objectRefs?: { objectId: string; role: string; cardNo?: string | null; controllerId?: string | null; isHidden?: boolean; isFaceDown?: boolean }[] | null;
 };
 
 export type CommandReceipt = {
