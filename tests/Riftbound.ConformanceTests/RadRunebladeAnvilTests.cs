@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -94,6 +95,58 @@ public sealed class RadRunebladeAnvilTests
         Assert.Equal(mana - 2, game.State.RunePools["P1"].Mana);
         Assert.Empty(game.State.TimedBanishPlayGrants ?? []);
         await game.Top(); Assert.Contains("TOP", game.State.PlayerZones["P1"].Graveyard);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task PrimalRoarFromBanishIsOfferedOnlyWhenItCanBePaid(int readyRunesAfterAnvil)
+    {
+        const string roar = "RAD·082/167";
+        var state = Position("HAND", roar);
+        var runes = Enumerable.Range(0, readyRunesAfterAnvil + 1).Select(index => $"RUNE-{index}").ToArray();
+        foreach (var rune in runes)
+            state = RadGearTestPosition.Put(state, rune, "RAD·R04", "P1", "BASE");
+        state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(0, 0) } };
+        var game = new Driver(state);
+
+        await game.PlayQuoted("P1", new PlayCardCommand("ANVIL", Anvil, [], Destination: "BASE",
+            OptionalCosts: [$"TAP_RUNE:{runes[0]}"]));
+        await game.Top();
+        AssertGrant(game.State, "P1", "TOP");
+        Assert.Equal(0, game.State.RunePools["P1"].Mana);
+        var prompt = game.PromptFor("P1");
+        var play = prompt.Candidates?.SingleOrDefault(candidate => candidate.Action == CommandTypes.PlayCard);
+        var snapshot = JsonSerializer.SerializeToElement(game.SnapshotFor("P1"), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var player = snapshot.GetProperty("players").GetProperty("P1");
+        Assert.Contains(player.GetProperty("zones").GetProperty("banished").EnumerateArray(), id => id.GetString() == "TOP");
+        Assert.Equal(roar, player.GetProperty("objects").GetProperty("TOP").GetProperty("cardNo").GetString());
+
+        if (readyRunesAfterAnvil == 3)
+        {
+            Assert.DoesNotContain(play?.Sources ?? [], source => source.Id == "TOP");
+            await game.Act("P1", new EndTurnCommand());
+            Assert.Empty(game.State.TimedBanishPlayGrants ?? []);
+            Assert.Contains("TOP", game.State.PlayerZones["P1"].Banished);
+            return;
+        }
+
+        Assert.NotNull(play);
+        Assert.True(play.Enabled);
+        Assert.Contains(play.Sources!, source => source.Id == "TOP" && source.Label == roar);
+        var requirements = JsonSerializer.SerializeToElement(play.Metadata!["sourceRequirements"]);
+        var requirement = Assert.Single(requirements.EnumerateArray(), row => row.GetProperty("sourceObjectId").GetString() == "TOP");
+        Assert.Equal("BANISHED", requirement.GetProperty("sourceZone").GetString());
+        Assert.Equal(4, requirement.GetProperty("manaCost").GetInt32());
+        Assert.Equal(2, requirement.GetProperty("printedPowerCost").GetInt32());
+
+        await game.PlayQuoted("P1", new PlayCardCommand("TOP", roar, ["ENEMY"], OptionalCosts:
+            ["SHOWCASE:ALLY", ..runes.Skip(1).Select(rune => $"TAP_RUNE:{rune}"),
+                $"RECYCLE_RUNE:{runes[0]}", $"RECYCLE_RUNE:{runes[1]}"]));
+        Assert.Empty(game.State.TimedBanishPlayGrants ?? []);
+        await game.Top();
+        Assert.Contains("TOP", game.State.PlayerZones["P1"].Graveyard);
         await game.Replay();
     }
 
@@ -235,10 +288,10 @@ public sealed class RadRunebladeAnvilTests
         Assert.DoesNotContain(id, state.PlayerZones[player].Hand);
     }
 
-    private static MatchState Position(string zone = "BASE")
+    private static MatchState Position(string zone = "BASE", string topCardNo = "OGN·048/298")
     {
         var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "ANVIL", Anvil, "P1", zone);
-        state = RadGearTestPosition.Put(state, "TOP", "OGN·048/298", "P1", "MAIN_DECK");
+        state = RadGearTestPosition.Put(state, "TOP", topCardNo, "P1", "MAIN_DECK");
         return state with {
             PlayerZones = state.PlayerZones.ToDictionary(p => p.Key,
                 p => p.Key == "P1" ? p.Value with { MainDeck = ["TOP", ..p.Value.MainDeck.Where(id => id != "TOP")] } : p.Value),
