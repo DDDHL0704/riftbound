@@ -53,6 +53,7 @@ import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
 import { DeckViewer } from "./table/DeckViewer";
 import { ChainChip, ChainViewer } from "./table/ChainViewer";
+import { PlayHistory } from "./table/PlayHistory";
 import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
@@ -86,6 +87,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const [chainOpen, setChainOpen] = useState(false);
   const toggleChain = useCallback(() => setChainOpen((o) => !o), []);
   const closeChain = useCallback(() => setChainOpen(false), []);
+  const [historyOf, setHistoryOf] = useState<"opp" | "me" | null>(null);
+  const closeHistory = useCallback(() => setHistoryOf(null), []);
   // Read when the deck pile is opened too: a series game registers its deck again before play.
   const matchDeck = useMemo(() => loadMatchDeck(state.roomId, meId), [state.roomId, meId, deckOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [runeSel, setRuneSel] = useState<string[]>([]);
@@ -778,6 +781,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const series = snapshot.series;
   const matchContinues = Boolean(series && series.bestOf > 1 && series.phase !== "finished");
   useResultSounds(winner, meId);
+  // The result page takes over; a series' next game starts with the list closed.
+  useEffect(() => {
+    if (winner) setHistoryOf(null);
+  }, [winner]);
   const tilt = tiltHandlers();
   // During the mulligan the server already holds the first turn's player as the turn player.
   const firstPlayerId = snapshot.timing.turnPlayerId || snapshot.activePlayerId;
@@ -813,7 +820,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
           <div className="fields">
             {/* The last plays sit at the top of the right gutter, beside the battlefields and clear of both sides' piles. */}
-            {!winner && <LastPlayed meId={meId} onHover={hoverCard} />}
+            {!winner && <LastPlayed meId={meId} plays={state.plays?.records ?? []} onHover={hoverCard} onOpen={setHistoryOf} />}
             {/* The way into the whole chain, in the last plays' place while anything waits on it. */}
             {!winner && <ChainChip snapshot={snapshot} meId={meId} open={chainOpen} onToggle={toggleChain} />}
             {/* The tempo controls sit at the foot of the right gutter, next to the player's own side and hand. */}
@@ -952,6 +959,18 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           </AnimatePresence>
 
           <ChainViewer snapshot={snapshot} objects={objects} meId={meId} oppName={oppName} open={chainOpen && !winner} onClose={closeChain} onHover={hoverCard} />
+
+          {!winner && (
+            <PlayHistory
+              side={historyOf}
+              plays={state.plays}
+              meId={meId}
+              oppName={oppName}
+              onSide={setHistoryOf}
+              onClose={closeHistory}
+              onHover={hoverCard}
+            />
+          )}
 
           {deckOpen && matchDeck && <DeckViewer deck={matchDeck} meId={meId} objects={objects} onClose={() => setDeckOpen(false)} />}
 

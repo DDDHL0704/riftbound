@@ -1,6 +1,7 @@
 import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { saveMatchDeck } from "../game/matchDeck";
+import { recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
 import type {
   CommandReceipt,
@@ -47,6 +48,8 @@ export type ClientState = {
   eventBatches: EventBatch[];
   /** Per player, how many events of each kind this tab has seen in the current match (for the result screen). */
   tally: Record<string, Record<string, number>>;
+  /** The current game's public plays and reveals, each player's, from the events this tab received. */
+  plays: Plays | null;
   /** Chat lines of the current room, newest last. Only what arrived while connected: the server keeps no history. */
   chat: ChatLine[];
 };
@@ -163,6 +166,7 @@ export class GameClient {
       connectionNote: "",
       eventBatches: [],
       tally: {},
+      plays: null,
     };
   }
 
@@ -229,7 +233,7 @@ export class GameClient {
       if (m.playerId !== this.state.handle) return;
       const current = this.state.snapshot;
       if (current && m.payload.tick < current.tick) return;
-      this.set({ snapshot: m.payload });
+      this.set({ snapshot: m.payload, plays: settlePlays(this.state.plays, m.payload) });
     });
     connection.on("Prompt", (m: ServerMessage<Prompt>) => {
       if (m.playerId !== this.state.handle) return;
@@ -243,7 +247,11 @@ export class GameClient {
         if (typeof who !== "string") continue;
         tally[who] = { ...tally[who], [e.kind]: (tally[who]?.[e.kind] ?? 0) + 1 };
       }
-      this.set({ eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20), tally });
+      this.set({
+        eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20),
+        tally,
+        plays: recordPlays(this.state.plays, events, this.state.snapshot),
+      });
       this.pushLog(
         events.map((e) => {
           const cards = revealedCards(e);
@@ -341,12 +349,12 @@ export class GameClient {
   }
 
   async joinRoom(roomId: string) {
-    this.set({ snapshot: null, prompt: null, log: [], tally: {}, roomId });
+    this.set({ snapshot: null, prompt: null, log: [], tally: {}, plays: null, roomId });
     await this.connection!.invoke("JoinRoom", roomId, this.state.handle, null);
   }
 
   async createRoom(openingRule?: string) {
-    this.set({ snapshot: null, prompt: null, log: [], tally: {} });
+    this.set({ snapshot: null, prompt: null, log: [], tally: {}, plays: null });
     const result = await (openingRule
       ? this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
           format: "constructed",
@@ -361,7 +369,7 @@ export class GameClient {
    * `reuseFrom` opens the same pools as that earlier room, each player getting their own back (ADR 0009, dev only).
    */
   async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string) {
-    this.set({ snapshot: null, prompt: null, log: [], tally: {} });
+    this.set({ snapshot: null, prompt: null, log: [], tally: {}, plays: null });
     const result = await this.connection!.invoke<{ match: { roomId: string } } | null>(
       "CreatePublicMatchWithOptions",
       this.state.handle,
@@ -430,7 +438,7 @@ export class GameClient {
       this.toast("续开失败：连不上服务器");
       return;
     }
-    this.set({ snapshot: null, prompt: null, log: [], tally: {}, roomId: body.roomId, phase: "room" });
+    this.set({ snapshot: null, prompt: null, log: [], tally: {}, plays: null, roomId: body.roomId, phase: "room" });
     await this.connection!.invoke("Reconnect", body.roomId, this.state.handle, body.playerSession.reconnectToken);
   }
 
@@ -505,7 +513,7 @@ export class GameClient {
 
   leaveRoom() {
     save(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key });
-    this.set({ phase: "lobby", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, chat: [] });
+    this.set({ phase: "lobby", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, plays: null, chat: [] });
     // Tell the server this connection is back in the lobby, otherwise the room still counts as in use and
     // removing it from 未完成的对局 is refused (ADR 0008). The seat and its reconnect token are kept.
     void this.connection?.invoke("LeaveRoom").catch(() => undefined);
