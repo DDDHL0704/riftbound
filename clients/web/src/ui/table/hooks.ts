@@ -40,12 +40,26 @@ export function useTableHotkeys(onEscape: () => void) {
       // Space presses the dock's main button (pass / pass focus / end turn), outside text fields
       // and never while a selection is half built.
       if (e.target instanceof HTMLInputElement || e.repeat) return;
-      // Enter confirms a half-built selection once it is complete.
+      // Enter confirms a half-built selection once it is complete; otherwise it starts a bullet comment.
       if (e.key === "Enter") {
         const confirm = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) button")].find((b) => b.textContent?.startsWith("确认") && !b.disabled);
+        const chat = document.querySelector<HTMLInputElement>(".chatbox input");
+        // A focused button keeps its own Enter, so a dialog's button still answers to it.
+        const pressing = e.target instanceof HTMLElement && e.target.closest("button, a, select, textarea");
         if (confirm) {
           e.preventDefault();
           confirm.click();
+        } else if (chat && !pressing) {
+          e.preventDefault();
+          chat.focus();
+        }
+      }
+      // Backspace takes back the last answered step of a half-built selection.
+      if (e.key === "Backspace" && !(e.target instanceof HTMLTextAreaElement)) {
+        const back = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) [data-back]")].pop();
+        if (back) {
+          e.preventDefault();
+          back.click();
         }
       }
       // T taps every ready rune.
@@ -88,21 +102,24 @@ export function useOpponentArrivals(snapshot: Snapshot, meId: string) {
   return recent;
 }
 
-/** The one orchestrated moment: announce whose turn just began. Returns the banner text, if showing. */
-export function useTurnBanner(snapshot: Snapshot, meId: string) {
+/**
+ * The one orchestrated moment: announce whose turn just began. Returns the banner text, if showing.
+ * `hold` defers it while something else owns the middle of the table (the opening mulligan playing out).
+ */
+export function useTurnBanner(snapshot: Snapshot, meId: string, hold = false) {
   // Each announcement is a new object, so the timer below restarts even when the text repeats.
   const [banner, setBanner] = useState<{ text: string } | null>(null);
   const lastTurn = useRef<string>("");
   useEffect(() => {
     const turnPlayer = snapshot.timing.turnPlayerId || snapshot.activePlayerId;
     const key = `${snapshot.turnNumber}:${turnPlayer}`;
-    if (snapshot.timing.phase === "MULLIGAN" || lastTurn.current === key) return;
+    if (hold || snapshot.timing.phase === "MULLIGAN" || lastTurn.current === key) return;
     const first = lastTurn.current === "";
     lastTurn.current = key;
     if (first && snapshot.turnNumber > 1) return;
     setBanner({ text: turnPlayer === meId ? "你的回合" : "对手回合" });
     if (turnPlayer === meId) cue("turn");
-  }, [snapshot.turnNumber, snapshot.activePlayerId, snapshot.timing.turnPlayerId, snapshot.timing.phase, meId]);
+  }, [snapshot.turnNumber, snapshot.activePlayerId, snapshot.timing.turnPlayerId, snapshot.timing.phase, meId, hold]);
   // The timer belongs to the banner, not to the turn check above: a phase change within the turn reruns
   // that check, and clearing its timer there left the banner up for the rest of the turn.
   useEffect(() => {
@@ -114,39 +131,64 @@ export function useTurnBanner(snapshot: Snapshot, meId: string) {
   return banner?.text ?? null;
 }
 
-const AUTO_PASS_KEY = "riftbound.web.autoPass";
-
-let autoPassOn = (() => {
-  try {
-    return localStorage.getItem(AUTO_PASS_KEY) !== "off";
-  } catch {
-    return true;
-  }
-})();
-const autoPassListeners = new Set<() => void>();
-
 /**
- * The player's auto-pass preference, remembered in this browser (on unless turned off). One shared value:
- * the settings panel changes it and the table reads it.
+ * A table switch remembered in this browser (on unless turned off). One shared value: the settings panel
+ * changes it and the table reads it.
  */
-export function useAutoPassPreference() {
-  return useSyncExternalStore(
-    (listener) => {
-      autoPassListeners.add(listener);
-      return () => autoPassListeners.delete(listener);
+function switchPreference(key: string) {
+  let on = (() => {
+    try {
+      return localStorage.getItem(key) !== "off";
+    } catch {
+      return true;
+    }
+  })();
+  const listeners = new Set<() => void>();
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
+  return {
+    use: () => useSyncExternalStore(subscribe, () => on),
+    set: (next: boolean) => {
+      on = next;
+      try {
+        localStorage.setItem(key, next ? "on" : "off");
+      } catch {
+        /* preference simply isn't remembered */
+      }
+      listeners.forEach((l) => l());
     },
-    () => autoPassOn,
-  );
+  };
 }
 
-export function setAutoPass(on: boolean) {
-  autoPassOn = on;
-  try {
-    localStorage.setItem(AUTO_PASS_KEY, on ? "on" : "off");
-  } catch {
-    /* preference simply isn't remembered */
-  }
-  autoPassListeners.forEach((l) => l());
+const autoPassPreference = switchPreference("riftbound.web.autoPass");
+export const useAutoPassPreference = autoPassPreference.use;
+export const setAutoPass = autoPassPreference.set;
+
+const endTurnCheckPreference = switchPreference("riftbound.web.endTurnCheck");
+/** Ending the turn with cards still playable or units still able to move asks for a second press. */
+export const useEndTurnCheckPreference = endTurnCheckPreference.use;
+export const setEndTurnCheck = endTurnCheckPreference.set;
+
+/**
+ * Ending the turn while `leftover` still names something asks twice: the first press arms the end-turn
+ * button (the dock relabels it and the leftover cards glow), a second press within a few seconds ends
+ * the turn. A new prompt, the timeout or Esc (`disarm`) puts it back.
+ */
+export function useEndTurnCheck(leftover: string[], promptId: string | undefined) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => setArmed(false), [promptId]);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  const press = () => {
+    if (leftover.length && !armed) setArmed(true);
+    else void client.submit({ cmdType: "END_TURN" });
+  };
+  return { armed: armed && leftover.length > 0, press, disarm: () => setArmed(false) };
 }
 
 /**

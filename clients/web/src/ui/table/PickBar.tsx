@@ -23,6 +23,8 @@ type PickBarProps = {
   onToggleCost: (id: string) => void;
   onSetCosts: (costs: string[]) => void;
   onConfirm: () => void;
+  /** Takes back the answer to step k and every later one. */
+  onBack: (k: number) => void;
   onCancel: () => void;
 };
 
@@ -84,7 +86,45 @@ function BoonStepper({ group, chosen, objects, onChange }: { group: BoonCostGrou
   );
 }
 
-export function PickBar({ pick, step, choices, otherActions, onOtherAction, extraPower, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onConfirm, onCancel }: PickBarProps) {
+/**
+ * Every step of the action in a row: answered steps show their answer and take it back on click, the current one
+ * says what to pick, later ones what is still to come. A single-step action shows just its step.
+ */
+function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, GameObject>; onBack: (k: number) => void }) {
+  const steps = pick.action.steps;
+  const trail = pick.trail ?? [];
+  return (
+    <ol className="pickbar__trail">
+      {steps.map((s, i) => {
+        if (i > pick.step)
+          return (
+            <li key={s.key} className="pickbar__later">
+              {s.label}
+            </li>
+          );
+        if (i === pick.step)
+          return (
+            <li key={s.key} className="pickbar__now">
+              {s.label}
+            </li>
+          );
+        const id = trail[i];
+        const c = id ? s.choices.find((x) => x.id === id) : undefined;
+        const oid = c ? choiceObjectIds(c).find((x) => objects[x]) : undefined;
+        return (
+          <li key={s.key}>
+            <button className="pickbar__done" onClick={() => onBack(i)} title="撤回这一步" data-back data-link-id={oid} {...(id ? cardRefAttrs(id, objects) : {})}>
+              {id ? choiceName(id, c?.label ?? id, objects) : s.skipLabel ?? "不选"}
+              <span aria-hidden>✕</span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function PickBar({ pick, step, choices, otherActions, onOtherAction, extraPower, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onConfirm, onBack, onCancel }: PickBarProps) {
   const src = objects[pick.action.sourceObjectId];
   const info = cardInfo(src?.cardNo);
   const moving = pick.action.cmdType === "MOVE_UNIT";
@@ -132,11 +172,16 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
           <span>{pick.action.label}</span>
           {pick.action.detail && <em className="pickbar__detail">{pick.action.detail}</em>}
         </p>
+        {!moving && (pick.action.steps.length > 1 || pick.step > 0) ? (
+          <Trail pick={pick} objects={objects} onBack={onBack} />
+        ) : (
+          step && !moving && <p className="pickbar__hint">{step.label}</p>
+        )}
         {step ? (
           <>
-            {!moving && <p className="pickbar__hint">{step.label}</p>}
             {moving && pick.group.length > 0 && <p className="pickbar__hint pickbar__hint--group">{pick.group.length + 1} 个单位一起移动</p>}
-            <div className="pickbar__choices">
+            {/* Keyed by step, so the next step's options come in fresh. */}
+            <div className="pickbar__choices" key={pick.step}>
               {choices
                 .filter((c) => !targetTaken(pick, c.id) && !(step.role === "cost" && pick.sel.optionalCosts.includes(c.id)))
                 .map((c) => {
@@ -157,11 +202,6 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
                   );
                 })}
               {choices.length === 0 && <span className="muted small">所选单位没有共同的目的地。</span>}
-              {!step.required && onSkip && (
-                <button className="chip chip--quiet" onClick={onSkip}>
-                  {step.skipLabel ?? "不选"}
-                </button>
-              )}
             </div>
             {otherActions.length > 0 && (
               <div className="pickbar__others">
@@ -190,24 +230,37 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
             {boonSteppers(pick.action).map((g) => (
               <BoonStepper key={g.choicePrefix} group={g} chosen={pick.sel.optionalCosts} objects={objects} onChange={onSetCosts} />
             ))}
-            <div className="pickbar__choices">
-              {[...offeredCosts(pick), ...recycles]
-                .map((c) => (
+            {[...offeredCosts(pick), ...recycles].length > 0 && (
+              <div className="pickbar__choices">
+                {[...offeredCosts(pick), ...recycles].map((c) => (
                   <label key={c.id} className="chip chip--toggle">
                     <input type="checkbox" checked={pick.sel.optionalCosts.includes(c.id)} onChange={() => onToggleCost(c.id)} />
                     {paymentChoiceLabel(c.id, c.label, objects)}
                   </label>
                 ))}
-            </div>
-            <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={havePower < needPower}>
-              确认{pick.action.label}
-            </button>
+              </div>
+            )}
           </>
         )}
       </div>
-      <button className="pickbar__cancel" onClick={onCancel} aria-label="取消选择">
-        取消
-      </button>
+      {/* Cancel and the one way forward (leave this step empty, or confirm) keep their places at the bar's right. */}
+      <div className="pickbar__side">
+        <button className="pickbar__cancel" onClick={onCancel} aria-label="取消选择">
+          取消
+        </button>
+        {step
+          ? !step.required &&
+            onSkip && (
+              <button className="btn btn--ghost btn--small" onClick={onSkip}>
+                {step.skipLabel ?? "不选"}
+              </button>
+            )
+          : (
+            <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={havePower < needPower}>
+              确认{pick.action.label}
+            </button>
+          )}
+      </div>
     </motion.div>
   );
 }

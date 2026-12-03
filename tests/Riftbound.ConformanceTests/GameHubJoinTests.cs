@@ -2553,8 +2553,11 @@ public sealed partial class GameHubJoinTests
         Assert.DoesNotContain(CommandTypes.Surrender, currentPrompt.EnabledActions());
     }
 
-    [Fact]
-    public async Task MulliganDuplicateClientIntentRawPayloadReplaysButChangedRawConflictsWithoutMutation()
+    [Theory]
+    [InlineData(new int[] { })]
+    [InlineData(new[] { 2 })]
+    [InlineData(new[] { 3, 1 })]
+    public async Task MulliganDuplicateClientIntentRawPayloadReplaysButChangedRawConflictsWithoutMutation(int[] selectedPositions)
     {
         const string roomId = "official-hub-mulligan-raw-idempotency";
         var catalog = await OfficialCardCatalog.LoadDefaultAsync(CancellationToken.None);
@@ -2589,20 +2592,35 @@ public sealed partial class GameHubJoinTests
 
         var activeSnapshot = SnapshotFor(readyClients, activePlayerId);
         var activeHand = StringList(ZoneView(PlayerView(activeSnapshot, activePlayerId))["hand"]);
-        var selectedObjectIds = activeHand.Take(1).ToArray();
-        Assert.Single(selectedObjectIds);
+        var selectedObjectIds = selectedPositions.Select(position => activeHand[position]).ToArray();
+        var expectedPositions = selectedPositions.Order().ToArray();
         var mulligan = MulliganJson(selectedObjectIds);
         var acceptedClients = new RecordingHubClients();
+        var roomClients = new RoomSeatRoutingClients(new Dictionary<string, RecordingGameClient>
+        {
+            [$"room:{roomId}"] = acceptedClients.GroupClient,
+            [$"room:{roomId}:player:{activePlayerId}"] = acceptedClients.GroupClient,
+            [$"room:{roomId}:player:{secondPlayerId}"] = acceptedClients.GroupClient
+        });
         var readyJournalCount = journal.Entries.Count;
 
-        await CreateHub(acceptedClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: activePlayerId)
+        await RoomSeatHub(registry, roomClients, activeConnectionId, actor: activePlayerId)
             .SubmitIntent(roomId, activePlayerId, "mulligan-same", mulligan);
 
-        Assert.Empty(acceptedClients.CallerClient.Errors);
+        Assert.Empty(roomClients.CallerClient.Errors);
+        Assert.Empty(roomClients.CallerClient.EventMessages);
+        Assert.Equal($"room:{roomId}", roomClients.RequestedGroups.First());
         var acceptedMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
         Assert.Equal(MessageType.EVENTS, acceptedMessage.Type);
         var acceptedEvents = EventsFor(acceptedClients);
-        Assert.Contains(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "MULLIGAN_COMPLETED", StringComparison.Ordinal));
+        var completed = Assert.Single(acceptedEvents, gameEvent => gameEvent.Kind == "MULLIGAN_COMPLETED");
+        Assert.Equal(expectedPositions, Assert.IsType<int[]>(completed.Payload["setAsidePositions"]));
+        Assert.Equal(activePlayerId, Assert.IsType<string>(completed.Payload["playerId"]));
+        Assert.Equal(expectedPositions.Length, Assert.IsType<int>(completed.Payload["setAsideCount"]));
+        Assert.Equal(expectedPositions.Length, Assert.IsType<int>(completed.Payload["drawnCount"]));
+        Assert.Equal(expectedPositions.Length, Assert.IsType<int>(completed.Payload["returnedCount"]));
+        Assert.Equal(5, completed.Payload.Count);
+        Assert.Null(completed.ObjectRefs);
         var acceptedJournalCount = journal.Entries.Count;
         Assert.Equal(readyJournalCount + 1, acceptedJournalCount);
         Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
@@ -2621,6 +2639,20 @@ public sealed partial class GameHubJoinTests
                 .EnumerateArray()
                 .Select(item => item.GetString() ?? string.Empty)
                 .ToArray());
+        var spectatorCompleted = Assert.Single(MatchReplayRedactor.BuildSpectatorFrame(mulliganEntry).Events,
+            gameEvent => gameEvent.Kind == "MULLIGAN_COMPLETED");
+        Assert.Equal(JsonSerializer.Serialize(completed), JsonSerializer.Serialize(spectatorCompleted));
+        var firstEntry = journal.Entries[0];
+        var replayInitialState = MatchState.Create(roomId) with
+        {
+            Seed = firstEntry.OpeningSeed,
+            SessionOptions = firstEntry.AuthoritativeState.SessionOptions
+        };
+        var recoveredEvents = JsonSerializer.Deserialize<RecoveredEvent[]>(JsonSerializer.Serialize(ToRecoveredEvents(journal.Entries)));
+        var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(replayInitialState,
+            journal.Entries.Select(ToRecoveredCommand).ToArray(), mulliganEntry.AuthoritativeState,
+            new CoreRuleEngine(), CancellationToken.None, Assert.IsType<RecoveredEvent[]>(recoveredEvents));
+        Assert.True(replay.IsMatch, string.Join("; ", replay.Errors));
 
         var replayClients = new RecordingHubClients();
         await CreateHub(replayClients, new RecordingGroupManager(), activeConnectionId, registry, authenticatedHandle: $" {activePlayerId} ")
@@ -2635,6 +2667,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(
             acceptedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
             EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
+        var replayedCompleted = Assert.Single(EventsFor(replayClients), gameEvent => gameEvent.Kind == "MULLIGAN_COMPLETED");
+        Assert.Equal(JsonSerializer.Serialize(completed), JsonSerializer.Serialize(replayedCompleted));
         Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
         foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
         {
@@ -17951,7 +17985,7 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingGameClient : IGameClient
+    private sealed class RecordingGameClient(Action<WsServerMessage>? forwardChat = null) : IGameClient
     {
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
@@ -17960,6 +17994,8 @@ public sealed partial class GameHubJoinTests
         public List<WsServerMessage> Prompts { get; } = [];
 
         public List<WsServerMessage> EventMessages { get; } = [];
+
+        public List<WsServerMessage> ChatMessages { get; } = [];
 
         public List<WsServerMessage> Errors { get; } = [];
 
@@ -17989,6 +18025,13 @@ public sealed partial class GameHubJoinTests
             return Task.CompletedTask;
         }
 
+        public Task Chat(WsServerMessage message)
+        {
+            ChatMessages.Add(message);
+            forwardChat?.Invoke(message);
+            return Task.CompletedTask;
+        }
+
         public Task Error(WsServerMessage message)
         {
             Errors.Add(message);
@@ -18002,7 +18045,7 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingHubClients : IHubCallerClients<IGameClient>
+    private sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null) : IHubCallerClients<IGameClient>
     {
         public RecordingGameClient CallerClient { get; } = new();
 
@@ -18020,7 +18063,7 @@ public sealed partial class GameHubJoinTests
 
         public IGameClient Clients(IReadOnlyList<string> connectionIds) => GroupClient;
 
-        public IGameClient Group(string groupName) => GroupClient;
+        public IGameClient Group(string groupName) => routeGroup?.Invoke(groupName) ?? GroupClient;
 
         public IGameClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => GroupClient;
 

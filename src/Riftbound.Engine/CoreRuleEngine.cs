@@ -18544,6 +18544,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var selectedSet = selectedObjectIds.ToHashSet(StringComparer.Ordinal);
+        var setAsidePositions = Enumerable.Range(0, zones.Hand.Count)
+            .Where(position => selectedSet.Contains(zones.Hand[position]))
+            .ToArray();
         var nextHand = zones.Hand
             .Where(objectId => !selectedSet.Contains(objectId))
             .Concat(drawnObjectIds)
@@ -18586,6 +18589,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 {
                     ["playerId"] = intent.PlayerId,
                     ["setAsideCount"] = selectedObjectIds.Count,
+                    ["setAsidePositions"] = setAsidePositions,
                     ["drawnCount"] = drawnObjectIds.Length,
                     ["returnedCount"] = returnedObjectIds.Count
                 })
@@ -22533,14 +22537,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             rngCursor = drawApplication.RngCursor;
         }
 
-        if (behavior.RemovesDamageFromAllFriendlyBattlefieldUnits)
+        if (behavior.RemovesDamageFromAllFriendlyUnitsHere)
         {
-            RemoveDamageFromFriendlyBattlefieldUnits(
-                playerZones,
-                cardObjects,
-                behavior,
-                stackItem,
-                events);
+            RemoveDamageFromFriendlyUnitsHere(state, playerZones, cardObjects, behavior, stackItem, events);
         }
 
         if (behavior.CountersTargetStackSpell)
@@ -29829,24 +29828,29 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return false;
     }
 
-    private static void RemoveDamageFromFriendlyBattlefieldUnits(
+    private static void RemoveDamageFromFriendlyUnitsHere(
+        MatchState state,
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         Dictionary<string, CardObjectState> cardObjects,
         CardBehaviorDefinition behavior,
         StackItemState stackItem,
         List<GameEvent> events)
     {
-        if (!playerZones.TryGetValue(stackItem.ControllerId, out var zones))
-        {
+        // CN 124 and 359.3.f.2: follow the source that entered, at its location now.
+        if (PlayInstructionSource(state, stackItem) is not { } binding
+            || !cardObjects.TryGetValue(binding.ObjectId, out var source)
+            || source.ObjectGeneration != binding.Generation || !IsFaceUpNonStandbyUnit(source)
+            || !TryGetPreciseFieldLocation(playerZones, state.ObjectLocations, binding.ObjectId, out var here))
             return;
-        }
 
-        var damagedObjectIds = zones.Battlefields
-            .Where(objectId => cardObjects.TryGetValue(objectId, out var state)
-                && state.Damage > 0
-                && state.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+        var zones = playerZones[stackItem.ControllerId];
+        var unitsHere = here.Zone == MoveUnitBaseZone
+            ? (here.PlayerId == stackItem.ControllerId ? zones.Base : [])
+            : zones.Battlefields.Where(id => here.BattlefieldObjectId is not null
+                && state.ObjectLocations.TryGetValue(id, out var location)
+                && location.BattlefieldObjectId == here.BattlefieldObjectId);
+        var damagedObjectIds = unitsHere.Where(id => cardObjects.TryGetValue(id, out var unit)
+            && unit.Damage > 0 && IsFaceUpNonStandbyUnit(unit)).ToArray();
         if (damagedObjectIds.Length == 0)
         {
             return;
@@ -29859,7 +29863,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         events.Add(new GameEvent(
             "DAMAGE_REMOVED",
-            $"{behavior.DisplayName}移除己方战场单位伤害",
+            $"{behavior.DisplayName}移除此处友方单位的伤害",
             new Dictionary<string, object?>
             {
                 ["sourceObjectId"] = stackItem.SourceObjectId,

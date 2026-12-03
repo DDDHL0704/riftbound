@@ -25,13 +25,20 @@ export function ZoneViewer({
   onAction: (a: ObjectAction) => void;
 }) {
   return (
-    <div className="zoneview" role="dialog" aria-label={zoneView.title} onClick={onClose}>
-      <motion.div className="zoneview__box" onClick={(e) => e.stopPropagation()} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+    <div className="zoneview zoneview--pile" role="dialog" aria-label={zoneView.title} onClick={onClose}>
+      <motion.div
+        className="zoneview__box zoneview__box--pile"
+        // Sized to the pile's columns, but at least two wide so the title and the close button fit.
+        style={{ ["--n" as string]: Math.max(zoneIds.length, 2) }}
+        onClick={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+      >
         <header className="zoneview__head">
           <h3>
             {zoneView.title}（{zoneIds.length}）
           </h3>
-          <button className="btn btn--ghost btn--small" onClick={onClose}>
+          <button className="btn btn--ghost" onClick={onClose}>
             关闭
           </button>
         </header>
@@ -42,11 +49,7 @@ export function ZoneViewer({
               <div key={id} className={`zoneview__card${acts.length ? " is-live" : ""}`}>
                 <Card object={objects[id]} cardNo={objects[id]?.cardNo} size="board" marks={acts.length ? ["playable"] : []} onHover={hoverCard} animate={false} />
                 {acts.map((a) => (
-                  <button
-                    key={a.key}
-                    className="btn btn--primary btn--small"
-                    onClick={() => onAction(a)}
-                  >
+                  <button key={a.key} className="btn btn--primary" onClick={() => onAction(a)}>
                     {a.label}
                     {a.detail && <small> · {a.detail}</small>}
                   </button>

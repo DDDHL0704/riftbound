@@ -191,3 +191,95 @@
   background: var(--brass);
   box-shadow: 0 0 12px rgba(240, 181, 74, 0.6);
 }
+
+/* Each side's total might at the battlefield, in the card's corner that faces that side's units (the right-hand
+   corners keep the battlefield's name, bottom left, readable). */
+.field__might {
+  position: absolute;
+  right: 6px;
+  z-index: 2;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 7px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  background: rgba(16, 12, 22, 0.9);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1;
+  pointer-events: auto;
+  transition:
+    background-color 0.25s,
+    color 0.25s,
+    box-shadow 0.25s;
+}
+.field__might b {
+  font-weight: inherit;
+  animation: might-pop 0.32s ease-out;
+}
+@keyframes might-pop {
+  from {
+    transform: scale(1.35);
+  }
+}
+.field__might--opp {
+  top: 6px;
+  color: var(--glacier);
+}
+.field__might--me {
+  bottom: 6px;
+  color: var(--brass);
+}
+/* In a battle: the side that ends up with the battlefield is filled in its colour. */
+.field__might--opp.is-hold {
+  background: var(--glacier);
+  color: #0d1a20;
+  border-color: var(--glacier);
+  box-shadow: 0 0 14px rgba(111, 208, 238, 0.75);
+}
+.field__might--me.is-hold {
+  background: var(--brass);
+  color: #1b1405;
+  border-color: var(--brass);
+  box-shadow: 0 0 14px rgba(240, 181, 74, 0.75);
+}
+/* Every unit of this side takes lethal damage: the number is struck through. */
+.field__might.is-out {
+  color: rgba(237, 230, 214, 0.6);
+  border-color: var(--ember);
+}
+.field__might.is-out::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 50%;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ember);
+  rotate: -24deg;
+}
+/* A standby card or the chain can still change the forecast: it gets a dashed ring instead of a glow. */
+.field__might.is-unsure {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  outline: 1.5px dashed var(--line-strong);
+  outline-offset: 2px;
+}
+.field__might--opp.is-hold.is-unsure {
+  outline-color: var(--glacier);
+}
+.field__might--me.is-hold.is-unsure {
+  outline-color: var(--brass);
+}
+.field__might.is-out.is-unsure {
+  outline-color: var(--ember);
+}
+@media (prefers-reduced-motion: reduce) {
+  .field__might b {
+    animation: none;
+  }
+}
