@@ -1,0 +1,113 @@
+/* The opening of a game (ui/table/OpeningReveal.tsx): the two battlefields large, then who goes first. */
+.opening {
+  position: absolute;
+  inset: 0;
+  z-index: 48;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+/* Fading out, it lets the mulligan panel beneath take clicks. */
+.opening.is-leaving {
+  pointer-events: none;
+}
+/* Behind everything else in the opening, the owners' names included. */
+.opening__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at 50% 50%, rgba(21, 17, 31, 0.8), rgba(12, 9, 18, 0.94));
+}
+.opening__fields {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 4cqw;
+}
+.opening__field {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+.opening__card {
+  position: relative;
+  overflow: hidden;
+  container-type: size;
+  background: #110d17;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+}
+/* Battlefield scans are portrait with the text turned clockwise, as on the table (.field__art). */
+.opening__art {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100cqh;
+  height: 100cqw;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  object-fit: cover;
+}
+.opening__fallback {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 8px;
+  text-align: center;
+  font-family: var(--font-display);
+  color: var(--text);
+}
+.opening__card.is-blank {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  box-shadow: none;
+}
+.opening__owner {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  white-space: nowrap;
+}
+.is-mine.opening__owner,
+.is-mine.opening__order {
+  color: var(--brass);
+  text-shadow: 0 0 24px rgba(240, 181, 74, 0.5);
+}
+.is-theirs.opening__owner,
+.is-theirs.opening__order {
+  color: var(--glacier);
+  text-shadow: 0 0 24px rgba(111, 208, 238, 0.5);
+}
+.opening__order {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding: 10px 28px 10px calc(28px + 0.32em);
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  background: rgba(16, 12, 22, 0.92);
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: 0.32em;
+  white-space: nowrap;
+}
+.is-mine.opening__order {
+  box-shadow:
+    0 0 40px rgba(240, 181, 74, 0.3),
+    0 12px 32px rgba(0, 0, 0, 0.6);
+}
+.is-theirs.opening__order {
+  box-shadow:
+    0 0 40px rgba(111, 208, 238, 0.3),
+    0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+/* The table's own battlefield cards wait until the large ones arrive; with reduced motion they fade in instead. */
+.board:has(> .opening--show) .field__cardwrap,
+.board:has(> .opening--fly:not(.opening--still)) .field__cardwrap {
+  opacity: 0;
+}
+.board:has(> .opening--still) .field__cardwrap {
+  transition: opacity 0.3s;
+}
