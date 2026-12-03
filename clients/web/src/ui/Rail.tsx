@@ -853,7 +853,9 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
       <h3 className="rail__sub">结算链</h3>
       <ol>
         {items.map((item, i) => {
-          const hidden = item.sourceVisibility === "HIDDEN";
+          // Masked by the server (a face-down source): card number and effect code read "HIDDEN". A source that
+          // merely can no longer be followed (sourceVisibility alone) leaves a public effect, shown as usual.
+          const hidden = item.cardNo === "HIDDEN" || item.effectKind === "HIDDEN";
           const src = (item.sourceObjectId as string) ?? "";
           const no = hidden ? undefined : (item.cardNo as string) ?? objects[src]?.cardNo ?? undefined;
           const info = cardInfo(no);
