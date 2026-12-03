@@ -5,7 +5,8 @@ import type { GameObject, SnapshotPlayer, TableBattlefield } from "../game/types
 import type { HoverHandler } from "./Card";
 import { Art } from "./Art";
 
-export type RenderObject = (id: string, size?: "board" | "hand" | "hero" | "mini" | "rune", opts?: { peek?: boolean }) => ReactNode;
+/** `still`: drawn in place at once, without gliding over from where the object was before (see Battlefield). */
+export type RenderObject = (id: string, size?: "board" | "hand" | "hero" | "mini" | "rune", opts?: { peek?: boolean; still?: boolean }) => ReactNode;
 
 /** Which public pile is open; its cards are read from the live snapshot. */
 export type ZoneView = { title: string; playerId: string; zone: "graveyard" | "banished" } | null;
@@ -262,7 +263,9 @@ export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, h
   const theirSlots = slots.filter((s) => !mySlots.includes(s));
   const renderSlot = (s: (typeof slots)[number]) =>
     s.objectId && objects[s.objectId] ? (
-      render(s.objectId, "board", { peek: s.sidePlayerId === meId || s.controllerId === meId })
+      // Still: a card placed from the hand used to glide over with the hand's shared layout animation and was missing
+      // from its slot while it did (the hand re-lays out at the same time); it now shows in the slot at once.
+      render(s.objectId, "board", { peek: s.sidePlayerId === meId || s.controllerId === meId, still: true })
     ) : (
       <div className="standby-hidden" key={s.slotId} title="对手的待命牌">
         <span className="card__back" />
