@@ -48,6 +48,14 @@ export function useTableHotkeys(onEscape: () => void) {
           confirm.click();
         }
       }
+      // Backspace takes back the last answered step of a half-built selection.
+      if (e.key === "Backspace" && !(e.target instanceof HTMLTextAreaElement)) {
+        const back = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) [data-back]")].pop();
+        if (back) {
+          e.preventDefault();
+          back.click();
+        }
+      }
       // T taps every ready rune.
       if (e.key === "t" || e.key === "T") document.querySelector<HTMLButtonElement>(".dock__runes:not(:disabled)")?.click();
       if (e.code === "Space" && !document.querySelector(".pickbar, .menu, .runebar, .mulligan")) {

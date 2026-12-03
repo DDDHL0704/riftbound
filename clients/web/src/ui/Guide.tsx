@@ -125,6 +125,8 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
         <dd>横置全部符文</dd>
         <dt>Enter</dt>
         <dd>确认当前选择</dd>
+        <dt>退格</dt>
+        <dd>撤回上一步选择</dd>
         <dt>Esc</dt>
         <dd>取消选择、关闭菜单</dd>
       </dl>
