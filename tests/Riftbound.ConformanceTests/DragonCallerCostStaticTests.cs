@@ -142,6 +142,7 @@ public sealed class DragonCallerCostStaticTests
         MatchState state,
         string sourceObjectId)
     {
+        state = PrintedCostFixture.Add(state, "P1", state.CardObjects[sourceObjectId].CardNo!);
         var prompt = ResolutionResult.BuildPrompts(state)["P1"];
         var playCandidate = Assert.Single(
             prompt.Candidates ?? [],

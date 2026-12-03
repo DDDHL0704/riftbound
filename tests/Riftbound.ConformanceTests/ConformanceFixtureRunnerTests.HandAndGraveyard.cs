@@ -1907,7 +1907,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             }
         };
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        var prompt = ResolutionResult.BuildPrompts(PrintedCostFixture.Add(state, "P1", "OGN·008/298"))["P1"];
         var playCandidate = Assert.Single(prompt.Candidates ?? [], candidate => candidate.Action == CommandTypes.PlayCard);
         Assert.DoesNotContain("P1-SPELL-SINFUL-PLEASURE", (playCandidate.Targets ?? []).Select(target => target.Id));
         var metadata = Assert.IsType<Dictionary<string, object?>>(playCandidate.Metadata);

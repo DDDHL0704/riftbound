@@ -348,7 +348,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             passedFocusPlayerIds: []);
 
         var result = await new CoreRuleEngine().ResolveAsync(
-            state,
+            PrintedCostFixture.Add(state, "P1", "OGN·009/298"),
             new PlayerIntent("intent-invalid-move", "P1", "MOVE_UNIT"),
             new MoveUnitCommand("P1-SPELL-HEXTECH-RAY", "BASE", "BATTLEFIELD", []),
             CancellationToken.None);
