@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { motion } from "motion/react";
 import { client } from "../net/client";
 import { cardInfo } from "../game/cards";
+import type { PlayRecord } from "../game/plays";
 import type { HoverHandler } from "./Card";
 
 /*
@@ -126,56 +127,44 @@ export function Stage({ meId }: { meId: string }) {
   );
 }
 
-type Played = { cardNo: string; seq: number };
-let playedSeq = 0;
-
 /**
  * The last card each player played, kept in the right-hand gutter, so a play that resolved while the player
- * looked away can still be read. The opponent's sits above, the player's
- * below, the newer one in front; hovering previews it.
+ * looked away can still be read. The opponent's sits above, the player's below, the newer one in front; hovering
+ * previews it, and clicking opens that side's plays this game. A card with earlier plays behind it shows a pile.
  */
-export function LastPlayed({ meId, onHover }: { meId: string; onHover: HoverHandler }) {
-  const [last, setLast] = useState<Record<string, Played>>({});
-  useEffect(() => {
-    let lastSeq = 0;
-    const take = () => {
-      const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
-      if (!fresh.length) return;
-      lastSeq = fresh[fresh.length - 1].seq;
-      const next: Record<string, Played> = {};
-      for (const e of fresh.flatMap((b) => b.events)) {
-        const p = e.payload ?? {};
-        if (e.kind === "CARD_PLAYED" && typeof p.playerId === "string" && typeof p.cardNo === "string" && cardInfo(p.cardNo))
-          next[p.playerId] = { cardNo: p.cardNo, seq: ++playedSeq };
-      }
-      if (Object.keys(next).length) setLast((cur) => ({ ...cur, ...next }));
-    };
-    take();
-    const unsubscribe = client.subscribe(take);
-    return () => {
-      unsubscribe();
-    };
-  }, []);
-  const opp = Object.entries(last).find(([id]) => id !== meId)?.[1];
-  const mine = last[meId];
-  const newest = Math.max(opp?.seq ?? 0, mine?.seq ?? 0);
+export function LastPlayed({ meId, plays, onHover, onOpen }: { meId: string; plays: PlayRecord[]; onHover: HoverHandler; onOpen: (side: "opp" | "me") => void }) {
+  const lastOf = (mine: boolean) => [...plays].reverse().find((r) => (r.playerId === meId) === mine && r.kind === "play" && cardInfo(r.cards[0]));
+  const countOf = (mine: boolean) => plays.filter((r) => (r.playerId === meId) === mine).length;
+  const opp = lastOf(false);
+  const mine = lastOf(true);
+  const newest = Math.max(opp?.id ?? 0, mine?.id ?? 0);
   return (
     <div className="lastplayed">
-      {([["opp", opp], ["me", mine]] as const).map(([side, card]) =>
-        card ? (
-          <motion.div
-            key={side + card.seq}
-            className={`lastplayed__card lastplayed__card--${side}${card.seq === newest ? " is-newest" : ""}`}
+      {([["opp", opp], ["me", mine]] as const).map(([side, record]) => {
+        const cardNo = record?.cards[0];
+        if (!record || !cardNo) return null;
+        const pile = countOf(side === "me") > 1;
+        return (
+          <motion.button
+            type="button"
+            key={side + record.id}
+            className={`lastplayed__card lastplayed__card--${side}${record.id === newest ? " is-newest" : ""}${pile ? " is-pile" : ""}`}
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
-            onMouseEnter={(e) => onHover(card.cardNo, undefined, e.currentTarget.getBoundingClientRect())}
+            onMouseEnter={(e) => onHover(cardNo, undefined, e.currentTarget.getBoundingClientRect())}
             onMouseLeave={() => onHover(null)}
-            data-card-no={card.cardNo}
+            onClick={(e) => {
+              e.stopPropagation();
+              onHover(null);
+              onOpen(side);
+            }}
+            title={side === "opp" ? "对手本局出牌（H）" : "你本局出牌"}
+            data-card-no={cardNo}
           >
-            <img src={cardInfo(card.cardNo)?.image} alt={cardInfo(card.cardNo)?.name ?? ""} />
-          </motion.div>
-        ) : null,
-      )}
+            <img src={cardInfo(cardNo)?.image} alt={cardInfo(cardNo)?.name ?? ""} />
+          </motion.button>
+        );
+      })}
     </div>
   );
 }
