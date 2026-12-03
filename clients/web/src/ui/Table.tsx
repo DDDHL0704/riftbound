@@ -50,6 +50,7 @@ import { ZoneViewer } from "./table/ZoneViewer";
 import { DeckViewer } from "./table/DeckViewer";
 import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
+import { useAwayAlert } from "./table/awayAlert";
 
 export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
 
@@ -160,6 +161,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (awaitingResponse && !wasAwaiting.current) cue("respond");
     wasAwaiting.current = awaitingResponse;
   }, [awaitingResponse]);
+  // Anything that waits on the player, except windows auto-pass answers, calls them back when they are away.
+  const autoAnswered = (promptType === "STACK_PRIORITY" || promptType === "SPELL_DUEL_FOCUS") && autoPass && !respondable;
+  useAwayAlert(Boolean(prompt?.actionable) && !autoAnswered);
 
   const runRuneCommand = async (cmdType: "TAP_RUNE" | "RECYCLE_RUNE", ids: string[]) => {
     if (!ids.length) return null;
