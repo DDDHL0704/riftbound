@@ -81,7 +81,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                 metadata.CurrentTick,
                 metadata.LastEventSequence,
                 events.Select(recoveredEvent => recoveredEvent.Event).ToArray(),
-                authoritativeState);
+                authoritativeState,
+                commands.LastOrDefault(command => command.Accepted)?.Clock);
         var validationErrors = MatchRecoveryValidator.Validate(
             metadata.RoomId,
             metadata.LastEventSequence,
@@ -149,7 +150,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             select player_id, client_intent_id, command_type,
                    started_tick, completed_tick,
                    started_event_sequence, completed_event_sequence,
-                   accepted, error_message, payload::text, rule_inputs::text
+                   accepted, error_message, payload::text, rule_inputs::text, payload->>'clock' as clock
             from command_log
             where match_id = @match_id
             order by started_event_sequence, completed_event_sequence, id;
@@ -177,7 +178,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             {
                 ErrorCode = errorCode,
                 TypedCommand = ReadTypedCommand(reader.GetString(9)),
-                RuleInputs = reader.IsDBNull(10) ? null : ReadRuleInputs(reader.GetString(10))
+                RuleInputs = reader.IsDBNull(10) ? null : ReadRuleInputs(reader.GetString(10)),
+                Clock = reader.IsDBNull(11) ? null : Deserialize<MatchClockDto>(reader.GetString(11))
             });
         }
 

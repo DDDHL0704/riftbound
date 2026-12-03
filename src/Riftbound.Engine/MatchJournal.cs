@@ -54,6 +54,9 @@ public sealed record MatchJournalEntry(
     public string FaqVersion { get; init; } = FaqVersion == RulesetDefaults.FaqVersion
         ? AuthoritativeState.RuleInputs?.AuthoritySha256 ?? RulesetDefaults.FaqVersion : FaqVersion;
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MatchClockDto? Clock { get; init; }
+
     public void ValidateRuleInputs()
     {
         RuleInputIdentity.RequireCurrentState(AuthoritativeState);

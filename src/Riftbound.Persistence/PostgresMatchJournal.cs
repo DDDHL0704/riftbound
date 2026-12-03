@@ -201,7 +201,8 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
             entry.RulesetVersion,
             entry.FaqVersion,
             entry.RuleInputs,
-            entry.RulesAuditStatus
+            entry.RulesAuditStatus,
+            entry.Clock
         });
     }
 
