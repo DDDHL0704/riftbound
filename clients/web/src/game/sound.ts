@@ -20,6 +20,7 @@ export type Cue =
   | "score-opp"
   | "turn"
   | "respond"
+  | "attention"
   | "win"
   | "loss";
 
@@ -207,6 +208,9 @@ function whoosh(a: AudioContext, at: number, dur: number, gain: number, from: nu
 const lastAt = new Map<Cue, number>();
 
 export function cue(kind: Cue) {
+  // While the page is hidden the away alert (ui/table/awayAlert.ts) calls the player back with its own chime;
+  // the turn gong and the response chime would only stack on it.
+  if (document.hidden && (kind === "turn" || kind === "respond")) return;
   const a = audio();
   if (!a) return;
   const now = a.currentTime;
@@ -285,6 +289,12 @@ export function cue(kind: Cue) {
       // A light two-note chime: something waits on the player, quieter than the turn gong.
       bell(a, now, 880, 0.5, 0.035, 0.5);
       bell(a, now + 0.11, 1175, 0.6, 0.03, 0.6);
+      break;
+    case "attention":
+      // Calling an absent player back: a brighter, louder rising three-note chime than the in-table ones.
+      bell(a, now, 784, 0.6, 0.07, 0.5);
+      bell(a, now + 0.12, 988, 0.6, 0.07, 0.5);
+      bell(a, now + 0.24, 1319, 1.0, 0.08, 0.6);
       break;
     case "win":
       [523, 659, 784, 1047, 1319].forEach((f, i) => bell(a, now + i * 0.11, f, 1.6, 0.07, 0.7));
