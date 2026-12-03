@@ -266,6 +266,22 @@ body:has(.decide .decide__body > *) .rail__title {
   grid-template-columns: auto 1fr;
   gap: 8px;
 }
+.dmg-actions__undo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+/* A count that just changed pops. */
+.dmg-source b,
+.dmgmark__ctl b {
+  display: inline-block;
+  animation: dmg-pop 0.2s ease-out;
+}
+@keyframes dmg-pop {
+  from {
+    transform: scale(1.45);
+  }
+}
 .dmg__row {
   display: flex;
   justify-content: space-between;
@@ -774,6 +790,41 @@ body:has(.decide .decide__body > *) .rail__title {
 }
 .dmgmark.is-lethal .dmgmark__ctl b {
   color: var(--ember);
+}
+/* The card flashes as a point lands on it or comes off. */
+.dmgmark__flash {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+  background: rgba(255, 94, 87, 0.45);
+  pointer-events: none;
+  animation: dmg-flash 0.3s ease-out forwards;
+}
+@keyframes dmg-flash {
+  to {
+    opacity: 0;
+  }
+}
+/* The target the plan must finish first: its outline breathes. */
+.dmgmark.is-next .dmgmark__hit {
+  animation: dmg-next 1s ease-in-out infinite alternate;
+}
+@keyframes dmg-next {
+  to {
+    box-shadow:
+      0 0 0 3px var(--brass-hi),
+      0 0 26px rgba(255, 210, 122, 0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dmg-source b,
+  .dmgmark__ctl b,
+  .dmgmark.is-next .dmgmark__hit {
+    animation: none;
+  }
+  .dmgmark__flash {
+    display: none;
+  }
 }
 /* Combat order: bulwark first (先), back row last (后). */
 .dmgmark__order {
