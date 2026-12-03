@@ -58,7 +58,7 @@
   z-index: 40;
   width: min(600px, 92%);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 14px;
   padding: 12px 16px;
   border: 1px solid rgba(255, 241, 184, 0.55);
@@ -79,7 +79,6 @@
   display: grid;
   gap: 8px;
   min-width: 0;
-  padding-right: 40px;
 }
 .pickbar p {
   margin: 0;
@@ -124,14 +123,86 @@
   padding-top: 6px;
   border-top: 1px solid var(--line);
 }
+/* Cancel at the top, the step's one way forward (leave it empty, or confirm) at the bottom: always in the same place. */
+.pickbar__side {
+  display: grid;
+  align-content: space-between;
+  justify-items: end;
+  gap: 8px;
+}
 .pickbar__cancel {
-  position: absolute;
-  top: 10px;
-  right: 14px;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--muted);
   cursor: pointer;
+}
+.pickbar__cancel:hover {
+  color: var(--text);
+}
+/* The steps of the action: answered ones (click to take back), the one being answered, the ones still to come. */
+.pickbar__trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.pickbar__trail li + li::before {
+  content: "›";
+  margin-right: 6px;
+  color: var(--muted);
+}
+.pickbar__done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px 0 10px;
+  border: 1px solid rgba(240, 181, 74, 0.6);
+  border-radius: 999px;
+  background: rgba(240, 181, 74, 0.14);
+  color: var(--brass-hi);
+  font-size: 12px;
+  cursor: pointer;
+  animation: pick-done-in 0.18s ease-out;
+}
+.pickbar__done span {
+  color: var(--muted);
+  font-size: 10px;
+}
+.pickbar__done:hover {
+  border-color: var(--ember);
+  background: rgba(255, 94, 87, 0.14);
+}
+.pickbar__done:hover span {
+  color: var(--ember);
+}
+.pickbar__now {
+  color: var(--legal);
+  font-weight: 700;
+}
+.pickbar__later {
+  color: var(--muted);
+}
+@keyframes pick-done-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+/* The next step's options come in. */
+.pickbar__choices {
+  animation: pick-step-in 0.16s ease-out;
+}
+@keyframes pick-step-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
 }
 
 .banner {

@@ -9,6 +9,8 @@ export type Pick = {
   group: string[];
   /** Total recycled power the server's cost quote says this play needs (target taxes included). */
   powerNeed?: number;
+  /** The answer given at each step so far (null: an optional step left empty), so any step can be taken back. */
+  trail?: (string | null)[];
 };
 
 /** Prefix of the pseudo-choices that add or remove a unit from a group move. */
@@ -93,7 +95,22 @@ export function applyChoice(pick: Pick, step: ActionStep, choiceId: string): Pic
     sel.optionalCosts = [...sel.optionalCosts.filter((c) => !isTap(c) && !isRecycle(c)), choiceId, ...sel.optionalCosts.filter((c) => isTap(c) || isRecycle(c))];
   else if (step.mode) sel.modeTargets = { ...sel.modeTargets, [step.mode]: [...(sel.modeTargets?.[step.mode] ?? []), choiceId] };
   else sel.targets.push(choiceId);
-  return { ...pick, sel, step: pick.step + 1 };
+  return { ...pick, sel, step: pick.step + 1, trail: [...(pick.trail ?? []), choiceId] };
+}
+
+/** Leaves the current optional step empty. */
+export function skipped(pick: Pick): Pick {
+  return { ...pick, step: pick.step + 1, trail: [...(pick.trail ?? []), null] };
+}
+
+/**
+ * The pick as it stood before step `k` was answered: that answer and every later one are taken back. The
+ * selection is rebuilt from the start, so costs and quotes that depended on the old targets go too.
+ */
+export function rewind(pick: Pick, k: number): Pick {
+  let p: Pick = { action: pick.action, sel: { targets: [], optionalCosts: [...pick.action.presetCosts] }, step: 0, group: pick.group, trail: [] };
+  for (const id of (pick.trail ?? []).slice(0, k)) p = id == null ? skipped(p) : applyChoice(p, p.action.steps[p.step], id);
+  return p;
 }
 
 /** Power the play still needs from recycles: the quote's figure when we have one, else the printed shortfall. */
