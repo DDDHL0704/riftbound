@@ -243,9 +243,11 @@ type BattlefieldProps = {
   legal: Map<string, string>;
   hover: HoverHandler;
   related: boolean;
+  /** Picked in a card choice, or the same battlefield is under the pointer in the decision box. */
+  mark?: "picked" | "linked" | null;
 };
 
-export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, hover, related }: BattlefieldProps) {
+export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, hover, related, mark }: BattlefieldProps) {
   const info = cardInfo(bf.cardNo);
   const mine = bf.unitsBySide[meId] ?? [];
   const theirs = oppId ? bf.unitsBySide[oppId] ?? [] : [];
@@ -269,7 +271,7 @@ export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, h
     );
   return (
     <section
-      className={`field field--${owner}${bf.contested ? " field--contested" : ""}${isLegal ? " is-legal" : ""}${related ? " field--focus" : ""}`}
+      className={`field field--${owner}${bf.contested ? " field--contested" : ""}${isLegal ? " is-legal" : ""}${mark ? ` is-${mark}` : ""}${related ? " field--focus" : ""}`}
       onClick={onZone([bf.battlefieldObjectId, `BATTLEFIELD:${bf.battlefieldObjectId}`])}
       data-oid={bf.battlefieldObjectId}
       data-drop={`BATTLEFIELD:${bf.battlefieldObjectId}`}
