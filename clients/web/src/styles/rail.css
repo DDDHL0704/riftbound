@@ -8,12 +8,6 @@
   }
 }
 
-@media (max-width: 1080px) {
-  .dp__peek {
-    right: 360px;
-  }
-}
-
 @media (max-width: 860px) {
   .packs__cards {
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
@@ -31,9 +25,6 @@
   .dp {
     position: static;
     max-height: none;
-  }
-  .dp__peek {
-    display: none;
   }
   .setup__head {
     flex-wrap: wrap;
