@@ -569,6 +569,7 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
   return (
     <div className="panel">
       {md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
+      {choice.stepLabel && <p className="small">{choice.stepLabel}</p>}
       <div className={`choices${[...choices, ...seenOnly].some((c) => objects[c.id] || choiceCardNo(c.label, c.id)) ? " choices--cards" : ""}`}>
         {choices.map((c) => {
           const o = objects[c.id];
