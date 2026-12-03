@@ -41,7 +41,7 @@ import {
 } from "./table/hooks";
 import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
-import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, targetTaken, toggleCost, type Pick } from "./table/pick";
+import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, rewind, skipped, targetTaken, toggleCost, type Pick } from "./table/pick";
 import { PickBar } from "./table/PickBar";
 import { ResultPanel } from "./table/ResultPanel";
 import { RuneBar } from "./table/RuneBar";
@@ -378,7 +378,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   const skipStep = () => {
     if (!pick || !currentStep || currentStep.required) return;
-    advance({ ...pick, step: pick.step + 1 });
+    advance(skipped(pick));
   };
 
   /** Starts an action; a drop location that answers the first step is applied right away. */
@@ -807,6 +807,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 onToggleCost={(id) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: toggleCost(pick, id) } })}
                 onSetCosts={(costs) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: costs } })}
                 onConfirm={() => submitPick(pick)}
+                onBack={(k) => setPick(rewind(pick, k))}
                 onCancel={() => setPick(null)}
               />
             )}
