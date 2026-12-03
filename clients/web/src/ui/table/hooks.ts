@@ -40,12 +40,18 @@ export function useTableHotkeys(onEscape: () => void) {
       // Space presses the dock's main button (pass / pass focus / end turn), outside text fields
       // and never while a selection is half built.
       if (e.target instanceof HTMLInputElement || e.repeat) return;
-      // Enter confirms a half-built selection once it is complete.
+      // Enter confirms a half-built selection once it is complete; otherwise it starts a bullet comment.
       if (e.key === "Enter") {
         const confirm = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) button")].find((b) => b.textContent?.startsWith("确认") && !b.disabled);
+        const chat = document.querySelector<HTMLInputElement>(".chatbox input");
+        // A focused button keeps its own Enter, so a dialog's button still answers to it.
+        const pressing = e.target instanceof HTMLElement && e.target.closest("button, a, select, textarea");
         if (confirm) {
           e.preventDefault();
           confirm.click();
+        } else if (chat && !pressing) {
+          e.preventDefault();
+          chat.focus();
         }
       }
       // T taps every ready rune.
