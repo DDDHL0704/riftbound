@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -9,6 +10,73 @@ public sealed class ReturnToBaseLocationOpeningTests
 {
     private const string Raider = "OGN·191/298";
     private const string BattleOrFlight = "OGN·168/298";
+
+    [Fact]
+    public async Task SirenOnlyOffersFriendlyBattlefieldUnitsAndMovesTheSelectedUnitToBase()
+    {
+        const string siren = "OGN·184/298", poro = "OGN·052/298";
+        const string homeField = "OGN·276/298", enemyField = "OGN·294/298";
+        var game = await BattlefieldOpening.Start("siren-return-to-base-opening", homeField, enemyField,
+            p1Roles: ("OGN·259/298", "OGN·205/298"), p1MainCards: [siren, siren, siren, poro, poro, poro]);
+        var home = game.Battlefield("P1", homeField);
+        var away = game.Battlefield("P2", enemyField);
+        await game.Act("P1", new EndTurnCommand());
+        var enemy = await game.PlayUnitToBase("P2");
+        await game.Act("P2", new EndTurnCommand());
+
+        for (var round = 0; round < 33 && (Hand(siren).Length == 0 || Hand(poro).Length < 2 || ReadyRunes().Length < 6); round++)
+            await game.Round();
+
+        var source = Assert.Single(Hand(siren).Take(1));
+        var allies = Hand(poro);
+        Assert.True(allies.Length >= 2);
+        await Play(source, siren);
+        await Play(allies[0], poro);
+        await Play(allies[1], poro);
+        await game.Act("P1", new EndTurnCommand());
+        await game.MoveToUncontrolledBattlefield(enemy, away, "P2");
+        await game.PassResponses();
+        await game.Act("P2", new EndTurnCommand());
+        await game.MoveToUncontrolledBattlefield(allies[0], home);
+        await game.PassResponses();
+        await game.Act("P1", new TapRuneCommand(ReadyRunes()[0]));
+
+        var requirements = (game.PromptFor("P1").Candidates ?? [])
+            .Where(candidate => candidate.Enabled && candidate.Action == CommandTypes.ActivateAbility)
+            .SelectMany(candidate => candidate.Metadata?.GetValueOrDefault("sourceRequirements")
+                as IEnumerable<IReadOnlyDictionary<string, object?>> ?? []);
+        var requirement = Assert.Single(requirements, row => Equals(source, row["sourceObjectId"]));
+        Assert.Equal(1, Assert.IsType<int>(requirement["manaCost"]));
+        var byIndex = JsonSerializer.SerializeToElement(requirement["targetChoicesByIndex"], new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var target = Assert.Single(byIndex.GetProperty("0").EnumerateArray()).GetProperty("id").GetString();
+        Assert.Equal(allies[0], target);
+        var mana = game.State.RunePools["P1"].Mana;
+        var ability = Assert.IsType<string>(requirement["abilityId"]);
+        await game.Act("P1", new ActivateAbilityCommand(source, ability, [allies[0]]));
+        Assert.Equal(mana - 1, game.State.RunePools["P1"].Mana);
+        Assert.True(game.State.CardObjects[source].IsExhausted);
+        Assert.Equal(home, game.State.ObjectLocations[allies[0]].BattlefieldObjectId);
+        await game.PassResponses();
+        Assert.All(allies.Take(2), ally => Assert.Contains(ally, game.State.PlayerZones["P1"].Base));
+        Assert.True(game.State.CardObjects[allies[0]].IsExhausted);
+        Assert.Equal(away, game.State.ObjectLocations[enemy].BattlefieldObjectId);
+        await game.Replay();
+
+        string[] Hand(string card) => game.State.PlayerZones["P1"].Hand.Where(id => game.State.CardObjects[id].CardNo == card).ToArray();
+
+        string[] ReadyRunes() => game.State.PlayerZones["P1"].Base.Where(id =>
+            !game.State.CardObjects[id].IsExhausted && game.State.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)).ToArray();
+
+        async Task Play(string id, string card)
+        {
+            var taps = ReadyRunes().Take(2).Select(rune => $"TAP_RUNE:{rune}").ToArray();
+            var play = new PlayCardCommand(id, card, [], OptionalCosts: taps, Destination: "BASE");
+            var quote = await game.Quote("P1", play);
+            Assert.True(quote.CanPay, quote.Message);
+            await game.Act("P1", play);
+            await game.PassResponses();
+        }
+    }
 
     [Theory]
     [InlineData(Raider, false)]
