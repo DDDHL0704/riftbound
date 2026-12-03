@@ -82,7 +82,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const [runeSel, setRuneSel] = useState<string[]>([]);
   const autoPass = useAutoPassPreference();
   const recent = useOpponentArrivals(snapshot, meId);
-  const banner = useTurnBanner(snapshot, meId);
 
   // Drops act through the latest handlers: auto-pay quotes and prompts change after the drag starts.
   const { drag, dragRef, suppressClick, begin: beginCardDrag } = useCardDrag(
@@ -127,6 +126,68 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   useEffect(() => {
     if (promptType !== "MULLIGAN") setMulligan([]);
   }, [promptType]);
+
+  // The mulligan panel stays up until both players are done, plus the time the last exchange takes
+  // to play out. `swap` is the player's sent swap: `out` the cards set aside, `hand` the hand before,
+  // `at` when the new cards arrived.
+  const inMulligan = snapshot.timing.phase === "MULLIGAN";
+  const [swap, setSwap] = useState<{ out: string[]; hand: string[]; at?: number } | null>(null);
+  // The server keeps the kept cards first and appends the draws (a first-turn draw may follow them).
+  const drawn = swap ? me.zones.hand.filter((id) => !swap.hand.includes(id)).slice(0, swap.out.length) : [];
+  // Each draw takes the slot of a card it replaced, so the hand does not reshuffle in front of the player.
+  const mulliganHand = (() => {
+    if (!swap || !drawn.length) return me.zones.hand;
+    let k = 0;
+    return swap.hand.flatMap((id) => (swap.out.includes(id) ? (k < drawn.length ? [drawn[k++]] : []) : [id]));
+  })();
+  useEffect(() => {
+    if (swap && drawn.length && !swap.at) setSwap({ ...swap, at: Date.now() });
+  }, [swap, drawn.length]);
+  useEffect(() => {
+    if (!swap || inMulligan) return;
+    const t = setTimeout(() => setSwap(null), swap.at ? Math.max(0, swap.at + 2400 + drawn.length * 160 - Date.now()) : 600);
+    return () => clearTimeout(t);
+  }, [swap, inMulligan, drawn.length]);
+  const submitMulligan = () => {
+    const out = mulligan;
+    if (out.length) setSwap({ out, hand: me.zones.hand });
+    void client.submit({ cmdType: "MULLIGAN", handObjectIds: out }).then((r) => {
+      if (!r?.accepted) setSwap(null);
+    });
+  };
+
+  // The opponent's exchange: only how many and which slots are public. `oppGen` counts the swaps per
+  // slot so a swapped back is replaced by a new one; `oppSwapping` holds the panel while it plays.
+  const [oppGen, setOppGen] = useState<Record<number, number>>({});
+  const [oppSwapping, setOppSwapping] = useState(false);
+  const seenBatch = useRef(state.eventBatches.at(-1)?.seq ?? 0);
+  useEffect(() => {
+    const fresh = state.eventBatches.filter((b) => b.seq > seenBatch.current);
+    if (!fresh.length) return;
+    seenBatch.current = fresh[fresh.length - 1].seq;
+    for (const e of fresh.flatMap((b) => b.events)) {
+      const p = e.payload ?? {};
+      const count = Number(p.setAsideCount) || 0;
+      if (e.kind !== "MULLIGAN_COMPLETED" || p.playerId === meId || !count) continue;
+      const size = opp?.zones.handHidden ?? count;
+      // Older servers send only the count; then the rightmost backs stand in for the swapped ones.
+      const slots = Array.isArray(p.setAsidePositions) ? (p.setAsidePositions as unknown[]).map(Number) : Array.from({ length: count }, (_, i) => size - count + i);
+      setOppGen((g) => {
+        const next = { ...g };
+        for (const i of slots) next[i] = (next[i] ?? 0) + 1;
+        return next;
+      });
+      setOppSwapping(true);
+    }
+  }, [state.eventBatches]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!oppSwapping) return;
+    const t = setTimeout(() => setOppSwapping(false), 1900);
+    return () => clearTimeout(t);
+  }, [oppSwapping, oppGen]);
+  const showMulligan = inMulligan || Boolean(swap) || oppSwapping;
+  const banner = useTurnBanner(snapshot, meId, showMulligan);
+
 
   useViewportFit();
   useTableHotkeys(() => {
@@ -763,12 +824,25 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           />
 
           <AnimatePresence>
-            {promptType === "MULLIGAN" && prompt?.actionable && (
-              <MulliganPanel hand={me.zones.hand} objects={objects} mulligan={mulligan} pending={state.pending} order={firstTurnText} onCard={onObject} />
+            {showMulligan && (
+              <MulliganPanel
+                hand={mulliganHand}
+                objects={objects}
+                mulligan={swap ? swap.out : mulligan}
+                pending={state.pending}
+                order={firstTurnText}
+                choosing={promptType === "MULLIGAN" && Boolean(prompt?.actionable) && !swap}
+                swapping={Boolean(swap)}
+                waiting={inMulligan && !(promptType === "MULLIGAN" && prompt?.actionable)}
+                fresh={drawn}
+                opponent={{ count: opp?.zones.handHidden ?? 0, choosing: inMulligan && !opp?.mulliganCompleted, gen: oppGen }}
+                onCard={onObject}
+                onSubmit={submitMulligan}
+              />
             )}
           </AnimatePresence>
 
-          <div className={`hand${promptType === "MULLIGAN" ? " hand--mulligan" : ""}`} aria-label="你的手牌">
+          <div className={`hand${promptType === "MULLIGAN" || showMulligan ? " hand--mulligan" : ""}`} aria-label="你的手牌">
             {me.zones.hand.map((id, i) => {
               const n = me.zones.hand.length;
               const spread = Math.min(5, 40 / Math.max(n, 1));
