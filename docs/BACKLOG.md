@@ -1225,6 +1225,8 @@
 
 ## 开发试玩（N 线）
 
+- [x] **对局弹幕（Q 线，服务端）**。同房入座玩家可以发 1 到 40 个字，每人每房 10 秒最多 5 条。服务端通过 SignalR 转发，弹幕只在当下可见，不进入对局记录。网页由 Claude 接入。
+
 - [x] **天崩地裂、战争集结无法打出（X 线，12-03 试玩）**。天崩地裂的提示、报价和结算按敌方单位是否占领战场判断。战争集结在红色符能不可取得时从可打出列表移除，所有带颜色符能费用的牌共用此检查。RB-XDWJCH 第 34、35 步复验通过，第 53、55 步的实际报价参数和提交费用在试玩版及主干的隔离副本均通过。核心 170.11.a、355.9.b、131.3、135.2.e.4–6、356.4、357.1–357.1.a。服务端 [#868](https://github.com/DDDHL0704/riftbound/pull/868)、[#874](https://github.com/DDDHL0704/riftbound/pull/874) 和网页缺色提示 [#873](https://github.com/DDDHL0704/riftbound/pull/873) 均已合入。
 
 - [x] **从旧局续开**。`Development` 下可列出本人未结束的对局，区分直接返回原房和从快照开新房。后者检查已登记的玩家密钥，沿用双方原局面，保存独立恢复基线。真实 PostgreSQL 分区 2 通过断线重连和续开后冷恢复。见 [ADR 0008](adr/0008-development-match-resume.md)、[续开 #736](https://github.com/DDDHL0704/riftbound/pull/736)、[身份与恢复 #758](https://github.com/DDDHL0704/riftbound/pull/758)及[实库验收](https://github.com/DDDHL0704/riftbound/actions/runs/46405889977)。
