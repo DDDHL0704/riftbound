@@ -19364,7 +19364,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 : BattlefieldLocalRules.Battlefield(state, objectId) is not null,
             CardTargetScopes.FriendlyUnitThenEnemyBattlefield => targetIndex == 0
                 ? IsPlayerControlledFieldUnitObject(state, playerId, objectId)
-                : IsEnemyBattlefieldObject(state, playerId, objectId),
+                : IsEnemyOccupiedBattlefield(state, playerId, objectId),
             CardTargetScopes.FriendlyEquipmentThenBattlefield => targetIndex == 0
                 ? IsFriendlyEquipmentObject(state, playerId, objectId)
                 : BattlefieldLocalRules.Battlefield(state, objectId) is not null,
@@ -20255,17 +20255,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var location = FindFieldObjectLocation(state.PlayerZones, objectId);
         return location is not null
             && !string.Equals(location.Value.PlayerId, playerId, StringComparison.Ordinal)
-            && state.CardObjects.TryGetValue(objectId, out var cardObject)
-            && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, location.Value.PlayerId);
-    }
-
-    private static bool IsEnemyBattlefieldObject(MatchState state, string playerId, string objectId)
-    {
-        var location = FindFieldObjectLocation(state.PlayerZones, objectId);
-        var controllerId = location is null ? null : BattlefieldLocalRules.AtObject(state, objectId)?.ControllerId ?? location.Value.PlayerId;
-        return location is not null
-            && string.Equals(location.Value.Zone, "BATTLEFIELD", StringComparison.Ordinal)
-            && !string.Equals(controllerId, playerId, StringComparison.Ordinal)
             && state.CardObjects.TryGetValue(objectId, out var cardObject)
             && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, location.Value.PlayerId);
     }
@@ -21899,7 +21888,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardTargetScopes.FriendlyUnit => "个友方单位作为目标",
         CardTargetScopes.FriendlyUnitThenBattlefield => "个目标（先选友方单位，再选战场）",
         CardTargetScopes.UnitThenRunes => "个目标（先选单位，再选符文）",
-        CardTargetScopes.FriendlyUnitThenEnemyBattlefield => "个目标（先选友方单位，再选敌方战场）",
+        CardTargetScopes.FriendlyUnitThenEnemyBattlefield => "个目标（先选友方单位，再选敌方占领的战场）",
         CardTargetScopes.FriendlyEquipmentThenBattlefield => "个目标（先选友方装备，再选战场）",
         CardTargetScopes.EnemyBattlefield => "处敌方战场作为目标",
         CardTargetScopes.ControlledBattlefieldThenFriendlyUnit => "个目标（先选你控制的战场，再选位于别处的友方单位）",
