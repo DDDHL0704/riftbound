@@ -49,7 +49,7 @@
 
 /* The viewer's own deck during a game: the setup screen's deck preview, inside the zone viewer box. */
 .deckview {
-  width: min(560px, 92%);
+  width: min(760px, 92%);
 }
 .deckview .dp {
   position: static;
@@ -59,7 +59,4 @@
   border: 0;
   padding: 0;
   background: none;
-}
-.deckview .dp__list li.is-out {
-  opacity: 0.4;
 }

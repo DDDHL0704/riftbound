@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { client, type ClientState } from "../net/client";
-import { cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
-import { PeekImage } from "./Card";
+import { cardInfo } from "../game/cards";
+import { DeckPreview } from "./DeckPreview";
 import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
 import { MIX_MAX_PACKS, MIX_MIN_PACKS, packMixLabel, readPoolInfo } from "../game/sealed";
 import { deckProblems, newDeckFrom, parseDeck, saveDeck, useCustomDecks, type CustomDeck } from "../game/decks";
@@ -648,115 +648,6 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
       </section>
       )}
     </main>
-  );
-}
-
-/** Sections of the main deck, in the order a player reads a list. */
-const SECTIONS: [string, (category: string) => boolean][] = [
-  ["单位", (c) => c.includes("单位")],
-  ["法术", (c) => c.includes("法术")],
-  ["装备", (c) => c.includes("装备")],
-];
-
-/**
- * The chosen deck at a glance: its key cards, the main deck by type and cost, the cost curve and runes.
- * In a game, `left` gives how many copies of each main-deck card are still in the deck.
- */
-export function DeckPreview({ deck, left }: { deck: PreconstructedDeck; left?: Map<string, number> }) {
-  useCards(); // re-render once card names and images arrive
-  const [peek, setPeek] = useState<string | null>(null);
-  const rows = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const no of deck.mainDeck) counts.set(no, (counts.get(no) ?? 0) + 1);
-    return [...counts].map(([no, n]) => ({ no, n, info: cardInfo(no) })).sort((a, b) => (a.info?.cost ?? 99) - (b.info?.cost ?? 99) || (a.info?.name ?? a.no).localeCompare(b.info?.name ?? b.no, "zh"));
-  }, [deck]);
-  const curve = useMemo(() => {
-    const bins = Array.from({ length: 8 }, () => 0);
-    for (const no of deck.mainDeck) bins[Math.min(7, cardInfo(no)?.cost ?? 0)]++;
-    return bins;
-  }, [deck, rows]); // eslint-disable-line react-hooks/exhaustive-deps
-  const peak = Math.max(1, ...curve);
-  const runes = useMemo(() => {
-    const byColor = new Map<string, number>();
-    for (const no of deck.runeDeck) {
-      const color = cardInfo(no)?.colors?.[0] ?? "colorless";
-      byColor.set(color, (byColor.get(color) ?? 0) + 1);
-    }
-    return [...byColor];
-  }, [deck, rows]); // eslint-disable-line react-hooks/exhaustive-deps
-  const other = rows.filter((r) => !SECTIONS.some(([, test]) => test(r.info?.category ?? "")));
-
-  const thumb = (no: string, label: string) => (
-    <figure className="dp__key" key={label + no} onMouseEnter={() => setPeek(no)} onMouseLeave={() => setPeek(null)}>
-      {cardInfo(no)?.image ? <img src={cardInfo(no)!.image} alt="" loading="lazy" /> : <span className="dp__keyname">{cardName(no)}</span>}
-      <figcaption>
-        <span className="muted">{label}</span> {cardName(no)}
-      </figcaption>
-    </figure>
-  );
-  const list = (title: string, items: typeof rows) =>
-    items.length > 0 && (
-      <div className="dp__section" key={title}>
-        <h4>
-          {title} <span className="muted">{items.reduce((a, r) => a + r.n, 0)}</span>
-        </h4>
-        <ul>
-          {items.map((r) => (
-            <li key={r.no} className={left?.get(r.no) === 0 ? "is-out" : undefined} onMouseEnter={() => setPeek(r.no)} onMouseLeave={() => setPeek(null)}>
-              <span className="dp__cost">{r.info?.cost ?? "–"}</span>
-              <span className="dp__dots">
-                {(r.info?.colors ?? []).map((c) => (
-                  <i key={c} style={{ background: COLOR_HEX[c] ?? COLOR_HEX.colorless }} />
-                ))}
-              </span>
-              <span className="dp__name">{r.info?.name ?? r.no}</span>
-              <span className="dp__count">{left ? `${left.get(r.no) ?? r.n}/${r.n}` : `×${r.n}`}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-
-  return (
-    <aside className="dp" aria-label={`卡组预览：${deck.name}`}>
-      {deck.name && <h3 className="dp__title">{deck.name}</h3>}
-      {deck.description && <p className="dp__desc">{deck.description}</p>}
-      <div className="dp__keys">
-        {thumb(deck.legendCardNo, "传奇")}
-        {thumb(deck.championCardNo, "英雄")}
-      </div>
-      <div className="dp__fields">
-        <span className="muted">战场</span>
-        {deck.battlefields.map((no) => (
-          <span key={no} className="chip" onMouseEnter={() => setPeek(no)} onMouseLeave={() => setPeek(null)}>
-            {cardName(no)}
-          </span>
-        ))}
-      </div>
-      <div className="dp__stats">
-        <div className="dp__curve" aria-label="费用曲线">
-          {curve.map((n, cost) => (
-            <div key={cost} className="dp__bar" title={`${cost === 7 ? "7+" : cost} 费：${n} 张`}>
-              <span style={{ height: `${(n / peak) * 100}%` }}>{n > 0 && <b>{n}</b>}</span>
-              <small>{cost === 7 ? "7+" : cost}</small>
-            </div>
-          ))}
-        </div>
-        <div className="dp__runes" aria-label="符文">
-          <span className="muted">符文 {deck.runeDeck.length}</span>
-          {runes.map(([color, n]) => (
-            <span key={color} className="dp__rune">
-              <i style={{ background: COLOR_HEX[color] ?? COLOR_HEX.colorless }} />×{n}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div className="dp__list">
-        {SECTIONS.map(([title, test]) => list(title, rows.filter((r) => test(r.info?.category ?? ""))))}
-        {list("其他", other)}
-      </div>
-      {peek && <PeekImage cardNo={peek} className="dp__peek" />}
-    </aside>
   );
 }
 
