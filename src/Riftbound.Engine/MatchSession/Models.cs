@@ -787,6 +787,8 @@ public interface IMatchSession
 
     SnapshotDto SnapshotFor(string playerId);
 
+    long? TickForSeatedPlayer(string playerId);
+
     ActionPromptDto PromptFor(string playerId);
 
     ValueTask<PlayCostQuoteDto> PreviewPlayCardAsync(string playerId, PlayCostPreviewRequestDto request, CancellationToken cancellationToken);
