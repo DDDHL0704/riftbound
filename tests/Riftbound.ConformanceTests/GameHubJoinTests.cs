@@ -17985,7 +17985,9 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingGameClient(Action<WsServerMessage>? forwardChat = null) : IGameClient
+    private sealed class RecordingGameClient(
+        Action<WsServerMessage>? forwardChat = null,
+        Action<WsServerMessage>? forwardPing = null) : IGameClient
     {
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
@@ -17996,6 +17998,8 @@ public sealed partial class GameHubJoinTests
         public List<WsServerMessage> EventMessages { get; } = [];
 
         public List<WsServerMessage> ChatMessages { get; } = [];
+
+        public List<WsServerMessage> PingMessages { get; } = [];
 
         public List<WsServerMessage> Errors { get; } = [];
 
@@ -18029,6 +18033,13 @@ public sealed partial class GameHubJoinTests
         {
             ChatMessages.Add(message);
             forwardChat?.Invoke(message);
+            return Task.CompletedTask;
+        }
+
+        public Task Ping(WsServerMessage message)
+        {
+            PingMessages.Add(message);
+            forwardPing?.Invoke(message);
             return Task.CompletedTask;
         }
 

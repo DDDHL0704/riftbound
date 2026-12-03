@@ -26,7 +26,8 @@ public enum MessageType
     MATCHMAKING,
     PING,
     PONG,
-    CHAT
+    CHAT,
+    TABLE_PING
 }
 
 public sealed record WsClientMessage(
@@ -52,6 +53,10 @@ public sealed record ChatMessageDto(string MessageId, string PlayerId, string Te
 
 public sealed record ChatReceiptDto(bool Accepted, string? MessageId, string? ErrorCode, string? ErrorMessage);
 
+public sealed record PingMessageDto(string PingId, string PlayerId, string TargetId, DateTimeOffset SentAt);
+
+public sealed record PingReceiptDto(bool Accepted, string? PingId, string? ErrorCode, string? ErrorMessage);
+
 public static class ErrorCodes
 {
     public const string PlayerIdRequired = "PLAYER_ID_REQUIRED";
@@ -72,6 +77,7 @@ public static class ErrorCodes
     public const string InvalidTarget = "INVALID_TARGET";
     public const string InvalidPayload = "INVALID_PAYLOAD";
     public const string ChatRateLimited = "CHAT_RATE_LIMITED";
+    public const string PingRateLimited = "PING_RATE_LIMITED";
     public const string CardNotInHand = "CARD_NOT_IN_HAND";
     public const string InvalidDeck = "INVALID_DECK";
     public const string UnsupportedCardBehavior = "UNSUPPORTED_CARD_BEHAVIOR";
