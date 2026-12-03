@@ -33,11 +33,13 @@ import {
   useCardNameHover,
   useHoverAutoClear,
   useOpponentArrivals,
+  usePointedLink,
   useResultSounds,
   useTableHotkeys,
   useTurnBanner,
   useViewportFit,
 } from "./table/hooks";
+import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
 import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, targetTaken, toggleCost, type Pick } from "./table/pick";
 import { PickBar } from "./table/PickBar";
@@ -50,6 +52,9 @@ import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 
 export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
+
+/** Zones whose cards lie face up on the board (piles such as the trash open in a viewer instead). */
+const ON_TABLE = new Set(["BASE", "BATTLEFIELD", "HAND", "LEGEND", "CHAMPION"]);
 
 export function Table({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot; prompt: Prompt | null }) {
   const meId = state.handle;
@@ -103,6 +108,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     for (const c of first.choices) for (const id of choiceObjectIds(c)) map.set(id, c.id);
     return { md, map };
   }, [prompt]);
+  // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
+  const cardChoice = useCardChoice(prompt);
+  const link = usePointedLink();
   const answerRule = (choiceId: string) =>
     void client.submit({ cmdType: "PAY_COST", paymentId: ruleChoice!.md.paymentId, paymentWindow: ruleChoice!.md.paymentWindow, paymentChoiceIds: [choiceId] });
   // What the last submitted action chose stays marked while the server asks the rest of it.
@@ -246,13 +254,26 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (!pick && ruleChoice) return ruleChoice.map;
     if (costUnits.size) return costUnits;
     const map = new Map<string, string>();
+    if (!pick && cardChoice && !cardChoice.confirmOne) {
+      for (const c of cardChoice.choices) if (objects[c.id]) map.set(c.id, c.id);
+      return map;
+    }
     for (const choice of stepChoices) {
       if (pick && (targetTaken(pick, choice.id) || pick.sel.optionalCosts.includes(choice.id))) continue;
       for (const id of choiceObjectIds(choice)) map.set(id, choice.id);
     }
     for (const id of peers) map.set(id, GROUP + id);
     return map;
-  }, [stepChoices, peers, pick, ruleChoice, costUnits]);
+  }, [stepChoices, peers, pick, ruleChoice, costUnits, cardChoice, objects]);
+  // When every card on offer is out on the table, the decision box waits at the board's edge so they can be clicked there.
+  const choiceOnTable = Boolean(
+    cardChoice &&
+      !cardChoice.confirmOne &&
+      cardChoice.choices.length > 0 &&
+      cardChoice.choices.every((c) => legal.has(c.id) && ON_TABLE.has(String(objects[c.id]?.location?.zone ?? ""))),
+  );
+  // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike.
+  const badges = useMemo(() => duplicateBadges([...legal.keys()], objects), [legal, objects]);
 
   const submitPick = (picked: Pick) => {
     setPick(null);
@@ -415,6 +436,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       answerRule(ruleChoice.map.get(id)!);
       return;
     }
+    if (cardChoice && legal.has(id)) {
+      cardChoice.toggle(id);
+      return;
+    }
     if (isRune(id) && (tapIds.has(id) || recycleIds.has(id))) {
       setRuneSel((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
       return;
@@ -438,6 +463,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (rule) {
       e.stopPropagation();
       answerRule(rule);
+      return;
+    }
+    // A battlefield offered in the decision box's card choice.
+    const offered = !pick && cardChoice ? zoneIds.find((z) => legal.has(z)) : undefined;
+    if (offered) {
+      e.stopPropagation();
+      cardChoice!.toggle(offered);
       return;
     }
     if (!pick) {
@@ -482,7 +514,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const inGroup = Boolean(pick?.group.includes(id));
     if (menuFor === id || pick?.action.sourceObjectId === id || mulligan.includes(id) || pick?.sel.targets.includes(id) || inGroup || runeSel.includes(id))
       marks.push("selected");
-    if ((pick || ruleChoice) && legal.has(id) && !inGroup) marks.push("legal");
+    const chosenCard = !pick && Boolean(cardChoice?.picked.includes(id));
+    if (chosenCard) marks.push("selected");
+    if ((pick || ruleChoice || cardChoice) && legal.has(id) && !inGroup && !chosenCard) marks.push("legal");
+    // The same card is under the pointer in the decision box or pick bar.
+    if (link?.from === "box" && link.id === id) marks.push("linked");
     // Units a play's costs use (chosen, or the only legal one taken automatically) show as picked.
     if (pick && [...pick.action.requiredCosts, ...pick.sel.optionalCosts].some((c) => !isTap(c) && !isRecycle(c) && c.split(":").pop() === id))
       marks.push("selected");
@@ -525,6 +561,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           size={size}
           peek={opts?.peek}
           marks={marksFor(id)}
+          badge={badges.get(id)}
           onClick={clickable ? onObject(id) : undefined}
           onPointerDown={draggable ? beginDrag(id, inHand ? "hand" : "unit") : undefined}
           onHover={hoverCard}
@@ -540,6 +577,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                   cardNo={a.cardNo}
                   size="mini"
                   marks={marksFor(a.objectId)}
+                  badge={badges.get(a.objectId)}
                   onClick={isClickable(a.objectId) ? onObject(a.objectId) : undefined}
                   onHover={hoverCard}
                 />
@@ -675,6 +713,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 legal={legal}
                 hover={hoverCard}
                 related={prompt?.view?.relatedBattlefieldId === bf.battlefieldObjectId}
+                mark={
+                  !pick && cardChoice?.picked.includes(bf.battlefieldObjectId)
+                    ? "picked"
+                    : link?.from === "box" && link.id === bf.battlefieldObjectId
+                      ? "linked"
+                      : null
+                }
               />
             ))}
           </div>
@@ -754,6 +799,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 onOtherAction={(a) => start(a)}
                 extraPower={(dest) => Number(pick.action.candidate.metadata?.powerPerExtraUnitByDestination?.[dest] ?? 0) * pick.group.length}
                 objects={objects}
+                badges={badges}
+                link={link}
                 onChoose={choose}
                 onSkip={skipAllowed ? skipStep : undefined}
                 onToggleCost={(id) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: toggleCost(pick, id) } })}
@@ -799,7 +846,18 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           )}
         </div>
 
-        <Rail state={state} snapshot={snapshot} prompt={prompt} objects={objects} onHover={hoverCard} plays={effectPlayPanel} />
+        <Rail
+          state={state}
+          snapshot={snapshot}
+          prompt={prompt}
+          objects={objects}
+          onHover={hoverCard}
+          plays={effectPlayPanel}
+          cardChoice={cardChoice}
+          choiceOnTable={choiceOnTable}
+          badges={badges}
+          link={link}
+        />
 
         <ChainArrows snapshot={snapshot} meId={meId} />
         <EventFx meId={meId} />

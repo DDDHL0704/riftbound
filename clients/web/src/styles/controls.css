@@ -87,6 +87,26 @@
     border-color 0.15s,
     background-color 0.15s;
 }
+/* A chip whose card is under the pointer on the board. */
+.chip--linked {
+  border-color: var(--glacier);
+  box-shadow: 0 0 0 1px var(--glacier), 0 0 12px rgba(111, 208, 238, 0.6);
+}
+/* The number its card carries on the board, when another offered card looks the same. */
+.chip__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--glacier);
+  color: #06212b;
+  font-family: var(--font-num);
+  font-weight: 800;
+  font-size: 12px;
+  line-height: 1;
+}
 .chip:hover,
 .chip--on {
   border-color: var(--legal);

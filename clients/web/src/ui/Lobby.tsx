@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { client, type ClientState } from "../net/client";
 import { cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
+import { PeekImage } from "./Card";
 import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
 import { MIX_MAX_PACKS, MIX_MIN_PACKS, packMixLabel, readPoolInfo } from "../game/sealed";
 import { deckProblems, newDeckFrom, parseDeck, saveDeck, useCustomDecks, type CustomDeck } from "../game/decks";
@@ -754,7 +755,7 @@ export function DeckPreview({ deck, left }: { deck: PreconstructedDeck; left?: M
         {SECTIONS.map(([title, test]) => list(title, rows.filter((r) => test(r.info?.category ?? ""))))}
         {list("其他", other)}
       </div>
-      {peek && cardInfo(peek)?.image && <img className="dp__peek" src={cardInfo(peek)!.image} alt={cardName(peek)} />}
+      {peek && <PeekImage cardNo={peek} className="dp__peek" />}
     </aside>
   );
 }
