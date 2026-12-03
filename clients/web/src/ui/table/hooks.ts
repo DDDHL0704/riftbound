@@ -4,6 +4,7 @@ import { enabledCandidate } from "../../game/actions";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
 import type { HoverHandler } from "../Card";
+import { pressed, SHORTCUTS } from "./shortcuts";
 
 export const TABLE_MIN_WIDTH = 1100;
 
@@ -36,12 +37,12 @@ export function useTableHotkeys(onEscape: () => void) {
   escape.current = onEscape;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") escape.current();
+      if (pressed(e, SHORTCUTS.cancel)) escape.current();
       // Space presses the dock's main button (pass / pass focus / end turn), outside text fields
       // and never while a selection is half built.
       if (e.target instanceof HTMLInputElement || e.repeat) return;
       // Enter confirms a half-built selection once it is complete; otherwise it starts a bullet comment.
-      if (e.key === "Enter") {
+      if (pressed(e, SHORTCUTS.confirm)) {
         const confirm = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) button")].find((b) => b.textContent?.startsWith("确认") && !b.disabled);
         const chat = document.querySelector<HTMLInputElement>(".chatbox input");
         // A focused button keeps its own Enter, so a dialog's button still answers to it.
@@ -55,7 +56,7 @@ export function useTableHotkeys(onEscape: () => void) {
         }
       }
       // Backspace takes back the last answered step of a half-built selection.
-      if (e.key === "Backspace" && !(e.target instanceof HTMLTextAreaElement)) {
+      if (pressed(e, SHORTCUTS.back) && !(e.target instanceof HTMLTextAreaElement)) {
         const back = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) [data-back]")].pop();
         if (back) {
           e.preventDefault();
@@ -63,8 +64,8 @@ export function useTableHotkeys(onEscape: () => void) {
         }
       }
       // T taps every ready rune.
-      if (e.key === "t" || e.key === "T") document.querySelector<HTMLButtonElement>(".dock__runes:not(:disabled)")?.click();
-      if (e.code === "Space" && !document.querySelector(".pickbar, .menu, .runebar, .mulligan")) {
+      if (pressed(e, SHORTCUTS.tapAll)) document.querySelector<HTMLButtonElement>(".dock__runes:not(:disabled)")?.click();
+      if (pressed(e, SHORTCUTS.pass) && !document.querySelector(".pickbar, .menu, .runebar, .mulligan")) {
         const button = document.querySelector<HTMLButtonElement>('.dock [data-hotkey="space"]:not(:disabled)');
         if (button) {
           e.preventDefault();
@@ -293,4 +294,23 @@ export function usePointedLink(): PointedLink {
     return () => document.removeEventListener("mouseover", over);
   }, []);
   return link;
+}
+
+/**
+ * The page in or out of fullscreen. `supported` is false where the browser offers no fullscreen for a page (an
+ * iPhone, an embedding frame without permission); the toggle is then not shown at all.
+ */
+export function useFullscreen() {
+  const [on, setOn] = useState(() => Boolean(document.fullscreenElement));
+  useEffect(() => {
+    const sync = () => setOn(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  const toggle = () => {
+    // A refused request (no user gesture, a policy) leaves the page as it was.
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  return { supported: Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen), on, toggle };
 }

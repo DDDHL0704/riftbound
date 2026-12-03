@@ -4,6 +4,7 @@ import { client } from "../net/client";
 import { cardInfo } from "../game/cards";
 import type { PlayRecord } from "../game/plays";
 import type { HoverHandler } from "./Card";
+import { SHORTCUTS } from "./table/shortcuts";
 
 /*
  * Staging for the moments that decide a match: a battle being declared, spells and abilities
@@ -158,7 +159,7 @@ export function LastPlayed({ meId, plays, onHover, onOpen }: { meId: string; pla
               onHover(null);
               onOpen(side);
             }}
-            title={side === "opp" ? "对手本局出牌（H）" : "你本局出牌"}
+            title={side === "opp" ? `对手本局出牌（${SHORTCUTS.plays.label}）` : "你本局出牌"}
             data-card-no={cardNo}
           >
             <img src={cardInfo(cardNo)?.image} alt={cardInfo(cardNo)?.name ?? ""} />
