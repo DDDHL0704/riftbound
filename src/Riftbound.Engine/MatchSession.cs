@@ -4008,8 +4008,7 @@ internal static partial class ActionPromptBuilder
             .Where(behavior => CardPermissionKeywordRules.EvaluatePlayTiming(state, playerId, behavior).IsAllowed)
             .Where(behavior => state.PendingEffectPlay is not null || PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, objectId)
                 >= PromptMinimumManaCost(state, playerId, behavior, objectId))
-            .Where(behavior => !CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior)
-                || AffordableOptionalSacrificePlayCosts(state, playerId, behavior, objectId).Count > 0)
+            .Where(behavior => PromptCanPayPlayPower(state, playerId, behavior, objectId))
             .Where(behavior => PromptHasRequiredDestinationChoices(state, playerId, behavior))
             .ToArray();
         if (ShouldPreferModeSpecificPlayCardBehaviors(state, playerId, behaviors, objectId))

@@ -1529,6 +1529,23 @@ internal static partial class ActionPromptBuilder
         return new RunePaymentReachability(runePool, paymentResourcePowerByTrait).TraitUpperBounds();
     }
 
+    private static bool PromptCanPayPlayPower(
+        MatchState state, string playerId, CardBehaviorDefinition behavior, string sourceObjectId)
+    {
+        if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
+            return AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId).Count > 0;
+
+        var cost = PrintedPowerCostRules.ForPlay(behavior);
+        if (cost.Amount == 0 || cost.Traits.Count == 0)
+            return true;
+
+        var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
+        var resources = PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, sourceObjectId);
+        // The source prompt precedes target selection. Keep plays whose legal targets can reduce the cost.
+        return CanPayPlayPowerCosts(state, playerId, pool, resources, behavior, 0, "", targets: [])
+            || CanPayPlayPowerCosts(state, playerId, pool, resources, behavior, 0, "");
+    }
+
     private static bool CanPayPlayPowerCosts(MatchState state, string playerId, RunePool pool, IReadOnlyDictionary<string, int> resources,
         CardBehaviorDefinition behavior, int amount, string trait, int? maximumAdditionalPower = null, IReadOnlyList<string>? targets = null,
         int? manaCost = null, int availableMana = int.MaxValue)

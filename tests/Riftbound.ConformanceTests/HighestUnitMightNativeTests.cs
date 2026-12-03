@@ -27,8 +27,8 @@ public sealed class HighestUnitMightNativeTests
         Export("selection.json", new { sourceObjectId = "SPELL", cardNo = "OGN·014/298", targetObjectIds = new[] { "HOST" } });
         var prompt = session.PromptFor("P1"); Export("play-prompt.json", prompt);
         var candidate = Assert.Single(prompt.Candidates!, c => c.Action == CommandTypes.PlayCard);
-        Assert.Equal(branch != "below", candidate.Enabled);
-        Assert.Equal(branch != "below", (candidate.Sources ?? []).Any(s => s.Id == "SPELL"));
+        Assert.Equal(branch == "equipped", candidate.Enabled);
+        Assert.Equal(branch == "equipped", (candidate.Sources ?? []).Any(s => s.Id == "SPELL"));
         var request = new PlayCostPreviewRequestDto("quote", prompt.PromptId!, initial.Tick, new("SPELL", "OGN·014/298", ["HOST"]));
         var nativeRequest = dir is not null && File.Exists(Path.Combine(dir, "play-preview.json"));
         if (nativeRequest) request = JsonSerializer.Deserialize<PlayCostPreviewRequestDto>(File.ReadAllText(Path.Combine(dir!, "play-preview.json")), json)!;
