@@ -72,7 +72,9 @@ public sealed partial class CoreRuleEngine
         var legal = PermanentPlayTargetChoices(state, item);
         return new("PERMANENT-TARGET:" + item.StackItemId, "TRIGGER_CONFIRMATION", item.ControllerId,
             MinTargetCount(behavior, condition), MaxResolvedTargetCount(behavior, item, condition), legal, legal,
-            "常驻牌已入场：选择打出技能的目标并确认法盾费用，随后双方可以响应。",
+            behavior.KeepPlayAbilityWithNoTargets
+                ? "可以选目标或不选。没有目标时仍结算技能的其他指示。"
+                : "常驻牌已入场：选择打出技能的目标并确认法盾费用，随后双方可以响应。",
             item.SourceObjectId, item.EffectKind) { ResolvingStackItemId = item.StackItemId };
     }
 
@@ -86,6 +88,13 @@ public sealed partial class CoreRuleEngine
             => selected.Count == choice.RequiredCount
                 ? ValidPermanentPlayTargetSelection(result.State, item, selected)
                 : choice.LegalObjectIds.Where(id => !selected.Contains(id)).Any(id => HasSelection([.. selected, id]));
+        if (choice.RequiredCount == 0 && choice.LegalObjectIds.Count == 0
+            && PermanentPlayCanConfirmWithoutTargets(item))
+        {
+            // CN 055 and 355.13: an empty target set leaves the other instructions in play.
+            var confirmation = CompleteTriggerTargetConfirmation(result.State, item with { TargetObjectIds = [] }, []);
+            return PrepareTriggerConfirmation(confirmation with { Events = result.Events.Concat(confirmation.Events).ToArray() });
+        }
         if (choice.MaxCount == 0 || choice.LegalObjectIds.Count == 0 || choice.LegalObjectIds.Count < choice.RequiredCount
             || !HasSelection([]))
             return PrepareTriggerConfirmation(DiscardUnconfirmedTrigger(result, item));
@@ -97,6 +106,9 @@ public sealed partial class CoreRuleEngine
         var confirmed = ResolveTriggerTargetConfirmation(state, choice, item.TargetObjectIds, advanceTick: false);
         return confirmed with { Events = result.Events.Concat(confirmed.Events).ToArray() };
     }
+
+    private static bool PermanentPlayCanConfirmWithoutTargets(StackItemState item)
+        => item.PermanentPlayTargetsPending && PermanentPlayTargetBehavior(item).KeepPlayAbilityWithNoTargets;
 
     private static bool ValidPermanentPlayTargetChoice(MatchState state, PendingCardChoiceState choice)
     {

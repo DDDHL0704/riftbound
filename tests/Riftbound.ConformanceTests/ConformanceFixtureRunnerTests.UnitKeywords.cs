@@ -3675,7 +3675,7 @@ public sealed partial class ConformanceFixtureRunnerTests
     }
 
     [Fact]
-    public async Task CoreRuleEnginePlaysJannaRemoveDamageAndMoveEnemyUnit()
+    public async Task CoreRuleEnginePlaysJannaToBaseAndRemovesOnlyLocalDamage()
     {
         var fixture = await ConformanceFixture.LoadAsync(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "p2-preflight-play-janna-remove-damage-move-enemy-unit.fixture.json"),
@@ -3687,9 +3687,10 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.Empty(ConformanceFixtureRunner.CompareExpected(fixture, result));
-        Assert.Equal(["P2-UNIT-JANNA"], result.FinalState.PlayerZones["P2"].Base);
-        Assert.Equal(["P1-UNIT-JANNA-ENEMY-001"], result.FinalState.PlayerZones["P1"].Base);
-        Assert.Equal(2, result.FinalState.CardObjects["P2-UNIT-JANNA-FRIENDLY-001"].Damage);
+        Assert.Equal(["P2-ALLY-IN-BASE", "P2-UNIT-JANNA"], result.FinalState.PlayerZones["P2"].Base);
+        Assert.Equal(["P1-UNIT-JANNA-ENEMY-001"], result.FinalState.PlayerZones["P1"].Battlefields);
+        Assert.Equal(0, result.FinalState.CardObjects["P2-ALLY-IN-BASE"].Damage);
+        Assert.Equal(5, result.FinalState.CardObjects["P2-UNIT-JANNA-FRIENDLY-001"].Damage);
         Assert.Equal(3, result.FinalState.CardObjects["P2-UNIT-JANNA"].Power);
         Assert.Equal([CardObjectTags.UnitCard], result.FinalState.CardObjects["P2-UNIT-JANNA"].Tags);
     }
