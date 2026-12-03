@@ -15,6 +15,30 @@ namespace Riftbound.ConformanceTests;
 public sealed class GameHubMessagePackTests
 {
     [Fact]
+    public void ChatWireFieldsMatchInJsonAndMessagePack()
+    {
+        var (jsonProtocol, messagePack) = Protocols();
+        var sentAt = DateTimeOffset.UnixEpoch;
+        var invocation = new InvocationMessage("Chat",
+            [new WsServerMessage(MessageType.CHAT, "room", "P1", 42, new ChatMessageDto("id", "P1", "你好", sentAt))]);
+        foreach (var protocol in new[] { jsonProtocol, messagePack })
+        {
+            var decoded = ReadInvocation(protocol, invocation, typeof(JsonElement));
+            Assert.Equal("Chat", decoded.Target);
+            var message = Assert.IsType<JsonElement>(Assert.Single(decoded.Arguments));
+            Assert.Equal("CHAT", message.GetProperty("type").GetString());
+            Assert.Equal("room", message.GetProperty("roomId").GetString());
+            Assert.Equal("P1", message.GetProperty("playerId").GetString());
+            Assert.Equal(42, message.GetProperty("serverTick").GetInt64());
+            var payload = message.GetProperty("payload");
+            Assert.Equal("id", payload.GetProperty("messageId").GetString());
+            Assert.Equal("P1", payload.GetProperty("playerId").GetString());
+            Assert.Equal("你好", payload.GetProperty("text").GetString());
+            Assert.Equal(sentAt, payload.GetProperty("sentAt").GetDateTimeOffset());
+        }
+    }
+
+    [Fact]
     public void MessagePackPromptMatchesTheJsonPayload()
     {
         var (jsonProtocol, messagePack) = Protocols();

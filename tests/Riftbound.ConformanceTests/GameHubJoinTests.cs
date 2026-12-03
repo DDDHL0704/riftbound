@@ -17951,7 +17951,7 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingGameClient : IGameClient
+    private sealed class RecordingGameClient(Action<WsServerMessage>? forwardChat = null) : IGameClient
     {
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
@@ -17960,6 +17960,8 @@ public sealed partial class GameHubJoinTests
         public List<WsServerMessage> Prompts { get; } = [];
 
         public List<WsServerMessage> EventMessages { get; } = [];
+
+        public List<WsServerMessage> ChatMessages { get; } = [];
 
         public List<WsServerMessage> Errors { get; } = [];
 
@@ -17989,6 +17991,13 @@ public sealed partial class GameHubJoinTests
             return Task.CompletedTask;
         }
 
+        public Task Chat(WsServerMessage message)
+        {
+            ChatMessages.Add(message);
+            forwardChat?.Invoke(message);
+            return Task.CompletedTask;
+        }
+
         public Task Error(WsServerMessage message)
         {
             Errors.Add(message);
@@ -18002,7 +18011,7 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingHubClients : IHubCallerClients<IGameClient>
+    private sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null) : IHubCallerClients<IGameClient>
     {
         public RecordingGameClient CallerClient { get; } = new();
 
@@ -18020,7 +18029,7 @@ public sealed partial class GameHubJoinTests
 
         public IGameClient Clients(IReadOnlyList<string> connectionIds) => GroupClient;
 
-        public IGameClient Group(string groupName) => GroupClient;
+        public IGameClient Group(string groupName) => routeGroup?.Invoke(groupName) ?? GroupClient;
 
         public IGameClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => GroupClient;
 

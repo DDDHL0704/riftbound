@@ -6252,6 +6252,13 @@ public sealed partial class MatchSession : IMatchSession
             normalizedPlayerId, frame, includeTargets: true);
     }
 
+    public long? TickForSeatedPlayer(string playerId)
+    {
+        var frame = Volatile.Read(ref rewindFrame);
+        var current = frame?.State ?? Volatile.Read(ref state);
+        return current.Seats.ContainsKey(NormalizePlayerId(playerId)) ? frame?.Tick ?? current.Tick : null;
+    }
+
     public ActionPromptDto PromptFor(string playerId)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
