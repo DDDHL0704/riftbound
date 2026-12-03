@@ -124,13 +124,16 @@ public sealed class RadSpellBatchTests
     [Fact]
     public async Task SpellLockMovesAUnitToTheEnemyBattlefieldAndRejectsFriendlyBattlefields()
     {
-        var initial = SpellPosition("RAD·084/167");
+        var empty = SpellPosition("RAD·084/167");
+        var initial = RadUnitEffectTestFixture.Place(empty, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
         var game = new Driver(initial);
         await game.Act("P1", new PlayCardCommand("SPELL", "RAD·084/167", ["ALLY", "OTHER"]));
         await game.Top();
         Assert.Equal("OTHER", game.State.ObjectLocations["ALLY"].BattlefieldObjectId);
         Assert.Contains(CardPermissionKeywordRules.SpellPlayProhibitionPrefix + "P2", game.State.UntilEndOfTurnEffects);
         await Reject(initial, "P1", new PlayCardCommand("SPELL", "RAD·084/167", ["ALLY", "BF"]));
+        await Reject(initial, "P1", new PlayCardCommand("SPELL", "RAD·084/167", ["ALLY", "ENEMY"]));
+        await Reject(empty, "P1", new PlayCardCommand("SPELL", "RAD·084/167", ["ALLY", "OTHER"]));
     }
 
     [Fact]
