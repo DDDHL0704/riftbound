@@ -91,7 +91,7 @@ public sealed partial class FullGameEndToEndTests
         public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field,
             string firstPlayer = "P1", (string Legend, string Champion)? p1Roles = null,
             IReadOnlyList<string>? p1MainCards = null, IReadOnlyList<string>? p2MainCards = null,
-            OfficialCardCatalog? catalog = null)
+            OfficialCardCatalog? catalog = null, (string Legend, string Champion)? p2Roles = null)
         {
             catalog ??= await OfficialCardCatalog.LoadDefaultAsync();
             var deck = BuildLowCurveOfficialDeck(catalog);
@@ -102,8 +102,9 @@ public sealed partial class FullGameEndToEndTests
             var p1Deck = (p1Roles is not null || p1MainCards is not null
                 ? BuildLowCurveOfficialDeck(catalog, legend, champion, p1MainCards ?? [])
                 : deck) with { Battlefields = [p1Field, ..reserves.Where(card => card != p1Field).Take(2)] };
-            var p2Deck = (p2MainCards is null ? deck
-                : BuildLowCurveOfficialDeck(catalog, JhinLegendCardNo, JhinChampionCardNo, p2MainCards))
+            var (p2Legend, p2Champion) = p2Roles ?? (JhinLegendCardNo, JhinChampionCardNo);
+            var p2Deck = (p2Roles is not null || p2MainCards is not null
+                ? BuildLowCurveOfficialDeck(catalog, p2Legend, p2Champion, p2MainCards ?? []) : deck)
                 with { Battlefields = [..reserves.Where(card => card != p2Field).Take(2), p2Field] };
             foreach (var (player, submittedDeck) in new[] { ("P1", p1Deck), ("P2", p2Deck) })
             {
