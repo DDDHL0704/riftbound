@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "fixtureId": "p2-preflight-play-janna-remove-damage-move-enemy-unit",
-  "description": "Janna is played during priority, removes damage from friendly battlefield units, and moves an enemy battlefield unit to its owner's base.",
+  "description": "Janna enters the base during priority and removes damage there. The battlefield units stay in place, and Incinerate still deals damage there.",
   "source": "manual-pdf-faq-preflight",
   "auditStatus": "RULE_AUDITED",
   "rulesVersion": "rules-260330",
@@ -12,7 +12,7 @@
     {
       "source": "official/card-catalog.zh-CN.json",
       "locator": "SFD·053/221 迦娜; OGS·003/024 焚烧",
-      "note": "官方卡面：《迦娜》费用 3；英雄单位；战力 3；反应；打出时为你此处的所有单位移除伤害，然后将一名敌方单位从此处移动到其所属的基地。《焚烧》用于打开优先权窗口并在后续重新造成伤害。当前 fixture 用单战场区域近似“此处”，覆盖反应时机、己方战场单位伤害移除、敌方战场单位移动到所属基地和源单位入场；战场目的地选择与精确同处位置暂缓。"
+      "note": "中国区勘误允许迦娜移动最多一名同处的敌方单位。核心 146.1、198.1–2、355.13、359.3.f.2、418。迦娜在基地入场时可移除基地友方伤害。战场上的敌方没有同处目标资格。焚烧结算时仍对战场友方造成伤害。"
     },
     {
       "source": "《符文战场》核心规则_260330.pdf",
@@ -72,7 +72,7 @@
         "mainDeck": ["P2-MAIN-001"],
         "runeDeck": ["P2-RUNE-001", "P2-RUNE-002"],
         "hand": ["P2-UNIT-JANNA"],
-        "base": [],
+        "base": ["P2-ALLY-IN-BASE"],
         "battlefields": ["P2-UNIT-JANNA-FRIENDLY-001"],
         "graveyard": [],
         "banished": [],
@@ -86,9 +86,14 @@
         "power": 2,
         "tags": ["CARD_TYPE:UNIT"]
       },
+      "P2-ALLY-IN-BASE": {
+        "damage": 1,
+        "power": 2,
+        "tags": ["CARD_TYPE:UNIT"]
+      },
       "P2-UNIT-JANNA-FRIENDLY-001": {
         "damage": 3,
-        "power": 5,
+        "power": 6,
         "tags": ["CARD_TYPE:UNIT"]
       }
     }
@@ -120,9 +125,8 @@
         "cmdType": "PLAY_CARD",
         "sourceObjectId": "P2-UNIT-JANNA",
         "cardNo": "SFD·053/221",
-        "targetObjectIds": [
-          "P1-UNIT-JANNA-ENEMY-001"
-        ]
+        "targetObjectIds": [],
+        "destination": "BASE"
       }
     },
     {
@@ -171,7 +175,6 @@
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
       "DAMAGE_REMOVED",
-      "UNIT_MOVED_TO_BASE",
       "PRIORITY_PASSED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
@@ -257,17 +260,9 @@
           "sourceObjectId": "P2-UNIT-JANNA",
           "playerId": "P2",
           "objectIds": [
-            "P2-UNIT-JANNA-FRIENDLY-001"
+            "P2-ALLY-IN-BASE"
           ],
           "count": 1
-        }
-      },
-      {
-        "kind": "UNIT_MOVED_TO_BASE",
-        "payload": {
-          "sourceObjectId": "P2-UNIT-JANNA",
-          "targetObjectId": "P1-UNIT-JANNA-ENEMY-001",
-          "ownerPlayerId": "P1"
         }
       },
       {
@@ -309,14 +304,14 @@
       "players": {
         "P1": {
           "hand": [],
-          "base": ["P1-UNIT-JANNA-ENEMY-001"],
-          "battlefields": [],
+          "base": [],
+          "battlefields": ["P1-UNIT-JANNA-ENEMY-001"],
           "graveyard": ["P1-SPELL-INCINERATE"],
           "banished": []
         },
         "P2": {
           "hand": [],
-          "base": ["P2-UNIT-JANNA"],
+          "base": ["P2-ALLY-IN-BASE", "P2-UNIT-JANNA"],
           "battlefields": ["P2-UNIT-JANNA-FRIENDLY-001"],
           "graveyard": [],
           "banished": []
@@ -335,9 +330,14 @@
           "tags": ["CARD_TYPE:UNIT"],
           "isExhausted": true
         },
+        "P2-ALLY-IN-BASE": {
+          "damage": 0,
+          "power": 2,
+          "tags": ["CARD_TYPE:UNIT"]
+        },
         "P2-UNIT-JANNA-FRIENDLY-001": {
-          "damage": 2,
-          "power": 5,
+          "damage": 5,
+          "power": 6,
           "tags": ["CARD_TYPE:UNIT"]
         }
       }

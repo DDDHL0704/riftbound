@@ -107,7 +107,7 @@ public sealed partial record CardBehaviorDefinition(
     bool GrantsSourceEphemeralIfOpponentTurn = false,
     bool AddsRegisteredLegendWhileSourceOnField = false,
     bool MovesWeakerEnemiesAtSelectedBattlefieldToBase = false,
-    bool RemovesDamageFromAllFriendlyBattlefieldUnits = false,
+    bool RemovesDamageFromAllFriendlyUnitsHere = false,
     int SecondaryPowerModifierAmount = 0,
     bool ReadiesTarget = false,
     bool ReadiesAllFriendlyUnits = false,
@@ -478,6 +478,8 @@ public sealed partial record CardBehaviorDefinition(
     public bool DetachesArmamentFromFirstTarget { get; init; }
     public bool ReferencedPowerDamageIsFromSpell { get; init; }
     public bool PaidPlayTargetsOptional { get; init; }
+    // Optional targets belong to one instruction. The other instructions still resolve.
+    public bool KeepPlayAbilityWithNoTargets { get; init; }
     public bool StealsTargetEquipmentUntilSourceLeaves { get; init; }
     public EquipmentTokenRewardSpec? FaceDownPlayEquipmentTokens { get; init; }
     public SpellManaAlternativeCostSpec? SpellManaAlternativeCost { get; init; }
@@ -8551,12 +8553,14 @@ public static class CardBehaviorRegistry
             "JANNA_REACTION_REMOVE_DAMAGE_MOVE_ENEMY_UNIT",
             0,
             1,
+            MinTargetCount: 0,
             TargetScope: CardTargetScopes.EnemyBattlefieldUnit,
             MovesTargetToBase: true,
-            RemovesDamageFromAllFriendlyBattlefieldUnits: true,
+            PlayTargetsAtSourceLocation: true,
+            RemovesDamageFromAllFriendlyUnitsHere: true,
             CanPlayDuringPriority: true,
             PlaysSourceToBaseAsUnit: true,
-            SourceUnitPower: 3),
+            SourceUnitPower: 3) { KeepPlayAbilityWithNoTargets = true },
         new(
             "OGN·264/298",
             "游击战",
