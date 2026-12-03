@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
-import { setAutoPass, useAutoPassPreference } from "./table/hooks";
+import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
 
 // A first-visit tour of the table: each region is outlined where it actually is on screen, with a
 // short note on what it is for. It opens by itself once per browser and from the rail's "?" button.
@@ -89,12 +89,17 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
   const volume = useSoundVolume();
   const ambience = useAmbienceEnabled();
   const autoPass = useAutoPassPreference();
+  const endTurnCheck = useEndTurnCheckPreference();
   return (
     <div className="settings" role="dialog" aria-label="设置" onClick={(e) => e.stopPropagation()}>
       <h3>设置</h3>
       <label className="settings__row" title="对手行动后，如果你没有任何可以响应的牌或技能，自动让过">
         <input type="checkbox" checked={autoPass} onChange={(e) => setAutoPass(e.target.checked)} />
         自动让过
+      </label>
+      <label className="settings__row">
+        <input type="checkbox" checked={endTurnCheck} onChange={(e) => setEndTurnCheck(e.target.checked)} />
+        结束回合前提醒
       </label>
       <label className="settings__row">
         <input type="checkbox" checked={on} onChange={(e) => setSoundEnabled(e.target.checked)} />
@@ -120,7 +125,7 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
       <h4>快捷键</h4>
       <dl className="settings__keys">
         <dt>空格</dt>
-        <dd>让过 / 结束回合（还有可行动的牌时按两次）</dd>
+        <dd>让过 / 结束回合</dd>
         <dt>T</dt>
         <dd>横置全部符文</dd>
         <dt>Enter</dt>
