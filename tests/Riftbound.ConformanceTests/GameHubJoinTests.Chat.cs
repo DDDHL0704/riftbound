@@ -17,7 +17,7 @@ public sealed partial class GameHubJoinTests
             new Dictionary<string, string> { ["alice"] = "P1", ["bob"] = "P2" }, status: status);
         var journal = new RecordingMatchJournal();
         var session = MatchSession.CreateDevelopmentResume(state, new CoreRuleEngine(), journal, NoopMatchPlayerStore.Instance);
-        var fixture = new ChatFixture(new FixedMatchSessionRegistry(session));
+        var fixture = new RoomMessageFixture(new FixedMatchSessionRegistry(session));
         var (sender, senderClient) = fixture.Connect("alice");
         var (opponent, opponentClient) = fixture.Connect("bob");
         var (_, outsiderClient) = fixture.Connect("spectator");
@@ -52,7 +52,7 @@ public sealed partial class GameHubJoinTests
     [Fact]
     public async Task ChatRejectsUnauthenticatedMismatchedUnseatedAndInvalidTextWithoutBroadcast()
     {
-        var fixture = new ChatFixture();
+        var fixture = new RoomMessageFixture();
         var (sender, senderClient) = fixture.Connect("alice");
         var (opponent, opponentClient) = fixture.Connect("bob");
         var (spectator, _) = fixture.Connect("spectator");
@@ -79,7 +79,7 @@ public sealed partial class GameHubJoinTests
     [Fact]
     public async Task ChatRateLimitUsesRollingWindowPerPlayerAndRoom()
     {
-        var fixture = new ChatFixture();
+        var fixture = new RoomMessageFixture();
         var (sender, senderClient) = fixture.Connect("alice");
         var (opponent, opponentClient) = fixture.Connect("bob");
         var (otherRoom, otherRoomClient) = fixture.Connect("alice");
@@ -109,7 +109,7 @@ public sealed partial class GameHubJoinTests
     [Fact]
     public async Task ChatRetriesAcrossReconnectDoNotRebroadcastOrReplayHistory()
     {
-        var fixture = new ChatFixture();
+        var fixture = new RoomMessageFixture();
         var (sender, senderClient) = fixture.Connect("alice");
         var (opponent, opponentClient) = fixture.Connect("bob");
         await sender.JoinRoom("chat-room", "alice");
@@ -141,7 +141,7 @@ public sealed partial class GameHubJoinTests
     [Fact]
     public async Task ChatRoomGroupsAreDistinctFromPrivatePlayerGroups()
     {
-        var fixture = new ChatFixture();
+        var fixture = new RoomMessageFixture();
         var (first, firstClient) = fixture.Connect("alice");
         var (second, secondClient) = fixture.Connect("bob");
         await first.JoinRoom("chat-room", "alice");
@@ -159,31 +159,42 @@ public sealed partial class GameHubJoinTests
         Assert.Matches("[\\u4e00-\\u9fff]", receipt.ErrorMessage ?? string.Empty);
     }
 
-    private sealed class ChatFixture
+    private sealed class RoomMessageFixture
     {
         private readonly RecordingGroupManager groups = new();
         private readonly Dictionary<string, RecordingGameClient> connections = new();
         private readonly RoomChat chat;
+        private readonly RoomPing ping;
 
-        public ChatFixture(IMatchSessionRegistry? sessions = null)
+        public RoomMessageFixture(IMatchSessionRegistry? sessions = null)
         {
             Sessions = sessions ?? new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
             chat = new RoomChat(Clock);
+            ping = new RoomPing(Clock);
         }
 
-        public ChatClock Clock { get; } = new();
+        public RoomMessageClock Clock { get; } = new();
         public IMatchSessionRegistry Sessions { get; }
 
         public (GameHub Hub, RecordingGameClient Client) Connect(string? playerId)
         {
             var connectionId = $"connection-{connections.Count}";
-            var clients = new RecordingHubClients(group => new RecordingGameClient(message =>
-            {
-                foreach (var member in groups.Added.Except(groups.Removed).Where(member => member.GroupName == group))
-                    _ = connections[member.ConnectionId].Chat(message);
-            }));
+            IEnumerable<RecordingGameClient> Members(string group) => groups.Added.Except(groups.Removed)
+                .Where(member => member.GroupName == group)
+                .Select(member => connections[member.ConnectionId]);
+            var clients = new RecordingHubClients(group => new RecordingGameClient(
+                forwardChat: message =>
+                {
+                    foreach (var member in Members(group))
+                        _ = member.Chat(message);
+                },
+                forwardPing: message =>
+                {
+                    foreach (var member in Members(group))
+                        _ = member.Ping(message);
+                }));
             connections.Add(connectionId, clients.CallerClient);
-            var hub = new GameHub(Sessions, roomChat: chat)
+            var hub = new GameHub(Sessions, roomChat: chat, roomPing: ping)
             {
                 Clients = clients, Groups = groups, Context = new TestHubCallerContext(connectionId, playerId)
             };
@@ -191,7 +202,7 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class ChatClock : TimeProvider
+    private sealed class RoomMessageClock : TimeProvider
     {
         private TimeSpan elapsed;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;

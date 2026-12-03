@@ -39,6 +39,27 @@ public sealed class GameHubMessagePackTests
     }
 
     [Fact]
+    public void PingWireFieldsMatchInJsonAndMessagePack()
+    {
+        var (jsonProtocol, messagePack) = Protocols();
+        var sentAt = DateTimeOffset.UnixEpoch;
+        var invocation = new InvocationMessage("Ping", [new WsServerMessage(
+            MessageType.TABLE_PING, "room", "P1", 42, new PingMessageDto("id", "P1", "target", sentAt))]);
+        foreach (var protocol in new[] { jsonProtocol, messagePack })
+        {
+            var decoded = ReadInvocation(protocol, invocation, typeof(JsonElement));
+            Assert.Equal("Ping", decoded.Target);
+            var message = Assert.IsType<JsonElement>(Assert.Single(decoded.Arguments));
+            Assert.Equal("TABLE_PING", message.GetProperty("type").GetString());
+            var payload = message.GetProperty("payload");
+            Assert.Equal("id", payload.GetProperty("pingId").GetString());
+            Assert.Equal("P1", payload.GetProperty("playerId").GetString());
+            Assert.Equal("target", payload.GetProperty("targetId").GetString());
+            Assert.Equal(sentAt, payload.GetProperty("sentAt").GetDateTimeOffset());
+        }
+    }
+
+    [Fact]
     public void MessagePackPromptMatchesTheJsonPayload()
     {
         var (jsonProtocol, messagePack) = Protocols();

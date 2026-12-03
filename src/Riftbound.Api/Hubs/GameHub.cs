@@ -22,6 +22,8 @@ public interface IGameClient
 
     Task Chat(WsServerMessage message);
 
+    Task Ping(WsServerMessage message);
+
     Task Error(WsServerMessage message);
 
     Task Matchmaking(WsServerMessage message);
@@ -38,11 +40,13 @@ public sealed class GameHub(
     PlayerConnections? playerConnections = null,
     IDevelopmentMatchStore? developmentMatchStore = null,
     ILogger<GameHub>? logger = null,
-    RoomChat? roomChat = null) : Hub<IGameClient>
+    RoomChat? roomChat = null,
+    RoomPing? roomPing = null) : Hub<IGameClient>
 {
     private const string AuthenticatedHandleItemKey = "riftbound:authenticatedHandle";
     private const string JoinedRoomItemKey = "riftbound:joinedRoom";
     private static readonly RoomChat DefaultRoomChat = new(TimeProvider.System);
+    private static readonly RoomPing DefaultRoomPing = new(TimeProvider.System);
     private sealed record RoomMembership(string RoomId, string PlayerId);
 
     public async Task<AuthResultDto> Authenticate(string handle, string playerKey)
@@ -106,6 +110,31 @@ public sealed class GameHub(
                 roomId, normalizedPlayerId, message.MessageId, length);
             await Clients.Group(RoomGroup(roomId)).Chat(new WsServerMessage(
                 MessageType.CHAT, roomId, normalizedPlayerId, tick, message));
+        }
+        return receipt;
+    }
+
+    public async Task<PingReceiptDto> SendPing(string roomId, string playerId, string clientPingId, string targetId)
+    {
+        var normalizedPlayerId = PlayerIdentityService.NormalizeHandle(playerId);
+        if (RoomIdentityError(normalizedPlayerId) is { } identityError)
+            return new PingReceiptDto(false, null, identityError.Code, identityError.Message);
+
+        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+            || joined is not RoomMembership room || room.RoomId != roomId || room.PlayerId != normalizedPlayerId
+            || await sessions.FindAsync(roomId, Context.ConnectionAborted) is not { } session
+            || session.TickForSeatedPlayer(normalizedPlayerId) is null)
+        {
+            return new PingReceiptDto(false, null, ErrorCodes.PlayerNotInRoom, "请先入座再标记。");
+        }
+
+        var (receipt, message) = (roomPing ?? DefaultRoomPing)
+            .Prepare(roomId, normalizedPlayerId, clientPingId, targetId, session);
+        if (message is not null)
+        {
+            logger?.LogInformation("Room ping {RoomId} {PlayerId} {PingId} {TargetId}",
+                roomId, normalizedPlayerId, receipt.PingId, targetId);
+            await Clients.Group(RoomGroup(roomId)).Ping(message);
         }
         return receipt;
     }
