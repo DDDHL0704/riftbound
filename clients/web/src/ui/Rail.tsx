@@ -11,14 +11,14 @@ import { Card, EffectText, type HoverHandler } from "./Card";
 import { TEMPO_ACTIONS } from "./Overlay";
 import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
+import { Cheatsheet } from "./Cheatsheet";
+import { useFullscreen } from "./table/hooks";
+import { pressed, SHORTCUTS, typing } from "./table/shortcuts";
 import { canRequestRewind, RewindPicker, RewindRequestBar } from "./Rewind";
 import { practiceHandle, usePractice } from "../ai/practice";
 import type { CardChoice } from "./table/cardChoice";
 import type { PointedLink } from "./table/hooks";
 import { ChatBox } from "./Danmaku";
-import { Cheatsheet } from "./Cheatsheet";
-import { useFullscreen } from "./table/hooks";
-import { pressed, SHORTCUTS, typing } from "./table/shortcuts";
 
 type RailProps = {
   state: ClientState;
