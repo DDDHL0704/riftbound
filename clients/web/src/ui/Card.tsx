@@ -8,7 +8,7 @@ import { Art } from "./Art";
 /** paytap / payrecycle: a rune the play being looked at will exhaust or recycle (a preview, nothing sent yet). */
 /** linked: the same card is under the pointer in the decision box or on the board, so the two can be matched. */
 /** blocked: a hand card that cannot be played now; clicking it says why. */
-export type CardMark = "selected" | "legal" | "linked" | "playable" | "autopay" | "blocked" | "attacking" | "defending" | "dragging" | "recent" | "paytap" | "payrecycle" | null;
+export type CardMark = "selected" | "legal" | "linked" | "playable" | "autopay" | "nudge" | "blocked" | "attacking" | "defending" | "dragging" | "recent" | "paytap" | "payrecycle" | null;
 
 const BOON_TAG = "增益";
 

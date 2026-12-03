@@ -1,7 +1,7 @@
 /* ---------- dock ---------- */
 
 /* Rendered inside .fields: it hangs in the right gutter, at the foot of the battlefields, beside the player's
-   own side and hand. It grows upward when the end-turn warning shows. */
+   own side and hand. */
 .dock {
   position: absolute;
   left: calc(100% + 14px);
@@ -21,17 +21,6 @@
   font-size: 13px;
   line-height: 1.4;
   text-align: center;
-}
-.dock__warn {
-  margin: 0;
-  max-width: calc(var(--dock-w) - 28px);
-  padding: 6px 10px;
-  border: 1px solid rgba(232, 120, 90, 0.5);
-  border-radius: 10px;
-  background: rgba(60, 24, 20, 0.85);
-  color: #f3c3b4;
-  font-size: 12px;
-  line-height: 1.4;
 }
 .dock .btn {
   min-height: 46px;
@@ -60,6 +49,27 @@
 }
 .dock__runes {
   font-size: 13px;
+}
+/* Ending the turn with something left: the button turns ember and asks for a second press. */
+.dock__tempo.btn--primary.dock__tempo--armed:not(:disabled) {
+  background: linear-gradient(180deg, #ff8a72, var(--ember) 60%, #c9403b);
+  color: #fff;
+  animation: armed-ring 1s ease-out infinite;
+}
+.dock__tempo--armed kbd {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+@keyframes armed-ring {
+  from {
+    box-shadow:
+      0 0 0 0 rgba(255, 94, 87, 0.75),
+      0 8px 20px rgba(0, 0, 0, 0.45);
+  }
+  to {
+    box-shadow:
+      0 0 0 10px rgba(255, 94, 87, 0),
+      0 8px 20px rgba(0, 0, 0, 0.45);
+  }
 }
 .dock__runes b {
   font-family: var(--font-num);
