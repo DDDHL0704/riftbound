@@ -22,7 +22,7 @@ import { cue } from "../game/sound";
 import type { Choice, GameObject, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
 import { Card, HoverPreview, type CardMark, type HoverHandler } from "./Card";
-import { ChainArrows, Dock, EventFx, RevealShow, Spotlight } from "./Overlay";
+import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { LastPlayed, Stage } from "./Stage";
 import { Danmaku } from "./Danmaku";
 import { Rail } from "./Rail";
@@ -1033,6 +1033,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
         <ChainArrows snapshot={snapshot} meId={meId} />
         <EventFx meId={meId} />
+        <RewindFx meId={meId} />
         <Stage meId={meId} />
         <Danmaku chat={state.chat} meId={meId} />
         {/* The result page is the last word: a late play or reveal does not cover it. */}
