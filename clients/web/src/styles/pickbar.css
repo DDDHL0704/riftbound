@@ -1,10 +1,12 @@
 /* ---------- action menu, pick bar ---------- */
 
+/* Centred over its card with `translate` / `rotate`, never `transform`: the open animation writes the inline
+   transform, which would wipe out the centring and the hand's counter-rotation. */
 .menu {
   position: absolute;
   bottom: calc(100% + 8px);
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0;
   z-index: 30;
   min-width: 190px;
   display: grid;
@@ -22,7 +24,7 @@
 }
 .hand .menu {
   bottom: calc(100% + var(--hand-w) * 0.75);
-  transform: translateX(-50%) rotate(calc(var(--fan, 0deg) * -1));
+  rotate: calc(var(--fan, 0deg) * -1);
 }
 .obj:has(.menu) {
   z-index: 35;
