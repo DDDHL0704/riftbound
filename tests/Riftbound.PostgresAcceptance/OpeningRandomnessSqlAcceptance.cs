@@ -20,7 +20,9 @@ internal static class OpeningRandomnessSqlAcceptance
         var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(source);
         var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
         var options = new MatchSessionOptions(false, OfficialDeckFormat.ChinaStandard20260724);
-        InMemoryMatchSessionRegistry Registry() => new(engine, journal, store, players, options);
+        var clock = new OpeningClock();
+        MatchClockDto? lastClock = null;
+        InMemoryMatchSessionRegistry Registry() => new(engine, journal, store, players, options, timeProvider: clock);
         IMatchSession session = await Registry().GetOrCreateAsync(room, default);
         var tokens = new Dictionary<string, string>();
         foreach (var player in new[] { "alice", "bob" })
@@ -91,6 +93,9 @@ internal static class OpeningRandomnessSqlAcceptance
         }, json));
         Console.WriteLine($"POSTGRES_PRIVATE_OPENING_PASS: {submitted} commands, {final.Events.Count} events, {checks.Count} cold checkpoints, {tampered.Count} SQL input mutations rejected; private seed omitted.");
 
+        bool SameClock(MatchClockDto? left, MatchClockDto? right) =>
+            JsonNode.DeepEquals(JsonSerializer.SerializeToNode(left, json), JsonSerializer.SerializeToNode(right, json));
+
         async Task<MatchRecoveryFrame> Load() => await store.LoadAsync(room, default)
             ?? throw new InvalidOperationException("Missing actual SQL private-opening frame.");
         async Task ChangeSeed(string? value)
@@ -115,11 +120,19 @@ internal static class OpeningRandomnessSqlAcceptance
                 Check((await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default)).Count == 0,
                     "Independent full original action/event/state replay must match.");
             }
+            Check(SameClock(lastClock, frame.Commands.Last(command => command.Accepted).Clock)
+                && SameClock(lastClock, frame.SpectatorReplayFrame!.SpectatorSnapshot.Clock),
+                "Command log and spectator replay must contain the same recorded clock.");
+            clock.Advance(TimeSpan.FromMinutes(10));
             session = await Registry().GetOrCreateAsync(room, default);
             foreach (var player in tokens.Keys.ToArray())
             {
                 tokens[player] = (await session.ReconnectPlayerAsync(player, tokens[player], default)).ReconnectToken;
-                var actual = JsonSerializer.Serialize(session.SnapshotFor(player), json);
+                var snapshot = session.SnapshotFor(player);
+                Check(SameClock(lastClock, snapshot.Clock is { MatchRunning: true } live
+                    ? live with { AsOfUtc = lastClock!.AsOfUtc } : snapshot.Clock),
+                    "Cold reconnect must resume from the saved clock and exclude the restart gap.");
+                var actual = JsonSerializer.Serialize(snapshot with { Clock = null }, json);
                 var expected = JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(current)[player], json);
                 var equal = JsonNode.DeepEquals(JsonNode.Parse(actual), JsonNode.Parse(expected));
                 if (actual != expected)
@@ -138,6 +151,7 @@ internal static class OpeningRandomnessSqlAcceptance
         }
         async Task Act(string player, GameCommand command)
         {
+            clock.Advance(TimeSpan.FromSeconds(1));
             var id = "opening-" + submitted; var raw = Raw(command);
             Record(command is SubmitDeckCommand deckCommand
                 ? await session.SubmitDeckAsync(player, id, deckCommand, raw, default)
@@ -147,6 +161,9 @@ internal static class OpeningRandomnessSqlAcceptance
         void Record(ResolutionResult result)
         {
             Check(result.Accepted, result.ErrorMessage); current = result.State; submitted++;
+            lastClock = result.Snapshots["alice"].Clock;
+            Check((current.Status == MatchStatuses.InProgress) == (lastClock is not null),
+                "The clock starts with the opening mulligan.");
             Check(current.Seed == seed, "Production seed must remain the original private input.");
             var publicPayload = JsonSerializer.Serialize(new { result.Snapshots, result.Prompts, result.Events,
                 spectator = MatchReplayRedactor.BuildSpectatorFrame(room, current.Tick, 0, [], current) }, json);
@@ -159,6 +176,15 @@ internal static class OpeningRandomnessSqlAcceptance
                         Check(!view.Contains(hidden, StringComparison.Ordinal), "Player view exposed an opponent's hidden opening identity.");
             }
         }
+    }
+
+    private sealed class OpeningClock : TimeProvider
+    {
+        private long ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => ticks;
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(ticks);
+        public void Advance(TimeSpan elapsed) => ticks += elapsed.Ticks;
     }
 
     private static void Check(bool condition, string? message)

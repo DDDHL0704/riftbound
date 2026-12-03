@@ -24,6 +24,9 @@ public sealed record RecoveredCommand(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public string? ErrorCode { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MatchClockDto? Clock { get; init; }
+
     [System.Text.Json.Serialization.JsonRequired]
     public RuleInputIdentity? RuleInputs { get; init; } = RuleInputIdentity.Current;
 }
@@ -93,7 +96,7 @@ public static class MatchReplayRedactor
             entry.CompletedTick,
             entry.CompletedEventSequence,
             entry.Events,
-            entry.AuthoritativeState);
+            entry.AuthoritativeState, entry.Clock ?? entry.Snapshots.Values.FirstOrDefault()?.Clock);
     }
 
     public static MatchReplayFrame BuildSpectatorFrame(
@@ -101,7 +104,8 @@ public static class MatchReplayRedactor
         long tick,
         long eventSequence,
         IReadOnlyList<GameEvent> events,
-        MatchState authoritativeState)
+        MatchState authoritativeState,
+        MatchClockDto? clock = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
         ArgumentNullException.ThrowIfNull(events);
@@ -113,7 +117,7 @@ public static class MatchReplayRedactor
             eventSequence,
             events.Select(RedactStandbyEvent).ToArray(),
             MatchStateHasher.Hash(authoritativeState),
-            ResolutionResult.BuildSpectatorSnapshot(authoritativeState) with { Tick = tick });
+            ResolutionResult.BuildSpectatorSnapshot(authoritativeState) with { Tick = tick, Clock = clock });
     }
 
     public static GameEvent RedactStandbyEvent(GameEvent gameEvent)
@@ -732,6 +736,7 @@ public static class MatchActionLogReplayer
             ResolutionResult result;
             try
             {
+                session.SetReplayClock(command.Clock);
                 result = await ReplayCommandAsync(session, command, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException or JsonException)
