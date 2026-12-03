@@ -45,10 +45,32 @@ export function Danmaku({ chat, meId }: { chat: ChatLine[]; meId: string }) {
   );
 }
 
-/** One line to type a bullet comment; Enter sends, Esc leaves. Enter at the table jumps here (useTableHotkeys). */
+/**
+ * Lines a player can send without typing, for when both hands are on the game. Their order is their
+ * number key: with the chat line empty, 1–8 send them.
+ */
+const PHRASES = ["你好", "稍等", "好牌", "打得好", "谢谢", "抱歉", "gg", "再来一局"];
+
+/**
+ * One line to type a bullet comment; Enter sends, Esc leaves. Enter at the table jumps here (useTableHotkeys).
+ * The button beside it opens the ready-made phrases; a refused one (too fast) toasts like a typed line.
+ */
 export function ChatBox() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLFormElement>(null);
+
+  // The phrase list closes on any press outside the chat box.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("pointerdown", away);
+    return () => window.removeEventListener("pointerdown", away);
+  }, [open]);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const line = text.trim();
@@ -58,8 +80,19 @@ export function ChatBox() {
     if (await client.sendChat(line)) setText("");
     setSending(false);
   };
+  const quick = (line: string) => {
+    setOpen(false);
+    void client.sendChat(line);
+  };
   return (
-    <form className="chatbox" onSubmit={submit}>
+    <form
+      ref={box}
+      className="chatbox"
+      onSubmit={submit}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setOpen(false);
+      }}
+    >
       <input
         value={text}
         maxLength={40}
@@ -69,8 +102,32 @@ export function ChatBox() {
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") e.currentTarget.blur();
+          // On an empty line a digit sends its phrase and hands the keys back to the table. Not while an
+          // input method is composing: there the digits pick candidates.
+          const n = Number(e.key);
+          if (text || !(n >= 1 && n <= PHRASES.length) || e.repeat || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+          e.preventDefault();
+          quick(PHRASES[n - 1]);
+          e.currentTarget.blur();
         }}
       />
+      <button type="button" className="chatbox__more" aria-label="常用语" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+          <path d="M3 2.5h10a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 2.5v-2.5H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+          <circle cx="5" cy="7" r="0.9" fill="currentColor" />
+          <circle cx="8" cy="7" r="0.9" fill="currentColor" />
+          <circle cx="11" cy="7" r="0.9" fill="currentColor" />
+        </svg>
+      </button>
+      {open && (
+        <div className="chatbox__phrases" role="menu" aria-label="常用语">
+          {PHRASES.map((p) => (
+            <button key={p} type="button" role="menuitem" onClick={() => quick(p)}>
+              {p}
+            </button>
+          ))}
+        </div>
+      )}
     </form>
   );
 }

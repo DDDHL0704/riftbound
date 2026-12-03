@@ -131,6 +131,8 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
         <dd>取消选择、关闭菜单</dd>
         <dt>C</dt>
         <dd>查看整条结算链</dd>
+        <dt>1–8</dt>
+        <dd>弹幕框为空时发常用语</dd>
       </dl>
       <div className="guide__actions">
         <button className="btn btn--small" onClick={onGuide}>
