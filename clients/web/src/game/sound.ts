@@ -16,6 +16,7 @@ export type Cue =
   | "conquer"
   | "conquer-opp"
   | "hold"
+  | "rewind"
   | "score-me"
   | "score-opp"
   | "turn"
@@ -204,6 +205,25 @@ function whoosh(a: AudioContext, at: number, dur: number, gain: number, from: nu
   src.start(at);
 }
 
+/** Noise that swells and stops dead, like a sound played backwards; the band falls from `from` to `to`. */
+function swell(a: AudioContext, at: number, dur: number, gain: number, from: number, to: number) {
+  const buf = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (i / data.length) ** 2.5;
+  const src = a.createBufferSource();
+  src.buffer = buf;
+  const filter = a.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.Q.value = 1.4;
+  filter.frequency.setValueAtTime(from, at);
+  filter.frequency.exponentialRampToValueAtTime(to, at + dur);
+  const env = a.createGain();
+  env.gain.value = gain;
+  src.connect(filter).connect(env);
+  out(a, env, 0.6);
+  src.start(at);
+}
+
 // Several events of one kind often land together (a battle damages many units); one cue each is enough.
 const lastAt = new Map<Cue, number>();
 
@@ -270,6 +290,15 @@ export function cue(kind: Cue) {
       // Holding ground: a steady low bell with a shield-like shimmer.
       bell(a, now, 262, 1.4, 0.08, 0.7);
       bell(a, now + 0.12, 392, 1.2, 0.05, 0.7);
+      break;
+    case "rewind":
+      // Time running backwards: a swell that grows and cuts off like a reversed cymbal, under clock ticks that
+      // slow as they go, landing on a soft low bell in the past.
+      swell(a, now, 0.62, 0.3, 4200, 700);
+      [0, 0.07, 0.15, 0.24, 0.35, 0.48].forEach((t, i) => noise(a, now + t, 0.03, 0.22, i % 2 ? 2900 : 3800, { q: 8, shape: 4, send: 0.35 }));
+      tone(a, now + 0.1, 880, 0.55, 0.035, "triangle", 330, 0.6);
+      bell(a, now + 0.6, 196, 1.3, 0.06, 0.8);
+      bell(a, now + 0.62, 294, 1.0, 0.03, 0.8);
       break;
     case "score-me":
       bell(a, now, 1047, 0.9, 0.07);

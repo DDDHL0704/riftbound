@@ -9,7 +9,8 @@ import type { Prompt, RewindTarget, Snapshot } from "../game/types";
 
 const offered = (prompt: Prompt | null, action: string) => prompt?.rewindCandidates?.find((c) => c.action === action);
 
-function where(t: RewindTarget | undefined, meId: string) {
+/** A rewind target in words: "第 3 回合 · 对手打出……". */
+export function where(t: RewindTarget | undefined, meId: string) {
   if (!t) return "";
   return `第 ${t.turnNumber} 回合 · ${t.playerId === meId ? "你" : "对手"}${t.description}`;
 }

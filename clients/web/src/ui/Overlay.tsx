@@ -6,6 +6,7 @@ import { client } from "../net/client";
 import { enabledCandidate } from "../game/actions";
 import type { Prompt, Snapshot } from "../game/types";
 import { cue } from "../game/sound";
+import { where } from "./Rewind";
 
 const TEMPO: { action: string; label: string }[] = [
   { action: "PASS_PRIORITY", label: "让过" },
@@ -387,6 +388,89 @@ export function Spotlight({ meId }: { meId: string }) {
         >
           <span className="spotlight__verb">{shown.verb}</span>
           <img src={info.image} alt={info.name} />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+type Rewound = { id: number; text: string };
+
+/** Hour marks around the dial, every third one longer. */
+const DIAL_TICKS = Array.from({ length: 36 }, (_, i) => {
+  const a = (i / 36) * Math.PI * 2;
+  const r1 = i % 3 ? 84 : 76;
+  return { x1: Math.sin(a) * r1, y1: -Math.cos(a) * r1, x2: Math.sin(a) * 91, y2: -Math.cos(a) * 91, major: i % 3 === 0 };
+});
+
+/**
+ * When both players agree to a rewind (ADR 0007) the table jumps back to an earlier position. For a moment a dial
+ * turns backwards over the dimmed board, with one line saying where the game went back to, so neither player is
+ * left wondering what just happened. It blocks nothing: any click puts it away and still reaches the table. Only
+ * events that arrive while this table is open play it, and the server never resends old events, so a reload or a
+ * reconnect does not replay a rewind. With reduced motion only the line shows (styles: preview.css).
+ */
+export function RewindFx({ meId }: { meId: string }) {
+  const [shown, setShown] = useState<Rewound | null>(null);
+  useEffect(() => {
+    let lastSeq = client.state.eventBatches.at(-1)?.seq ?? 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = client.subscribe(() => {
+      const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
+      if (!fresh.length) return;
+      lastSeq = fresh[fresh.length - 1].seq;
+      for (const e of fresh.flatMap((b) => b.events)) {
+        if (e.kind !== "MATCH_REWOUND") continue;
+        const p = e.payload ?? {};
+        // The events come before the snapshot that goes back, so the current snapshot still lists the undone step.
+        const target = client.state.snapshot?.rewindTargets?.find((t) => t.step === p.targetStep);
+        const text = target ? `回到${where(target, meId)}之前` : typeof p.turnNumber === "number" ? `回到第 ${p.turnNumber} 回合` : "回到之前的局面";
+        setShown({ id: ++spotSeq, text });
+        cue("rewind");
+        clearTimeout(timer);
+        // The dial turns for 1.2 s; the line stays a little longer so it can be read.
+        timer = setTimeout(() => setShown(null), 2000);
+      }
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(timer);
+    };
+  }, [meId]);
+  useEffect(() => {
+    if (!shown) return;
+    const close = () => setShown(null);
+    window.addEventListener("pointerdown", close, true);
+    return () => window.removeEventListener("pointerdown", close, true);
+  }, [shown]);
+  return (
+    <AnimatePresence>
+      {shown && (
+        <motion.div
+          key={shown.id}
+          className="rewindfx"
+          role="status"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.25 }}
+        >
+          <div className="rewindfx__dial" aria-hidden>
+            <i className="rewindfx__wave" />
+            <i className="rewindfx__wave" />
+            <svg className="rewindfx__face" viewBox="-100 -100 200 200">
+              <circle r="99" />
+              {DIAL_TICKS.map((t, i) => (
+                <line key={i} className={t.major ? "is-major" : undefined} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} />
+              ))}
+            </svg>
+            <i className="rewindfx__trail" />
+            <svg className="rewindfx__hand" viewBox="-100 -100 200 200">
+              <line x1="0" y1="10" x2="0" y2="-66" />
+              <circle r="5" />
+            </svg>
+          </div>
+          <p className="rewindfx__to">{shown.text}</p>
         </motion.div>
       )}
     </AnimatePresence>
