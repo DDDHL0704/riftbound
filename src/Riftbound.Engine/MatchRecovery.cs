@@ -111,10 +111,48 @@ public static class MatchReplayRedactor
             roomId.Trim(),
             tick,
             eventSequence,
-            events,
+            events.Select(RedactStandbyEvent).ToArray(),
             MatchStateHasher.Hash(authoritativeState),
             ResolutionResult.BuildSpectatorSnapshot(authoritativeState) with { Tick = tick });
     }
+
+    public static GameEvent RedactStandbyEvent(GameEvent gameEvent)
+    {
+        var payload = gameEvent.Payload;
+        var standbyPayment = ReadText(payload.GetValueOrDefault("paymentWindow")) == CommandTypes.HideCard;
+        var hideSource = gameEvent.Kind == "CARD_HIDDEN" || standbyPayment && gameEvent.Kind == "COST_PAID";
+        if (!hideSource && !standbyPayment)
+            return gameEvent;
+
+        var projected = new Dictionary<string, object?>(payload);
+        var objectRefs = gameEvent.ObjectRefs;
+        if (hideSource && ReadText(payload.GetValueOrDefault("sourceObjectId")) is { } sourceId)
+        {
+            projected["sourceObjectId"] = "HIDDEN";
+            objectRefs = objectRefs?.Select(reference => reference.ObjectId == sourceId
+                ? new GameEventObjectRef("HIDDEN", reference.Role, IsFaceDown: true, IsHidden: true)
+                : reference).ToArray();
+        }
+
+        // The final segment encodes the card's instance ID. Keep the same public payment ID
+        // on the rune events and receipt without exposing the card or changing journal events.
+        if (standbyPayment && ReadText(payload.GetValueOrDefault("paymentId")) is { } paymentId)
+        {
+            var parts = paymentId.Split(':', 4);
+            projected["paymentId"] = parts.Length == 4
+                ? $"{parts[0]}:{parts[1]}:{parts[2]}:HIDDEN"
+                : "HIDDEN";
+        }
+
+        return gameEvent with { Payload = projected, ObjectRefs = objectRefs };
+    }
+
+    private static string? ReadText(object? value) => value switch
+    {
+        string text => text,
+        JsonElement { ValueKind: JsonValueKind.String } json => json.GetString(),
+        _ => null
+    };
 }
 
 public sealed record MatchActionLogReplayResult(
