@@ -16,23 +16,54 @@ export type CardChoice = {
   /** An optional ability with one card on offer: answered with 发动 / 放弃, not by picking. */
   confirmOne: boolean;
   picked: string[];
+  /** What the current step asks for, when the steps are answered in order (a battlefield, then a unit there). */
+  stepLabel?: string;
   toggle: (id: string) => void;
   submit: (ids: string[]) => void;
 };
 
-export function useCardChoice(prompt: Prompt | null): CardChoice | null {
+export function useCardChoice(prompt: Prompt | null, objects: Record<string, GameObject>): CardChoice | null {
   const cand = enabledCandidate(prompt, "CHOOSE_HAND_CARDS") ?? enabledCandidate(prompt, "CHOOSE_CARDS");
   const [picked, setPicked] = useState<string[]>([]);
   useEffect(() => setPicked([]), [prompt?.promptId]);
   // One object per selection, so the table's lit cards are recomputed only when something changed.
   return useMemo(() => {
     if (!cand) return null;
-    const seen = new Map<string, Choice>();
-    for (const s of cand.selectionSteps ?? []) for (const c of s.choices) if (!seen.has(c.id)) seen.set(c.id, c);
-    const choices = [...seen.values()];
     const md = cand.metadata ?? {};
+    const steps = cand.selectionSteps ?? [];
     const min = Number(md.requiredCount ?? 0);
-    const max = Number(md.maxCount ?? cand.selectionSteps?.length ?? 1);
+    const max = Number(md.maxCount ?? steps.length ?? 1);
+    const submit = (ids: string[]) => void client.submit({ cmdType: cand.action, choiceId: md.choiceId, choiceWindow: md.choiceWindow, chosenObjectIds: ids });
+    // Steps that each offer their own cards are answered in order (祸心陌客: a battlefield, then an enemy unit there,
+    // sent as [battlefield, unit]). Otherwise every step offers the same cards, picked in any order.
+    const sequential = steps.length > 1 && steps.some((s) => !sameIds(s.choices, steps[0].choices));
+    if (sequential) {
+      const isField = (id: string | undefined) => Boolean(id && objects[id]?.location?.zoneKind === "battlefield-site");
+      // A step after a battlefield offers only the cards at that battlefield ("该处的敌方单位").
+      const offered = (k: number) => {
+        const prev = picked[k - 1];
+        return isField(prev) ? steps[k].choices.filter((c) => objects[c.id]?.location?.battlefieldObjectId === prev) : steps[k].choices;
+      };
+      const at = picked.length;
+      const current = at < steps.length ? offered(at) : [];
+      const byId = new Map(steps.flatMap((s) => s.choices).map((c) => [c.id, c] as const));
+      return {
+        cand,
+        choices: [...picked.map((id) => byId.get(id)!).filter(Boolean), ...current],
+        min,
+        max,
+        confirmOne: false,
+        picked,
+        stepLabel: at < steps.length && current.length > 0 ? steps[at].label : undefined,
+        // Taking back a pick also takes back the picks that depended on it.
+        toggle: (id: string) =>
+          setPicked((cur) => (cur.includes(id) ? cur.slice(0, cur.indexOf(id)) : current.some((c) => c.id === id) ? [...cur, id] : cur)),
+        submit,
+      };
+    }
+    const seen = new Map<string, Choice>();
+    for (const s of steps) for (const c of s.choices) if (!seen.has(c.id)) seen.set(c.id, c);
+    const choices = [...seen.values()];
     return {
       cand,
       choices,
@@ -42,9 +73,13 @@ export function useCardChoice(prompt: Prompt | null): CardChoice | null {
       picked,
       toggle: (id: string) =>
         setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : max === 1 ? [id] : cur.length < max ? [...cur, id] : cur)),
-      submit: (ids: string[]) => void client.submit({ cmdType: cand.action, choiceId: md.choiceId, choiceWindow: md.choiceWindow, chosenObjectIds: ids }),
+      submit,
     };
-  }, [cand, picked]);
+  }, [cand, picked, objects]);
+}
+
+function sameIds(a: Choice[], b: Choice[]) {
+  return a.length === b.length && a.every((c, i) => c.id === b[i].id);
 }
 
 /**

@@ -109,7 +109,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     return { md, map };
   }, [prompt]);
   // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
-  const cardChoice = useCardChoice(prompt);
+  const cardChoice = useCardChoice(prompt, objects);
   const link = usePointedLink();
   const answerRule = (choiceId: string) =>
     void client.submit({ cmdType: "PAY_COST", paymentId: ruleChoice!.md.paymentId, paymentWindow: ruleChoice!.md.paymentWindow, paymentChoiceIds: [choiceId] });
