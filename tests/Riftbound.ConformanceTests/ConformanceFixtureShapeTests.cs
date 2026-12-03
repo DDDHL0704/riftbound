@@ -5822,7 +5822,7 @@ public sealed class ConformanceFixtureShapeTests
                     controllerId: "P2")
             });
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        var prompt = ResolutionResult.BuildPrompts(PrintedCostFixture.Add(state, "P1", "OGN·009/298"))["P1"];
         var playCandidate = Assert.Single(
             prompt.Candidates ?? [],
             candidate => string.Equals(candidate.Action, "PLAY_CARD", StringComparison.Ordinal));
@@ -5906,7 +5906,7 @@ public sealed class ConformanceFixtureShapeTests
                     ownerId: "P1")
             });
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        var prompt = ResolutionResult.BuildPrompts(PrintedCostFixture.Add(state, "P1", "OGN·033/298"))["P1"];
         var playCandidate = Assert.Single(
             prompt.Candidates ?? [],
             candidate => string.Equals(candidate.Action, "PLAY_CARD", StringComparison.Ordinal));
@@ -6089,7 +6089,7 @@ public sealed class ConformanceFixtureShapeTests
                     controllerId: "P2")
             });
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        var prompt = ResolutionResult.BuildPrompts(PrintedCostFixture.Add(state, "P1", "SFD·111/221"))["P1"];
         var playCandidate = Assert.Single(
             prompt.Candidates ?? [],
             candidate => string.Equals(candidate.Action, "PLAY_CARD", StringComparison.Ordinal));
@@ -6380,7 +6380,7 @@ public sealed class ConformanceFixtureShapeTests
             }
         };
 
-        var playablePrompt = ResolutionResult.BuildPrompts(playableFocusState)["P1"];
+        var playablePrompt = ResolutionResult.BuildPrompts(PrintedCostFixture.Add(playableFocusState, "P1", "OGN·009/298"))["P1"];
         Assert.Equal(["PLAY_CARD", "PASS_FOCUS", "SURRENDER"], playablePrompt.Actions);
         var playCandidate = Assert.Single(
             playablePrompt.Candidates ?? [],

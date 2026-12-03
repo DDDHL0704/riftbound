@@ -37,7 +37,10 @@ public sealed class PrivateOpeningResourceDriverTests
         var runes = current.State.PlayerZones["P1"].Base.Where(id => current.State.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard)).ToArray();
         Assert.Equal(2, runes.Length); Assert.All(runes, id => Assert.Contains("COLOR:blue", current.State.CardObjects[id].Tags));
         var play = current.Prompts["P1"].Candidates!.Single(c => c.Action == CommandTypes.PlayCard && c.Enabled);
-        var first = play.Sources![0].Id; Assert.Equal("ARC-001/006", current.State.CardObjects[first].CardNo);
+        var first = current.State.PlayerZones["P1"].Hand[0];
+        Assert.Equal("ARC-001/006", current.State.CardObjects[first].CardNo);
+        Assert.DoesNotContain(play.Sources!, source => source.Id == first);
+        Assert.Contains(play.Sources!, source => current.State.CardObjects[source.Id].CardNo == "OGN·103/298");
         var before = MatchStateHasher.Hash(current.State);
         var rejected = await engine.ResolveAsync(current.State, new("red-cost-negative", "P1", CommandTypes.PlayCard),
             new PlayCardCommand(first, "ARC-001/006", [], Destination: "BASE"), default);

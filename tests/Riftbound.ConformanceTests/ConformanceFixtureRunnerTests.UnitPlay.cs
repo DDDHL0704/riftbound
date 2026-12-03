@@ -57,7 +57,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             }
         };
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        var prompt = ResolutionResult.BuildPrompts(PrintedCostFixture.Add(state, "P1", "OGN·100/298"))["P1"];
         var playCandidate = Assert.Single(
             prompt.Candidates ?? [],
             candidate => string.Equals(candidate.Action, CommandTypes.PlayCard, StringComparison.Ordinal));
@@ -140,7 +140,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             }
         };
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        var prompt = ResolutionResult.BuildPrompts(PrintedCostFixture.Add(state, "P1", "SFD·075/221"))["P1"];
         var playCandidate = Assert.Single(
             prompt.Candidates ?? [],
             candidate => string.Equals(candidate.Action, CommandTypes.PlayCard, StringComparison.Ordinal));
@@ -223,7 +223,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             }
         };
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        var prompt = ResolutionResult.BuildPrompts(PrintedCostFixture.Add(state, "P1", "SFD·075/221"))["P1"];
         var playCandidate = Assert.Single(
             prompt.Candidates ?? [],
             candidate => string.Equals(candidate.Action, CommandTypes.PlayCard, StringComparison.Ordinal));
@@ -3195,7 +3195,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             }
         };
 
-        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        var prompt = ResolutionResult.BuildPrompts(PrintedCostFixture.Add(state, "P1", "SFD·091/221"))["P1"];
         var playCandidate = Assert.Single(
             prompt.Candidates ?? [],
             candidate => string.Equals(candidate.Action, "PLAY_CARD", StringComparison.Ordinal));

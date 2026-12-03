@@ -2041,6 +2041,7 @@ public sealed partial class ConformanceFixtureRunnerTests
     public void P79RagingDrakeNextSpellCostReductionPromptShowsReducedSpellCost()
     {
         var state = RagingDrakeNextSpellCostReductionState(mana: 0);
+        state = PrintedCostFixture.Add(state, "P1", "UNL-007/219");
 
         var prompt = ResolutionResult.BuildPrompts(state)["P1"];
         var playCandidate = Assert.Single(
@@ -2279,6 +2280,7 @@ public sealed partial class ConformanceFixtureRunnerTests
     public async Task P79RoyalAttendantPromptExposesLegendModesAndTargets()
     {
         var state = RoyalAttendantLegendModeState(initialLegendExhausted: true);
+        state = PrintedCostFixture.Add(state, "P1", "SFD·039/221");
 
         var prompt = ResolutionResult.BuildPrompts(state)["P1"];
         var playCandidate = Assert.Single(
@@ -2301,7 +2303,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             var choicesByIndex = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(
                 requirement["targetChoicesByIndex"]);
             Assert.Empty(choicesByIndex);
-            var entered = await OfficialGraveyardRecastTests.Act(PrintedCostFixture.Add(state, "P1", "SFD·039/221"), "P1", new PlayCardCommand(
+            var entered = await OfficialGraveyardRecastTests.Act(state, "P1", new PlayCardCommand(
                 "P1-UNIT-ROYAL-ATTENDANT", "SFD·039/221", [], Mode: (string)requirement["mode"]!));
             var choices = entered.State.PendingCardChoice!.LegalObjectIds.Order(StringComparer.Ordinal).ToArray();
             Assert.Equal(["P1-LEGEND-001", "P2-LEGEND-001"], choices);
@@ -2435,6 +2437,7 @@ public sealed partial class ConformanceFixtureRunnerTests
     public void P79OrnnPromptExposesTopEquipmentChoicesOnly()
     {
         var state = OrnnEquipmentLookState("SFD·058/221", "P1-UNIT-SFD-058-ORNN");
+        state = PrintedCostFixture.Add(state, "P1", "SFD·058/221");
 
         var prompt = ResolutionResult.BuildPrompts(state)["P1"];
         var playCandidate = Assert.Single(
