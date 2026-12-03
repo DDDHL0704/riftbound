@@ -5528,6 +5528,12 @@ internal static partial class ActionPromptBuilder
 
         // A base-power waiver removes both the amount shown to the client and its traits.
         var printedPower = PrintedPowerCostRules.ForCard(behavior.IgnorePrintedPowerCost ? "" : behavior.CardNo);
+        // A timed permission offers a normal play directly from banishment without a pending effect.
+        var sourceZone = state.PendingEffectPlay?.SourceZone ?? (state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.Zone == "BANISHED"
+            ? "BANISHED"
+            : state.PlayerZones[playerId].Graveyard.Contains(sourceObjectId) ? "GRAVEYARD"
+            : behavior.StandbyPlayFrom is not null ? "STANDBY"
+            : state.PlayerZones[playerId].ChampionZone.Contains(sourceObjectId, StringComparer.Ordinal) ? "CHAMPION" : "HAND");
         var requirement = new Dictionary<string, object?>
         {
             ["sourceObjectId"] = sourceObjectId,
@@ -5547,8 +5553,7 @@ internal static partial class ActionPromptBuilder
                     power = b.AppliedFlowCost.Power, traits = b.AppliedFlowCost.Traits }).ToArray(),
             ["graveyardPlayCost"] = behavior.AppliedSelfGraveyardPlay is { } graveyard ? new {
                 mana = graveyard.Mana, power = graveyard.Power, traits = graveyard.Traits } : null,
-            ["sourceZone"] = state.PendingEffectPlay?.SourceZone
-                ?? (state.PlayerZones[playerId].Graveyard.Contains(sourceObjectId) ? "GRAVEYARD" : behavior.StandbyPlayFrom is not null ? "STANDBY" : state.PlayerZones[playerId].ChampionZone.Contains(sourceObjectId, StringComparer.Ordinal) ? "CHAMPION" : "HAND"),
+            ["sourceZone"] = sourceZone,
             ["mode"] = string.IsNullOrWhiteSpace(behavior.Mode) ? null : behavior.Mode,
             ["modeLabel"] = PlayCardModeLabel(behavior.Mode),
             ["manaCost"] = behavior.ManaCost,

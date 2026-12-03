@@ -111,7 +111,11 @@ public sealed class RadAkaliMovementTests
         var game = new Driver(Position(no));
         await Move(game, no); await Move(game, no); await game.Top();
         var mana = game.State.RunePools["P1"].Mana;
-        await game.Act("P1", new PlayCardCommand("TOP", "OGN·048/298", []));
+        var play = Assert.Single(game.PromptFor("P1").Candidates!, candidate => candidate.Action == CommandTypes.PlayCard);
+        var requirements = JsonSerializer.SerializeToElement(play.Metadata!["sourceRequirements"]);
+        var requirement = Assert.Single(requirements.EnumerateArray(), row => row.GetProperty("sourceObjectId").GetString() == "TOP");
+        Assert.Equal("BANISHED", requirement.GetProperty("sourceZone").GetString());
+        await game.PlayQuoted("P1", new PlayCardCommand("TOP", "OGN·048/298", []));
         Assert.Empty(game.State.TimedBanishPlayGrants ?? []);
         Assert.Equal(mana - 2, game.State.RunePools["P1"].Mana);
         await game.Top();
