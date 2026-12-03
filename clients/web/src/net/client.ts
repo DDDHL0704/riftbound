@@ -1,5 +1,6 @@
 import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
+import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck } from "../game/matchDeck";
 import { recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
@@ -17,8 +18,11 @@ import type {
   UnfinishedMatch,
 } from "../game/types";
 
-/** `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. */
-export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info" | "chat"; cards?: string[] };
+/**
+ * `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. The
+ * facts (who acted, the cards named, a payment's runes) come from the event itself, as the server projected it.
+ */
+export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info" | "chat"; cards?: string[] } & LogFacts;
 
 /** A line someone in the room typed; it flies across the table once and stays in the log. */
 export type ChatLine = { id: string; playerId: string; text: string };
@@ -252,10 +256,11 @@ export class GameClient {
         tally,
         plays: recordPlays(this.state.plays, events, this.state.snapshot),
       });
+      const facts = logFacts(events);
       this.pushLog(
-        events.map((e) => {
+        events.map((e, i) => {
           const cards = revealedCards(e);
-          return { tick: m.serverTick, kind: e.kind, text: e.description, tone: "event" as const, ...(cards.length ? { cards } : {}) };
+          return { tick: m.serverTick, kind: e.kind, text: e.description, tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i] };
         }),
       );
     });
@@ -264,7 +269,7 @@ export class GameClient {
       if (m.roomId !== this.state.roomId || !c?.text) return;
       const who = c.playerId === this.state.handle ? "你" : this.state.snapshot?.players[c.playerId]?.name || c.playerId;
       this.set({ chat: [...this.state.chat, { id: c.messageId, playerId: c.playerId, text: c.text }].slice(-30) });
-      this.pushLog([{ tick: m.serverTick, kind: "CHAT", text: `${who}：${c.text}`, tone: "chat" }]);
+      this.pushLog([{ tick: m.serverTick, kind: "CHAT", text: `${who}：${c.text}`, tone: "chat", actor: c.playerId }]);
     });
     connection.on("Error", (m: ServerMessage<{ code: string; message: string }>) => {
       const text = readableError(m.payload?.code, m.payload?.message);
