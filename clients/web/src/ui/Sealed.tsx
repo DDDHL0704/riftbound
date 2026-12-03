@@ -5,6 +5,7 @@ import { enabledCandidate } from "../game/actions";
 import { BLANK_BATTLEFIELD, cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
 import { PeekImage } from "./Card";
 import { PackOpening } from "./PackOpening";
+import { DeckPreview } from "./DeckPreview";
 import { MAIN_CATEGORIES, RUNES } from "../game/decks";
 import {
   basicRunePrintings,
@@ -176,7 +177,7 @@ function PlayOrder({ series, meId, prompt, pending, drawn }: { series: MatchSeri
   );
 }
 
-type Tab = "main" | "runes" | "fields" | "roles";
+type Tab = "main" | "runes" | "fields" | "roles" | "deck";
 const KINDS: [string, (c: CardInfo) => boolean][] = [
   ["全部", () => true],
   ["单位", (c) => c.category.includes("单位")],
@@ -202,7 +203,8 @@ type BuilderProps = {
 function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pending, submitted, usedBefore, opponentSideboard, gameNumber }: BuilderProps) {
   const cards = useCards();
   const [chosenTab, setTab] = useState<Tab>("main");
-  const tab = lock === "none" ? chosenTab : "fields";
+  // A locked deck can still be looked through; only its battlefields can change.
+  const tab = lock === "none" || chosenTab === "deck" ? chosenTab : "fields";
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState(0);
   const [color, setColor] = useState<string | null>(null);
@@ -301,6 +303,7 @@ function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pending, su
     ["runes", "符文", `${deck.runeDeck.length}/${RUNES}`, deck.runeDeck.length === RUNES],
     ["fields", "战场", `${deck.battlefields.length}/${fields}`, deck.battlefields.length === fields],
     ["roles", "传奇 · 英雄", `${(deck.legendCardNo ? 1 : 0) + (deck.championCardNo ? 1 : 0)}/2`, true], // both are optional in sealed
+    ["deck", "卡组", "", true],
   ];
   const missing = (deck.legendCardNo ? 0 : 1) + (deck.championCardNo ? 0 : 1);
   const submit = () =>
@@ -335,10 +338,10 @@ function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pending, su
       <section className="db__pick">
         {lock === "deck" && <p className="sealed__lock-note">第一局被跳过，卡组不能再改，这一局只能重选战场。</p>}
         <nav className="db__tabs" role="tablist">
-          {tabs.filter(([id]) => lock === "none" || id === "fields").map(([id, label, count, ok]) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={`db__tab${tab === id ? " is-on" : ""}`} onClick={() => setTab(id)}>
+          {tabs.filter(([id]) => lock === "none" || id === "fields" || id === "deck").map(([id, label, count, ok]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={`db__tab${tab === id ? " is-on" : ""}`} onClick={() => (setTab(id), setPeek(null))}>
               {label}
-              <small className={ok ? "is-ok" : ""}>{count}</small>
+              {count && <small className={ok ? "is-ok" : ""}>{count}</small>}
             </button>
           ))}
         </nav>
@@ -413,6 +416,13 @@ function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pending, su
             </div>
           </>
         )}
+
+        {tab === "deck" &&
+          (deck.mainDeck.length || deck.legendCardNo || deck.championCardNo || deck.battlefields.length || deck.runeDeck.length ? (
+            <DeckPreview deck={deck} className="sealed__deck" />
+          ) : (
+            <p className="muted">还没有选牌。</p>
+          ))}
 
         {tab === "roles" && (
           <div className="sealed__roles">
