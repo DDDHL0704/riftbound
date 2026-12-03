@@ -16,6 +16,7 @@ import {
   type Selection,
 } from "../game/actions";
 import { choiceCardNo } from "../game/cards";
+import { conquestOutcome } from "../game/conquest";
 import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, Prompt, Snapshot, TableBattlefield } from "../game/types";
@@ -795,11 +796,17 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const heroActions = (id: string) => (actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
   const pickOtherActions = pick ? (actions.get(pick.action.sourceObjectId) ?? []).filter((a) => a.key !== pick.action.key) : [];
   const dragObject = drag?.active ? objects[drag.id] : undefined;
+  const goal = snapshot.timing.winningScore || 8;
+  // The battlefield a spell duel is about, and who holds its focus (null while a rule choice is pending).
+  const duel = snapshot.timing.spellDuel;
+  const duelAt = duel?.isActive && !duel.isClosed ? duel.battlefieldObjectId : null;
+  const focusHolder = snapshot.timing.focusPlayerId;
+  const passFocus = enabledCandidate(prompt, "PASS_FOCUS") ? () => void client.submit({ cmdType: "PASS_FOCUS" }) : null;
 
   return (
     <LayoutGroup>
       <div className={`table${drag?.active ? " is-dragging" : ""}`} onClick={() => setMenuFor(null)}>
-        <ScoreSpine me={me} opp={opp} goal={snapshot.timing.winningScore || 8} />
+        <ScoreSpine me={me} opp={opp} goal={goal} />
 
         <div className="board">
           <Ambient variant="table" />
@@ -846,6 +853,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 hover={hoverCard}
                 related={prompt?.view?.relatedBattlefieldId === bf.battlefieldObjectId}
                 chainPending={(snapshot.stack?.length ?? 0) > 0}
+                conquest={winner ? null : conquestOutcome(bf, battlefields, meId, opp?.id, me?.score ?? 0, goal)}
+                focus={!winner && duelAt === bf.battlefieldObjectId && focusHolder ? (focusHolder === meId ? "me" : "opp") : null}
+                passFocus={!winner && duelAt === bf.battlefieldObjectId ? passFocus : null}
+                pending={state.pending}
                 mark={
                   !pick && cardChoice?.picked.includes(bf.battlefieldObjectId)
                     ? "picked"
