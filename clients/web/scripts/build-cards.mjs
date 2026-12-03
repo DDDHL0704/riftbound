@@ -117,6 +117,9 @@ function effectiveText(card) {
 const runeCostsFile = path.resolve(here, "rune-costs.json");
 const runeCosts = fs.existsSync(runeCostsFile) ? JSON.parse(fs.readFileSync(runeCostsFile, "utf8")).cards : {};
 
+// Booster rarity, for how sealed's pack opening presents each card. Alt arts and overnumbered prints are 异画.
+const RARITY = { rune_dust: "common", rune_glimmer: "uncommon", rune_shard: "rare", rune_core: "epic", rune_legend: "showcase" };
+
 const cards = {};
 const base = [...catalog.cards, ...(Array.isArray(catalog.scopedAdditions) ? catalog.scopedAdditions : [])];
 const known = new Set(base.map((c) => c?.cardNo));
@@ -142,6 +145,7 @@ for (const card of [...base, ...admittedAdditions().filter((c) => !known.has(c.c
     hero: card.hero || undefined,
     limit: card.cardGroupLimit ?? undefined,
     sort: card.listSort ?? undefined,
+    rarity: RARITY[card.rarity],
   };
 }
 const unknown = Object.keys(runeCosts).filter((no) => !cards[no]);

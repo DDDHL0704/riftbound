@@ -334,7 +334,10 @@ export type CardInfo = {
   hero?: string;
   limit?: number;
   sort?: number;
+  rarity?: CardRarity;
 };
+
+export type CardRarity = "common" | "uncommon" | "rare" | "epic" | "showcase";
 
 /** One payment in a card's text, e.g. 待命 {{A}} or an ability's {{红色}}{{红色}}. */
 export type RuneCost = {

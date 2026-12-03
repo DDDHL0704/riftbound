@@ -22,7 +22,12 @@ export type Cue =
   | "respond"
   | "attention"
   | "win"
-  | "loss";
+  | "loss"
+  | "tear"
+  | "flip"
+  | "reveal-uncommon"
+  | "reveal-rare"
+  | "reveal-epic";
 
 const KEY = "riftbound.web.sound";
 const read = (key: string) => {
@@ -303,6 +308,30 @@ export function cue(kind: Cue) {
     case "loss":
       [392, 330, 262, 196].forEach((f, i) => bell(a, now + i * 0.18, f, 1.5, 0.06, 0.8));
       tone(a, now + 0.5, 98, 2.2, 0.08, "triangle", 82, 0.7);
+      break;
+    case "tear":
+      // Foil wrapper ripping: a bright crackle sweeping up over a short papery body.
+      noise(a, now, 0.32, 0.4, 1400, { type: "highpass", sweepTo: 5200, shape: 1, send: 0.15 });
+      for (let i = 0; i < 9; i++) noise(a, now + i * 0.03 + Math.random() * 0.015, 0.025, 0.22, 2500 + Math.random() * 3500, { q: 3, shape: 4, send: 0.1 });
+      whoosh(a, now + 0.18, 0.3, 0.12, 700, 2200);
+      break;
+    case "flip":
+      // A card turned over: a light snap and a little air.
+      noise(a, now, 0.045, 0.32, 3200, { q: 1, shape: 3, send: 0.1 });
+      whoosh(a, now, 0.16, 0.09, 900, 2600);
+      break;
+    case "reveal-uncommon":
+      bell(a, now, 1175, 0.7, 0.025, 0.6);
+      break;
+    case "reveal-rare":
+      // A golden shimmer rising.
+      [1047, 1319, 1568].forEach((f, i) => bell(a, now + i * 0.07, f, 1.1, 0.045, 0.75));
+      break;
+    case "reveal-epic":
+      // A low swell opening into a wide chord.
+      whoosh(a, now, 0.45, 0.14, 250, 2400);
+      tone(a, now + 0.1, 131, 1.2, 0.12, "sine", 98, 0.5);
+      [523, 659, 784, 1047, 1319].forEach((f, i) => bell(a, now + 0.15 + i * 0.05, f, 1.6, 0.045, 0.8));
       break;
   }
 }
