@@ -1,0 +1,205 @@
+import { useEffect } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { cardInfo, cardName } from "../../game/cards";
+import type { GameObject, Snapshot, StackItem } from "../../game/types";
+import { EffectText, type HoverHandler } from "../Card";
+
+type Entry = {
+  key: string;
+  mine: boolean;
+  hidden: boolean;
+  cardNo?: string;
+  name: string;
+  ability?: string;
+  text?: string;
+  targets: { id: string; name: string; cardNo?: string }[];
+};
+
+/**
+ * The chain in resolution order, what resolves first leading. An entry whose source is hidden from this player
+ * keeps only its side: no art, name, text or targets, and nothing from its id or effect code reaches the page.
+ */
+function entries(snapshot: Snapshot, objects: Record<string, GameObject>, meId: string, oppName: string): Entry[] {
+  const seen = new Map<string, number>();
+  const named = (id: string) => {
+    if (id === meId) return { id, name: "你" };
+    if (snapshot.players[id]) return { id, name: oppName };
+    const o = objects[id];
+    if (!o) return null;
+    // A face-down card is named by nothing but its back.
+    return o.cardNo ? { id, name: cardName(o.cardNo), cardNo: o.cardNo } : { id, name: "背面牌" };
+  };
+  return [...(snapshot.stack ?? [])].reverse().map((item: StackItem) => {
+    const base = String(item.stackItemId ?? "item");
+    // React keys must be unique; the server's ids are, but a repeat must not merge two entries.
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    const key = n ? `${base}#${n}` : base;
+    const mine = item.controllerId === meId;
+    if (item.sourceVisibility === "HIDDEN") return { key, mine, hidden: true, name: "未公开的效果", targets: [] };
+    const src = String(item.sourceObjectId ?? "");
+    const cardNo = (item.cardNo as string | undefined) ?? objects[src]?.cardNo ?? undefined;
+    const info = cardInfo(cardNo);
+    const label = typeof item.abilityLabel === "string" && item.abilityLabel ? item.abilityLabel : undefined;
+    // The server's label often repeats the card's name ("学徒铁匠：移动后…"); the entry already shows it.
+    const ability = label && info?.name && label.startsWith(`${info.name}：`) ? label.slice(info.name.length + 1) : label;
+    const damaged = (item.damageDestruction as { damagedUnit?: { objectId?: string } } | undefined)?.damagedUnit?.objectId;
+    const ids = [...((item.targetObjectIds as string[] | undefined) ?? []), ...(damaged ? [damaged] : [])];
+    const targets = [...new Set(ids)].map(named).filter((t): t is NonNullable<typeof t> => Boolean(t));
+    return { key, mine, hidden: false, cardNo, name: info?.name ?? label ?? "效果", ability: info ? ability : undefined, text: info?.effect, targets };
+  });
+}
+
+/** The way into the chain viewer, in the right-hand gutter while anything waits on the chain. */
+export function ChainChip({ snapshot, meId, open, onToggle }: { snapshot: Snapshot; meId: string; open: boolean; onToggle: () => void }) {
+  const stack = snapshot.stack ?? [];
+  const any = stack.length > 0;
+  // C opens and closes the viewer, outside text fields.
+  useEffect(() => {
+    if (!any) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || t?.closest?.("input, textarea, [contenteditable]")) return;
+      if (e.key === "c" || e.key === "C") onToggle();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [any, onToggle]);
+  if (!any) return null;
+  // The three entries on top, the next to resolve in front.
+  const pile = [...stack].reverse().slice(0, 3);
+  const next = pile[0];
+  return (
+    <button
+      className={`chainchip chainchip--${next.controllerId === meId ? "me" : "opp"}${open ? " is-open" : ""}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+      aria-expanded={open}
+      title="查看整条结算链（C）"
+    >
+      <span className="chainchip__pile" aria-hidden>
+        {pile
+          .map((item, i) => {
+            const art = item.sourceVisibility === "HIDDEN" ? undefined : cardInfo(item.cardNo as string | undefined)?.image;
+            return art ? <img key={i} src={art} alt="" style={{ zIndex: 3 - i }} /> : <span key={i} className="card__back" style={{ zIndex: 3 - i }} />;
+          })
+          .reverse()}
+      </span>
+      <span className="chainchip__label">
+        {/* Keyed by the count, so it pops each time the chain grows or shrinks. */}
+        <motion.b key={stack.length} initial={{ scale: 1.6 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 18 }}>
+          {stack.length}
+        </motion.b>
+        结算链
+      </span>
+    </button>
+  );
+}
+
+/**
+ * The whole chain at once, over the board but clear of the right-hand gutter, so the pass and respond controls
+ * stay in reach. It follows the live snapshot: an entry added slides in on top, a resolved one leaves, and the
+ * viewer closes once the chain is empty.
+ */
+export function ChainViewer({
+  snapshot,
+  objects,
+  meId,
+  oppName,
+  open,
+  onClose,
+  onHover,
+}: {
+  snapshot: Snapshot;
+  objects: Record<string, GameObject>;
+  meId: string;
+  oppName: string;
+  open: boolean;
+  onClose: () => void;
+  onHover: HoverHandler;
+}) {
+  const list = entries(snapshot, objects, meId, oppName);
+  const shown = open && list.length > 0;
+
+  useEffect(() => {
+    if (open && !list.length) onClose();
+  }, [open, list.length, onClose]);
+
+  return (
+    <AnimatePresence>
+      {shown && (
+        <motion.div className="chainview" role="dialog" aria-label="结算链" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div
+            className="chainview__box"
+            onClick={(e) => e.stopPropagation()}
+            initial={{ y: 14, scale: 0.98 }}
+            animate={{ y: 0, scale: 1 }}
+            exit={{ y: 10, scale: 0.98 }}
+            transition={{ duration: 0.18 }}
+          >
+            <header className="chainview__head">
+              <h3>
+                结算链 <span className="muted">从上往下依次结算</span>
+              </h3>
+              <button className="btn btn--ghost btn--small" onClick={onClose}>
+                关闭
+              </button>
+            </header>
+            <ol className="chainview__list">
+              <AnimatePresence initial={false} mode="popLayout">
+                {list.map((e, i) => (
+                  <motion.li
+                    key={e.key}
+                    layout
+                    className={`chainview__item chainview__item--${e.mine ? "me" : "opp"}${i === 0 ? " is-next" : ""}`}
+                    initial={{ opacity: 0, y: -18, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, x: 60, transition: { duration: 0.22 } }}
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  >
+                    <span className="chainview__ord">{i + 1}</span>
+                    {e.cardNo && cardInfo(e.cardNo)?.image ? (
+                      <img
+                        className="chainview__art"
+                        src={cardInfo(e.cardNo)?.image}
+                        alt=""
+                        onMouseEnter={(ev) => onHover(e.cardNo ?? null, undefined, ev.currentTarget.getBoundingClientRect())}
+                        onMouseLeave={() => onHover(null)}
+                      />
+                    ) : (
+                      <span className="chainview__art card__back" />
+                    )}
+                    <div className="chainview__body">
+                      <p className="chainview__name">
+                        {e.name}
+                        <span className="chainview__side">{e.mine ? "你" : oppName}</span>
+                      </p>
+                      {e.ability && <p className="chainview__ability">{e.ability}</p>}
+                      {e.text && (
+                        <p className="chainview__text">
+                          <EffectText text={e.text} />
+                        </p>
+                      )}
+                      {e.targets.length > 0 && (
+                        <p className="chainview__targets">
+                          <span aria-label="目标">→</span>
+                          {e.targets.map((t) => (
+                            <span key={t.id} className="cardref" data-card-no={t.cardNo} data-object-id={t.cardNo ? t.id : undefined}>
+                              {t.name}
+                            </span>
+                          ))}
+                        </p>
+                      )}
+                    </div>
+                  </motion.li>
+                ))}
+              </AnimatePresence>
+            </ol>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
