@@ -131,39 +131,64 @@ export function useTurnBanner(snapshot: Snapshot, meId: string, hold = false) {
   return banner?.text ?? null;
 }
 
-const AUTO_PASS_KEY = "riftbound.web.autoPass";
-
-let autoPassOn = (() => {
-  try {
-    return localStorage.getItem(AUTO_PASS_KEY) !== "off";
-  } catch {
-    return true;
-  }
-})();
-const autoPassListeners = new Set<() => void>();
-
 /**
- * The player's auto-pass preference, remembered in this browser (on unless turned off). One shared value:
- * the settings panel changes it and the table reads it.
+ * A table switch remembered in this browser (on unless turned off). One shared value: the settings panel
+ * changes it and the table reads it.
  */
-export function useAutoPassPreference() {
-  return useSyncExternalStore(
-    (listener) => {
-      autoPassListeners.add(listener);
-      return () => autoPassListeners.delete(listener);
+function switchPreference(key: string) {
+  let on = (() => {
+    try {
+      return localStorage.getItem(key) !== "off";
+    } catch {
+      return true;
+    }
+  })();
+  const listeners = new Set<() => void>();
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
+  return {
+    use: () => useSyncExternalStore(subscribe, () => on),
+    set: (next: boolean) => {
+      on = next;
+      try {
+        localStorage.setItem(key, next ? "on" : "off");
+      } catch {
+        /* preference simply isn't remembered */
+      }
+      listeners.forEach((l) => l());
     },
-    () => autoPassOn,
-  );
+  };
 }
 
-export function setAutoPass(on: boolean) {
-  autoPassOn = on;
-  try {
-    localStorage.setItem(AUTO_PASS_KEY, on ? "on" : "off");
-  } catch {
-    /* preference simply isn't remembered */
-  }
-  autoPassListeners.forEach((l) => l());
+const autoPassPreference = switchPreference("riftbound.web.autoPass");
+export const useAutoPassPreference = autoPassPreference.use;
+export const setAutoPass = autoPassPreference.set;
+
+const endTurnCheckPreference = switchPreference("riftbound.web.endTurnCheck");
+/** Ending the turn with cards still playable or units still able to move asks for a second press. */
+export const useEndTurnCheckPreference = endTurnCheckPreference.use;
+export const setEndTurnCheck = endTurnCheckPreference.set;
+
+/**
+ * Ending the turn while `leftover` still names something asks twice: the first press arms the end-turn
+ * button (the dock relabels it and the leftover cards glow), a second press within a few seconds ends
+ * the turn. A new prompt, the timeout or Esc (`disarm`) puts it back.
+ */
+export function useEndTurnCheck(leftover: string[], promptId: string | undefined) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => setArmed(false), [promptId]);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  const press = () => {
+    if (leftover.length && !armed) setArmed(true);
+    else void client.submit({ cmdType: "END_TURN" });
+  };
+  return { armed: armed && leftover.length > 0, press, disarm: () => setArmed(false) };
 }
 
 /**

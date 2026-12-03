@@ -32,6 +32,8 @@ import {
   useAutoPass,
   useAutoPassPreference,
   useCardNameHover,
+  useEndTurnCheck,
+  useEndTurnCheckPreference,
   useHoverAutoClear,
   useOpponentArrivals,
   usePointedLink,
@@ -88,6 +90,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const matchDeck = useMemo(() => loadMatchDeck(state.roomId, meId), [state.roomId, meId, deckOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [runeSel, setRuneSel] = useState<string[]>([]);
   const autoPass = useAutoPassPreference();
+  const endTurnCheck = useEndTurnCheckPreference();
   const recent = useOpponentArrivals(snapshot, meId);
 
   // Drops act through the latest handlers: auto-pay quotes and prompts change after the drag starts.
@@ -203,6 +206,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     setZoneView(null);
     setRuneSel([]);
     setChainOpen(false);
+    endTurn.disarm();
   });
 
   // ---------- resources ----------
@@ -232,6 +236,21 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // Anything that waits on the player, except windows auto-pass answers, calls them back when they are away.
   const autoAnswered = (promptType === "STACK_PRIORITY" || promptType === "SPELL_DUEL_FOCUS") && autoPass && !respondable;
   useAwayAlert(Boolean(prompt?.actionable) && !autoAnswered);
+
+  // What the turn could still use, read only from the server's offer: cards it lets the player play, and
+  // units in base it lets move out. Abilities and the rest are optional too often to count; units already
+  // on a battlefield usually stay on purpose. Ending the turn with any of it left asks twice.
+  const myMainTurn = promptType === "MAIN_ACTION" && (snapshot.timing.turnPlayerId || snapshot.activePlayerId) === meId;
+  const leftover = useMemo(
+    () =>
+      endTurnCheck && myMainTurn
+        ? [...actions]
+            .filter(([id, list]) => list.some((a) => a.cmdType === "PLAY_CARD" || (a.cmdType === "MOVE_UNIT" && me.zones.base.includes(id))))
+            .map(([id]) => id)
+        : [],
+    [endTurnCheck, myMainTurn, actions, me.zones.base],
+  );
+  const endTurn = useEndTurnCheck(leftover, prompt?.promptId);
 
   const runRuneCommand = async (cmdType: "TAP_RUNE" | "RECYCLE_RUNE", ids: string[]) => {
     if (!ids.length) return null;
@@ -626,6 +645,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       marks.push("selected");
     if (!pick && committed.includes(id)) marks.push("selected");
     if (!pick && actions.has(id)) marks.push(autoTapOf(id) != null ? "autopay" : "playable");
+    if (endTurn.armed && leftover.includes(id)) marks.push("nudge");
     if (blocked(id)) marks.push("blocked");
     if (o?.isAttacking) marks.push("attacking");
     if (o?.isDefending) marks.push("defending");
@@ -759,7 +779,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const matchContinues = Boolean(series && series.bestOf > 1 && series.phase !== "finished");
   useResultSounds(winner, meId);
   const tilt = tiltHandlers();
-  const myMainTurn = promptType === "MAIN_ACTION" && (snapshot.timing.turnPlayerId || snapshot.activePlayerId) === meId;
   // During the mulligan the server already holds the first turn's player as the turn player.
   const firstPlayerId = snapshot.timing.turnPlayerId || snapshot.activePlayerId;
   // In practice the opponent's name is the bot's generated handle; it reads as 电脑, as in the record.
@@ -802,7 +821,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               <Dock
                 prompt={prompt}
                 pending={state.pending}
-                unused={myMainTurn ? [...actions].filter(([id, list]) => !isRune(id) && list.some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE")).length : 0}
+                endTurn={endTurn}
                 respond={awaitingResponse}
                 waiting={!prompt?.actionable && snapshot.timing.roomStatus === "IN_PROGRESS" && promptType !== "MULLIGAN" ? prompt?.view?.message : undefined}
               />

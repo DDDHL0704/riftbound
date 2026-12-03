@@ -20,32 +20,17 @@ export const TEMPO_ACTIONS = TEMPO.map((t) => t.action);
 type DockProps = {
   prompt: Prompt | null;
   pending: boolean;
-  /** Cards and units that could still act this turn; ending the turn with some left asks twice. */
-  unused: number;
+  /** The end-turn press asks twice while something is left to do (see useEndTurnCheck). */
+  endTurn: { armed: boolean; press: () => void };
   /** The player must answer a response window; the pass button calls for attention. */
   respond?: boolean;
   /** Set while the opponent acts: the server's waiting message, shown where the buttons were. */
   waiting?: string;
 };
 
-export function Dock({ prompt, pending, unused, respond, waiting }: DockProps) {
+export function Dock({ prompt, pending, endTurn, respond, waiting }: DockProps) {
   const tempo = TEMPO.filter((t) => enabledCandidate(prompt, t.action));
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    setArmed(false);
-  }, [prompt?.promptId]);
-  useEffect(() => {
-    if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 3000);
-    return () => clearTimeout(t);
-  }, [armed]);
-  const run = (action: string) => {
-    if (action === "END_TURN" && unused > 0 && !armed) {
-      setArmed(true);
-      return;
-    }
-    void client.submit({ cmdType: action });
-  };
+  const run = (action: string) => (action === "END_TURN" ? endTurn.press() : void client.submit({ cmdType: action }));
   const tap = enabledCandidate(prompt, "TAP_RUNE");
   const runes = (tap?.sources ?? []).map((s) => s.id).slice(0, Number(tap?.metadata?.maxBatchSize ?? 12));
   if (waiting !== undefined)
@@ -68,18 +53,18 @@ export function Dock({ prompt, pending, unused, respond, waiting }: DockProps) {
           <kbd>T</kbd>
         </button>
       )}
-      {armed && <p className="dock__warn">还有 {unused} 张牌或单位可以行动，再按一次结束回合</p>}
       {tempo.map((t, i) => {
         const primary = i === tempo.length - 1;
+        const armed = t.action === "END_TURN" && endTurn.armed;
         return (
           <button
             key={t.action}
-            className={`btn dock__tempo${primary ? " btn--primary" : ""}`}
+            className={`btn dock__tempo${primary ? " btn--primary" : ""}${armed ? " dock__tempo--armed" : ""}`}
             data-hotkey={primary ? "space" : undefined}
             disabled={pending}
             onClick={() => run(t.action)}
           >
-            {t.label}
+            {armed ? "仍要结束" : t.label}
             {primary && <kbd>空格</kbd>}
           </button>
         );
