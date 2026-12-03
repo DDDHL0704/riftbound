@@ -150,7 +150,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             select player_id, client_intent_id, command_type,
                    started_tick, completed_tick,
                    started_event_sequence, completed_event_sequence,
-                   accepted, error_message, payload::text, rule_inputs::text
+                   accepted, error_message, payload::text, rule_inputs::text, payload->>'clock' as clock
             from command_log
             where match_id = @match_id
             order by started_event_sequence, completed_event_sequence, id;
@@ -162,8 +162,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         var commands = new List<RecoveredCommand>();
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            using var document = JsonDocument.Parse(reader.GetString(9));
-            var payload = document.RootElement;
+            var payload = reader.GetString(9);
             var errorCode = ReadCommandErrorCode(payload);
             commands.Add(new RecoveredCommand(
                 reader.GetString(0),
@@ -178,9 +177,9 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                 reader.IsDBNull(8) ? null : reader.GetString(8))
             {
                 ErrorCode = errorCode,
-                TypedCommand = ReadTypedCommand(payload),
-                Clock = ReadClock(payload),
-                RuleInputs = reader.IsDBNull(10) ? null : ReadRuleInputs(reader.GetString(10))
+                TypedCommand = ReadTypedCommand(reader.GetString(9)),
+                RuleInputs = reader.IsDBNull(10) ? null : ReadRuleInputs(reader.GetString(10)),
+                Clock = reader.IsDBNull(11) ? null : Deserialize<MatchClockDto>(reader.GetString(11))
             });
         }
 
@@ -388,33 +387,30 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         return prompts;
     }
 
-    private static string? ReadCommandErrorCode(JsonElement payload)
+    private static string? ReadCommandErrorCode(string payload)
     {
-        if (payload.ValueKind != JsonValueKind.Object
-            || !payload.TryGetProperty("errorCode", out var code)
+        using var document = JsonDocument.Parse(payload);
+        if (document.RootElement.ValueKind != JsonValueKind.Object
+            || !document.RootElement.TryGetProperty("errorCode", out var code)
             || code.ValueKind is not (JsonValueKind.Null or JsonValueKind.String))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent,
                 "recorded command error code is missing or has an invalid JSON type");
         return code.ValueKind == JsonValueKind.Null ? null : code.GetString();
     }
 
-    private static MatchClockDto? ReadClock(JsonElement payload)
+    private static TypedCommandInput? ReadTypedCommand(string payload)
     {
-        return payload.TryGetProperty("clock", out var clock)
-            ? clock.Deserialize<MatchClockDto>(JsonOptions) : null;
-    }
-
-    private static TypedCommandInput? ReadTypedCommand(JsonElement payload)
-    {
-        if (!payload.TryGetProperty("typedCommand", out var value) || value.ValueKind == JsonValueKind.Null)
+        using var document = JsonDocument.Parse(payload);
+        if (!document.RootElement.TryGetProperty("typedCommand", out var value) || value.ValueKind == JsonValueKind.Null)
             return null;
         return value.Deserialize<TypedCommandInput>(JsonOptions)
             ?? throw new JsonException("Unable to deserialize typed command input.");
     }
 
-    private static JsonElement? ReadRawCommand(JsonElement payload)
+    private static JsonElement? ReadRawCommand(string payload)
     {
-        if (!payload.TryGetProperty("rawCommand", out var rawCommand)
+        using var document = JsonDocument.Parse(payload);
+        if (!document.RootElement.TryGetProperty("rawCommand", out var rawCommand)
             || rawCommand.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
         {
             return null;
