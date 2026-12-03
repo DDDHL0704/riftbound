@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { PlayRecord, Plays } from "../../game/plays";
 import { Card, type HoverHandler } from "../Card";
+import { pressed, SHORTCUTS, typing } from "./shortcuts";
 
 type Turn = { turn: number; turnPlayerId: string; records: PlayRecord[] };
 
@@ -47,12 +48,11 @@ export function PlayHistory({
   // anything waits on it); Escape closes it. Neither inside text fields.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || t?.closest?.("input, textarea, [contenteditable]")) return;
-      if (e.key === "h" || e.key === "H") {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+      if (pressed(e, SHORTCUTS.plays)) {
         if (side) onClose();
         else onSide("opp");
-      } else if (e.key === "Escape" && side) onClose();
+      } else if (pressed(e, SHORTCUTS.cancel) && side) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

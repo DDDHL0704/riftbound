@@ -1,9 +1,11 @@
-import { useLayoutEffect, useState } from "react";
+import { Fragment, useLayoutEffect, useState } from "react";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
 import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
+import { SHORTCUTS } from "./table/shortcuts";
 
 // A first-visit tour of the table: each region is outlined where it actually is on screen, with a
-// short note on what it is for. It opens by itself once per browser and from the rail's "?" button.
+// short note on what it is for. It opens by itself once per browser and from the settings panel; players who
+// already know the table use the cheat sheet ("?", Cheatsheet.tsx) instead.
 
 const STEPS: { sel: string; title: string; text: string }[] = [
   { sel: ".spine", title: "计分轨", text: "上方是对手、下方是你的分数，先到 8 分获胜。征服或据守战场都能得分。" },
@@ -11,8 +13,8 @@ const STEPS: { sel: string; title: string; text: string }[] = [
   { sel: ".fields", title: "战场", text: "双方争夺的战场。把单位移动过去即可争夺；你控制的战场每回合可以据守得分。" },
   { sel: ".side--me", title: "你的区域", text: "传奇与英雄的技能按钮在旁边；基地放打出的单位；点符文横置得法力，或回收得符能。" },
   { sel: ".hand", title: "手牌", text: "把牌拖到桌面上打出，或点一下选择操作。发光的牌现在就能打出，带浅金边的会自动横置符文付费。" },
-  { sel: ".dock", title: "行动按钮", text: "让过、结束回合（空格），以及一键横置全部符文（T）。没有可响应的牌时会自动让过，可在设置里关掉。" },
-  { sel: ".rail", title: "提示与记录", text: "顶部说明现在该做什么，中间是结算链（上方先结算），下方是对局记录。" },
+  { sel: ".dock", title: "行动按钮", text: `让过、结束回合（${SHORTCUTS.pass.label}），以及一键横置全部符文（${SHORTCUTS.tapAll.label}）。没有可响应的牌时会自动让过，可在设置里关掉。` },
+  { sel: ".rail", title: "提示与记录", text: `顶部说明现在该做什么，中间是结算链（上方先结算），下方是对局记录。以后按 ${SHORTCUTS.help.label} 可以一眼查看所有操作。` },
 ];
 
 const SEEN_KEY = "riftbound.web.guideSeen";
@@ -124,20 +126,14 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
       </label>
       <h4>快捷键</h4>
       <dl className="settings__keys">
-        <dt>空格</dt>
-        <dd>让过 / 结束回合</dd>
-        <dt>T</dt>
-        <dd>横置全部符文</dd>
-        <dt>Enter</dt>
-        <dd>确认当前选择</dd>
-        <dt>退格</dt>
-        <dd>撤回上一步选择</dd>
-        <dt>Esc</dt>
-        <dd>取消选择、关闭菜单</dd>
-        <dt>C</dt>
-        <dd>查看整条结算链</dd>
-        <dt>1–8</dt>
-        <dd>弹幕框为空时发常用语</dd>
+        {Object.values(SHORTCUTS).map((s) => (
+          <Fragment key={s.label}>
+            <dt>
+              <kbd>{s.label}</kbd>
+            </dt>
+            <dd>{s.does}</dd>
+          </Fragment>
+        ))}
       </dl>
       <div className="guide__actions">
         <button className="btn btn--small" onClick={onGuide}>
