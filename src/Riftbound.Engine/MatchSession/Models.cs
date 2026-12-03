@@ -789,6 +789,8 @@ public interface IMatchSession
 
     long? TickForSeatedPlayer(string playerId);
 
+    long? TickForPublicPingTarget(string targetId);
+
     ActionPromptDto PromptFor(string playerId);
 
     ValueTask<PlayCostQuoteDto> PreviewPlayCardAsync(string playerId, PlayCostPreviewRequestDto request, CancellationToken cancellationToken);
