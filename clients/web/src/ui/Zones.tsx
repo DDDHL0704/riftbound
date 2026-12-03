@@ -184,8 +184,8 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
               onOpenZone({ title: `${side === "me" ? "我的" : "对手的"}废牌堆`, playerId: player.id, zone: "graveyard" });
             }}
           >
-            废牌 {z.graveyard.length}
-            {liveIn(z.graveyard) && " · 可用"}
+            废牌 <b>{z.graveyard.length}</b>
+            {liveIn(z.graveyard) && <i> 可用</i>}
           </button>
           {z.banished.length > 0 && (
             <button
@@ -195,11 +195,15 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
                 onOpenZone({ title: `${side === "me" ? "我的" : "对手的"}放逐区`, playerId: player.id, zone: "banished" });
               }}
             >
-              放逐 {z.banished.length}
-              {liveIn(z.banished) && " · 可用"}
+              放逐 <b>{z.banished.length}</b>
+              {liveIn(z.banished) && <i> 可用</i>}
             </button>
           )}
-          {player.experience > 0 && <span>经验 {player.experience}</span>}
+          {player.experience > 0 && (
+            <span>
+              经验 <b>{player.experience}</b>
+            </span>
+          )}
         </div>
       </div>
     </section>

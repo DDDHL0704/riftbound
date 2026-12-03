@@ -43,6 +43,58 @@
   overflow-y: auto;
   padding: 6px;
 }
+
+/* A graveyard or banished pile: cards large enough to read their text, in rows that scroll when the
+   pile is long. Cards grow with the window's height until four fill the table's width (more columns
+   on a wide screen); the box hugs a short pile. The backdrop is a definite cell, so the box's
+   percentage max-height applies, and a size container the card width is measured against. */
+.zoneview--pile {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  container-type: size;
+}
+.zoneview__box--pile {
+  --pile-gap: 16px;
+  /* Room around the columns: the box's border and padding, the list's padding and a little slack for a
+     scrollbar or rounding. */
+  --pile-frame: 72px;
+  --pile-card-w: clamp(150px, min(24.5cqh, (96cqw - var(--pile-frame) - 3 * var(--pile-gap)) / 4), 220px);
+  /* --n (the pile's size) columns, at most the table's width. */
+  width: min(96%, calc(var(--n, 1) * (var(--pile-card-w) + var(--pile-gap)) - var(--pile-gap) + var(--pile-frame)));
+  max-height: 94%;
+  gap: 14px;
+  padding: 20px 24px 22px;
+}
+.zoneview__box--pile .zoneview__head h3 {
+  font-size: 24px;
+}
+.zoneview__box--pile .zoneview__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--pile-card-w));
+  justify-content: center;
+  align-items: start;
+  gap: var(--pile-gap);
+  padding: 8px 8px 12px;
+}
+.zoneview__box--pile .zoneview__card {
+  gap: 8px;
+}
+/* Specific enough to beat polish.css's landing pop and ring for board cards: these are not arriving. */
+.zoneview__box--pile .zoneview__card .card-slot {
+  --w: var(--pile-card-w);
+  animation: none;
+}
+.zoneview__box--pile .zoneview__card .card-slot::after {
+  content: none;
+}
+.zoneview__box--pile .zoneview__card .btn {
+  width: 100%;
+  min-height: 42px;
+  font-size: 16px;
+}
+.zoneview__box--pile .zoneview__card .btn small {
+  font-size: 14px;
+  font-weight: 500;
+}
 .zoneview p {
   margin: 0;
 }
