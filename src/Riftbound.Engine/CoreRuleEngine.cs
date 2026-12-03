@@ -18544,6 +18544,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var selectedSet = selectedObjectIds.ToHashSet(StringComparer.Ordinal);
+        var setAsidePositions = Enumerable.Range(0, zones.Hand.Count)
+            .Where(position => selectedSet.Contains(zones.Hand[position]))
+            .ToArray();
         var nextHand = zones.Hand
             .Where(objectId => !selectedSet.Contains(objectId))
             .Concat(drawnObjectIds)
@@ -18586,6 +18589,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 {
                     ["playerId"] = intent.PlayerId,
                     ["setAsideCount"] = selectedObjectIds.Count,
+                    ["setAsidePositions"] = setAsidePositions,
                     ["drawnCount"] = drawnObjectIds.Length,
                     ["returnedCount"] = returnedObjectIds.Count
                 })
