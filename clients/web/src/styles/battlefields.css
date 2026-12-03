@@ -192,6 +192,62 @@
   box-shadow: 0 0 12px rgba(240, 181, 74, 0.6);
 }
 
+/* What resolves here next (the viewer's conquest, who holds a spell duel's focus), centred on the card. */
+.field__note {
+  position: absolute;
+  /* A line may run past a small card's edges rather than wrap. */
+  inset: 0 -48px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.field__tip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  background: rgba(16, 12, 22, 0.88);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  animation: field-tip-in 0.25s ease-out;
+}
+.field__tip[title] {
+  pointer-events: auto;
+}
+.field__tip--me {
+  color: var(--brass);
+}
+.field__tip--opp {
+  color: var(--glacier);
+}
+/* A conquest that scores nothing: plain text in a quiet ring. */
+.field__tip.is-muted {
+  color: rgba(237, 230, 214, 0.9);
+  border-color: var(--line-strong);
+}
+.field__pass {
+  pointer-events: auto;
+  animation: field-tip-in 0.25s ease-out;
+}
+@keyframes field-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field__tip,
+  .field__pass {
+    animation: none;
+  }
+}
+
 /* Each side's total might at the battlefield, in the card's corner that faces that side's units (the right-hand
    corners keep the battlefield's name, bottom left, readable). */
 .field__might {
