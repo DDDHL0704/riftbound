@@ -6,7 +6,8 @@ import { Art } from "./Art";
 
 /** paytap / payrecycle: a rune the play being looked at will exhaust or recycle (a preview, nothing sent yet). */
 /** linked: the same card is under the pointer in the decision box or on the board, so the two can be matched. */
-export type CardMark = "selected" | "legal" | "linked" | "playable" | "autopay" | "attacking" | "defending" | "dragging" | "recent" | "paytap" | "payrecycle" | null;
+/** blocked: a hand card that cannot be played now; clicking it says why. */
+export type CardMark = "selected" | "legal" | "linked" | "playable" | "autopay" | "blocked" | "attacking" | "defending" | "dragging" | "recent" | "paytap" | "payrecycle" | null;
 
 const BOON_TAG = "增益";
 
@@ -188,8 +189,9 @@ export function EffectText({ text }: { text: string }) {
 /**
  * Large card image beside the hovered card, kept inside the viewport. A card in the hand reads at a fixed place
  * at the board's left edge instead (`docked`): beside the hand it would cover the runes the play is about to use.
+ * `note` is one sentence under the card, e.g. why a hand card cannot be played now.
  */
-export function HoverPreview({ cardNo, object, rect, docked }: { cardNo: string; object?: GameObject; rect?: DOMRect; docked?: boolean }) {
+export function HoverPreview({ cardNo, object, rect, docked, note }: { cardNo: string; object?: GameObject; rect?: DOMRect; docked?: boolean; note?: string }) {
   const info = cardInfo(cardNo);
   if (!info || !rect) return null;
   // Battlefield scans are portrait with the text turned clockwise; preview them lying down so they read upright.
@@ -250,6 +252,7 @@ export function HoverPreview({ cardNo, object, rect, docked }: { cardNo: string;
           {object.isEmpowered && <span>强化 {object.empowermentCount ?? 1} 层</span>}
         </p>
       )}
+      {note && <p className="hoverpreview__note">{note}</p>}
       {keywords.length > 0 && glossSide && (
         <dl className={`gloss gloss--${glossSide}`} style={{ width: glossW }}>
           {keywords.map((g) => (

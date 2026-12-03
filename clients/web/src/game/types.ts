@@ -350,5 +350,17 @@ export type PlayCostQuote = {
   canPay: boolean;
   message: string;
   errorCode?: string;
-  cost?: { missingMana: number; missingPower: number; missingExperience: number };
+  cost?: {
+    missingMana: number;
+    missingPower: number;
+    missingExperience: number;
+    /** Power of any color the play costs, and power it costs per color ("red": 1). */
+    genericPower?: number;
+    powerByTrait?: Record<string, number>;
+    /** Power already in the pool: of any color, and per color. Runes not yet recycled are not counted. */
+    availableRainbowPower?: number;
+    availablePowerByTrait?: Record<string, number>;
+  };
+  /** The play needs targets the quoted command did not name yet. */
+  requiresTargetSelection?: boolean;
 };
