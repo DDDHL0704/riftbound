@@ -44,6 +44,7 @@ import {
 } from "./table/hooks";
 import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
+import { OpeningReveal, useOpening } from "./table/OpeningReveal";
 import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, rewind, skipped, targetTaken, toggleCost, type Pick } from "./table/pick";
 import { PickBar } from "./table/PickBar";
 import { usePlayBlock } from "./table/playBlock";
@@ -792,6 +793,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const practice = usePractice();
   const oppName = practice?.roomId === state.roomId ? "电脑" : opp?.name || "对手";
   const firstTurnText = firstPlayerId ? (firstPlayerId === meId ? "你先手" : `${oppName}先手`) : undefined;
+  // A new game opens with its battlefields and first player before the mulligan, once per game in this browser.
+  // It waits for the battlefields: the first mulligan snapshot may arrive before the table is laid out.
+  const opening = useOpening(
+    inMulligan && !me.mulliganCompleted && battlefields.some((bf) => bf.cardNo) ? `${state.roomId}:${series?.gameNumber ?? 1}` : null,
+  );
   const heroActions = (id: string) => (actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
   const pickOtherActions = pick ? (actions.get(pick.action.sourceObjectId) ?? []).filter((a) => a.key !== pick.action.key) : [];
   const dragObject = drag?.active ? objects[drag.id] : undefined;
@@ -895,7 +901,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           />
 
           <AnimatePresence>
-            {showMulligan && (
+            {showMulligan && !opening.active && (
               <MulliganPanel
                 hand={mulliganHand}
                 objects={objects}
@@ -909,6 +915,19 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 opponent={{ count: opp?.zones.handHidden ?? 0, choosing: inMulligan && !opp?.mulliganCompleted, gen: oppGen }}
                 onCard={onObject}
                 onSubmit={submitMulligan}
+              />
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {opening.active && (
+              <OpeningReveal
+                key="opening"
+                battlefields={battlefields}
+                meId={meId}
+                oppName={oppName}
+                order={firstTurnText}
+                orderMine={firstPlayerId === meId}
+                onDone={opening.end}
               />
             )}
           </AnimatePresence>
