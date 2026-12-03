@@ -1232,6 +1232,8 @@
 - [x] **用旧现开卡池建房**。旧房双方各拿回自己的卡池，新房重新抽签和洗牌。重试已接受的现开牌组时，服务端返回原回执，桌面保持当前投影。真实 PostgreSQL 分区 1 和 SignalR 进程重启复验通过。见 [ADR 0009](adr/0009-development-sealed-pool-reuse.md)、[卡池复用 #752](https://github.com/DDDHL0704/riftbound/pull/752)、[重连广播 #760](https://github.com/DDDHL0704/riftbound/pull/760)及[进程重启复验](https://github.com/DDDHL0704/riftbound/actions/runs/46418091389)。
 - [x] **网页接入（Claude）**。大厅按 `canRecoverDirectly` 和 `canResume` 显示入口。现开建房传旧房号，按新房的私有卡池和最新提示提交本地保存的牌组。已由 [#763](https://github.com/DDDHL0704/riftbound/pull/763) 合入，见下方「前端」一节。
 
+- [x] **起手调度位置（Q 线，服务端）**。`MULLIGAN_COMPLETED` 给双方提供换掉的牌在原手牌中的位置，供网页播放牌背动画。实时与回放使用同一事件数据。
+
 ## 现开赛（F 线）
 
 - [x] **现开赛自由组合卡包**（`f/sealed-mixed-packs`，PR [#457](https://github.com/DDDHL0704/riftbound/pull/457) 已合入）：新增非官方自定义玩法 `packs: [{ setCode, count }]`，官方单系列六包保持默认；服务端按顺序逐包生成、私有种子按包序号派生，保存／恢复／重放与大厅和快照投影保留组合及每包系列，卡池仍按真实印次计数且不泄漏给对手或观战。建房拒绝未开放、重复、数量越界及同时提供 `setCode` 的组合；补完整混合卡池冷恢复和一局完整对局回归。契约见 ADR 0001。 |
