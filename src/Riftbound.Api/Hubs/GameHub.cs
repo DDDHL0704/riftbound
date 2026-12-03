@@ -20,6 +20,8 @@ public interface IGameClient
 
     Task Events(WsServerMessage message);
 
+    Task Chat(WsServerMessage message);
+
     Task Error(WsServerMessage message);
 
     Task Matchmaking(WsServerMessage message);
@@ -35,9 +37,13 @@ public sealed class GameHub(
     IMatchResultStore? matchResultStore = null,
     PlayerConnections? playerConnections = null,
     IDevelopmentMatchStore? developmentMatchStore = null,
-    ILogger<GameHub>? logger = null) : Hub<IGameClient>
+    ILogger<GameHub>? logger = null,
+    RoomChat? roomChat = null) : Hub<IGameClient>
 {
     private const string AuthenticatedHandleItemKey = "riftbound:authenticatedHandle";
+    private const string JoinedRoomItemKey = "riftbound:joinedRoom";
+    private static readonly RoomChat DefaultRoomChat = new(TimeProvider.System);
+    private sealed record RoomMembership(string RoomId, string PlayerId);
 
     public async Task<AuthResultDto> Authenticate(string handle, string playerKey)
     {
@@ -72,10 +78,36 @@ public sealed class GameHub(
         await base.OnDisconnectedAsync(exception);
     }
 
-    public Task LeaveRoom()
+    public async Task LeaveRoom()
     {
+        await RemoveRoomGroups();
         playerConnections?.LeaveRoom(Context.ConnectionId);
-        return Task.CompletedTask;
+    }
+
+    public async Task<ChatReceiptDto> SendChat(string roomId, string playerId, string clientMessageId, string text)
+    {
+        var normalizedPlayerId = PlayerIdentityService.NormalizeHandle(playerId);
+        if (RoomIdentityError(normalizedPlayerId) is { } identityError)
+            return new ChatReceiptDto(false, null, identityError.Code, identityError.Message);
+
+        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+            || joined is not RoomMembership room || room.RoomId != roomId || room.PlayerId != normalizedPlayerId
+            || await sessions.FindAsync(roomId, Context.ConnectionAborted) is not { } session
+            || session.TickForSeatedPlayer(normalizedPlayerId) is not { } tick)
+        {
+            return new ChatReceiptDto(false, null, ErrorCodes.PlayerNotInRoom, "请先入座再发消息。");
+        }
+
+        var (receipt, message, length) = (roomChat ?? DefaultRoomChat)
+            .Prepare(roomId, normalizedPlayerId, clientMessageId, text);
+        if (message is not null)
+        {
+            logger?.LogInformation("Room chat {RoomId} {PlayerId} {MessageId} {CharacterCount}",
+                roomId, normalizedPlayerId, message.MessageId, length);
+            await Clients.Group(RoomGroup(roomId)).Chat(new WsServerMessage(
+                MessageType.CHAT, roomId, normalizedPlayerId, tick, message));
+        }
+        return receipt;
     }
 
     public async Task<MatchmakingStatusDto> EnqueueMatchmaking(string playerId)
@@ -315,11 +347,7 @@ public sealed class GameHub(
             return null;
         }
 
-        await Groups.AddToGroupAsync(Context.ConnectionId, RoomGroup(roomId), Context.ConnectionAborted);
-        await Groups.AddToGroupAsync(
-            Context.ConnectionId,
-            PlayerGroup(roomId, normalizedPlayerId),
-            Context.ConnectionAborted);
+        await JoinRoomGroups(roomId, normalizedPlayerId);
 
         await Clients.Caller.Joined(new WsServerMessage(
             MessageType.JOIN,
@@ -367,8 +395,7 @@ public sealed class GameHub(
             return;
         }
 
-        await Groups.AddToGroupAsync(Context.ConnectionId, RoomGroup(roomId));
-        await Groups.AddToGroupAsync(Context.ConnectionId, PlayerGroup(roomId, normalizedPlayerId));
+        await JoinRoomGroups(roomId, normalizedPlayerId);
 
         await Clients.Caller.Joined(new WsServerMessage(
             MessageType.JOIN,
@@ -407,8 +434,7 @@ public sealed class GameHub(
             return;
         }
 
-        await Groups.AddToGroupAsync(Context.ConnectionId, RoomGroup(roomId));
-        await Groups.AddToGroupAsync(Context.ConnectionId, PlayerGroup(roomId, normalizedPlayerId));
+        await JoinRoomGroups(roomId, normalizedPlayerId);
 
         await Clients.Caller.Joined(new WsServerMessage(
             MessageType.RECONNECT,
@@ -852,14 +878,37 @@ public sealed class GameHub(
             : new ErrorDto(ErrorCodes.IdentityMismatch, "已认证身份与请求的玩家不一致，已拒绝以他人身份操作。");
     }
 
+    private async Task JoinRoomGroups(string roomId, string playerId)
+    {
+        // A connection that moves rooms must stop receiving the previous room's messages.
+        var membership = new RoomMembership(roomId, playerId);
+        if (Context.Items.TryGetValue(JoinedRoomItemKey, out var joined) && joined is RoomMembership previous
+            && previous != membership)
+            await RemoveRoomGroups();
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, RoomGroup(roomId), Context.ConnectionAborted);
+        await Groups.AddToGroupAsync(Context.ConnectionId, PlayerGroup(roomId, playerId), Context.ConnectionAborted);
+        Context.Items[JoinedRoomItemKey] = membership;
+    }
+
+    private async Task RemoveRoomGroups()
+    {
+        if (Context.Items.Remove(JoinedRoomItemKey, out var joined) && joined is RoomMembership room)
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, RoomGroup(room.RoomId));
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, PlayerGroup(room.RoomId, room.PlayerId));
+        }
+    }
+
     private static string RoomGroup(string roomId)
     {
-        return $"room:{roomId}";
+        // Keep room IDs containing delimiters out of the private player group namespace.
+        return $"room:{Uri.EscapeDataString(roomId)}";
     }
 
     private static string PlayerGroup(string roomId, string playerId)
     {
-        return $"room:{roomId}:player:{playerId}";
+        return $"{RoomGroup(roomId)}:player:{Uri.EscapeDataString(playerId)}";
     }
 
     private static string MatchmakingPlayerGroup(string playerId)
