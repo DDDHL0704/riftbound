@@ -560,6 +560,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           cardNo={o?.cardNo}
           size={size}
           peek={opts?.peek}
+          animate={!opts?.still}
           marks={marksFor(id)}
           badge={badges.get(id)}
           onClick={clickable ? onObject(id) : undefined}
