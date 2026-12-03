@@ -1225,6 +1225,8 @@
 
 ## 开发试玩（N 线）
 
+- [x] **天崩地裂、战争集结无法打出（X 线，12-03 试玩）**。天崩地裂的提示、报价和结算按敌方单位是否占领战场判断。战争集结在红色符能不可取得时从可打出列表移除，所有带颜色符能费用的牌共用此检查。RB-XDWJCH 第 34、35 步复验通过，第 53、55 步的实际报价参数和提交费用在试玩版及主干的隔离副本均通过。核心 170.11.a、355.9.b、131.3、135.2.e.4–6、356.4、357.1–357.1.a。服务端 [#868](https://github.com/DDDHL0704/riftbound/pull/868)、[#874](https://github.com/DDDHL0704/riftbound/pull/874) 和网页缺色提示 [#873](https://github.com/DDDHL0704/riftbound/pull/873) 均已合入。
+
 - [x] **从旧局续开**。`Development` 下可列出本人未结束的对局，区分直接返回原房和从快照开新房。后者检查已登记的玩家密钥，沿用双方原局面，保存独立恢复基线。真实 PostgreSQL 分区 2 通过断线重连和续开后冷恢复。见 [ADR 0008](adr/0008-development-match-resume.md)、[续开 #736](https://github.com/DDDHL0704/riftbound/pull/736)、[身份与恢复 #758](https://github.com/DDDHL0704/riftbound/pull/758)及[实库验收](https://github.com/DDDHL0704/riftbound/actions/runs/46405889977)。
 - [x] **清理未完成的对局（U 线，服务端）**。配置 PostgreSQL 的开发服在启动时和每小时清理空房、过期对局和读不了的旧存档。续开成功后清理原局，参与者也可手动移除。有人连着、已结束或已有战绩的局均保留。L2、进程重启和 PostgreSQL 分区 2 均通过。 [ADR 0008](adr/0008-development-match-resume.md) · [#832](https://github.com/DDDHL0704/riftbound/pull/832) · [实库验收](https://github.com/DDDHL0704/riftbound/actions/runs/46840891182)
 - [x] **用旧现开卡池建房**。旧房双方各拿回自己的卡池，新房重新抽签和洗牌。重试已接受的现开牌组时，服务端返回原回执，桌面保持当前投影。真实 PostgreSQL 分区 1 和 SignalR 进程重启复验通过。见 [ADR 0009](adr/0009-development-sealed-pool-reuse.md)、[卡池复用 #752](https://github.com/DDDHL0704/riftbound/pull/752)、[重连广播 #760](https://github.com/DDDHL0704/riftbound/pull/760)及[进程重启复验](https://github.com/DDDHL0704/riftbound/actions/runs/46418091389)。
