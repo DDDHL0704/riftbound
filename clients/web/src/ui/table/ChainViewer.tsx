@@ -16,8 +16,17 @@ type Entry = {
 };
 
 /**
- * The chain in resolution order, what resolves first leading. An entry whose source is hidden from this player
- * keeps only its side: no art, name, text or targets, and nothing from its id or effect code reaches the page.
+ * The server masks an entry whose source this player may not see (a face-down card waiting on a battlefield): its
+ * card number and effect code read "HIDDEN". `sourceVisibility: "HIDDEN"` alone is different: the effect is public,
+ * only its source object can no longer be followed (a dead unit gone to a private zone, a token that is gone).
+ */
+function masked(item: StackItem) {
+  return item.cardNo === "HIDDEN" || item.effectKind === "HIDDEN";
+}
+
+/**
+ * The chain in resolution order, what resolves first leading. A masked entry keeps only its side: no art, name,
+ * text or targets, and nothing from its id or effect code reaches the page.
  */
 function entries(snapshot: Snapshot, objects: Record<string, GameObject>, meId: string, oppName: string): Entry[] {
   const seen = new Map<string, number>();
@@ -36,8 +45,9 @@ function entries(snapshot: Snapshot, objects: Record<string, GameObject>, meId: 
     seen.set(base, n + 1);
     const key = n ? `${base}#${n}` : base;
     const mine = item.controllerId === meId;
-    if (item.sourceVisibility === "HIDDEN") return { key, mine, hidden: true, name: "未公开的效果", targets: [] };
-    const src = String(item.sourceObjectId ?? "");
+    if (masked(item)) return { key, mine, hidden: true, name: "未公开的效果", targets: [] };
+    // A source that can no longer be followed is not looked up; the entry's own card number names it.
+    const src = item.sourceVisibility === "HIDDEN" ? "" : String(item.sourceObjectId ?? "");
     const cardNo = (item.cardNo as string | undefined) ?? objects[src]?.cardNo ?? undefined;
     const info = cardInfo(cardNo);
     const label = typeof item.abilityLabel === "string" && item.abilityLabel ? item.abilityLabel : undefined;
@@ -82,7 +92,7 @@ export function ChainChip({ snapshot, meId, open, onToggle }: { snapshot: Snapsh
       <span className="chainchip__pile" aria-hidden>
         {pile
           .map((item, i) => {
-            const art = item.sourceVisibility === "HIDDEN" ? undefined : cardInfo(item.cardNo as string | undefined)?.image;
+            const art = masked(item) ? undefined : cardInfo(item.cardNo as string | undefined)?.image;
             return art ? <img key={i} src={art} alt="" style={{ zIndex: 3 - i }} /> : <span key={i} className="card__back" style={{ zIndex: 3 - i }} />;
           })
           .reverse()}
