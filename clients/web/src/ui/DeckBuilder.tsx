@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cardInfo, cardName, useCards } from "../game/cards";
+import { PeekImage } from "./Card";
 import { copyLimit, deckProblems, deleteDeck, exportDeck, extraLegendAllowance, isBanned, FIELDS, fitsLegend, MAIN_CATEGORIES, MAIN_MIN, RUNES, saveDeck, type CustomDeck } from "../game/decks";
 import type { CardInfo } from "../game/types";
 import { PowerTable } from "./PowerTable";
@@ -283,7 +284,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
           )}
         </aside>
       </div>
-      {peek && cardInfo(peek)?.image && <img className="db__peek" src={cardInfo(peek)!.image} alt="" />}
+      {peek && <PeekImage cardNo={peek} className="db__peek" />}
     </main>
   );
 }

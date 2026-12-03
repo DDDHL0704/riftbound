@@ -328,6 +328,20 @@
   pointer-events: none;
 }
 
+/* A battlefield's large image lies down so its text reads upright (the scan is portrait, text turned). */
+.peek--landscape {
+  width: 360px;
+  aspect-ratio: 1.398 / 1;
+  overflow: hidden;
+}
+.peek--landscape img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% / 1.398);
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
 /* ---------- deck preview ---------- */
 
 .dp {
