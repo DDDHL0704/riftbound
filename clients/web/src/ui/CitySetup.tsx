@@ -3,7 +3,7 @@ import { client } from "../net/client";
 import { cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
 import { citySplit, type OpeningRule } from "../game/opening";
 import type { OpeningSetup, PreconstructedDeck } from "../game/types";
-import { DeckPreview } from "./Lobby";
+import { DeckPreview } from "./DeckPreview";
 
 /** What the second player gets under each test mode, said once on their side of the screen. */
 const COMPENSATION: Partial<Record<OpeningRule, string>> = {

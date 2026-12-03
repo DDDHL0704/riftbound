@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { motion } from "motion/react";
 import type { MatchDeck } from "../../game/matchDeck";
 import type { GameObject } from "../../game/types";
-import { DeckPreview } from "../Lobby";
+import { DeckPreview } from "../DeckPreview";
 
 /**
  * The viewer's registered deck during a game. Each main-deck card shows how many copies are still in the
@@ -31,7 +31,7 @@ export function DeckViewer({ deck, meId, objects, onClose }: { deck: MatchDeck; 
             关闭
           </button>
         </header>
-        <DeckPreview deck={{ id: "match", name: "", description: "", ...deck }} left={left} />
+        <DeckPreview deck={deck} left={left} />
       </motion.div>
     </div>
   );

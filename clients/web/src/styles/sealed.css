@@ -294,3 +294,11 @@
   color: var(--brass-hi);
   font-family: var(--font-display);
 }
+/* The 卡组 tab: the deck built so far, as cards, in the space the pool grid uses. */
+.dp.sealed__deck {
+  position: static;
+  max-height: calc(100vh - 190px);
+  padding: 4px;
+  border: 0;
+  background: none;
+}
