@@ -4,7 +4,7 @@ import { choiceObjectIds, type ActionStep, type ObjectAction } from "../../game/
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import type { PointedLink } from "./hooks";
-import { boonSteppers, neededPower, offeredCosts, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
+import { boonSteppers, neededPower, neededPowerColor, offeredCosts, payingRecycles, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
 
 type PickBarProps = {
   pick: Pick;
@@ -88,6 +88,10 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
   const src = objects[pick.action.sourceObjectId];
   const info = cardInfo(src?.cardNo);
   const moving = pick.action.cmdType === "MOVE_UNIT";
+  const needPower = neededPower(pick);
+  const havePower = providedPower(pick, pick.sel.optionalCosts);
+  const powerColor = neededPowerColor(pick);
+  const recycles = needPower > 0 ? payingRecycles(pick) : [];
   // While it fades out after the prompt changed, its choices belong to a prompt that is gone.
   const leaving = !useIsPresent();
   // The bar sits over the opponent's row; when a card to pick is under it there, it moves down above
@@ -173,9 +177,11 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
           </>
         ) : (
           <>
-            {neededPower(pick) > 0 ? (
-              <p className={`pickbar__hint${providedPower(pick, pick.sel.optionalCosts) < neededPower(pick) ? " pickbar__hint--warn" : ""}`}>
-                需回收符文支付 {neededPower(pick)} 符能 · 已选 {providedPower(pick, pick.sel.optionalCosts)}
+            {needPower > 0 ? (
+              <p className={`pickbar__hint${havePower < needPower ? " pickbar__hint--warn" : ""}`}>
+                {recycles.length === 0
+                  ? `还差 ${needPower} 点${powerColor}符能，没有可回收的${powerColor}符文`
+                  : `需回收符文支付 ${needPower} ${powerColor}符能 · 已选 ${havePower}`}
               </p>
             ) : null}
             {pick.action.variablePower && (
@@ -185,7 +191,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
               <BoonStepper key={g.choicePrefix} group={g} chosen={pick.sel.optionalCosts} objects={objects} onChange={onSetCosts} />
             ))}
             <div className="pickbar__choices">
-              {[...offeredCosts(pick), ...(neededPower(pick) > 0 ? pick.action.recycles : [])]
+              {[...offeredCosts(pick), ...recycles]
                 .map((c) => (
                   <label key={c.id} className="chip chip--toggle">
                     <input type="checkbox" checked={pick.sel.optionalCosts.includes(c.id)} onChange={() => onToggleCost(c.id)} />
@@ -193,7 +199,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
                   </label>
                 ))}
             </div>
-            <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={providedPower(pick, pick.sel.optionalCosts) < neededPower(pick)}>
+            <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={havePower < needPower}>
               确认{pick.action.label}
             </button>
           </>
