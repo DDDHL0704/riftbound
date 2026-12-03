@@ -1,7 +1,10 @@
+using System.Text.Json;
+using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
+using BattlefieldOpening = Riftbound.ConformanceTests.FullGameEndToEndTests.BattlefieldOpening;
 using Driver = Riftbound.ConformanceTests.VenBasicFlowSpellTests.Driver;
 
 namespace Riftbound.ConformanceTests;
@@ -9,6 +12,101 @@ namespace Riftbound.ConformanceTests;
 public sealed class RadConditionalBattlefieldReturnUnitTests
 {
     private const string Stranger = "RAD·107/167";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SubmittedMatchOffersSeparateBattlefieldAndEnemyStepsForBothPlayPaths(bool standby)
+    {
+        const string homeCard = "OGN·297/298", awayCard = "OGN·276/298";
+        var game = await BattlefieldOpening.Start($"malicious-stranger-opening-{standby}", homeCard, awayCard,
+            p1Roles: ("UNL-201/219", "UNL-119/219"), p1MainCards: [Stranger, Stranger, Stranger],
+            cardCatalog: await OfficialCardCatalog.LoadRuntimeAsync());
+        var home = game.Battlefield("P1", homeCard);
+        var away = game.Battlefield("P2", awayCard);
+        for (var round = 0; round < 33 && HandSource() is null; round++)
+            await game.Round();
+        var source = Assert.IsType<string>(HandSource());
+
+        var anchor = await game.PlayUnitToBase();
+        await game.Act("P1", new EndTurnCommand());
+        var enemy = await game.PlayUnitToBase("P2");
+        await game.Act("P2", new EndTurnCommand());
+        await Conquer(anchor, home, "P1");
+        if (standby)
+        {
+            var recycle = Candidate("P1", CommandTypes.RecycleRune);
+            await game.Act("P1", new RecycleRuneCommand(recycle.Sources![0].Id));
+            var hide = Candidate("P1", CommandTypes.HideCard);
+            Assert.Contains(hide.Sources!, option => option.Id == source);
+            await game.Act("P1", new HideCardCommand(source, Stranger, Assert.Single(hide.Destinations!).Id,
+                [Assert.Single(hide.OptionalCosts!, option => option.Id == "STANDBY_A").Id]));
+            Assert.True(game.State.CardObjects[source].IsFaceDown);
+            Assert.DoesNotContain(game.LatestEvents, item => item.Kind is "CARD_PLAYED" or "TRIGGER_QUEUED");
+            var hidden = Assert.Single(game.LatestEvents, item => item.Kind == "CARD_HIDDEN");
+            var published = JsonSerializer.Serialize(GameEventObjectRefProjector.ProjectEvents([hidden], game.State));
+            Assert.DoesNotContain(source, published);
+            Assert.DoesNotContain(Stranger, published);
+            Assert.DoesNotContain(source, JsonSerializer.Serialize(game.PromptFor("P2")));
+            Assert.DoesNotContain(source, JsonSerializer.Serialize(game.SnapshotFor("P2")));
+        }
+        await game.Act("P1", new EndTurnCommand());
+        if (standby)
+        {
+            await game.Act("P2", new MoveUnitCommand(enemy, "BASE", $"BATTLEFIELD:{away}"));
+            await game.PassResponses();
+            Assert.Equal("P2", game.State.FocusPlayerId);
+            await game.Act("P2", new PassFocusCommand());
+            Assert.Equal("P1", game.State.FocusPlayerId);
+        }
+        else
+        {
+            await Conquer(enemy, away, "P2");
+            await game.Act("P2", new EndTurnCommand());
+        }
+
+        Assert.Contains(Candidate("P1", CommandTypes.PlayCard).Sources!, option => option.Id == source);
+        var play = new PlayCardCommand(source, Stranger, [], Destination: standby ? $"BATTLEFIELD:{home}" : "BASE",
+            OptionalCosts: standby ? [] : Candidate("P1", CommandTypes.TapRune).Sources!.Take(2)
+                .Select(option => $"TAP_RUNE:{option.Id}").ToArray());
+        var quote = await game.Quote("P1", play);
+        Assert.True(quote.IsValid && quote.CanPay, quote.Message);
+        await game.Act("P1", play, verifyColdRetry: true);
+        Assert.Equal(standby ? home : null, game.State.ObjectLocations[source].BattlefieldObjectId);
+        Assert.DoesNotContain(CommandTypes.ChooseCards, game.PromptFor("P2").EnabledActions());
+        var choose = Candidate("P1", CommandTypes.ChooseCards);
+        Assert.Collection(choose.SelectionSteps!, fieldStep =>
+        {
+            Assert.True(fieldStep.Required);
+            Assert.Equal(new[] { home, away }.Order(), fieldStep.Choices.Select(option => option.Id).Order());
+        }, unitStep =>
+        {
+            Assert.False(unitStep.Required);
+            Assert.Equal(enemy, Assert.Single(unitStep.Choices).Id);
+        });
+        var metadata = JsonSerializer.SerializeToElement(choose.Metadata);
+        await game.Act("P1", new ChooseCardsCommand(metadata.GetProperty("choiceId").GetString()!,
+            metadata.GetProperty("choiceWindow").GetString()!, [away, enemy]));
+        await game.PassResponses();
+        Assert.Equal(away, game.State.ObjectLocations[enemy].BattlefieldObjectId);
+        Assert.DoesNotContain(game.LatestEvents, item => item.Kind == "UNIT_RETURNED_TO_HAND");
+        await game.Replay();
+
+        async Task Conquer(string unit, string field, string player)
+        {
+            await game.Act(player, new MoveUnitCommand(unit, "BASE", $"BATTLEFIELD:{field}"));
+            await game.PassResponses();
+            while (game.State.FocusPlayerId is { } focused)
+                await game.Act(focused, new PassFocusCommand());
+            await game.PassResponses();
+            Assert.Equal(player, game.State.BattlefieldStates[field].ControllerId);
+        }
+
+        string? HandSource() => game.State.PlayerZones["P1"].Hand.FirstOrDefault(id => game.State.CardObjects[id].CardNo == Stranger);
+        ActionPromptCandidateDto Candidate(string player, string action) => Assert.Single(game.PromptFor(player).Candidates!,
+            option => option.Enabled && option.Action == action);
+    }
+
     private static MatchState Position(int count, bool ward = false)
     {
         var state = VenUnitEntryBasicTests.Position(Stranger);
@@ -17,9 +115,12 @@ public sealed class RadConditionalBattlefieldReturnUnitTests
         locations["ENEMY"] = new("P2", "BATTLEFIELD", "BF");
         cards["BF"] = cards["BF"] with { ControllerId = "P2" };
         if (ward) cards["ENEMY"] = cards["ENEMY"] with { Tags = [..cards["ENEMY"].Tags, "法盾"] };
-        for (var i = 1; i < count; i++) {
-            var id = "OTHER-ENEMY-" + i; cards[id] = OfficialGarenConquestBattlefieldCountTests.Printed(id, "OGN·219/298", "P2");
-            locations[id] = new("P2", "BATTLEFIELD", "BF"); zones["P2"] = zones["P2"] with { Battlefields = [..zones["P2"].Battlefields, id] };
+        for (var index = 1; index < count; index++)
+        {
+            var id = "OTHER-ENEMY-" + index;
+            cards[id] = OfficialGarenConquestBattlefieldCountTests.Printed(id, "OGN·219/298", "P2");
+            locations[id] = new("P2", "BATTLEFIELD", "BF");
+            zones["P2"] = zones["P2"] with { Battlefields = [..zones["P2"].Battlefields, id] };
         }
         return state with { CardObjects = cards, PlayerZones = zones, ObjectLocations = locations };
     }
