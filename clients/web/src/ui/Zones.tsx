@@ -261,6 +261,20 @@ export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, h
   const slots = bf.standbySlots ?? [];
   const mySlots = slots.filter((s) => s.sidePlayerId === meId || s.controllerId === meId);
   const theirSlots = slots.filter((s) => !mySlots.includes(s));
+  // Face-up cards that stay here on their own, neither a unit nor attached to one (中娅沙漏 revealed from standby,
+  // a 夜之锋刃 left behind): drawn in their controller's row after the units.
+  const placed = new Set<string>([...Object.values(bf.unitsBySide).flat(), ...slots.flatMap((s) => (s.objectId ? [s.objectId] : []))]);
+  const loose = Object.values(objects).filter(
+    (o) =>
+      o.location?.zone === "BATTLEFIELD" &&
+      o.location.zoneKind !== "battlefield-site" &&
+      o.location.battlefieldObjectId === bf.battlefieldObjectId &&
+      o.objectId !== bf.battlefieldObjectId &&
+      !o.attachedToObjectId &&
+      !o.isFaceDown &&
+      !placed.has(o.objectId),
+  );
+  const looseOf = (mineSide: boolean) => loose.filter((o) => ((o.controllerId ?? o.ownerId) === meId) === mineSide).map((o) => o.objectId);
   const renderSlot = (s: (typeof slots)[number]) =>
     s.objectId && objects[s.objectId] ? (
       // Still: a card placed from the hand used to glide over with the hand's shared layout animation and was missing
@@ -280,7 +294,7 @@ export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, h
       data-drop={`BATTLEFIELD:${bf.battlefieldObjectId}`}
       aria-label={`战场 ${info?.name ?? ""}，${status}`}
     >
-      <Crowd className="field__row field__row--opp">{theirs.map((id) => render(id))}</Crowd>
+      <Crowd className="field__row field__row--opp">{[...theirs, ...looseOf(false)].map((id) => render(id))}</Crowd>
       <div className="field__mid">
         {theirSlots.length > 0 && <div className="field__standby field__standby--opp">{theirSlots.map(renderSlot)}</div>}
         <div className="field__cardwrap">
@@ -306,7 +320,7 @@ export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, h
         </div>
         {mySlots.length > 0 && <div className="field__standby field__standby--me">{mySlots.map(renderSlot)}</div>}
       </div>
-      <Crowd className="field__row field__row--me">{mine.map((id) => render(id))}</Crowd>
+      <Crowd className="field__row field__row--me">{[...mine, ...looseOf(true)].map((id) => render(id))}</Crowd>
     </section>
   );
 }
