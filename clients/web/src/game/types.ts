@@ -55,6 +55,8 @@ export type GameObject = {
   empowermentCount?: number;
   /** Units only (#491): how many boons the unit has, each +1 might. Absent on older servers. */
   boonCount?: number;
+  /** True while an effect keeps the object from taking damage (sent as false once it has moved this turn). */
+  cannotTakeDamage?: boolean;
 };
 
 export type Zones = {

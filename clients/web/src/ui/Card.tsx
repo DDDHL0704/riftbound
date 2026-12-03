@@ -1,6 +1,7 @@
 import type { CSSProperties, MouseEvent, PointerEvent } from "react";
 import { motion } from "motion/react";
 import { cardInfo, COLOR_HEX, keywordReminder, tokenizeEffect } from "../game/cards";
+import { isStunned } from "../game/fieldMight";
 import type { GameObject } from "../game/types";
 import { Art } from "./Art";
 
@@ -15,11 +16,6 @@ function boonCountOf(object?: GameObject) {
   if (!object) return 0;
   if (typeof object.boonCount === "number") return object.boonCount;
   return object.tags?.includes(BOON_TAG) ? 1 : 0;
-}
-
-/** Stunned for this turn: the server marks it with the STUNNED turn effect (or the 眩晕 tag on older states). */
-export function isStunned(object?: GameObject) {
-  return Boolean(object && ((object.untilEndOfTurnEffects as string[] | undefined)?.includes("STUNNED") || object.tags?.includes("眩晕")));
 }
 
 export type HoverHandler = (cardNo: string | null, object?: GameObject, rect?: DOMRect) => void;
