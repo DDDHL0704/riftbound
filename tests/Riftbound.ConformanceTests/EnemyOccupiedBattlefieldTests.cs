@@ -12,6 +12,48 @@ public sealed class EnemyOccupiedBattlefieldTests
         => RadGearTestPosition.Put(RadGearTestPosition.Create(), "CAST", Spell, "P1", "HAND");
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WarRallyPromptRequiresReachableRedPowerAndAcceptsTapBeforeRecycle(bool tapBeforeRecycle)
+    {
+        var state = RadUnitEffectTestFixture.Place(Position(), "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        state = state with
+        {
+            RunePools = new Dictionary<string, RunePool>(state.RunePools)
+            {
+                ["P1"] = new(tapBeforeRecycle ? 2 : 3, 0, new Dictionary<string, int> { [RuneTrait.Orange] = 7 })
+            }
+        };
+        state = RadGearTestPosition.Put(state, "MANA", "RAD·R04", "P1", "BASE");
+        var unavailable = new MatchSession(state, new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var command = new PlayCardCommand("CAST", Spell, ["OTHER"]);
+        var unavailablePrompt = unavailable.PromptFor("P1");
+        Assert.DoesNotContain(unavailablePrompt.Candidates!, candidate => candidate.Action == CommandTypes.PlayCard
+            && candidate.Sources?.Any(source => source.Id == "CAST") == true);
+        var unpaid = await unavailable.PreviewPlayCardAsync("P1",
+            new("unpaid", unavailablePrompt.PromptId!, unavailablePrompt.SnapshotTick!.Value, command), default);
+        Assert.False(unpaid.CanPay);
+        Assert.Equal(1, unpaid.Cost!.MissingPower);
+
+        state = RadGearTestPosition.Put(state, "RED", "RAD·R01", "P1", "BASE");
+        var session = new MatchSession(state, new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var prompt = session.PromptFor("P1");
+        var play = Assert.Single(prompt.Candidates!, candidate => candidate.Action == CommandTypes.PlayCard);
+        Assert.Contains(play.Sources!, source => source.Id == "CAST");
+        Assert.Contains(play.Targets!, target => target.Id == "OTHER");
+        string[] submitted = ["TAP_RUNE:RED", "RECYCLE_RUNE:RED"];
+        var quote = await session.PreviewPlayCardAsync("P1",
+            new("payable", prompt.PromptId!, prompt.SnapshotTick!.Value,
+                command with { OptionalCosts = tapBeforeRecycle ? submitted : ["RECYCLE_RUNE:RED"] }), default);
+        Assert.True(quote.IsValid, quote.Message);
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(prompt.PromptId, session.PromptFor("P1").PromptId);
+        var result = await session.SubmitAsync("P1", "cast-war-rally", command with { OptionalCosts = submitted }, null, default);
+        Assert.True(result.Accepted, result.ErrorMessage);
+        Assert.Contains("RED", result.State.PlayerZones["P1"].RuneDeck);
+    }
+
+    [Theory]
     [InlineData("BF")] [InlineData("OTHER")]
     public async Task EnemyOccupationAllowsEitherPhysicalOwnersBattlefield(string field)
     {
