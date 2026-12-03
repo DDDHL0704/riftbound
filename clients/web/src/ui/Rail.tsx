@@ -5,13 +5,15 @@ import { client, type ClientState } from "../net/client";
 import { cardName, choiceCardNo, paymentChoiceLabel } from "../game/cards";
 import { choiceObjectIds, enabledCandidate, isRecycle, isTap } from "../game/actions";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
-import type { Candidate, Choice, GameObject, Prompt, Snapshot } from "../game/types";
+import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
 import { Card, EffectText, type HoverHandler } from "./Card";
 import { TEMPO_ACTIONS } from "./Overlay";
 import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
 import { canRequestRewind, RewindPicker, RewindRequestBar } from "./Rewind";
 import { practiceHandle, usePractice } from "../ai/practice";
+import type { CardChoice } from "./table/cardChoice";
+import type { PointedLink } from "./table/hooks";
 
 type RailProps = {
   state: ClientState;
@@ -21,6 +23,13 @@ type RailProps = {
   onHover: HoverHandler;
   /** Cards an effect makes the player play from outside the table, with their play controls. */
   plays?: ReactNode;
+  /** The card choice of this prompt; the table shares its selection with the board. */
+  cardChoice?: CardChoice | null;
+  /** Every card on offer is out on the table: the box waits at the edge to keep them clickable. */
+  choiceOnTable?: boolean;
+  /** Numbers for offered cards that look alike, the same on the board. */
+  badges?: Map<string, number>;
+  link?: PointedLink;
 };
 
 /** A rule choice midway through an action arrives as a payment; its own label says what is being chosen. */
@@ -76,7 +85,7 @@ function linkNames(text: string, byName: Map<string, { cardNo: string; objectId:
 }
 
 
-export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailProps) {
+export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardChoice, choiceOnTable, badges, link }: RailProps) {
   const meId = state.handle;
   const view = prompt?.view;
   const type = view?.type ?? "WAIT";
@@ -108,8 +117,9 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
 
       <DecisionBox
         key={prompt?.promptId ?? "none"}
-        // Damage is assigned on the cards themselves, so its box waits at the board's edge instead of covering them.
-        side={type === "ASSIGN_COMBAT_DAMAGE" || Boolean(enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE"))}
+        // Damage is assigned on the cards themselves, and cards on offer that lie on the table can be picked there, so
+        // those boxes wait at the board's edge instead of covering the cards.
+        side={type === "ASSIGN_COMBAT_DAMAGE" || Boolean(enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE")) || Boolean(choiceOnTable)}
         title={actionable ? ruleChoiceLabel(prompt) ?? view?.title ?? "行动" : "等待对手"}
         message={actionable && !ruleChoiceLabel(prompt) ? ownWords(view?.message || prompt?.reason) : undefined}
       >
@@ -121,8 +131,8 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays }: RailP
         {enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE") && <DamagePanel prompt={prompt} objects={objects} kind="effect" onHover={onHover} />}
         {type === "ORDER_TRIGGERS" && <TriggerPanel prompt={prompt} objects={objects} />}
         {/* Usually its own prompt, but an effect's optional play offers its decline as a card choice inside another one. */}
-        {(type === "HAND_CHOICE" || type === "CARD_CHOICE" || enabledCandidate(prompt, "CHOOSE_CARDS")) && (
-          <ChoicePanel prompt={prompt} objects={objects} onHover={onHover} />
+        {(type === "HAND_CHOICE" || type === "CARD_CHOICE" || enabledCandidate(prompt, "CHOOSE_CARDS")) && cardChoice && (
+          <ChoicePanel prompt={prompt} choice={cardChoice} objects={objects} onHover={onHover} badges={badges} link={link} />
         )}
         {enabledCandidate(prompt, "PAY_COST") && (
           <PayPanel prompt={prompt} objects={objects} pool={snapshot.players[meId]?.runePool} onHover={onHover} />
@@ -510,31 +520,29 @@ function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objects: Rec
   );
 }
 
-function ChoicePanel({ prompt, objects, onHover }: { prompt: Prompt | null; objects: Record<string, GameObject>; onHover: RailProps["onHover"] }) {
-  const cand: Candidate | undefined = enabledCandidate(prompt, "CHOOSE_HAND_CARDS") ?? enabledCandidate(prompt, "CHOOSE_CARDS");
-  const [picked, setPicked] = useState<string[]>([]);
-  useEffect(() => setPicked([]), [prompt?.promptId]);
-  const choices = useMemo(() => {
-    const seen = new Map<string, Choice>();
-    for (const s of cand?.selectionSteps ?? []) for (const c of s.choices) if (!seen.has(c.id)) seen.set(c.id, c);
-    return [...seen.values()];
-  }, [cand]);
-  if (!cand) return null;
-  const md = cand.metadata ?? {};
-  const steps = cand.selectionSteps ?? [];
-  const min = Number(md.requiredCount ?? 0);
-  const max = Number(md.maxCount ?? steps.length ?? 1);
-  const toggle = (id: string) =>
-    setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : max === 1 ? [id] : cur.length < max ? [...cur, id] : cur));
+type ChoicePanelProps = {
+  prompt: Prompt | null;
+  choice: CardChoice;
+  objects: Record<string, GameObject>;
+  onHover: RailProps["onHover"];
+  badges?: Map<string, number>;
+  link?: PointedLink;
+};
 
-  const submitIds = (ids: string[]) =>
-    void client.submit({ cmdType: cand.action, choiceId: md.choiceId, choiceWindow: md.choiceWindow, chosenObjectIds: ids });
+/**
+ * The cards on offer, picked here or on the board (the same selection). A card that is on the table carries its
+ * object id (data-link-id): under the pointer it marks its twin on the board, and the other way round.
+ */
+function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoicePanelProps) {
+  const { cand, choices, min, max, picked, toggle, submit: submitIds } = choice;
+  const md = cand.metadata ?? {};
   const submit = () => submitIds(picked);
+  const linked = (id: string) => link?.from === "board" && link.id === id;
   // An optional ability asks "pick its source/target to use it; pick nothing to give it up" (艾克's 绝念 recycles
   // itself as the cost). With one card on offer a plain "continue" button silently declined it, so offer the two
   // answers as buttons instead.
   const confirmation = min === 0 && /CONFIRMATION|OPTIONAL/.test(String(md.choiceWindow ?? ""));
-  if (confirmation && choices.length === 1)
+  if (choice.confirmOne)
     return (
       <div className="panel">
         {md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
@@ -569,15 +577,17 @@ function ChoicePanel({ prompt, objects, onHover }: { prompt: Prompt | null; obje
           // A privately viewed card (e.g. the top of the deck) is not on the table; its label names it.
           const cardNo = o ? undefined : choiceCardNo(c.label, c.id);
           return o || cardNo ? (
-            <span key={c.id} className="choices__slot" data-order={order}>
+            <span key={c.id} className="choices__slot" data-order={order} data-link-id={o ? c.id : undefined}>
               <Card
                 object={o}
                 cardNo={cardNo}
                 size="board"
-                marks={on ? ["selected"] : ["legal"]}
+                marks={[on ? "selected" : "legal", linked(c.id) ? "linked" : null]}
                 onClick={() => toggle(c.id)}
                 onHover={onHover}
                 title={c.reason ?? undefined}
+                badge={badges?.get(c.id)}
+                animate={false}
               />
             </span>
           ) : (

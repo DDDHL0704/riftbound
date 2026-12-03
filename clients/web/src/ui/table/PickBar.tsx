@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
-import type { ActionStep, ObjectAction } from "../../game/actions";
+import { choiceObjectIds, type ActionStep, type ObjectAction } from "../../game/actions";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
+import type { PointedLink } from "./hooks";
 import { boonSteppers, neededPower, offeredCosts, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
 
 type PickBarProps = {
@@ -13,6 +14,9 @@ type PickBarProps = {
   onOtherAction: (a: ObjectAction) => void;
   extraPower: (destinationId: string) => number;
   objects: Record<string, GameObject>;
+  /** Numbers for offered cards that look alike, the same on the board. */
+  badges: Map<string, number>;
+  link: PointedLink;
   onChoose: (id: string) => void;
   /** Absent when leaving this optional step empty would make no legal target combination. */
   onSkip?: () => void;
@@ -80,7 +84,7 @@ function BoonStepper({ group, chosen, objects, onChange }: { group: BoonCostGrou
   );
 }
 
-export function PickBar({ pick, step, choices, otherActions, onOtherAction, extraPower, objects, onChoose, onSkip, onToggleCost, onSetCosts, onConfirm, onCancel }: PickBarProps) {
+export function PickBar({ pick, step, choices, otherActions, onOtherAction, extraPower, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onConfirm, onCancel }: PickBarProps) {
   const src = objects[pick.action.sourceObjectId];
   const info = cardInfo(src?.cardNo);
   const moving = pick.action.cmdType === "MOVE_UNIT";
@@ -131,12 +135,23 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
             <div className="pickbar__choices">
               {choices
                 .filter((c) => !targetTaken(pick, c.id) && !(step.role === "cost" && pick.sel.optionalCosts.includes(c.id)))
-                .map((c) => (
-                  <button key={c.id} className="chip" onClick={() => onChoose(c.id)} {...cardRefAttrs(c.id, objects)}>
-                    {choiceName(c.id, c.label, objects)}
-                    {extraPower(c.id) > 0 && <span className="chip__cost">+{extraPower(c.id)} 符能</span>}
-                  </button>
-                ))}
+                .map((c) => {
+                  // A chip for a card on the table marks that card while pointed at (data-link-id), and the other way round.
+                  const oid = choiceObjectIds(c).find((id) => objects[id]);
+                  return (
+                    <button
+                      key={c.id}
+                      className={`chip${oid && link?.from === "board" && link.id === oid ? " chip--linked" : ""}`}
+                      onClick={() => onChoose(c.id)}
+                      data-link-id={oid}
+                      {...cardRefAttrs(c.id, objects)}
+                    >
+                      {choiceName(c.id, c.label, objects)}
+                      {oid && badges.has(oid) && <span className="chip__badge">{badges.get(oid)}</span>}
+                      {extraPower(c.id) > 0 && <span className="chip__cost">+{extraPower(c.id)} 符能</span>}
+                    </button>
+                  );
+                })}
               {choices.length === 0 && <span className="muted small">所选单位没有共同的目的地。</span>}
               {!step.required && onSkip && (
                 <button className="chip chip--quiet" onClick={onSkip}>
