@@ -16,6 +16,8 @@ import { practiceHandle, usePractice } from "../ai/practice";
 import type { CardChoice } from "./table/cardChoice";
 import type { PointedLink } from "./table/hooks";
 import { ChatBox } from "./Danmaku";
+import { actionOf, LogIcon } from "./LogIcon";
+import { itemised, LogText, PaymentText, RevealedCards } from "./LogLine";
 
 type RailProps = {
   state: ClientState;
@@ -79,21 +81,6 @@ function Named({ id, objects, fallback }: { id: string; objects: Record<string, 
   ) : (
     <>{fallback ?? id}</>
   );
-}
-
-/** Splits a log line on 「card names」 so each name previews its card. */
-function linkNames(text: string, byName: Map<string, { cardNo: string; objectId: string }>) {
-  const parts = text.split(/(「[^」]+」)/);
-  return parts.map((part, i) => {
-    const ref = part.startsWith("「") ? byName.get(part.slice(1, -1)) : undefined;
-    return ref ? (
-      <span key={i} className="cardref" data-card-no={ref.cardNo} data-object-id={ref.objectId}>
-        {part}
-      </span>
-    ) : (
-      part
-    );
-  });
 }
 
 
@@ -989,15 +976,17 @@ function compact(entries: ClientState["log"]) {
     prevKind = e.kind;
     if (echo) continue;
     const last = out[out.length - 1];
-    // Two reveals read alike but show different cards, so they are never folded into one line.
-    if (last && last.entry.text === e.text && last.entry.tone === e.tone && !e.cards && !last.entry.cards) last.count++;
+    // Two reveals (or payments) read alike but show different cards (runes), so they are never folded into one line.
+    const own = e.cards || e.pay;
+    if (last && last.entry.text === e.text && last.entry.tone === e.tone && last.entry.actor === e.actor && !own && !last.entry.cards && !last.entry.pay)
+      last.count++;
     else out.push({ entry: e, count: 1 });
   }
   return out;
 }
 
 // Bookkeeping the table already shows (mana in the pool, passes, phase steps); hidden unless the
-// player asks for the full record.
+// player asks for the full record. A payment with runes or a cost to itemise stays in view (see `shown`).
 const ROUTINE = new Set([
   "MANA_GAINED", "RUNE_TAPPED", "POWER_GAINED", "RUNE_POOL_CLEARED", "PRIORITY_PASSED", "FOCUS_PASSED",
   "TURN_START_BEGAN", "MAIN_PHASE_BEGAN", "OBJECTS_READIED", "TURN_END_CLEANUP_STARTED", "TURN_END_DECLARED",
@@ -1051,7 +1040,8 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
     for (const [objectId, o] of Object.entries(objects)) if (o?.cardNo) map.set(cardName(o.cardNo), { cardNo: o.cardNo, objectId });
     return map;
   }, [objects]);
-  const shown = full ? entries : entries.filter((e) => !ROUTINE.has(e.kind));
+  // A payment line says what was paid and with which runes, which the taps and recycles it replaces do not.
+  const shown = full ? entries : entries.filter((e) => !ROUTINE.has(e.kind) || itemised(e.pay));
   // Lines from one server message (one tick) belong to one action; its procedural steps fold under it.
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const rows = useMemo(() => {
@@ -1064,9 +1054,11 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
       const group = lines.slice(i, j);
       const open = full || opened.has(tick);
       const visible = group.filter((l, k) => k === 0 || open || !PROCEDURAL.has(l.entry.kind));
+      const lead = out.length;
       visible.forEach((l, k) => out.push({ ...l, first: k === 0 }));
+      // The fold sits on the action's first line, which is short; a payment line under it is already full.
       if (group.length > visible.length || (opened.has(tick) && group.some((l, k) => k > 0 && PROCEDURAL.has(l.entry.kind))))
-        out[out.length - 1].more = { tick, n: group.length - visible.length };
+        out[lead].more = { tick, n: group.length - visible.length };
       i = j;
     }
     return out;
@@ -1094,45 +1086,38 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
         {rows.map(({ entry, count, first, more }) => {
           const named = readable(entry.text, objects, pattern).replace(me, "$1你");
           const text = bot ? named.replace(bot, "$1电脑") : named;
+          // Each side's lines carry its colour down their left edge (yours brass, the opponent's glacier).
+          const side = entry.actor ? (entry.actor === meId ? " is-me" : " is-opp") : "";
           // A new turn starts a new block in the record.
           if (entry.kind === "TURN_PLAYER_ADVANCED")
             return (
-              <li key={entry.id} className="log__turn">
+              <li key={entry.id} className={`log__turn${side}`}>
                 {text.replace(/^回合推进至\s*/, "")}的回合
               </li>
             );
           return (
-            <li key={entry.id} className={`log__item log__item--${entry.tone}${first ? " log__item--lead" : ""}`}>
-              {linkNames(text, byName)}
-              {entry.cards && (
-                <>
-                  ：
-                  {entry.cards.map((no, i) => (
-                    <span key={i}>
-                      {i > 0 && "、"}
-                      <span className="cardref" data-card-no={no}>
-                        「{cardName(no)}」
-                      </span>
-                    </span>
-                  ))}
-                </>
-              )}
-              {count > 1 && <span className="log__count">×{count}</span>}
-              {more && (
-                <button
-                  className="log__more"
-                  onClick={() =>
-                    setOpened((cur) => {
-                      const next = new Set(cur);
-                      if (more.n > 0) next.add(more.tick);
-                      else next.delete(more.tick);
-                      return next;
-                    })
-                  }
-                >
-                  {more.n > 0 ? `…${more.n} 步` : "收起"}
-                </button>
-              )}
+            <li key={entry.id} className={`log__item log__item--${entry.tone}${side}${first ? " log__item--lead" : ""}`}>
+              <LogIcon action={actionOf(entry.kind, entry.tone)} />
+              <span className="log__text">
+                {itemised(entry.pay) ? <PaymentText pay={entry.pay} objects={objects} /> : <LogText text={text} refs={entry.refs} byName={byName} />}
+                {entry.cards && <RevealedCards cards={entry.cards} />}
+                {count > 1 && <span className="log__count">×{count}</span>}
+                {more && (
+                  <button
+                    className="log__more"
+                    onClick={() =>
+                      setOpened((cur) => {
+                        const next = new Set(cur);
+                        if (more.n > 0) next.add(more.tick);
+                        else next.delete(more.tick);
+                        return next;
+                      })
+                    }
+                  >
+                    {more.n > 0 ? `…${more.n} 步` : "收起"}
+                  </button>
+                )}
+              </span>
             </li>
           );
         })}
