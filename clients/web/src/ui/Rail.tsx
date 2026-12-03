@@ -15,6 +15,7 @@ import { canRequestRewind, RewindPicker, RewindRequestBar } from "./Rewind";
 import { practiceHandle, usePractice } from "../ai/practice";
 import type { CardChoice } from "./table/cardChoice";
 import type { PointedLink } from "./table/hooks";
+import { ChatBox } from "./Danmaku";
 
 type RailProps = {
   state: ClientState;
@@ -160,6 +161,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
       <Log entries={state.log} objects={objects} meId={state.handle} />
 
       <footer className="rail__foot">
+        <ChatBox />
         <span className="muted">
           房间 {state.roomId}
           {snapshot.series && snapshot.series.bestOf > 1 && ` · 第 ${snapshot.series.gameNumber} 局 ${snapshot.series.wins[meId] ?? 0}:${Object.entries(snapshot.series.wins).find(([id]) => id !== meId)?.[1] ?? 0}`}

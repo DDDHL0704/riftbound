@@ -17,7 +17,12 @@ import type {
 } from "../game/types";
 
 /** `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. */
-export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info"; cards?: string[] };
+export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info" | "chat"; cards?: string[] };
+
+/** A line someone in the room typed; it flies across the table once and stays in the log. */
+export type ChatLine = { id: string; playerId: string; text: string };
+type ChatMessage = { messageId: string; playerId: string; text: string };
+type ChatReceipt = { accepted: boolean; messageId?: string | null; errorCode?: string | null; errorMessage?: string | null };
 
 export type EventBatch = { seq: number; events: GameEvent[] };
 
@@ -42,6 +47,8 @@ export type ClientState = {
   eventBatches: EventBatch[];
   /** Per player, how many events of each kind this tab has seen in the current match (for the result screen). */
   tally: Record<string, Record<string, number>>;
+  /** Chat lines of the current room, newest last. Only what arrived while connected: the server keeps no history. */
+  chat: ChatLine[];
 };
 
 // The room seat lives in sessionStorage so two tabs can hold two different players;
@@ -152,6 +159,7 @@ export class GameClient {
       log: [],
       pending: false,
       toast: null,
+      chat: [],
       connectionNote: "",
       eventBatches: [],
       tally: {},
@@ -242,6 +250,13 @@ export class GameClient {
           return { tick: m.serverTick, kind: e.kind, text: e.description, tone: "event" as const, ...(cards.length ? { cards } : {}) };
         }),
       );
+    });
+    connection.on("Chat", (m: ServerMessage<ChatMessage>) => {
+      const c = m.payload;
+      if (m.roomId !== this.state.roomId || !c?.text) return;
+      const who = c.playerId === this.state.handle ? "你" : this.state.snapshot?.players[c.playerId]?.name || c.playerId;
+      this.set({ chat: [...this.state.chat, { id: c.messageId, playerId: c.playerId, text: c.text }].slice(-30) });
+      this.pushLog([{ tick: m.serverTick, kind: "CHAT", text: `${who}：${c.text}`, tone: "chat" }]);
     });
     connection.on("Error", (m: ServerMessage<{ code: string; message: string }>) => {
       const text = readableError(m.payload?.code, m.payload?.message);
@@ -490,10 +505,26 @@ export class GameClient {
 
   leaveRoom() {
     save(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key });
-    this.set({ phase: "lobby", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {} });
+    this.set({ phase: "lobby", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, chat: [] });
     // Tell the server this connection is back in the lobby, otherwise the room still counts as in use and
     // removing it from 未完成的对局 is refused (ADR 0008). The seat and its reconnect token are kept.
     void this.connection?.invoke("LeaveRoom").catch(() => undefined);
+  }
+
+  /**
+   * Sends a chat line to everyone in the room; it comes back through "Chat" like anyone else's.
+   * The server refuses empty or over-long lines and more than a few in quick succession, with a reason to show.
+   */
+  async sendChat(text: string): Promise<boolean> {
+    if (!this.connection || !this.state.roomId) return false;
+    try {
+      const receipt = await this.connection.invoke<ChatReceipt>("SendChat", this.state.roomId, this.state.handle, `chat-${Date.now().toString(36)}-${++seq}`, text);
+      if (!receipt.accepted) this.toast(receipt.errorMessage || "消息没有发出去");
+      return receipt.accepted;
+    } catch (error) {
+      this.toast(error instanceof Error ? error.message : "消息没有发出去");
+      return false;
+    }
   }
 
   /**
