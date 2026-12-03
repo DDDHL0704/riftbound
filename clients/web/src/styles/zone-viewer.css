@@ -63,3 +63,228 @@
 .deckview .dp__list li.is-out {
   opacity: 0.4;
 }
+
+/* ---------- chain viewer ---------- */
+
+/* Rendered inside .fields: the way into the chain viewer, at the top of the right gutter. While anything waits on
+   the chain it takes the last plays' place; those plays are on the chain, and a short screen has no room for both
+   above the dock. */
+.fields:has(.chainchip) .lastplayed {
+  visibility: hidden;
+}
+.chainchip {
+  position: absolute;
+  left: calc(100% + 14px);
+  top: 10px;
+  z-index: 19;
+  width: calc(var(--dock-w) - 28px);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  border-radius: 10px;
+  background: rgba(26, 20, 38, 0.92);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  --c: var(--brass);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.chainchip--opp {
+  --c: var(--glacier);
+}
+.chainchip:hover,
+.chainchip.is-open {
+  border-color: var(--c);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 35%, transparent);
+}
+/* A side box at the edge takes the gutter while open, as it does the last plays'. */
+body:has(.decide.is-side .decide__body > *) .chainchip {
+  visibility: hidden;
+}
+.chainchip__pile {
+  position: relative;
+  width: 62px;
+  height: 64px;
+  margin-top: 6px;
+}
+.chainchip__pile > * {
+  position: absolute;
+  top: 0;
+  width: 44px;
+  aspect-ratio: 1 / 1.398;
+  border-radius: 3px;
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.chainchip__pile > :nth-last-child(1) {
+  left: 0;
+  box-shadow:
+    0 0 0 1.5px var(--c),
+    0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.chainchip__pile > :nth-last-child(2) {
+  left: 9px;
+  top: -3px;
+}
+.chainchip__pile > :nth-last-child(3) {
+  left: 18px;
+  top: -6px;
+}
+.chainchip__label {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.chainchip__label b {
+  display: inline-block;
+  transform-origin: left center;
+  font-family: var(--font-num);
+  font-size: 24px;
+  line-height: 1;
+  color: var(--c);
+}
+
+/* Over the board, clear of the right gutter, so passing and responding stay in reach while it is open. */
+.chainview {
+  position: absolute;
+  inset: 0 var(--dock-w) 0 0;
+  z-index: 55;
+  display: grid;
+  place-items: center;
+  background: rgba(15, 11, 22, 0.6);
+}
+/* The target arrows point at cards under the viewer; the viewer names the targets instead. */
+body:has(.chainview) .arrows {
+  display: none;
+}
+.chainview__box {
+  width: min(640px, 94%);
+  max-height: calc(100% - 40px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: rgba(26, 20, 38, 0.97);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+.chainview__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.chainview__head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+.chainview__head h3 .muted {
+  margin-left: 8px;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: normal;
+}
+.chainview__list {
+  margin: 0;
+  padding: 2px 6px 2px 0;
+  list-style: none;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  overflow-y: auto;
+}
+.chainview__item {
+  display: grid;
+  grid-template-columns: 22px 60px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border-left: 3px solid var(--c);
+  background: rgba(0, 0, 0, 0.24);
+  --c: var(--brass);
+}
+.chainview__item--opp {
+  --c: var(--glacier);
+}
+/* What resolves first: larger art, lit in its side's colour. */
+.chainview__item.is-next {
+  grid-template-columns: 22px 92px minmax(0, 1fr);
+  background: color-mix(in srgb, var(--c) 9%, rgba(0, 0, 0, 0.24));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent);
+}
+.chainview__ord {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-num);
+  font-size: 14px;
+  color: var(--muted);
+}
+.chainview__item.is-next .chainview__ord {
+  border-color: var(--c);
+  background: var(--c);
+  color: var(--ink);
+  font-weight: 700;
+}
+.chainview__art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1.398;
+  border-radius: 5px;
+  object-fit: cover;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+}
+.chainview__body {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.chainview__body p {
+  margin: 0;
+}
+.chainview__name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 15px;
+}
+.chainview__item.is-next .chainview__name {
+  font-size: 17px;
+}
+.chainview__side {
+  margin-left: auto;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--c);
+  white-space: nowrap;
+}
+.chainview__ability {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.chainview__text {
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.chainview__targets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--c);
+}
