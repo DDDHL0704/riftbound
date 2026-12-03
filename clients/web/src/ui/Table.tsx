@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client, readableError, type ClientState } from "../net/client";
 import {
@@ -23,6 +23,7 @@ import { Ambient, tiltHandlers } from "./Ambient";
 import { Card, HoverPreview, type CardMark, type HoverHandler } from "./Card";
 import { ChainArrows, Dock, EventFx, RevealShow, Spotlight } from "./Overlay";
 import { LastPlayed, Stage } from "./Stage";
+import { Danmaku } from "./Danmaku";
 import { Rail } from "./Rail";
 import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
 import { ActionMenu } from "./table/ActionMenu";
@@ -31,6 +32,8 @@ import {
   useAutoPass,
   useAutoPassPreference,
   useCardNameHover,
+  useEndTurnCheck,
+  useEndTurnCheckPreference,
   useHoverAutoClear,
   useOpponentArrivals,
   usePointedLink,
@@ -41,15 +44,19 @@ import {
 } from "./table/hooks";
 import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
-import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, targetTaken, toggleCost, type Pick } from "./table/pick";
+import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, rewind, skipped, targetTaken, toggleCost, type Pick } from "./table/pick";
 import { PickBar } from "./table/PickBar";
+import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
 import { RuneBar } from "./table/RuneBar";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
 import { DeckViewer } from "./table/DeckViewer";
+import { ChainChip, ChainViewer } from "./table/ChainViewer";
+import { PlayHistory } from "./table/PlayHistory";
 import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
+import { useAwayAlert } from "./table/awayAlert";
 
 export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
 
@@ -77,12 +84,17 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const [hover, setHover] = useState<Hover>(null);
   const [zoneView, setZoneView] = useState<ZoneView>(null);
   const [deckOpen, setDeckOpen] = useState(false);
+  const [chainOpen, setChainOpen] = useState(false);
+  const toggleChain = useCallback(() => setChainOpen((o) => !o), []);
+  const closeChain = useCallback(() => setChainOpen(false), []);
+  const [historyOf, setHistoryOf] = useState<"opp" | "me" | null>(null);
+  const closeHistory = useCallback(() => setHistoryOf(null), []);
   // Read when the deck pile is opened too: a series game registers its deck again before play.
   const matchDeck = useMemo(() => loadMatchDeck(state.roomId, meId), [state.roomId, meId, deckOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [runeSel, setRuneSel] = useState<string[]>([]);
   const autoPass = useAutoPassPreference();
+  const endTurnCheck = useEndTurnCheckPreference();
   const recent = useOpponentArrivals(snapshot, meId);
-  const banner = useTurnBanner(snapshot, meId);
 
   // Drops act through the latest handlers: auto-pay quotes and prompts change after the drag starts.
   const { drag, dragRef, suppressClick, begin: beginCardDrag } = useCardDrag(
@@ -128,12 +140,76 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (promptType !== "MULLIGAN") setMulligan([]);
   }, [promptType]);
 
+  // The mulligan panel stays up until both players are done, plus the time the last exchange takes
+  // to play out. `swap` is the player's sent swap: `out` the cards set aside, `hand` the hand before,
+  // `at` when the new cards arrived.
+  const inMulligan = snapshot.timing.phase === "MULLIGAN";
+  const [swap, setSwap] = useState<{ out: string[]; hand: string[]; at?: number } | null>(null);
+  // The server keeps the kept cards first and appends the draws (a first-turn draw may follow them).
+  const drawn = swap ? me.zones.hand.filter((id) => !swap.hand.includes(id)).slice(0, swap.out.length) : [];
+  // Each draw takes the slot of a card it replaced, so the hand does not reshuffle in front of the player.
+  const mulliganHand = (() => {
+    if (!swap || !drawn.length) return me.zones.hand;
+    let k = 0;
+    return swap.hand.flatMap((id) => (swap.out.includes(id) ? (k < drawn.length ? [drawn[k++]] : []) : [id]));
+  })();
+  useEffect(() => {
+    if (swap && drawn.length && !swap.at) setSwap({ ...swap, at: Date.now() });
+  }, [swap, drawn.length]);
+  useEffect(() => {
+    if (!swap || inMulligan) return;
+    const t = setTimeout(() => setSwap(null), swap.at ? Math.max(0, swap.at + 2400 + drawn.length * 160 - Date.now()) : 600);
+    return () => clearTimeout(t);
+  }, [swap, inMulligan, drawn.length]);
+  const submitMulligan = () => {
+    const out = mulligan;
+    if (out.length) setSwap({ out, hand: me.zones.hand });
+    void client.submit({ cmdType: "MULLIGAN", handObjectIds: out }).then((r) => {
+      if (!r?.accepted) setSwap(null);
+    });
+  };
+
+  // The opponent's exchange: only how many and which slots are public. `oppGen` counts the swaps per
+  // slot so a swapped back is replaced by a new one; `oppSwapping` holds the panel while it plays.
+  const [oppGen, setOppGen] = useState<Record<number, number>>({});
+  const [oppSwapping, setOppSwapping] = useState(false);
+  const seenBatch = useRef(state.eventBatches.at(-1)?.seq ?? 0);
+  useEffect(() => {
+    const fresh = state.eventBatches.filter((b) => b.seq > seenBatch.current);
+    if (!fresh.length) return;
+    seenBatch.current = fresh[fresh.length - 1].seq;
+    for (const e of fresh.flatMap((b) => b.events)) {
+      const p = e.payload ?? {};
+      const count = Number(p.setAsideCount) || 0;
+      if (e.kind !== "MULLIGAN_COMPLETED" || p.playerId === meId || !count) continue;
+      const size = opp?.zones.handHidden ?? count;
+      // Older servers send only the count; then the rightmost backs stand in for the swapped ones.
+      const slots = Array.isArray(p.setAsidePositions) ? (p.setAsidePositions as unknown[]).map(Number) : Array.from({ length: count }, (_, i) => size - count + i);
+      setOppGen((g) => {
+        const next = { ...g };
+        for (const i of slots) next[i] = (next[i] ?? 0) + 1;
+        return next;
+      });
+      setOppSwapping(true);
+    }
+  }, [state.eventBatches]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!oppSwapping) return;
+    const t = setTimeout(() => setOppSwapping(false), 1900);
+    return () => clearTimeout(t);
+  }, [oppSwapping, oppGen]);
+  const showMulligan = inMulligan || Boolean(swap) || oppSwapping;
+  const banner = useTurnBanner(snapshot, meId, showMulligan);
+
+
   useViewportFit();
   useTableHotkeys(() => {
     setPick(null);
     setMenuFor(null);
     setZoneView(null);
     setRuneSel([]);
+    setChainOpen(false);
+    endTurn.disarm();
   });
 
   // ---------- resources ----------
@@ -160,6 +236,24 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (awaitingResponse && !wasAwaiting.current) cue("respond");
     wasAwaiting.current = awaitingResponse;
   }, [awaitingResponse]);
+  // Anything that waits on the player, except windows auto-pass answers, calls them back when they are away.
+  const autoAnswered = (promptType === "STACK_PRIORITY" || promptType === "SPELL_DUEL_FOCUS") && autoPass && !respondable;
+  useAwayAlert(Boolean(prompt?.actionable) && !autoAnswered);
+
+  // What the turn could still use, read only from the server's offer: cards it lets the player play, and
+  // units in base it lets move out. Abilities and the rest are optional too often to count; units already
+  // on a battlefield usually stay on purpose. Ending the turn with any of it left asks twice.
+  const myMainTurn = promptType === "MAIN_ACTION" && (snapshot.timing.turnPlayerId || snapshot.activePlayerId) === meId;
+  const leftover = useMemo(
+    () =>
+      endTurnCheck && myMainTurn
+        ? [...actions]
+            .filter(([id, list]) => list.some((a) => a.cmdType === "PLAY_CARD" || (a.cmdType === "MOVE_UNIT" && me.zones.base.includes(id))))
+            .map(([id]) => id)
+        : [],
+    [endTurnCheck, myMainTurn, actions, me.zones.base],
+  );
+  const endTurn = useEndTurnCheck(leftover, prompt?.promptId);
 
   const runRuneCommand = async (cmdType: "TAP_RUNE" | "RECYCLE_RUNE", ids: string[]) => {
     if (!ids.length) return null;
@@ -265,12 +359,39 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     for (const id of peers) map.set(id, GROUP + id);
     return map;
   }, [stepChoices, peers, pick, ruleChoice, costUnits, cardChoice, objects]);
+  // A hand card the prompt offers nothing for says why it cannot be played: under its preview while hovered,
+  // and in a toast when clicked. Not while an action or a choice is being made, which is what the player is doing.
+  const playBlock = usePlayBlock(prompt, snapshot, meId);
+  const blocked = (id: string) =>
+    !pick && !ruleChoice && !cardChoice && promptType !== "MULLIGAN" && me.zones.hand.includes(id) && !actions.has(id);
+  const sayBlocked = (id: string) => void playBlock.explain(id).then((text) => client.toast(text, "info"));
+  const hoverId = hover?.object?.objectId;
+  const hoverBlocked = Boolean(hoverId && blocked(hoverId));
+  useEffect(() => {
+    if (hoverBlocked) void playBlock.explain(hoverId!);
+  }, [hoverId, hoverBlocked, prompt?.promptId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // When every card on offer is out on the table, the decision box waits at the board's edge so they can be clicked there.
   const choiceOnTable = Boolean(
     cardChoice &&
       !cardChoice.confirmOne &&
       cardChoice.choices.length > 0 &&
       cardChoice.choices.every((c) => legal.has(c.id) && ON_TABLE.has(String(objects[c.id]?.location?.zone ?? ""))),
+  );
+  // A rule choice whose every answer lies on the table (a unit to return or destroy, where a unit goes) is answered
+  // there with one click, so the decision box waits at the edge too instead of covering those cards.
+  const ruleOnTable = Boolean(
+    ruleChoice &&
+      !pick &&
+      (() => {
+        const options = (enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices ?? []).filter((c) => !/DECLINE/.test(c.id));
+        return (
+          options.length > 0 &&
+          options.every((c) =>
+            choiceObjectIds(c).some((id) => id === "BASE" || id.startsWith("BASE:") || ON_TABLE.has(String(objects[id]?.location?.zone ?? ""))),
+          )
+        );
+      })(),
   );
   // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike.
   const badges = useMemo(() => duplicateBadges([...legal.keys()], objects), [legal, objects]);
@@ -378,7 +499,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   const skipStep = () => {
     if (!pick || !currentStep || currentStep.required) return;
-    advance({ ...pick, step: pick.step + 1 });
+    advance(skipped(pick));
   };
 
   /** Starts an action; a drop location that answers the first step is applied right away. */
@@ -396,7 +517,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   const playCard = (id: string, dropIds: string[] = []) => {
     const list = actions.get(id)?.filter((a) => a.cmdType === "PLAY_CARD") ?? [];
-    if (!list.length) client.toast("这张牌现在还不能打出。");
+    if (!list.length) sayBlocked(id);
     else if (list.length > 1) {
       setHover(null);
       setMenuFor(id);
@@ -455,7 +576,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (list.length) {
       setHover(null);
       setMenuFor(menuFor === id ? null : id);
-    } else setMenuFor(null);
+    } else {
+      setMenuFor(null);
+      if (blocked(id)) sayBlocked(id);
+    }
   };
 
   const onZone = (zoneIds: string[]) => (e: MouseEvent) => {
@@ -524,6 +648,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       marks.push("selected");
     if (!pick && committed.includes(id)) marks.push("selected");
     if (!pick && actions.has(id)) marks.push(autoTapOf(id) != null ? "autopay" : "playable");
+    if (endTurn.armed && leftover.includes(id)) marks.push("nudge");
+    if (blocked(id)) marks.push("blocked");
     if (o?.isAttacking) marks.push("attacking");
     if (o?.isDefending) marks.push("defending");
     if (drag?.active && drag.id === id) marks.push("dragging");
@@ -545,7 +671,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       ? me.zones.hand.includes(id)
       : pick
         ? legal.has(id)
-        : legal.has(id) || actions.has(id) || (isRune(id) && (tapIds.has(id) || recycleIds.has(id)));
+        : legal.has(id) || actions.has(id) || blocked(id) || (isRune(id) && (tapIds.has(id) || recycleIds.has(id)));
 
   const renderObject: RenderObject = (id, size = "board", opts) => {
     const o = objects[id];
@@ -655,8 +781,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const series = snapshot.series;
   const matchContinues = Boolean(series && series.bestOf > 1 && series.phase !== "finished");
   useResultSounds(winner, meId);
+  // The result page takes over; a series' next game starts with the list closed.
+  useEffect(() => {
+    if (winner) setHistoryOf(null);
+  }, [winner]);
   const tilt = tiltHandlers();
-  const myMainTurn = promptType === "MAIN_ACTION" && (snapshot.timing.turnPlayerId || snapshot.activePlayerId) === meId;
   // During the mulligan the server already holds the first turn's player as the turn player.
   const firstPlayerId = snapshot.timing.turnPlayerId || snapshot.activePlayerId;
   // In practice the opponent's name is the bot's generated handle; it reads as 电脑, as in the record.
@@ -691,13 +820,15 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
           <div className="fields">
             {/* The last plays sit at the top of the right gutter, beside the battlefields and clear of both sides' piles. */}
-            {!winner && <LastPlayed meId={meId} onHover={hoverCard} />}
+            {!winner && <LastPlayed meId={meId} plays={state.plays?.records ?? []} onHover={hoverCard} onOpen={setHistoryOf} />}
+            {/* The way into the whole chain, in the last plays' place while anything waits on it. */}
+            {!winner && <ChainChip snapshot={snapshot} meId={meId} open={chainOpen} onToggle={toggleChain} />}
             {/* The tempo controls sit at the foot of the right gutter, next to the player's own side and hand. */}
             {!winner && (
               <Dock
                 prompt={prompt}
                 pending={state.pending}
-                unused={myMainTurn ? [...actions].filter(([id, list]) => !isRune(id) && list.some((a) => a.cmdType !== "TAP_RUNE" && a.cmdType !== "RECYCLE_RUNE")).length : 0}
+                endTurn={endTurn}
                 respond={awaitingResponse}
                 waiting={!prompt?.actionable && snapshot.timing.roomStatus === "IN_PROGRESS" && promptType !== "MULLIGAN" ? prompt?.view?.message : undefined}
               />
@@ -714,6 +845,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 legal={legal}
                 hover={hoverCard}
                 related={prompt?.view?.relatedBattlefieldId === bf.battlefieldObjectId}
+                chainPending={(snapshot.stack?.length ?? 0) > 0}
                 mark={
                   !pick && cardChoice?.picked.includes(bf.battlefieldObjectId)
                     ? "picked"
@@ -763,12 +895,25 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           />
 
           <AnimatePresence>
-            {promptType === "MULLIGAN" && prompt?.actionable && (
-              <MulliganPanel hand={me.zones.hand} objects={objects} mulligan={mulligan} pending={state.pending} order={firstTurnText} onCard={onObject} />
+            {showMulligan && (
+              <MulliganPanel
+                hand={mulliganHand}
+                objects={objects}
+                mulligan={swap ? swap.out : mulligan}
+                pending={state.pending}
+                order={firstTurnText}
+                choosing={promptType === "MULLIGAN" && Boolean(prompt?.actionable) && !swap}
+                swapping={Boolean(swap)}
+                waiting={inMulligan && !(promptType === "MULLIGAN" && prompt?.actionable)}
+                fresh={drawn}
+                opponent={{ count: opp?.zones.handHidden ?? 0, choosing: inMulligan && !opp?.mulliganCompleted, gen: oppGen }}
+                onCard={onObject}
+                onSubmit={submitMulligan}
+              />
             )}
           </AnimatePresence>
 
-          <div className={`hand${promptType === "MULLIGAN" ? " hand--mulligan" : ""}`} aria-label="你的手牌">
+          <div className={`hand${promptType === "MULLIGAN" || showMulligan ? " hand--mulligan" : ""}`} aria-label="你的手牌">
             {me.zones.hand.map((id, i) => {
               const n = me.zones.hand.length;
               const spread = Math.min(5, 40 / Math.max(n, 1));
@@ -807,10 +952,25 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 onToggleCost={(id) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: toggleCost(pick, id) } })}
                 onSetCosts={(costs) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: costs } })}
                 onConfirm={() => submitPick(pick)}
+                onBack={(k) => setPick(rewind(pick, k))}
                 onCancel={() => setPick(null)}
               />
             )}
           </AnimatePresence>
+
+          <ChainViewer snapshot={snapshot} objects={objects} meId={meId} oppName={oppName} open={chainOpen && !winner} onClose={closeChain} onHover={hoverCard} />
+
+          {!winner && (
+            <PlayHistory
+              side={historyOf}
+              plays={state.plays}
+              meId={meId}
+              oppName={oppName}
+              onSide={setHistoryOf}
+              onClose={closeHistory}
+              onHover={hoverCard}
+            />
+          )}
 
           {deckOpen && matchDeck && <DeckViewer deck={matchDeck} meId={meId} objects={objects} onClose={() => setDeckOpen(false)} />}
 
@@ -855,7 +1015,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           onHover={hoverCard}
           plays={effectPlayPanel}
           cardChoice={cardChoice}
-          choiceOnTable={choiceOnTable}
+          choiceOnTable={choiceOnTable || ruleOnTable}
           badges={badges}
           link={link}
         />
@@ -863,11 +1023,17 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         <ChainArrows snapshot={snapshot} meId={meId} />
         <EventFx meId={meId} />
         <Stage meId={meId} />
+        <Danmaku chat={state.chat} meId={meId} />
         {/* The result page is the last word: a late play or reveal does not cover it. */}
         {!winner && <Spotlight meId={meId} />}
         {!winner && <RevealShow meId={meId} />}
         <AnimatePresence>{hover && !drag?.active && (
-            <HoverPreview key={hover.cardNo + (hover.object?.objectId ?? "")} {...hover} docked={Boolean(hover.object && me.zones.hand.includes(hover.object.objectId))} />
+            <HoverPreview
+              key={hover.cardNo + (hover.object?.objectId ?? "")}
+              {...hover}
+              docked={Boolean(hover.object && me.zones.hand.includes(hover.object.objectId))}
+              note={hoverBlocked ? playBlock.reasonOf(hoverId!) : undefined}
+            />
           )}</AnimatePresence>
         {drag?.active && (
           <div className="dragghost" style={{ left: drag.x - drag.ox, top: drag.y - drag.oy }} aria-hidden>

@@ -257,6 +257,22 @@ body:has(.decide .decide__body > *) .rail__title {
   grid-template-columns: auto 1fr;
   gap: 8px;
 }
+.dmg-actions__undo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+/* A count that just changed pops. */
+.dmg-source b,
+.dmgmark__ctl b {
+  display: inline-block;
+  animation: dmg-pop 0.2s ease-out;
+}
+@keyframes dmg-pop {
+  from {
+    transform: scale(1.45);
+  }
+}
 .dmg__row {
   display: flex;
   justify-content: space-between;
@@ -290,18 +306,30 @@ body:has(.decide .decide__body > *) .rail__title {
 .order li {
   padding: 2px 0;
 }
-.order li > span:first-child {
-  display: inline-block;
-  max-width: 170px;
+/* Each trigger: its card, and what it will do, beside the buttons that move it. */
+.order li > * {
+  vertical-align: middle;
+}
+.order__name {
+  display: inline-grid;
+  width: calc(100% - 60px);
+  min-width: 0;
+}
+.order__name > *,
+.order__name small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  vertical-align: middle;
+}
+.order__name small {
+  color: var(--muted);
+  font-size: 12px;
 }
 .order__moves {
   float: right;
   display: inline-flex;
   gap: 4px;
+  margin-top: 2px;
 }
 .order__moves button {
   width: 24px;
@@ -318,6 +346,61 @@ body:has(.decide .decide__body > *) .rail__title {
 }
 .choices--cards {
   gap: 12px;
+}
+/* An ability's effects to choose from: one row each. */
+.choices--options {
+  flex-direction: column;
+}
+.option {
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+.option:hover {
+  border-color: var(--legal);
+}
+.option.is-on {
+  border-color: var(--brass);
+  background: rgba(240, 181, 74, 0.16);
+  box-shadow: 0 0 0 1px var(--brass);
+}
+/* Insight: a picked card is recycled, so it sinks and says so; the kept cards stay on top. */
+.choices--insight .choices__slot {
+  transition: translate 0.18s ease-out;
+}
+.choices--insight .choices__slot > * {
+  transition: opacity 0.18s;
+}
+.choices--insight .choices__slot.is-picked {
+  translate: 0 10px;
+}
+.choices--insight .choices__slot.is-picked > * {
+  opacity: 0.5;
+}
+.choices--insight .choices__slot.is-picked::before {
+  content: "回收";
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 2;
+  translate: -50% 0;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: rgba(21, 17, 31, 0.92);
+  border: 1px solid var(--ember);
+  color: var(--ember);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
 }
 .choices__slot {
   position: relative;
@@ -605,6 +688,14 @@ body:has(.decide .decide__body > *) .rail__title {
   font-size: 20px;
   color: var(--brass);
 }
+/* The card whose effect asks, after what it asks. */
+.decide__source {
+  margin-left: 10px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+}
 .decide__msg {
   margin: 0;
   font-size: 13px;
@@ -765,6 +856,41 @@ body:has(.decide .decide__body > *) .rail__title {
 }
 .dmgmark.is-lethal .dmgmark__ctl b {
   color: var(--ember);
+}
+/* The card flashes as a point lands on it or comes off. */
+.dmgmark__flash {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+  background: rgba(255, 94, 87, 0.45);
+  pointer-events: none;
+  animation: dmg-flash 0.3s ease-out forwards;
+}
+@keyframes dmg-flash {
+  to {
+    opacity: 0;
+  }
+}
+/* The target the plan must finish first: its outline breathes. */
+.dmgmark.is-next .dmgmark__hit {
+  animation: dmg-next 1s ease-in-out infinite alternate;
+}
+@keyframes dmg-next {
+  to {
+    box-shadow:
+      0 0 0 3px var(--brass-hi),
+      0 0 26px rgba(255, 210, 122, 0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dmg-source b,
+  .dmgmark__ctl b,
+  .dmgmark.is-next .dmgmark__hit {
+    animation: none;
+  }
+  .dmgmark__flash {
+    display: none;
+  }
 }
 /* Combat order: bulwark first (先), back row last (后). */
 .dmgmark__order {

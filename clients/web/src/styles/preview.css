@@ -73,6 +73,17 @@
 .hoverpreview__dmg {
   color: var(--ember);
 }
+.hoverpreview__note {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(21, 17, 31, 0.94);
+  border: 1px solid var(--line-strong);
+  color: var(--ember);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+}
 .hoverpreview__face {
   position: relative;
 }

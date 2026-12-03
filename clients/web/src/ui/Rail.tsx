@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { motion } from "motion/react";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { client, type ClientState } from "../net/client";
 import { cardName, choiceCardNo, paymentChoiceLabel } from "../game/cards";
@@ -14,6 +15,7 @@ import { canRequestRewind, RewindPicker, RewindRequestBar } from "./Rewind";
 import { practiceHandle, usePractice } from "../ai/practice";
 import type { CardChoice } from "./table/cardChoice";
 import type { PointedLink } from "./table/hooks";
+import { ChatBox } from "./Danmaku";
 
 type RailProps = {
   state: ClientState;
@@ -39,12 +41,22 @@ function ruleChoiceLabel(prompt: Prompt | null): string | undefined {
 }
 
 /**
- * Prompt messages that only restate the title ("请提交战斗伤害分配" under 分配战斗伤害, "当前玩家可让过优先行动权")
- * are left out; a message with its own content (why a choice is asked) stays.
+ * Prompt messages that only restate the title ("请提交战斗伤害分配" under 分配战斗伤害, "当前玩家可让过优先行动权",
+ * "请选择要处理的卡牌") are left out; a message with its own content stays, even when it starts with 请
+ * ("请选择 1 张手牌弃置，随后抽 1 张牌。" is the only place that says the card is discarded).
  */
 function ownWords(message?: string) {
-  return message && !/^(请|当前玩家)/.test(message) ? message : undefined;
+  return message && !/^(当前玩家|请(提交|选择要处理的|选择服务端允许的|为争夺战场))/.test(message) ? message : undefined;
 }
+
+/** What a card choice asks, by its window: the server titles them all 选择卡牌. */
+const CHOICE_TITLE: Record<string, string> = {
+  INSIGHT: "洞察",
+  INSIGHT_ORDER: "洞察 · 放回顺序",
+  TRIGGER_CONFIRMATION: "选择目标",
+  UNIT_EVENT_MODE_CONFIRMATION: "选择效果",
+  TRIGGER_COST_CONFIRMATION: "是否发动",
+};
 
 /** A choice naming something on the table (a battlefield, a unit) reads as that card; a base as 基地. */
 function choiceText(c: Choice, objects: Record<string, GameObject>) {
@@ -91,6 +103,10 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   const type = view?.type ?? "WAIT";
   const myTurn = (snapshot.timing.turnPlayerId || snapshot.activePlayerId) === meId;
   const actionable = Boolean(prompt?.actionable);
+  // A card choice names the card whose effect asks it, and what it asks.
+  const choiceMd = (type === "CARD_CHOICE" || type === "HAND_CHOICE") && cardChoice ? cardChoice.cand.metadata : undefined;
+  const choiceTitle = choiceMd ? CHOICE_TITLE[String(choiceMd.choiceWindow ?? "")] : undefined;
+  const choiceSource = choiceMd?.sourceObjectId ? objects[String(choiceMd.sourceObjectId)] : undefined;
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   // The tour opens once per browser on the first table; both can be reopened from the footer.
   // It waits until the opening hands are settled, so it never covers the mulligan.
@@ -120,7 +136,8 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
         // Damage is assigned on the cards themselves, and cards on offer that lie on the table can be picked there, so
         // those boxes wait at the board's edge instead of covering the cards.
         side={type === "ASSIGN_COMBAT_DAMAGE" || Boolean(enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE")) || Boolean(choiceOnTable)}
-        title={actionable ? ruleChoiceLabel(prompt) ?? view?.title ?? "行动" : "等待对手"}
+        title={actionable ? ruleChoiceLabel(prompt) ?? choiceTitle ?? view?.title ?? "行动" : "等待对手"}
+        source={actionable ? choiceSource : undefined}
         message={actionable && !ruleChoiceLabel(prompt) ? ownWords(view?.message || prompt?.reason) : undefined}
       >
         <RewindRequestBar snapshot={snapshot} prompt={prompt} meId={meId} />
@@ -144,6 +161,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
       <Log entries={state.log} objects={objects} meId={state.handle} />
 
       <footer className="rail__foot">
+        <ChatBox />
         <span className="muted">
           房间 {state.roomId}
           {snapshot.series && snapshot.series.bestOf > 1 && ` · 第 ${snapshot.series.gameNumber} 局 ${snapshot.series.wins[meId] ?? 0}:${Object.entries(snapshot.series.wins).find(([id]) => id !== meId)?.[1] ?? 0}`}
@@ -188,12 +206,20 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
  * the board underneath; a new prompt opens it again (the box is keyed by prompt).
  * Rendered into <body>: a fixed box inside the rail would be clipped by the rail's own scrolling.
  */
-function DecisionBox({ title, message, side, children }: { title: string; message?: string; side?: boolean; children: ReactNode }) {
+function DecisionBox({ title, source, message, side, children }: { title: string; source?: GameObject; message?: string; side?: boolean; children: ReactNode }) {
   const [folded, setFolded] = useState(false);
   return createPortal(
     <div className={`decide${folded ? " is-folded" : ""}${side ? " is-side" : ""}`} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
       <header className="decide__head">
-        <h2 className="decide__title">{title}</h2>
+        <h2 className="decide__title">
+          {title}
+          {/* The card whose effect asks: its name previews it, and points at it on the table. */}
+          {source?.cardNo && (
+            <span className="decide__source cardref" data-card-no={source.cardNo} data-object-id={source.objectId} data-link-id={source.objectId}>
+              {cardName(source.cardNo)}
+            </span>
+          )}
+        </h2>
         {!side && (
           <button className="btn btn--ghost btn--small" onClick={() => setFolded(!folded)}>
             {folded ? "展开" : "收起"}
@@ -351,8 +377,13 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
   };
   const totalsOk = required.every((r) => used(r.sourceObjectId) === r.damage);
   const targetsOk = kind === "combat" || plan.filter((a) => a.damage > 0).length === targetCount;
-  const ordered = targets.some((t) => orderMark(t));
   const unplaced = targets.filter((t) => !placed[t]);
+  // Combat damage goes in order: a target must take lethal before the next one gets any. The plan breaking that is
+  // named here (the server would refuse it); the server's long guidance stays on the hint's tooltip.
+  const blocker =
+    kind === "combat"
+      ? orderBlocker(targets, onTarget, lethal, (t) => priorityOptions[t] ?? (t in priorityOf ? [priorityOf[t]] : [1]), new Set(md.damageImmuneTargetIds ?? []))
+      : null;
 
   return (
     <div className="panel panel--damage">
@@ -365,14 +396,18 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
             disabled={required.length < 2}
           >
             <Named id={r.sourceObjectId} objects={objects} />
-            <b>
+            <b key={used(r.sourceObjectId)}>
               {used(r.sourceObjectId)}/{r.damage}
             </b>
           </button>
         ))}
       </div>
       {kind === "effect" && targetCount > 0 && <p className={`small${targetsOk ? " muted" : " warn"}`}>正好分给 {targetCount} 个目标，每个至少 1 点</p>}
-      {ordered && md.assignmentGuidance && <p className="muted small">{md.assignmentGuidance}</p>}
+      {blocker && (
+        <p className="small warn" title={md.assignmentGuidance ?? undefined}>
+          先把 <Named id={blocker} objects={objects} /> 分到致命，再分给下一个
+        </p>
+      )}
       {/* A target not on the table (rare) keeps a row here. */}
       {unplaced.map((t) => (
         <div key={t} className="dmg__row">
@@ -388,9 +423,15 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
         </div>
       ))}
       <div className="dmg-actions">
-        <button className="btn btn--ghost btn--small" onClick={() => setPlan(suggestion())}>
-          重置
-        </button>
+        {/* 清空 to hand out every point by hand; 重置 back to the suggested split. */}
+        <span className="dmg-actions__undo">
+          <button className="btn btn--ghost btn--small" onClick={() => setPlan([])} disabled={plan.length === 0}>
+            清空
+          </button>
+          <button className="btn btn--ghost btn--small" onClick={() => setPlan(suggestion())}>
+            重置
+          </button>
+        </span>
         <button
           className="btn btn--primary"
           disabled={!totalsOk || !targetsOk}
@@ -414,24 +455,34 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
             const l = lethal[t] ?? 0;
             const full = !required.some((x) => canTake(x, t));
             return (
-              <div key={t} className={`dmgmark${n > 0 && n >= l ? " is-lethal" : ""}${n > 0 ? " is-hit" : ""}`} style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>
-                {/* The card itself: a click adds a point. */}
+              <div
+                key={t}
+                className={`dmgmark${n > 0 && n >= l ? " is-lethal" : ""}${n > 0 ? " is-hit" : ""}${blocker === t ? " is-next" : ""}`}
+                style={{ left: r.left, top: r.top, width: r.width, height: r.height }}
+              >
+                {/* The card itself: a click adds a point, a right click takes one back. */}
                 {/* Lies over the card, so it passes the card's hover preview on; not `disabled`, which would stop
                     the mouse events that preview needs. */}
                 <button
                   className="dmgmark__hit"
                   onClick={() => !full && add(t)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    if (n > 0) remove(t);
+                  }}
                   onMouseEnter={(e) => onHover(objects[t]?.cardNo ?? null, objects[t], e.currentTarget.getBoundingClientRect())}
                   onMouseLeave={() => onHover(null)}
                   aria-disabled={full}
                   aria-label={`给 ${cardName(objects[t]?.cardNo)} 加 1 点`}
                 />
+                {/* Flashes each time the count changes. */}
+                {n > 0 && <span key={n} className="dmgmark__flash" aria-hidden />}
                 {orderMark(t) && <span className="dmgmark__order">{orderMark(t)}</span>}
                 <span className="dmgmark__ctl">
                   <button onClick={() => remove(t)} disabled={n === 0} aria-label="减少">
                     −
                   </button>
-                  <b>{n}</b>
+                  <b key={n}>{n}</b>
                   <i>/{l}</i>
                   <button onClick={() => add(t)} disabled={full} aria-label="增加">
                     +
@@ -445,6 +496,34 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
       )}
     </div>
   );
+}
+
+/**
+ * The target a combat damage plan must bring to lethal before its other hits are legal, or null when the plan keeps
+ * the order (CN 467.2.c, and the server's guidance): bulwark (0) before ordinary (1) before back row (2), a unit with
+ * both counting as either, same rank in any order; and one target lethal before the next gets any. Immune targets are
+ * left out. The server stays the judge: this only names the first problem it sees.
+ */
+function orderBlocker(
+  targets: string[],
+  onTarget: (t: string) => number,
+  lethal: Record<string, number>,
+  ranks: (t: string) => number[],
+  immune: Set<string>,
+): string | null {
+  const live = targets.filter((t) => !immune.has(t));
+  const full = (t: string) => onTarget(t) >= (lethal[t] ?? 0);
+  const hit = live.filter((t) => onTarget(t) > 0);
+  // A target not yet lethal blocks any hit on a target that must come after it.
+  for (const u of live) {
+    if (full(u)) continue;
+    const latest = Math.max(...ranks(u));
+    if (hit.some((t) => t !== u && Math.min(...ranks(t)) > latest)) return u;
+  }
+  // Two targets hit but neither lethal: the first one had to be finished before the second got any.
+  const partial = hit.filter((t) => !full(t));
+  if (partial.length > 1) return [...partial].sort((a, b) => onTarget(b) - onTarget(a))[0];
+  return null;
 }
 
 /**
@@ -488,7 +567,7 @@ function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objects: Rec
   if (!cand || !md) return null;
   const order: string[] = saved.promptId === prompt?.promptId ? saved.ids : (md.orderedTriggerIds ?? md.triggerIds ?? []);
   const setOrder = (f: (cur: string[]) => string[]) => setSaved({ promptId: prompt?.promptId, ids: f(order) });
-  const triggers: Record<string, { sourceObjectId?: string; effectKind?: string }> = Object.fromEntries(
+  const triggers: Record<string, { sourceObjectId?: string; effectKind?: string; summary?: string }> = Object.fromEntries(
     (md.triggers ?? []).map((t: any) => [t.triggerId, t]),
   );
   const move = (i: number, d: number) =>
@@ -504,13 +583,16 @@ function TriggerPanel({ prompt, objects }: { prompt: Prompt | null; objects: Rec
       <p className="muted small">从上到下依次结算。</p>
       <ol className="order">
         {order.map((id, i) => (
-          <li key={id}>
-            <span><Named id={triggers[id]?.sourceObjectId ?? ""} objects={objects} fallback={triggers[id]?.effectKind ?? id} /></span>
+          <motion.li key={id} layout transition={{ duration: 0.16 }}>
+            <span className="order__name">
+              <Named id={triggers[id]?.sourceObjectId ?? ""} objects={objects} fallback={triggers[id]?.effectKind ?? id} />
+              {triggers[id]?.summary && <small>{triggers[id].summary}</small>}
+            </span>
             <span className="order__moves">
               <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="上移">↑</button>
               <button onClick={() => move(i, 1)} disabled={i === order.length - 1} aria-label="下移">↓</button>
             </span>
-          </li>
+          </motion.li>
         ))}
       </ol>
       <button className="btn btn--primary btn--wide" onClick={() => void client.submit({ cmdType: "ORDER_TRIGGERS", orderedTriggerIds: order })}>
@@ -565,12 +647,16 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
   const ordered = max > 1 && /ORDER/.test(String(md.choiceWindow ?? ""));
   const viewed: Choice[] = Array.isArray(md.viewedCards) ? md.viewedCards : [];
   const seenOnly = viewed.filter((v) => !choices.some((c) => c.id === v.id));
+  const cards = [...choices, ...seenOnly].some((c) => objects[c.id] || choiceCardNo(c.label, c.id));
+  // Insight recycles the cards picked: they sink and say so, the kept ones stay up.
+  const insight = md.choiceWindow === "INSIGHT";
 
   return (
     <div className="panel">
       {md.reason && typeof md.reason === "string" && !/^[A-Z_]+$/.test(md.reason) && <p className="small">{md.reason}</p>}
       {choice.stepLabel && <p className="small">{choice.stepLabel}</p>}
-      <div className={`choices${[...choices, ...seenOnly].some((c) => objects[c.id] || choiceCardNo(c.label, c.id)) ? " choices--cards" : ""}`}>
+      {/* Options that are not cards (an ability's effects) read as whole rows, so a long effect is not a squeezed chip. */}
+      <div className={`choices${cards ? " choices--cards" : " choices--options"}${insight ? " choices--insight" : ""}`}>
         {choices.map((c) => {
           const o = objects[c.id];
           const on = picked.includes(c.id);
@@ -578,7 +664,7 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
           // A privately viewed card (e.g. the top of the deck) is not on the table; its label names it.
           const cardNo = o ? undefined : choiceCardNo(c.label, c.id);
           return o || cardNo ? (
-            <span key={c.id} className="choices__slot" data-order={order} data-link-id={o ? c.id : undefined}>
+            <span key={c.id} className={`choices__slot${on ? " is-picked" : ""}`} data-order={order} data-link-id={o ? c.id : undefined}>
               <Card
                 object={o}
                 cardNo={cardNo}
@@ -591,8 +677,13 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
                 animate={false}
               />
             </span>
-          ) : (
+          ) : cards ? (
             <button key={c.id} className={`chip${on ? " chip--on" : ""}`} onClick={() => toggle(c.id)} title={c.reason ?? undefined}>
+              {order ? `${order}. ` : ""}
+              {c.label}
+            </button>
+          ) : (
+            <button key={c.id} className={`option${on ? " is-on" : ""}`} onClick={() => toggle(c.id)} aria-pressed={on}>
               {order ? `${order}. ` : ""}
               {c.label}
             </button>
@@ -613,7 +704,9 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
         })}
       </div>
       <button className="btn btn--primary btn--wide" disabled={picked.length < min} onClick={submit}>
-        {choices.length === 0 && !/^(HAND|CARD)_CHOICE$/.test(prompt?.view?.type ?? "") ? cand.label : choiceButtonText(String(md.choiceWindow ?? ""), picked.length, min, confirmation)}
+        {choices.length === 0 && !/^(HAND|CARD)_CHOICE$/.test(prompt?.view?.type ?? "")
+          ? cand.label
+          : choiceButtonText(String(md.choiceWindow ?? ""), picked.length, min, max, confirmation, cards ? "张" : "项")}
       </button>
     </div>
   );
@@ -623,11 +716,13 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
  * The confirm button says what the pick does. Insight recycles the picked cards and leaves the rest on top of
  * the deck (CN 洞察); insight's order step puts the picked cards back top first.
  */
-function choiceButtonText(window: string, picked: number, min: number, confirmation: boolean) {
+function choiceButtonText(window: string, picked: number, min: number, max: number, confirmation: boolean, unit: string) {
   if (window === "INSIGHT") return picked === 0 ? "都留在牌堆顶" : `回收 ${picked} 张`;
-  if (window === "INSIGHT_ORDER") return `按此顺序放回（${picked}/${min}）`;
+  if (window === "INSIGHT_ORDER") return picked < min ? `依次点选放回顺序（${picked}/${min}）` : "按此顺序放回";
   if (picked === 0 && min === 0) return confirmation ? "放弃" : "不选";
-  return `确认（${picked}）`;
+  // Until enough are picked the disabled button says how many more; then what confirming sends.
+  if (picked < min) return `还需选择 ${min - picked} ${unit}`;
+  return max > 1 ? `确认（${picked}）` : "确认";
 }
 
 /**
@@ -813,7 +908,9 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
       <h3 className="rail__sub">结算链</h3>
       <ol>
         {items.map((item, i) => {
-          const hidden = item.sourceVisibility === "HIDDEN";
+          // Masked by the server (a face-down source): card number and effect code read "HIDDEN". A source that
+          // merely can no longer be followed (sourceVisibility alone) leaves a public effect, shown as usual.
+          const hidden = item.cardNo === "HIDDEN" || item.effectKind === "HIDDEN";
           const src = (item.sourceObjectId as string) ?? "";
           const no = hidden ? undefined : (item.cardNo as string) ?? objects[src]?.cardNo ?? undefined;
           const info = cardInfo(no);

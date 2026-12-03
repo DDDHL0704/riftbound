@@ -18,7 +18,13 @@
   z-index: 2;
 }
 .hand__card .card-slot--hand {
-  transition: transform 0.22s var(--ease-out);
+  transition:
+    transform 0.22s var(--ease-out),
+    translate 0.22s var(--ease-out);
+}
+/* Cards still playable as the turn is about to end rise a little out of the hand. */
+.hand__card:not(:hover):has(.card--nudge) .card-slot--hand {
+  translate: 0 calc(var(--hand-w) * -0.22);
 }
 .hand__card:hover .card-slot--hand {
   transform: translateY(calc(var(--hand-w) * -0.55)) scale(1.14);
@@ -29,6 +35,9 @@
 .hand .card--playable,
 .hand .card--autopay {
   cursor: grab;
+}
+.hand .card--blocked {
+  cursor: not-allowed;
 }
 .hand--mulligan {
   visibility: hidden;
@@ -54,8 +63,75 @@
   color: var(--brass);
 }
 .mulligan__cards {
+  position: relative;
   display: flex;
   gap: 18px;
+}
+.mulligan__place {
+  perspective: 1400px;
+}
+/* The opponent's opening hand: backs along the top, bobbing while they are still choosing. */
+.mulligan__opp {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.mulligan__slot {
+  position: relative;
+  width: 54px;
+  aspect-ratio: 1 / 1.398;
+}
+.mulligan__back {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+}
+/* A back the opponent swapped in glows once it has landed, so the swapped slots stay readable. */
+.mulligan__back.is-new {
+  animation: mulligan-back-new 1.2s ease-out 1.1s both;
+}
+@keyframes mulligan-back-new {
+  0% {
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+  }
+  35% {
+    box-shadow: 0 0 0 2px var(--brass), 0 0 18px 4px rgba(240, 181, 74, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 1px rgba(240, 181, 74, 0.6), 0 6px 14px rgba(0, 0, 0, 0.55);
+  }
+}
+.mulligan__opp.is-choosing .mulligan__slot {
+  animation: mulligan-think 1.8s ease-in-out calc(var(--i) * 0.15s) infinite;
+}
+@keyframes mulligan-think {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+.mulligan__wait {
+  margin: 0;
+  min-height: 38px;
+  line-height: 38px;
+  color: var(--muted);
+  letter-spacing: 0.12em;
+  animation: mulligan-wait 0.4s ease-out 2.2s both;
+}
+.mulligan__wait:empty {
+  animation: none;
+}
+@keyframes mulligan-wait {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 .mulligan__card {
   position: relative;
@@ -69,11 +145,42 @@
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
   transition: filter 0.2s, box-shadow 0.2s;
 }
+.mulligan__card {
+  transform-style: preserve-3d;
+  background: transparent;
+}
+/* Two faces so a card can turn over while it is swapped: the back is the shared card back. */
+.mulligan__face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  backface-visibility: hidden;
+}
+.mulligan__face--back {
+  transform: rotateY(180deg);
+}
 .mulligan__card img {
   width: 100%;
   height: 100%;
   border-radius: inherit;
   object-fit: cover;
+}
+/* A card drawn by the swap glows once it has turned face up. */
+.mulligan__card.is-new {
+  animation: mulligan-new 1.4s ease-out 1.5s both;
+}
+@keyframes mulligan-new {
+  0% {
+    box-shadow: 0 0 0 0 rgba(240, 181, 74, 0), 0 16px 36px rgba(0, 0, 0, 0.6);
+  }
+  30% {
+    box-shadow: 0 0 0 3px var(--brass), 0 0 38px 8px rgba(240, 181, 74, 0.55), 0 16px 36px rgba(0, 0, 0, 0.6);
+  }
+  100% {
+    box-shadow: 0 0 0 2px var(--brass), 0 0 18px 2px rgba(240, 181, 74, 0.3), 0 16px 36px rgba(0, 0, 0, 0.6);
+  }
 }
 .mulligan__card:hover {
   box-shadow:
