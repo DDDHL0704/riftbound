@@ -42,9 +42,13 @@
 
 .chatbox {
   flex: 1 0 100%;
+  position: relative;
+  display: flex;
+  gap: 6px;
 }
 .chatbox input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -56,6 +60,62 @@
 .chatbox input:focus {
   outline: none;
   border-color: var(--brass);
+}
+.chatbox__more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+.chatbox__more:hover,
+.chatbox__more[aria-expanded="true"] {
+  border-color: var(--brass);
+  color: var(--brass);
+}
+/* Opens over the log, as wide as the chat line, in the order of the number keys. */
+.chatbox__phrases {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 110;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: rgba(24, 19, 36, 0.98);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.6);
+}
+.chatbox__phrases button {
+  min-height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+.chatbox__phrases button:hover,
+.chatbox__phrases button:focus-visible {
+  outline: none;
+  border-color: var(--brass);
+  color: var(--brass);
 }
 
 .log__item--chat {
