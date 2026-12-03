@@ -1,4 +1,4 @@
-import { anyPowerFrom, isRecycle, isTap, powerFrom, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
+import { anyPowerFrom, isRecycle, isTap, powerFrom, powerTraitLabel, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
 import type { Choice } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
@@ -103,4 +103,18 @@ export function neededPower(pick: Pick) {
 
 export function providedPower(pick: Pick, chosen: string[]) {
   return pick.powerNeed != null ? anyPowerFrom(pick.action.requirement, chosen) : powerFrom(pick.action.requirement, chosen);
+}
+
+/** The color the missing power must have ("红色"), or empty when the quote's figure takes any color. */
+export function neededPowerColor(pick: Pick) {
+  return pick.powerNeed != null ? "" : powerTraitLabel(pick.action.requirement);
+}
+
+/**
+ * Runes whose recycling helps pay: any rune for the quote's figure, else only runes of the cost's color
+ * (an orange rune cannot pay a red cost, so it is not offered). One already chosen stays listed so it can be undone.
+ */
+export function payingRecycles(pick: Pick): Choice[] {
+  if (pick.powerNeed != null) return pick.action.recycles;
+  return pick.action.recycles.filter((c) => pick.sel.optionalCosts.includes(c.id) || powerFrom(pick.action.requirement, [c.id]) > 0);
 }
