@@ -15,6 +15,12 @@ export type CardChoice = {
   max: number;
   /** An optional ability with one card on offer: answered with 发动 / 放弃, not by picking. */
   confirmOne: boolean;
+  /**
+   * The target is optional but the ability resolves either way (迦娜: move an enemy unit here, or not, and the
+   * damage is still removed). The server words the step "可选择目标或直接继续结算", so picking nothing must not read
+   * as giving the ability up.
+   */
+  skipContinues: boolean;
   picked: string[];
   /** What the current step asks for, when the steps are answered in order (a battlefield, then a unit there). */
   stepLabel?: string;
@@ -32,6 +38,7 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
     const md = cand.metadata ?? {};
     const steps = cand.selectionSteps ?? [];
     const min = Number(md.requiredCount ?? 0);
+    const skipContinues = min === 0 && steps.some((s) => /继续结算/.test(s.label ?? ""));
     const max = Number(md.maxCount ?? steps.length ?? 1);
     const submit = (ids: string[]) => void client.submit({ cmdType: cand.action, choiceId: md.choiceId, choiceWindow: md.choiceWindow, chosenObjectIds: ids });
     // Steps that each offer their own cards are answered in order (祸心陌客: a battlefield, then an enemy unit there,
@@ -53,6 +60,7 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
         min,
         max,
         confirmOne: false,
+        skipContinues,
         picked,
         stepLabel: at < steps.length && current.length > 0 ? steps[at].label : undefined,
         // Taking back a pick also takes back the picks that depended on it.
@@ -70,6 +78,7 @@ export function useCardChoice(prompt: Prompt | null, objects: Record<string, Gam
       min,
       max,
       confirmOne: min === 0 && /CONFIRMATION|OPTIONAL/.test(String(md.choiceWindow ?? "")) && choices.length === 1,
+      skipContinues,
       picked,
       toggle: (id: string) =>
         setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : max === 1 ? [id] : cur.length < max ? [...cur, id] : cur)),
