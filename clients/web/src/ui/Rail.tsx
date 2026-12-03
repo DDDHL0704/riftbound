@@ -658,10 +658,10 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
         </div>
         <div className="choice-answer">
           <button className="btn btn--primary" onClick={() => submitIds([choices[0].id])}>
-            发动
+            {choice.skipContinues ? "选为目标" : "发动"}
           </button>
           <button className="btn btn--ghost" onClick={() => submitIds([])}>
-            放弃
+            {choice.skipContinues ? SKIP_CONTINUES : "放弃"}
           </button>
         </div>
       </div>
@@ -729,11 +729,15 @@ function ChoicePanel({ prompt, choice, objects, onHover, badges, link }: ChoiceP
       <button className="btn btn--primary btn--wide" disabled={picked.length < min} onClick={submit}>
         {choices.length === 0 && !/^(HAND|CARD)_CHOICE$/.test(prompt?.view?.type ?? "")
           ? cand.label
-          : choiceButtonText(String(md.choiceWindow ?? ""), picked.length, min, max, confirmation, cards ? "张" : "项")}
+          : picked.length === 0 && choice.skipContinues
+            ? SKIP_CONTINUES
+            : choiceButtonText(String(md.choiceWindow ?? ""), picked.length, min, max, confirmation, cards ? "张" : "项")}
       </button>
     </div>
   );
 }
+
+const SKIP_CONTINUES = "不选目标，继续结算";
 
 /**
  * The confirm button says what the pick does. Insight recycles the picked cards and leaves the rest on top of
