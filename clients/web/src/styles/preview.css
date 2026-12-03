@@ -225,3 +225,142 @@ body:has(.decide .decide__body > *, .pickbar) .reveal:not(.is-open) .reveal__car
     transform: translateX(-24px) scale(0.9);
   }
 }
+
+/*
+ * A rewind just took effect: the board dims and a dial turns backwards for 1.2 s, with one line saying where the
+ * game went back to. It never takes a click (a click anywhere closes it; see RewindFx).
+ */
+.rewindfx {
+  position: fixed;
+  inset: 0 var(--rail-w) 0 var(--spine-w);
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(21, 12, 40, 0.62), rgba(10, 7, 18, 0.42) 70%);
+}
+.rewindfx__dial {
+  position: relative;
+  width: clamp(150px, 28vh, 240px);
+  aspect-ratio: 1;
+  animation: rewindfx-dial 1.2s var(--ease-out) forwards;
+}
+.rewindfx__dial > * {
+  position: absolute;
+  inset: 0;
+}
+.rewindfx__face {
+  overflow: visible;
+  animation: rewindfx-turn 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  --turn: -40deg;
+}
+.rewindfx__face circle {
+  fill: rgba(22, 14, 40, 0.88);
+  stroke: rgba(183, 139, 255, 0.7);
+  stroke-width: 2;
+}
+.rewindfx__face {
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.4),
+    0 0 46px rgba(183, 139, 255, 0.35),
+    inset 0 0 30px rgba(183, 139, 255, 0.25);
+}
+.rewindfx__face line {
+  stroke: rgba(241, 235, 223, 0.45);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.rewindfx__face line.is-major {
+  stroke: var(--brass-hi);
+  stroke-width: 2.5;
+}
+/* The sweep the hand leaves behind it, brightest at the hand: the hand turns counter-clockwise, so it trails clockwise. */
+.rewindfx__trail {
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(183, 139, 255, 0.7), rgba(183, 139, 255, 0) 110deg);
+  mask: radial-gradient(circle, transparent 0 18%, #000 19% 70%, transparent 71%);
+  animation: rewindfx-turn 1.1s cubic-bezier(0.55, 0.05, 0.25, 1) forwards;
+  --turn: -450deg;
+}
+.rewindfx__hand {
+  overflow: visible;
+  filter: drop-shadow(0 0 6px rgba(183, 139, 255, 0.9));
+  animation: rewindfx-turn 1.1s cubic-bezier(0.55, 0.05, 0.25, 1) forwards;
+  --turn: -450deg;
+}
+.rewindfx__hand line {
+  stroke: var(--text);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.rewindfx__hand circle {
+  fill: var(--rift);
+}
+/* Ripples that run inwards, the way a ripple looks played backwards. */
+.rewindfx__wave {
+  border-radius: 50%;
+  border: 2px solid rgba(183, 139, 255, 0.8);
+  opacity: 0;
+  animation: rewindfx-wave 0.8s ease-in forwards;
+}
+.rewindfx__wave + .rewindfx__wave {
+  animation-delay: 0.35s;
+}
+.rewindfx__to {
+  margin: 0;
+  max-width: 90%;
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: rgba(12, 8, 22, 0.72);
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 18px;
+  letter-spacing: 0.12em;
+  color: var(--text);
+  text-shadow:
+    0 0 18px rgba(183, 139, 255, 0.75),
+    0 2px 8px rgba(0, 0, 0, 0.8);
+}
+@keyframes rewindfx-dial {
+  0% {
+    opacity: 0;
+    scale: 0.82;
+  }
+  14%,
+  78% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+@keyframes rewindfx-turn {
+  to {
+    rotate: var(--turn);
+  }
+}
+@keyframes rewindfx-wave {
+  0% {
+    opacity: 0;
+    scale: 1.6;
+  }
+  30% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rewindfx__dial {
+    display: none;
+  }
+}
