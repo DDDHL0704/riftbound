@@ -69,6 +69,12 @@ export function powerFrom(req: Record<string, any> | undefined, chosen: string[]
   }, 0);
 }
 
+/** The color a printed power cost asks for, e.g. "红色"; empty when power of any color will do. */
+export function powerTraitLabel(req: Record<string, any> | undefined) {
+  const traits: string[] = req?.printedPowerTraits ?? Object.keys(req?.powerCostByTrait ?? {});
+  return traits.length ? `${traits.map((t) => TRAIT_LABEL[t] ?? t).join("/")}色` : "";
+}
+
 /** Power from recycle choices regardless of trait, for generic costs such as targeting taxes. */
 export function anyPowerFrom(req: Record<string, any> | undefined, chosen: string[]) {
   const byChoice: PowerByChoice = req?.paymentResourcePowerByChoice ?? {};
