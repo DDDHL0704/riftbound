@@ -33,8 +33,8 @@ public sealed partial class CoreRuleEngine
             && Enumerable.Range(0, maximum)
                 .Any(index => behavior.SelectedBattlefieldEffect is { BattlefieldTargetIndex: 0, PrimaryEnemyTargetIndex: { } enemyIndex }
                     && index == enemyIndex
-                    ? state.CardObjects.Keys.Any(field => BattlefieldLocalRules.Battlefield(state, field) is not null
-                        && IsLegalChosenCardTarget(state, item.ControllerId, id, index, [field, id], scope, behavior))
+                    ? BattlefieldLocalRules.AtUnit(state, id) is { } field
+                        && IsLegalChosenCardTarget(state, item.ControllerId, id, index, [field.ObjectId, id], scope, behavior)
                     : IsLegalChosenCardTarget(state, item.ControllerId, id, index, [id], scope, behavior)))
             .Order(StringComparer.Ordinal).ToArray();
     }
