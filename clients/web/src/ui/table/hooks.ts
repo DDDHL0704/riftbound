@@ -96,21 +96,24 @@ export function useOpponentArrivals(snapshot: Snapshot, meId: string) {
   return recent;
 }
 
-/** The one orchestrated moment: announce whose turn just began. Returns the banner text, if showing. */
-export function useTurnBanner(snapshot: Snapshot, meId: string) {
+/**
+ * The one orchestrated moment: announce whose turn just began. Returns the banner text, if showing.
+ * `hold` defers it while something else owns the middle of the table (the opening mulligan playing out).
+ */
+export function useTurnBanner(snapshot: Snapshot, meId: string, hold = false) {
   // Each announcement is a new object, so the timer below restarts even when the text repeats.
   const [banner, setBanner] = useState<{ text: string } | null>(null);
   const lastTurn = useRef<string>("");
   useEffect(() => {
     const turnPlayer = snapshot.timing.turnPlayerId || snapshot.activePlayerId;
     const key = `${snapshot.turnNumber}:${turnPlayer}`;
-    if (snapshot.timing.phase === "MULLIGAN" || lastTurn.current === key) return;
+    if (hold || snapshot.timing.phase === "MULLIGAN" || lastTurn.current === key) return;
     const first = lastTurn.current === "";
     lastTurn.current = key;
     if (first && snapshot.turnNumber > 1) return;
     setBanner({ text: turnPlayer === meId ? "你的回合" : "对手回合" });
     if (turnPlayer === meId) cue("turn");
-  }, [snapshot.turnNumber, snapshot.activePlayerId, snapshot.timing.turnPlayerId, snapshot.timing.phase, meId]);
+  }, [snapshot.turnNumber, snapshot.activePlayerId, snapshot.timing.turnPlayerId, snapshot.timing.phase, meId, hold]);
   // The timer belongs to the banner, not to the turn check above: a phase change within the turn reruns
   // that check, and clearing its timer there left the banner up for the rest of the turn.
   useEffect(() => {
