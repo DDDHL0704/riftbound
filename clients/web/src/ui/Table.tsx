@@ -23,6 +23,7 @@ import { Ambient, tiltHandlers } from "./Ambient";
 import { Card, HoverPreview, type CardMark, type HoverHandler } from "./Card";
 import { ChainArrows, Dock, EventFx, RevealShow, Spotlight } from "./Overlay";
 import { LastPlayed, Stage } from "./Stage";
+import { Danmaku } from "./Danmaku";
 import { Rail } from "./Rail";
 import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
 import { ActionMenu } from "./table/ActionMenu";
@@ -979,6 +980,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         <ChainArrows snapshot={snapshot} meId={meId} />
         <EventFx meId={meId} />
         <Stage meId={meId} />
+        <Danmaku chat={state.chat} meId={meId} />
         {/* The result page is the last word: a late play or reveal does not cover it. */}
         {!winner && <Spotlight meId={meId} />}
         {!winner && <RevealShow meId={meId} />}
