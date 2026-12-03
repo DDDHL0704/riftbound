@@ -43,6 +43,7 @@ import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
 import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, rewind, skipped, targetTaken, toggleCost, type Pick } from "./table/pick";
 import { PickBar } from "./table/PickBar";
+import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
 import { RuneBar } from "./table/RuneBar";
 import { TurnBanner } from "./table/TurnBanner";
@@ -265,6 +266,18 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     for (const id of peers) map.set(id, GROUP + id);
     return map;
   }, [stepChoices, peers, pick, ruleChoice, costUnits, cardChoice, objects]);
+  // A hand card the prompt offers nothing for says why it cannot be played: under its preview while hovered,
+  // and in a toast when clicked. Not while an action or a choice is being made, which is what the player is doing.
+  const playBlock = usePlayBlock(prompt, snapshot, meId);
+  const blocked = (id: string) =>
+    !pick && !ruleChoice && !cardChoice && promptType !== "MULLIGAN" && me.zones.hand.includes(id) && !actions.has(id);
+  const sayBlocked = (id: string) => void playBlock.explain(id).then((text) => client.toast(text, "info"));
+  const hoverId = hover?.object?.objectId;
+  const hoverBlocked = Boolean(hoverId && blocked(hoverId));
+  useEffect(() => {
+    if (hoverBlocked) void playBlock.explain(hoverId!);
+  }, [hoverId, hoverBlocked, prompt?.promptId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // When every card on offer is out on the table, the decision box waits at the board's edge so they can be clicked there.
   const choiceOnTable = Boolean(
     cardChoice &&
@@ -396,7 +409,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   const playCard = (id: string, dropIds: string[] = []) => {
     const list = actions.get(id)?.filter((a) => a.cmdType === "PLAY_CARD") ?? [];
-    if (!list.length) client.toast("这张牌现在还不能打出。");
+    if (!list.length) sayBlocked(id);
     else if (list.length > 1) {
       setHover(null);
       setMenuFor(id);
@@ -455,7 +468,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (list.length) {
       setHover(null);
       setMenuFor(menuFor === id ? null : id);
-    } else setMenuFor(null);
+    } else {
+      setMenuFor(null);
+      if (blocked(id)) sayBlocked(id);
+    }
   };
 
   const onZone = (zoneIds: string[]) => (e: MouseEvent) => {
@@ -524,6 +540,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       marks.push("selected");
     if (!pick && committed.includes(id)) marks.push("selected");
     if (!pick && actions.has(id)) marks.push(autoTapOf(id) != null ? "autopay" : "playable");
+    if (blocked(id)) marks.push("blocked");
     if (o?.isAttacking) marks.push("attacking");
     if (o?.isDefending) marks.push("defending");
     if (drag?.active && drag.id === id) marks.push("dragging");
@@ -545,7 +562,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       ? me.zones.hand.includes(id)
       : pick
         ? legal.has(id)
-        : legal.has(id) || actions.has(id) || (isRune(id) && (tapIds.has(id) || recycleIds.has(id)));
+        : legal.has(id) || actions.has(id) || blocked(id) || (isRune(id) && (tapIds.has(id) || recycleIds.has(id)));
 
   const renderObject: RenderObject = (id, size = "board", opts) => {
     const o = objects[id];
@@ -868,7 +885,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {!winner && <Spotlight meId={meId} />}
         {!winner && <RevealShow meId={meId} />}
         <AnimatePresence>{hover && !drag?.active && (
-            <HoverPreview key={hover.cardNo + (hover.object?.objectId ?? "")} {...hover} docked={Boolean(hover.object && me.zones.hand.includes(hover.object.objectId))} />
+            <HoverPreview
+              key={hover.cardNo + (hover.object?.objectId ?? "")}
+              {...hover}
+              docked={Boolean(hover.object && me.zones.hand.includes(hover.object.objectId))}
+              note={hoverBlocked ? playBlock.reasonOf(hoverId!) : undefined}
+            />
           )}</AnimatePresence>
         {drag?.active && (
           <div className="dragghost" style={{ left: drag.x - drag.ox, top: drag.y - drag.oy }} aria-hidden>

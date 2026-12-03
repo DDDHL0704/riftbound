@@ -30,6 +30,9 @@
 .hand .card--autopay {
   cursor: grab;
 }
+.hand .card--blocked {
+  cursor: not-allowed;
+}
 .hand--mulligan {
   visibility: hidden;
 }

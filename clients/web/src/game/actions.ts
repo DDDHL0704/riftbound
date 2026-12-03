@@ -56,6 +56,9 @@ const NORMAL_GRAVEYARD_PLAY = "NORMAL_GRAVEYARD_PLAY";
 const SPELL_MANA_ALTERNATIVE_COST = "SPELL_MANA_ALTERNATIVE_COST:";
 const TRAIT_LABEL: Record<string, string> = { red: "红", green: "绿", blue: "蓝", orange: "橙", purple: "紫", yellow: "黄" };
 
+/** A power trait as a color word, e.g. red → "红色". */
+export const traitColor = (trait: string) => `${TRAIT_LABEL[trait] ?? trait}色`;
+
 export const isRecycle = (id: string) => id.startsWith("RECYCLE_RUNE:");
 export const isTap = (id: string) => id.startsWith("TAP_RUNE:");
 
