@@ -21,7 +21,7 @@ public sealed class RadConditionalBattlefieldReturnUnitTests
         const string homeCard = "OGN·297/298", awayCard = "OGN·276/298";
         var game = await BattlefieldOpening.Start($"malicious-stranger-opening-{standby}", homeCard, awayCard,
             p1Roles: ("UNL-201/219", "UNL-119/219"), p1MainCards: [Stranger, Stranger, Stranger],
-            cardCatalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            catalog: await OfficialCardCatalog.LoadRuntimeAsync());
         var home = game.Battlefield("P1", homeCard);
         var away = game.Battlefield("P2", awayCard);
         for (var round = 0; round < 33 && HandSource() is null; round++)

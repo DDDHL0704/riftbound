@@ -664,6 +664,14 @@ body:has(.decide .decide__body > *) .rail__title {
 .decide.is-side .dmg-actions {
   grid-template-columns: 1fr;
 }
+/* Cards on offer at the edge: two to a row in the narrow box (a battlefield lies down and takes a row). */
+.decide.is-side .choices--cards {
+  gap: 8px;
+  justify-content: center;
+}
+.decide.is-side .choices--cards .card-slot {
+  --w: 72px;
+}
 
 /* One control per damage target, laid over its card on the table. */
 .dmgmarks {
