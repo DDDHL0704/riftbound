@@ -954,6 +954,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private readonly IMatchRecoveryStore recoveryStore;
     private readonly IMatchPlayerStore playerStore;
     private readonly MatchSessionOptions sessionOptions;
+    private readonly TimeProvider? timeProvider;
     private readonly Action<string, long, string>? logRecoveryFailure;
     private readonly Dictionary<string, IMatchSession> sessions = new();
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -986,8 +987,10 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         IMatchRecoveryStore recoveryStore,
         IMatchPlayerStore playerStore,
         MatchSessionOptions sessionOptions,
-        Action<string, long, string>? logRecoveryFailure = null)
+        Action<string, long, string>? logRecoveryFailure = null,
+        TimeProvider? timeProvider = null)
     {
+        this.timeProvider = timeProvider;
         this.ruleEngine = ruleEngine;
         this.journal = journal;
         this.recoveryStore = recoveryStore;
@@ -1059,7 +1062,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         {
             if (sessions.ContainsKey(roomId))
                 throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
-            var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore);
+            var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore, timeProvider);
             sessions.Add(roomId, session);
             return session;
         }
@@ -1109,7 +1112,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         var recovery = await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false);
         if (recovery is null)
         {
-            return new MatchSession(roomId, ruleEngine, journal, playerStore, creationOptions);
+            return new MatchSession(roomId, ruleEngine, journal, playerStore, creationOptions, timeProvider);
         }
 
         if (!string.Equals(recovery.RoomId, roomId, StringComparison.Ordinal))
@@ -1164,7 +1167,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
         try
         {
-            return MatchSession.Restore(recovery, ruleEngine, journal, playerStore, MatchSessionOptions.Default, replayed);
+            return MatchSession.Restore(recovery, ruleEngine, journal, playerStore, MatchSessionOptions.Default, replayed, timeProvider);
         }
         catch (MatchSessionException ex) when (ex.Code == ErrorCodes.RecoveryInconsistent)
         {

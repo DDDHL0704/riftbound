@@ -146,17 +146,30 @@ public sealed partial class MatchSession
             next = new RewindFrame(result.State, tickOffset, nextRequest, points);
         }
 
+        var completedAt = JournalTime.GetTimestamp();
+        var recordedAt = JournalTime.GetUtcNow();
+        var clock = result.Accepted ? CompleteClockCommand(result, completedAt, recordedAt) : matchClock?.Checkpoint;
         var stored = ProjectRewindResult(result, next, includeTargets: false);
+        stored = stored with { Snapshots = WithClock(stored.Snapshots, clock) };
         await journal.RecordAsync(new MatchJournalEntry(RoomId, playerId, intentId, commandType, raw,
             startedTick, stored.ServerTick, startedSequence, completedSequence, stored.Accepted, stored.ErrorMessage,
-            stored.State, stored.Events, stored.Snapshots, stored.Prompts, DateTimeOffset.UtcNow)
-            { OpeningSeed = openingSeed, ErrorCode = stored.ErrorCode, TypedCommand = raw is null ? typed : null },
+            stored.State, stored.Events, stored.Snapshots, stored.Prompts, recordedAt)
+            {
+                OpeningSeed = openingSeed,
+                ErrorCode = stored.ErrorCode,
+                TypedCommand = raw is null ? typed : null,
+                Clock = result.Accepted ? clock : null
+            },
             cancellationToken).ConfigureAwait(false);
 
         if (result.Accepted)
         {
-            state = result.State;
-            Volatile.Write(ref rewindFrame, next);
+            lock (seatGate)
+            {
+                PublishClock(clock, completedAt);
+                state = result.State;
+                Volatile.Write(ref rewindFrame, next);
+            }
         }
         lastEventSequence = completedSequence;
         return next is null ? stored : stored with
