@@ -4,6 +4,7 @@ import { client, type ClientState } from "../net/client";
 import { enabledCandidate } from "../game/actions";
 import { BLANK_BATTLEFIELD, cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
 import { PeekImage } from "./Card";
+import { PackOpening } from "./PackOpening";
 import { DeckPreview } from "./DeckPreview";
 import { MAIN_CATEGORIES, RUNES } from "../game/decks";
 import {
@@ -27,7 +28,7 @@ import {
   type DeckLock,
   type SealedDeck,
 } from "../game/sealed";
-import type { CardInfo, MatchSeries, Prompt, SealedPackCard, SealedPool, Snapshot } from "../game/types";
+import type { CardInfo, MatchSeries, Prompt, SealedPool, Snapshot } from "../game/types";
 import { Seat } from "./Lobby";
 import { PowerTable } from "./PowerTable";
 import { sameAsSubmitted } from "../game/matchDeck";
@@ -43,6 +44,8 @@ export function sealedSetupOpen(snapshot: Snapshot) {
 export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot; prompt: Prompt | null }) {
   useCards();
   const [draft, setDraft] = useState(() => readDraft(state.roomId, state.handle));
+  // Tearing the last pack already counts every pack as opened; stay on the packs until the player moves on.
+  const [stayOnPacks, setStayOnPacks] = useState(false);
   const pool = snapshot.sealedPool;
   const series = snapshot.series ?? null;
   const me = snapshot.players[state.handle];
@@ -81,8 +84,21 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
   let body;
   if (series?.phase === "choosing_play_order") body = <PlayOrder series={series} meId={state.handle} prompt={prompt} pending={state.pending} drawn={lock === "all"} />;
   else if (!pool) body = <p className="sealed__wait muted">{prompt?.reason ?? "等待服务器发放卡包…"}</p>;
-  else if (lock === "none" && draft.packsOpened < pool.packs.length)
-    body = <PackOpening pool={pool} opened={draft.packsOpened} onOpened={(n) => update({ ...draft, packsOpened: n })} />;
+  else if (lock === "none" && (stayOnPacks || draft.packsOpened < pool.packs.length))
+    body = (
+      <PackOpening
+        pool={pool}
+        opened={draft.packsOpened}
+        onSeen={(n) => {
+          setStayOnPacks(true);
+          update({ ...draft, packsOpened: n });
+        }}
+        onDone={() => {
+          setStayOnPacks(false);
+          update({ ...draft, packsOpened: pool.packs.length });
+        }}
+      />
+    );
   else
     body = (
       <SealedBuilder
@@ -158,82 +174,6 @@ function PlayOrder({ series, meId, prompt, pending, drawn }: { series: MatchSeri
         <p className="muted">{chooser && chooser !== meId ? `${first ? "" : drawn ? "上一局打平。" : `第 ${series.gameNumber - 1} 局你获胜。`}等待 ${chooser} 决定先后手…` : (prompt?.reason ?? "等待服务器…")}</p>
       )}
     </section>
-  );
-}
-
-const SLOT_LABEL: Record<string, string> = { common: "普通", uncommon: "不凡", rare_or_better: "稀有或更高", foil: "闪卡", rune_or_token: "符文 / 指示物" };
-
-function PackOpening({ pool, opened, onOpened }: { pool: SealedPool; opened: number; onOpened: (n: number) => void }) {
-  const [peek, setPeek] = useState<string | null>(null);
-  const [showing, setShowing] = useState<number | null>(null);
-  const total = pool.packs.length;
-  const mixed = !pool.setCode && pool.packs.some((p) => p.setCode);
-  const pack = showing === null ? null : pool.packs[showing];
-  const openNext = () => setShowing(showing === null ? opened : showing + 1);
-  const finished = showing !== null && showing + 1 >= total;
-  // Cards count as opened once seen, so a reload does not deal the same pack out again.
-  useEffect(() => {
-    if (showing !== null && showing + 1 < total) onOpened(showing + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showing]);
-
-  return (
-    <section className="packs">
-      <div className="packs__row" aria-label={`卡包，共 ${total} 包`}>
-        {pool.packs.map((_, i) => (
-          <span key={i} className={`packs__pack${showing === i ? " is-on" : ""}${i < (showing ?? opened) ? " is-done" : ""}`} title={mixed ? pool.packs[i].setCode : undefined}>
-            {i + 1}
-            {mixed && <small>{pool.packs[i].setCode}</small>}
-          </span>
-        ))}
-        <span className="packs__set muted small">{total} 包 · 共 {pool.pool.reduce((a, p) => a + p.count, 0)} 张进卡池</span>
-      </div>
-      {pack ? (
-        <div className="packs__cards" key={showing}>
-          {pack.cards.map((card, i) => (
-            <PackCard key={`${card.cardNo}-${i}`} card={card} index={i} onPeek={setPeek} />
-          ))}
-        </div>
-      ) : (
-        <div className="packs__intro">
-          <h2>{opened > 0 ? "继续开包" : "开包"}</h2>
-        </div>
-      )}
-      <div className="lobby__row packs__actions">
-        {finished ? (
-          <button className="btn btn--primary" onClick={() => onOpened(total)}>
-            开始组牌
-          </button>
-        ) : (
-          <button className="btn btn--primary" onClick={openNext}>
-            打开第 {(showing === null ? opened : showing + 1) + 1} 包
-          </button>
-        )}
-        {!finished && (
-          <button className="btn btn--ghost" onClick={() => onOpened(total)}>
-            跳过，直接组牌
-          </button>
-        )}
-      </div>
-      {peek && <PeekImage cardNo={peek} className="db__peek" />}
-    </section>
-  );
-}
-
-function PackCard({ card, index, onPeek }: { card: SealedPackCard; index: number; onPeek: (no: string | null) => void }) {
-  const info = cardInfo(card.cardNo);
-  return (
-    <motion.figure
-      className={`packs__card packs__card--${card.slot}${card.foil ? " is-foil" : ""}`}
-      initial={{ opacity: 0, y: 18, rotateY: 70 }}
-      animate={{ opacity: 1, y: 0, rotateY: 0 }}
-      transition={{ delay: index * 0.05, duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
-      onMouseEnter={() => onPeek(card.cardNo)}
-      onMouseLeave={() => onPeek(null)}
-    >
-      {info?.image ? <img src={info.image} alt={info.name} /> : <span className="packs__name">{info?.name ?? card.cardNo}</span>}
-      <figcaption>{SLOT_LABEL[card.slot] ?? card.slot}</figcaption>
-    </motion.figure>
   );
 }
 
