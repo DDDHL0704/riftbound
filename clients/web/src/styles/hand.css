@@ -18,7 +18,13 @@
   z-index: 2;
 }
 .hand__card .card-slot--hand {
-  transition: transform 0.22s var(--ease-out);
+  transition:
+    transform 0.22s var(--ease-out),
+    translate 0.22s var(--ease-out);
+}
+/* Cards still playable as the turn is about to end rise a little out of the hand. */
+.hand__card:not(:hover):has(.card--nudge) .card-slot--hand {
+  translate: 0 calc(var(--hand-w) * -0.22);
 }
 .hand__card:hover .card-slot--hand {
   transform: translateY(calc(var(--hand-w) * -0.55)) scale(1.14);
