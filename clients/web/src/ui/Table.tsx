@@ -272,6 +272,21 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       cardChoice.choices.length > 0 &&
       cardChoice.choices.every((c) => legal.has(c.id) && ON_TABLE.has(String(objects[c.id]?.location?.zone ?? ""))),
   );
+  // A rule choice whose every answer lies on the table (a unit to return or destroy, where a unit goes) is answered
+  // there with one click, so the decision box waits at the edge too instead of covering those cards.
+  const ruleOnTable = Boolean(
+    ruleChoice &&
+      !pick &&
+      (() => {
+        const options = (enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices ?? []).filter((c) => !/DECLINE/.test(c.id));
+        return (
+          options.length > 0 &&
+          options.every((c) =>
+            choiceObjectIds(c).some((id) => id === "BASE" || id.startsWith("BASE:") || ON_TABLE.has(String(objects[id]?.location?.zone ?? ""))),
+          )
+        );
+      })(),
+  );
   // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike.
   const badges = useMemo(() => duplicateBadges([...legal.keys()], objects), [legal, objects]);
 
@@ -855,7 +870,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           onHover={hoverCard}
           plays={effectPlayPanel}
           cardChoice={cardChoice}
-          choiceOnTable={choiceOnTable}
+          choiceOnTable={choiceOnTable || ruleOnTable}
           badges={badges}
           link={link}
         />
