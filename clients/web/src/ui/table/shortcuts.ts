@@ -1,0 +1,23 @@
+/**
+ * Every table shortcut in one place. The key handlers match `keys`; the dock's key hints, the settings list and the
+ * cheat sheet show `label`. A new shortcut is added here, and its handler checks it with `pressed`.
+ */
+export type Shortcut = { label: string; keys: readonly string[]; does: string };
+
+export const SHORTCUTS = {
+  pass: { label: "空格", keys: [" "], does: "让过 / 结束回合" },
+  tapAll: { label: "T", keys: ["t", "T"], does: "横置全部符文" },
+  confirm: { label: "Enter", keys: ["Enter"], does: "确认当前选择，或开始写弹幕" },
+  back: { label: "退格", keys: ["Backspace"], does: "撤回上一步选择" },
+  cancel: { label: "Esc", keys: ["Escape"], does: "取消选择、关闭菜单" },
+  chain: { label: "C", keys: ["c", "C"], does: "查看整条结算链" },
+  plays: { label: "H", keys: ["h", "H"], does: "查看对手本局出牌" },
+  phrases: { label: "1–8", keys: ["1", "2", "3", "4", "5", "6", "7", "8"], does: "弹幕框为空时发常用语" },
+  // Shift+/ on most layouts; an input method in Chinese mode sends the full-width mark.
+  help: { label: "?", keys: ["?", "？"], does: "操作速查" },
+} as const satisfies Record<string, Shortcut>;
+
+export const pressed = (e: { key: string }, s: Shortcut) => s.keys.includes(e.key);
+
+/** A key typed into a text field belongs to the field, not to the table. */
+export const typing = (e: { target: EventTarget | null }) => Boolean((e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable]"));

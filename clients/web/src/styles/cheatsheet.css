@@ -1,0 +1,87 @@
+/* ---------- cheat sheet and rail tools ---------- */
+
+/* The whole table dims; each region keeps a thin outline and its note sits beside it. */
+.cheatsheet {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  background: rgba(8, 6, 14, 0.66);
+  cursor: pointer;
+  animation: cheatsheet-in 0.16s var(--ease-out);
+}
+@keyframes cheatsheet-in {
+  from {
+    opacity: 0;
+  }
+}
+.cheatsheet__region {
+  position: fixed;
+  border: 1px solid rgba(240, 181, 74, 0.5);
+  border-radius: 10px;
+  pointer-events: none;
+}
+.cheatsheet__note {
+  position: fixed;
+  width: max-content;
+  max-width: 264px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid rgba(240, 181, 74, 0.55);
+  border-radius: 8px;
+  background: #221a33;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.cheatsheet__note kbd,
+.settings__keys kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid rgba(240, 181, 74, 0.6);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  color: var(--brass);
+  font-family: var(--font-num);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* Help and fullscreen: two icon buttons in the rail's top corner. */
+.rail__head {
+  position: relative;
+}
+.rail__tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+}
+.rail__tool {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-num);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rail__tool:hover,
+.rail__tool[aria-expanded="true"] {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+/* The turn line wraps before it reaches the buttons. */
+.rail__turn {
+  padding-right: 64px;
+}

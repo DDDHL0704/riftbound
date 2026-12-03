@@ -16,6 +16,9 @@ import { practiceHandle, usePractice } from "../ai/practice";
 import type { CardChoice } from "./table/cardChoice";
 import type { PointedLink } from "./table/hooks";
 import { ChatBox } from "./Danmaku";
+import { Cheatsheet } from "./Cheatsheet";
+import { useFullscreen } from "./table/hooks";
+import { pressed, SHORTCUTS, typing } from "./table/shortcuts";
 
 type RailProps = {
   state: ClientState;
@@ -110,17 +113,49 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   // The tour opens once per browser on the first table; both can be reopened from the footer.
   // It waits until the opening hands are settled, so it never covers the mulligan.
-  const [panel, setPanel] = useState<"settings" | "guide" | "rewind" | null>(null);
+  const [panel, setPanel] = useState<"settings" | "guide" | "rewind" | "help" | null>(null);
   const toured = useRef(guideSeen());
   useEffect(() => {
     if (toured.current || type === "MULLIGAN" || snapshot.timing.phase === "MULLIGAN" || snapshot.timing.roomStatus !== "IN_PROGRESS") return;
     toured.current = true;
     setPanel("guide");
   }, [type, snapshot.timing.phase, snapshot.timing.roomStatus]);
+  // "?" opens the cheat sheet (which closes itself); never over the tour, so the two never show together.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e) || !pressed(e, SHORTCUTS.help)) return;
+      setPanel((cur) => (cur === "guide" ? cur : "help"));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const fullscreen = useFullscreen();
 
   return (
     <aside className="rail" onClick={(e) => e.stopPropagation()}>
       <header className={`rail__head${actionable ? " is-active" : ""}`}>
+        <div className="rail__tools">
+          <button
+            className="rail__tool"
+            onClick={() => setPanel(panel === "help" ? null : "help")}
+            aria-expanded={panel === "help"}
+            aria-label={SHORTCUTS.help.does}
+            title={`${SHORTCUTS.help.does}（${SHORTCUTS.help.label}）`}
+          >
+            ?
+          </button>
+          {fullscreen.supported && (
+            <button className="rail__tool" onClick={fullscreen.toggle} aria-label={fullscreen.on ? "退出全屏" : "全屏"} title={fullscreen.on ? "退出全屏" : "全屏"}>
+              <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                {fullscreen.on ? (
+                  <path d="M6 2.5V6H2.5M10 2.5V6h3.5M6 13.5V10H2.5M10 13.5V10h3.5" />
+                ) : (
+                  <path d="M2.5 6V2.5H6M13.5 6V2.5H10M2.5 10v3.5H6M13.5 10v3.5H10" />
+                )}
+              </svg>
+            </button>
+          )}
+        </div>
         <p className="rail__turn">
           第 {snapshot.turnNumber} 回合，{myTurn ? "你的回合" : "对手回合"}
           {openingTag(snapshot.openingRule) && (
@@ -177,6 +212,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
         {panel === "settings" && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("guide")} />}
         {panel === "rewind" && canRequestRewind(snapshot, prompt) && <RewindPicker snapshot={snapshot} meId={meId} onClose={() => setPanel(null)} />}
         {panel === "guide" && <TableGuide onClose={() => setPanel(null)} />}
+        {panel === "help" && <Cheatsheet onClose={() => setPanel(null)} />}
         {snapshot.timing.roomStatus === "IN_PROGRESS" &&
           (confirmSurrender ? (
             <span className="rail__confirm">
