@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { cardInfo, cardName } from "../../game/cards";
 import type { GameObject, Snapshot, StackItem } from "../../game/types";
 import { EffectText, type HoverHandler } from "../Card";
+import { pressed, SHORTCUTS, typing } from "./shortcuts";
 
 type Entry = {
   key: string;
@@ -68,9 +69,8 @@ export function ChainChip({ snapshot, meId, open, onToggle }: { snapshot: Snapsh
   useEffect(() => {
     if (!any) return;
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || t?.closest?.("input, textarea, [contenteditable]")) return;
-      if (e.key === "c" || e.key === "C") onToggle();
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+      if (pressed(e, SHORTCUTS.chain)) onToggle();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -87,7 +87,7 @@ export function ChainChip({ snapshot, meId, open, onToggle }: { snapshot: Snapsh
         onToggle();
       }}
       aria-expanded={open}
-      title="查看整条结算链（C）"
+      title={`${SHORTCUTS.chain.does}（${SHORTCUTS.chain.label}）`}
     >
       <span className="chainchip__pile" aria-hidden>
         {pile

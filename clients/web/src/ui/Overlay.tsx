@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cardInfo } from "../game/cards";
+import { SHORTCUTS } from "./table/shortcuts";
 import { revealedCards } from "../game/reveal";
 import { client } from "../net/client";
 import { enabledCandidate } from "../game/actions";
@@ -51,7 +52,7 @@ export function Dock({ prompt, pending, endTurn, respond, waiting }: DockProps) 
           onClick={() => void client.submit({ cmdType: "TAP_RUNE", sourceObjectId: runes[0], sourceObjectIds: runes })}
         >
           全部横置 <b>+{runes.length}</b>
-          <kbd>T</kbd>
+          <kbd>{SHORTCUTS.tapAll.label}</kbd>
         </button>
       )}
       {tempo.map((t, i) => {
@@ -66,7 +67,7 @@ export function Dock({ prompt, pending, endTurn, respond, waiting }: DockProps) 
             onClick={() => run(t.action)}
           >
             {armed ? "仍要结束" : t.label}
-            {primary && <kbd>空格</kbd>}
+            {primary && <kbd>{SHORTCUTS.pass.label}</kbd>}
           </button>
         );
       })}
