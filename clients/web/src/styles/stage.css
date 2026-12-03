@@ -278,14 +278,41 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   position: absolute;
   width: 78px;
   aspect-ratio: 1 / 1.398;
+  padding: 0;
+  border: 0;
   border-radius: 6px;
   overflow: hidden;
+  background: none;
+  cursor: pointer;
   pointer-events: auto;
   opacity: 0.78;
   box-shadow:
     0 0 0 2px var(--c),
     0 8px 18px rgba(0, 0, 0, 0.55);
+  transition:
+    translate 0.15s var(--ease-out),
+    opacity 0.15s;
   --c: var(--brass);
+}
+/* Earlier plays this game sit behind it as a pile; clicking opens them. */
+.lastplayed__card.is-pile {
+  box-shadow:
+    0 0 0 2px var(--c),
+    4px 5px 0 0 #1a1426,
+    4px 5px 0 2px color-mix(in srgb, var(--c) 55%, transparent),
+    8px 10px 0 0 #1a1426,
+    8px 10px 0 2px color-mix(in srgb, var(--c) 30%, transparent),
+    0 12px 22px rgba(0, 0, 0, 0.55);
+}
+.lastplayed__card:hover,
+.lastplayed__card:focus-visible {
+  z-index: 2;
+  opacity: 1;
+  translate: 0 -3px;
+}
+.lastplayed__card:focus-visible {
+  outline: 2px solid var(--c);
+  outline-offset: 3px;
 }
 .lastplayed__card img {
   display: block;
