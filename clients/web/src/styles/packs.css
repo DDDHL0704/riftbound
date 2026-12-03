@@ -1,0 +1,517 @@
+/* ---------- sealed pack opening ---------- */
+
+.packs {
+  --pull-w: clamp(190px, 29vh, 260px);
+  max-width: 1180px;
+  margin: 0 auto;
+  display: grid;
+  gap: 18px;
+}
+
+/* The packs still to open, as small wrappers. */
+.packs__row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.packs__mini {
+  --tint: var(--rift);
+  position: relative;
+  width: 34px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--tint) 60%, #2a2142), #120d1c 80%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  transition: opacity 0.3s, transform 0.3s;
+}
+.packs__mini::before,
+.packs__mini::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  height: 6px;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.18) 0 1px, transparent 1px 3px), color-mix(in srgb, var(--tint) 45%, #1a1426);
+}
+.packs__mini::before {
+  top: 0;
+}
+.packs__mini::after {
+  bottom: 0;
+}
+.packs__mini img {
+  position: absolute;
+  inset: 8px 3px 14px;
+  width: calc(100% - 6px);
+  height: calc(100% - 22px);
+  object-fit: cover;
+  object-position: 50% 30%;
+  border-radius: 2px;
+}
+.packs__mini.is-on {
+  transform: translateY(-3px);
+  box-shadow:
+    inset 0 0 0 1px var(--brass),
+    0 0 14px rgba(240, 181, 74, 0.45);
+}
+.packs__mini.is-done:not(.is-on) {
+  opacity: 0.3;
+}
+.packs__mini.is-done::before {
+  display: none;
+}
+
+/* Pile of turned cards · the stage (pack, then stack) · an empty column that keeps the stage centred. */
+.pull {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 40px;
+  min-height: calc(var(--pull-w) * 1.62 + 40px);
+}
+/* Laid aside from the stage outward: the first card turned sits next to it. */
+.pull__pile {
+  justify-self: end;
+  direction: rtl;
+  display: grid;
+  grid-template-columns: repeat(4, 58px);
+  align-content: center;
+  gap: 8px;
+}
+.pull__thumb {
+  position: relative;
+  margin: 0;
+  border-radius: 5px;
+  aspect-ratio: 1 / 1.398;
+}
+.pull__stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--pull-w) + 28px);
+  height: calc(var(--pull-w) * 1.62);
+  perspective: 1400px;
+}
+
+/* Card faces: the scan, or its name when the image cannot load. */
+.pull__img,
+.pull__name {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  background: var(--felt);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ---- the wrapper ---- */
+
+.pack {
+  --tint: var(--rift);
+  --pull: 0;
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 34px 1fr 26px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  filter: drop-shadow(0 26px 40px rgba(0, 0, 0, 0.6));
+  outline: none;
+}
+.pack.is-pulling {
+  cursor: grabbing;
+}
+.pack.is-tearing {
+  pointer-events: none;
+}
+.pack__top,
+.pack__bottom {
+  position: relative;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.12) 0 2px, transparent 2px 6px),
+    linear-gradient(180deg, color-mix(in srgb, var(--tint) 55%, #2a2142), color-mix(in srgb, var(--tint) 28%, #140e20));
+}
+/* Crimped edges: a zigzag cut into the outer edge of each seal. */
+.pack__top {
+  z-index: 3;
+  transform-origin: 100% 100%;
+  translate: 0 calc(var(--pull) * -10px);
+  rotate: calc(var(--pull) * -5deg);
+  transition:
+    translate 0.25s var(--ease-out),
+    rotate 0.25s var(--ease-out);
+  -webkit-mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+  mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+}
+.pack.is-pulling .pack__top {
+  transition: none;
+}
+.pack:hover .pack__top,
+.pack:focus-visible .pack__top {
+  translate: 0 calc(-3px + var(--pull) * -10px);
+}
+.pack__bottom {
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+}
+/* The perforation, and the tear running along it as the pack is pulled open. */
+.pack__top::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 3px;
+  border-bottom: 2px dashed rgba(255, 255, 255, 0.3);
+}
+.pack__tear {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  bottom: 2px;
+  width: calc(var(--pull) * 100%);
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255, 241, 184, 0.2), var(--legal));
+  box-shadow: 0 0 12px 3px rgba(255, 220, 150, 0.7);
+}
+/* A glint runs along the perforation now and then, inviting the tear. */
+.pack__top::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 10px;
+  background: linear-gradient(90deg, transparent 40%, rgba(255, 241, 184, 0.75) 50%, transparent 60%) 0 0 / 300% 100% no-repeat;
+  animation: pack-glint 3.8s ease-in-out 1.2s infinite;
+  pointer-events: none;
+}
+@keyframes pack-glint {
+  0% {
+    background-position: 100% 0;
+  }
+  45%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+.pack__body {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 10px;
+  padding: 14px 14px 16px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--tint) 40%, transparent), transparent 70%),
+    linear-gradient(170deg, color-mix(in srgb, var(--tint) 30%, #241a36), #110c1a 75%);
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset -1px 0 0 rgba(0, 0, 0, 0.4);
+}
+/* Foil wrapper: a slow band of light across the whole pack. */
+.pack__body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.14) 48%, rgba(183, 139, 255, 0.12) 54%, transparent 66%) 0 0 / 260% 100%;
+  mix-blend-mode: screen;
+  animation: foil-sheen 6s linear infinite;
+  pointer-events: none;
+}
+/* Light leaking from the opening as the top comes away. */
+.pack__light {
+  position: absolute;
+  z-index: 2;
+  top: -6px;
+  left: 10%;
+  right: 10%;
+  height: 80px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 241, 184, 0.9), rgba(255, 210, 122, 0.25) 60%, transparent);
+  opacity: calc(var(--pull) * 0.8);
+  pointer-events: none;
+}
+.pack.is-tearing .pack__light {
+  opacity: 1;
+  transition: opacity 0.2s;
+}
+.pack__art {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px rgba(255, 210, 122, 0.45),
+    0 0 0 4px rgba(0, 0, 0, 0.35),
+    0 0 0 5px color-mix(in srgb, var(--tint) 60%, transparent);
+}
+.pack__art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+  scale: 1.5;
+  transform-origin: 56% 30%;
+  display: block;
+}
+.pack__art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 55%, rgba(17, 12, 26, 0.75));
+}
+.pack__title {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin: 0;
+}
+.pack__title b {
+  font-family: var(--font-display);
+  font-size: calc(var(--pull-w) * 0.12);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  line-height: 1.1;
+  color: var(--brass-hi);
+  text-shadow:
+    0 1px 0 #6b4a12,
+    0 0 18px rgba(240, 181, 74, 0.45);
+}
+.pack__title small {
+  font-family: var(--font-num);
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  color: rgba(255, 233, 190, 0.6);
+}
+
+/* ---- the stack and the card on top ---- */
+
+.pull__stack,
+.pull__card {
+  position: absolute;
+  width: var(--pull-w);
+  aspect-ratio: 1 / 1.398;
+  border-radius: 12px;
+}
+.pull__stack {
+  z-index: 1;
+}
+.pull__stack .pull__back {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.pull__stack.is-live {
+  cursor: pointer;
+}
+.pull__stack.is-live:hover .pull__back:last-child {
+  translate: 0 -6px;
+  transition: translate 0.2s var(--ease-out);
+}
+.pull__card {
+  z-index: 4;
+  cursor: pointer;
+  outline: none;
+}
+.pull__flip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  transform-style: preserve-3d;
+}
+.pull__flip .pull__back,
+.pull__face {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  backface-visibility: hidden;
+}
+.pull__flip .pull__back {
+  transform: rotateY(180deg);
+}
+.pull__face {
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+/* Light behind the turned card. */
+.pull__glow {
+  position: absolute;
+  z-index: 2;
+  width: calc(var(--pull-w) * 2.4);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  --ray: rgba(255, 214, 130, 0.42);
+  --ray-2: var(--ray);
+  --halo: rgba(255, 200, 100, 0.55);
+}
+.pull__glow::before {
+  content: "";
+  position: absolute;
+  inset: 22%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--halo), transparent);
+}
+.pull__glow--uncommon {
+  --halo: rgba(170, 215, 255, 0.32);
+}
+.pull__glow--epic {
+  --ray: rgba(190, 140, 255, 0.5);
+  --halo: rgba(170, 110, 255, 0.6);
+}
+.pull__glow--showcase {
+  --ray: rgba(255, 214, 130, 0.45);
+  --ray-2: rgba(190, 140, 255, 0.5);
+  --halo: rgba(220, 160, 255, 0.6);
+}
+.pull__rays {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, var(--ray) 0 5deg, transparent 5deg 15deg, var(--ray-2) 15deg 20deg, transparent 20deg 30deg);
+  -webkit-mask: radial-gradient(closest-side, #000 20%, transparent);
+  mask: radial-gradient(closest-side, #000 20%, transparent);
+  animation: pull-spin 26s linear infinite;
+}
+@keyframes pull-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+.pull__burst {
+  position: absolute;
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px solid var(--ray-2);
+  animation: pull-burst 0.8s var(--ease-out) forwards;
+}
+@keyframes pull-burst {
+  from {
+    scale: 0.5;
+    opacity: 1;
+  }
+  to {
+    scale: 2;
+    opacity: 0;
+  }
+}
+
+/* ---- rarity on the card itself ---- */
+
+.rarity--uncommon .pull__face,
+.pull__thumb.rarity--uncommon,
+.packs__card.rarity--uncommon {
+  box-shadow: 0 0 0 1px rgba(170, 215, 255, 0.45), 0 0 16px rgba(170, 215, 255, 0.22);
+}
+.rarity--rare .pull__face,
+.pull__thumb.rarity--rare,
+.packs__card.rarity--rare {
+  box-shadow: 0 0 0 1px rgba(255, 210, 122, 0.8), 0 0 22px rgba(240, 181, 74, 0.45);
+}
+.rarity--epic .pull__face,
+.pull__thumb.rarity--epic,
+.packs__card.rarity--epic {
+  box-shadow: 0 0 0 1px rgba(200, 160, 255, 0.85), 0 0 24px rgba(170, 110, 255, 0.55);
+}
+.rarity--showcase .pull__face,
+.pull__thumb.rarity--showcase,
+.packs__card.rarity--showcase {
+  box-shadow: 0 0 0 1px rgba(255, 220, 160, 0.9), 0 0 16px rgba(240, 181, 74, 0.45), 0 0 30px rgba(170, 110, 255, 0.5);
+}
+.pull__card .pull__face {
+  transition: box-shadow 0.4s;
+}
+
+/* Foil: a band of light sweeping across the face. */
+.pull__card.is-foil .pull__face::after,
+.pull__thumb.is-foil::after,
+.packs__card.is-foil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.34) 45%, rgba(183, 139, 255, 0.28) 53%, rgba(111, 208, 238, 0.22) 58%, transparent 72%) 0 0 / 250% 100%;
+  animation: foil-sheen 3.6s linear infinite;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+@keyframes foil-sheen {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+/* ---- an opened pack, laid out ---- */
+
+.packs__cards {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 14px;
+  perspective: 1200px;
+  min-height: calc(var(--pull-w) * 1.62 + 40px);
+  align-content: center;
+}
+.packs__card {
+  position: relative;
+  margin: 0;
+  border-radius: 9px;
+  aspect-ratio: 1 / 1.398;
+}
+.packs__actions {
+  justify-content: center;
+}
+.packs__peek {
+  right: 40px;
+}
+.packs__peek--left {
+  right: auto;
+  left: 40px;
+}
+
+/* Narrow screens: the stage on top, turned cards in rows beneath it. */
+@media (max-width: 860px) {
+  .pull {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 20px;
+  }
+  .pull__pile {
+    order: 2;
+    justify-self: center;
+    direction: ltr;
+    grid-template-columns: repeat(7, minmax(0, 44px));
+    gap: 6px;
+  }
+  .pull__side {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pack__top::before,
+  .pack__body::after,
+  .pull__rays,
+  .pull__burst,
+  .pull__thumb.is-foil::after,
+  .pull__card.is-foil .pull__face::after,
+  .packs__card.is-foil::after {
+    animation: none;
+  }
+  .pull__burst {
+    display: none;
+  }
+}

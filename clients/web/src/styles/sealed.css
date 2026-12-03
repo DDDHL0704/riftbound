@@ -145,46 +145,6 @@
   gap: 12px;
   margin: 0;
 }
-.packs {
-  max-width: 1180px;
-  margin: 0 auto;
-  display: grid;
-  gap: 18px;
-}
-.packs__row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.packs__pack {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 46px;
-  border: 1px solid var(--line-strong);
-  border-radius: 5px;
-  background: linear-gradient(160deg, var(--felt-hi), var(--felt));
-  color: var(--muted);
-  font-family: var(--font-num);
-  font-size: 16px;
-}
-.packs__pack small {
-  font-family: inherit;
-  font-size: 9px;
-  letter-spacing: 0.02em;
-  line-height: 1;
-}
-.packs__pack.is-on {
-  border-color: var(--brass);
-  color: var(--brass-hi);
-  box-shadow: 0 0 12px rgba(240, 181, 74, 0.4);
-}
-.packs__pack.is-done {
-  opacity: 0.4;
-}
-.packs__set {
-  margin-left: auto;
-}
 .lobby__mix {
   flex-wrap: wrap;
 }
@@ -222,73 +182,6 @@
 }
 .mix__bad {
   color: var(--ember);
-}
-.packs__intro {
-  padding: 72px 0;
-  text-align: center;
-}
-.packs__intro h2 {
-  margin: 0 0 8px;
-  font-family: var(--font-display);
-  font-size: 26px;
-}
-.packs__intro p {
-  max-width: 520px;
-  margin: 0 auto;
-}
-.packs__cards {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 12px;
-  perspective: 1200px;
-}
-.packs__card {
-  position: relative;
-  margin: 0;
-  border-radius: 9px;
-}
-.packs__card img,
-.packs__name {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  aspect-ratio: 1 / 1.398;
-  border-radius: 9px;
-  background: var(--felt);
-  object-fit: cover;
-  font-size: 12px;
-}
-.packs__card figcaption {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 11px;
-  text-align: center;
-}
-.packs__card--rare_or_better figcaption,
-.packs__card--foil figcaption {
-  color: var(--brass-hi);
-}
-.packs__card.is-foil::after {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  aspect-ratio: 1 / 1.398;
-  border-radius: 9px;
-  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.32) 46%, rgba(183, 139, 255, 0.26) 54%, transparent 70%) 0 0 / 250% 100%;
-  animation: foil-sheen 3.6s linear infinite;
-  mix-blend-mode: screen;
-  pointer-events: none;
-}
-@keyframes foil-sheen {
-  from {
-    background-position: 130% 0;
-  }
-  to {
-    background-position: -60% 0;
-  }
-}
-.packs__actions {
-  justify-content: center;
 }
 .result__series {
   color: var(--brass-hi);
