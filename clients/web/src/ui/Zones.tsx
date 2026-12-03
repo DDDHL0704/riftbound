@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { ObjectAction } from "../game/actions";
 import { BLANK_BATTLEFIELD, cardInfo, COLOR_HEX } from "../game/cards";
+import { fieldMight, type FieldMight } from "../game/fieldMight";
 import type { GameObject, SnapshotPlayer, TableBattlefield } from "../game/types";
 import type { HoverHandler } from "./Card";
 import { Art } from "./Art";
@@ -250,9 +251,53 @@ type BattlefieldProps = {
   related: boolean;
   /** Picked in a card choice, or the same battlefield is under the pointer in the decision box. */
   mark?: "picked" | "linked" | null;
+  /** Something waits on the chain, so a battle here may still change before damage. */
+  chainPending?: boolean;
 };
 
-export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, hover, related, mark }: BattlefieldProps) {
+/** One sentence for the might totals' tooltip: the battle forecast while there is one. */
+function mightTitle(might: FieldMight) {
+  const fc = might.forecast;
+  if (!fc) return `合计战力：对手 ${might.opp}，你 ${might.me}`;
+  const who = (s: "me" | "opp") => (s === "me" ? "你" : "对手");
+  // The side that does not end up with the battlefield (either side when nobody does).
+  const loser = fc.holder === fc.attacker ? (fc.attacker === "me" ? "opp" : "me") : fc.attacker;
+  const outcome =
+    fc.holder === null
+      ? "双方单位全部阵亡，战场无人控制"
+      : fc.holder === fc.attacker
+        ? `${who(loser)}的单位全部阵亡，${who(fc.holder)}征服此战场`
+        : `${who(loser)}的单位${fc.wiped[loser] ? "全部阵亡" : "被召回"}，${who(fc.holder)}守住此战场`;
+  return `预估${outcome}；伤害由对方分配${fc.unsure ? "，待命牌或结算链上的效果仍可能改变结果" : ""}`;
+}
+
+/** Each side's total might, in the card's corner facing that side's units; in a battle, who ends up with it and who is wiped out. */
+function MightTotals({ might }: { might: FieldMight }) {
+  const fc = might.forecast;
+  const title = mightTitle(might);
+  return (
+    <>
+      {(["opp", "me"] as const).map((side) => (
+        <span
+          key={side}
+          className={[
+            "field__might",
+            `field__might--${side}`,
+            fc?.holder === side ? "is-hold" : "",
+            fc?.wiped[side] ? "is-out" : "",
+            fc?.unsure ? "is-unsure" : "",
+          ].filter(Boolean).join(" ")}
+          title={title}
+        >
+          {/* Keyed by the value so a change replays the pop. */}
+          <b key={might[side]}>{might[side]}</b>
+        </span>
+      ))}
+    </>
+  );
+}
+
+export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, hover, related, mark, chainPending }: BattlefieldProps) {
   const info = cardInfo(bf.cardNo);
   const mine = bf.unitsBySide[meId] ?? [];
   const theirs = oppId ? bf.unitsBySide[oppId] ?? [] : [];
@@ -278,6 +323,7 @@ export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, h
       !o.isFaceDown &&
       !placed.has(o.objectId),
   );
+  const might = fieldMight(bf, objects, meId, oppId, chainPending);
   const looseOf = (mineSide: boolean) => loose.filter((o) => ((o.controllerId ?? o.ownerId) === meId) === mineSide).map((o) => o.objectId);
   const renderSlot = (s: (typeof slots)[number]) =>
     s.objectId && objects[s.objectId] ? (
@@ -321,6 +367,7 @@ export function Battlefield({ bf, meId, oppId, objects, render, onZone, legal, h
           {/* Scored here this turn: a +1 on that player's edge of the card (theirs above, yours below). */}
           {scoredBy.includes(oppId ?? "") && <span className="field__scored field__scored--opp" title="对手本回合已在此得分">+1</span>}
           {scoredBy.includes(meId) && <span className="field__scored field__scored--me" title="你本回合已在此得分">+1</span>}
+          {might && <MightTotals might={might} />}
         </div>
         {mySlots.length > 0 && <div className="field__standby field__standby--me">{mySlots.map(renderSlot)}</div>}
       </div>
