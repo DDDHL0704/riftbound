@@ -59,11 +59,11 @@ public static class GameEventObjectRefProjector
                     ? EnrichEventObjectRefs(gameEvent.ObjectRefs, state)
                     : BuildEventObjectRefs(gameEvent.Payload, state);
                 objectRefs = AddRevealedCardObjectRefs(gameEvent, objectRefs, state);
-                return gameEvent with
+                return MatchReplayRedactor.RedactStandbyEvent(gameEvent with
                 {
                     Payload = RedactHiddenPayload(gameEvent.Payload, state),
                     ObjectRefs = objectRefs
-                };
+                });
             })
             .ToArray();
     }
