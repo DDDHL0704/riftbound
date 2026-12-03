@@ -81,7 +81,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                 metadata.CurrentTick,
                 metadata.LastEventSequence,
                 events.Select(recoveredEvent => recoveredEvent.Event).ToArray(),
-                authoritativeState);
+                authoritativeState,
+                commands.LastOrDefault(command => command.Accepted)?.Clock);
         var validationErrors = MatchRecoveryValidator.Validate(
             metadata.RoomId,
             metadata.LastEventSequence,
@@ -161,7 +162,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         var commands = new List<RecoveredCommand>();
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            var payload = reader.GetString(9);
+            using var document = JsonDocument.Parse(reader.GetString(9));
+            var payload = document.RootElement;
             var errorCode = ReadCommandErrorCode(payload);
             commands.Add(new RecoveredCommand(
                 reader.GetString(0),
@@ -176,7 +178,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                 reader.IsDBNull(8) ? null : reader.GetString(8))
             {
                 ErrorCode = errorCode,
-                TypedCommand = ReadTypedCommand(reader.GetString(9)),
+                TypedCommand = ReadTypedCommand(payload),
+                Clock = ReadClock(payload),
                 RuleInputs = reader.IsDBNull(10) ? null : ReadRuleInputs(reader.GetString(10))
             });
         }
@@ -385,30 +388,33 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         return prompts;
     }
 
-    private static string? ReadCommandErrorCode(string payload)
+    private static string? ReadCommandErrorCode(JsonElement payload)
     {
-        using var document = JsonDocument.Parse(payload);
-        if (document.RootElement.ValueKind != JsonValueKind.Object
-            || !document.RootElement.TryGetProperty("errorCode", out var code)
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("errorCode", out var code)
             || code.ValueKind is not (JsonValueKind.Null or JsonValueKind.String))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent,
                 "recorded command error code is missing or has an invalid JSON type");
         return code.ValueKind == JsonValueKind.Null ? null : code.GetString();
     }
 
-    private static TypedCommandInput? ReadTypedCommand(string payload)
+    private static MatchClockDto? ReadClock(JsonElement payload)
     {
-        using var document = JsonDocument.Parse(payload);
-        if (!document.RootElement.TryGetProperty("typedCommand", out var value) || value.ValueKind == JsonValueKind.Null)
+        return payload.TryGetProperty("clock", out var clock)
+            ? clock.Deserialize<MatchClockDto>(JsonOptions) : null;
+    }
+
+    private static TypedCommandInput? ReadTypedCommand(JsonElement payload)
+    {
+        if (!payload.TryGetProperty("typedCommand", out var value) || value.ValueKind == JsonValueKind.Null)
             return null;
         return value.Deserialize<TypedCommandInput>(JsonOptions)
             ?? throw new JsonException("Unable to deserialize typed command input.");
     }
 
-    private static JsonElement? ReadRawCommand(string payload)
+    private static JsonElement? ReadRawCommand(JsonElement payload)
     {
-        using var document = JsonDocument.Parse(payload);
-        if (!document.RootElement.TryGetProperty("rawCommand", out var rawCommand)
+        if (!payload.TryGetProperty("rawCommand", out var rawCommand)
             || rawCommand.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
         {
             return null;

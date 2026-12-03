@@ -5944,8 +5944,10 @@ public sealed partial class MatchSession : IMatchSession
         IRuleEngine ruleEngine,
         IMatchJournal journal,
         IMatchPlayerStore playerStore,
-        MatchSessionOptions options)
+        MatchSessionOptions options,
+        TimeProvider? timeProvider = null)
     {
+        this.timeProvider = timeProvider;
         RoomId = roomId;
         this.ruleEngine = ruleEngine;
         this.journal = journal;
@@ -5983,7 +5985,8 @@ public sealed partial class MatchSession : IMatchSession
         IRuleEngine ruleEngine,
         IMatchJournal journal,
         IMatchPlayerStore playerStore,
-        MatchSessionOptions options)
+        MatchSessionOptions options,
+        TimeProvider? timeProvider = null)
         : this(
             initialState,
             0,
@@ -5993,18 +5996,19 @@ public sealed partial class MatchSession : IMatchSession
             ruleEngine,
             journal,
             playerStore,
-            options)
+            options,
+            timeProvider: timeProvider)
     {
     }
 
     internal static MatchSession CreateDevelopmentResume(MatchState initialState, IRuleEngine ruleEngine,
-        IMatchJournal journal, IMatchPlayerStore playerStore)
+        IMatchJournal journal, IMatchPlayerStore playerStore, TimeProvider? timeProvider = null)
     {
         // Imported seats have no credentials from the source room. Issue fresh credentials
         // the first time each original participant joins the new room.
         return new MatchSession(initialState, 0, initialState.Seats, [], initialState.Seed,
             ruleEngine, journal, playerStore, initialState.SessionOptions ?? MatchSessionOptions.Default,
-            allowFreshReconnectTokens: true);
+            allowFreshReconnectTokens: true, timeProvider: timeProvider);
     }
 
     private MatchSession(
@@ -6017,8 +6021,12 @@ public sealed partial class MatchSession : IMatchSession
         IMatchJournal journal,
         IMatchPlayerStore playerStore,
         MatchSessionOptions options,
-        bool allowFreshReconnectTokens = false)
+        bool allowFreshReconnectTokens = false,
+        TimeProvider? timeProvider = null,
+        MatchClockDto? restoredClock = null)
     {
+        this.timeProvider = timeProvider ?? (restoredClock is null ? null : TimeProvider.System);
+        RestoreClock(restoredClock);
         RuleInputIdentity.RequireCurrentState(restoredState);
         if (!Enum.IsDefined(restoredState.RecycleShuffleVersion))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery main-deck recycle shuffle version is invalid");
@@ -6057,7 +6065,7 @@ public sealed partial class MatchSession : IMatchSession
                 command.ErrorMessage,
                 restoredState,
                 [],
-                ResolutionResult.BuildSnapshots(restoredState),
+                WithClock(ResolutionResult.BuildSnapshots(restoredState), restoredClock),
                 ResolutionResult.BuildPrompts(restoredState),
                 command.ErrorCode);
             var restoredCache = command.CommandType == TournamentGameLossDecision.CommandType ? tournamentDecisions : intentCache;
@@ -6094,8 +6102,9 @@ public sealed partial class MatchSession : IMatchSession
         IRuleEngine ruleEngine,
         IMatchJournal journal,
         IMatchPlayerStore playerStore,
-        MatchSessionOptions options)
-        => Restore(recovery, ruleEngine, journal, playerStore, options, null);
+        MatchSessionOptions options,
+        TimeProvider? timeProvider = null)
+        => Restore(recovery, ruleEngine, journal, playerStore, options, null, timeProvider);
 
     internal static MatchSession Restore(
         MatchRecoveryFrame recovery,
@@ -6103,7 +6112,8 @@ public sealed partial class MatchSession : IMatchSession
         IMatchJournal journal,
         IMatchPlayerStore playerStore,
         MatchSessionOptions options,
-        MatchSession? replayed)
+        MatchSession? replayed,
+        TimeProvider? timeProvider)
     {
         if (recovery.ReplayInitialState is { } replayInitialState)
             RuleInputIdentity.RequireCurrentState(replayInitialState);
@@ -6149,7 +6159,9 @@ public sealed partial class MatchSession : IMatchSession
             journal,
             playerStore,
             state.SessionOptions ?? MatchSessionOptions.Default,
-            recovery.IsDevelopmentResume);
+            recovery.IsDevelopmentResume,
+            timeProvider,
+            recovery.Commands.LastOrDefault(command => command.Accepted)?.Clock);
         if (restored.RewindAllowed && replayed is not null)
             restored.RestoreRewindFrame(recovery, replayed);
         return restored;
@@ -6247,8 +6259,17 @@ public sealed partial class MatchSession : IMatchSession
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         RequirePlayer(normalizedPlayerId);
-        var frame = Volatile.Read(ref rewindFrame);
-        return ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(frame?.State ?? state)[normalizedPlayerId],
+        RewindFrame? frame;
+        MatchState current;
+        MatchClockDto? clock;
+        lock (seatGate)
+        {
+            frame = rewindFrame;
+            current = frame?.State ?? state;
+            clock = ReadMatchClock();
+        }
+
+        return ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
             normalizedPlayerId, frame, includeTargets: true);
     }
 
@@ -6311,6 +6332,7 @@ public sealed partial class MatchSession : IMatchSession
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            BeginClockCommand();
             if (intentCache.TryGetValue(cacheKey, out var cached))
             {
                 if (IntentConflicts(cached, commandType, rawCommandHash))
@@ -6370,6 +6392,7 @@ public sealed partial class MatchSession : IMatchSession
         }
         finally
         {
+            EndClockCommand();
             serialGate.Release();
         }
     }
@@ -6395,6 +6418,7 @@ public sealed partial class MatchSession : IMatchSession
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            BeginClockCommand();
             if (intentCache.TryGetValue(cacheKey, out var cached))
             {
                 if (IntentConflicts(cached, "SUBMIT_DECK", rawCommandHash))
@@ -6507,6 +6531,7 @@ public sealed partial class MatchSession : IMatchSession
         }
         finally
         {
+            EndClockCommand();
             serialGate.Release();
         }
     }
@@ -6529,6 +6554,7 @@ public sealed partial class MatchSession : IMatchSession
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            BeginClockCommand();
             if (intentCache.TryGetValue(cacheKey, out var cached))
             {
                 if (IntentConflicts(cached, "READY", rawCommandHash))
@@ -6695,6 +6721,7 @@ public sealed partial class MatchSession : IMatchSession
         }
         finally
         {
+            EndClockCommand();
             serialGate.Release();
         }
     }
@@ -6728,6 +6755,7 @@ public sealed partial class MatchSession : IMatchSession
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            BeginClockCommand();
             if (command.CmdType == TournamentGameLossDecision.CommandType)
                 return Rejected(state, "单局判负只能由服务端可信裁定入口执行。", ErrorCodes.UnsupportedCommand);
             if (intentCache.TryGetValue(cacheKey, out var cached))
@@ -6828,6 +6856,7 @@ public sealed partial class MatchSession : IMatchSession
         }
         finally
         {
+            EndClockCommand();
             serialGate.Release();
         }
     }

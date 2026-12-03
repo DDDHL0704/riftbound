@@ -82,6 +82,7 @@ builder.Services.TryAddSingleton<IPlayerIdentityStore, InMemoryPlayerIdentitySto
 builder.Services.AddSingleton<PlayerIdentityService>();
 builder.Services.AddSingleton<PlayerConnections>();
 builder.Services.AddSingleton<IRuleEngine, CoreRuleEngine>();
+builder.Services.TryAddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddSingleton<MatchTournamentAdjudicationService>();
 builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMatchSessionRegistry(
     services.GetRequiredService<IRuleEngine>(),
@@ -92,7 +93,8 @@ builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMat
         DeckFormat: OfficialDeckFormat.ChinaStandard20260724),
     (roomId, eventSequence, reason) => services.GetRequiredService<ILogger<InMemoryMatchSessionRegistry>>()
         .LogWarning("Match recovery failed for room {RoomId} at event {EventSequence}. {Reason}",
-            roomId, eventSequence, reason)));
+            roomId, eventSequence, reason),
+    services.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), RoomCodeGenerator.NewRoomId,
     services.GetRequiredService<PlayerConnections>()));

@@ -33,6 +33,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            BeginClockCommand();
             if (tournamentDecisions.TryGetValue(intentId, out var cached))
                 return IntentConflicts(cached, TournamentGameLossDecision.CommandType, fingerprint)
                     ? ResolutionResult.Rejected(state, ClientIntentConflictMessage, ErrorCodes.ClientIntentConflict)
@@ -67,6 +68,10 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             tournamentDecisions[intentId] = new(TournamentGameLossDecision.CommandType, fingerprint, result);
             return result;
         }
-        finally { serialGate.Release(); }
+        finally
+        {
+            EndClockCommand();
+            serialGate.Release();
+        }
     }
 }

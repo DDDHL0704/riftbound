@@ -420,6 +420,13 @@ public sealed record SnapshotTableDto(
     IReadOnlyList<SnapshotTablePlayerDto> Players,
     IReadOnlyList<SnapshotTableBattlefieldDto> Battlefields);
 
+public sealed record MatchClockDto(
+    IReadOnlyDictionary<string, long> PlayerElapsedMs,
+    IReadOnlyList<string> RunningPlayerIds,
+    long MatchElapsedMs,
+    bool MatchRunning,
+    DateTimeOffset AsOfUtc);
+
 public sealed record SnapshotDto(
     long Tick,
     int TurnNumber,
@@ -440,6 +447,9 @@ public sealed record SnapshotDto(
     string OpeningRule = OpeningRules.Standard,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OpeningSetupDto? OpeningSetup = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MatchClockDto? Clock { get; init; }
+
     public bool RewindAllowed { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
