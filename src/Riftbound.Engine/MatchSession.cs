@@ -4173,7 +4173,7 @@ internal static partial class ActionPromptBuilder
                 : BattlefieldLocalRules.Battlefield(state, objectId) is not null,
             CardTargetScopes.FriendlyUnitThenEnemyBattlefield => targetIndex == 0
                 ? IsPromptControlledFieldObject(state, playerId, objectId)
-                : IsPromptEnemyBattlefieldObject(state, playerId, objectId),
+                : CoreRuleEngine.IsEnemyOccupiedBattlefield(state, playerId, objectId),
             CardTargetScopes.FriendlyEquipmentThenBattlefield => targetIndex == 0
                 ? IsPromptFriendlyEquipmentObject(state, playerId, objectId)
                 : BattlefieldLocalRules.Battlefield(state, objectId) is not null,
@@ -5820,7 +5820,7 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.AnyEmpoweredUnit => "已强化单位",
             CardTargetScopes.FriendlyUnit => "友方单位",
             CardTargetScopes.FriendlyUnitThenBattlefield => "友方单位，然后战场",
-            CardTargetScopes.FriendlyUnitThenEnemyBattlefield => "友方单位，然后敌方战场",
+            CardTargetScopes.FriendlyUnitThenEnemyBattlefield => "友方单位，然后敌方占领的战场",
             CardTargetScopes.FriendlyEquipmentThenBattlefield => "友方装备，然后战场",
             CardTargetScopes.EnemyBattlefield => "敌方占领的战场",
             CardTargetScopes.ControlledBattlefieldThenFriendlyUnit => "受你控制的战场，然后位于其他位置的友方单位",

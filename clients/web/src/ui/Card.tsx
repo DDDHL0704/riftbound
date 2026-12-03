@@ -5,7 +5,8 @@ import type { GameObject } from "../game/types";
 import { Art } from "./Art";
 
 /** paytap / payrecycle: a rune the play being looked at will exhaust or recycle (a preview, nothing sent yet). */
-export type CardMark = "selected" | "legal" | "playable" | "autopay" | "attacking" | "defending" | "dragging" | "recent" | "paytap" | "payrecycle" | null;
+/** linked: the same card is under the pointer in the decision box or on the board, so the two can be matched. */
+export type CardMark = "selected" | "legal" | "linked" | "playable" | "autopay" | "attacking" | "defending" | "dragging" | "recent" | "paytap" | "payrecycle" | null;
 
 const BOON_TAG = "增益";
 
@@ -38,11 +39,13 @@ type CardProps = {
   title?: string;
   /** Lets the same object animate between zones (hand → base → battlefield). */
   animate?: boolean;
+  /** Tells apart offered cards that look the same; the decision box and the board show the same number. */
+  badge?: number;
 };
 
 const SPRING = { type: "spring", stiffness: 520, damping: 42, mass: 0.8 } as const;
 
-export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [], onClick, onPointerDown, onHover, style, title, animate = true }: CardProps) {
+export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [], onClick, onPointerDown, onHover, style, title, animate = true, badge }: CardProps) {
   const no = cardNo ?? object?.cardNo ?? null;
   const info = cardInfo(no);
   const hidden = !peek && (faceDown || object?.isFaceDown || !no);
@@ -52,6 +55,8 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
   const buffed = object && object.effectivePower !== object.basePower;
   const boons = boonCountOf(object);
   const stunned = !hidden && isStunned(object);
+  // Battlefield scans are portrait with the text turned; a battlefield offered as a card lies down to read upright.
+  const landscape = !hidden && info?.category === "战场";
   const cls = [
     "card",
     `card--${size}`,
@@ -67,7 +72,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
       layout={animate ? "position" : false}
       layoutId={animate && object ? object.objectId : undefined}
       transition={SPRING}
-      className={`card-slot card-slot--${size}${exhausted ? " card-slot--exhausted" : ""}${stunned ? " card-slot--stunned" : ""}`}
+      className={`card-slot card-slot--${size}${exhausted ? " card-slot--exhausted" : ""}${landscape ? " card-slot--landscape" : ""}${stunned ? " card-slot--stunned" : ""}`}
       style={style}
     >
       <button
@@ -95,6 +100,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
       {/* Outside the card face: an exhausted card turns sideways, its numbers stay upright at the slot's corners. */}
       {showStats && !hidden && <span className={`card__power${buffed ? " card__power--changed" : ""}`}>{power}</span>}
       {object && object.damage > 0 && <span className="card__damage">{object.damage}</span>}
+      {badge != null && <span className="card__badge">{badge}</span>}
       {boons > 0 && !hidden && (
         <span className={`card__boon${boons > 1 ? " card__boon--many" : ""}`} title={`拥有 ${boons} 个增益（每个 +1 战力）`}>
           益{boons > 1 ? `×${boons}` : ""}
@@ -113,6 +119,21 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
         </span>
       )}
     </motion.div>
+  );
+}
+
+/**
+ * The large image a card list shows beside itself while the pointer is on a card (deck builder, sealed pool, deck
+ * preview). A battlefield lies down so its text reads upright.
+ */
+export function PeekImage({ cardNo, className }: { cardNo: string | null; className: string }) {
+  const info = cardInfo(cardNo);
+  if (!info?.image) return null;
+  if (info.category !== "战场") return <img className={className} src={info.image} alt={info.name} />;
+  return (
+    <div className={`${className} peek--landscape`}>
+      <img src={info.image} alt={info.name} />
+    </div>
   );
 }
 

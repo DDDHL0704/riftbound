@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { client, type ClientState } from "../net/client";
 import { enabledCandidate } from "../game/actions";
 import { BLANK_BATTLEFIELD, cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
+import { PeekImage } from "./Card";
 import { MAIN_CATEGORIES, RUNES } from "../game/decks";
 import {
   basicRunePrintings,
@@ -213,7 +214,7 @@ function PackOpening({ pool, opened, onOpened }: { pool: SealedPool; opened: num
           </button>
         )}
       </div>
-      {peek && cardInfo(peek)?.image && <img className="db__peek" src={cardInfo(peek)!.image} alt="" />}
+      {peek && <PeekImage cardNo={peek} className="db__peek" />}
     </section>
   );
 }
@@ -536,7 +537,7 @@ function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pending, su
           )}
         </AnimatePresence>
       </aside>
-      {peek && cardInfo(peek)?.image && <img className="db__peek" src={cardInfo(peek)!.image} alt="" />}
+      {peek && <PeekImage cardNo={peek} className="db__peek" />}
     </div>
   );
 }

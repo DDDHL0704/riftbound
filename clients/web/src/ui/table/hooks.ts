@@ -225,3 +225,30 @@ export function useHoverAutoClear(hovering: boolean, clear: () => void) {
     };
   }, [hovering]);
 }
+
+export type PointedLink = { id: string; from: "box" | "board" } | null;
+
+/**
+ * Which offered card the pointer is on, and where: in a choice list (an element with data-link-id, in the decision
+ * box or the pick bar) or on the board. The other place then marks the same card, so cards that look alike can be
+ * matched before one is picked.
+ */
+export function usePointedLink(): PointedLink {
+  const [link, setLink] = useState<PointedLink>(null);
+  useEffect(() => {
+    const over = (e: globalThis.MouseEvent) => {
+      const t = e.target as Element | null;
+      const listed = t?.closest?.("[data-link-id]") as HTMLElement | null;
+      const onBoard = listed ? null : (t?.closest?.(".board [data-oid]") as HTMLElement | null);
+      const next: PointedLink = listed?.dataset.linkId
+        ? { id: listed.dataset.linkId, from: "box" }
+        : onBoard?.dataset.oid
+          ? { id: onBoard.dataset.oid, from: "board" }
+          : null;
+      setLink((cur) => (cur?.id === next?.id && cur?.from === next?.from ? cur : next));
+    };
+    document.addEventListener("mouseover", over);
+    return () => document.removeEventListener("mouseover", over);
+  }, []);
+  return link;
+}

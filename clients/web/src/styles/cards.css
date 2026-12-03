@@ -57,6 +57,19 @@
 .card--interactive {
   cursor: pointer;
 }
+/* A battlefield offered as a card (a choice in the decision box) lies down, its art turned to read upright. */
+.card-slot--landscape {
+  width: calc(var(--w) * var(--card-ratio));
+  height: var(--w);
+}
+.card-slot--landscape .card {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: var(--w);
+  height: calc(var(--w) * var(--card-ratio));
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
 .card__art,
 .card__back {
   display: block;
@@ -124,6 +137,30 @@
   font-weight: 700;
   font-size: 16px;
   box-shadow: 0 0 10px rgba(255, 94, 87, 0.6);
+  pointer-events: none;
+}
+/* Offered cards that look alike carry the same number in the decision box and on the board; top centre, clear of
+   the corner counters. */
+.card__badge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 3;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--glacier);
+  color: #06212b;
+  font-family: var(--font-num);
+  font-weight: 800;
+  font-size: 15px;
+  box-shadow:
+    0 0 0 2px rgba(6, 18, 24, 0.75),
+    0 0 10px rgba(111, 208, 238, 0.6);
   pointer-events: none;
 }
 /* Empowered: how many times, top-left so it never covers power or damage. */
@@ -269,6 +306,13 @@
     0 0 22px rgba(255, 255, 255, 0.55);
   animation: none;
 }
+/* The same card is under the pointer in the decision box or on the board, so the two can be matched. */
+.card--linked {
+  box-shadow:
+    0 0 0 3px var(--glacier),
+    0 0 28px rgba(111, 208, 238, 0.9);
+  animation: none;
+}
 /* Payment preview: runes the play will exhaust tilt part way, as if starting to turn; runes it will recycle sink
    and fade with a rift-purple edge. */
 .card--paytap {
@@ -322,6 +366,9 @@
 }
 .card-slot--exhausted .card--interactive:hover {
   transform: translate(-50%, -56%) rotate(90deg) scale(1.04);
+}
+.card-slot--landscape .card--interactive:hover {
+  transform: translate(-50%, -56%) rotate(-90deg) scale(1.04);
 }
 
 .obj {
