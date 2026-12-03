@@ -714,6 +714,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 legal={legal}
                 hover={hoverCard}
                 related={prompt?.view?.relatedBattlefieldId === bf.battlefieldObjectId}
+                chainPending={(snapshot.stack?.length ?? 0) > 0}
                 mark={
                   !pick && cardChoice?.picked.includes(bf.battlefieldObjectId)
                     ? "picked"
