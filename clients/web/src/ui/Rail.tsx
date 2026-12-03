@@ -351,8 +351,13 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
   };
   const totalsOk = required.every((r) => used(r.sourceObjectId) === r.damage);
   const targetsOk = kind === "combat" || plan.filter((a) => a.damage > 0).length === targetCount;
-  const ordered = targets.some((t) => orderMark(t));
   const unplaced = targets.filter((t) => !placed[t]);
+  // Combat damage goes in order: a target must take lethal before the next one gets any. The plan breaking that is
+  // named here (the server would refuse it); the server's long guidance stays on the hint's tooltip.
+  const blocker =
+    kind === "combat"
+      ? orderBlocker(targets, onTarget, lethal, (t) => priorityOptions[t] ?? (t in priorityOf ? [priorityOf[t]] : [1]), new Set(md.damageImmuneTargetIds ?? []))
+      : null;
 
   return (
     <div className="panel panel--damage">
@@ -365,14 +370,18 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
             disabled={required.length < 2}
           >
             <Named id={r.sourceObjectId} objects={objects} />
-            <b>
+            <b key={used(r.sourceObjectId)}>
               {used(r.sourceObjectId)}/{r.damage}
             </b>
           </button>
         ))}
       </div>
       {kind === "effect" && targetCount > 0 && <p className={`small${targetsOk ? " muted" : " warn"}`}>正好分给 {targetCount} 个目标，每个至少 1 点</p>}
-      {ordered && md.assignmentGuidance && <p className="muted small">{md.assignmentGuidance}</p>}
+      {blocker && (
+        <p className="small warn" title={md.assignmentGuidance ?? undefined}>
+          先把 <Named id={blocker} objects={objects} /> 分到致命，再分给下一个
+        </p>
+      )}
       {/* A target not on the table (rare) keeps a row here. */}
       {unplaced.map((t) => (
         <div key={t} className="dmg__row">
@@ -388,9 +397,15 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
         </div>
       ))}
       <div className="dmg-actions">
-        <button className="btn btn--ghost btn--small" onClick={() => setPlan(suggestion())}>
-          重置
-        </button>
+        {/* 清空 to hand out every point by hand; 重置 back to the suggested split. */}
+        <span className="dmg-actions__undo">
+          <button className="btn btn--ghost btn--small" onClick={() => setPlan([])} disabled={plan.length === 0}>
+            清空
+          </button>
+          <button className="btn btn--ghost btn--small" onClick={() => setPlan(suggestion())}>
+            重置
+          </button>
+        </span>
         <button
           className="btn btn--primary"
           disabled={!totalsOk || !targetsOk}
@@ -414,24 +429,34 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
             const l = lethal[t] ?? 0;
             const full = !required.some((x) => canTake(x, t));
             return (
-              <div key={t} className={`dmgmark${n > 0 && n >= l ? " is-lethal" : ""}${n > 0 ? " is-hit" : ""}`} style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>
-                {/* The card itself: a click adds a point. */}
+              <div
+                key={t}
+                className={`dmgmark${n > 0 && n >= l ? " is-lethal" : ""}${n > 0 ? " is-hit" : ""}${blocker === t ? " is-next" : ""}`}
+                style={{ left: r.left, top: r.top, width: r.width, height: r.height }}
+              >
+                {/* The card itself: a click adds a point, a right click takes one back. */}
                 {/* Lies over the card, so it passes the card's hover preview on; not `disabled`, which would stop
                     the mouse events that preview needs. */}
                 <button
                   className="dmgmark__hit"
                   onClick={() => !full && add(t)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    if (n > 0) remove(t);
+                  }}
                   onMouseEnter={(e) => onHover(objects[t]?.cardNo ?? null, objects[t], e.currentTarget.getBoundingClientRect())}
                   onMouseLeave={() => onHover(null)}
                   aria-disabled={full}
                   aria-label={`给 ${cardName(objects[t]?.cardNo)} 加 1 点`}
                 />
+                {/* Flashes each time the count changes. */}
+                {n > 0 && <span key={n} className="dmgmark__flash" aria-hidden />}
                 {orderMark(t) && <span className="dmgmark__order">{orderMark(t)}</span>}
                 <span className="dmgmark__ctl">
                   <button onClick={() => remove(t)} disabled={n === 0} aria-label="减少">
                     −
                   </button>
-                  <b>{n}</b>
+                  <b key={n}>{n}</b>
                   <i>/{l}</i>
                   <button onClick={() => add(t)} disabled={full} aria-label="增加">
                     +
@@ -445,6 +470,34 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
       )}
     </div>
   );
+}
+
+/**
+ * The target a combat damage plan must bring to lethal before its other hits are legal, or null when the plan keeps
+ * the order (CN 467.2.c, and the server's guidance): bulwark (0) before ordinary (1) before back row (2), a unit with
+ * both counting as either, same rank in any order; and one target lethal before the next gets any. Immune targets are
+ * left out. The server stays the judge: this only names the first problem it sees.
+ */
+function orderBlocker(
+  targets: string[],
+  onTarget: (t: string) => number,
+  lethal: Record<string, number>,
+  ranks: (t: string) => number[],
+  immune: Set<string>,
+): string | null {
+  const live = targets.filter((t) => !immune.has(t));
+  const full = (t: string) => onTarget(t) >= (lethal[t] ?? 0);
+  const hit = live.filter((t) => onTarget(t) > 0);
+  // A target not yet lethal blocks any hit on a target that must come after it.
+  for (const u of live) {
+    if (full(u)) continue;
+    const latest = Math.max(...ranks(u));
+    if (hit.some((t) => t !== u && Math.min(...ranks(t)) > latest)) return u;
+  }
+  // Two targets hit but neither lethal: the first one had to be finished before the second got any.
+  const partial = hit.filter((t) => !full(t));
+  if (partial.length > 1) return [...partial].sort((a, b) => onTarget(b) - onTarget(a))[0];
+  return null;
 }
 
 /**
