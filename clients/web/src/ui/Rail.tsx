@@ -14,6 +14,7 @@ import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
 import { Cheatsheet } from "./Cheatsheet";
 import { useFullscreen } from "./table/hooks";
 import { pressed, SHORTCUTS, typing } from "./table/shortcuts";
+import { CardSearch, PinnedCard } from "./table/CardSearch";
 import { canRequestRewind, RewindPicker, RewindRequestBar } from "./Rewind";
 import { practiceHandle, usePractice } from "../ai/practice";
 import type { CardChoice } from "./table/cardChoice";
@@ -100,18 +101,24 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   // The tour opens once per browser on the first table; both can be reopened from the footer.
   // It waits until the opening hands are settled, so it never covers the mulligan.
-  const [panel, setPanel] = useState<"settings" | "guide" | "rewind" | "help" | null>(null);
+  const [panel, setPanel] = useState<"settings" | "guide" | "rewind" | "help" | "search" | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
   const toured = useRef(guideSeen());
   useEffect(() => {
     if (toured.current || type === "MULLIGAN" || snapshot.timing.phase === "MULLIGAN" || snapshot.timing.roomStatus !== "IN_PROGRESS") return;
     toured.current = true;
     setPanel("guide");
   }, [type, snapshot.timing.phase, snapshot.timing.roomStatus]);
-  // "?" opens the cheat sheet (which closes itself); never over the tour, so the two never show together.
+  // "?" opens the cheat sheet and ⌘K / Ctrl+K or "/" the card search (each closes itself); never over the tour,
+  // so the two never show together.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e) || !pressed(e, SHORTCUTS.help)) return;
-      setPanel((cur) => (cur === "guide" ? cur : "help"));
+      if (e.repeat || e.altKey || typing(e)) return;
+      const open = pressed(e, SHORTCUTS.search) ? "search" : !e.metaKey && !e.ctrlKey && pressed(e, SHORTCUTS.help) ? "help" : null;
+      if (!open) return;
+      // Ctrl+K and "/" also reach the browser's own search otherwise.
+      e.preventDefault();
+      setPanel((cur) => (cur === "guide" ? cur : open));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -122,6 +129,18 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
     <aside className="rail" onClick={(e) => e.stopPropagation()}>
       <header className={`rail__head${actionable ? " is-active" : ""}`}>
         <div className="rail__tools">
+          <button
+            className="rail__tool"
+            onClick={() => setPanel(panel === "search" ? null : "search")}
+            aria-expanded={panel === "search"}
+            aria-label={SHORTCUTS.search.does}
+            title={`${SHORTCUTS.search.does}（${SHORTCUTS.search.label}）`}
+          >
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+              <circle cx="7" cy="7" r="4.5" />
+              <path d="M10.4 10.4L14 14" />
+            </svg>
+          </button>
           <button
             className="rail__tool"
             onClick={() => setPanel(panel === "help" ? null : "help")}
@@ -152,6 +171,8 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
         {/* What to do now. A decision box says it itself; while the opponent acts, the dock beside the hand says so. */}
         {(actionable || type === "MATCH_RESULT") && <h2 className="rail__title">{ruleChoiceLabel(prompt) ?? view?.title ?? "行动"}</h2>}
       </header>
+
+      {pinned && <PinnedCard cardNo={pinned} onUnpin={() => setPinned(null)} />}
 
       <DecisionBox
         key={prompt?.promptId ?? "none"}
@@ -200,6 +221,15 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
         {panel === "rewind" && canRequestRewind(snapshot, prompt) && <RewindPicker snapshot={snapshot} meId={meId} onClose={() => setPanel(null)} />}
         {panel === "guide" && <TableGuide onClose={() => setPanel(null)} />}
         {panel === "help" && <Cheatsheet onClose={() => setPanel(null)} />}
+        {panel === "search" && (
+          <CardSearch
+            onPin={(no) => {
+              setPinned(no);
+              setPanel(null);
+            }}
+            onClose={() => setPanel(null)}
+          />
+        )}
         {snapshot.timing.roomStatus === "IN_PROGRESS" &&
           (confirmSurrender ? (
             <span className="rail__confirm">
