@@ -12017,6 +12017,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (TryResolveBattleWinnerPlayerId(
                 playerZones,
                 cardObjects,
+                resultState.ObjectLocations,
+                battlefieldId,
                 attackerObjectIds,
                 defenderObjectIds,
                 defendingPlayerId,
@@ -12036,6 +12038,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             combatEvents.Add(BuildBattleNoResultEvent(
                 playerZones,
                 cardObjects,
+                resultState.ObjectLocations,
                 battlefieldId,
                 attackerObjectIds,
                 defenderObjectIds,
@@ -12046,6 +12049,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         ApplyBattleCleanup(
             playerZones,
             cardObjects,
+            resultState.ObjectLocations,
             battlefieldId,
             attackerObjectIds,
             defenderObjectIds,
@@ -12076,7 +12080,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             attackerObjectIds,
             defenderObjectIds,
             playerZones,
-            cardObjects, publicBattleBindings);
+            cardObjects,
+            objectLocations,
+            publicBattleBindings);
         untilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(untilEndOfTurnEffects, combatEvents);
         var nextState = state with
         {
@@ -12140,14 +12146,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static void ApplyBattleCleanup(
         Dictionary<string, PlayerZones> playerZones,
         Dictionary<string, CardObjectState> cardObjects,
+        IReadOnlyDictionary<string, ObjectLocationState> objectLocations,
         string battlefieldId,
         IReadOnlyList<string> attackerObjectIds,
         IReadOnlyList<string> defenderObjectIds,
         List<GameEvent> events,
         Action? beforeAttackerRecall = null)
     {
-        var survivingAttackerObjectIds = SurvivingBattleUnitObjectIds(playerZones, cardObjects, attackerObjectIds);
-        var survivingDefenderObjectIds = SurvivingBattleUnitObjectIds(playerZones, cardObjects, defenderObjectIds);
+        var survivingAttackerObjectIds = SurvivingBattleUnitObjectIds(playerZones, cardObjects, objectLocations, battlefieldId, attackerObjectIds);
+        var survivingDefenderObjectIds = SurvivingBattleUnitObjectIds(playerZones, cardObjects, objectLocations, battlefieldId, defenderObjectIds);
         var damagedParticipantObjectIds = cardObjects.Values
             .Where(cardObject => IsFaceUpNonStandbyUnit(cardObject)
                 && IsObjectOnField(playerZones, cardObject.ObjectId)
@@ -12572,6 +12579,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyList<string> defenderObjectIds,
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects,
+        IReadOnlyDictionary<string, ObjectLocationState> objectLocations,
         IReadOnlyList<ObjectBinding>? publicObjectBindings = null)
     {
         var noResultEvent = combatEvents.FirstOrDefault(gameEvent =>
@@ -12592,12 +12600,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .ToArray();
         var destroyedObjectIdSet = destroyedObjectIds.ToHashSet(StringComparer.Ordinal);
         var survivingAttackerObjectIds = noResultEvent is null
-            ? SurvivingBattleUnitObjectIds(playerZones, cardObjects, attackerObjectIds)
+            ? SurvivingBattleUnitObjectIds(playerZones, cardObjects, objectLocations, battlefieldId, attackerObjectIds)
                 .Where(objectId => !destroyedObjectIdSet.Contains(objectId))
                 .ToArray()
             : EventPayloadStringList(noResultEvent, "survivingAttackerObjectIds");
         var survivingDefenderObjectIds = noResultEvent is null
-            ? SurvivingBattleUnitObjectIds(playerZones, cardObjects, defenderObjectIds)
+            ? SurvivingBattleUnitObjectIds(playerZones, cardObjects, objectLocations, battlefieldId, defenderObjectIds)
                 .Where(objectId => !destroyedObjectIdSet.Contains(objectId))
                 .ToArray()
             : EventPayloadStringList(noResultEvent, "survivingDefenderObjectIds");
@@ -14025,14 +14033,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static GameEvent BuildBattleNoResultEvent(
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects,
+        IReadOnlyDictionary<string, ObjectLocationState> objectLocations,
         string battlefieldId,
         IReadOnlyList<string> attackerObjectIds,
         IReadOnlyList<string> defenderObjectIds,
         string attackingPlayerId,
         string? defendingPlayerId)
     {
-        var survivingAttackerObjectIds = SurvivingBattleUnitObjectIds(playerZones, cardObjects, attackerObjectIds);
-        var survivingDefenderObjectIds = SurvivingBattleUnitObjectIds(playerZones, cardObjects, defenderObjectIds);
+        var survivingAttackerObjectIds = SurvivingBattleUnitObjectIds(playerZones, cardObjects, objectLocations, battlefieldId, attackerObjectIds);
+        var survivingDefenderObjectIds = SurvivingBattleUnitObjectIds(playerZones, cardObjects, objectLocations, battlefieldId, defenderObjectIds);
         var reason = survivingAttackerObjectIds.Length == 0 && survivingDefenderObjectIds.Length == 0
             ? "ALL_PARTICIPANTS_DESTROYED"
             : "BOTH_SIDES_RETAIN_UNITS";
@@ -14056,18 +14065,27 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static string[] SurvivingBattleUnitObjectIds(
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects,
+        IReadOnlyDictionary<string, ObjectLocationState> objectLocations,
+        string battlefieldId,
         IReadOnlyList<string> objectIds)
     {
+        // CN 323.2.c / 468.1.a.2: declarations retain earlier roles, but only
+        // units still at this battlefield participate in its cleanup or result.
+        // Imported declarations can have battlefield-zone entries without a field ID.
         return objectIds
             .Where(objectId => cardObjects.TryGetValue(objectId, out var cardObject)
-                && cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                && playerZones.Values.Any(z => z.Battlefields.Contains(objectId, StringComparer.Ordinal)))
+                && IsFaceUpNonStandbyUnit(cardObject)
+                && (IsObjectLocatedAtBattlefield(playerZones, objectLocations, objectId, battlefieldId)
+                    || (string.IsNullOrWhiteSpace(objectLocations.GetValueOrDefault(objectId)?.BattlefieldObjectId)
+                        && FindFieldObjectLocation(playerZones, objectId) is { Zone: MoveUnitBattlefieldZone })))
             .ToArray();
     }
 
     private static bool TryResolveBattleWinnerPlayerId(
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects,
+        IReadOnlyDictionary<string, ObjectLocationState> objectLocations,
+        string battlefieldId,
         IReadOnlyList<string> attackerObjectIds,
         IReadOnlyList<string> defenderObjectIds,
         string? defendingPlayerId,
@@ -14075,14 +14093,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         out string winnerPlayerId)
     {
         winnerPlayerId = string.Empty;
-        var attackerSurvived = attackerObjectIds.Any(attackerObjectId =>
-            cardObjects.TryGetValue(attackerObjectId, out var attackerState)
-            && attackerState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            && playerZones.Values.Any(z => z.Battlefields.Contains(attackerObjectId, StringComparer.Ordinal)));
-        var anyDefenderSurvived = defenderObjectIds.Any(defenderObjectId =>
-            cardObjects.TryGetValue(defenderObjectId, out var defenderState)
-            && defenderState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            && playerZones.Values.Any(z => z.Battlefields.Contains(defenderObjectId, StringComparer.Ordinal)));
+        var attackerSurvived = SurvivingBattleUnitObjectIds(playerZones, cardObjects, objectLocations, battlefieldId, attackerObjectIds).Length > 0;
+        var anyDefenderSurvived = SurvivingBattleUnitObjectIds(playerZones, cardObjects, objectLocations, battlefieldId, defenderObjectIds).Length > 0;
 
         if (attackerSurvived == anyDefenderSurvived)
         {

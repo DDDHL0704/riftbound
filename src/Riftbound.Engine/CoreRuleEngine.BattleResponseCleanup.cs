@@ -4,7 +4,7 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    // CN 465.1, 466: once the duel closes, a missing side skips combat
+    // CN 467.1 / 468: once the duel closes, a missing side skips combat
     // damage. Battle cleanup, result, control and conquest still apply.
     private static ResolutionResult ResolveBattleResponseWithoutCombatDamage(MatchState state,
         string attackingPlayer, string battlefield, IReadOnlyList<string> originalAttackers,
@@ -28,9 +28,9 @@ public sealed partial class CoreRuleEngine
         if (TryBeginBattleResultContinuation(resultState, battlefield, attackingPlayer, defendingPlayer,
             originalAttackers, originalDefenders, 0, events, out var pendingResult))
             return new(true, null, pendingResult, events, ResolutionResult.BuildSnapshots(pendingResult), BuildCorePrompts(pendingResult));
-        ApplyBattleCleanup(zones, cards, battlefield, attackers, defenders, events);
+        ApplyBattleCleanup(zones, cards, resultState.ObjectLocations, battlefield, attackers, defenders, events);
         if (winner is null)
-            events.Add(BuildBattleNoResultEvent(zones, cards, battlefield, attackers, defenders, attackingPlayer, defendingPlayer));
+            events.Add(BuildBattleNoResultEvent(zones, cards, resultState.ObjectLocations, battlefield, attackers, defenders, attackingPlayer, defendingPlayer));
         CloseResolvedBattle(zones, cards, ReconcileObjectLocations(state.ObjectLocations, zones), battlefield, originalAttackers, originalDefenders, events);
         var settled = state with {
             Tick = state.Tick + (advanceTick ? 1 : 0), ActivePlayerId = state.TurnPlayerId,
@@ -49,7 +49,7 @@ public sealed partial class CoreRuleEngine
             settled = ResolveBattleWinLegendDraw(settled, zones, cards, winner, originalAttackers, originalDefenders, events);
         settled = settled with {
             BattleResolutions = AppendBattleResolutionEvents(state.BattleResolutions, events, settled.Tick, battlefield,
-                attackingPlayer, defendingPlayer, winner, originalAttackers, originalDefenders, zones, cards,
+                attackingPlayer, defendingPlayer, winner, originalAttackers, originalDefenders, zones, cards, settled.ObjectLocations,
                 TryReadBattleResponseDeclarationContext(state, battlefield, out var publicBattle) ? publicBattle.PublicObjectBindings : null),
             UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(settled.UntilEndOfTurnEffects, events) };
         var advance = AdvancePendingBattlefieldTasksAfterStateChange(settled, attackingPlayer, state);

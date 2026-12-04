@@ -1,0 +1,145 @@
+using Riftbound.Contracts;
+using Riftbound.Engine;
+using Xunit;
+using Driver = Riftbound.ConformanceTests.StandbyDefendObserverTests.Driver;
+
+namespace Riftbound.ConformanceTests;
+
+public sealed class BattleParticipantDepartureTests
+{
+    private const string PrecisionBomb = "RAD·096/167";
+    private const string Reconsider = "OGN·104/298";
+    private const string CleanupRecall = "BATTLE_CLEANUP_ATTACKER_RECALL";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DefenderMovedToAnotherBattlefieldLeavesTheFirstBattle(bool fightAtDestination)
+    {
+        var initial = Position();
+        if (fightAtDestination)
+            initial = RadGearTestPosition.Put(initial, "OTHER-DEFENDER", "OGN·010/298", "P1", "BATTLEFIELD", "BF");
+        initial = RadGearTestPosition.Put(initial, "SPELL", PrecisionBomb, "P2", "HAND");
+        var run = await Open(initial);
+
+        await run.Act("P1", new PassFocusCommand());
+        await run.Act("P2", new PlayCardCommand("SPELL", PrecisionBomb, ["DEFENDER", "BF"], Destination: "BATTLEFIELD:BF"));
+        await run.Top();
+        Assert.Equal("OTHER", run.State.SpellDuelState.BattlefieldObjectId);
+        Assert.Equal(["ATTACKER"], run.State.BattleState.AttackerObjectIds);
+        Assert.Empty(run.State.BattleState.DefenderObjectIds);
+        Assert.Equal("BF", run.State.ObjectLocations["DEFENDER"].BattlefieldObjectId);
+        Assert.False(run.State.CardObjects["DEFENDER"].IsDefending);
+        var bomb = Assert.Single(run.State.PlayerZones["P2"].Battlefields,
+            id => run.State.CardObjects[id].Tags.Contains(CardEquipmentKeywordNames.Deploy));
+        Assert.Equal("BF", run.State.ObjectLocations[bomb].BattlefieldObjectId);
+
+        await SacredProtectorTests.FinishCombat(run);
+        AssertVictory(run, "OTHER", "P1", ["ATTACKER"], []);
+        Assert.Equal("OTHER", run.State.ObjectLocations["ATTACKER"].BattlefieldObjectId);
+        Assert.Equal("P1", run.State.CardObjects["OTHER"].ControllerId);
+        Assert.Equal(1, run.State.PlayerScores["P1"]);
+        Assert.DoesNotContain(run.Events(), e => e.Event.Kind == "DAMAGE_APPLIED"
+            && Equals(e.Event.Payload.GetValueOrDefault("battlefieldId"), "OTHER"));
+
+        Assert.Equal("BF", run.State.SpellDuelState.BattlefieldObjectId);
+        if (fightAtDestination)
+        {
+            Assert.Equal(["DEFENDER"], run.State.BattleState.AttackerObjectIds);
+            Assert.Equal(["OTHER-DEFENDER"], run.State.BattleState.DefenderObjectIds);
+            await SacredProtectorTests.FinishCombat(run);
+            AssertVictory(run, "BF", "P2", ["DEFENDER"], []);
+        }
+        else
+        {
+            await run.Act(run.State.FocusPlayerId!, new PassFocusCommand());
+            await run.Act(run.State.FocusPlayerId!, new PassFocusCommand());
+        }
+
+        Assert.Equal("P2", run.State.CardObjects["BF"].ControllerId);
+        Assert.Equal(1, run.State.PlayerScores["P2"]);
+        Assert.Equal(["OTHER", "BF"], run.Events().Where(e => e.Event.Kind == "BATTLEFIELD_CONQUERED")
+            .Select(e => Assert.IsType<string>(e.Event.Payload["battlefieldId"])).ToArray());
+        Assert.DoesNotContain(run.Events(), e => e.Event.Kind is "UNIT_RECALLED_TO_BASE" or "BATTLE_NO_RESULT");
+        await SacredProtectorTests.Replay(initial, run);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AttackerLeavingDuringTheDuelLetsTheDefenderKeepControl(bool returnToHand)
+    {
+        var spell = returnToHand ? Reconsider : PrecisionBomb;
+        var initial = RadGearTestPosition.Put(Position(), "SPELL", spell, "P1", "HAND");
+        var run = await Open(initial);
+
+        await run.Act("P1", returnToHand
+            ? new PlayCardCommand("SPELL", spell, ["ATTACKER"])
+            : new PlayCardCommand("SPELL", spell, ["ATTACKER", "BF"], Destination: "BATTLEFIELD:BF"));
+        await run.Top();
+        Assert.Empty(run.State.BattleState.AttackerObjectIds);
+        Assert.Equal(["DEFENDER"], run.State.BattleState.DefenderObjectIds);
+
+        await SacredProtectorTests.FinishCombat(run);
+        AssertVictory(run, "OTHER", "P2", [], ["DEFENDER"]);
+        Assert.Equal("P2", run.State.CardObjects["OTHER"].ControllerId);
+        Assert.Equal("OTHER", run.State.ObjectLocations["DEFENDER"].BattlefieldObjectId);
+        if (returnToHand)
+            Assert.Contains("ATTACKER", run.State.PlayerZones["P1"].Hand);
+        else
+            Assert.Equal("BF", run.State.ObjectLocations["ATTACKER"].BattlefieldObjectId);
+        Assert.DoesNotContain(run.Events(), e => e.Event.Kind is "UNIT_RECALLED_TO_BASE" or "BATTLE_NO_RESULT");
+        Assert.DoesNotContain(run.Events(), e => e.Event.Kind == "BATTLEFIELD_CONQUERED"
+            && Equals(e.Event.Payload.GetValueOrDefault("battlefieldId"), "OTHER"));
+        await SacredProtectorTests.Replay(initial, run);
+    }
+
+    [Fact]
+    public async Task CleanupStillRecallsTheAttackerWhenBothSidesSurvive()
+    {
+        var initial = Position();
+        initial = initial with
+        {
+            CardObjects = initial.CardObjects.ToDictionary(pair => pair.Key,
+                pair => pair.Key is "ATTACKER" or "DEFENDER" ? pair.Value with { Power = 0 } : pair.Value)
+        };
+        var run = await Open(initial);
+
+        await SacredProtectorTests.FinishCombat(run);
+        var history = Assert.Single(run.State.BattleResolutions);
+        Assert.Equal(CleanupRecall, history.Reason);
+        Assert.Null(history.WinnerPlayerId);
+        Assert.Equal(["DEFENDER"], history.SurvivingDefenderObjectIds);
+        Assert.Contains("ATTACKER", run.State.PlayerZones["P1"].Base);
+        Assert.Equal("P2", run.State.CardObjects["OTHER"].ControllerId);
+        var recall = Assert.Single(run.Events(), e => e.Event.Kind == "UNIT_RECALLED_TO_BASE");
+        Assert.Equal(CleanupRecall, recall.Event.Payload["reason"]);
+        await SacredProtectorTests.Replay(initial, run);
+    }
+
+    private static MatchState Position()
+    {
+        var state = RadGearTestPosition.Create();
+        state = RadGearTestPosition.Put(state, "ATTACKER", "RAD·075/167", "P1", "BASE");
+        return RadGearTestPosition.Put(state, "DEFENDER", "RAD·027/167", "P2", "BATTLEFIELD", "OTHER");
+    }
+
+    private static async Task<Driver> Open(MatchState initial)
+    {
+        var run = new Driver(initial);
+        await run.Act("P1", new MoveUnitCommand("ATTACKER", "BASE", "BATTLEFIELD:OTHER", []));
+        Assert.Equal("OTHER", run.State.SpellDuelState.BattlefieldObjectId);
+        Assert.Equal(["ATTACKER"], run.State.BattleState.AttackerObjectIds);
+        Assert.Equal(["DEFENDER"], run.State.BattleState.DefenderObjectIds);
+        return run;
+    }
+
+    private static void AssertVictory(Driver run, string battlefield, string winner, string[] attackers, string[] defenders)
+    {
+        var result = Assert.Single(run.State.BattleResolutions, r => r.BattlefieldId == battlefield);
+        Assert.Equal("CLOSED", result.Kind);
+        Assert.Equal(winner, result.WinnerPlayerId);
+        Assert.Equal(attackers, result.SurvivingAttackerObjectIds);
+        Assert.Equal(defenders, result.SurvivingDefenderObjectIds);
+    }
+}
