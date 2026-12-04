@@ -115,8 +115,15 @@ public sealed class GlobalBattleCleanupTests
         Dictionary<string, CardObjectState> cards, bool survivors)
     {
         var events = new List<GameEvent>();
+        var locations = new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
+        {
+            ["ATTACKER"] = new("P1", "BATTLEFIELD", "F"),
+            ["DEFENDER"] = new("P2", "BATTLEFIELD", "F"),
+            ["OTHER-FIELD"] = new("P1", "BATTLEFIELD", "OTHER"),
+            ["STANDBY"] = new("P2", "BATTLEFIELD", "F")
+        };
         var cleanup = typeof(CoreRuleEngine).GetMethod("ApplyBattleCleanup", BindingFlags.Static | BindingFlags.NonPublic)!;
-        cleanup.Invoke(null, [zones, cards, "F", survivors ? new[] { "ATTACKER" } : Array.Empty<string>(),
+        cleanup.Invoke(null, [zones, cards, locations, "F", survivors ? new[] { "ATTACKER" } : Array.Empty<string>(),
             survivors ? new[] { "DEFENDER" } : Array.Empty<string>(), events, null]);
         return events;
     }
