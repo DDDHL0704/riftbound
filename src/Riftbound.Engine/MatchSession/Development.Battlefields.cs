@@ -765,7 +765,7 @@ public sealed partial class MatchSession
                     "P1-BATTLEFIELD-SHIRANA-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 4,
-                    tags: [CardObjectTags.UnitCard, CardObjectTags.Boon, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard, CardObjectTags.Boon],
                     ownerId: seed.P1,
                     controllerId: seed.P1),
                 ["P1-BATTLEFIELD-BOON-DRAW-CARD"] = new(
@@ -831,7 +831,7 @@ public sealed partial class MatchSession
                     "P1-BATTLEFIELD-HUNTING-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 5,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: seed.P1,
                     controllerId: seed.P1),
                 ["P2-BATTLEFIELD-HUNTING-GROUNDS"] = new(
@@ -1383,7 +1383,7 @@ public sealed partial class MatchSession
                     "P1-BATTLEFIELD-CANDLE-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: seed.P1,
                     controllerId: seed.P1),
                 ["P2-BATTLEFIELD-CANDLE-DEFENDER"] = new(
