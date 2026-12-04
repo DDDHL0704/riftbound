@@ -9,6 +9,7 @@ import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Requir
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
 import { Card, EffectText, type HoverHandler } from "./Card";
 import { TEMPO_ACTIONS } from "./Overlay";
+import { MatchTime } from "./table/Clock";
 import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
 import { Cheatsheet } from "./Cheatsheet";
@@ -144,6 +145,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
           )}
         </div>
         <p className="rail__turn">
+          <MatchTime clock={snapshot.clock} className="rail__clock" />
           第 {snapshot.turnNumber} 回合，{myTurn ? "你的回合" : "对手回合"}
           {openingTag(snapshot.openingRule) && (
             <span title={OPENING_HINT[snapshot.openingRule as OpeningRule]}> · {openingTag(snapshot.openingRule)}</span>
