@@ -841,7 +841,7 @@ public sealed partial record ResolutionResult
         return view;
     }
 
-    private static ObjectLocationState? ResolveObjectLocation(MatchState state, string objectId)
+    internal static ObjectLocationState? ResolveObjectLocation(MatchState state, string objectId)
     {
         if (state.ObjectLocations.TryGetValue(objectId, out var location))
         {
