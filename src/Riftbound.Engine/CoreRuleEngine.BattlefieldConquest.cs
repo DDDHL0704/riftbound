@@ -13,6 +13,8 @@ public sealed record BattlefieldConquestContext(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int AssignedOverkillDamage { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Occurrence { get; init; }
 }
 
 public sealed partial class CoreRuleEngine
@@ -62,7 +64,7 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static string BattlefieldConquestTriggerId(BattlefieldConquestContext context)
-        => $"CONQUEST-BATTLEFIELD:{context.ConquestTick}:{context.Source.ObjectId}";
+        => BattlefieldConquestOccurrenceId($"CONQUEST-BATTLEFIELD:{context.ConquestTick}:{context.Source.ObjectId}", context.Occurrence);
 
     private static IEnumerable<TriggerQueueItemState> CaptureBattlefieldConquest(
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
@@ -83,7 +85,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidBattlefieldConquestContext(MatchState state, BattlefieldConquestContext context,
         string effect, string source, string controller, string? cardNo)
-        => context.Source is { Generation: >= 0 } && context.Source.ObjectId == source
+        => context.Occurrence >= 0 && context.Source is { Generation: >= 0 } && context.Source.ObjectId == source
             && context.CardNo == cardNo && BattlefieldConquestSpec(cardNo) is { } spec && spec.Kind == effect
             && (spec.RequiredOverkillDamage is { } overkill ? context.AssignedOverkillDamage >= overkill : context.AssignedOverkillDamage == 0)
             && context.ControllerId == controller && state.Seats.ContainsKey(controller)

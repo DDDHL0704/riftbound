@@ -18,8 +18,10 @@ public static partial class MatchRecoveryValidator
                     ? (boon.Source, boon.ConquestTick, "CONQUEST-BOON-DRAW", CoreRuleEngine.ValidBattlefieldConquestConsumeBoonContext(
                         state, boon, item.EffectKind, item.SourceObjectId, item.ControllerId, item.SourceCardNo))
                     : (null, -1L, "", false);
+        var occurrence = item.BattlefieldConquestDiscardDraw?.Occurrence ?? item.BattlefieldConquestReadyEquipment?.Occurrence
+            ?? item.BattlefieldConquestConsumeBoon?.Occurrence ?? 0;
         if (!valid || source is null || item.EnqueuedAtTick != tick || item.TriggeredByEventKind != "BATTLEFIELD_CONQUERED"
-            || item.TriggerId != $"{kind}:{tick}:{source.ObjectId}") return false;
+            || item.TriggerId != CoreRuleEngine.BattlefieldConquestOccurrenceId($"{kind}:{tick}:{source.ObjectId}", occurrence)) return false;
         return MatchStateHasher.HashValue(item) == MatchStateHasher.HashValue(new TriggerQueueItemState(
             item.TriggerId, item.ControllerId, item.SourceObjectId, item.EffectKind, item.TriggeredByEventKind, item.TimingContext) {
             EnqueuedAtTick = item.EnqueuedAtTick, ControllerOrderConfirmed = item.ControllerOrderConfirmed,
@@ -41,7 +43,10 @@ public static partial class MatchRecoveryValidator
                     ? (boon.Source, boon.ConquestTick, "CONQUEST-BOON-DRAW", CoreRuleEngine.ValidBattlefieldConquestConsumeBoonContext(
                         state, boon, item.EffectKind, item.SourceObjectId, item.ControllerId, item.CardNo))
                     : (null, -1L, "", false);
-        if (!valid || source is null || item.StackItemId != $"ordered-{kind}:{tick}:{source.ObjectId}"
+        var occurrence = item.BattlefieldConquestDiscardDraw?.Occurrence ?? item.BattlefieldConquestReadyEquipment?.Occurrence
+            ?? item.BattlefieldConquestConsumeBoon?.Occurrence ?? 0;
+        if (!valid || source is null || item.StackItemId != "ordered-" + CoreRuleEngine.BattlefieldConquestOccurrenceId(
+                $"{kind}:{tick}:{source.ObjectId}", occurrence)
             || !CoreRuleEngine.ValidDepartedTokenTargets(state, item)) return false;
         return MatchStateHasher.HashValue(item) == MatchStateHasher.HashValue(new StackItemState(
             item.StackItemId, item.ControllerId, item.SourceObjectId, item.EffectKind, item.CardNo,
@@ -171,7 +176,8 @@ public static partial class MatchRecoveryValidator
                 BattlefieldTriggerSpecRules.IsBattlefieldConquerDiscardCallRuneTrigger, out _) ? TriggerKinds.BattlefieldConquerDiscardCallRune : TriggerKinds.BattlefieldConquerDiscardDraw)
                 : ready is not null ? TriggerKinds.BattlefieldConquerReadyEquipment : TriggerKinds.BattlefieldConquerConsumeBoonDraw;
             if (source is null) { errors.Add("captured battlefield conquest choice has no source"); continue; }
-            var triggerId = $"{kind}:{tick}:{source.ObjectId}";
+            var occurrence = discard?.Occurrence ?? ready?.Occurrence ?? boon?.Occurrence ?? 0;
+            var triggerId = CoreRuleEngine.BattlefieldConquestOccurrenceId($"{kind}:{tick}:{source.ObjectId}", occurrence);
             var conquests = events.Where(e => e.Tick == tick && e.Event.Kind == "BATTLEFIELD_CONQUERED"
                 && TryReadObjectString(e.Event.Payload, "playerId", out var p) && p == player
                 && TryReadObjectString(e.Event.Payload, "battlefieldId", out var b) && b == source.ObjectId
