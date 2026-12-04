@@ -47,7 +47,27 @@ public sealed record WsServerMessage(
     long ServerTick,
     object? Payload,
     int ProtocolVersion = ProtocolDefaults.ProtocolVersion,
-    int SchemaVersion = ProtocolDefaults.SchemaVersion);
+    int SchemaVersion = ProtocolDefaults.SchemaVersion)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EventPositionDto? EventPosition { get; init; }
+}
+
+public sealed record EventPositionDto(
+    int GameNumber,
+    long Step,
+    long PreviousStep,
+    int TurnNumber,
+    string TurnPlayerId,
+    int NextTurnNumber,
+    string NextTurnPlayerId);
+
+public sealed record EventHistoryPageDto(
+    int? GameNumber,
+    long HeadStep,
+    long? NextAfterStep,
+    IReadOnlyList<WsServerMessage> Batches,
+    ErrorDto? Error = null);
 
 public sealed record ChatMessageDto(string MessageId, string PlayerId, string Text, DateTimeOffset SentAt);
 

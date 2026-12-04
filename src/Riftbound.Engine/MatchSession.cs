@@ -1679,6 +1679,9 @@ public sealed partial record ResolutionResult(
     public long ServerTick => TimelineTick ?? State.Tick;
     public bool IsDuplicate { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<WsServerMessage> EventMessages { get; init; } = [];
+
     private const int BaseWinningScore = 8;
     private const string BattleDamageAssignmentLedgerPrefix = "BATTLE_DAMAGE_ASSIGNMENT_LEDGER:";
 
@@ -6162,8 +6165,12 @@ public sealed partial class MatchSession : IMatchSession
             recovery.IsDevelopmentResume,
             timeProvider,
             recovery.Commands.LastOrDefault(command => command.Accepted)?.Clock);
-        if (restored.RewindAllowed && replayed is not null)
-            restored.RestoreRewindFrame(recovery, replayed);
+        if (replayed is not null)
+        {
+            restored.eventHistory = replayed.eventHistory;
+            if (restored.RewindAllowed)
+                restored.RestoreRewindFrame(recovery, replayed);
+        }
         return restored;
     }
 

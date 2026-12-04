@@ -793,6 +793,9 @@ public interface IMatchSession
 
     ActionPromptDto PromptFor(string playerId);
 
+    ValueTask<EventHistoryPageDto> ReadEventHistoryAsync(string playerId, long afterStep, int limit,
+        CancellationToken cancellationToken);
+
     ValueTask<PlayCostQuoteDto> PreviewPlayCardAsync(string playerId, PlayCostPreviewRequestDto request, CancellationToken cancellationToken);
 
     ValueTask<ResolutionResult> SeedScenarioAsync(
