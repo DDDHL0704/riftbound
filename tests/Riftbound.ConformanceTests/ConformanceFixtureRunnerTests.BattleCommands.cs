@@ -363,20 +363,25 @@ public sealed partial class ConformanceFixtureRunnerTests
                 Assert.Equal("SCORE_GAINED", scoreEvent.Kind);
                 Assert.Equal("P1", scoreEvent.Payload["playerId"]);
             },
-            experienceEvent =>
+            queuedEvent =>
             {
-                Assert.Equal("EXPERIENCE_GAINED", experienceEvent.Kind);
-                Assert.Equal("P1", experienceEvent.Payload["playerId"]);
-                Assert.Equal("P1-BATTLEFIELD-GLUTTONOUS-TOADFROG", experienceEvent.Payload["sourceObjectId"]);
-                Assert.Equal("UNL-100/219", experienceEvent.Payload["cardNo"]);
-                Assert.Equal(3, experienceEvent.Payload["amount"]);
-                Assert.Equal(3, experienceEvent.Payload["totalExperience"]);
+                Assert.Equal("TRIGGER_QUEUED", queuedEvent.Kind);
+                Assert.Equal("P1-BATTLEFIELD-GLUTTONOUS-TOADFROG", queuedEvent.Payload["sourceObjectId"]);
+                Assert.Equal("BATTLEFIELD_CONQUERED", queuedEvent.Payload["triggeredByEventKind"]);
             },
-            closedEvent =>
+            stackedEvent =>
             {
-                Assert.Equal("BATTLE_CLOSED", closedEvent.Kind);
+                Assert.Equal("TRIGGERS_MOVED_TO_STACK", stackedEvent.Kind);
             });
-        Assert.Equal(1, result.State.Tick);
+        result = await PassConquestHunt(result, "P1-BATTLEFIELD-GLUTTONOUS-TOADFROG");
+        var experienceEvent = Assert.Single(result.Events, e => e.Kind == "EXPERIENCE_GAINED");
+        Assert.Equal("P1", experienceEvent.Payload["playerId"]);
+        Assert.Equal("P1-BATTLEFIELD-GLUTTONOUS-TOADFROG", experienceEvent.Payload["sourceObjectId"]);
+        Assert.Equal("UNL-100/219", experienceEvent.Payload["cardNo"]);
+        Assert.Equal(3, experienceEvent.Payload["amount"]);
+        Assert.Equal(3, experienceEvent.Payload["totalExperience"]);
+        Assert.Equal("BATTLE_CLOSED", result.Events[^1].Kind);
+        Assert.Equal(3, result.State.Tick);
         Assert.Equal(3, result.State.PlayerExperience["P1"]);
         Assert.Equal(0, result.State.PlayerExperience["P2"]);
         Assert.Equal(["P1-BATTLEFIELD-GLUTTONOUS-TOADFROG"], result.State.PlayerZones["P1"].Battlefields.Where(id => id != "BATTLEFIELD:P1-MAIN").ToArray());
@@ -928,6 +933,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal(["P1-BATTLEFIELD-HUNTER"], Assert.IsType<string[]>(conqueredEvent.Payload["huntSourceObjectIds"]));
         var huntAmountsBySource = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(conqueredEvent.Payload["huntAmountsBySource"]);
         Assert.Equal(2, huntAmountsBySource["P1-BATTLEFIELD-HUNTER"]);
+        result = await PassConquestHunt(result, "P1-BATTLEFIELD-HUNTER");
         var experienceEvent = Assert.Single(result.Events, gameEvent => string.Equals(gameEvent.Kind, "EXPERIENCE_GAINED", StringComparison.Ordinal));
         Assert.Equal("P1-BATTLEFIELD-HUNTER", experienceEvent.Payload["sourceObjectId"]);
         Assert.Equal("UNL-059/219", experienceEvent.Payload["cardNo"]);
@@ -2567,7 +2573,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             CancellationToken.None);
 
         Assert.Empty(ConformanceFixtureRunner.CompareExpected(fixture, result));
-        Assert.Equal(1, result.FinalState.Tick);
+        Assert.Equal(3, result.FinalState.Tick);
         Assert.Equal(3, result.FinalState.PlayerExperience["P1"]);
         Assert.Equal(0, result.FinalState.PlayerExperience["P2"]);
         Assert.Equal(["P1-BATTLEFIELD-GLUTTONOUS-TOADFROG"], result.FinalState.PlayerZones["P1"].Battlefields.Where(id => id != "BATTLEFIELD:P1-MAIN").ToArray());
