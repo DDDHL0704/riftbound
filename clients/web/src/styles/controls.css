@@ -122,3 +122,46 @@
 .chip--toggle input {
   accent-color: var(--brass);
 }
+
+/* Domain filter: a pill of colour dots; an unpicked dot is dimmed only while some other dot is on. */
+.domain-filter {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.domain-filter button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.domain-filter button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.domain-filter i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+.domain-filter:has(.is-on) button:not(.is-on) i {
+  opacity: 0.35;
+}
+.domain-filter button.is-on {
+  background: var(--felt-hi);
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+.domain-filter button.is-on i {
+  transform: scale(1.15);
+}

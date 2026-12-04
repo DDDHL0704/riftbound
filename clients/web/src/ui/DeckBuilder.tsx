@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { cardInfo, cardName, useCards } from "../game/cards";
 import { PeekImage } from "./Card";
+import { DomainFilter, fitsDomains, legendDomains } from "./DomainFilter";
 import { copyLimit, deckProblems, deleteDeck, exportDeck, extraLegendAllowance, isBanned, FIELDS, fitsLegend, MAIN_CATEGORIES, MAIN_MIN, RUNES, saveDeck, type CustomDeck } from "../game/decks";
 import type { CardInfo } from "../game/types";
 import { PowerTable } from "./PowerTable";
@@ -39,6 +40,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
   const [tab, setTab] = useState<Tab>(initial.legendCardNo ? "main" : "legend");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState(0);
+  const [domains, setDomains] = useState<string[]>([]);
   const [peek, setPeek] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -69,10 +71,12 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
         if (!fitsLegend(no, deck.legendCardNo)) return false;
         if (c.category.startsWith("专属") && c.hero !== legend?.hero) return false;
         if (!KINDS[kind][1](c)) return false;
+        // A dot picked on the legend tab may be outside this legend's colours; only its own count here.
+        if (!fitsDomains(c, domains.filter((d) => legendDomains(legend).includes(d)))) return false;
         const q = query.trim();
         return !q || c.name.includes(q) || (c.effect ?? "").includes(q) || (c.tag ?? "").includes(q);
       }),
-    [cards, deck.legendCardNo, legend, kind, query],
+    [cards, deck.legendCardNo, legend, kind, query, domains],
   );
 
   // Counts go by card name, as the copy limit does.
@@ -207,7 +211,16 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
             ))}
           </nav>
 
-          {tab === "legend" && <div className="db__grid db__grid--wide">{legends.map((no) => tile(no, { on: no === deck.legendCardNo, onClick: () => chooseLegend(no) }))}</div>}
+          {tab === "legend" && (
+            <>
+              <div className="db__filters">
+                <DomainFilter value={domains} onChange={setDomains} />
+              </div>
+              <div className="db__grid db__grid--wide">
+                {legends.filter((no) => fitsDomains(cards[no], domains, true)).map((no) => tile(no, { on: no === deck.legendCardNo, onClick: () => chooseLegend(no) }))}
+              </div>
+            </>
+          )}
           {tab === "legend" && (extraAllowance > 0 || extraLegends.length > 0) && (
             <>
               <p className="muted small">
@@ -256,6 +269,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
             <>
               <div className="db__filters">
                 <input className="input" placeholder="搜索卡名、效果或标签" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <DomainFilter value={domains} onChange={setDomains} domains={legendDomains(legend)} />
                 {KINDS.map(([label], i) => (
                   <button key={label} className={`chip${kind === i ? " chip--on" : ""}`} onClick={() => setKind(i)}>
                     {label}
