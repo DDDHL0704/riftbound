@@ -9,7 +9,11 @@ public sealed record BattlefieldConquestConsumeBoonContext(
     [property: JsonRequired] string CardNo,
     [property: JsonRequired] string ControllerId,
     [property: JsonRequired] string ConquestSourceObjectId,
-    [property: JsonRequired] long ConquestTick);
+    [property: JsonRequired] long ConquestTick)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Occurrence { get; init; }
+}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record BattlefieldConquestConsumeBoonPublicContext(
@@ -31,7 +35,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool ValidBattlefieldConquestConsumeBoonContext(MatchState state,
         BattlefieldConquestConsumeBoonContext context, string effect, string source, string controller, string? cardNo)
-        => context.Source is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(context.Source.ObjectId)
+        => context.Occurrence >= 0 && context.Source is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(context.Source.ObjectId)
             && !string.IsNullOrWhiteSpace(context.ControllerId) && !string.IsNullOrWhiteSpace(context.ConquestSourceObjectId)
             && context.ConquestTick >= 0 && context.ConquestTick <= state.Tick
             && BattlefieldConquestConsumeBoonDefinition(context.CardNo) is { } spec && effect == spec.Kind

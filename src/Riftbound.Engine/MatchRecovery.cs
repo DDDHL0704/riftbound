@@ -4330,7 +4330,7 @@ public static partial class MatchRecoveryValidator
             .Concat(state.StackItems.Select(i => i.BattlefieldConquestMill)).Where(c => c is not null);
         foreach (var context in pending) {
             var c = context!;
-            var triggerId = $"CONQUEST-MILL:{c.ConquestTick}:{c.BattlefieldObjectId}";
+            var triggerId = CoreRuleEngine.BattlefieldConquestMillTriggerId(c);
             var conquests = events.Where(e => e.Tick == c.ConquestTick && e.Event.Kind == "BATTLEFIELD_CONQUERED"
                 && TryReadObjectString(e.Event.Payload, "playerId", out var player) && player == c.ControllerId
                 && TryReadObjectString(e.Event.Payload, "battlefieldId", out var battlefield) && battlefield == c.BattlefieldObjectId
@@ -4393,7 +4393,7 @@ public static partial class MatchRecoveryValidator
                 ? !CoreRuleEngine.ValidBattlefieldConquestMillContext(state, mill, trigger.EffectKind,
                     trigger.SourceObjectId, trigger.ControllerId, trigger.SourceCardNo)
                     || trigger.EnqueuedAtTick != mill.ConquestTick || trigger.TriggeredByEventKind != "BATTLEFIELD_CONQUERED"
-                    || trigger.TriggerId != $"CONQUEST-MILL:{mill.ConquestTick}:{mill.BattlefieldObjectId}"
+                    || trigger.TriggerId != CoreRuleEngine.BattlefieldConquestMillTriggerId(mill)
                     || MatchStateHasher.HashValue(trigger) != MatchStateHasher.HashValue(new TriggerQueueItemState(
                         trigger.TriggerId, trigger.ControllerId, trigger.SourceObjectId, trigger.EffectKind,
                         trigger.TriggeredByEventKind, trigger.TimingContext) { EnqueuedAtTick = trigger.EnqueuedAtTick,
@@ -4405,7 +4405,7 @@ public static partial class MatchRecoveryValidator
             if (item.BattlefieldConquestMill is { } mill
                 ? !CoreRuleEngine.ValidBattlefieldConquestMillContext(state, mill, item.EffectKind,
                     item.SourceObjectId, item.ControllerId, item.CardNo)
-                    || item.StackItemId != $"ordered-CONQUEST-MILL:{mill.ConquestTick}:{mill.BattlefieldObjectId}"
+                    || item.StackItemId != "ordered-" + CoreRuleEngine.BattlefieldConquestMillTriggerId(mill)
                     || MatchStateHasher.HashValue(item) != MatchStateHasher.HashValue(new StackItemState(
                         item.StackItemId, item.ControllerId, item.SourceObjectId, item.EffectKind, item.CardNo,
                         timingContext: item.TimingContext) { BattlefieldConquestMill = mill })
