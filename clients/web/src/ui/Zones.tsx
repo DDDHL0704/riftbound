@@ -3,9 +3,10 @@ import type { ObjectAction } from "../game/actions";
 import { BLANK_BATTLEFIELD, cardInfo, COLOR_HEX } from "../game/cards";
 import { scoredBy as scoredByOf, type Conquest } from "../game/conquest";
 import { fieldMight, type FieldMight } from "../game/fieldMight";
-import type { GameObject, SnapshotPlayer, TableBattlefield } from "../game/types";
+import type { GameObject, MatchClock, SnapshotPlayer, TableBattlefield } from "../game/types";
 import type { HoverHandler } from "./Card";
 import { Art } from "./Art";
+import { PlayerTime } from "./table/Clock";
 
 /** `still`: drawn in place at once, without gliding over from where the object was before (see Battlefield). */
 export type RenderObject = (id: string, size?: "board" | "hand" | "hero" | "mini" | "rune", opts?: { peek?: boolean; still?: boolean }) => ReactNode;
@@ -58,13 +59,15 @@ export function Crowd({ className, style, children }: { className: string; style
   );
 }
 
-export function ScoreSpine({ me, opp, goal }: { me: SnapshotPlayer; opp?: SnapshotPlayer; goal: number }) {
+/** Each side's thinking time sits next to its score, between the score and the track. */
+export function ScoreSpine({ me, opp, goal, clock }: { me: SnapshotPlayer; opp?: SnapshotPlayer; goal: number; clock?: MatchClock | null }) {
   const notches = Array.from({ length: goal }, (_, i) => i + 1);
   return (
     <div className="spine" aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}，先到 ${goal} 分获胜`}>
       <div className="spine__score spine__score--opp" data-oid={`score:${opp?.id}`}>
         {opp?.score ?? 0}
       </div>
+      <PlayerTime clock={clock} playerId={opp?.id} className="spine__time spine__time--opp" label="对手用时" />
       <div className="spine__track">
         <div className="spine__half spine__half--opp">
           {notches.map((n) => (
@@ -80,6 +83,7 @@ export function ScoreSpine({ me, opp, goal }: { me: SnapshotPlayer; opp?: Snapsh
           ))}
         </div>
       </div>
+      <PlayerTime clock={clock} playerId={me.id} className="spine__time spine__time--me" label="你的用时" />
       <div className="spine__score spine__score--me" data-oid={`score:${me.id}`}>
         {me.score}
       </div>

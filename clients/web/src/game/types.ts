@@ -196,6 +196,20 @@ export type Snapshot = {
   rewindTargets?: RewindTarget[];
   /** A rewind waiting for the other player's answer. */
   rewindRequest?: RewindRequest | null;
+  /** Thinking time and game time, for display only; absent until the opening mulligan starts the game's clock. */
+  clock?: MatchClock | null;
+};
+
+/**
+ * Mirrors MatchClockDto. Totals as of `asOfUtc` on the server's clock; a player's time runs while their prompt is
+ * actionable, the game's from the mulligan until it ends, and both stop for good once the game is over.
+ */
+export type MatchClock = {
+  playerElapsedMs: Record<string, number>;
+  runningPlayerIds: string[];
+  matchElapsedMs: number;
+  matchRunning: boolean;
+  asOfUtc: string;
 };
 
 /** Mirrors RewindTargetDto: `step` is the room event sequence of that command's first event. */
