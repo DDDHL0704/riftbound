@@ -10,7 +10,11 @@ public sealed record BattlefieldConquestMillContext(
     [property: JsonRequired] string CardNo,
     [property: JsonRequired] string ControllerId,
     [property: JsonRequired] string ConquestSourceObjectId,
-    [property: JsonRequired] long ConquestTick);
+    [property: JsonRequired] long ConquestTick)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Occurrence { get; init; }
+}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record BattlefieldConquestMillPublicContext(
@@ -126,10 +130,11 @@ public sealed partial class CoreRuleEngine
                 huntSource.CardObject.CardNo);
         }
 
+        var conquestState = state with { PlayerZones = playerZones, CardObjects = cardObjects,
+            ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones) };
         var recastTriggers = CaptureConquestRecasts(state with { PlayerZones = playerZones, CardObjects = cardObjects },
             playerId, battlefieldId, conqueringUnitObjectIds, resolutionTick);
-        recastTriggers = recastTriggers.Concat(CaptureConquestNextUnitPlayGrant(state with { PlayerZones = playerZones,
-            CardObjects = cardObjects, ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones) },
+        recastTriggers = recastTriggers.Concat(CaptureConquestNextUnitPlayGrant(conquestState,
             playerId, battlefieldId, resolutionTick)).ToArray();
         if (conqueredRealBattlefield)
             recastTriggers = recastTriggers.Concat(CaptureConquestUnitEvents(state with { PlayerZones = playerZones,
@@ -184,6 +189,7 @@ public sealed partial class CoreRuleEngine
                 PlayerZones = playerZones, CardObjects = cardObjects,
                 ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones) },
                 playerId, battlefieldId, resolutionTick)).ToArray();
+        recastTriggers = RepeatBattlefieldConquestTriggers(conquestState, playerId, battlefieldId, recastTriggers);
         events.AddRange(recastTriggers.Select(BuildTriggerQueuedEvent));
         var naturalUnitConquestEvents = new List<GameEvent>();
         if (conqueredRealBattlefield
@@ -237,6 +243,42 @@ public sealed partial class CoreRuleEngine
             ? QueueHeldAliasesForConquest(conquered, playerId, battlefieldId, conqueringUnitObjectIds, events) : conquered;
     }
 
+    internal static string BattlefieldConquestOccurrenceId(string firstId, int occurrence)
+        => occurrence == 0 ? firstId : $"{firstId}:COPY:{occurrence}";
+
+    private static IReadOnlyList<TriggerQueueItemState> RepeatBattlefieldConquestTriggers(MatchState state,
+        string player, string battlefield, IReadOnlyList<TriggerQueueItemState> captured)
+    {
+        bool IsBattlefieldSkill(TriggerQueueItemState trigger) => trigger.SourceObjectId == battlefield
+            && trigger.TriggeredByEventKind == "BATTLEFIELD_CONQUERED"
+            && !IsBattlefieldConquestUnitTokenKind(trigger.EffectKind);
+
+        if (!captured.Any(IsBattlefieldSkill)) return captured;
+        var copies = ResolveUnitConquestEffectRepeatCount(state.PlayerZones, state.CardObjects,
+            state.ObjectLocations, player, battlefield, "BATTLEFIELD_CONQUERED");
+        if (copies == 1) return captured;
+
+        // Unit skills already repeat at capture. Each battlefield skill copy
+        // enters the queue on its own and has its own costs and responses.
+        var result = captured.ToList();
+        foreach (var trigger in captured.Where(IsBattlefieldSkill))
+            for (var occurrence = 1; occurrence < copies; occurrence++)
+                result.Add(trigger with {
+                    TriggerId = BattlefieldConquestOccurrenceId(trigger.TriggerId, occurrence),
+                    BattlefieldConquest = trigger.BattlefieldConquest is { } conquest ? conquest with { Occurrence = occurrence } : null,
+                    BattlefieldConquestMill = trigger.BattlefieldConquestMill is { } mill ? mill with { Occurrence = occurrence } : null,
+                    BattlefieldConquestDiscardDraw = trigger.BattlefieldConquestDiscardDraw is { } discard ? discard with { Occurrence = occurrence } : null,
+                    BattlefieldConquestReadyEquipment = trigger.BattlefieldConquestReadyEquipment is { } ready ? ready with { Occurrence = occurrence } : null,
+                    BattlefieldConquestConsumeBoon = trigger.BattlefieldConquestConsumeBoon is { } boon ? boon with { Occurrence = occurrence } : null,
+                    NextUnitPlayGrant = trigger.NextUnitPlayGrant is { } grant ? grant with { Occurrence = occurrence } : null,
+                    EndAbility = trigger.EndAbility is { } end ? end with { ConquestOccurrence = occurrence } : null
+                });
+        return result;
+    }
+
+    internal static string BattlefieldConquestMillTriggerId(BattlefieldConquestMillContext context)
+        => BattlefieldConquestOccurrenceId($"CONQUEST-MILL:{context.ConquestTick}:{context.BattlefieldObjectId}", context.Occurrence);
+
     private static IReadOnlyList<TriggerQueueItemState> CaptureBattlefieldConquestMill(
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
         string controller, string battlefieldId, string conquestSource, long tick)
@@ -247,7 +289,7 @@ public sealed partial class CoreRuleEngine
                 BattlefieldTriggerSpecRules.IsBattlefieldConquerMillTrigger, out var spec)) return [];
         var context = new BattlefieldConquestMillContext(id, battlefield.ObjectGeneration, battlefield.CardNo,
             controller, conquestSource, tick);
-        return [new($"CONQUEST-MILL:{tick}:{id}", controller, id, spec.Kind, "BATTLEFIELD_CONQUERED")
+        return [new(BattlefieldConquestMillTriggerId(context), controller, id, spec.Kind, "BATTLEFIELD_CONQUERED")
         {
             SourceCardNo = battlefield.CardNo, EnqueuedAtTick = tick, BattlefieldConquestMill = context
         }];
@@ -332,7 +374,7 @@ public sealed partial class CoreRuleEngine
                 BattlefieldTriggerSpecRules.IsBattlefieldConquerMillTrigger, out _);
 
     internal static bool ValidBattlefieldConquestMillFrame(BattlefieldConquestMillContext context)
-        => !string.IsNullOrWhiteSpace(context.ConquestSourceObjectId)
+        => context.Occurrence >= 0 && !string.IsNullOrWhiteSpace(context.ConquestSourceObjectId)
             && ValidBattlefieldConquestMillPublicFrame(PublicBattlefieldConquestMill(context)!);
 
     internal static bool ValidBattlefieldConquestMillContext(MatchState state, BattlefieldConquestMillContext context,

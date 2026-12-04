@@ -6,7 +6,11 @@ namespace Riftbound.Engine;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record NextUnitPlayGrant(int TurnNumber, string ControllerId, ObjectBinding Source,
-    string CardNo, long ConquestTick, string Kind);
+    string CardNo, long ConquestTick, string Kind)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Occurrence { get; init; }
+}
 
 public sealed partial class CoreRuleEngine
 {
@@ -28,7 +32,8 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidNextUnitPlayGrant(MatchState state, NextUnitPlayGrant? grant, string effect,
         string source, string controller, string? cardNo)
         => grant is null ? effect != NextUnitPlayGrantEffect
-            : effect == NextUnitPlayGrantEffect && grant.Kind == "HASTE" && grant.Source is { Generation: >= 0 }
+            : effect == NextUnitPlayGrantEffect && grant.Kind == "HASTE" && grant.Occurrence >= 0
+                && grant.Source is { Generation: >= 0 }
                 && !string.IsNullOrWhiteSpace(source) && !string.IsNullOrWhiteSpace(controller)
                 && grant.Source.ObjectId == source && grant.ControllerId == controller && grant.CardNo == cardNo
                 && grant.TurnNumber == state.TurnNumber && state.Seats.ContainsKey(controller)

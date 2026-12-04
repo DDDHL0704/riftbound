@@ -15,6 +15,8 @@ public sealed record EndAbilityContext(string CardNo, string Kind, CardObjectSta
     public long? CapturedTick { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CeasedSelfAbilitySource? CeasedSource { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ConquestOccurrence { get; init; }
 }
 
 public sealed partial class CoreRuleEngine
@@ -275,7 +277,8 @@ public sealed partial class CoreRuleEngine
                     && context.Target.ObjectId == c.Source.ObjectId
                     && ValidTimeAssassinDestructionContext(state, context, c.Source));
         }
-        if (c.CapturedTick is not null || c.CeasedSource is not null) return false;
+        if (c.CapturedTick is not null || c.CeasedSource is not null
+            || c.ConquestOccurrence < 0 || (c.ConquestOccurrence != 0 && c.Kind != "DELAYED_READY_RUNES")) return false;
         var spec = c.Kind == "DELAYED_READY_RUNES" && BattlefieldTriggerSpecRules.TryGetTrigger(c.CardNo,
             BattlefieldTriggerSpecRules.IsBattlefieldConquerReadyRunesAtEndTrigger, out var delayed) ? delayed : EndSpec(c.CardNo);
         var creation = item.EffectKind == CreateEndAbilityEffect;
