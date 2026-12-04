@@ -107,30 +107,43 @@ public static class MatchReplayRedactor
         MatchState authoritativeState,
         MatchClockDto? clock = null)
     {
+        return BuildProjectedSpectatorFrame(roomId, tick, eventSequence,
+            GameEventObjectRefProjector.ProjectEvents(events, authoritativeState), authoritativeState, clock);
+    }
+
+    public static MatchReplayFrame BuildProjectedSpectatorFrame(
+        string roomId,
+        long tick,
+        long eventSequence,
+        IReadOnlyList<GameEvent> projectedEvents,
+        MatchState authoritativeState,
+        MatchClockDto? clock = null)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
-        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(projectedEvents);
         ArgumentNullException.ThrowIfNull(authoritativeState);
 
         return new MatchReplayFrame(
             roomId.Trim(),
             tick,
             eventSequence,
-            events.Select(RedactStandbyEvent).ToArray(),
+            projectedEvents,
             MatchStateHasher.Hash(authoritativeState),
             ResolutionResult.BuildSpectatorSnapshot(authoritativeState) with { Tick = tick, Clock = clock });
     }
 
-    public static GameEvent RedactStandbyEvent(GameEvent gameEvent)
+    internal static GameEvent RedactStandbyEvent(GameEvent gameEvent, bool hideSource)
     {
         var payload = gameEvent.Payload;
         var standbyPayment = ReadText(payload.GetValueOrDefault("paymentWindow")) == CommandTypes.HideCard;
-        var hideSource = gameEvent.Kind == "CARD_HIDDEN" || standbyPayment && gameEvent.Kind == "COST_PAID";
-        if (!hideSource && !standbyPayment)
+        hideSource &= gameEvent.Kind == "CARD_HIDDEN" || standbyPayment;
+        if (!hideSource)
             return gameEvent;
 
         var projected = new Dictionary<string, object?>(payload);
         var objectRefs = gameEvent.ObjectRefs;
-        if (hideSource && ReadText(payload.GetValueOrDefault("sourceObjectId")) is { } sourceId)
+        if ((gameEvent.Kind == "CARD_HIDDEN" || gameEvent.Kind == "COST_PAID")
+            && ReadText(payload.GetValueOrDefault("sourceObjectId")) is { } sourceId)
         {
             projected["sourceObjectId"] = "HIDDEN";
             objectRefs = objectRefs?.Select(reference => reference.ObjectId == sourceId
