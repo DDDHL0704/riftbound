@@ -110,7 +110,8 @@ public static class OfficialCardSchemaValidator
                 $"Unknown official category '{card.CardCategoryName}'."));
         }
 
-        if (card.CardColorList.Count == 0)
+        // The official gallery can leave the color list empty for tokens.
+        if (card.CardColorList.Count == 0 && !OfficialRuleDomainBehaviorCatalog.IsTokenCard(card))
         {
             violations.Add(new CatalogSchemaViolation(cardNo, nameof(card.CardColorList), "At least one color value is required."));
         }

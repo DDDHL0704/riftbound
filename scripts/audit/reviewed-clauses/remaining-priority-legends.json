@@ -823,7 +823,7 @@
             "requiredControlledBattlefieldStaticAbilityKind": "",
             "powerCost": 1,
             "grantedCombatKeyword": "",
-            "createdBattlefieldEquipmentTokenCardNo": "RAD·T01",
+            "createdBattlefieldEquipmentTokenCardNo": "RAD·T02",
             "flow": "UNIT_EFFECT",
             "exhaustsSourceAsCost": true
           }
