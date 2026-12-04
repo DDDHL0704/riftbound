@@ -22,11 +22,8 @@
   min-width: 0;
   display: grid;
   grid-template-rows: 34px auto minmax(0, 1fr) auto calc(var(--hand-w) * var(--card-ratio) * 0.6);
-  background:
-    radial-gradient(ellipse 55% 38% at 50% 50%, rgba(183, 139, 255, 0.13), transparent 70%),
-    radial-gradient(ellipse 80% 60% at 50% 100%, rgba(240, 181, 74, 0.07), transparent 70%),
-    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(111, 208, 238, 0.07), transparent 70%),
-    linear-gradient(180deg, #1a1530, #1c1630 50%, #1d1729);
+  /* The mat the player picked (table-look.css). */
+  background: var(--mat);
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
 }
@@ -38,8 +35,8 @@
   top: 50%;
   height: 2px;
   transform: translateY(-1px);
-  background: linear-gradient(90deg, transparent, rgba(183, 139, 255, 0.55) 30%, rgba(255, 241, 184, 0.5) 50%, rgba(183, 139, 255, 0.55) 70%, transparent);
-  box-shadow: 0 0 18px rgba(183, 139, 255, 0.45);
+  background: linear-gradient(90deg, transparent, rgba(var(--mat-seam), 0.55) 30%, rgba(255, 241, 184, 0.5) 50%, rgba(var(--mat-seam), 0.55) 70%, transparent);
+  box-shadow: 0 0 18px rgba(var(--mat-seam), 0.45);
   opacity: 0.55;
   pointer-events: none;
 }

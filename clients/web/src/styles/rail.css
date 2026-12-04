@@ -619,11 +619,8 @@ body:has(.decide .decide__body > *) .rail__title {
 }
 /* A face-down card: the card back, its pattern scaled down to the crop. */
 .log__thumb.card__back {
-  border: 1px solid #5a4880;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(240, 181, 74, 0.45) 0 2px, transparent 3px),
-    radial-gradient(circle at 50% 50%, transparent 4px, rgba(183, 139, 255, 0.55) 4.5px, transparent 6px),
-    repeating-linear-gradient(45deg, #3a2b58 0 2px, #261c3b 2px 4px);
+  border: 1px solid var(--back-edge);
+  background: var(--back-mini);
 }
 .log__item--chat.is-opp {
   color: var(--glacier);
