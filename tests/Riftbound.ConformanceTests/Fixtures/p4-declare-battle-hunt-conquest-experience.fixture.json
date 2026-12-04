@@ -21,8 +21,8 @@
     },
     {
       "source": "https://cdn.playloltcg.com/lol/2026/10/2026-10-10/a21ead876c6b44d6abe386b6ae54ea28.pdf",
-      "locator": "Current CN core 190.3-190.4, 468.1-468.7, 471.1; SHA256 d6fd7140f106f9b5b3dc0d5817fd040110fe870a6da9ee335ba7f4f70f892d11; physical pages 28-29,94-95",
-      "note": "Scoped current correction: real battlefield and explicit unit locations after completed duel; cleanup precedes result/control/conquest and battle closes last. Original seed, commands, damage, Hunt, survival and historical evidence remain; no whole-card certification."
+      "locator": "Current CN core 383.3, 468.1–468.7, 471.2.a, 823.1–823.1.c.1",
+      "note": "Hunt enters the chain after conquest. Both players pass before the experience is gained and the battle closes."
     }
   ],
   "roomId": "p4-declare-battle-hunt-conquest-experience-room",
@@ -164,10 +164,24 @@
           "COMBAT_ASSIGNMENT"
         ]
       }
+    },
+    {
+      "playerId": "P1",
+      "clientIntentId": "hunt-conquest-pass-p1",
+      "cmd": {
+        "cmdType": "PASS_PRIORITY"
+      }
+    },
+    {
+      "playerId": "P2",
+      "clientIntentId": "hunt-conquest-pass-p2",
+      "cmd": {
+        "cmdType": "PASS_PRIORITY"
+      }
     }
   ],
   "expected": {
-    "finalTick": 1,
+    "finalTick": 3,
     "eventKinds": [
       "BATTLE_DECLARED",
       "DAMAGE_APPLIED",
@@ -179,6 +193,12 @@
       "BATTLEFIELD_CONTROL_RESOLVED",
       "BATTLEFIELD_CONQUERED",
       "SCORE_GAINED",
+      "TRIGGER_QUEUED",
+      "TRIGGERS_MOVED_TO_STACK",
+      "PRIORITY_PASSED",
+      "PRIORITY_PASSED",
+      "STACK_ITEM_RESOLVED",
+      "TRIGGER_RESOLVED",
       "EXPERIENCE_GAINED",
       "BATTLE_CLOSED"
     ],
@@ -306,9 +326,49 @@
         "sequence": 10
       },
       {
-        "kind": "EXPERIENCE_GAINED",
+        "kind": "TRIGGER_QUEUED",
         "tick": 1,
         "sequence": 11,
+        "payload": {
+          "sourceObjectId": "P1-BATTLEFIELD-GLUTTONOUS-TOADFROG",
+          "triggeredByEventKind": "BATTLEFIELD_CONQUERED"
+        }
+      },
+      {
+        "kind": "TRIGGERS_MOVED_TO_STACK",
+        "tick": 1,
+        "sequence": 12
+      },
+      {
+        "kind": "PRIORITY_PASSED",
+        "tick": 2,
+        "sequence": 13,
+        "payload": {
+          "playerId": "P1"
+        }
+      },
+      {
+        "kind": "PRIORITY_PASSED",
+        "tick": 3,
+        "sequence": 14,
+        "payload": {
+          "playerId": "P2"
+        }
+      },
+      {
+        "kind": "STACK_ITEM_RESOLVED",
+        "tick": 3,
+        "sequence": 15
+      },
+      {
+        "kind": "TRIGGER_RESOLVED",
+        "tick": 3,
+        "sequence": 16
+      },
+      {
+        "kind": "EXPERIENCE_GAINED",
+        "tick": 3,
+        "sequence": 17,
         "payload": {
           "playerId": "P1",
           "sourceObjectId": "P1-BATTLEFIELD-GLUTTONOUS-TOADFROG",
@@ -319,8 +379,8 @@
       },
       {
         "kind": "BATTLE_CLOSED",
-        "tick": 1,
-        "sequence": 12
+        "tick": 3,
+        "sequence": 18
       }
     ],
     "promptActions": {

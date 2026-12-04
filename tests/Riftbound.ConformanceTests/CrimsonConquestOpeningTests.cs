@@ -9,6 +9,73 @@ namespace Riftbound.ConformanceTests;
 public sealed class CrimsonConquestOpeningTests
 {
     [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public async Task ConquestHuntResolvesOncePerTriggerFromOpening(bool sameBattlefield, int expectedGains)
+    {
+        const string hunterCard = "UNL-094/219", treantCard = "UNL-029/219", fieldCard = "OGN·294/298";
+        var game = await BattlefieldOpening.Start($"crimson-hunt-{sameBattlefield}", "OGN·276/298", fieldCard,
+            p1Roles: ("OGN·249/298", "OGN·041/298"),
+            p1MainCards: [hunterCard, hunterCard, hunterCard, treantCard, treantCard, treantCard]);
+        var hunter = await PlayToBase(hunterCard, 2);
+        var treant = await PlayToBase(treantCard, 4, needsRedPower: true);
+        var field = game.Battlefield("P2", fieldCard);
+        var before = game.State.PlayerExperience.GetValueOrDefault("P1");
+        var prefix = game.Events.Count();
+        await game.Act("P1", new MoveUnitCommand(hunter, "BASE", $"BATTLEFIELD:{field}",
+            SourceObjectIds: sameBattlefield ? [hunter, treant] : [hunter]));
+        while (game.State.FocusPlayerId is { } focus)
+            await game.Act(focus, new PassFocusCommand());
+
+        Assert.Equal("P1", game.State.BattlefieldStates[field].ControllerId);
+        Assert.Equal(sameBattlefield ? field : null, game.State.ObjectLocations[treant].BattlefieldObjectId);
+        Assert.Equal(before, game.State.PlayerExperience.GetValueOrDefault("P1"));
+        var triggers = game.Events.Skip(prefix).Where(e => e.Kind == "TRIGGER_QUEUED"
+            && Equals(e.Payload.GetValueOrDefault("sourceObjectId"), hunter)
+            && Equals(e.Payload.GetValueOrDefault("triggeredByEventKind"), "BATTLEFIELD_CONQUERED")).ToArray();
+        Assert.Equal(expectedGains, triggers.Length);
+        Assert.Equal(expectedGains, triggers.Select(e => e.Payload["triggerId"]).Distinct().Count());
+        await game.RestoreFromJournal();
+        await ResolveConquest(game, treant);
+
+        Assert.Equal(before + expectedGains, game.State.PlayerExperience["P1"]);
+        Assert.Contains("GAINED_EXPERIENCE_THIS_TURN:P1", game.State.UntilEndOfTurnEffects);
+        var gains = game.Events.Skip(prefix).Where(e => e.Kind == "EXPERIENCE_GAINED"
+            && Equals(e.Payload.GetValueOrDefault("sourceObjectId"), hunter)).ToArray();
+        Assert.Equal(expectedGains, gains.Length);
+        Assert.All(gains, gain => Assert.Equal(1, gain.Payload["amount"]));
+        await game.Replay();
+
+        async Task<string> PlayToBase(string cardNo, int mana, bool needsRedPower = false)
+        {
+            for (var round = 0; round < 15; round++)
+            {
+                var zones = game.State.PlayerZones["P1"];
+                var id = zones.Hand.FirstOrDefault(id => game.State.CardObjects[id].CardNo == cardNo);
+                var runes = zones.Base.Select(id => game.State.CardObjects[id])
+                    .Where(card => !card.IsExhausted && card.Tags.Contains(CardObjectTags.RuneCard)).ToArray();
+                var powerRune = needsRedPower ? runes.FirstOrDefault(rune => rune.Tags.Contains("COLOR:red")) : null;
+                if (id is not null && runes.Length >= mana + (needsRedPower ? 1 : 0)
+                    && (!needsRedPower || powerRune is not null))
+                {
+                    var costs = runes.Where(rune => rune.ObjectId != powerRune?.ObjectId).Take(mana)
+                        .Select(rune => $"TAP_RUNE:{rune.ObjectId}").ToList();
+                    if (powerRune is not null) costs.Add($"RECYCLE_RUNE:{powerRune.ObjectId}");
+                    var play = new PlayCardCommand(id, cardNo, [], Destination: "BASE", OptionalCosts: costs);
+                    var quote = await game.Quote("P1", play);
+                    Assert.True(quote.CanPay, quote.Message);
+                    await game.Act("P1", play);
+                    await game.PassResponses();
+                    await game.Round();
+                    return id;
+                }
+                await game.Round();
+            }
+            throw new InvalidOperationException($"Could not play {cardNo} from the opening.");
+        }
+    }
+
+    [Theory]
     [InlineData("base", 1)]
     [InlineData("other-battlefield", 1)]
     [InlineData("same-battlefield", 2)]
