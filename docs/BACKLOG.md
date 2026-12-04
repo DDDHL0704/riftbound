@@ -1320,6 +1320,16 @@ M 已核对旧远端分支、Windows 本地提交与脏树、主目录半途 che
 - [x] **战场上的结算提示（12-04，`web/conquer-hint`）**：
   - 我方单位在一处争夺中、不由我控制、又没有对手单位的战场时，战场卡中央写这次征服的结果：「征服 +1 分」；本回合已在此得分时写「征服，本回合不再得分」；到了最后一分，本回合还有别的战场没得过分时写「征服，最后一分改为抽一张牌」，否则写「征服 +1 分，获胜」。依据核心 470–473、473.1.b，口径与引擎战场得分一致。
   - 法术对决期间，在对决所在的战场标出「你持有焦点」或「对手持有焦点」；轮到我让过时，那里换成「让过焦点」按钮，行动区原来的按钮保留。只读 `timing.spellDuel` 和 `timing.focusPlayerId`。
+- [x] **借鉴同类产品的对局体验（12-04，前三批）**：
+  - 现开开包改成逐张翻牌的开包仪式。[#916](https://github.com/DDDHL0704/riftbound/pull/916)
+  - 对局记录每行带动作图标和卡图缩略，付费写清横置、回收了哪些符文。[#917](https://github.com/DDDHL0704/riftbound/pull/917)
+  - 目标可选、不选也照常结算的技能（如迦娜），按钮写「不选目标，继续结算」，不再写「放弃」。[#920](https://github.com/DDDHL0704/riftbound/pull/920)
+  - 回退生效时播放倒转表盘特效。[#921](https://github.com/DDDHL0704/riftbound/pull/921)
+  - 按 ? 打开一屏操作速查，右栏加全屏按钮，快捷键统一收进 `table/shortcuts.ts`。[#923](https://github.com/DDDHL0704/riftbound/pull/923)
+  - 每局开场先亮出双方战场，再宣布先后手。[#924](https://github.com/DDDHL0704/riftbound/pull/924)
+  - 设置里自选桌垫和卡背，都用 CSS 画，不用图片。[#943](https://github.com/DDDHL0704/riftbound/pull/943)
+  - 对局中按 ⌘K、Ctrl+K 或 / 查任意卡牌，可以固定在右栏。[#944](https://github.com/DDDHL0704/riftbound/pull/944)
+  - 现开组牌改成按领域铺开的大卡图卡池，加卡组工作区（列表、卡图、统计三种视图，可撤销重做）。[#945](https://github.com/DDDHL0704/riftbound/pull/945)
 - [ ] **服务端补投影：征服的得分结果**：有些卡牌的静态效果会阻止战场得分，或在前几回合把得分改为抽牌（引擎 `TryBuildBattlefieldScorePreventedEvent`、`EarlyBattlefieldScoreBecomesDraw`）。快照里没有这些信息，前端的征服提示仍会写「+1 分」。建议在 `table.battlefields[]` 上给出每位玩家此刻征服这里的结果（得分、已得过、改为抽牌、被阻止）；有了以后前端直接显示，不再自己推算。
 - [ ] **待确认：最后一分条款正文**：`data/official` 只有核心规则条款索引，没有 473.1.b 的中文正文。前端最后一分提示按引擎现有实现：分数到了胜利分减一时，征服要本回合每个战场都已得过分才算分，否则改为抽一张牌。拿到官方中文正文后复核文案。
 - [x] **对局体验评估的前五项（12-01，P 线评估，报告在用户文档目录 `01_项目/Riftbound/体验评估`）**：
