@@ -78,12 +78,10 @@
   border-radius: inherit;
   object-fit: cover;
 }
+/* The back the player picked (table-look.css). */
 .card__back {
-  background:
-    radial-gradient(circle at 50% 50%, transparent 26%, rgba(183, 139, 255, 0.35) 27%, transparent 30%),
-    radial-gradient(circle at 50% 50%, rgba(240, 181, 74, 0.25), transparent 60%),
-    repeating-linear-gradient(45deg, #2b2042 0 6px, #231a37 6px 12px);
-  border: 2px solid #45365f;
+  background: var(--back);
+  border: 2px solid var(--back-edge);
 }
 .card__fallback {
   display: grid;
