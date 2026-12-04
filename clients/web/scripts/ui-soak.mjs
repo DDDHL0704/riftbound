@@ -78,28 +78,34 @@ const STEP = async () => {
       return "sealed:submit";
     }
     if (!document.querySelector(".db__problems") || window.__soakSubmitted === game) return null;
-    const tab = (name) => [...document.querySelectorAll(".db__tab")].find((t) => t.textContent.startsWith(name));
-    const count = (name) => tab(name)?.querySelector("small")?.textContent.split("/").map((n) => parseInt(n, 10)) ?? [0, 0];
-    const main = tab("主牌");
+    const kind = (name) => [...document.querySelectorAll(".sb__kinds button")].find((t) => t.textContent === name);
+    const count = (name) =>
+      [...document.querySelectorAll(".sb__slot")]
+        .find((s) => s.querySelector("span")?.textContent === name)
+        ?.querySelector("b")
+        ?.textContent.split("/")
+        .map((n) => parseInt(n, 10)) ?? [0, 0];
+    const main = kind("主牌");
     if (main) {
       main.click();
       await sleep(60);
       for (let tries = 0; tries < 300 && count("主牌")[0] < 25; tries++) {
-        const open = [...document.querySelectorAll(".db__grid .db__tile:not(.is-dim) .db__art")];
+        const open = [...document.querySelectorAll(".sb__pool .sb__card:not(.is-out):not(.is-warn):not([aria-disabled])")];
         if (!open.length) break;
         open[0].click();
         await sleep(20);
       }
-      tab("符文").click();
+      kind("符文").click();
       await sleep(60);
-      btns(".db__filters .chip").find((b) => b.textContent.includes("平均分配"))?.click();
+      btns(".sb__bar .chip").find((b) => b.textContent.includes("平均分配"))?.click();
       await sleep(60);
     }
-    tab("战场").click();
+    // A deck locked after a skipped opening shows only the battlefields, without the type tabs.
+    kind("战场")?.click();
     await sleep(60);
     for (let tries = 0; tries < 6 && count("战场")[0] < count("战场")[1]; tries++) {
-      // The blank battlefield is always last and never runs out.
-      [...document.querySelectorAll(".db__grid .db__art")].at(-1)?.click();
+      // The blank battlefield never runs out.
+      document.querySelector('.sb__pool .sb__card[aria-label^="空白战场"]')?.click();
       await sleep(40);
     }
     return "sealed:build";
