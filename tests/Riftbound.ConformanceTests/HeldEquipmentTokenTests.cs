@@ -46,6 +46,7 @@ public sealed class HeldEquipmentTokenTests
         var bombs = Bombs(game.State); Assert.Equal(3, bombs.Length);
         Assert.All(bombs, id => {
             var bomb = game.State.CardObjects[id];
+            Assert.Equal("RAD·T02", bomb.CardNo);
             Assert.Equal(P6TokenFactoryCatalog.BombTokenCardNo, bomb.TokenFactoryCardNo);
             Assert.Equal("P1", bomb.OwnerId); Assert.Equal("P1", bomb.ControllerId);
             Assert.False(bomb.IsExhausted); Assert.Contains(CardEquipmentKeywordNames.Deploy, bomb.Tags);

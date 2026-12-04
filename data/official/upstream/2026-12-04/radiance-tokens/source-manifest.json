@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "api": "https://lol-api.playloltcg.com/xcx/card/searchCardCraftWeb",
+  "fetchedAtUtc": "2026-12-04T05:24:59.313044+00:00",
+  "request": {
+    "pageNum": 1,
+    "pageSize": 100,
+    "searchContent": "RAD·T",
+    "cardCategoryList": [],
+    "cardColorList": [],
+    "rarityList": [],
+    "productCodeList": []
+  },
+  "requestSha256": "a70139510f4f905111242ca4b86417b85d39d48b94408e551df27cbc1ee1eead",
+  "responseSha256": "52fd3a363f1d8e2bd3851967b9b1f0ca6d9ae552698377625377a3fd8ab9191f",
+  "snapshotPath": "data/official/upstream/2026-12-04/radiance-tokens/card-catalog.zh-CN.json",
+  "snapshotSha256": "1134917fc94c9b74a95c0b7a862ed6162fde32dfafb13c5a5337649c0da3e655",
+  "records": [
+    {
+      "id": 40783,
+      "cardNo": "RAD·T01·SC",
+      "faceUrl": "https://cdn.playloltcg.com/lol/card/20261029/95b3ae91754c4bf4a97a4afba85ef608.png"
+    },
+    {
+      "id": 40784,
+      "cardNo": "RAD·T02·SC",
+      "faceUrl": "https://cdn.playloltcg.com/lol/card/20261029/5c149742af504c87b733288ae40320b3.png"
+    },
+    {
+      "id": 40785,
+      "cardNo": "RAD·T05·SC",
+      "faceUrl": "https://cdn.playloltcg.com/lol/card/20261029/792ca04153e44b4b8f3bb39027129104.png"
+    },
+    {
+      "id": 40786,
+      "cardNo": "RAD·T06·SC",
+      "faceUrl": "https://cdn.playloltcg.com/lol/card/20261029/780ad2c4f7654c2e966c7d69e6f1f8e5.png"
+    },
+    {
+      "id": 40787,
+      "cardNo": "RAD·T07·SC",
+      "faceUrl": "https://cdn.playloltcg.com/lol/card/20261029/b2aa70cfe39e4e37971c8986c06b8ad5.png"
+    }
+  ],
+  "omittedRecordFields": [
+    "cardEffect",
+    "flavorText",
+    "cardQaList",
+    "errata"
+  ]
+}

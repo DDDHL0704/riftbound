@@ -21,6 +21,7 @@ public sealed class RadZiggsPartyTests
         Assert.Equal(5, game.State.CardObjects["UNIT"].Power);
         Assert.Equal(15, game.State.RunePools["P1"].Mana); Assert.Equal(19, game.State.RunePools["P1"].TotalPower);
         var bomb = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.BombTokenCardNo);
+        Assert.Equal("RAD·T02", bomb.CardNo);
         Assert.Equal(new ObjectLocationState("P1", "BATTLEFIELD", "OTHER"), game.State.ObjectLocations[bomb.ObjectId]);
         Assert.Contains(CardObjectTags.EquipmentCard, bomb.Tags); Assert.Contains(CardEquipmentKeywordNames.Deploy, bomb.Tags);
         await game.Replay();

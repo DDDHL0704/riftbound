@@ -144,6 +144,7 @@ public sealed class RadSpellBatchTests
         await game.Top();
         Assert.Equal("OTHER", game.State.ObjectLocations["ALLY"].BattlefieldObjectId);
         var bomb = Assert.Single(game.State.PlayerZones["P1"].Battlefields, id => game.State.CardObjects[id].Tags.Contains(CardEquipmentKeywordNames.Deploy));
+        Assert.Equal("RAD·T02", game.State.CardObjects[bomb].CardNo);
         Assert.Equal("OTHER", game.State.ObjectLocations[bomb].BattlefieldObjectId);
         await Reject(SpellPosition("RAD·096/167"), "P1", new PlayCardCommand("SPELL", "RAD·096/167", ["ALLY", "OTHER"], Destination: "BATTLEFIELD:UNKNOWN"));
     }
