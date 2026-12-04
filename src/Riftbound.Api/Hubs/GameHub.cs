@@ -495,6 +495,20 @@ public sealed class GameHub(
         }
     }
 
+    public async Task<EventHistoryPageDto> RequestEventHistory(string roomId, long afterStep, int limit)
+    {
+        if (!Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var bound) || bound is not string playerId)
+            return new(null, 0, null, [], new ErrorDto(ErrorCodes.AuthenticationRequired, "请先连接并完成身份认证。"));
+
+        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+            || joined is not RoomMembership room || room.RoomId != roomId
+            || PlayerIdentityService.NormalizeHandle(room.PlayerId) != playerId
+            || await sessions.FindAsync(roomId, Context.ConnectionAborted) is not { } session)
+            return new(null, 0, null, [], new ErrorDto(ErrorCodes.PlayerNotInRoom, "请先入座再读取对局记录。"));
+
+        return await session.ReadEventHistoryAsync(room.PlayerId, afterStep, limit, Context.ConnectionAborted);
+    }
+
     public async Task<PromptDiagnosticsDto?> RequestPromptDiagnostics(string roomId)
     {
         if (!Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var bound) || bound is not string playerId)
@@ -658,7 +672,7 @@ public sealed class GameHub(
             return;
         }
 
-        await SendEvents(roomId, MessageType.EVENTS, result);
+        await SendEvents(result);
 
         foreach (var (snapshotPlayerId, snapshot) in result.Snapshots)
         {
@@ -813,7 +827,7 @@ public sealed class GameHub(
 
         if (!duplicateSealedSubmission && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
         {
-            await SendEvents(roomId, EventMessageType(command, result), result);
+            await SendEvents(result);
 
             foreach (var (snapshotPlayerId, snapshot) in result.Snapshots)
             {
@@ -857,27 +871,10 @@ public sealed class GameHub(
                 eventRefs: CommandReceiptFollowups.EventRefs(receiptEvents, result.ServerTick)));
     }
 
-    private static MessageType EventMessageType(GameCommand command, ResolutionResult result)
+    private async Task SendEvents(ResolutionResult result)
     {
-        if (command is not ReadyCommand)
-        {
-            return MessageType.EVENTS;
-        }
-
-        return result.Events.Any(gameEvent => string.Equals(gameEvent.Kind, "MATCH_STARTED", StringComparison.Ordinal))
-            ? MessageType.START
-            : MessageType.READY;
-    }
-
-    private async Task SendEvents(string roomId, MessageType type, ResolutionResult result)
-    {
-        if (result.Events.Count == 0) return;
-        foreach (var viewer in result.State.Seats.Keys)
-        {
-            var events = GameEventObjectRefProjector.ProjectEvents(result.Events, result.State, viewer);
-            await Clients.Group(PlayerGroup(roomId, viewer)).Events(new WsServerMessage(
-                type, roomId, viewer, result.ServerTick, events));
-        }
+        foreach (var message in result.EventMessages)
+            await Clients.Group(PlayerGroup(message.RoomId, message.PlayerId)).Events(message);
     }
 
     private string NormalizeRoomPlayerId(string playerId) => playerIdentity is null

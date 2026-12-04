@@ -82,9 +82,16 @@ internal static class SealedSeriesSqlAcceptance
                 var cold = MatchSession.Restore(frame, engine, NoopMatchJournal.Instance, players);
                 await cold.ReconnectPlayerAsync("alice", alice.ReconnectToken, default);
                 foreach (var player in new[] { "alice", "bob" })
+                {
                     Check(JsonSerializer.Serialize(cold.SnapshotFor(player).SealedPool, Json)
                         == JsonSerializer.Serialize(live.SnapshotFor(player).SealedPool, Json),
                         $"Cold recovery changed {player}'s reused pool.");
+                    var liveHistory = await live.ReadEventHistoryAsync(player, 0, 100, default);
+                    var coldHistory = await cold.ReadEventHistoryAsync(player, 0, 100, default);
+                    Check(liveHistory.Batches.Count > 0
+                        && JsonSerializer.Serialize(liveHistory, Json) == JsonSerializer.Serialize(coldHistory, Json),
+                        $"Cold recovery changed {player}'s event history.");
+                }
                 await File.WriteAllTextAsync(Path.Combine(folder, "receipt.json"), JsonSerializer.Serialize(new
                 {
                     status = "PASSED_SEALED_POOL_REUSE_AND_COLD_RECOVERY",

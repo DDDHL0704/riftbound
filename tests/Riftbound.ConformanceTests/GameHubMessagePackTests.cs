@@ -108,6 +108,27 @@ public sealed class GameHubMessagePackTests
         Assert.Equal(mapped.OptionalCosts, request.Command.OptionalCosts);
     }
 
+    [Fact]
+    public void EventHistoryCompletionMatchesEventsInJsonAndMessagePack()
+    {
+        var (json, messagePack) = Protocols();
+        var batch = new WsServerMessage(MessageType.EVENTS, "room", "P1", 42,
+            new[] { new GameEvent("CARD_DRAWN", "抽牌", new Dictionary<string, object?> { ["sourceObjectId"] = "HIDDEN" }) })
+            { EventPosition = new(1, 13, 10, 2, "P1", 2, "P1") };
+        var completion = CompletionMessage.WithResult("history", new EventHistoryPageDto(1, 13, null, [batch]));
+        foreach (var protocol in new[] { json, messagePack })
+        {
+            var bytes = new ReadOnlySequence<byte>(protocol.GetMessageBytes(completion));
+            Assert.True(protocol.TryParseMessage(ref bytes, new Binder([], typeof(JsonElement)), out var decoded));
+            Assert.True(bytes.IsEmpty);
+            var response = Assert.IsType<JsonElement>(Assert.IsType<CompletionMessage>(decoded).Result);
+            var historical = response.GetProperty("batches")[0];
+            var live = ReadInvocation(protocol, new InvocationMessage("Events", [batch]), typeof(JsonElement));
+            Assert.True(JsonElement.DeepEquals(historical, Assert.IsType<JsonElement>(Assert.Single(live.Arguments))));
+            Assert.Equal(13, historical.GetProperty("eventPosition").GetProperty("step").GetInt64());
+        }
+    }
+
     private static (IHubProtocol Json, IHubProtocol MessagePack) Protocols()
     {
         var json = new JsonHubProtocolOptions();
@@ -126,10 +147,10 @@ public sealed class GameHubMessagePackTests
         return Assert.IsType<InvocationMessage>(decoded);
     }
 
-    private sealed class Binder(Type[] parameterTypes) : IInvocationBinder
+    private sealed class Binder(Type[] parameterTypes, Type? returnType = null) : IInvocationBinder
     {
         public IReadOnlyList<Type> GetParameterTypes(string methodName) => parameterTypes;
-        public Type GetReturnType(string invocationId) => throw new NotSupportedException();
+        public Type GetReturnType(string invocationId) => returnType ?? throw new NotSupportedException();
         public Type GetStreamItemType(string streamId) => throw new NotSupportedException();
     }
 }
