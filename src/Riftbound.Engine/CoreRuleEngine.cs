@@ -30003,7 +30003,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyList<string> destroyedObjectIds,
         int drawCount)
     {
-        if (drawCount <= 0)
+        // A PLAY_DRAW grant uses DrawCount when the later unit-play trigger resolves.
+        if (drawCount <= 0 || behavior.TurnUnitPlayGrantKind == "PLAY_DRAW")
         {
             return false;
         }

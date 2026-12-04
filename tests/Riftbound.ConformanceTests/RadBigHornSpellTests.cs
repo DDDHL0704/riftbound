@@ -12,27 +12,53 @@ public sealed class RadBigHornSpellTests
     [Fact]
     public async Task BigHornDrawsForExactlyTheNextThreeFriendlyUnitPlays()
     {
-        var initial = AddUnits(TurnUnitPlayGrantsTests.Position(Spell), "UNIT2", "UNIT3", "UNIT4", "UNIT5");
+        var initial = AddUnits(TurnUnitPlayGrantsTests.Position(Spell), "UNIT2", "UNIT3", "UNIT4");
         var driver = new StandbyDefendObserverTests.Driver(initial);
 
         await driver.Act("P1", new PlayCardCommand("GRANT", Spell, []));
+        var beforeResolution = driver.State.PlayerZones["P1"];
         await driver.Top();
+        Assert.DoesNotContain(driver.Events(), e => e.Event.Kind == "CARD_DRAWN");
+        Assert.Equal(beforeResolution.Hand, driver.State.PlayerZones["P1"].Hand);
+        Assert.Equal(beforeResolution.MainDeck, driver.State.PlayerZones["P1"].MainDeck);
         Assert.Equal(3, DrawGrants(driver.State));
-        var drawsBeforeUnits = Draws(driver);
 
-        foreach (var (id, expectedRemaining) in new[] {
-            ("UNIT", 2), ("UNIT2", 1), ("UNIT3", 0) })
+        foreach (var (id, expectedRemaining) in new[] { ("UNIT", 2), ("UNIT2", 1), ("UNIT3", 0) })
         {
-            await driver.Act("P1", new PlayCardCommand(id, UnitCard, [], Destination: "BASE"));
+            var played = await driver.Act("P1", new PlayCardCommand(id, UnitCard, [], Destination: "BASE"));
+            Assert.DoesNotContain(played.Events, e => e.Kind == "CARD_DRAWN");
             Assert.Single(driver.State.StackItems, item => item.TurnUnitPlayDraw?.Grant.Kind == "PLAY_DRAW");
             Assert.Equal(expectedRemaining, DrawGrants(driver.State));
-            await driver.Top();
+            var resolved = await driver.Top();
+            var draw = Assert.Single(resolved.Events, e => e.Kind == "CARD_DRAWN");
+            Assert.Equal("P1", draw.Payload["playerId"]);
+            Assert.Equal(1, Convert.ToInt32(draw.Payload["count"]));
         }
 
         await driver.Act("P1", new PlayCardCommand("UNIT4", UnitCard, [], Destination: "BASE"));
         Assert.Equal(0, DrawGrants(driver.State));
         Assert.DoesNotContain(driver.State.StackItems, item => item.TurnUnitPlayDraw?.Grant.Kind == "PLAY_DRAW");
-        Assert.Equal(drawsBeforeUnits + 3, Draws(driver));
+        Assert.Equal(3, Draws(driver));
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
+    [Fact]
+    public async Task BigHornLosesUnusedDrawGrantsAtTurnEnd()
+    {
+        var initial = TurnUnitPlayGrantsTests.Position(Spell);
+        var driver = new StandbyDefendObserverTests.Driver(initial);
+
+        await driver.Act("P1", new PlayCardCommand("GRANT", Spell, []));
+        await driver.Top();
+        await driver.Act("P1", new PlayCardCommand("UNIT", UnitCard, [], Destination: "BASE"));
+        await driver.Top();
+        Assert.Equal(2, DrawGrants(driver.State));
+
+        var next = await driver.Act("P1", new EndTurnCommand());
+        await TurnSequenceTestDriver.Complete(next, (player, command) => new(driver.Act(player, command)));
+
+        Assert.Equal(initial.TurnNumber + 1, driver.State.TurnNumber);
+        Assert.Equal(0, DrawGrants(driver.State));
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }
 
