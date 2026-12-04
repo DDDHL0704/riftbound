@@ -1,0 +1,122 @@
+/* ---------- room code (ui/RoomCode.tsx): a click copies it, and 已复制 shows in its place ---------- */
+/* Reads as the text around it; the size and face come from where it sits (.setup__code, .rooms__code). */
+.roomcode {
+  position: relative;
+  display: inline-grid;
+  padding: 0;
+  border: 0;
+  background: none;
+  letter-spacing: inherit;
+  cursor: copy;
+}
+/* Code and confirmation share one cell, so the swap never moves what is beside them. */
+.roomcode__text,
+.roomcode::after {
+  grid-area: 1 / 1;
+  transition: opacity 0.15s ease-out;
+}
+.roomcode__text {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.roomcode:hover .roomcode__text,
+.roomcode:focus-visible .roomcode__text {
+  color: var(--brass);
+}
+.roomcode::after {
+  /* Left out of the button's accessible name; the live region below announces the copy. */
+  content: "已复制";
+  content: "已复制" / "";
+  place-self: center;
+  font-family: var(--font-ui);
+  font-size: max(12px, 0.42em);
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--brass);
+  opacity: 0;
+  pointer-events: none;
+}
+.roomcode.is-copied .roomcode__text {
+  opacity: 0;
+}
+.roomcode.is-copied::after {
+  opacity: 1;
+}
+/* The rail footer is crowded: there the code shrinks from its end instead of vanishing behind the footer's ellipsis. */
+.rail__foot .roomcode {
+  max-width: 100%;
+  grid-template-columns: minmax(0, max-content);
+  vertical-align: bottom;
+}
+.rail__foot .roomcode__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roomcode__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- table rail: folds to a strip (ui/table/railFold.ts) ---------- */
+/* Everything sized beside the rail reads --rail-w, so the board and the floating boxes widen with it. */
+html[data-rail="folded"] {
+  --rail-w: 24px;
+}
+.rail__strip {
+  display: none;
+}
+.rail.is-folded {
+  display: block;
+  overflow: hidden;
+}
+.rail.is-folded > :not(.rail__strip) {
+  display: none;
+}
+.rail.is-folded > .rail__strip {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 16px 0 0;
+  border: 0;
+  background: var(--ink);
+  color: var(--muted);
+  cursor: pointer;
+}
+.rail__strip:hover,
+.rail__strip:focus-visible {
+  background: var(--glass);
+  color: var(--text);
+}
+.rail__strip.is-active {
+  box-shadow: inset 3px 0 0 var(--brass);
+  background: linear-gradient(90deg, rgba(226, 176, 74, 0.16), transparent);
+  color: var(--brass);
+}
+
+/* The turn line shares the head's first row with the tool buttons, so it wraps before them however many there are. */
+.rail .rail__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+}
+.rail .rail__head > * {
+  grid-column: 1 / -1;
+}
+.rail .rail__tools {
+  position: static;
+  grid-column: 2;
+  grid-row: 1;
+  margin: -6px -8px 0 0;
+}
+.rail .rail__turn {
+  grid-column: 1;
+  grid-row: 1;
+  padding-right: 0;
+}

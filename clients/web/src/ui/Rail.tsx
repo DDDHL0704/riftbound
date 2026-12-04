@@ -20,6 +20,8 @@ import { practiceHandle, usePractice } from "../ai/practice";
 import type { CardChoice } from "./table/cardChoice";
 import type { PointedLink } from "./table/hooks";
 import { ChatBox } from "./Danmaku";
+import { RoomCode } from "./RoomCode";
+import { useRailFold } from "./table/railFold";
 import { actionOf, LogIcon } from "./LogIcon";
 import { itemised, LogText, PaymentText, RevealedCards } from "./LogLine";
 
@@ -124,9 +126,25 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const fullscreen = useFullscreen();
+  const [folded, setFolded] = useRailFold();
+  // The tour points at the rail, so it opens it (as pinning a card does, below).
+  useEffect(() => {
+    if (panel === "guide") setFolded(false);
+  }, [panel, setFolded]);
 
   return (
-    <aside className="rail" onClick={(e) => e.stopPropagation()}>
+    <aside className={`rail${folded ? " is-folded" : ""}`} onClick={(e) => e.stopPropagation()}>
+      {/* Folded, the rail is this strip; it lights up like the head when the player is to act. */}
+      <button
+        className={`rail__strip${actionable ? " is-active" : ""}`}
+        onClick={() => setFolded(false)}
+        aria-label="展开右栏"
+        title={`展开右栏（${SHORTCUTS.rail.label}）`}
+      >
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M8.5 3.5L4 8l4.5 4.5M12.5 3.5L8 8l4.5 4.5" />
+        </svg>
+      </button>
       <header className={`rail__head${actionable ? " is-active" : ""}`}>
         <div className="rail__tools">
           <button
@@ -161,6 +179,11 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
               </svg>
             </button>
           )}
+          <button className="rail__tool" onClick={() => setFolded(true)} aria-label="收起右栏" title={`收起右栏（${SHORTCUTS.rail.label}）`}>
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M7.5 3.5L12 8l-4.5 4.5M3.5 3.5L8 8l-4.5 4.5" />
+            </svg>
+          </button>
         </div>
         <p className="rail__turn">
           第 {snapshot.turnNumber} 回合，{myTurn ? "你的回合" : "对手回合"}
@@ -206,7 +229,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
       <footer className="rail__foot">
         <ChatBox />
         <span className="muted">
-          房间 {state.roomId}
+          <RoomCode code={state.roomId} />
           {snapshot.series && snapshot.series.bestOf > 1 && ` · 第 ${snapshot.series.gameNumber} 局 ${snapshot.series.wins[meId] ?? 0}:${Object.entries(snapshot.series.wins).find(([id]) => id !== meId)?.[1] ?? 0}`}
         </span>
         <button className="btn btn--ghost btn--small" onClick={() => setPanel(panel === "settings" ? null : "settings")} aria-expanded={panel === "settings"}>
@@ -225,6 +248,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
           <CardSearch
             onPin={(no) => {
               setPinned(no);
+              setFolded(false);
               setPanel(null);
             }}
             onClose={() => setPanel(null)}

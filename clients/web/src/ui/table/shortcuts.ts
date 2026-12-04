@@ -15,6 +15,7 @@ export const SHORTCUTS = {
   cancel: { label: "Esc", keys: ["Escape"], does: "取消选择、关闭菜单" },
   chain: { label: "C", keys: ["c", "C"], does: "查看整条结算链" },
   plays: { label: "H", keys: ["h", "H"], does: "查看对手本局出牌" },
+  rail: { label: "R", keys: ["r", "R"], does: "收起 / 展开右栏" },
   phrases: { label: "1–8", keys: ["1", "2", "3", "4", "5", "6", "7", "8"], does: "弹幕框为空时发常用语" },
   // Option on a Mac, Alt elsewhere, held while clicking; G marks what the pointer is on (ui/table/Pings.tsx).
   ping: {
