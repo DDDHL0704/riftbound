@@ -6,6 +6,7 @@ import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snap
 import { MIX_MAX_PACKS, MIX_MIN_PACKS, packMixLabel, readPoolInfo } from "../game/sealed";
 import { deckProblems, newDeckFrom, parseDeck, saveDeck, useCustomDecks, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
+import { RoomCode } from "./RoomCode";
 import { preloadArt } from "../game/art";
 import { enabledCandidate } from "../game/actions";
 import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
@@ -234,7 +235,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             <ul className="rooms">
               {rooms.map((r) => (
                 <li key={r.roomId}>
-                  <span className="rooms__code">{r.roomId}</span>
+                  <RoomCode className="rooms__code" code={r.roomId} />
                   <span className="muted">
                     {r.hostPlayerId}，{r.seatCount}/{r.capacity} 人
                   </span>
@@ -292,7 +293,7 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
           const pool = readPoolInfo(m.roomId, handle);
           return (
             <li key={m.roomId}>
-              <span className="rooms__code">{m.roomId}</span>
+              <RoomCode className="rooms__code" code={m.roomId} />
               <span className="muted">
                 {others.length ? `对 ${others.join("、")}` : "等待对手"} · {new Date(m.updatedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
               </span>
@@ -435,7 +436,6 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
       return "";
     }
   });
-  const [copied, setCopied] = useState(false);
   const custom = useCustomDecks();
   const [editing, setEditing] = useState<CustomDeck | null>(null);
   const [importing, setImporting] = useState<string | null>(null);
@@ -507,16 +507,7 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
     <main className="gate gate--setup">
       <header className="setup__head">
         <div>
-          <button
-            className="setup__code"
-            title="复制房间号"
-            onClick={() => {
-              void navigator.clipboard?.writeText(state.roomId).then(() => setCopied(true));
-            }}
-          >
-            {state.roomId}
-          </button>
-          {copied && <span className="muted">已复制</span>}
+          <RoomCode code={state.roomId} className="setup__code" />
           {openingTag(snapshot?.openingRule) && (
             <span className="setup__rule" title={OPENING_HINT[snapshot!.openingRule as OpeningRule]}>
               {openingTag(snapshot?.openingRule)}

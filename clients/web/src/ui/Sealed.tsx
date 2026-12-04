@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { client, type ClientState } from "../net/client";
+import { RoomCode } from "./RoomCode";
 import { enabledCandidate } from "../game/actions";
 import { BLANK_BATTLEFIELD, cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
 import { PeekImage } from "./Card";
@@ -125,9 +126,7 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
             现开{snapshot.sealedPacks?.length ? ` · ${snapshot.sealedPacks.map((p) => `${p.setCode}×${p.count}`).join(" + ")}` : ""}
             {bestOf === 3 ? " · 三局两胜" : " · 单局"}
           </p>
-          <button className="setup__code" title="复制房间号" onClick={() => void navigator.clipboard?.writeText(state.roomId)}>
-            {state.roomId}
-          </button>
+          <RoomCode code={state.roomId} className="setup__code" />
         </div>
         {score && (
           <p className="sealed__score" aria-label={`第 ${series!.gameNumber} 局，总比分 ${score.mine} 比 ${score.theirs}`}>
