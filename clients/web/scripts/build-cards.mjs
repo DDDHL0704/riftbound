@@ -148,18 +148,6 @@ for (const card of [...base, ...admittedAdditions().filter((c) => !known.has(c.c
     rarity: RARITY[card.rarity],
   };
 }
-// Stopgap: the engine creates bombs as RAD·T01, but the official number is RAD·T02 (the official RAD·T01 is 战鹰)
-// and no catalog record names RAD·T01, so the table drew bombs without a face. The fields below come from the
-// official CN record (id 40784, read 2026-12-04), its markup written the way the other records write it.
-// Remove once the server numbers bombs RAD·T02 and admits that record.
-cards["RAD·T01"] ??= {
-  name: "炸弹",
-  category: "指示物装备",
-  colors: [],
-  effect: "{{部署}}（仅能将此牌打出到战场上。当对手据守此处时，摧毁此牌。）\n{{绝念>}} 对此处的一名敌方单位造成2点伤害，并摧毁你在此处控制的所有其他“炸弹”。",
-  tag: "炸弹",
-  image: "https://cdn.playloltcg.com/lol/card/20261029/5c149742af504c87b733288ae40320b3.png",
-};
 const unknown = Object.keys(runeCosts).filter((no) => !cards[no]);
 if (unknown.length) console.warn(`build-cards: rune-costs.json names unknown cards: ${unknown.join(", ")}`);
 // public/ also holds the committed art-sw.js; this generated file is git-ignored.
