@@ -234,6 +234,10 @@ public sealed class MatchRewindTests
         Assert.Equal(request, live.SnapshotFor(actor).RewindRequest);
         Assert.Equal(original.Length, journal.Entries.Count);
         var rewound = Accepted(await Send(live, actor, "agree", agreement));
+        var rewoundHistory = await live.ReadEventHistoryAsync(actor, 0, 100, default);
+        var rewindMarker = rewoundHistory.Batches[^1];
+        Assert.Equal("MATCH_REWOUND", Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<GameEvent>>(rewindMarker.Payload)).Kind);
+        Assert.DoesNotContain(target.Step, ActiveHistorySteps(rewoundHistory));
         Assert.Equal(MatchStateHasher.Hash(before.State), MatchStateHasher.Hash(rewound.State));
         Assert.Equal(original, journal.Entries.Take(original.Length));
         var visibleTargets = live.SnapshotFor(actor).RewindTargets!.ToArray();
@@ -250,6 +254,8 @@ public sealed class MatchRewindTests
             Assert.Equal(MatchStateHasher.HashValue(live.PromptFor(player)),
                 MatchStateHasher.HashValue(restored.PromptFor(player)));
         }
+        Assert.Equal(JsonSerializer.Serialize(rewoundHistory, Json),
+            JsonSerializer.Serialize(await restored.ReadEventHistoryAsync(actor, 0, 100, default), Json));
         live = restored;
         Assert.Equal(visibleTargets, live.SnapshotFor(actor).RewindTargets!.ToArray());
         Assert.Equal(rewound.Snapshots[opponent].RewindTargets!.ToArray(),
@@ -266,7 +272,23 @@ public sealed class MatchRewindTests
         var revisit = await Request(live, opponent, "revisit", undo.Step);
         var returned = Accepted(await Send(live, actor, "return", new AcceptRewindCommand(revisit.RequestStep)));
         Assert.Equal(MatchStateHasher.Hash(played.State), MatchStateHasher.Hash(returned.State));
-        await Recover(journal, store, engine);
+        var returnedHistory = await live.ReadEventHistoryAsync(actor, 0, 100, default);
+        var activeSteps = ActiveHistorySteps(returnedHistory);
+        Assert.Contains(target.Step, activeSteps);
+        Assert.DoesNotContain(undo.Step, activeSteps);
+        Assert.DoesNotContain(alternative.EventMessages[0].EventPosition!.Step, activeSteps);
+        var cold = await Recover(journal, store, engine);
+        Assert.Equal(JsonSerializer.Serialize(returnedHistory, Json),
+            JsonSerializer.Serialize(await cold.ReadEventHistoryAsync(actor, 0, 100, default), Json));
+
+        static IReadOnlyList<long> ActiveHistorySteps(EventHistoryPageDto history)
+        {
+            var byStep = history.Batches.Select(batch => batch.EventPosition!).ToDictionary(batch => batch.Step);
+            var steps = new List<long>();
+            for (var step = history.HeadStep; step != 0; step = byStep[step].PreviousStep)
+                steps.Add(step);
+            return steps;
+        }
     }
 
     [Fact]

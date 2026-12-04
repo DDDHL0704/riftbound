@@ -35,8 +35,17 @@ public sealed partial class SealedSubmittedOpeningTests
             await run.Act("bob", Command(await GetDeck("bob", false)));
             await run.Act("alice", new ReadyCommand());
             await run.Act("bob", new ReadyCommand());
-            await run.Act("alice", new SurrenderCommand());
+            var finished = await run.Act("alice", new SurrenderCommand());
+            Assert.All(finished.EventMessages, message => Assert.Equal(1, message.EventPosition!.GameNumber));
+            var betweenGames = await run.Live.ReadEventHistoryAsync("alice", 0, 100, default);
+            Assert.Equal(2, betweenGames.GameNumber);
+            Assert.Empty(betweenGames.Batches);
             await run.Choose();
+            var gameTwo = await run.Live.ReadEventHistoryAsync("alice", 0, 100, default);
+            Assert.Equal(2, gameTwo.GameNumber);
+            var gameTwoFirst = Assert.Single(gameTwo.Batches);
+            Assert.Equal(0, gameTwoFirst.EventPosition!.PreviousStep);
+            Assert.Equal("PLAY_ORDER_CHOSEN", Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<GameEvent>>(gameTwoFirst.Payload)).Kind);
             Assert.Equal(2, run.State.SeriesState!.Games.Count);
         }
 

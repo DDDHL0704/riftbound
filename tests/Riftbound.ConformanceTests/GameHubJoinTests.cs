@@ -13006,8 +13006,8 @@ public sealed partial class GameHubJoinTests
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
-        await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
-            .JoinRoom(roomId, "P2");
+        var opponent = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2");
+        await opponent.JoinRoom(roomId, "P2");
         var seedClients = new RecordingHubClients();
         await CreateHub(
                 seedClients,
@@ -13071,6 +13071,11 @@ public sealed partial class GameHubJoinTests
         Assert.Null(hiddenSourceRef.CardNo);
         Assert.True(hiddenSourceRef.IsFaceDown);
         Assert.True(hiddenSourceRef.IsHidden);
+
+        var history = await opponent.RequestEventHistory(roomId, 0, 100);
+        Assert.Null(history.Error);
+        var liveBatch = Assert.Single(hideClients.GroupClient.AllEventMessages, message => message.PlayerId == "P2");
+        Assert.Equal(JsonSerializer.Serialize(liveBatch), JsonSerializer.Serialize(history.Batches[^1]));
 
         var hideSnapshot = SnapshotFor(hideClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(hideSnapshot.Players["P1"]);
