@@ -74,25 +74,10 @@
 .sealed__order p {
   margin: 0;
 }
-.sealed__color {
-  width: 30px;
-  padding: 0;
-  justify-content: center;
-}
-.sealed__color i,
 .sealed__traits i {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-}
-.sealed__roles h3 {
-  margin: 14px 0 8px;
-  font-family: var(--font-display);
-  font-size: 16px;
-}
-.sealed__grid {
-  max-height: none;
-  overflow: visible;
 }
 .sealed__traits {
   display: flex;
@@ -186,12 +171,4 @@
 .result__series {
   color: var(--brass-hi);
   font-family: var(--font-display);
-}
-/* The 卡组 tab: the deck built so far, as cards, in the space the pool grid uses. */
-.dp.sealed__deck {
-  position: static;
-  max-height: calc(100vh - 190px);
-  padding: 4px;
-  border: 0;
-  background: none;
 }
