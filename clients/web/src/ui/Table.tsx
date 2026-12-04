@@ -813,7 +813,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   return (
     <LayoutGroup>
       <div className={`table${drag?.active ? " is-dragging" : ""}`} onClick={() => setMenuFor(null)}>
-        <ScoreSpine me={me} opp={opp} goal={goal} />
+        <ScoreSpine me={me} opp={opp} goal={goal} clock={snapshot.clock} />
 
         <div className="board">
           <Ambient variant="table" />
