@@ -1,0 +1,250 @@
+/* ---------- card search (⌘K / Ctrl+K or "/") and the pinned card ---------- */
+
+/* The box sits a little above centre, so it grows downwards as results come in instead of jumping. */
+.cardsearch {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  padding: 14vh 16px 16px;
+  background: rgba(8, 6, 14, 0.62);
+  animation: cheatsheet-in 0.14s var(--ease-out);
+}
+.cardsearch__box {
+  width: min(440px, 100%);
+  max-height: 72vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: rgba(26, 20, 38, 0.98);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+.cardsearch__box.has-hits {
+  width: min(820px, 100%);
+  height: min(72vh, 600px);
+  grid-template-columns: 340px minmax(0, 1fr);
+}
+.cardsearch__side {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.cardsearch__input {
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: 15px var(--font-ui);
+  outline: none;
+}
+.cardsearch__input::placeholder {
+  color: var(--muted);
+}
+.cardsearch__list {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+.cardsearch__item {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.cardsearch__item.is-active {
+  background: var(--glass-hi);
+  box-shadow: inset 2px 0 0 var(--brass);
+}
+.cardsearch__thumb {
+  position: relative;
+  justify-self: center;
+  width: 36px;
+  aspect-ratio: 1 / 1.398;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--felt-hi);
+}
+.cardsearch__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Battlefield scans are portrait with the text turned; the thumb lies down like the card does on the table. */
+.cardsearch__thumb--landscape {
+  width: 52px;
+  aspect-ratio: 1.398 / 1;
+}
+.cardsearch__thumb--landscape img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% / 1.398);
+  height: auto;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+.cardsearch__name {
+  display: grid;
+  min-width: 0;
+  font-size: 14px;
+}
+.cardsearch__name small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cardsearch__none,
+.cardsearch__more {
+  margin: 0;
+  padding: 10px 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cardsearch__more {
+  border-top: 1px solid var(--line);
+}
+.cardsearch__peek {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 12px;
+  min-height: 0;
+  padding: 18px 20px;
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+}
+/* The image keeps its place while it loads, so the text under it does not jump. */
+.cardsearch__art {
+  position: relative;
+  width: min(250px, 100%);
+  aspect-ratio: 1 / 1.398;
+  background: var(--felt-hi);
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 16px 36px rgba(0, 0, 0, 0.55);
+}
+.cardsearch__art.peek--landscape {
+  width: min(340px, 100%);
+}
+.cardsearch__peek .cardtext,
+.cardsearch__peek .cardtext__gloss {
+  width: 100%;
+}
+
+/* A card's full text, its erratum mark, and its keywords' reminders: in the search and in the pinned card. */
+.cardtext {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.cardtext__errata {
+  display: block;
+  color: var(--brass);
+  font-size: 12px;
+}
+.cardtext__gloss {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cardtext__gloss dt {
+  color: var(--brass);
+  font-weight: 700;
+}
+.cardtext__gloss dd {
+  margin: 1px 0 0;
+  color: var(--muted);
+}
+
+/* ---------- pinned card: under the rail's head, above the chain and the record ---------- */
+.pinned {
+  position: relative;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+}
+.pinned__art {
+  position: relative;
+  align-self: start;
+  width: 72px;
+  aspect-ratio: 1 / 1.398;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--felt-hi);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.pinned__art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pinned__art--landscape {
+  aspect-ratio: 1.398 / 1;
+}
+.pinned__art--landscape img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% / 1.398);
+  height: auto;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+.pinned__body {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  max-height: 150px;
+  min-width: 0;
+  padding-right: 18px;
+  overflow-y: auto;
+}
+.pinned__name {
+  margin: 0;
+  font-size: 14px;
+}
+.pinned__name small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.pinned .cardtext {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.pinned__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pinned__close:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
