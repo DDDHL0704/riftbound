@@ -56,6 +56,7 @@ import { ZoneViewer } from "./table/ZoneViewer";
 import { DeckViewer } from "./table/DeckViewer";
 import { ChainChip, ChainViewer } from "./table/ChainViewer";
 import { PlayHistory } from "./table/PlayHistory";
+import { TablePings } from "./table/Pings";
 import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
@@ -1055,6 +1056,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         <RewindFx meId={meId} />
         <Stage meId={meId} />
         <Danmaku chat={state.chat} meId={meId} />
+        <TablePings snapshot={snapshot} meId={meId} />
         {/* The result page is the last word: a late play or reveal does not cover it. */}
         {!winner && <Spotlight meId={meId} />}
         {!winner && <RevealShow meId={meId} />}

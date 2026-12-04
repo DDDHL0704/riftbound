@@ -25,7 +25,16 @@ const K = ({ s }: { s: Shortcut }) => <kbd>{s.label}</kbd>;
 
 const SPOTS: Spot[] = [
   { at: [".side--opp .piles"], within: ".board", places: ["above end", "left center", "below end"], say: "点废牌或放逐，查看对手公开的牌" },
-  { at: [".fields .field"], within: ".board", places: ["in start"], say: "把单位拖到战场移动，拖回基地撤回" },
+  {
+    at: [".fields .field"],
+    within: ".board",
+    places: ["in start"],
+    say: (
+      <>
+        把单位拖到战场移动，拖回基地撤回；<K s={SHORTCUTS.ping} /> 标记给对手看
+      </>
+    ),
+  },
   { at: [".side--me .heroes"], within: ".board", places: ["above start", "below start"], say: "点传奇、英雄旁的按钮发动技能" },
   { at: [".side--me .base"], within: ".board", places: ["in center", "above center"], say: "点单位选择操作，或直接拖动" },
   {
