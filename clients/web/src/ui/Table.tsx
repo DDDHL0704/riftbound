@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client, readableError, type ClientState } from "../net/client";
 import {
@@ -22,6 +22,7 @@ import { cue } from "../game/sound";
 import type { Choice, GameObject, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
 import { Card, HoverPreview, type CardMark, type HoverHandler } from "./Card";
+import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { LastPlayed, Stage } from "./Stage";
 import { Danmaku } from "./Danmaku";
@@ -696,16 +697,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           onPointerDown={draggable ? beginDrag(id, inHand ? "hand" : "unit") : undefined}
           onHover={hoverCard}
         />
-        {/* Attached equipment tucks behind its unit's top-right corner as a small card: seen at a glance, read on
-            hover, and clickable when it can act or be chosen. */}
+        {/* Attached equipment: a tag per gear pinned across the unit's lower card, above its corner numbers. */}
         {attachments.length > 0 && (
-          <div className="obj__gear">
+          <div className="obj__gear" style={{ "--gear-n": attachments.length } as CSSProperties}>
             {attachments.map((a) => (
               <div key={a.objectId} className="obj__gear-item" data-oid={a.objectId}>
-                <Card
+                <GearTag
                   object={a}
-                  cardNo={a.cardNo}
-                  size="mini"
                   marks={marksFor(a.objectId)}
                   badge={badges.get(a.objectId)}
                   onClick={isClickable(a.objectId) ? onObject(a.objectId) : undefined}
