@@ -117,8 +117,9 @@ public sealed partial class CoreRuleEngine
         if (defender is null || attackers.Count == 0 || defenders.Count == 0) return false;
         var zones = NormalizeZonesForSeats(resultState);
         var cards = resultState.CardObjects.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+        var locations = resultState.ObjectLocations;
         var cleanupStart = events.Count;
-        ApplyBattleCleanup(zones, cards, battlefield, attackers, defenders, events,
+        ApplyBattleCleanup(zones, cards, locations, battlefield, attackers, defenders, events,
             beforeAttackerRecall: () => CaptureAttackingBattleDraw(resultState with { PlayerZones = zones, CardObjects = cards },
                 battlefield, attacker, defender, events));
         // A response can remove an earlier role unit before the actual damage participants are declared.
@@ -130,8 +131,8 @@ public sealed partial class CoreRuleEngine
         // battle-response declaration remains after a replacement choice.
         bindings = (bindings ?? []).Concat(combatBindings ?? []).DistinctBy(b => b.ObjectId).ToArray();
         var continuation = new BattleResultContinuation(battlefield, attacker, defender, null, resultState.Tick,
-            attackers.ToArray(), defenders.ToArray(), SurvivingBattleUnitObjectIds(zones, cards, attackers),
-            SurvivingBattleUnitObjectIds(zones, cards, defenders),
+            attackers.ToArray(), defenders.ToArray(), SurvivingBattleUnitObjectIds(zones, cards, locations, battlefield, attackers),
+            SurvivingBattleUnitObjectIds(zones, cards, locations, battlefield, defenders),
             events.Where(e => e.Kind == "UNIT_DESTROYED").Select(e => EventPayloadString(e, "targetObjectId")!)
                 .Where(id => attackers.Concat(defenders).Contains(id)).Distinct(StringComparer.Ordinal).ToArray(),
             events.Where(e => e.Kind is "DAMAGE_APPLIED" or "UNIT_DESTROYED" or "DAMAGE_REMOVED" or "UNIT_RECALLED_TO_BASE" or BattleDrawEvent)
@@ -163,7 +164,8 @@ public sealed partial class CoreRuleEngine
         var defenders = cleanup.DefenderObjectIds.Where(id => !liveAttackers.Contains(id))
             .Concat(liveDefenders).Distinct(StringComparer.Ordinal).ToArray();
         var winner = !cleanup.AttackerRecalledByBattleCleanup && TryResolveBattleWinnerPlayerId(
-            resultState.PlayerZones, resultState.CardObjects, liveAttackers, liveDefenders, defender, attacker, out var determined)
+            resultState.PlayerZones, resultState.CardObjects, resultState.ObjectLocations, battlefield,
+            liveAttackers, liveDefenders, defender, attacker, out var determined)
                 ? determined : null;
         var role = winner == attacker ? "ATTACKER" : "DEFENDER";
         var queued = new List<TriggerQueueItemState>();
