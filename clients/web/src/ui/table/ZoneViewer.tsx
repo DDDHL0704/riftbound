@@ -46,7 +46,7 @@ export function ZoneViewer({
           {[...zoneIds].reverse().map((id) => {
             const acts = zoneView.playerId === meId ? heroActions(id) : [];
             return (
-              <div key={id} className={`zoneview__card${acts.length ? " is-live" : ""}`}>
+              <div key={id} className={`zoneview__card${acts.length ? " is-live" : ""}`} data-ping={id}>
                 <Card object={objects[id]} cardNo={objects[id]?.cardNo} size="board" marks={acts.length ? ["playable"] : []} onHover={hoverCard} animate={false} />
                 {acts.map((a) => (
                   <button key={a.key} className="btn btn--primary" onClick={() => onAction(a)}>

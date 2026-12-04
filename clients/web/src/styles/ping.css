@@ -1,0 +1,89 @@
+/* Table pings (ui/table/Pings.tsx): a ring flashes over a marked card, battlefield or chain item, brass for your own
+   marks and glacier blue for the opponent's. Over the board and the pile viewer, under bullet comments. */
+
+.pings {
+  position: fixed;
+  inset: 0;
+  z-index: 56;
+  pointer-events: none;
+}
+.ping {
+  --ping: var(--brass);
+  --ping-glow: rgba(240, 181, 74, 0.55);
+  position: fixed;
+  border-radius: var(--radius-card);
+  box-shadow:
+    0 0 0 3px var(--ping),
+    0 0 24px 6px var(--ping-glow),
+    inset 0 0 18px var(--ping-glow);
+  animation: ping-flash 1.6s var(--ease-out) both;
+}
+.ping--opp {
+  --ping: var(--glacier);
+  --ping-glow: rgba(111, 208, 238, 0.55);
+}
+/* Two ripples spread out from the edge, so a mark at the corner of the eye still catches it. */
+.ping::before,
+.ping::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--ping);
+  opacity: 0;
+  animation: ping-ripple 0.8s ease-out both;
+}
+.ping::after {
+  animation-delay: 0.35s;
+}
+
+@keyframes ping-flash {
+  0% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  28% {
+    opacity: 0.45;
+  }
+  42%,
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* A fixed reach rather than a scale, so a whole battlefield ripples no further than a card does. */
+@keyframes ping-ripple {
+  from {
+    inset: 0;
+    opacity: 0.9;
+  }
+  to {
+    inset: -14px;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ping {
+    animation-name: ping-fade;
+  }
+  .ping::before,
+  .ping::after {
+    display: none;
+  }
+  @keyframes ping-fade {
+    0%,
+    75% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}
