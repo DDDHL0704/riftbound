@@ -9,7 +9,11 @@ public sealed record BattlefieldConquestDiscardDrawContext(
     [property: JsonRequired] string CardNo,
     [property: JsonRequired] string ControllerId,
     [property: JsonRequired] string ConquestSourceObjectId,
-    [property: JsonRequired] long ConquestTick);
+    [property: JsonRequired] long ConquestTick)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Occurrence { get; init; }
+}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record BattlefieldConquestDiscardDrawPublicContext(
@@ -43,7 +47,7 @@ public sealed partial class CoreRuleEngine
         => context is null ? null : new(context.Source, context.CardNo, context.ControllerId, context.ConquestTick);
 
     internal static bool ValidBattlefieldConquestDiscardDrawFrame(BattlefieldConquestDiscardDrawContext context)
-        => context.Source is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(context.Source.ObjectId)
+        => context.Occurrence >= 0 && context.Source is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(context.Source.ObjectId)
             && !string.IsNullOrWhiteSpace(context.CardNo) && !string.IsNullOrWhiteSpace(context.ControllerId)
             && !string.IsNullOrWhiteSpace(context.ConquestSourceObjectId) && context.ConquestTick >= 0
             && BattlefieldTriggerSpecRules.TryGetTrigger(context.CardNo,
@@ -151,7 +155,8 @@ public sealed partial class CoreRuleEngine
         var context = continuation.Context;
         if (context is null || !ValidBattlefieldConquestDiscardDrawContext(state, context,
                 choice.EffectKind, choice.SourceObjectId, choice.PlayerId, context.CardNo)
-            || continuation.StackItemId != $"ordered-CONQUEST-DISCARD-DRAW:{context.ConquestTick}:{context.Source.ObjectId}"
+            || continuation.StackItemId != "ordered-" + BattlefieldConquestOccurrenceId(
+                $"CONQUEST-DISCARD-DRAW:{context.ConquestTick}:{context.Source.ObjectId}", context.Occurrence)
             || !BattlefieldTriggerSpecRules.TryGetTrigger(context.CardNo,
                 trigger => BattlefieldTriggerSpecRules.IsBattlefieldConquerDiscardDrawTrigger(trigger)
                     || BattlefieldTriggerSpecRules.IsBattlefieldConquerDiscardCallRuneTrigger(trigger), out var spec)

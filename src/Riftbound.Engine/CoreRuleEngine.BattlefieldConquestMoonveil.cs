@@ -13,6 +13,8 @@ public sealed record BattlefieldConquestReadyEquipmentContext(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ReadyCompleted { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Occurrence { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? DetachChosen { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -50,7 +52,7 @@ public sealed partial class CoreRuleEngine
             context.ReadyCompleted, context.DetachChosen);
 
     internal static bool ValidBattlefieldConquestReadyEquipmentFrame(BattlefieldConquestReadyEquipmentContext context)
-        => context.Source is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(context.Source.ObjectId)
+        => context.Occurrence >= 0 && context.Source is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(context.Source.ObjectId)
             && !string.IsNullOrWhiteSpace(context.CardNo) && !string.IsNullOrWhiteSpace(context.ControllerId)
             && !string.IsNullOrWhiteSpace(context.ConquestSourceObjectId) && context.ConquestTick >= 0
             && (context.DetachChosen is null || context.ReadyCompleted)
