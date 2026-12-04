@@ -326,14 +326,16 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
 
   const tile = (e: PoolEntry) => {
     const c = cardInfo(e.face);
-    const badge = e.spent ? "已用过" : Number.isFinite(e.total) && e.total > 1 && e.left > 0 ? `×${e.left}` : null;
+    // Copies left, ×1 and ×0 included; runes and the blank battlefield never run out, so they show none.
+    const badge = e.spent ? "已用过" : Number.isFinite(e.total) ? `×${e.left}` : null;
     const off = !(e.action === "field" ? fieldsEditable : editable);
-    // A card already in the deck stays bright even when no copy is left to add.
+    // All copies in the deck: dimmed a little. Greying out is for a card that cannot be added for another reason.
     const kept = e.chosen || e.picked > 0;
+    const done = kept && e.left <= 0;
     return (
       <button
         key={e.key}
-        className={`sb__card${e.chosen ? " is-chosen" : ""}${e.blocked && !kept ? " is-out" : ""}${e.warn && !kept ? " is-warn" : ""}`}
+        className={`sb__card${e.chosen ? " is-chosen" : ""}${done ? " is-done" : ""}${e.blocked && !kept ? " is-out" : ""}${e.warn && !kept ? " is-warn" : ""}`}
         aria-disabled={off || e.blocked || undefined}
         aria-label={`${cardName(e.face)}${e.picked ? ` 已选 ${e.picked}` : ""}${badge ? ` ${badge}` : ""}`}
         onClick={() => !off && add(e)}
