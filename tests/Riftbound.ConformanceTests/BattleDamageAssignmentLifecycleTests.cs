@@ -485,7 +485,7 @@ public sealed partial class BattleDamageAssignmentLifecycleTests
             p1Pass.State,
             ShadowResponseLegalAssignments());
 
-        Assert.True(assigned.Accepted, assigned.ErrorMessage);
+        assigned = await ResolveBattleConquestHunt(engine, assigned, AttackerObjectId);
         Assert.True(assigned.State.BattleState.IsActive);
         Assert.Equal(NextBattlefieldObjectId, assigned.State.BattleState.BattlefieldObjectId);
         Assert.Equal(2, assigned.State.PlayerExperience["P1"]);
@@ -1258,7 +1258,7 @@ public sealed partial class BattleDamageAssignmentLifecycleTests
             responseP1Pass.State,
             StunnedAttackerSecondAttackerConquerAssignments());
 
-        Assert.True(assigned.Accepted, assigned.ErrorMessage);
+        assigned = await ResolveBattleConquestHunt(engine, assigned, SecondAttackerObjectId);
         Assert.True(assigned.State.BattleState.IsActive);
         Assert.Equal(NextBattlefieldObjectId, assigned.State.BattleState.BattlefieldObjectId);
         Assert.Equal(2, assigned.State.PlayerExperience["P1"]);
@@ -6695,6 +6695,30 @@ public sealed partial class BattleDamageAssignmentLifecycleTests
     private static IReadOnlyList<string> StringList(object? value)
     {
         return Assert.IsAssignableFrom<IReadOnlyList<string>>(value);
+    }
+
+    private static async Task<ResolutionResult> ResolveBattleConquestHunt(
+        CoreRuleEngine engine, ResolutionResult assigned, string hunter)
+    {
+        Assert.True(assigned.Accepted, assigned.ErrorMessage);
+        Assert.Equal(BattlefieldObjectId, assigned.State.BattleState.BattlefieldObjectId);
+        Assert.Equal("CONTROL_TRIGGERS", assigned.State.PendingBattleResult?.Stage);
+        Assert.Equal(0, assigned.State.PlayerExperience.GetValueOrDefault("P1"));
+        Assert.DoesNotContain(assigned.Events, e => e.Kind is "EXPERIENCE_GAINED" or "BATTLE_CLOSED");
+        var trigger = Assert.Single(assigned.State.StackItems);
+        Assert.Equal("HOLD_EXPERIENCE", trigger.EffectKind);
+        Assert.Equal(hunter, trigger.SourceObjectId);
+        Assert.Equal("P1", assigned.State.PriorityPlayerId);
+
+        var firstPass = await engine.ResolveAsync(assigned.State,
+            new("hunt-pass-p1", "P1", CommandTypes.PassPriority), new PassPriorityCommand(), default);
+        Assert.True(firstPass.Accepted, firstPass.ErrorMessage);
+        Assert.Equal(0, firstPass.State.PlayerExperience.GetValueOrDefault("P1"));
+        Assert.Equal("P2", firstPass.State.PriorityPlayerId);
+        var secondPass = await engine.ResolveAsync(firstPass.State,
+            new("hunt-pass-p2", "P2", CommandTypes.PassPriority), new PassPriorityCommand(), default);
+        Assert.True(secondPass.Accepted, secondPass.ErrorMessage);
+        return secondPass with { Events = [.. assigned.Events, .. firstPass.Events, .. secondPass.Events] };
     }
 
     private static int EventIndex(IReadOnlyList<GameEvent> events, Predicate<GameEvent> predicate)

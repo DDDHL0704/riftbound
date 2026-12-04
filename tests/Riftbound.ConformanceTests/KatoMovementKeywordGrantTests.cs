@@ -120,9 +120,16 @@ public sealed class KatoMovementKeywordGrantTests
         var game = new Driver(s);
         await game.Act("P1", new AssembleEquipmentCommand("MACHETE", "HOST", ["ASSEMBLE_ORANGE"])); await game.Top();
         await Move(game); await Choose(game, "ALLY"); await game.Top(); await Close(game);
+        Assert.Equal("HOST", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Top();
         var before = game.State.PlayerExperience["P1"];
         Assert.Equal(1, SnapshotKeywordGrantRules.Amount(game.State.CardObjects["ALLY"], "狩猎"));
         await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", [])); await Close(game);
+        var hunt = Assert.Single(game.State.StackItems);
+        Assert.Equal("ALLY", hunt.SourceObjectId);
+        Assert.Equal("HOLD_EXPERIENCE", hunt.EffectKind);
+        Assert.Equal(before, game.State.PlayerExperience["P1"]);
+        await game.Top();
         Assert.Equal(before + 1, game.State.PlayerExperience["P1"]); await game.Replay();
     }
 

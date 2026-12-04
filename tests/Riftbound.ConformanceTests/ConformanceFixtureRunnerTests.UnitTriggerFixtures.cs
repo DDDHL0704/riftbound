@@ -2383,7 +2383,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-CANDLE-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P2-BATTLEFIELD-CANDLE-DEFENDER"] = new(

@@ -737,7 +737,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-SHIRANA-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 4,
-                    tags: [CardObjectTags.UnitCard, CardObjectTags.Boon, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard, CardObjectTags.Boon],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P1-BATTLEFIELD-BOON-DRAW-CARD"] = new(
@@ -790,7 +790,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-HUNTING-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 5,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P2-BATTLEFIELD-HUNTING-GROUNDS"] = new(
@@ -845,7 +845,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-CONQUER-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P2-BATTLEFIELD-CONQUER-DEFENDER"] = new(
@@ -895,7 +895,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-DISCARD-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P1-BATTLEFIELD-DISCARD-001"] = new(
@@ -949,7 +949,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-RECYCLE-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P1-BATTLEFIELD-RECYCLE-RUNE-001"] = new(
@@ -1185,7 +1185,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-READY-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P1-LEGEND-READY-TARGET"] = new(
@@ -1243,7 +1243,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-RUNE-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P2-BATTLEFIELD-RUNE-DEFENDER"] = new(
@@ -1331,7 +1331,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-DRAW-OTHER-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P2-BATTLEFIELD-DRAW-OTHER-DEFENDER"] = new(
@@ -1391,7 +1391,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-POWERFUL-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 5,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P2-BATTLEFIELD-POWERFUL-DEFENDER"] = new(
@@ -1453,7 +1453,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-WEAK-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P1-BATTLEFIELD-SECOND-POWERFUL-ATTACKER"] = new(
@@ -1516,7 +1516,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-GOLD-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P2-BATTLEFIELD-GOLD-DEFENDER"] = new(
@@ -1564,7 +1564,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-SAND-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P2-BATTLEFIELD-SAND-DEFENDER"] = new(
@@ -1613,7 +1613,7 @@ public sealed partial class ConformanceFixtureRunnerTests
                     "P1-BATTLEFIELD-EQUIPMENT-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: 3,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P1-BATTLEFIELD-EQUIPMENT-HOST"] = new(

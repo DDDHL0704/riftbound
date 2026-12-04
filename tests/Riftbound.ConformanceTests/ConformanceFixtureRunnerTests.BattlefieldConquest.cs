@@ -2654,7 +2654,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var cardObjects = baseState.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         cardObjects["P1-BATTLEFIELD-SHIRANA-ATTACKER"] = cardObjects["P1-BATTLEFIELD-SHIRANA-ATTACKER"] with
         {
-            Tags = [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt]
+            Tags = [CardObjectTags.UnitCard]
         };
         cardObjects["P1-BATTLEFIELD-DIRTY-P2-BOON"] = new(
             "P1-BATTLEFIELD-DIRTY-P2-BOON",
