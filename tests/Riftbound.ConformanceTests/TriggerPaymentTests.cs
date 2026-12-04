@@ -2434,7 +2434,7 @@ public sealed class TriggerPaymentTests
                 "P1-BATTLEFIELD-GOLD-ATTACKER",
                 cardNo: "SFD·125/221",
                 power: 3,
-                tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                tags: [CardObjectTags.UnitCard],
                 ownerId: "P1",
                 controllerId: "P1"),
             ["P2-BATTLEFIELD-GOLD-DEFENDER"] = new(
@@ -2895,7 +2895,7 @@ public sealed class TriggerPaymentTests
                     "P1-BATTLEFIELD-POWERFUL-ATTACKER",
                     cardNo: "SFD·125/221",
                     power: power,
-                    tags: [CardObjectTags.UnitCard, CardResourceKeywordNames.Hunt],
+                    tags: [CardObjectTags.UnitCard],
                     ownerId: "P1",
                     controllerId: "P1"),
                 ["P2-BATTLEFIELD-POWERFUL-DEFENDER"] = new(
