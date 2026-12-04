@@ -76,11 +76,14 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         }
         var spectatorReplayFrame = authoritativeState is null
             ? null
-            : MatchReplayRedactor.BuildSpectatorFrame(
+            : MatchReplayRedactor.BuildProjectedSpectatorFrame(
                 metadata.RoomId,
                 metadata.CurrentTick,
                 metadata.LastEventSequence,
-                events.Select(recoveredEvent => recoveredEvent.Event).ToArray(),
+                inputErrors.Count == 0
+                    ? await LoadSpectatorEventsAsync(connection, roomId, metadata.LastEventSequence, events,
+                        inputErrors, cancellationToken).ConfigureAwait(false)
+                    : [],
                 authoritativeState,
                 commands.LastOrDefault(command => command.Accepted)?.Clock);
         var validationErrors = MatchRecoveryValidator.Validate(
@@ -247,6 +250,61 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         }
 
         return views;
+    }
+
+    private static async Task<IReadOnlyList<GameEvent>> LoadSpectatorEventsAsync(
+        NpgsqlConnection connection, string roomId, long lastEventSequence, IReadOnlyList<RecoveredEvent> events,
+        List<string> errors, CancellationToken cancellationToken)
+    {
+        if (events.Count == 0) return [];
+
+        // Evaluate each event at its own command checkpoint. A later reveal
+        // must not expose the same object in an earlier private event.
+        const string sql = """
+            select c.started_event_sequence, c.completed_event_sequence, s.payload::text
+            from command_log c
+            left join state_snapshots s on s.match_id = c.match_id
+                and s.state_tick = c.completed_tick and s.last_event_sequence = c.completed_event_sequence
+            where c.match_id = @match_id and c.accepted
+                and c.completed_event_sequence > c.started_event_sequence
+                and c.completed_event_sequence <= @last_event_sequence
+            order by c.completed_event_sequence;
+            """;
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("match_id", roomId);
+        command.Parameters.AddWithValue("last_event_sequence", lastEventSequence);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var projected = new List<GameEvent>(events.Count);
+        var cursor = 0;
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var first = reader.GetInt64(0);
+            var last = reader.GetInt64(1);
+            var batch = new List<GameEvent>();
+            while (cursor < events.Count && events[cursor].Sequence <= last)
+            {
+                if (events[cursor].Sequence > first) batch.Add(events[cursor].Event);
+                cursor++;
+            }
+            try
+            {
+                var state = reader.IsDBNull(2) ? null : Deserialize<MatchState>(reader.GetString(2));
+                if (state is null)
+                {
+                    errors.Add($"missing spectator event checkpoint at sequence {last}");
+                    return [];
+                }
+                projected.AddRange(GameEventObjectRefProjector.ProjectEvents(batch, state));
+            }
+            catch (JsonException)
+            {
+                errors.Add($"invalid spectator event checkpoint at sequence {last}");
+                return [];
+            }
+        }
+        if (projected.Count == events.Count) return projected;
+        errors.Add("spectator event history is missing command checkpoints");
+        return [];
     }
 
     private static async Task<MatchState?> LoadAuthoritativeStateAsync(

@@ -658,16 +658,7 @@ public sealed class GameHub(
             return;
         }
 
-        if (result.Events.Count > 0)
-        {
-            var events = ProjectEvents(result.Events, result.State);
-            await Clients.Group(RoomGroup(roomId)).Events(new WsServerMessage(
-                MessageType.EVENTS,
-                roomId,
-                normalizedPlayerId,
-                result.ServerTick,
-                events));
-        }
+        await SendEvents(roomId, MessageType.EVENTS, result);
 
         foreach (var (snapshotPlayerId, snapshot) in result.Snapshots)
         {
@@ -804,8 +795,8 @@ public sealed class GameHub(
         // may predate readiness changes even when both positions have the same tick.
         var duplicateSealedSubmission = result.IsDuplicate && command is SubmitDeckCommand
             && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed;
-        var projectedEvents = !duplicateSealedSubmission && result.Events.Count > 0
-            ? ProjectEvents(result.Events, result.State)
+        var receiptEvents = !duplicateSealedSubmission
+            ? result.Events
             : Array.Empty<GameEvent>();
         if (matchResultStore is not null && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed)
         {
@@ -822,15 +813,7 @@ public sealed class GameHub(
 
         if (!duplicateSealedSubmission && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
         {
-            if (projectedEvents.Count > 0)
-            {
-                await Clients.Group(RoomGroup(roomId)).Events(new WsServerMessage(
-                    EventMessageType(command, result),
-                    roomId,
-                    normalizedPlayerId,
-                    result.ServerTick,
-                    projectedEvents));
-            }
+            await SendEvents(roomId, EventMessageType(command, result), result);
 
             foreach (var (snapshotPlayerId, snapshot) in result.Snapshots)
             {
@@ -866,12 +849,12 @@ public sealed class GameHub(
             followup: CommandReceiptFollowups.Create(
                 accepted: true,
                 serverTick: result.ServerTick,
-                eventCount: projectedEvents.Count,
+                eventCount: receiptEvents.Count,
                 snapshotCount: duplicateSealedSubmission ? 0 : result.Snapshots.Count,
                 promptCount: duplicateSealedSubmission ? 0 : result.Prompts.Count,
                 receiptState: "ACCEPTED",
-                eventKinds: projectedEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-                eventRefs: CommandReceiptFollowups.EventRefs(projectedEvents, result.ServerTick)));
+                eventKinds: receiptEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
+                eventRefs: CommandReceiptFollowups.EventRefs(receiptEvents, result.ServerTick)));
     }
 
     private static MessageType EventMessageType(GameCommand command, ResolutionResult result)
@@ -886,9 +869,15 @@ public sealed class GameHub(
             : MessageType.READY;
     }
 
-    private static IReadOnlyList<GameEvent> ProjectEvents(IReadOnlyList<GameEvent> events, MatchState state)
+    private async Task SendEvents(string roomId, MessageType type, ResolutionResult result)
     {
-        return GameEventObjectRefProjector.ProjectEvents(events, RoomMatchSeries.EventState(state));
+        if (result.Events.Count == 0) return;
+        foreach (var viewer in result.State.Seats.Keys)
+        {
+            var events = GameEventObjectRefProjector.ProjectEvents(result.Events, result.State, viewer);
+            await Clients.Group(PlayerGroup(roomId, viewer)).Events(new WsServerMessage(
+                type, roomId, viewer, result.ServerTick, events));
+        }
     }
 
     private string NormalizeRoomPlayerId(string playerId) => playerIdentity is null
