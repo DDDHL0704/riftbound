@@ -1,0 +1,109 @@
+using System.Text.Json;
+using Riftbound.Contracts;
+using Riftbound.Engine;
+using Xunit;
+
+namespace Riftbound.ConformanceTests;
+
+internal static class EventPrivacyGuard
+{
+    internal static void AssertJournal(IEnumerable<MatchJournalEntry> entries)
+    {
+        foreach (var entry in entries)
+        {
+            if (entry.Events.Count == 0) continue;
+            var state = RoomMatchSeries.EventState(entry.AuthoritativeState);
+            var recovered = JsonSerializer.Deserialize<GameEvent[]>(JsonSerializer.Serialize(entry.Events))!;
+            var publicRunes = entry.Events.Where(e => e.Kind == "RUNE_RECYCLED")
+                .Select(e => e.Payload.GetValueOrDefault("sourceObjectId") as string)
+                .Concat(entry.Events.Where(e => e.Kind == "CARDS_RECYCLED"
+                    && Equals(e.Payload.GetValueOrDefault("sourceZone"), "BASE")
+                    && Equals(e.Payload.GetValueOrDefault("destinationZone"), "RUNE_DECK"))
+                    .SelectMany(e => e.Payload.GetValueOrDefault("cardIds") as IEnumerable<string> ?? []))
+                .ToHashSet(StringComparer.Ordinal);
+
+            foreach (var viewer in state.Seats.Keys)
+            {
+                Assert.True(entry.Snapshots.TryGetValue(viewer, out var snapshot));
+                var visible = VisibleObjects(snapshot!);
+                visible.UnionWith(publicRunes.OfType<string>());
+                var live = GameEventObjectRefProjector.ProjectEvents(entry.Events, state, viewer);
+                var cold = GameEventObjectRefProjector.ProjectEvents(recovered, state, viewer);
+                Assert.Equal(JsonSerializer.Serialize(live), JsonSerializer.Serialize(cold));
+                Assert.Equal(entry.Events.Select(e => e.Kind), live.Select(e => e.Kind));
+                for (var i = 0; i < live.Count; i++)
+                {
+                    var e = live[i];
+                    var original = JsonSerializer.SerializeToElement(entry.Events[i].Payload);
+                    var revealed = RevealedObjects(e.Kind, original);
+                    var allowed = new HashSet<string>(visible, StringComparer.Ordinal);
+                    allowed.UnionWith(revealed);
+                    foreach (var reference in e.ObjectRefs ?? [])
+                        Assert.True(reference.CardNo is null || allowed.Contains(reference.ObjectId),
+                            $"tick {entry.CompletedTick} {viewer} {e.Kind}: {reference.ObjectId}");
+
+                    var wire = WireStrings(JsonSerializer.SerializeToElement(e.Payload)).ToArray();
+                    Assert.DoesNotContain(wire, value => state.CardObjects.ContainsKey(value) && !allowed.Contains(value));
+                    var visibleFaces = allowed.Select(id => state.CardObjects.GetValueOrDefault(id)?.CardNo)
+                        .OfType<string>().ToHashSet(StringComparer.Ordinal);
+                    if (e.Kind == "MANA_GAINED" && e.Payload.ContainsKey("deckRevealHash")
+                        && e.Payload["sourceCardNo"]?.ToString() is { } revealFace)
+                        visibleFaces.Add(revealFace);
+                    var hiddenFaces = state.CardObjects.Values.Where(card => !allowed.Contains(card.ObjectId)
+                        && card.CardNo is not null && !visibleFaces.Contains(card.CardNo))
+                        .Select(card => card.CardNo!).ToHashSet(StringComparer.Ordinal);
+                    Assert.DoesNotContain(wire, hiddenFaces.Contains);
+                    if (e.Kind == "MULLIGAN_COMPLETED" && !Equals(entry.Events[i].Payload["playerId"], viewer))
+                        Assert.False(e.Payload.ContainsKey("setAsidePositions"));
+                }
+            }
+        }
+    }
+
+    private static HashSet<string> VisibleObjects(SnapshotDto snapshot)
+    {
+        var visible = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var player in snapshot.Players.Values)
+        {
+            var view = JsonSerializer.SerializeToElement(player);
+            if (view.TryGetProperty("objects", out var objects))
+                foreach (var card in objects.EnumerateObject())
+                    if (card.Value.TryGetProperty("cardNo", out var number) && number.ValueKind == JsonValueKind.String)
+                        visible.Add(card.Name);
+        }
+        foreach (var item in snapshot.Stack)
+        {
+            var slot = JsonSerializer.SerializeToElement(item);
+            if (slot.TryGetProperty("sourceObjectId", out var source) && source.ValueKind == JsonValueKind.String
+                && slot.TryGetProperty("cardNo", out var card) && card.ValueKind == JsonValueKind.String
+                && card.GetString() != "HIDDEN")
+                visible.Add(source.GetString()!);
+        }
+        return visible;
+    }
+
+    private static IEnumerable<string> RevealedObjects(string kind, JsonElement payload)
+    {
+        if (kind == "CARD_REVEALED")
+        {
+            if (payload.TryGetProperty("objectId", out var card) || payload.TryGetProperty("cardObjectId", out card)
+                || payload.TryGetProperty("sourceObjectId", out card))
+                yield return card.GetString()!;
+        }
+        if (kind is "CARDS_REVEALED" or "MAIN_DECK_CARDS_REVEALED" or "HAND_REVEALED")
+        {
+            if (payload.TryGetProperty("cardIds", out var ids))
+                foreach (var id in ids.EnumerateArray()) yield return id.GetString()!;
+            if (payload.TryGetProperty("cards", out var cards))
+                foreach (var card in cards.EnumerateArray()) yield return card.GetProperty("objectId").GetString()!;
+        }
+    }
+
+    private static IEnumerable<string> WireStrings(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Object => value.EnumerateObject().SelectMany(property => WireStrings(property.Value)),
+        JsonValueKind.Array => value.EnumerateArray().SelectMany(WireStrings),
+        JsonValueKind.String => [value.GetString()!],
+        _ => []
+    };
+}

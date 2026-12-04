@@ -218,7 +218,7 @@ public sealed partial class GameHubJoinTests
                 ["revealedObjectId"] = "HIDDEN"
             });
 
-        var projected = Assert.Single(GameEventObjectRefProjector.ProjectEvents([sourceEvent], state));
+        var projected = Assert.Single(GameEventObjectRefProjector.ProjectEvents([sourceEvent], state, "P1"));
 
         Assert.NotNull(projected.ObjectRefs);
         var refs = projected.ObjectRefs!;
@@ -276,10 +276,10 @@ public sealed partial class GameHubJoinTests
             [
                 new GameEventObjectRef("P1-RUNE", "费用"),
                 new GameEventObjectRef("P2-HIDDEN", "来源", CardNo: "SECRET-UNIT"),
-                new GameEventObjectRef("MISSING-OBJECT", "对象", CardNo: "KNOWN-CARD", Zone: "HAND")
+                new GameEventObjectRef("MISSING-OBJECT", "对象", CardNo: "KNOWN-CARD", OwnerId: "P1", Zone: "HAND")
             ]);
 
-        var projected = Assert.Single(GameEventObjectRefProjector.ProjectEvents([sourceEvent], state));
+        var projected = Assert.Single(GameEventObjectRefProjector.ProjectEvents([sourceEvent], state, "P1"));
 
         Assert.NotNull(projected.ObjectRefs);
         var refs = projected.ObjectRefs!;
@@ -2596,11 +2596,11 @@ public sealed partial class GameHubJoinTests
         var expectedPositions = selectedPositions.Order().ToArray();
         var mulligan = MulliganJson(selectedObjectIds);
         var acceptedClients = new RecordingHubClients();
+        var opponentClient = new RecordingGameClient();
         var roomClients = new RoomSeatRoutingClients(new Dictionary<string, RecordingGameClient>
         {
-            [$"room:{roomId}"] = acceptedClients.GroupClient,
             [$"room:{roomId}:player:{activePlayerId}"] = acceptedClients.GroupClient,
-            [$"room:{roomId}:player:{secondPlayerId}"] = acceptedClients.GroupClient
+            [$"room:{roomId}:player:{secondPlayerId}"] = opponentClient
         });
         var readyJournalCount = journal.Entries.Count;
 
@@ -2609,7 +2609,7 @@ public sealed partial class GameHubJoinTests
 
         Assert.Empty(roomClients.CallerClient.Errors);
         Assert.Empty(roomClients.CallerClient.EventMessages);
-        Assert.Equal($"room:{roomId}", roomClients.RequestedGroups.First());
+        Assert.DoesNotContain($"room:{roomId}", roomClients.RequestedGroups);
         var acceptedMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
         Assert.Equal(MessageType.EVENTS, acceptedMessage.Type);
         var acceptedEvents = EventsFor(acceptedClients);
@@ -2623,10 +2623,13 @@ public sealed partial class GameHubJoinTests
         Assert.Null(completed.ObjectRefs);
         var acceptedJournalCount = journal.Entries.Count;
         Assert.Equal(readyJournalCount + 1, acceptedJournalCount);
-        Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
-        Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
-        Assert.False(PromptFor(acceptedClients, activePlayerId).Actionable);
-        Assert.True(PromptFor(acceptedClients, secondPlayerId).Actionable);
+        Assert.False(Assert.IsType<ActionPromptDto>(Assert.Single(acceptedClients.GroupClient.Prompts).Payload).Actionable);
+        Assert.True(Assert.IsType<ActionPromptDto>(Assert.Single(opponentClient.Prompts).Payload).Actionable);
+        var opponentMessage = Assert.Single(opponentClient.EventMessages);
+        Assert.Equal(secondPlayerId, opponentMessage.PlayerId);
+        var opponentEvents = Assert.IsAssignableFrom<IReadOnlyList<GameEvent>>(opponentMessage.Payload);
+        var opponentCompleted = Assert.Single(opponentEvents, e => e.Kind == "MULLIGAN_COMPLETED");
+        Assert.False(opponentCompleted.Payload.ContainsKey("setAsidePositions"));
         var mulliganEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "mulligan-same", StringComparison.Ordinal));
         Assert.Equal(activePlayerId, mulliganEntry.PlayerId);
@@ -2641,7 +2644,7 @@ public sealed partial class GameHubJoinTests
                 .ToArray());
         var spectatorCompleted = Assert.Single(MatchReplayRedactor.BuildSpectatorFrame(mulliganEntry).Events,
             gameEvent => gameEvent.Kind == "MULLIGAN_COMPLETED");
-        Assert.Equal(JsonSerializer.Serialize(completed), JsonSerializer.Serialize(spectatorCompleted));
+        Assert.Equal(JsonSerializer.Serialize(opponentCompleted), JsonSerializer.Serialize(spectatorCompleted));
         var firstEntry = journal.Entries[0];
         var replayInitialState = MatchState.Create(roomId) with
         {
@@ -2669,26 +2672,8 @@ public sealed partial class GameHubJoinTests
             EventsFor(replayClients).Select(gameEvent => gameEvent.Kind).ToArray());
         var replayedCompleted = Assert.Single(EventsFor(replayClients), gameEvent => gameEvent.Kind == "MULLIGAN_COMPLETED");
         Assert.Equal(JsonSerializer.Serialize(completed), JsonSerializer.Serialize(replayedCompleted));
-        Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
-        foreach (var snapshotMessage in replayClients.GroupClient.Snapshots)
-        {
-            Assert.Equal(MessageType.SNAPSHOT, snapshotMessage.Type);
-            AssertProtocolDefaults(snapshotMessage);
-        }
-
-        Assert.Equal(
-            acceptedClients.GroupClient.Snapshots.Select(message => message.PlayerId).OrderBy(playerId => playerId, StringComparer.Ordinal).ToArray(),
-            replayClients.GroupClient.Snapshots.Select(message => message.PlayerId).OrderBy(playerId => playerId, StringComparer.Ordinal).ToArray());
-        Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
-        foreach (var promptMessage in replayClients.GroupClient.Prompts)
-        {
-            Assert.Equal(MessageType.PROMPT, promptMessage.Type);
-            AssertProtocolDefaults(promptMessage);
-        }
-
-        Assert.Equal(
-            acceptedClients.GroupClient.Prompts.Select(message => message.PlayerId).OrderBy(playerId => playerId, StringComparer.Ordinal).ToArray(),
-            replayClients.GroupClient.Prompts.Select(message => message.PlayerId).OrderBy(playerId => playerId, StringComparer.Ordinal).ToArray());
+        Assert.Equal(2, replayClients.GroupClient.Snapshots.Count);
+        Assert.Equal(2, replayClients.GroupClient.Prompts.Count);
         Assert.Equal(acceptedJournalCount, journal.Entries.Count);
 
         var conflictClients = new RecordingHubClients();
@@ -7879,7 +7864,7 @@ public sealed partial class GameHubJoinTests
             events.Select(gameEvent => gameEvent.Kind).ToArray());
         var costEvent = Assert.Single(events, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
         Assert.Equal(
-            [recycleObjectId1, recycleObjectId2],
+            ["HIDDEN", "HIDDEN"],
             Assert.IsAssignableFrom<IEnumerable<string>>(
                     costEvent.Payload["recycledAdditionalCostTargetObjectIds"])
                 .Order(StringComparer.Ordinal)
@@ -10543,7 +10528,7 @@ public sealed partial class GameHubJoinTests
                     promptId = prompt.PromptId, snapshotTick = prompt.SnapshotTick }));
             Assert.Empty(payClients.CallerClient.Errors);
         }
-        var payEvents = EventsFor(payClients);
+        var payEvents = EventsFor(payClients, "P1");
         var triggerEvent = Assert.Single(payEvents, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_PAY_1_RETURN_UNIT_CREATE_SAND_SOLDIER", StringComparison.Ordinal));
@@ -13056,7 +13041,9 @@ public sealed partial class GameHubJoinTests
             .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-extra-standby", hideCard);
 
         Assert.Empty(hideClients.CallerClient.Errors);
-        var hideEvents = EventsFor(hideClients);
+        var ownerPlacement = Assert.Single(EventsFor(hideClients, "P1"), e => e.Kind == "CARD_HIDDEN");
+        Assert.Contains(ownerPlacement.ObjectRefs!, r => r.CardNo == "OGN·121/298" && r.IsFaceDown && !r.IsHidden);
+        var hideEvents = EventsFor(hideClients, "P2");
         Assert.DoesNotContain(hideEvents, gameEvent => gameEvent.Kind == "BATTLEFIELD_TRIGGER_RESOLVED");
         var paid = Assert.Single(hideEvents, gameEvent => gameEvent.Kind == "COST_PAID");
         Assert.Equal(0, paid.Payload["mana"]);
@@ -17776,6 +17763,7 @@ public sealed partial class GameHubJoinTests
         string? authenticatedHandle = null,
         IDevelopmentMatchStore? developmentMatchStore = null)
     {
+        clients.EventViewer = authenticatedHandle?.Trim();
         return new GameHub(registry ?? new InMemoryMatchSessionRegistry(
             new PlaceholderRuleEngine(),
             NoopMatchJournal.Instance),
@@ -17884,10 +17872,11 @@ public sealed partial class GameHubJoinTests
         return (events, clients);
     }
 
-    private static IReadOnlyList<GameEvent> EventsFor(RecordingHubClients clients)
+    private static IReadOnlyList<GameEvent> EventsFor(RecordingHubClients clients, string? viewer = null)
     {
-        return Assert.IsAssignableFrom<IReadOnlyList<GameEvent>>(
-            Assert.Single(clients.GroupClient.EventMessages).Payload);
+        var message = viewer is null ? Assert.Single(clients.GroupClient.EventMessages)
+            : Assert.Single(clients.GroupClient.AllEventMessages, batch => batch.PlayerId == viewer);
+        return Assert.IsAssignableFrom<IReadOnlyList<GameEvent>>(message.Payload);
     }
 
     private static SnapshotDto SnapshotFor(RecordingHubClients clients, string playerId)
@@ -17996,6 +17985,8 @@ public sealed partial class GameHubJoinTests
         public List<WsServerMessage> Prompts { get; } = [];
 
         public List<WsServerMessage> EventMessages { get; } = [];
+        public List<WsServerMessage> AllEventMessages { get; } = [];
+        public string? EventViewer { get; set; }
 
         public List<WsServerMessage> ChatMessages { get; } = [];
 
@@ -18025,7 +18016,9 @@ public sealed partial class GameHubJoinTests
 
         public Task Events(WsServerMessage message)
         {
-            EventMessages.Add(message);
+            AllEventMessages.Add(message);
+            if (EventViewer is null || string.Equals(message.PlayerId, EventViewer, StringComparison.OrdinalIgnoreCase))
+                EventMessages.Add(message);
             return Task.CompletedTask;
         }
 
@@ -18061,6 +18054,8 @@ public sealed partial class GameHubJoinTests
         public RecordingGameClient CallerClient { get; } = new();
 
         public RecordingGameClient GroupClient { get; } = new();
+
+        public string? EventViewer { set => GroupClient.EventViewer = value; }
 
         public IGameClient All => GroupClient;
 

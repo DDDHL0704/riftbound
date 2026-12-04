@@ -1509,6 +1509,7 @@ public sealed partial class FullGameEndToEndTests
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.DeclareBattle, StringComparison.Ordinal));
         Assert.DoesNotContain(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PayCost, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
+        EventPrivacyGuard.AssertJournal(journal.Entries);
         AssertScoreVictory(result);
     }
 
@@ -1550,6 +1551,7 @@ public sealed partial class FullGameEndToEndTests
         var runeChoice = Assert.Single(journal.Entries, entry => entry.CommandType == CommandTypes.PayCost);
         Assert.Equal("RULE_REPLACEMENT", runeChoice.RawCommand?.GetProperty("paymentWindow").GetString());
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
+        EventPrivacyGuard.AssertJournal(journal.Entries);
         AssertScoreVictory(result);
     }
 
@@ -1590,6 +1592,7 @@ public sealed partial class FullGameEndToEndTests
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.DeclareBattle, StringComparison.Ordinal));
         Assert.DoesNotContain(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PayCost, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
+        EventPrivacyGuard.AssertJournal(journal.Entries);
         AssertScoreVictory(result);
     }
 
@@ -2567,6 +2570,7 @@ public sealed partial class FullGameEndToEndTests
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PlayCard, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PassPriority, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
+        EventPrivacyGuard.AssertJournal(journal.Entries);
         AssertScoreVictory(result);
     }
 
@@ -2686,6 +2690,7 @@ public sealed partial class FullGameEndToEndTests
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PlayCard, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.DeclareBattle, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
+        EventPrivacyGuard.AssertJournal(journal.Entries);
         AssertScoreVictory(result);
     }
 
@@ -5412,6 +5417,7 @@ public sealed partial class FullGameEndToEndTests
         Assert.True(Assert.IsType<bool>(hiddenEvent.Payload["isFaceDown"]));
         Assert.Contains(revealed.Events, gameEvent => string.Equals(gameEvent.Kind, "CARD_REVEALED", StringComparison.Ordinal));
         Assert.Contains(battleResult.Events, gameEvent => string.Equals(gameEvent.Kind, "BATTLE_CLOSED", StringComparison.Ordinal));
+        EventPrivacyGuard.AssertJournal(journal.Entries);
         AssertScoreVictory(result);
     }
 
@@ -6029,6 +6035,7 @@ public sealed partial class FullGameEndToEndTests
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.Mulligan, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.DeclareBattle, StringComparison.Ordinal));
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.EndTurn, StringComparison.Ordinal));
+        EventPrivacyGuard.AssertJournal(journal.Entries);
         AssertScoreVictory(result);
         return replay.ReplayedStateHash!;
     }
