@@ -174,6 +174,11 @@
   opacity: 0.3;
   filter: grayscale(0.85);
 }
+/* Every copy is in the deck: the art darkens, the counts on it stay readable. */
+.sb__card.is-done > img,
+.sb__card.is-done > .sb__fallback {
+  filter: brightness(0.55) saturate(0.8);
+}
 .sb__card[aria-disabled] {
   cursor: default;
 }
@@ -416,6 +421,24 @@
 .sb__card--deck {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.05);
+}
+/* Copies in the deck: filled, bottom left, beside the outlined copies-left count; the top corners hold the card's cost and might. */
+.sb__picked {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 14px;
+  background: var(--brass);
+  color: #2a1a02;
+  font-family: var(--font-num);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 28px;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 }
 .sb__card--deck .sb__n {
   right: 3px;
