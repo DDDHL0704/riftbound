@@ -38,6 +38,8 @@ type PoolEntry = {
   left: number;
   total: number;
   chosen: boolean;
+  /** Copies of it the deck holds, shown on the card; a legend shows only as chosen. */
+  picked: number;
   /** A best-of-three battlefield already named in an earlier game. */
   spent: boolean;
   blocked: boolean;
@@ -241,6 +243,8 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
           : action === "field"
             ? deck.battlefields.some((no) => printings.includes(no))
             : MAIN_CATEGORIES.has(c.category) && printings.includes(deck.championCardNo);
+      const inList = (list: string[]) => list.filter((no) => printings.includes(no)).length;
+      const picked = action === "legend" ? 0 : inList(action === "rune" ? deck.runeDeck : action === "field" ? deck.battlefields : deck.mainDeck);
       const blocked =
         action === "rune"
           ? deck.runeDeck.length >= RUNES
@@ -249,7 +253,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
             : action === "champion"
               ? left <= 0 && !printings.some((no) => deck.mainDeck.includes(no))
               : left <= 0;
-      out.push({ key, face, printings, action, left, total, chosen, spent, blocked, warn: breaksTraits(face, traits) });
+      out.push({ key, face, printings, action, left, total, chosen, picked, spent, blocked, warn: breaksTraits(face, traits) });
     }
     const rank: Record<Action, number> = { legend: 0, champion: 1, main: 1, field: 2, rune: 3 };
     out.sort((a, b) => rank[a.action] - rank[b.action] || byCost(a.face, b.face));
@@ -322,19 +326,24 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
 
   const tile = (e: PoolEntry) => {
     const c = cardInfo(e.face);
-    const badge = e.spent ? "已用过" : Number.isFinite(e.total) && e.total > 1 && e.left > 0 ? `×${e.left}` : null;
+    // Copies left, ×1 and ×0 included; runes and the blank battlefield never run out, so they show none.
+    const badge = e.spent ? "已用过" : Number.isFinite(e.total) ? `×${e.left}` : null;
     const off = !(e.action === "field" ? fieldsEditable : editable);
+    // All copies in the deck: dimmed a little. Greying out is for a card that cannot be added for another reason.
+    const kept = e.chosen || e.picked > 0;
+    const done = kept && e.left <= 0;
     return (
       <button
         key={e.key}
-        className={`sb__card${e.chosen ? " is-chosen" : ""}${e.blocked && !e.chosen ? " is-out" : ""}${e.warn && !e.chosen ? " is-warn" : ""}`}
+        className={`sb__card${e.chosen ? " is-chosen" : ""}${done ? " is-done" : ""}${e.blocked && !kept ? " is-out" : ""}${e.warn && !kept ? " is-warn" : ""}`}
         aria-disabled={off || e.blocked || undefined}
-        aria-label={`${cardName(e.face)}${badge ? ` ${badge}` : ""}`}
+        aria-label={`${cardName(e.face)}${e.picked ? ` 已选 ${e.picked}` : ""}${badge ? ` ${badge}` : ""}`}
         onClick={() => !off && add(e)}
         onContextMenu={(ev) => (ev.preventDefault(), !off && takeBack(e))}
         {...bind(e.face, null)}
       >
         {c?.image ? <img src={c.image} alt="" loading="lazy" /> : <span className="sb__fallback">{cardName(e.face)}</span>}
+        {e.picked > 0 && <b className="sb__picked">{e.picked}</b>}
         {badge && <b className="sb__n">{badge}</b>}
       </button>
     );
