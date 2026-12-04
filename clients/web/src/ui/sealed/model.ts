@@ -12,6 +12,13 @@ export const POOL_KINDS: [PoolKind, string][] = [
   ["rune", "符文"],
 ];
 
+/** Main-deck card types for narrowing the pool; a champion counts as a unit. */
+export const CARD_TYPES: [string, (c: CardInfo) => boolean][] = [
+  ["单位", (c) => c.category.includes("单位")],
+  ["法术", (c) => c.category.includes("法术")],
+  ["装备", (c) => c.category.includes("装备")],
+];
+
 export type WorkspaceView = "list" | "cards" | "stats";
 
 /** Printings of one card (alternate arts, reprints) share a tile: same type, name and subtitle. */
