@@ -67,7 +67,7 @@ const SPOTS: Spot[] = [
     places: ["below center"],
     say: (
       <>
-        <K s={SHORTCUTS.confirm} /> 确认，<K s={SHORTCUTS.back} /> 撤回，<K s={SHORTCUTS.cancel} /> 取消
+        <K s={SHORTCUTS.confirm} /> 确认，<K s={SHORTCUTS.back} /> 撤回，<K s={SHORTCUTS.cancel} /> 取消，<K s={SHORTCUTS.search} /> 查牌
       </>
     ),
   },
