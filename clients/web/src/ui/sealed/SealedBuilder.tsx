@@ -21,8 +21,9 @@ import {
 import type { CardInfo, Prompt, SealedPool } from "../../game/types";
 import { sameAsSubmitted } from "../../game/matchDeck";
 import { HoverPreview } from "../Card";
+import { DomainFilter, fitsDomains } from "../DomainFilter";
 import { DeckWorkspace, type DeckOps } from "./DeckWorkspace";
-import { byCost, byPrinting, cardKey, DOMAIN_NAME, DOMAIN_ORDER, DOMAINS, domainOf, POOL_KINDS, type PoolKind, type WorkspaceView } from "./model";
+import { byCost, byPrinting, CARD_TYPES, cardKey, DOMAIN_NAME, DOMAIN_ORDER, DOMAINS, domainOf, POOL_KINDS, type PoolKind, type WorkspaceView } from "./model";
 import { useDeckHistory } from "./useDeckHistory";
 
 type Action = "legend" | "champion" | "main" | "field" | "rune";
@@ -74,6 +75,10 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
   // A deck locked after a skipped opening can only change its battlefield.
   const kind = lock === "deck" ? "field" : chosenKind;
   const [query, setQuery] = useState("");
+  const [domains, setDomains] = useState<string[]>([]);
+  // One main-deck type at a time; it only narrows the tabs that show main-deck cards.
+  const [type, setType] = useState<string | null>(null);
+  const typed = kind === "all" || kind === "main";
   const [view, setViewState] = useState<WorkspaceView>(readView);
   const setView = (v: WorkspaceView) => {
     setViewState(v);
@@ -212,12 +217,15 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
     if (kind === "all" || kind === "rune") for (const no of runes) groups.set(no, { action: "rune", printings: [no] });
 
     const q = query.trim();
+    const ofType = typed && type ? CARD_TYPES.find(([t]) => t === type)?.[1] : undefined;
     const out: PoolEntry[] = [];
     for (const [key, { action, printings }] of groups) {
       printings.sort(byPrinting);
       const face = printings[0];
       const c = cards[face];
       if (q && !(c.name.includes(q) || (c.sub ?? "").includes(q) || (c.effect ?? "").includes(q) || (c.tag ?? "").includes(q))) continue;
+      if (!fitsDomains(c, domains, action === "legend")) continue;
+      if (ofType && !(action === "main" && ofType(c))) continue;
       const unlimited = action === "rune" || face === BLANK_BATTLEFIELD;
       const total = unlimited ? Infinity : printings.reduce((s, no) => s + (owned.get(no) ?? 0), 0);
       let left = unlimited ? Infinity : printings.reduce((s, no) => s + copiesLeft(no), 0);
@@ -246,7 +254,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
     const rank: Record<Action, number> = { legend: 0, champion: 1, main: 1, field: 2, rune: 3 };
     out.sort((a, b) => rank[a.action] - rank[b.action] || byCost(a.face, b.face));
     return out;
-  }, [cards, owned, used, deck, kind, query, runes, bestOf, usedBefore, fields, traits.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cards, owned, used, deck, kind, query, domains, type, runes, bestOf, usedBefore, fields, traits.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups = useMemo(() => {
     const byDomain = new Map<string, PoolEntry[]>();
@@ -294,6 +302,24 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
       battlefields: deck.battlefields,
     });
 
+  /** Right-click takes back one copy of what a click put in, so a card with several copies goes one at a time. */
+  const takeBack = (e: PoolEntry) => {
+    const mine = (list: string[]) => list.filter((no) => e.printings.includes(no));
+    if (e.action === "legend") {
+      if (e.chosen) ops.removeLegend();
+    } else if (e.action === "field") {
+      const at = deck.battlefields.map((no) => e.printings.includes(no)).lastIndexOf(true);
+      if (at >= 0) ops.removeField(at);
+    } else if (e.action === "rune") {
+      const nos = mine(deck.runeDeck);
+      if (nos.length) ops.removeRune(nos);
+    } else {
+      // Champion tiles too: the chosen champion goes with its last copy, as removing it from the deck does.
+      const nos = mine(deck.mainDeck);
+      if (nos.length) ops.removeMain(nos);
+    }
+  };
+
   const tile = (e: PoolEntry) => {
     const c = cardInfo(e.face);
     const badge = e.spent ? "已用过" : Number.isFinite(e.total) && e.total > 1 && e.left > 0 ? `×${e.left}` : null;
@@ -305,6 +331,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
         aria-disabled={off || e.blocked || undefined}
         aria-label={`${cardName(e.face)}${badge ? ` ${badge}` : ""}`}
         onClick={() => !off && add(e)}
+        onContextMenu={(ev) => (ev.preventDefault(), !off && takeBack(e))}
         {...bind(e.face, null)}
       >
         {c?.image ? <img src={c.image} alt="" loading="lazy" /> : <span className="sb__fallback">{cardName(e.face)}</span>}
@@ -344,6 +371,16 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
                 ))}
               </nav>
             )}
+            {typed && (
+              <nav className="sb__kinds" aria-label="按类型筛选">
+                {CARD_TYPES.map(([t]) => (
+                  <button key={t} aria-pressed={type === t} className={type === t ? "is-on" : ""} onClick={() => (setType(type === t ? null : t), setPeek(null))}>
+                    {t}
+                  </button>
+                ))}
+              </nav>
+            )}
+            <DomainFilter value={domains} onChange={(v) => (setDomains(v), setPeek(null))} />
             <input className="input sb__search" type="search" placeholder="搜索卡名、效果或标签" value={query} onChange={(e) => setQuery(e.target.value)} />
             {kind === "rune" && (
               <button className="chip" disabled={!editable || traits.length === 0} onClick={() => set({ runeDeck: evenRunes(deck, runes) })}>
