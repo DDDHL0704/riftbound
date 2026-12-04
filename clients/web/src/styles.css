@@ -15,6 +15,7 @@
 @import "./styles/dock.css";
 @import "./styles/preview.css";
 @import "./styles/zone-viewer.css";
+@import "./styles/card-search.css";
 @import "./styles/rail.css";
 @import "./styles/feedback.css";
 @import "./styles/art.css";
@@ -22,4 +23,3 @@
 @import "./styles/stage.css";
 @import "./styles/danmaku.css";
 @import "./styles/cheatsheet.css";
-@import "./styles/card-search.css";
