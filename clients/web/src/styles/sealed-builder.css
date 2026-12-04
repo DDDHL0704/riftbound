@@ -1,0 +1,615 @@
+/* ---------- sealed builder ---------- */
+
+/* The builder fills the window: the pool scrolls on the left, the deck stays whole on the right. */
+.sealed:has(> .sb) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding-bottom: 16px;
+}
+.sealed:has(> .sb) > .sealed__head {
+  flex: none;
+  width: 100%;
+  max-width: 1600px;
+}
+.sb {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(360px, 33%, 460px);
+  gap: 24px;
+}
+.sb > .sealed__rematch {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ---- pool ---- */
+
+.sb__pool {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 0 8px 24px 4px;
+}
+.sb__pool > .sealed__lock-note {
+  margin: 0;
+}
+.sb__bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 2px 0 12px;
+  background: var(--ink);
+  box-shadow: 0 1px 0 var(--line);
+}
+.sb__kinds {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.sb__kinds button {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.sb__kinds button:hover {
+  color: var(--text);
+}
+.sb__kinds button.is-on {
+  background: var(--felt-hi);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+.sb__search {
+  flex: 1 1 200px;
+  max-width: 320px;
+  height: 36px;
+}
+.sb__empty {
+  margin: 0;
+}
+/* A domain is a gutter with its colour and the copies it holds; the cards sit beside it. */
+.sb__group {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 14px;
+}
+.sb__group--flat {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sb__domain {
+  position: sticky;
+  top: 60px;
+  align-self: start;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin: 0;
+  padding-top: 4px;
+  font-family: var(--font-num);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.sb__dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+}
+.sb__dot--multi {
+  background: conic-gradient(#d9503f 0 60deg, #4fae6a 0 120deg, #4f8fdc 0 180deg, #e08a2e 0 240deg, #9a68d0 0 300deg, #e2c044 0);
+}
+.sb__dot--colorless {
+  border: 2px solid #9d97a6;
+}
+.sb__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+  padding-top: 4px;
+}
+
+/* ---- cards, in the pool and in the deck ---- */
+
+.sb__card {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--felt);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform 0.12s var(--ease-out),
+    box-shadow 0.12s,
+    opacity 0.15s;
+}
+.sb__card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1.398;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.sb__card:hover,
+.sb__card:focus-visible {
+  outline: none;
+  transform: translateY(-3px);
+  box-shadow:
+    0 0 0 1px var(--brass),
+    0 12px 24px rgba(0, 0, 0, 0.5);
+}
+.sb__card.is-chosen {
+  box-shadow:
+    0 0 0 2px var(--brass),
+    0 0 18px rgba(240, 181, 74, 0.45);
+}
+.sb__card.is-warn {
+  opacity: 0.62;
+}
+.sb__card.is-out {
+  opacity: 0.3;
+  filter: grayscale(0.85);
+}
+.sb__card[aria-disabled] {
+  cursor: default;
+}
+.sb__card.is-out:hover,
+.sb__card[aria-disabled]:hover {
+  transform: none;
+  box-shadow: none;
+}
+.sb__card.is-chosen[aria-disabled]:hover {
+  box-shadow:
+    0 0 0 2px var(--brass),
+    0 0 18px rgba(240, 181, 74, 0.45);
+}
+.sb__fallback {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 1.398;
+  padding: 8px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--muted);
+}
+.sb__n {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--brass);
+  border-radius: 999px;
+  background: rgba(12, 9, 18, 0.9);
+  color: var(--brass-hi);
+  font-family: var(--font-num);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* ---- deck workspace ---- */
+
+.sb__deck {
+  position: static;
+  min-height: 0;
+  max-height: none;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  overflow-y: auto;
+}
+.sb__slots {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.sb__slot {
+  display: grid;
+  justify-items: center;
+  padding: 5px 2px 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sb__slot:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+.sb__slot b {
+  font-family: var(--font-num);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text);
+}
+.sb__slot.is-ok b {
+  color: #7fd79a;
+}
+.sb__slot.is-short b {
+  color: var(--ember);
+}
+.sb__tools {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sb__tools .sealed__traits {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 6px;
+}
+.sb__tools .sealed__traits b {
+  margin-left: 2px;
+}
+.sb__views {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.sb__views button {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.sb__views button.is-on {
+  background: var(--felt-hi);
+  color: var(--text);
+}
+.sb__history {
+  display: flex;
+  gap: 2px;
+}
+.sb__history button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font-size: 16px;
+  cursor: pointer;
+}
+.sb__history button:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+.sb__history button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.sb__view {
+  flex: 1 1 auto;
+  min-height: 140px;
+  margin: 0 -6px;
+  padding: 4px 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  container-type: inline-size;
+}
+.sb__foot {
+  flex: none;
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* Cards view: legend, champion and battlefields share one height, then the main deck and the runes. */
+.sb__cards {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+.sb__band {
+  --h: clamp(84px, 30cqi, 140px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sb__band > * {
+  width: auto;
+  height: var(--h);
+  aspect-ratio: 1 / 1.398;
+  overflow: hidden;
+}
+.sb__band > .sb__fields {
+  flex: 1 0 100%;
+  height: auto;
+  aspect-ratio: auto;
+  overflow: visible;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.sb__fields > * {
+  width: 100%;
+  aspect-ratio: 1.398 / 1;
+  overflow: hidden;
+}
+.sb__band > .sb__fields--one {
+  flex: 0 0 auto;
+  display: flex;
+  height: var(--h);
+}
+.sb__fields--one > * {
+  width: auto;
+  height: 100%;
+}
+.sb__band .sb__card img,
+.sb__band .sb__fallback {
+  height: 100%;
+  aspect-ratio: auto;
+}
+/* Battlefield scans are portrait with the text turned; lay them down so they read upright. */
+.sb__band .sb__card--field img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% / 1.398);
+  height: auto;
+  aspect-ratio: 1 / 1.398;
+  border-radius: 0;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+.sb__slot-empty {
+  padding: 0;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+}
+.sb__slot-empty:hover:not(:disabled) {
+  border-color: var(--brass);
+}
+.sb__slot-empty:disabled {
+  cursor: default;
+}
+.sb__deckgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(62px, 18cqi, 96px), 1fr));
+  gap: 6px;
+}
+.sb__deckgrid--runes {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.sb__card--deck {
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.sb__card--deck .sb__n {
+  right: 3px;
+  bottom: 3px;
+  padding: 0 6px;
+  font-size: 13px;
+}
+/* In the deck a click takes the card out. */
+.sb__card--deck:hover:not([aria-disabled]),
+.sb__card--deck:focus-visible:not([aria-disabled]) {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 1.5px var(--ember),
+    0 10px 20px rgba(0, 0, 0, 0.5);
+}
+
+/* List view */
+.sb__list {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.sb__list ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sb__list ul + ul {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.sb__list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 4px;
+}
+.sb__row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.sb__row:hover:not([aria-disabled]),
+.sb__row:focus-visible:not([aria-disabled]) {
+  outline: none;
+  background: rgba(255, 94, 87, 0.12);
+}
+.sb__row[aria-disabled] {
+  cursor: default;
+}
+.sb__lead {
+  display: flex;
+  justify-content: center;
+  font-family: var(--font-num);
+  font-size: 14px;
+  color: var(--brass);
+}
+.sb__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb__name em {
+  font-size: 11px;
+  font-style: normal;
+}
+.sb__list li.is-chosen .sb__name {
+  color: var(--brass-hi);
+}
+.sb__count {
+  font-family: var(--font-num);
+  font-size: 14px;
+  color: var(--muted);
+}
+.sb__plus {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.sb__list li:hover .sb__plus,
+.sb__plus:focus-visible {
+  opacity: 1;
+}
+.sb__plus:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.sb__dots {
+  display: inline-flex;
+  gap: 2px;
+}
+.sb__dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.sb__glyph-field {
+  width: 14px;
+  height: 10px;
+  border: 1.5px solid var(--muted);
+  border-radius: 2px;
+}
+
+/* Stats view */
+.sb__stats {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+}
+.sb__stats .dp__curve {
+  height: 96px;
+}
+.sb__types {
+  display: flex;
+  gap: 18px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.sb__types b {
+  margin-left: 3px;
+  font-family: var(--font-num);
+  font-size: 17px;
+  color: var(--text);
+}
+.sb__domains {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sb__domains li {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+}
+.sb__domains i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.sb__track {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.sb__track span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+}
+.sb__domains b {
+  font-family: var(--font-num);
+  font-size: 15px;
+  text-align: right;
+}
+
+/* Narrow screens stack the deck under the pool and scroll the page as a whole. */
+@media (max-width: 860px) {
+  .sealed:has(> .sb) {
+    display: block;
+    height: auto;
+  }
+  .sb {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sb__pool,
+  .sb__deck,
+  .sb > .sealed__rematch {
+    overflow: visible;
+    height: auto;
+  }
+  .sb__grid {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  }
+}

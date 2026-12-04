@@ -61,6 +61,27 @@ function useCardPeek() {
   return { bind, preview };
 }
 
+/** Main-deck copies by cost, 0 to 7+. */
+export function CostCurve({ cards: list }: { cards: string[] }) {
+  const cards = useCards(); // costs arrive after the first render
+  const curve = useMemo(() => {
+    const bins = Array.from({ length: 8 }, () => 0);
+    for (const no of list) bins[Math.min(7, cardInfo(no)?.cost ?? 0)]++;
+    return bins;
+  }, [list, cards]); // eslint-disable-line react-hooks/exhaustive-deps
+  const peak = Math.max(1, ...curve);
+  return (
+    <div className="dp__curve" aria-label="费用曲线">
+      {curve.map((n, cost) => (
+        <div key={cost} className="dp__bar" title={`${cost === 7 ? "7+" : cost} 费：${n} 张`}>
+          <span style={{ height: `${(n / peak) * 100}%` }}>{n > 0 && <b>{n}</b>}</span>
+          <small>{cost === 7 ? "7+" : cost}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * Every card of a deck, as cards: legend, champion and battlefields in one band, the cost curve, then the main
  * deck by type and the runes, each card once with its number of copies. In a game, `left` gives how many copies
@@ -71,12 +92,6 @@ export function DeckPreview({ deck, left, className }: { deck: PreviewDeck; left
   const { bind, preview } = useCardPeek();
   const rows = useMemo(() => countRows(deck.mainDeck), [deck.mainDeck, cards]); // eslint-disable-line react-hooks/exhaustive-deps
   const runes = useMemo(() => countRows(deck.runeDeck, true), [deck.runeDeck, cards]); // eslint-disable-line react-hooks/exhaustive-deps
-  const curve = useMemo(() => {
-    const bins = Array.from({ length: 8 }, () => 0);
-    for (const no of deck.mainDeck) bins[Math.min(7, cardInfo(no)?.cost ?? 0)]++;
-    return bins;
-  }, [deck.mainDeck, cards]); // eslint-disable-line react-hooks/exhaustive-deps
-  const peak = Math.max(1, ...curve);
   const sections: [string, Row[]][] = [
     ...SECTIONS.map(([title, test]): [string, Row[]] => [title, rows.filter((r) => test(cardInfo(r.no)?.category ?? ""))]),
     ["其他", rows.filter((r) => !SECTIONS.some(([, test]) => test(cardInfo(r.no)?.category ?? "")))],
@@ -125,16 +140,7 @@ export function DeckPreview({ deck, left, className }: { deck: PreviewDeck; left
           {deck.battlefields.map((no, i) => face(no, `field-${i}`))}
         </div>
       )}
-      {deck.mainDeck.length > 0 && (
-        <div className="dp__curve" aria-label="费用曲线">
-          {curve.map((n, cost) => (
-            <div key={cost} className="dp__bar" title={`${cost === 7 ? "7+" : cost} 费：${n} 张`}>
-              <span style={{ height: `${(n / peak) * 100}%` }}>{n > 0 && <b>{n}</b>}</span>
-              <small>{cost === 7 ? "7+" : cost}</small>
-            </div>
-          ))}
-        </div>
-      )}
+      {deck.mainDeck.length > 0 && <CostCurve cards={deck.mainDeck} />}
       {sections.map(
         ([title, items]) =>
           items.length > 0 && (
