@@ -5,6 +5,7 @@ namespace Riftbound.CardCatalog;
 public static class RadiantCardSources
 {
     public const string SnapshotPath = VendettaCardSources.SnapshotPath;
+    public const string TokenSnapshotPath = "data/official/upstream/2026-12-04/radiance-tokens/card-catalog.zh-CN.json";
     private static readonly Lazy<ImmutableArray<OfficialCard>> Cards = new(Load);
     private static readonly Lazy<ImmutableArray<OfficialCard>> ReviewedPhysicalResourcePrints = new(() =>
         new[] { (Id: 39507L, CardNo: "RAD·017/167") }
@@ -30,6 +31,15 @@ public static class RadiantCardSources
             "Riftbound.CardCatalog.VendettaSourceSnapshot")
             ?? throw new InvalidOperationException("The official card gallery snapshot is missing.");
         var catalog = OfficialCardCatalogLoader.LoadFromStreamAsync(stream, SnapshotPath).GetAwaiter().GetResult();
+        using var tokenStream = typeof(RadiantCardSources).Assembly.GetManifestResourceStream(
+            "Riftbound.CardCatalog.RadiantTokenSourceSnapshot")
+            ?? throw new InvalidOperationException("The official RAD token snapshot is missing.");
+        var tokenCatalog = OfficialCardCatalogLoader.LoadFromStreamAsync(tokenStream, TokenSnapshotPath).GetAwaiter().GetResult();
+        var bomb = (Id: 40784L, CardNo: "RAD·T02");
+        // The CN gallery appends the language suffix to the printed number for these tokens.
+        var bombCard = tokenCatalog.Cards.Single(card => card.Id == bomb.Id && card.CardNo == bomb.CardNo + "·SC")
+            with { CardNo = bomb.CardNo };
+
         return new[] {
             (Id: 39507L, CardNo: "RAD·017/167"),
             (Id: 39610L, CardNo: "RAD·108/167"),
@@ -261,6 +271,7 @@ public static class RadiantCardSources
             .Select(identity => catalog.Cards.Single(card => card.Id == identity.Id && card.CardNo == identity.CardNo))
             .Concat(ScopedOfficialCardSources.GetPhysicalPrints().Where(card =>
                 card.CardNo is "RAD·038/167" or "RAD·SP1/005" or "RAD·050/167" or "RAD·054/167" or "RAD·055/167" or "RAD·093/167" or "RAD·097/167"))
+            .Append(bombCard)
             .Select(card => card with {
                 CardEffect = ReviewedCardErrata.EffectiveText(card.Id, card.CardNo, card.CardEffect),
                 CardCategoryList = card.CardCategoryList.ToImmutableArray(),

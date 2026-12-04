@@ -1,0 +1,218 @@
+{
+  "source": "https://www.playloltcg.com/card.html",
+  "api": "https://lol-api.playloltcg.com/xcx/card/searchCardCraftWeb",
+  "fetchedAt": "2026-12-04",
+  "total": 5,
+  "cards": [
+    {
+      "id": 40783,
+      "cardCategoryList": [
+        "indicator_unit"
+      ],
+      "cardCategoryNameList": [
+        "指示物单位"
+      ],
+      "cardNo": "RAD·T01·SC",
+      "cardName": "战鹰",
+      "subTitle": "",
+      "extendType": null,
+      "extendTypeName": "",
+      "cardColorList": [],
+      "hero": "",
+      "region": "",
+      "tag": "鸟类",
+      "artist": "Six More Vodka",
+      "energy": null,
+      "returnEnergy": null,
+      "power": 1,
+      "productCodeList": [
+        "RAD(进阶补充包)",
+        "RAD(标准补充包)"
+      ],
+      "productNameList": [
+        "辉耀群星 进阶补充包",
+        "辉耀群星 标准补充包"
+      ],
+      "craftLevel": 0,
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "extendRarity": "base_inscript",
+      "extendRarityName": "平卡",
+      "frontImage": "https://cdn.playloltcg.com/lol/card/20261029/95b3ae91754c4bf4a97a4afba85ef608.png",
+      "backImage": "",
+      "listSort": 2663,
+      "status": 1,
+      "cardGroupLimit": null,
+      "isPreview": false,
+      "otherDesc": 0
+    },
+    {
+      "id": 40784,
+      "cardCategoryList": [
+        "indicator_equipment"
+      ],
+      "cardCategoryNameList": [
+        "指示物装备"
+      ],
+      "cardNo": "RAD·T02·SC",
+      "cardName": "炸弹",
+      "subTitle": "",
+      "extendType": null,
+      "extendTypeName": "",
+      "cardColorList": [],
+      "hero": "",
+      "region": "",
+      "tag": "炸弹",
+      "artist": "Kudos Productions",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "productCodeList": [
+        "RAD(进阶补充包)",
+        "RAD(标准补充包)"
+      ],
+      "productNameList": [
+        "辉耀群星 进阶补充包",
+        "辉耀群星 标准补充包"
+      ],
+      "craftLevel": 0,
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "extendRarity": "base_inscript",
+      "extendRarityName": "平卡",
+      "frontImage": "https://cdn.playloltcg.com/lol/card/20261029/5c149742af504c87b733288ae40320b3.png",
+      "backImage": "",
+      "listSort": 2662,
+      "status": 1,
+      "cardGroupLimit": null,
+      "isPreview": false,
+      "otherDesc": 0
+    },
+    {
+      "id": 40785,
+      "cardCategoryList": [
+        "indicator_equipment"
+      ],
+      "cardCategoryNameList": [
+        "指示物装备"
+      ],
+      "cardNo": "RAD·T05·SC",
+      "cardName": "金币",
+      "subTitle": "",
+      "extendType": null,
+      "extendTypeName": "",
+      "cardColorList": [],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Kudos Productions",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "productCodeList": [
+        "RAD(进阶补充包)",
+        "RAD(标准补充包)"
+      ],
+      "productNameList": [
+        "辉耀群星 进阶补充包",
+        "辉耀群星 标准补充包"
+      ],
+      "craftLevel": 0,
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "extendRarity": "base_inscript",
+      "extendRarityName": "平卡",
+      "frontImage": "https://cdn.playloltcg.com/lol/card/20261029/792ca04153e44b4b8f3bb39027129104.png",
+      "backImage": "",
+      "listSort": 2659,
+      "status": 1,
+      "cardGroupLimit": null,
+      "isPreview": false,
+      "otherDesc": 0
+    },
+    {
+      "id": 40786,
+      "cardCategoryList": [
+        "indicator_unit"
+      ],
+      "cardCategoryNameList": [
+        "指示物单位"
+      ],
+      "cardNo": "RAD·T06·SC",
+      "cardName": "机器人",
+      "subTitle": "",
+      "extendType": null,
+      "extendTypeName": "",
+      "cardColorList": [],
+      "hero": "",
+      "region": "",
+      "tag": "机械",
+      "artist": "Dao Trong Le",
+      "energy": null,
+      "returnEnergy": null,
+      "power": 3,
+      "productCodeList": [
+        "RAD(进阶补充包)",
+        "RAD(标准补充包)"
+      ],
+      "productNameList": [
+        "辉耀群星 进阶补充包",
+        "辉耀群星 标准补充包"
+      ],
+      "craftLevel": 0,
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "extendRarity": "base_inscript",
+      "extendRarityName": "平卡",
+      "frontImage": "https://cdn.playloltcg.com/lol/card/20261029/780ad2c4f7654c2e966c7d69e6f1f8e5.png",
+      "backImage": "",
+      "listSort": 2658,
+      "status": 1,
+      "cardGroupLimit": null,
+      "isPreview": false,
+      "otherDesc": 0
+    },
+    {
+      "id": 40787,
+      "cardCategoryList": [
+        "indicator_unit"
+      ],
+      "cardCategoryNameList": [
+        "指示物单位"
+      ],
+      "cardNo": "RAD·T07·SC",
+      "cardName": "随从",
+      "subTitle": "",
+      "extendType": null,
+      "extendTypeName": "",
+      "cardColorList": [],
+      "hero": "",
+      "region": "",
+      "tag": "随从",
+      "artist": "Envar Studio",
+      "energy": null,
+      "returnEnergy": null,
+      "power": 1,
+      "productCodeList": [
+        "RAD(进阶补充包)",
+        "RAD(标准补充包)"
+      ],
+      "productNameList": [
+        "辉耀群星 进阶补充包",
+        "辉耀群星 标准补充包"
+      ],
+      "craftLevel": 0,
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "extendRarity": "base_inscript",
+      "extendRarityName": "平卡",
+      "frontImage": "https://cdn.playloltcg.com/lol/card/20261029/b2aa70cfe39e4e37971c8986c06b8ad5.png",
+      "backImage": "",
+      "listSort": 2657,
+      "status": 1,
+      "cardGroupLimit": null,
+      "isPreview": false,
+      "otherDesc": 0
+    }
+  ]
+}

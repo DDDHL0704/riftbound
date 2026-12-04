@@ -36,6 +36,7 @@ public sealed class RadZiggsBombasticTests
         Assert.DoesNotContain(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.BombTokenCardNo);
         await game.Top();
         var bomb = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.BombTokenCardNo);
+        Assert.Equal("RAD·T02", bomb.CardNo);
         Assert.Equal(new ObjectLocationState("P1", "BATTLEFIELD", "OTHER"), game.State.ObjectLocations[bomb.ObjectId]);
         Assert.Contains(CardEquipmentKeywordNames.Deploy, bomb.Tags); Assert.False(bomb.IsExhausted);
         await game.Replay(); await play.Replay();
