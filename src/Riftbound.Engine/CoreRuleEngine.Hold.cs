@@ -258,7 +258,8 @@ public sealed partial class CoreRuleEngine
             && (IsObjectOnField(zones, item.SourceObjectId) || zones[player].LegendZone.Contains(item.SourceObjectId));
         var resolvedTarget = HasHeldTargetConfirmation(item) ? HeldResolvedTarget(state, item) : null;
         if (HasHeldTargetConfirmation(item) && resolvedTarget is null) return Result();
-        events.Add(new("TRIGGER_RESOLVED", $"{GameEventText.StackAction(state, item)}因据守结算", new Dictionary<string, object?> {
+        var action = GameEventText.StackAction(state, item);
+        events.Add(new("TRIGGER_RESOLVED", context.Kind == "EXPERIENCE" ? $"{action}结算" : $"{action}因据守结算", new Dictionary<string, object?> {
             ["triggerId"] = item.StackItemId, ["controllerId"] = player, ["sourceObjectId"] = visibleSource,
             ["effectKind"] = item.EffectKind, ["battlefieldObjectId"] = field }));
         switch (context.Kind)
@@ -298,7 +299,9 @@ public sealed partial class CoreRuleEngine
                 }
                 break;
             case "EXPERIENCE":
-                experience = GainExperience(experience, player, context.Amount, item, events, item.SourceObjectId, context.CardNo); break;
+                experience = GainExperience(experience, player, context.Amount, item, events, item.SourceObjectId, context.CardNo);
+                effects = MarkPlayersWhoGainedExperienceThisTurn(effects, events);
+                break;
             case "BOON": case "BOON_ALL":
                 foreach (var id in context.Kind == "BOON" ? new[] { resolvedTarget! } : HeldUnitsAt(state, field))
                     GrantLegendBoon(cards, id, player, item.SourceObjectId, item.EffectKind, events, zones);

@@ -54,6 +54,23 @@ public sealed partial class ConformanceFixtureRunnerTests
         return result with { Events = events };
     }
 
+    private static async Task<ResolutionResult> PassConquestHunt(ResolutionResult result, string source)
+    {
+        var engine = new CoreRuleEngine();
+        Assert.Equal("HOLD_EXPERIENCE", Assert.Single(result.State.StackItems).EffectKind);
+        Assert.Equal(source, result.State.StackItems[0].SourceObjectId);
+        Assert.DoesNotContain(result.Events, e => e.Kind == "EXPERIENCE_GAINED");
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            Assert.Equal(player, result.State.PriorityPlayerId);
+            Assert.Equal(0, result.State.PlayerExperience.GetValueOrDefault("P1"));
+            result = await engine.ResolveAsync(result.State,
+                new($"hunt-{player}", player, CommandTypes.PassPriority), new PassPriorityCommand(), default);
+            Assert.True(result.Accepted, result.ErrorMessage);
+        }
+        return result;
+    }
+
     private static MatchState P4SpellDuelFocusState()
     {
         return PunishmentState(mana: 1) with

@@ -84,7 +84,6 @@ public sealed partial class CoreRuleEngine
     {
         var originalObjectIds = cardObjects.Keys.ToHashSet(StringComparer.Ordinal);
         var playerScores = state.PlayerScores;
-        var playerExperience = state.PlayerExperience;
         var runePools = state.RunePools.ToDictionary(e => e.Key, e => e.Value);
         var untilEndOfTurnEffects = state.UntilEndOfTurnEffects;
         var rngCursor = state.RngCursor;
@@ -95,45 +94,12 @@ public sealed partial class CoreRuleEngine
         if (conqueredRealBattlefield)
             RecordNaturalUnitConquestBindings(state, playerZones, cardObjects, playerId,
                 battlefieldId, conqueringUnitObjectIds, events);
-        var huntConquerSources = conqueringUnitObjectIds
-            .Where(cardObjects.ContainsKey)
-            .Select(objectId => new { ObjectId = objectId, CardObject = cardObjects[objectId],
-                HuntAmount = CurrentHuntAmount(cardObjects[objectId]) })
-            .Where(source => source.HuntAmount > 0).ToArray();
-        var huntAmount = huntConquerSources.Sum(source => source.HuntAmount);
-        var conquestStackItem = new StackItemState($"conquest-{resolutionTick}-{battlefieldId}", playerId,
-            sourceObjectId, "CONQUEST");
-        if (huntAmount > 0)
-        {
-            var conquestIndex = events.FindLastIndex(gameEvent => gameEvent.Kind == "BATTLEFIELD_CONQUERED"
-                && EventPayloadString(gameEvent, "playerId") == playerId
-                && EventPayloadString(gameEvent, "battlefieldId") == battlefieldId);
-            if (conquestIndex >= 0)
-                events[conquestIndex] = events[conquestIndex] with
-                {
-                    Payload = new Dictionary<string, object?>(events[conquestIndex].Payload)
-                    {
-                        ["huntAmount"] = huntAmount,
-                        ["huntSourceObjectIds"] = huntConquerSources.Select(source => source.ObjectId).ToArray(),
-                        ["huntAmountsBySource"] = huntConquerSources.ToDictionary(
-                            source => source.ObjectId, source => source.HuntAmount, StringComparer.Ordinal)
-                    }
-                };
-            var huntSource = huntConquerSources[0];
-            playerExperience = GainExperience(
-                NormalizeExperienceForSeats(state),
-                playerId,
-                huntAmount,
-                conquestStackItem,
-                events,
-                huntSource.ObjectId,
-                huntSource.CardObject.CardNo);
-        }
-
         var conquestState = state with { PlayerZones = playerZones, CardObjects = cardObjects,
             ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, playerZones) };
         var recastTriggers = CaptureConquestRecasts(state with { PlayerZones = playerZones, CardObjects = cardObjects },
             playerId, battlefieldId, conqueringUnitObjectIds, resolutionTick);
+        recastTriggers = recastTriggers.Concat(CaptureConquestHunt(conquestState, playerId, battlefieldId,
+            conqueringUnitObjectIds, resolutionTick, events)).ToArray();
         recastTriggers = recastTriggers.Concat(CaptureConquestNextUnitPlayGrant(conquestState,
             playerId, battlefieldId, resolutionTick)).ToArray();
         if (conqueredRealBattlefield)
@@ -233,7 +199,7 @@ public sealed partial class CoreRuleEngine
             TriggerQueue = state.TriggerQueue.Concat(recastTriggers).ToArray(),
             ObjectLocations = objectLocations,
             PlayerZones = playerZones, CardObjects = cardObjects, PlayerScores = playerScores,
-            PlayerExperience = playerExperience, RunePools = runePools, RngCursor = rngCursor,
+            RunePools = runePools, RngCursor = rngCursor,
             UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(untilEndOfTurnEffects, events),
             PendingPayment = pendingPayment, PendingHandChoice = pendingHandChoice,
             WinnerPlayerId = winnerPlayerId,
@@ -241,6 +207,40 @@ public sealed partial class CoreRuleEngine
         };
         return conqueredRealBattlefield && winnerPlayerId is null
             ? QueueHeldAliasesForConquest(conquered, playerId, battlefieldId, conqueringUnitObjectIds, events) : conquered;
+    }
+
+    private static IEnumerable<TriggerQueueItemState> CaptureConquestHunt(MatchState state,
+        string player, string battlefield, IReadOnlyList<string> units, long tick, List<GameEvent> events)
+    {
+        const string conquest = "BATTLEFIELD_CONQUERED";
+        var hunters = units.Select(id => state.CardObjects[id])
+            .Select(card => (Card: card, Amount: CurrentHuntAmount(card)))
+            .Where(hunter => hunter.Amount > 0).ToArray();
+        if (hunters.Length == 0) yield break;
+
+        var conquestIndex = events.FindLastIndex(e => e.Kind == conquest
+            && EventPayloadString(e, "playerId") == player && EventPayloadString(e, "battlefieldId") == battlefield);
+        if (conquestIndex >= 0)
+            events[conquestIndex] = events[conquestIndex] with {
+                Payload = new Dictionary<string, object?>(events[conquestIndex].Payload) {
+                    ["huntAmount"] = hunters.Sum(hunter => hunter.Amount),
+                    ["huntSourceObjectIds"] = hunters.Select(hunter => hunter.Card.ObjectId).ToArray(),
+                    ["huntAmountsBySource"] = hunters.ToDictionary(
+                        hunter => hunter.Card.ObjectId, hunter => hunter.Amount, StringComparer.Ordinal)
+                }
+            };
+
+        // CN 823.1 and 383.3: Hunt enters the chain and earns experience on
+        // resolution. Each source and each additional trigger resolves separately.
+        var copies = ResolveUnitConquestEffectRepeatCount(state.PlayerZones, state.CardObjects,
+            state.ObjectLocations, player, battlefield, conquest);
+        foreach (var (card, amount) in hunters)
+            for (var copy = 0; copy < copies; copy++)
+                yield return new($"conquest-hunt-{tick}-{battlefield}-{card.ObjectId}-{copy}", player, card.ObjectId,
+                    "HOLD_EXPERIENCE", conquest) {
+                    SourceCardNo = card.CardNo, EnqueuedAtTick = tick,
+                    HeldContext = new(card.CardNo ?? "", battlefield, "EXPERIENCE", amount, card.ObjectGeneration)
+                };
     }
 
     internal static string BattlefieldConquestOccurrenceId(string firstId, int occurrence)
