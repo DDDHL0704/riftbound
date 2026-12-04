@@ -13,8 +13,8 @@
   height: 42px;
   margin: -18px -5px 0;
   border-radius: 4px;
-  background: repeating-linear-gradient(45deg, #2b2042 0 4px, #231a37 4px 8px);
-  border: 1px solid #4a3a63;
+  background: var(--back-mini);
+  border: 1px solid var(--back-edge);
 }
 .opp-hand__count {
   position: absolute;
@@ -202,8 +202,8 @@
   position: absolute;
   inset: 0;
   border-radius: 5px;
-  background: repeating-linear-gradient(45deg, #2b2042 0 4px, #231a37 4px 8px);
-  border: 1px solid #4a3a63;
+  background: var(--back-mini);
+  border: 1px solid var(--back-edge);
   box-shadow:
     2px 2px 0 #1a1324,
     4px 4px 0 #15101d;

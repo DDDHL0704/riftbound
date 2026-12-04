@@ -2,6 +2,7 @@ import { Fragment, useLayoutEffect, useState } from "react";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
 import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
 import { SHORTCUTS } from "./table/shortcuts";
+import { TableLook } from "./TableLook";
 
 // A first-visit tour of the table: each region is outlined where it actually is on screen, with a
 // short note on what it is for. It opens by itself once per browser and from the settings panel; players who
@@ -103,6 +104,7 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
         <input type="checkbox" checked={endTurnCheck} onChange={(e) => setEndTurnCheck(e.target.checked)} />
         结束回合前提醒
       </label>
+      <TableLook />
       <label className="settings__row">
         <input type="checkbox" checked={on} onChange={(e) => setSoundEnabled(e.target.checked)} />
         音效
