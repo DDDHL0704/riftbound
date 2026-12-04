@@ -70,6 +70,44 @@ public sealed class GameEventPrivacyTests
         Assert.Equal(Face, Assert.Single(Assert.Single(owner).ObjectRefs!).CardNo);
     }
 
+    [Fact]
+    public async Task HistoryUsesEachEventsOriginalDisclosureForBothViewers()
+    {
+        var state = Position("HAND", false);
+        var session = new MatchSession(state, new HandDisclosureEngine(), NoopMatchJournal.Instance);
+        await session.SubmitAsync("P1", "private", new PassCommand(), null, default);
+        await session.SubmitAsync("P1", "public", new PassCommand(), null, default);
+
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            var page = await session.ReadEventHistoryAsync(player, 0, 100, default);
+            Assert.Equal(2, page.Batches.Count);
+            var drawn = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<GameEvent>>(page.Batches[0].Payload));
+            var shown = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<GameEvent>>(page.Batches[1].Payload));
+            Assert.Equal(player == "P1" ? Face : null, Assert.Single(drawn.ObjectRefs!).CardNo);
+            if (player == "P2") Assert.Equal("HIDDEN", drawn.Payload["cardObjectId"]);
+            Assert.Contains(shown.ObjectRefs!, reference => reference.Role == "展示" && reference.CardNo == Face);
+        }
+    }
+
+    private sealed class HandDisclosureEngine : IRuleEngine
+    {
+        public ValueTask<ResolutionResult> ResolveAsync(MatchState state, PlayerIntent intent, GameCommand command,
+            CancellationToken cancellationToken)
+        {
+            var kind = state.Tick == 7 ? "CARD_DRAWN" : "CARD_REVEALED";
+            var gameEvent = new GameEvent(kind, "处理一张牌", new Dictionary<string, object?>
+            {
+                ["playerId"] = intent.PlayerId,
+                ["cardObjectId"] = Card,
+                ["cardNo"] = Face
+            });
+            var next = state with { Tick = state.Tick + 1 };
+            return ValueTask.FromResult(new ResolutionResult(true, null, next, [gameEvent],
+                ResolutionResult.BuildSnapshots(next), ResolutionResult.BuildPrompts(next)));
+        }
+    }
+
     private static MatchState Position(string zone, bool faceDown)
     {
         return new MatchState("event-privacy", 7, 2, "P1",

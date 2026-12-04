@@ -43,7 +43,7 @@ public sealed partial class MatchSession
     private static bool CanRewind(MatchState frame)
         => frame.Status == MatchStatuses.InProgress && frame.WinnerPlayerId is null;
 
-    private static int RewindGameNumber(MatchState frame)
+    private static int CurrentGameNumber(MatchState frame)
         => frame.SeriesState?.Games.FirstOrDefault(game => !game.Completed)?.GameNumber
             ?? frame.SeriesState?.Games.LastOrDefault()?.GameNumber ?? 1;
 
@@ -127,8 +127,8 @@ public sealed partial class MatchSession
             var isControl = IsRewindCommandType(commandType);
             var tickOffset = next.TickOffset + (isControl ? state.Tick + 1 - result.State.Tick : 0);
             var points = next.Points;
-            var gameNumber = RewindGameNumber(result.State);
-            if (gameNumber != RewindGameNumber(state))
+            var gameNumber = CurrentGameNumber(result.State);
+            if (gameNumber != CurrentGameNumber(state))
                 points = points.Clear();
             else if (result.Events.Count != 0 && (CanRewind(state) || CanRewind(result.State)))
             {
@@ -150,6 +150,7 @@ public sealed partial class MatchSession
         var recordedAt = JournalTime.GetUtcNow();
         var clock = result.Accepted ? CompleteClockCommand(result, completedAt, recordedAt) : matchClock?.Checkpoint;
         var stored = ProjectRewindResult(result, next, includeTargets: false);
+        var eventMessages = BuildEventMessages(commandType, stored, startedSequence + 1);
         stored = stored with { Snapshots = WithClock(stored.Snapshots, clock) };
         await journal.RecordAsync(new MatchJournalEntry(RoomId, playerId, intentId, commandType, raw,
             startedTick, stored.ServerTick, startedSequence, completedSequence, stored.Accepted, stored.ErrorMessage,
@@ -164,6 +165,8 @@ public sealed partial class MatchSession
 
         if (result.Accepted)
         {
+            // Commit the history alongside the in-memory state, after the journal write succeeds.
+            RecordEventMessages(eventMessages, result.State);
             lock (seatGate)
             {
                 PublishClock(clock, completedAt);
@@ -172,6 +175,7 @@ public sealed partial class MatchSession
             }
         }
         lastEventSequence = completedSequence;
+        stored = stored with { EventMessages = eventMessages };
         return next is null ? stored : stored with
         {
             Snapshots = stored.Snapshots.ToDictionary(pair => pair.Key,
