@@ -51,6 +51,7 @@ public sealed class RadZiggsLegendTests
         Assert.NotNull(Assert.Single(game.State.StackItems).LegendUnitEffect);
         await game.Top();
         var bomb = Assert.Single(game.State.CardObjects.Values, card => card.TokenFactoryCardNo == P6TokenFactoryCatalog.BombTokenCardNo);
+        Assert.Equal("RAD·T02", bomb.CardNo);
         Assert.Equal(new ObjectLocationState("P1", "BATTLEFIELD", battlefield), game.State.ObjectLocations[bomb.ObjectId]);
         Assert.Contains(CardObjectTags.EquipmentCard, bomb.Tags);
         Assert.Contains(CardEquipmentKeywordNames.Deploy, bomb.Tags);

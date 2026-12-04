@@ -22,7 +22,7 @@ public sealed class RadBombUnitTests
             id => game.State.CardObjects.TryGetValue(id, out var card)
                 && card.TokenFactoryCardNo == P6TokenFactoryCatalog.BombTokenCardNo);
         var bomb = game.State.CardObjects[bombId];
-        Assert.Equal(P6TokenFactoryCatalog.BombTokenCardNo, bomb.CardNo);
+        Assert.Equal("RAD·T02", bomb.CardNo);
         Assert.Equal(P6TokenFactoryCatalog.BombTokenCardNo, bomb.TokenFactoryCardNo);
         Assert.Contains(CardObjectTags.EquipmentCard, bomb.Tags);
         Assert.Contains(CardEquipmentKeywordNames.Deploy, bomb.Tags);

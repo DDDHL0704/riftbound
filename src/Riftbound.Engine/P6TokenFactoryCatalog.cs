@@ -58,7 +58,7 @@ public static class P6TokenFactoryCatalog
     public const string BrushReplacementSurfaceId = "TOKEN_DEFERRED_BRUSH_BATTLEFIELD_REPLACEMENT";
     public const string FaerieTokenCardNo = "UNL·T07";
     public const string ShadowCloneTokenCardNo = "VEN·T05";
-    public const string BombTokenCardNo = "RAD·T01";
+    public const string BombTokenCardNo = "RAD·T02";
     public const string SandSoldierTokenCardNo = "SFD·T02";
     public const string ZaunMinionTokenCardNo = "OGN·273/298";
     public const string BattlefieldCardTag = "CARD_TYPE:BATTLEFIELD";

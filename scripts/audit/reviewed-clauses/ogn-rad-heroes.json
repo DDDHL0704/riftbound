@@ -596,7 +596,7 @@
             "requiredTargetCount": 1,
             "exhaustsSourceAsCost": true,
             "simpleEffect": {
-              "createdBattlefieldEquipmentTokenCardNo": "RAD·T01"
+              "createdBattlefieldEquipmentTokenCardNo": "RAD·T02"
             }
           }
         ]

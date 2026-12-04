@@ -60,7 +60,8 @@ public sealed record OfficialCardCatalog(
             Source = Source + "; reviewed additions: " + ReviewedRuneCardSources.SnapshotPath
                 + "; " + VendettaCardSources.SnapshotPath
                 + "; " + ReviewedResourceLegendSources.SnapshotPath
-                + "; " + ScopedOfficialCardSources.SnapshotPath,
+                + "; " + ScopedOfficialCardSources.SnapshotPath
+                + "; " + RadiantCardSources.TokenSnapshotPath,
             Total = cards.Length,
             Cards = cards
         };

@@ -66,8 +66,10 @@ public sealed class RadHextechMinefieldTests
             Assert.Equal("BOMB_REBUILD_BATTLEFIELD", choice.ChoiceWindow);
             await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["OTHER"]));
             await game.Top();
-            Assert.Equal(count, game.State.CardObjects.Values.Count(c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.BombTokenCardNo
-                && c.ControllerId == "P1" && game.State.ObjectLocations[c.ObjectId].BattlefieldObjectId == "OTHER"));
+            var rebuilt = game.State.CardObjects.Values.Where(c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.BombTokenCardNo
+                && c.ControllerId == "P1" && game.State.ObjectLocations[c.ObjectId].BattlefieldObjectId == "OTHER").ToArray();
+            Assert.Equal(count, rebuilt.Length);
+            Assert.All(rebuilt, bomb => Assert.Equal("RAD·T02", bomb.CardNo));
         }
         await game.Replay();
     }
