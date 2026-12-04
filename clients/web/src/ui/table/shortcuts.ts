@@ -16,6 +16,12 @@ export const SHORTCUTS = {
   chain: { label: "C", keys: ["c", "C"], does: "查看整条结算链" },
   plays: { label: "H", keys: ["h", "H"], does: "查看对手本局出牌" },
   phrases: { label: "1–8", keys: ["1", "2", "3", "4", "5", "6", "7", "8"], does: "弹幕框为空时发常用语" },
+  // Option on a Mac, Alt elsewhere, held while clicking; G marks what the pointer is on (ui/table/Pings.tsx).
+  ping: {
+    label: /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌥+点击 或 G" : "Alt+点击 或 G",
+    keys: ["g", "G"],
+    does: "标记牌或战场给对手看",
+  },
   // Shift+/ on most layouts; an input method in Chinese mode sends the full-width mark.
   help: { label: "?", keys: ["?", "？"], does: "操作速查" },
   // ⌘K on a Mac, Ctrl+K elsewhere (either works on both); "、" is the slash key in Chinese mode.
