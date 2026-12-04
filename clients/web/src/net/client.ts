@@ -29,6 +29,11 @@ export type ChatLine = { id: string; playerId: string; text: string };
 type ChatMessage = { messageId: string; playerId: string; text: string };
 type ChatReceipt = { accepted: boolean; messageId?: string | null; errorCode?: string | null; errorMessage?: string | null };
 
+/** A player marked a public card, battlefield or chain item (`targetId`) for everyone at the table. */
+export type TablePing = { id: string; playerId: string; targetId: string };
+type PingMessage = { pingId: string; playerId: string; targetId: string };
+type PingReceipt = { accepted: boolean; pingId?: string | null; errorCode?: string | null; errorMessage?: string | null };
+
 export type EventBatch = { seq: number; events: GameEvent[] };
 
 export type Phase = "offline" | "connecting" | "lobby" | "matchmaking" | "room";
@@ -149,6 +154,7 @@ export function readableError(code: string | undefined, message: string | undefi
 export class GameClient {
   private connection: signalR.HubConnection | null = null;
   private listeners = new Set<() => void>();
+  private pingListeners = new Set<(ping: TablePing) => void>();
   private key = "";
   state: ClientState;
 
@@ -180,6 +186,14 @@ export class GameClient {
   };
 
   getState = () => this.state;
+
+  /** Table pings as they arrive. None are kept, so a reconnect or a reload never replays an old one. */
+  onPing = (fn: (ping: TablePing) => void) => {
+    this.pingListeners.add(fn);
+    return () => {
+      this.pingListeners.delete(fn);
+    };
+  };
 
   private set(patch: Partial<ClientState>) {
     this.state = { ...this.state, ...patch };
@@ -270,6 +284,11 @@ export class GameClient {
       const who = c.playerId === this.state.handle ? "你" : this.state.snapshot?.players[c.playerId]?.name || c.playerId;
       this.set({ chat: [...this.state.chat, { id: c.messageId, playerId: c.playerId, text: c.text }].slice(-30) });
       this.pushLog([{ tick: m.serverTick, kind: "CHAT", text: `${who}：${c.text}`, tone: "chat", actor: c.playerId }]);
+    });
+    connection.on("Ping", (m: ServerMessage<PingMessage>) => {
+      const p = m.payload;
+      if (m.roomId !== this.state.roomId || !p?.targetId) return;
+      this.pingListeners.forEach((fn) => fn({ id: p.pingId, playerId: p.playerId, targetId: p.targetId }));
     });
     connection.on("Error", (m: ServerMessage<{ code: string; message: string }>) => {
       const text = readableError(m.payload?.code, m.payload?.message);
@@ -537,6 +556,20 @@ export class GameClient {
     } catch (error) {
       this.toast(error instanceof Error ? error.message : "消息没有发出去");
       return false;
+    }
+  }
+
+  /**
+   * Marks a public card, battlefield or chain item for everyone in the room; it comes back through "Ping" like the
+   * opponent's. A refusal (too many in a row, a target that is not public) is only a quiet note.
+   */
+  async sendPing(targetId: string) {
+    if (!this.connection || !this.state.roomId) return;
+    try {
+      const receipt = await this.connection.invoke<PingReceipt>("SendPing", this.state.roomId, this.state.handle, `ping-${Date.now().toString(36)}-${++seq}`, targetId);
+      if (!receipt.accepted) this.toast(receipt.errorMessage || "没有标记成功", "info");
+    } catch {
+      this.toast("没有标记成功", "info");
     }
   }
 

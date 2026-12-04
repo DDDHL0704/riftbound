@@ -181,6 +181,7 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
           <button
             className={`piles__link${liveIn(z.graveyard) ? " piles__link--live" : ""}`}
             disabled={!z.graveyard.length}
+            data-pile={`graveyard:${player.id}`}
             onClick={(e) => {
               e.stopPropagation();
               onOpenZone({ title: `${side === "me" ? "我的" : "对手的"}废牌堆`, playerId: player.id, zone: "graveyard" });
@@ -192,6 +193,7 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
           {z.banished.length > 0 && (
             <button
               className={`piles__link${liveIn(z.banished) ? " piles__link--live" : ""}`}
+              data-pile={`banished:${player.id}`}
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenZone({ title: `${side === "me" ? "我的" : "对手的"}放逐区`, playerId: player.id, zone: "banished" });
