@@ -207,6 +207,7 @@ public sealed class StandbyDefendObserverTests
         public List<object> Steps { get; } = [];
         public int NativeCommands { get; private set; }
         public MatchState State { get; private set; }
+        internal MatchSession Session => session;
         public Driver(MatchState state, string? evidence = null)
         {
             initial = state; State = state; session = new(state, new CoreRuleEngine(), this); this.evidence = evidence;
