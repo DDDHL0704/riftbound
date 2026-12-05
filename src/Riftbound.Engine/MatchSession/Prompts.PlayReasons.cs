@@ -35,7 +35,9 @@ internal static partial class ActionPromptBuilder
                 reasons[index] = new(blocked[index], "TIMING", message);
         }
 
-        var metadata = play?.Metadata is { } existing ? new Dictionary<string, object?>(existing) : new();
+        var metadata = play?.Metadata is { } existing
+            ? new Dictionary<string, object?>(existing)
+            : PlayCardMetadataFor([]);
         metadata[UnplayableSourcesKey] = reasons;
         if (play is null)
         {
