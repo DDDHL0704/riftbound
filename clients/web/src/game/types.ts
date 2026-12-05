@@ -121,6 +121,11 @@ export type TableBattlefield = {
   /** Who scored here this turn; each player scores a battlefield at most once a turn. */
   scoredThisTurnPlayerIds?: string[];
   pendingTaskKinds: string[];
+  /**
+   * What conquering here now would bring each player (#1000): SCORE, WIN, SCORED, DRAW_CARD or PREVENTED, with the public
+   * cards that turn the point into a draw or prevent it. Absent on older servers.
+   */
+  conquestOutcomeByPlayer?: Record<string, { kind: string; sourceObjectIds?: string[] }>;
 };
 
 export type StackItem = Record<string, unknown> & {

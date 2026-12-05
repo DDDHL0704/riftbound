@@ -269,27 +269,42 @@ type BattlefieldProps = {
   pending?: boolean;
 };
 
-const CONQUEST_TEXT: Record<Conquest, string> = {
-  score: "征服 +1 分",
-  win: "征服 +1 分，获胜",
-  scored: "征服，本回合不再得分",
-  draw: "征服，最后一分改为抽一张牌",
-};
+/** The conquest line; `source` names the cards behind a draw or a prevented point, when the server says which. */
+function conquestText(conquest: Conquest, source: string | null) {
+  switch (conquest.kind) {
+    case "score":
+      return "征服 +1 分";
+    case "win":
+      return "征服 +1 分，获胜";
+    case "scored":
+      return "征服，本回合不再得分";
+    case "draw":
+      return source ? `征服，因「${source}」改为抽一张牌` : "征服，最后一分改为抽一张牌";
+    case "prevented":
+      return source ? `征服，因「${source}」不能得分` : "征服，不能得分";
+  }
+}
 
 /**
  * One line on the battlefield card for what resolves here next: the viewer's conquest and, in a spell duel, who holds
  * focus, or the button to pass it when it is the viewer's.
  */
-function FieldNote({ conquest, focus, passFocus, pending }: Pick<BattlefieldProps, "conquest" | "focus" | "passFocus" | "pending">) {
+function FieldNote({
+  conquest,
+  source,
+  focus,
+  passFocus,
+  pending,
+}: Pick<BattlefieldProps, "conquest" | "focus" | "passFocus" | "pending"> & { source: string | null }) {
   if (!conquest && !focus && !passFocus) return null;
   return (
     <div className="field__note">
       {conquest && (
         <span
-          className={`field__tip field__tip--me${conquest === "scored" || conquest === "draw" ? " is-muted" : ""}`}
-          title={conquest === "draw" ? "最后一分只有在本回合每个战场都得过分后，才能靠征服拿到" : undefined}
+          className={`field__tip field__tip--me${conquest.kind === "score" || conquest.kind === "win" ? "" : " is-muted"}`}
+          title={conquest.kind === "draw" && !source ? "最后一分只有在本回合每个战场都得过分后，才能靠征服拿到" : undefined}
         >
-          {CONQUEST_TEXT[conquest]}
+          {conquestText(conquest, source)}
         </span>
       )}
       {passFocus ? (
@@ -379,6 +394,15 @@ export function Battlefield(props: BattlefieldProps) {
       !placed.has(o.objectId),
   );
   const might = fieldMight(bf, objects, meId, oppId, chainPending);
+  // The battlefield itself can be the source (a delay on scoring it): name it by its card.
+  const conquestSource =
+    [
+      ...new Set(
+        (props.conquest?.sourceIds ?? [])
+          .map((id) => (id === bf.battlefieldObjectId ? info?.name : cardInfo(objects[id]?.cardNo)?.name))
+          .filter(Boolean),
+      ),
+    ].join("、") || null;
   const looseOf = (mineSide: boolean) => loose.filter((o) => ((o.controllerId ?? o.ownerId) === meId) === mineSide).map((o) => o.objectId);
   const renderSlot = (s: (typeof slots)[number]) =>
     s.objectId && objects[s.objectId] ? (
@@ -423,7 +447,13 @@ export function Battlefield(props: BattlefieldProps) {
           {scoredBy.includes(oppId ?? "") && <span className="field__scored field__scored--opp" title="对手本回合已在此得分">+1</span>}
           {scoredBy.includes(meId) && <span className="field__scored field__scored--me" title="你本回合已在此得分">+1</span>}
           {might && <MightTotals might={might} />}
-          <FieldNote conquest={props.conquest} focus={props.focus} passFocus={props.passFocus} pending={props.pending} />
+          <FieldNote
+            conquest={props.conquest}
+            source={conquestSource}
+            focus={props.focus}
+            passFocus={props.passFocus}
+            pending={props.pending}
+          />
         </div>
         {mySlots.length > 0 && <div className="field__standby field__standby--me">{mySlots.map(renderSlot)}</div>}
       </div>
