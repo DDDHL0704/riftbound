@@ -51,7 +51,7 @@ public sealed partial class CoreRuleEngine
             return new("PREVENTED", [battlefieldId], releasedTurnOrdinal);
 
         if (modifiers.DrawSourceObjectId is { } drawSourceObjectId)
-            return new("DRAW", [drawSourceObjectId]);
+            return new("DRAW_CARD", [drawSourceObjectId]);
 
         // CN 473.1.b counts this scoring action toward the final point.
         if (conquest && state.PlayerScores.GetValueOrDefault(playerId) >= winningScore - 1
@@ -59,7 +59,7 @@ public sealed partial class CoreRuleEngine
                 id != battlefieldId && state.CardObjects.TryGetValue(id, out var card)
                 && !card.IsFaceDown && IsBattlefieldCardObject(card)
                 && !BattlefieldScoredThisTurn(state.UntilEndOfTurnEffects, id, playerId)))
-            return new("DRAW");
+            return new("DRAW_CARD");
 
         // Point prevention applies after replacement and still consumes the
         // scoring action. A delay above prevents the action itself.

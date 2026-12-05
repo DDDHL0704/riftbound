@@ -14,10 +14,10 @@ public sealed class ConquestOutcomeSnapshotTests
     [InlineData("SCORE", 0, false, false, null, "SCORE_GAINED")]
     [InlineData("WIN", 7, true, false, null, "SCORE_GAINED")]
     [InlineData("SCORED", 7, false, true, null, null)]
-    [InlineData("DRAW", 7, false, false, null, "BATTLEFIELD_SCORE_REPLACED_BY_DRAW")]
+    [InlineData("DRAW_CARD", 7, false, false, null, "BATTLEFIELD_SCORE_REPLACED_BY_DRAW")]
     [InlineData("PREVENTED", 0, false, false, "BF", "BATTLEFIELD_SCORE_PREVENTED")]
     [InlineData("PREVENTED", 0, false, false, "TIANNA", "SCORE_GAIN_PREVENTED")]
-    [InlineData("DRAW", 0, false, false, "OTTERPUS", "BATTLEFIELD_SCORE_REPLACED_BY_DRAW")]
+    [InlineData("DRAW_CARD", 0, false, false, "OTTERPUS", "BATTLEFIELD_SCORE_REPLACED_BY_DRAW")]
     public async Task ForecastMatchesConquestAndSurvivesColdRestoreAndReconnect(
         string expectedKind, int score, bool otherScored, bool targetScored, string? source, string? expectedEvent)
     {
@@ -66,7 +66,7 @@ public sealed class ConquestOutcomeSnapshotTests
         Assert.Equal("P1", Field(result.Snapshots["P1"]).ControllerId);
         Assert.Equal(score + (expectedKind is "SCORE" or "WIN" ? 1 : 0), result.State.PlayerScores["P1"]);
         Assert.Equal(expectedKind == "WIN" ? "P1" : null, result.State.WinnerPlayerId);
-        Assert.Equal(expectedKind == "DRAW", result.State.PlayerZones["P1"].Hand.Contains("DRAW1"));
+        Assert.Equal(expectedKind == "DRAW_CARD", result.State.PlayerZones["P1"].Hand.Contains("DRAW1"));
         Assert.Equal(source != "BF", Field(result.Snapshots["P1"]).ScoredThisTurnPlayerIds.Contains("P1"));
         await RideTheWindCurrentMovementTests.Replay(initial, game);
     }

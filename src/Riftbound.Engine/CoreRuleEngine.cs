@@ -31135,7 +31135,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var returnContext = P6TokenFactoryCatalog.IsBrushBattlefieldToken(cardObjects[battlefieldObjectId].CardNo)
             ? new HeldTriggerContext(cardObjects[battlefieldObjectId].CardNo!, battlefieldObjectId,
                 "BRUSH_RETURN", 0, cardObjects[battlefieldObjectId].ObjectGeneration) : null;
-        if (outcome.Kind == "DRAW")
+        if (outcome.Kind == "DRAW_CARD")
         {
             events.Add(new GameEvent("BATTLEFIELD_SCORE_REPLACED_BY_DRAW", "本次战场得分改为抽一张牌",
                 new Dictionary<string, object?> {
