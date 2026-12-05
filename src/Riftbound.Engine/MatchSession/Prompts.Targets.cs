@@ -1903,21 +1903,18 @@ internal static partial class ActionPromptBuilder
     }
 
     private static bool IsImplementedPlayableHandSource(MatchState state, string playerId, string objectId)
-    {
-        if (!state.CardObjects.TryGetValue(objectId, out var cardObject)
-            || string.IsNullOrWhiteSpace(cardObject.CardNo)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId)
-                && !CoreRuleEngine.IsForeignGraveyardEffectPlay(state, playerId, objectId)
-                && !CoreRuleEngine.IsForeignSelfBanishReplay(state, playerId, objectId)
-                && !CoreRuleEngine.IsForeignLinkedArmamentPlay(state, playerId, objectId)
-                && !(state.PendingEffectPlay is { SourceReplay: not null } self && self.PlayerId == playerId && self.Sources.ContainsKey(objectId)))
-        {
-            return false;
-        }
+        => PromptPlaySourceAllowed(state, playerId, objectId)
+            && PlayCardPromptBehaviorsForSource(state, playerId, objectId).Any(behavior =>
+                PromptHasRequiredTargetChoices(state, playerId, behavior, objectId));
 
-        return PlayCardPromptBehaviorsForSource(state, playerId, objectId).Any(behavior =>
-            PromptHasRequiredTargetChoices(state, playerId, behavior, objectId));
-    }
+    private static bool PromptPlaySourceAllowed(MatchState state, string playerId, string objectId)
+        => state.CardObjects.TryGetValue(objectId, out var cardObject)
+            && !string.IsNullOrWhiteSpace(cardObject.CardNo)
+            && (SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId)
+                || CoreRuleEngine.IsForeignGraveyardEffectPlay(state, playerId, objectId)
+                || CoreRuleEngine.IsForeignSelfBanishReplay(state, playerId, objectId)
+                || CoreRuleEngine.IsForeignLinkedArmamentPlay(state, playerId, objectId)
+                || state.PendingEffectPlay is { SourceReplay: not null } self && self.PlayerId == playerId && self.Sources.ContainsKey(objectId));
 
     private static bool IsAgileDirectPlayAttachRepresentative(CardBehaviorDefinition behavior)
     {
