@@ -56,6 +56,7 @@ class SpellManaAlternativeCostAuditTests(unittest.TestCase):
             ('PrintedPowerCostRules.cs', 'new(alternative.Power, alternative.Traits)'),
             ('CoreRuleEngine.PlayCostPreview.cs', 'plan.Behavior.AppliedSpellManaAlternativeCost is { } alternative'),
             ('MatchSession.cs', 'CoreRuleEngine.SpellManaAlternativePlayBehaviors(state, playerId, behavior)'),
+            ('MatchSession.cs', 'PlayCardPromptVariants(state, playerId, objectId)'),
             ('MatchSession/Prompts.Metadata.cs', 'PlayCardPromptBehaviorsForSource(state, playerId, objectId)'),
             ('SpellManaPaymentHistoryRules.cs', 'receipt.Mana != play.PaidMana'),
             ('SpellManaPaymentHistoryRules.cs', 'c.Accepted'),
