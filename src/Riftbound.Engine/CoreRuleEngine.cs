@@ -30990,21 +30990,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return baseRuneCount + BattlefieldFirstTurnExtraRuneCount(state);
     }
 
-    private static IReadOnlyList<string> GlobalBattlefieldCardSourceObjectIds(
-        MatchState state,
-        Func<string?, bool> cardNoPredicate)
-    {
-        return state.PlayerZones
-            .SelectMany(entry => entry.Value.Battlefields)
-            .Where(objectId =>
-                state.CardObjects.TryGetValue(objectId, out var cardObject)
-                && IsBattlefieldCardObject(cardObject)
-                && cardNoPredicate(cardObject.CardNo))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(objectId => objectId, StringComparer.Ordinal)
-            .ToArray();
-    }
-
     private static string BattlefieldScopeForSource(
         IReadOnlyDictionary<string, ObjectLocationState> objectLocations,
         string sourceObjectId)
@@ -31126,25 +31111,19 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
-        if (BattlefieldScoredThisTurn(state.UntilEndOfTurnEffects, battlefieldObjectId, playerId))
+        var modifiers = ReadBattlefieldScoreModifiers(state, playerId);
+        var outcome = EvaluateBattlefieldScore(state, playerId, battlefieldObjectId,
+            reason == "BATTLEFIELD_CONQUERED_SCORE", winningScore, modifiers);
+        if (outcome.Kind == "SCORED")
         {
-            events.Add(BuildBattlefieldScoreAlreadyGainedEvent(
-                state,
-                playerId,
-                reason,
-                [battlefieldObjectId]));
+            events.Add(BuildBattlefieldScoreAlreadyGainedEvent(state, playerId, reason, [battlefieldObjectId]));
             return false;
         }
 
-        if (TryBuildBattlefieldScorePreventedEvent(
-                state,
-                playerId,
-                reason,
-                [battlefieldObjectId],
-                out var scorePreventedEvent)
-            && scorePreventedEvent is not null)
+        if (outcome.ReleasedTurnOrdinal is { } releasedTurnOrdinal)
         {
-            events.Add(scorePreventedEvent);
+            events.Add(BuildBattlefieldScoreDelayedEvent(playerId, reason, [battlefieldObjectId],
+                outcome.SourceObjectIds!, modifiers.TurnOrdinal, releasedTurnOrdinal));
             return false;
         }
 
@@ -31156,15 +31135,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var returnContext = P6TokenFactoryCatalog.IsBrushBattlefieldToken(cardObjects[battlefieldObjectId].CardNo)
             ? new HeldTriggerContext(cardObjects[battlefieldObjectId].CardNo!, battlefieldObjectId,
                 "BRUSH_RETURN", 0, cardObjects[battlefieldObjectId].ObjectGeneration) : null;
-        // CN 473.1.b: the scoring action still occurs when its final conquest
-        // point is replaced by a draw. Count the current field before testing all fields.
-        if (EarlyBattlefieldScoreBecomesDraw(state with { PlayerZones = playerZones, CardObjects = cardObjects }, playerId)
-            || reason == "BATTLEFIELD_CONQUERED_SCORE"
-            && playerScores.GetValueOrDefault(playerId) >= winningScore - 1
-            && playerZones.Values.SelectMany(zones => zones.Battlefields)
-                .Distinct(StringComparer.Ordinal)
-                .Any(id => cardObjects.TryGetValue(id, out var card) && IsBattlefieldCardObject(card)
-                    && !BattlefieldScoredThisTurn(scoredFields, id, playerId)))
+        if (outcome.Kind == "DRAW_CARD")
         {
             events.Add(new GameEvent("BATTLEFIELD_SCORE_REPLACED_BY_DRAW", "本次战场得分改为抽一张牌",
                 new Dictionary<string, object?> {
@@ -31182,23 +31153,17 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return true;
         }
 
-        if (TryPreventPointGain(state, playerId, 1, reason, battlefieldObjectId, events, playerZones, cardObjects))
+        if (outcome.Kind == "PREVENTED")
         {
-            var prevented = events[^1];
-            events[^1] = prevented with { Payload = new Dictionary<string, object?>(prevented.Payload) {
+            var prevented = PointGainPreventedEvent(state, playerId, 1, reason, battlefieldObjectId, outcome.SourceObjectIds!);
+            events.Add(prevented with { Payload = new Dictionary<string, object?>(prevented.Payload) {
                 ["battlefieldObjectId"] = battlefieldObjectId, ["battlefieldReturnContext"] = returnContext,
-                [SourceUnitTokenObservationKey] = CaptureScoringUnitTokens(state, playerZones, cardObjects, playerId, battlefieldObjectId) } };
+                [SourceUnitTokenObservationKey] = CaptureScoringUnitTokens(state, playerZones, cardObjects, playerId, battlefieldObjectId) } });
             events[^1] = CaptureOpponentScoringAction(events[^1], state, playerZones, cardObjects, playerId, battlefieldObjectId, reason);
             return true;
         }
 
-        var mutablePlayerScores = playerZones.Keys.ToDictionary(
-            scorePlayerId => scorePlayerId,
-            scorePlayerId => playerScores.TryGetValue(scorePlayerId, out var score) ? score : 0,
-            StringComparer.Ordinal);
-        mutablePlayerScores[playerId] = mutablePlayerScores.TryGetValue(playerId, out var currentScore)
-            ? currentScore + 1
-            : 1;
+        var mutablePlayerScores = ScoresAfterBattlefieldPoint(state.PlayerZones, playerScores, playerId);
         winnerPlayerId = WinningPlayerId(mutablePlayerScores, winningScore);
         events.Add(new GameEvent(
             "SCORE_GAINED",
@@ -31228,66 +31193,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         nextPlayerScores = mutablePlayerScores;
-        return true;
-    }
-
-    private static bool TryBuildBattlefieldScorePreventedEvent(
-        MatchState state,
-        string playerId,
-        string preventedReason,
-        IReadOnlyList<string> scoreSourceObjectIds,
-        out GameEvent? scorePreventedEvent)
-    {
-        scorePreventedEvent = null;
-        var turnOrdinal = PlayerTurnOrdinal(state, playerId);
-        if (turnOrdinal < 0)
-        {
-            return false;
-        }
-
-        var sourceEntries = GlobalBattlefieldCardSourceObjectIds(
-                state,
-                cardNo => BattlefieldStaticAbilitySpecRules.TryGetAbility(
-                    cardNo,
-                    BattlefieldStaticAbilitySpecRules.IsBattlefieldScoreDelayUntilTurnAbility,
-                    out _))
-            .Where(objectId => scoreSourceObjectIds.Contains(objectId, StringComparer.Ordinal))
-            .Select(objectId =>
-            {
-                var releasedTurnOrdinal = state.CardObjects.TryGetValue(objectId, out var cardObject)
-                    && BattlefieldStaticAbilitySpecRules.TryGetAbility(
-                        cardObject.CardNo,
-                        BattlefieldStaticAbilitySpecRules.IsBattlefieldScoreDelayUntilTurnAbility,
-                        out var ability)
-                        ? ability.Amount
-                        : 0;
-                return (SourceObjectId: objectId, ReleasedTurnOrdinal: releasedTurnOrdinal);
-            })
-            .Where(entry => entry.ReleasedTurnOrdinal > turnOrdinal)
-            .ToArray();
-        if (sourceEntries.Length == 0)
-        {
-            return false;
-        }
-
-        var sourceObjectIds = sourceEntries
-            .Select(entry => entry.SourceObjectId)
-            .OrderBy(objectId => objectId, StringComparer.Ordinal)
-            .ToArray();
-        var releasedTurnOrdinal = sourceEntries.Min(entry => entry.ReleasedTurnOrdinal);
-        scorePreventedEvent = new GameEvent(
-            "BATTLEFIELD_SCORE_PREVENTED",
-            $"{playerId} 尚未进入第 {releasedTurnOrdinal} 回合，遗忘丰碑阻止其从此处获得分数",
-            new Dictionary<string, object?>
-            {
-                ["playerId"] = playerId,
-                ["trigger"] = "BATTLEFIELD_SCORE_DELAY_UNTIL_THIRD_TURN",
-                ["sourceObjectIds"] = sourceObjectIds,
-                ["preventedReason"] = preventedReason,
-                ["scoreSourceObjectIds"] = scoreSourceObjectIds.ToArray(),
-                ["turnOrdinal"] = turnOrdinal,
-                ["releasedTurnOrdinal"] = releasedTurnOrdinal
-            });
         return true;
     }
 

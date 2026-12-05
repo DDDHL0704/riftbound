@@ -43,11 +43,13 @@ public sealed partial class CoreRuleEngine
             .SelectMany(source => StaticLimitsFor(state, source)).Select(spec => spec.BattlefieldStageRuneCallLimit)
             .Where(limit => limit > 0).DefaultIfEmpty(int.MaxValue).Min();
 
-    private static bool EarlyBattlefieldScoreBecomesDraw(MatchState state, string player)
-        => state.TurnPlayerId == player && PlayerTurnOrdinal(state, player) > 0 && state.CardObjects.Values.Any(source => IsFaceUpNonStandbyUnit(source)
-            && IsObjectOnField(state.PlayerZones, source.ObjectId)
-            && StaticLimitsFor(state, source).Any(spec => spec.BattlefieldScoreDrawThroughPlayerTurn > 0
-                && PlayerTurnOrdinal(state, player) <= spec.BattlefieldScoreDrawThroughPlayerTurn));
+    private static string? EarlyBattlefieldScoreDrawSource(MatchState state, string player, int turnOrdinal)
+        => state.TurnPlayerId == player && turnOrdinal > 0
+            ? PublicStaticAuraSourceObjectIds(state.PlayerZones).FirstOrDefault(id =>
+                state.CardObjects.TryGetValue(id, out var source) && IsFaceUpNonStandbyUnit(source)
+                && IsObjectOnField(state.PlayerZones, id)
+                && StaticLimitsFor(state, source).Any(spec => turnOrdinal <= spec.BattlefieldScoreDrawThroughPlayerTurn))
+            : null;
 
     private static bool PreventedByRuneDamageImmunity(Dictionary<string, CardObjectState> cards,
         string controller, CardObjectState target, bool fromUnit)

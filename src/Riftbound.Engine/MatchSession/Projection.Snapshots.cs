@@ -470,9 +470,13 @@ public sealed partial record ResolutionResult
 
     private static IReadOnlyDictionary<string, SnapshotDto> BuildSnapshotsCore(MatchState state)
     {
+        state = CoreRuleEngine.VisibleRuleChoiceState(state);
+        var battlefields = state.BattlefieldStates;
+        var winningScore = EffectiveWinningScore(state);
+        var conquestOutcomes = CoreRuleEngine.BuildConquestOutcomes(state, battlefields, winningScore);
         return SnapshotSeats(state).ToDictionary(
             entry => entry.Key,
-            entry => BuildSnapshotForViewer(state, entry.Key),
+            entry => BuildSnapshotForViewer(state, entry.Key, battlefields, winningScore, conquestOutcomes),
             StringComparer.Ordinal);
     }
 
@@ -484,12 +488,22 @@ public sealed partial record ResolutionResult
 
     public static SnapshotDto BuildSpectatorSnapshot(MatchState state)
     {
-        return BuildSnapshotForViewer(state, ProjectionViewers.Spectator, includePrivatePool: false);
+        state = CoreRuleEngine.VisibleRuleChoiceState(state);
+        var battlefields = state.BattlefieldStates;
+        var winningScore = EffectiveWinningScore(state);
+        var conquestOutcomes = CoreRuleEngine.BuildConquestOutcomes(state, battlefields, winningScore);
+        return BuildSnapshotForViewer(state, ProjectionViewers.Spectator, battlefields, winningScore, conquestOutcomes,
+            includePrivatePool: false);
     }
 
-    private static SnapshotDto BuildSnapshotForViewer(MatchState state, string viewerPlayerId, bool includePrivatePool = true)
+    private static SnapshotDto BuildSnapshotForViewer(
+        MatchState state,
+        string viewerPlayerId,
+        IReadOnlyDictionary<string, BattlefieldState> battlefields,
+        int winningScore,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, SnapshotConquestOutcomeDto>> conquestOutcomes,
+        bool includePrivatePool = true)
     {
-        state = CoreRuleEngine.VisibleRuleChoiceState(state);
         var readyPlayers = state.ReadyPlayerIds.ToHashSet(StringComparer.Ordinal);
         var players = SnapshotSeats(state).ToDictionary(
             entry => entry.Key,
@@ -537,12 +551,12 @@ public sealed partial record ResolutionResult
                 ["triggerQueue"] = state.TriggerQueue
                     .Select(trigger => BuildTriggerQueueItemSnapshotView(state, trigger, viewerPlayerId))
                     .ToArray(),
-                ["winningScore"] = EffectiveWinningScore(state),
+                ["winningScore"] = winningScore,
                 ["roomStatus"] = state.Status,
                 ["readyPlayerIds"] = state.ReadyPlayerIds
             },
             state.TimingState,
-            BuildTableSnapshotView(state, viewerPlayerId),
+            BuildTableSnapshotView(state, viewerPlayerId, battlefields, conquestOutcomes),
             Format: state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed ? MatchFormats.Sealed : MatchFormats.Constructed,
             SetCode: state.SessionOptions?.SealedSetCode,
             BestOf: state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed ? state.SessionOptions.SealedBestOf : 1,
@@ -557,13 +571,18 @@ public sealed partial record ResolutionResult
         };
     }
 
-    private static SnapshotTableDto BuildTableSnapshotView(MatchState state, string viewerPlayerId)
+    private static SnapshotTableDto BuildTableSnapshotView(
+        MatchState state,
+        string viewerPlayerId,
+        IReadOnlyDictionary<string, BattlefieldState> battlefields,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, SnapshotConquestOutcomeDto>> conquestOutcomes)
     {
         var players = SnapshotSeats(state)
             .Select(entry => BuildTablePlayerSnapshotView(state, viewerPlayerId, entry.Key, entry.Value))
             .ToArray();
-        var battlefields = state.BattlefieldStates.Values
-            .Select((battlefield, index) => BuildTableBattlefieldSnapshotView(state, battlefield, index, viewerPlayerId))
+        var tableBattlefields = battlefields.Values
+            .Select((battlefield, index) => BuildTableBattlefieldSnapshotView(
+                state, battlefield, index, viewerPlayerId, conquestOutcomes[battlefield.BattlefieldObjectId]))
             .ToArray();
 
         return new SnapshotTableDto(
@@ -571,7 +590,7 @@ public sealed partial record ResolutionResult
             viewerPlayerId == ProjectionViewers.Spectator ? ProjectionViewers.SpectatorTableId : viewerPlayerId,
             OfficialDeckValidator.RuneDeckCount,
             players,
-            battlefields);
+            tableBattlefields);
     }
 
     private static SnapshotTablePlayerDto BuildTablePlayerSnapshotView(
@@ -627,7 +646,8 @@ public sealed partial record ResolutionResult
         MatchState state,
         BattlefieldState battlefield,
         int index,
-        string viewerPlayerId)
+        string viewerPlayerId,
+        IReadOnlyDictionary<string, SnapshotConquestOutcomeDto> conquestOutcomeByPlayer)
     {
         var pendingTaskKinds = state.PendingCleanupTasks
             .Where(task => string.Equals(task.BattlefieldObjectId, battlefield.BattlefieldObjectId, StringComparison.Ordinal))
@@ -675,7 +695,8 @@ public sealed partial record ResolutionResult
             battlefield.StandbyObjectIds.Count - visibleStandbyObjectIds.Length,
             scoredByPlayerIds.Count > 0,
             scoredByPlayerIds,
-            pendingTaskKinds);
+            pendingTaskKinds,
+            conquestOutcomeByPlayer);
     }
 
     private static SnapshotTableStandbySlotDto BuildTableStandbySlotSnapshotView(
