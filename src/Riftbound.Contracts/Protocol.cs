@@ -397,6 +397,10 @@ public sealed record SnapshotTableStandbySlotDto(
     bool IsFaceDown,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ObjectId = null);
 
+public sealed record SnapshotConquestOutcomeDto(
+    string Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? SourceObjectIds = null);
+
 public sealed record SnapshotTableBattlefieldDto(
     int Index,
     string BattlefieldObjectId,
@@ -415,7 +419,8 @@ public sealed record SnapshotTableBattlefieldDto(
     int HiddenStandbyCount,
     bool ScoredThisTurn,
     IReadOnlyList<string> ScoredThisTurnPlayerIds,
-    IReadOnlyList<string> PendingTaskKinds);
+    IReadOnlyList<string> PendingTaskKinds,
+    IReadOnlyDictionary<string, SnapshotConquestOutcomeDto> ConquestOutcomeByPlayer);
 
 public sealed record SnapshotTablePlayerZonesDto(
     int MainDeckCount,
