@@ -166,7 +166,8 @@ public sealed class CommandedMovementTests
         var p1=JsonSerializer.Serialize(opened.Snapshots["P1"]);var p2=JsonSerializer.Serialize(opened.Snapshots["P2"]);
         Assert.DoesNotContain("P2DRAW",p1);Assert.DoesNotContain("P1DRAW",p2);Assert.DoesNotContain("H1",p1);Assert.Contains("H1",p2);
         Assert.DoesNotContain(opened.Prompts["P1"].Candidates??[],c=>c.Action==CommandTypes.PassPriority);
-        Assert.DoesNotContain(opened.Prompts["P2"].Candidates??[],c=>c.Action==CommandTypes.PlayCard);
+        Assert.DoesNotContain(CommandTypes.PlayCard, opened.Prompts["P2"].EnabledActions());
+        Assert.DoesNotContain(CommandTypes.PlayCard, opened.Prompts["P2"].Actions);
         Restore(opened.State);
     }
 

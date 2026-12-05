@@ -89,6 +89,10 @@ public static class CardPermissionKeywordRules
         MatchState state,
         string playerId,
         CardBehaviorDefinition behavior)
+        => EvaluatePlayTiming(state, playerId, behavior, checkProhibition: true);
+
+    internal static CardPlayTimingDecision EvaluatePlayTiming(
+        MatchState state, string playerId, CardBehaviorDefinition behavior, bool checkProhibition)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(behavior);
@@ -97,7 +101,7 @@ public static class CardPermissionKeywordRules
             return Rejected($"此单位在你的前 {behavior.SourceStaticLimits!.UnplayableThroughControllerTurn} 个回合中无法打出。");
 
         // CN 054.1: prohibitions also override permissions granted by effects.
-        if (IsPlayProhibited(state, playerId, behavior))
+        if (checkProhibition && IsPlayProhibited(state, playerId, behavior))
             return Rejected(PlayProhibitionMessage(state, playerId, behavior));
 
         if (state.PendingEffectPlay is { } pending)

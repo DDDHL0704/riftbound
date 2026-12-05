@@ -3993,21 +3993,7 @@ internal static partial class ActionPromptBuilder
         string playerId,
         string objectId)
     {
-        if (!state.CardObjects.TryGetValue(objectId, out var cardObject)
-            || string.IsNullOrWhiteSpace(cardObject.CardNo))
-        {
-            return [];
-        }
-
-        var behaviors = CardBehaviorRegistry.GetAll()
-            .Where(behavior => string.Equals(behavior.CardNo, cardObject.CardNo, StringComparison.Ordinal))
-            .Where(behavior => !CardBehaviorRegistry.TryGetByCardNo(cardObject.CardNo, out var root) || root.SpellModes is null || behavior.SpellModes is not null)
-            .Select(behavior => CoreRuleEngine.StandbyPlayBehavior(state, playerId, objectId, CoreRuleEngine.EffectPlayBehavior(state, playerId, behavior)))
-            .SelectMany(behavior => CoreRuleEngine.FlowPlayBehaviors(state, playerId, objectId, behavior))
-            .SelectMany(behavior => CoreRuleEngine.NormalGraveyardPlayBehaviors(state, playerId, objectId, behavior))
-            .Select(behavior => CoreRuleEngine.PlaySourceKeywordBehavior(state, playerId, objectId, behavior))
-            .SelectMany(behavior => CoreRuleEngine.SpellManaAlternativePlayBehaviors(state, playerId, behavior))
-            .Select(behavior => CoreRuleEngine.PromptAmbushTimingBehavior(state, playerId, behavior))
+        var behaviors = PlayCardPromptVariants(state, playerId, objectId)
             .Where(behavior => CardPermissionKeywordRules.EvaluatePlayTiming(state, playerId, behavior).IsAllowed)
             .Where(behavior => state.PendingEffectPlay is not null || PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, objectId)
                 >= PromptMinimumManaCost(state, playerId, behavior, objectId))
@@ -4022,6 +4008,23 @@ internal static partial class ActionPromptBuilder
         }
 
         return behaviors;
+    }
+
+    private static IEnumerable<CardBehaviorDefinition> PlayCardPromptVariants(MatchState state, string playerId, string objectId)
+    {
+        if (!state.CardObjects.TryGetValue(objectId, out var cardObject)
+            || string.IsNullOrWhiteSpace(cardObject.CardNo))
+            return [];
+
+        var definitions = CardBehaviorRegistry.ForCardNo(cardObject.CardNo);
+        var isModal = definitions.FirstOrDefault()?.SpellModes is not null;
+        return definitions.Where(behavior => !isModal || behavior.SpellModes is not null)
+            .Select(behavior => CoreRuleEngine.StandbyPlayBehavior(state, playerId, objectId, CoreRuleEngine.EffectPlayBehavior(state, playerId, behavior)))
+            .SelectMany(behavior => CoreRuleEngine.FlowPlayBehaviors(state, playerId, objectId, behavior))
+            .SelectMany(behavior => CoreRuleEngine.NormalGraveyardPlayBehaviors(state, playerId, objectId, behavior))
+            .Select(behavior => CoreRuleEngine.PlaySourceKeywordBehavior(state, playerId, objectId, behavior))
+            .SelectMany(behavior => CoreRuleEngine.SpellManaAlternativePlayBehaviors(state, playerId, behavior))
+            .Select(behavior => CoreRuleEngine.PromptAmbushTimingBehavior(state, playerId, behavior));
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> PromptTargetChoicesForIndex(
