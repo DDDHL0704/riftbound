@@ -13,7 +13,7 @@ public sealed partial class CoreRuleEngine
 
     // This reads the confirmed selection, rather than the player's later XP.
     // The ordinary payment planner still validates and pays the entire cost.
-    private static CardBehaviorDefinition OptionalExperienceTargetDefinition(CardBehaviorDefinition behavior,
+    internal static CardBehaviorDefinition OptionalExperienceTargetDefinition(CardBehaviorDefinition behavior,
         IReadOnlyList<string>? costs)
         => behavior.RemovesTargetMightLimitIfExperiencePaid && OptionalExperiencePaymentSelected(behavior, costs)
             ? behavior with { MaxTargetPower = 0 } : behavior;

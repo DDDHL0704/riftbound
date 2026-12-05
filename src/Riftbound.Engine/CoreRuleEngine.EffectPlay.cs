@@ -332,7 +332,10 @@ public sealed partial class CoreRuleEngine
         // ordinary play composer; the server validates the completed declaration.
         if (!p.IgnoreAllCosts && own.Candidates!.Single(c => c.Action == CommandTypes.PlayCard) is { Enabled: true } play)
         {
+            var paymentMetadata = new Dictionary<string, object?>(play.Metadata!);
+            paymentMetadata.Remove(ActionPromptBuilder.UnplayableSourcesKey);
             var refuse = play with { Action = CommandTypes.RefusePlayPayment, Label = "拒绝所选打出的资源费用",
+                Metadata = paymentMetadata,
                 Reason = "选择来源、模式和额外费用；只有最终法力或符能费用非零时才可拒付。",
                 CommandTemplate = play.CommandTemplate! with { CmdType = CommandTypes.RefusePlayPayment },
                 Presentation = play.Presentation! with { Intent = "refuse-play-payment" } };
@@ -344,7 +347,8 @@ public sealed partial class CoreRuleEngine
         {
             var choiceState = state with { PendingCardChoice = new(p.ChoiceId, "EFFECT_PLAY", p.PlayerId,
                 0, 0, [], [], p.Optional ? "放弃此次再次打出" : "拒绝支付资源费用或无法完成此次打出，继续结算", p.Parent.SourceObjectId, p.Parent.EffectKind) };
-            var decline = ActionPromptBuilder.Build(choiceState, p.PlayerId, true, "继续结算", [CommandTypes.ChooseCards]).Candidates!.Single();
+            var decline = ActionPromptBuilder.Build(choiceState, p.PlayerId, true, "继续结算", [CommandTypes.ChooseCards],
+                includePlayReasons: false).Candidates!.Single();
             decline = decline with { Label = p.Optional ? "放弃再次打出" : "继续结算", Enabled = true,
                 SelectionSteps = [], CommandTemplate = new(CommandTypes.ChooseCards, [
                     new("choiceId", "candidateMetadata", Required: true, MetadataKey: "choiceId"),
