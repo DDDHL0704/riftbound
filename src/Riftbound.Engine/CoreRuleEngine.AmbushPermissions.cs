@@ -87,9 +87,9 @@ public sealed partial class CoreRuleEngine
     internal static IReadOnlyList<ActionPromptChoiceDto> UnitPlayDestinationChoices(MatchState state, string player,
         CardBehaviorDefinition behavior)
     {
-        // Recover the underlying card mode before testing each destination;
-        // the aggregate prompt's reaction permission cannot permit a Base play.
-        if (CardBehaviorRegistry.TryGetByCardNoAndMode(behavior.CardNo, behavior.Mode, out var printed))
+        // Recheck Ambush at each unit destination. Equipment timing grants apply at every legal destination.
+        if (behavior.PlaysSourceToBaseAsUnit
+            && CardBehaviorRegistry.TryGetByCardNoAndMode(behavior.CardNo, behavior.Mode, out var printed))
             behavior = EffectPlayBehavior(state, player, printed);
         var choices = new List<ActionPromptChoiceDto>();
         if (CardPermissionKeywordRules.EvaluatePlayTiming(state, player, behavior).IsAllowed
