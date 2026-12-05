@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -94,11 +95,96 @@ public sealed class StandbyMovementLocationOpeningTests
         await game.Replay();
     }
 
-    private static async Task<BattlefieldOpening> Start(string room, string card, int poroCount)
+    [Fact]
+    public async Task EdgeOfNightAttachesToAFriendlyUnitAtItsStandbyBattlefield()
+    {
+        const string edge = "SFD·139/221";
+        var (game, source, home, away, allies) = await PrepareStandbyLocations("edge-standby-location", edge);
+        var play = new PlayCardCommand(source, edge, []);
+        Assert.False((await game.Quote("P1", play with { Destination = $"BATTLEFIELD:{away}" })).IsValid);
+        await PlayWithQuote(game, play, mana: 0);
+
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("TRIGGER_CONFIRMATION", choice.ChoiceWindow);
+        Assert.Equal(1, choice.RequiredCount);
+        Assert.Equal(allies[0], Assert.Single(CurrentChoiceIds(game)));
+        Assert.Equal(home, game.State.ObjectLocations[source].BattlefieldObjectId);
+        Assert.Null(game.State.CardObjects[source].AttachedToObjectId);
+        await game.RestoreFromJournal();
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [allies[0]]));
+        Assert.Null(game.State.CardObjects[source].AttachedToObjectId);
+        await game.PassResponses();
+
+        Assert.Equal(allies[0], game.State.CardObjects[source].AttachedToObjectId);
+        Assert.Equal(home, game.State.ObjectLocations[source].BattlefieldObjectId);
+        Assert.Equal(away, game.State.ObjectLocations[allies[1]].BattlefieldObjectId);
+        Assert.Equal("BASE", game.State.ObjectLocations[allies[2]].Zone);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhirlwindWarriorOffersTemporaryEmpowerOnlyAtItsStandbyBattlefield(bool accept)
+    {
+        const string warrior = "VEN·099";
+        var (game, source, home, _, allies) = await PrepareStandbyLocations($"warrior-standby-location-{accept}", warrior);
+        await PlayWithQuote(game, new PlayCardCommand(source, warrior, []), mana: 0);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(0, choice.RequiredCount);
+        var targets = CurrentChoiceIds(game);
+        Assert.Contains(allies[0], targets);
+        Assert.DoesNotContain(allies[1], targets);
+        Assert.DoesNotContain(allies[2], targets);
+        Assert.Equal(home, game.State.ObjectLocations[source].BattlefieldObjectId);
+        Assert.False(game.State.CardObjects[allies[0]].IsEmpowered);
+
+        await game.RestoreFromJournal();
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, accept ? [allies[0]] : []));
+        Assert.False(game.State.CardObjects[allies[0]].IsEmpowered);
+        await game.PassResponses();
+        Assert.Equal(accept, game.State.CardObjects[allies[0]].IsEmpowered);
+        Assert.All(allies.Skip(1), ally => Assert.False(game.State.CardObjects[ally].IsEmpowered));
+
+        await game.Act("P1", new EndTurnCommand());
+        await game.PassResponses();
+        Assert.All(allies, ally => Assert.False(game.State.CardObjects[ally].IsEmpowered));
+        await game.Replay();
+    }
+
+    private static async Task<(BattlefieldOpening Game, string Source, string Home, string Away, string[] Allies)>
+        PrepareStandbyLocations(string room, string card)
+    {
+        var game = await Start(room, card, poroCount: 3, catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+        var home = game.Battlefield("P1", HomeCard);
+        var away = game.Battlefield("P2", AwayCard);
+        var allies = Hand(game, Poro);
+        foreach (var ally in allies)
+        {
+            await PlayWithQuote(game, new PlayCardCommand(ally, Poro, [], Destination: "BASE"), mana: 2);
+            await game.PassResponses();
+        }
+        await game.Round();
+        await Move(game, allies[0], home);
+        await Move(game, allies[1], away);
+        var source = Hand(game, card).First();
+        await HideAndWait(game, source, card, home);
+        return (game, source, home, away, allies);
+    }
+
+    private static string[] CurrentChoiceIds(BattlefieldOpening game)
+    {
+        var prompt = Assert.Single(game.PromptFor("P1").Candidates!, candidate =>
+            candidate.Enabled && candidate.Action == CommandTypes.ChooseCards);
+        return Assert.Single(prompt.SelectionSteps!).Choices.Select(option => option.Id).ToArray();
+    }
+
+    private static async Task<BattlefieldOpening> Start(string room, string card, int poroCount,
+        OfficialCardCatalog? catalog = null)
     {
         string[] cards = [card, card, card, Poro, Poro, Poro];
         var game = await BattlefieldOpening.Start(room, HomeCard, AwayCard,
-            p1Roles: ("OGN·259/298", "OGN·205/298"), p1MainCards: cards);
+            p1Roles: ("OGN·259/298", "OGN·205/298"), p1MainCards: cards, catalog: catalog);
         for (var round = 0; round < 33 && (Hand(game, card).Length == 0 || Hand(game, Poro).Length < poroCount
             || ReadyRunes(game).Length < 9); round++)
             await game.Round();
