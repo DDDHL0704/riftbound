@@ -299,9 +299,11 @@ internal static partial class ActionPromptBuilder
     }
 
     private static IReadOnlyDictionary<string, object?> PlayCardMetadataFor(MatchState state, string playerId)
-    {
-        var sourceRequirements = PlayCardSourceRequirements(state, playerId).ToArray();
-        return new Dictionary<string, object?>
+        => PlayCardMetadataFor(PlayCardSourceRequirements(state, playerId).ToArray());
+
+    private static Dictionary<string, object?> PlayCardMetadataFor(
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> sourceRequirements)
+        => new()
         {
             ["sourcePolicy"] = "implemented-card-behavior-only",
             ["targetPolicy"] = "source-specific-server-filtered-targets",
@@ -310,7 +312,6 @@ internal static partial class ActionPromptBuilder
             ["destinationPolicy"] = "source-specific-server-filtered-destinations",
             ["sourceRequirements"] = sourceRequirements
         };
-    }
 
     private static IEnumerable<IReadOnlyDictionary<string, object?>> PlayCardSourceRequirements(
         MatchState state,

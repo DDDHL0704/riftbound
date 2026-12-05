@@ -34,6 +34,8 @@ public sealed class UnplayableHandReasonsTests
         var play = PlayCandidate(prompt);
         Assert.Equal(hasSwift, play.Enabled);
         Assert.Equal(hasSwift ? ["P2-SWIFT-HAND-SPELL"] : Array.Empty<string>(), play.Sources!.Select(source => source.Id));
+        var requirements = JsonSerializer.SerializeToElement(play.Metadata, Wire).GetProperty("sourceRequirements");
+        Assert.Equal(hasSwift ? 1 : 0, requirements.GetArrayLength());
         AssertReason(prompt, "P2-ORDINARY-HAND-SPELL", "TIMING");
         Assert.Single(Reasons(prompt));
 
