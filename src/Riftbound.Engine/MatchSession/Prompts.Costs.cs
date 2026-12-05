@@ -26,9 +26,10 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId,
         CardBehaviorDefinition behavior,
-        string? sourceObjectId = null)
+        string? sourceObjectId = null,
+        bool checkPayment = true)
     {
-        if (!CoreRuleEngine.HasMandatoryPlayAdditionalCostChoices(state, playerId, behavior))
+        if (checkPayment && !CoreRuleEngine.HasMandatoryPlayAdditionalCostChoices(state, playerId, behavior))
             return false;
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(behavior, targetCountConditionApplies, CoreRuleEngine.ActiveLevelAdditionalTargetCount(state, playerId, behavior));
@@ -45,18 +46,21 @@ internal static partial class ActionPromptBuilder
             }
         }
 
-        return !PlayCardRequiresServerTargetSelection(state, playerId, behavior, sourceObjectId)
-            || PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId).Count > 0;
+        return !PlayCardRequiresServerTargetSelection(state, playerId, behavior, sourceObjectId, checkPayment)
+            || (checkPayment
+                ? PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId)
+                : PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId, quote: null)).Count > 0;
     }
 
     private static bool PlayCardRequiresServerTargetSelection(
         MatchState state,
         string playerId,
         CardBehaviorDefinition behavior,
-        string? sourceObjectId = null)
+        string? sourceObjectId = null,
+        bool checkPayment = true)
     {
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
+        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies, checkPayment);
         if (maxTargetCount == 0)
         {
             return false;
@@ -109,7 +113,8 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId,
         CardBehaviorDefinition behavior,
-        bool targetCountConditionApplies)
+        bool targetCountConditionApplies,
+        bool checkPayment = true)
     {
         if (CoreRuleEngine.IsDeferredDeckChoice(behavior) || CoreRuleEngine.HasIndependentPermanentTargets(behavior)) return 0;
         if (!targetCountConditionApplies)
@@ -117,7 +122,7 @@ internal static partial class ActionPromptBuilder
             return 0;
         }
 
-        if (behavior.TargetEffectAdditionalPowerCost > 0
+        if (checkPayment && behavior.TargetEffectAdditionalPowerCost > 0
             && !PromptTargetEffectAdditionalCostAvailable(state, playerId, behavior))
         {
             return 0;
@@ -183,14 +188,14 @@ internal static partial class ActionPromptBuilder
         string playerId,
         CardBehaviorDefinition behavior,
         string? sourceObjectId,
-        Func<IReadOnlyList<string>, int, bool> quote)
+        Func<IReadOnlyList<string>, int, bool>? quote)
     {
         // Unbounded grouped targets use the server quote for each submitted set;
         // enumerating every permutation here grows factorially with zero-power units.
         if (behavior.AnyNumberOfTargets) return [];
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
         var minTargetCount = PromptMinTargetCount(behavior, targetCountConditionApplies, CoreRuleEngine.ActiveLevelAdditionalTargetCount(state, playerId, behavior));
-        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
+        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies, checkPayment: quote is not null);
         if (maxTargetCount == 0)
         {
             return [];
@@ -218,11 +223,11 @@ internal static partial class ActionPromptBuilder
 
         // All selections here share the same state, player and source. When
         // no target changes the price except spellshield, quote once per tax.
-        var possibleTargets = choicesByIndex.SelectMany(choices => choices).Distinct(StringComparer.Ordinal).ToArray();
-        Dictionary<int, bool>? paymentByWard = CoreRuleEngine.HasTargetDependentPlayPayment(
+        var possibleTargets = quote is null ? [] : choicesByIndex.SelectMany(choices => choices).Distinct(StringComparer.Ordinal).ToArray();
+        Dictionary<int, bool>? paymentByWard = quote is null || CoreRuleEngine.HasTargetDependentPlayPayment(
             state, playerId, behavior, possibleTargets) ? null : new();
-
-        var spellshieldByTarget = behavior.IgnoresSpellshield ? null : CoreRuleEngine.SpellshieldByTarget(state, playerId, possibleTargets);
+        var spellshieldByTarget = quote is null || behavior.IgnoresSpellshield
+            ? null : CoreRuleEngine.SpellshieldByTarget(state, playerId, possibleTargets);
 
         int TaxForSelection(IReadOnlyList<string> targets)
         {
@@ -244,6 +249,7 @@ internal static partial class ActionPromptBuilder
 
         bool CanPay(IReadOnlyList<string> targets)
         {
+            if (quote is null) return true;
             var ward = TaxForSelection(targets);
             if (paymentByWard is not null && paymentByWard.TryGetValue(ward, out var cached))
                 return cached;
@@ -263,6 +269,7 @@ internal static partial class ActionPromptBuilder
                 if (IsLegalPlayCardTargetCombination(state, playerId, behavior, emptySelection) && CanPay(emptySelection))
                 {
                     legalSelections.Add(emptySelection);
+                    if (quote is null) break;
                 }
 
                 continue;
@@ -274,6 +281,7 @@ internal static partial class ActionPromptBuilder
             }
 
             BuildTargetSelections(0, targetCount, []);
+            if (quote is null && legalSelections.Count > 0) break;
         }
 
         return legalSelections;
@@ -303,6 +311,8 @@ internal static partial class ActionPromptBuilder
                 if (!hasGroupConstraint || CoreRuleEngine.HasValidTargetGroup(state, behavior, currentSelection))
                     BuildTargetSelections(targetIndex + 1, targetCount, currentSelection);
                 currentSelection.RemoveAt(currentSelection.Count - 1);
+                // The reason only needs to know whether any target set exists.
+                if (quote is null && legalSelections.Count > 0) return;
             }
         }
     }

@@ -10262,6 +10262,11 @@ public static class CardBehaviorRegistry
             .Concat(RadiantEncore).Concat(RadiantEncoreModes)
             .Select(ApplyLifecycleKeywordDefaults).ToArray();
 
+    private static readonly ILookup<string, CardBehaviorDefinition> DefinitionsByCardNo =
+        Definitions.ToLookup(behavior => behavior.CardNo, StringComparer.Ordinal);
+
+    internal static IEnumerable<CardBehaviorDefinition> ForCardNo(string cardNo) => DefinitionsByCardNo[cardNo];
+
     public static bool TryGetByCardNo(string cardNo, out CardBehaviorDefinition definition)
     {
         var candidate = Definitions.FirstOrDefault(candidate => string.Equals(

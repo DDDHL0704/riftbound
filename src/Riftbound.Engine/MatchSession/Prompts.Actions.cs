@@ -108,7 +108,8 @@ internal static partial class ActionPromptBuilder
         string playerId,
         bool actionable,
         string reason,
-        IReadOnlyList<string> actions)
+        IReadOnlyList<string> actions,
+        bool includePlayReasons = true)
     {
         if (state.UntilEndOfTurnEffects.Contains(CardPermissionKeywordRules.CardPlayProhibitionPrefix + playerId, StringComparer.Ordinal))
             reason += " · " + CardPermissionKeywordRules.CardPlayProhibitionReason;
@@ -123,6 +124,9 @@ internal static partial class ActionPromptBuilder
             .Select(action => BuildCandidate(state, playerId, action, actionable, reason))
             .ToArray();
         var view = BuildView(state, playerId, actionable, reason, normalizedActions);
+        if (includePlayReasons && actionable && state.Status == MatchStatuses.InProgress
+            && state.PlayerZones.TryGetValue(playerId, out var zones))
+            candidates = WithUnplayableHandReasons(state, playerId, zones.Hand, candidates, view.Type, reason);
         var contract = ContractForPromptView(view);
         var objectContexts = ObjectContextsFor(candidates);
         var serverFlow = ServerFlowFor(state, playerId, actionable, reason, normalizedActions, candidates, view, objectContexts);
