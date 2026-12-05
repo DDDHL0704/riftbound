@@ -2239,8 +2239,10 @@ def confirmed_spell_mana_alternative_route(card: dict, clause: dict, sources: So
         ("CoreRuleEngine.PlayCostPreview.cs", "PreviewPlayCard", [
             "TryBuildPlayCardPlan(state,", "plan.Behavior.AppliedSpellManaAlternativeCost is { } alternative",
             "alternative.Power - PrintedPowerCostRules.ForCard(plan.Behavior.CardNo).Amount"]),
-        ("MatchSession.cs", "PlayCardPromptBehaviorsForSource", [
+        ("MatchSession.cs", "PlayCardPromptVariants", [
             "CoreRuleEngine.SpellManaAlternativePlayBehaviors(state, playerId, behavior)"]),
+        ("MatchSession.cs", "PlayCardPromptBehaviorsForSource", [
+            "PlayCardPromptVariants(state, playerId, objectId)"]),
         ("MatchSession/Prompts.Metadata.cs", "PlayCardChoices", [
             "PlayCardPromptBehaviorsForSource(state, playerId, objectId)"]),
         ("MatchSession.cs", "PlayCardOptionalCostChoicesForBehavior", [
