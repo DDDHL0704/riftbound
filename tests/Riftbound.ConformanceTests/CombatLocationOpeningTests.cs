@@ -18,6 +18,54 @@ public sealed class CombatLocationOpeningTests
     private const string Away = "OGN·294/298";
 
     [Theory]
+    [InlineData("RAD·042/167", "BASE")]
+    [InlineData("RAD·042/167", "BATTLE")]
+    [InlineData("RAD·042a/167", "ELSEWHERE")]
+    [InlineData("RAD·042a/167", "BATTLE")]
+    public async Task OriannaDealsCombatDamageOnlyBesideFriendlyEquipment(string printing, string location)
+    {
+        const string extractor = "RAD·052/167";
+        const string orb = "OGN·090/298";
+        var gearCard = location == "BASE" ? orb : extractor;
+        var game = await BattlefieldOpening.Start($"orianna-equipment-opening-{printing}-{location}", Home, Away,
+            p1Roles: ("RAD·145/167", printing), p1MainCards: [gearCard, gearCard, gearCard],
+            p2MainCards: [Rearguard, Rearguard, Rearguard], catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+        await WaitForCards(game, () => Hand(game, "P1", gearCard).Length > 0 && Hand(game, "P2", Rearguard).Length > 0);
+
+        var battlefield = game.Battlefield("P1", Home);
+        var orianna = Assert.Single(game.State.PlayerZones["P1"].ChampionZone);
+        await PlayPermanent(game, "P1", orianna, printing, 3, "BASE");
+        await game.Act("P1", new EndTurnCommand());
+        var defender = await PlayUnit(game, "P2", Rearguard, 2);
+        await game.Act("P2", new EndTurnCommand());
+        await game.Act("P1", new EndTurnCommand());
+        await MoveAndPass(game, "P2", defender, battlefield);
+        await game.Act("P2", new EndTurnCommand());
+
+        var local = location == "BATTLE";
+        var gear = Hand(game, "P1", gearCard).First();
+        var equipmentField = local ? battlefield : game.Battlefield("P2", Away);
+        var destination = location == "BASE" ? "BASE" : $"BATTLEFIELD:{equipmentField}";
+        await PlayPermanent(game, "P1", gear, gearCard, 1, destination);
+        Assert.Equal(location == "BASE" ? null : equipmentField, game.State.ObjectLocations[gear].BattlefieldObjectId);
+        Assert.Null(game.State.CardObjects[gear].AttachedToObjectId);
+        Assert.Equal("BASE", game.State.ObjectLocations[orianna].Zone);
+
+        await game.Act("P1", new MoveUnitCommand(orianna, "BASE", $"BATTLEFIELD:{battlefield}"));
+        await Declare(game, battlefield);
+        await AssignDamage(game, battlefield);
+        await game.PassResponses();
+
+        var damage = game.Events.Where(e => e.Kind == "DAMAGE_APPLIED"
+            && Equals(e.Payload.GetValueOrDefault("combatRole"), "ATTACKER")
+            && Equals(e.Payload.GetValueOrDefault("sourceObjectId"), orianna)).ToArray();
+        Assert.Equal(local ? 4 : 0, damage.Sum(e => Assert.IsType<int>(e.Payload["damage"])));
+        Assert.Equal(local, game.State.PlayerZones["P2"].Graveyard.Contains(defender));
+        Assert.Contains(game.Events, e => e.Kind == "BATTLE_CLOSED");
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     public async Task BerserkerCountsOnlyEnemiesAtItsBattlefield(int localEnemies)
@@ -137,13 +185,18 @@ public sealed class CombatLocationOpeningTests
     private static async Task<string> PlayUnit(BattlefieldOpening game, string player, string card, int mana)
     {
         var id = Hand(game, player, card)[0];
-        var play = new PlayCardCommand(id, card, [], Destination: "BASE",
+        await PlayPermanent(game, player, id, card, mana, "BASE");
+        return id;
+    }
+
+    private static async Task PlayPermanent(BattlefieldOpening game, string player, string id, string card, int mana, string destination)
+    {
+        var play = new PlayCardCommand(id, card, [], Destination: destination,
             OptionalCosts: Runes(game, player).Take(mana).Select(rune => $"TAP_RUNE:{rune}").ToArray());
         var quote = await game.Quote(player, play);
         Assert.True(quote.CanPay, quote.Message);
         await game.Act(player, play);
         await game.PassResponses();
-        return id;
     }
 
     private static async Task MoveAndPass(BattlefieldOpening game, string player, string unit, string field)
