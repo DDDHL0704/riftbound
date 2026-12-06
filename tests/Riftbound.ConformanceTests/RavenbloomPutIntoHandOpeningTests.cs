@@ -36,33 +36,43 @@ public sealed class RavenbloomPutIntoHandOpeningTests(ITestOutputHelper output)
         var battlefield = recipe.GetProperty("battlefield").GetString()!;
         var top = recipe.GetProperty("expectedRevealedObjectId").GetString()!;
         MatchState? beforeReveal = null;
+        IReadOnlyList<GameEvent>? revealEvents = null;
         for (var i = 0; i < entries.Length; i++)
         {
             var entry = entries[i]; var command = GameCommandJsonMapper.Map(entry.GetProperty("rawCommand"));
             if (i == 6 || command is PlayCardCommand { CardNo: "UNL-074/219" }) await Cold();
-            if (command is DeclareBattleCommand battle)
+            // Both players pass on Ravenbloom after the defending player's response has drawn.
+            var resolvesReveal = entry.TryGetProperty("revealsTopCard", out _);
+            if (resolvesReveal)
             {
                 beforeReveal = state;
                 Assert.Equal(1, state.DrawLedger.Counts.GetValueOrDefault("P2"));
                 Assert.Equal(top, state.PlayerZones["P2"].MainDeck[0]);
+                Assert.Equal(battlefield, Assert.Single(state.StackItems).SourceObjectId);
+            }
+            if (command is DeclareBattleCommand battle)
+            {
                 await Reject("P2", battle);
                 await Reject("P1", battle with { BattlefieldId = "UNCONTROLLED-MISSING-FIELD" });
                 await Cold();
             }
             await Submit(entry.GetProperty("playerId").GetString()!, command);
+            if (resolvesReveal) revealEvents = journal.Entries[^1].Events;
         }
-        Assert.Equal(31, journal.Entries.Count);
+        Assert.Equal(32, journal.Entries.Count);
         Assert.NotNull(beforeReveal);
+        Assert.NotNull(revealEvents);
         Assert.Equal(1, state.DrawLedger.Counts.GetValueOrDefault("P2"));
         Assert.Null(state.PendingCardChoice); Assert.Null(state.PendingEffectPlay);
         Assert.Empty(state.StackItems); Assert.Empty(state.TriggerQueue);
         Assert.Equal(MatchPhases.Main, state.Phase); Assert.Equal(TimingStates.NeutralOpen, state.TimingState);
         Assert.Null(state.FocusPlayerId); Assert.Null(state.PriorityPlayerId);
-        var last = journal.Entries[^1].Events;
-        Assert.DoesNotContain(last, ev => ev.Kind == "CARD_DRAWN");
+        Assert.Single(Events(), ev => ev.Event.Kind == "CARDS_REVEALED");
+        Assert.Contains(revealEvents, ev => ev.Kind == "CARDS_REVEALED");
+        Assert.DoesNotContain(revealEvents, ev => ev.Kind == "CARD_DRAWN");
         if (spell)
         {
-            var added = Assert.Single(last, ev => ev.Kind == "CARD_ADDED_TO_HAND");
+            var added = Assert.Single(revealEvents, ev => ev.Kind == "CARD_ADDED_TO_HAND");
             Assert.Equal(battlefield, added.Payload["sourceObjectId"]);
             Assert.Equal([top], Assert.IsType<string[]>(added.Payload["cardIds"]));
             Assert.Equal(beforeReveal.PlayerZones["P2"].MainDeck.Skip(1), state.PlayerZones["P2"].MainDeck);
@@ -78,8 +88,8 @@ public sealed class RavenbloomPutIntoHandOpeningTests(ITestOutputHelper output)
         }
         else
         {
-            Assert.DoesNotContain(last, ev => ev.Kind == "CARD_ADDED_TO_HAND");
-            var recycled = Assert.Single(last, ev => ev.Kind == "CARDS_RECYCLED");
+            Assert.DoesNotContain(revealEvents, ev => ev.Kind == "CARD_ADDED_TO_HAND");
+            var recycled = Assert.Single(revealEvents, ev => ev.Kind == "CARDS_RECYCLED");
             Assert.Equal([top], Assert.IsType<string[]>(recycled.Payload["cardIds"]));
             Assert.Equal(beforeReveal.PlayerZones["P2"].Hand, state.PlayerZones["P2"].Hand);
             Assert.Equal(beforeReveal.PlayerZones["P2"].MainDeck.Skip(1).Append(top), state.PlayerZones["P2"].MainDeck);
@@ -90,7 +100,7 @@ public sealed class RavenbloomPutIntoHandOpeningTests(ITestOutputHelper output)
         Assert.Equal("P2", state.TurnPlayerId); Assert.Equal(MatchPhases.Main, state.Phase);
         await Cold();
         Assert.Equal(5, coldCount); Assert.Equal(4, nextMatched);
-        Assert.Equal(32, journal.Entries.Count);
+        Assert.Equal(33, journal.Entries.Count);
         if (Environment.GetEnvironmentVariable("RIFTBOUND_RAVENBLOOM_OPENING_EVIDENCE") is { Length: > 0 } folder)
         {
             Directory.CreateDirectory(folder); var path = Path.Combine(folder, branch + "-" + format + ".json.gz");
@@ -114,14 +124,16 @@ public sealed class RavenbloomPutIntoHandOpeningTests(ITestOutputHelper output)
                     Assert.True(validation.IsValid, string.Join(';', validation.Errors));
                 }
             var fields = JsonSerializer.SerializeToNode(command, command.GetType(), json)!.AsObject();
-            fields["promptId"] = session.PromptFor(actor).PromptId; fields["snapshotTick"] = state.Tick;
+            var prompt = session.PromptFor(actor);
+            fields["promptId"] = prompt.PromptId; fields["snapshotTick"] = state.Tick;
             var raw = JsonSerializer.SerializeToElement(fields, json); var intent = "raven-open-" + journal.Entries.Count;
             var expected = afterCold ? await engine.ResolveAsync(state, new(intent, actor, command.CmdType), command, default) : null;
             var result = command switch {
                 SubmitDeckCommand submitted => await session.SubmitDeckAsync(actor, intent, submitted, raw, default),
                 ReadyCommand => await session.ReadyAsync(actor, intent, raw, default),
                 _ => await session.SubmitAsync(actor, intent, command, raw, default) };
-            Assert.True(result.Accepted, result.ErrorMessage);
+            Assert.True(result.Accepted, $"Command {journal.Entries.Count + 1} ({actor} {command.CmdType}). "
+                + $"Enabled actions: {string.Join(", ", prompt.EnabledActions())}. {result.ErrorMessage}");
             if (afterCold)
             {
                 Assert.True(expected!.Accepted, expected.ErrorMessage);
