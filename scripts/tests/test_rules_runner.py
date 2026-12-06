@@ -259,13 +259,19 @@ class RuleRunnerTests(unittest.TestCase):
                 runner.l2_rule_methods(methods)
 
     def test_declared_l3_methods_resolve_to_preserved_source_methods(self):
-        import json
         rows = json.loads(runner.L3_POLICY.read_text())['methods']
         names = runner.l3_acceptance_methods()
-        self.assertEqual(18, len(names))
+        self.assertEqual(17, len(names))
         for row in rows:
             self.assertIn(row['method'], names)
             text = (runner.ROOT / row['source']).read_text()
             self.assertIn(row['method'].rsplit('.', 1)[-1] + '(', text)
+
+    def test_l2_keeps_the_ravenbloom_opening_replay(self):
+        method = (runner.PREFIX + 'RavenbloomPutIntoHandOpeningTests.'
+                  'OrdinaryDefendedRevealPreservesTheGenuineDrawCountAndOriginalNextTurn')
+        smoke = {runner.FULL_CLASS + name for name in runner.SMOKE}
+        discovered = runner.l3_acceptance_methods() | smoke | {method}
+        self.assertIn(method, runner.l2_rule_methods(discovered))
 
 if __name__=='__main__':unittest.main()
