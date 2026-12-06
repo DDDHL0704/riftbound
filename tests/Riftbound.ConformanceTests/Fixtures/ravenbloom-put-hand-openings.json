@@ -366,21 +366,11 @@
           }
         },
         {
-          "playerId": "P1",
-          "rawCommand": {
-            "cmdType": "PASS_FOCUS",
-            "promptId": "ordinary-raven-put-hand-spell:21:P1:TAP_RUNE,RECYCLE_RUNE,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 21
-          }
-        },
-        {
           "playerId": "P2",
           "rawCommand": {
             "sourceObjectId": "P2-RUNE-OGN-042-298-01",
             "sourceObjectIds": null,
-            "cmdType": "TAP_RUNE",
-            "promptId": "ordinary-raven-put-hand-spell:22:P2:TAP_RUNE,RECYCLE_RUNE,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 22
+            "cmdType": "TAP_RUNE"
           }
         },
         {
@@ -388,9 +378,7 @@
           "rawCommand": {
             "sourceObjectId": "P2-RUNE-SFD-R02a-08",
             "sourceObjectIds": null,
-            "cmdType": "TAP_RUNE",
-            "promptId": "ordinary-raven-put-hand-spell:23:P2:TAP_RUNE,RECYCLE_RUNE,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 23
+            "cmdType": "TAP_RUNE"
           }
         },
         {
@@ -403,41 +391,44 @@
             "destination": "",
             "repeatChoices": null,
             "movementDestinations": null,
-            "cmdType": "PLAY_CARD",
-            "promptId": "ordinary-raven-put-hand-spell:24:P2:RECYCLE_RUNE,PLAY_CARD,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 24
+            "cmdType": "PLAY_CARD"
           }
         },
         {
           "playerId": "P2",
           "rawCommand": {
-            "cmdType": "PASS_PRIORITY",
-            "promptId": "ordinary-raven-put-hand-spell:25:P2:RECYCLE_RUNE,PASS_PRIORITY,SURRENDER",
-            "snapshotTick": 25
+            "cmdType": "PASS_PRIORITY"
           }
         },
         {
           "playerId": "P1",
           "rawCommand": {
-            "cmdType": "PASS_PRIORITY",
-            "promptId": "ordinary-raven-put-hand-spell:26:P1:TAP_RUNE,RECYCLE_RUNE,PASS_PRIORITY,SURRENDER",
-            "snapshotTick": 26
-          }
-        },
-        {
-          "playerId": "P1",
-          "rawCommand": {
-            "cmdType": "PASS_FOCUS",
-            "promptId": "ordinary-raven-put-hand-spell:27:P1:TAP_RUNE,RECYCLE_RUNE,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 27
+            "cmdType": "PASS_PRIORITY"
           }
         },
         {
           "playerId": "P2",
           "rawCommand": {
-            "cmdType": "PASS_FOCUS",
-            "promptId": "ordinary-raven-put-hand-spell:28:P2:RECYCLE_RUNE,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 28
+            "cmdType": "PASS_PRIORITY"
+          }
+        },
+        {
+          "playerId": "P1",
+          "revealsTopCard": true,
+          "rawCommand": {
+            "cmdType": "PASS_PRIORITY"
+          }
+        },
+        {
+          "playerId": "P1",
+          "rawCommand": {
+            "cmdType": "PASS_FOCUS"
+          }
+        },
+        {
+          "playerId": "P2",
+          "rawCommand": {
+            "cmdType": "PASS_FOCUS"
           }
         },
         {
@@ -453,9 +444,7 @@
             "optionalCosts": [
               "COMBAT_ASSIGNMENT"
             ],
-            "cmdType": "DECLARE_BATTLE",
-            "promptId": "ordinary-raven-put-hand-spell:29:P1:DECLARE_BATTLE,SURRENDER",
-            "snapshotTick": 29
+            "cmdType": "DECLARE_BATTLE"
           }
         }
       ]
@@ -819,21 +808,11 @@
           }
         },
         {
-          "playerId": "P1",
-          "rawCommand": {
-            "cmdType": "PASS_FOCUS",
-            "promptId": "ordinary-raven-put-hand-unit:21:P1:TAP_RUNE,RECYCLE_RUNE,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 21
-          }
-        },
-        {
           "playerId": "P2",
           "rawCommand": {
             "sourceObjectId": "P2-RUNE-OGN-042-298-01",
             "sourceObjectIds": null,
-            "cmdType": "TAP_RUNE",
-            "promptId": "ordinary-raven-put-hand-unit:22:P2:TAP_RUNE,RECYCLE_RUNE,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 22
+            "cmdType": "TAP_RUNE"
           }
         },
         {
@@ -841,9 +820,7 @@
           "rawCommand": {
             "sourceObjectId": "P2-RUNE-SFD-R02a-08",
             "sourceObjectIds": null,
-            "cmdType": "TAP_RUNE",
-            "promptId": "ordinary-raven-put-hand-unit:23:P2:TAP_RUNE,RECYCLE_RUNE,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 23
+            "cmdType": "TAP_RUNE"
           }
         },
         {
@@ -856,41 +833,44 @@
             "destination": "",
             "repeatChoices": null,
             "movementDestinations": null,
-            "cmdType": "PLAY_CARD",
-            "promptId": "ordinary-raven-put-hand-unit:24:P2:RECYCLE_RUNE,PLAY_CARD,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 24
+            "cmdType": "PLAY_CARD"
           }
         },
         {
           "playerId": "P2",
           "rawCommand": {
-            "cmdType": "PASS_PRIORITY",
-            "promptId": "ordinary-raven-put-hand-unit:25:P2:RECYCLE_RUNE,PASS_PRIORITY,SURRENDER",
-            "snapshotTick": 25
+            "cmdType": "PASS_PRIORITY"
           }
         },
         {
           "playerId": "P1",
           "rawCommand": {
-            "cmdType": "PASS_PRIORITY",
-            "promptId": "ordinary-raven-put-hand-unit:26:P1:TAP_RUNE,RECYCLE_RUNE,PASS_PRIORITY,SURRENDER",
-            "snapshotTick": 26
-          }
-        },
-        {
-          "playerId": "P1",
-          "rawCommand": {
-            "cmdType": "PASS_FOCUS",
-            "promptId": "ordinary-raven-put-hand-unit:27:P1:TAP_RUNE,RECYCLE_RUNE,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 27
+            "cmdType": "PASS_PRIORITY"
           }
         },
         {
           "playerId": "P2",
           "rawCommand": {
-            "cmdType": "PASS_FOCUS",
-            "promptId": "ordinary-raven-put-hand-unit:28:P2:RECYCLE_RUNE,PASS_FOCUS,SURRENDER",
-            "snapshotTick": 28
+            "cmdType": "PASS_PRIORITY"
+          }
+        },
+        {
+          "playerId": "P1",
+          "revealsTopCard": true,
+          "rawCommand": {
+            "cmdType": "PASS_PRIORITY"
+          }
+        },
+        {
+          "playerId": "P1",
+          "rawCommand": {
+            "cmdType": "PASS_FOCUS"
+          }
+        },
+        {
+          "playerId": "P2",
+          "rawCommand": {
+            "cmdType": "PASS_FOCUS"
           }
         },
         {
@@ -906,9 +886,7 @@
             "optionalCosts": [
               "COMBAT_ASSIGNMENT"
             ],
-            "cmdType": "DECLARE_BATTLE",
-            "promptId": "ordinary-raven-put-hand-unit:29:P1:DECLARE_BATTLE,SURRENDER",
-            "snapshotTick": 29
+            "cmdType": "DECLARE_BATTLE"
           }
         }
       ]

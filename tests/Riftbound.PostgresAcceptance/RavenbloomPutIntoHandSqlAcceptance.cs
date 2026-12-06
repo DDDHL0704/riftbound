@@ -38,7 +38,8 @@ internal static class RavenbloomPutIntoHandSqlAcceptance
             var attacks = new List<object>(); var checkpoints = new List<object>();
             foreach (var player in initial.Seats.Keys)
                 await players.SavePlayerSessionAsync(room, player, initial.Seats[player], ReconnectTokenHasher.Hash("ravenbloom-" + player), default);
-            MatchState? beforeReveal = null; ResolutionResult? last = null;
+            MatchState? beforeReveal = null;
+            IReadOnlyList<GameEvent>? revealEvents = null;
             var entries = data.GetProperty("acceptedCommands").EnumerateArray().ToArray();
             for (var i = 0; i < entries.Length; i++)
             {
@@ -48,26 +49,34 @@ internal static class RavenbloomPutIntoHandSqlAcceptance
                     await Cold(); afterCold = true;
                     checkpoints.Add(new { stage = command.CmdType, commands = count });
                 }
-                if (command is DeclareBattleCommand)
+                // The priority pass that resolves the academy's trigger comes before damage assignment.
+                var resolvesReveal = entry.TryGetProperty("revealsTopCard", out _);
+                if (resolvesReveal)
                 {
                     beforeReveal = current;
-                    Check(current.DrawLedger.Counts.GetValueOrDefault("P2") == 1 && current.PlayerZones["P2"].MainDeck.First() == top,
-                        "One actual off-turn draw precedes the original Ravenbloom reveal.");
+                    Check(current.DrawLedger.Counts.GetValueOrDefault("P2") == 1 && current.PlayerZones["P2"].MainDeck.First() == top
+                        && current.StackItems.Single().SourceObjectId == battlefield,
+                        "One actual off-turn draw precedes the pending Ravenbloom reveal.");
+                }
+                if (command is DeclareBattleCommand)
+                {
                     await RejectMalformedTargets(entry.GetProperty("playerId").GetString()!,
                         JsonNode.Parse(entry.GetProperty("rawCommand").GetRawText())!.AsObject());
                 }
-                last = await Submit(entry.GetProperty("playerId").GetString()!, "prefix-" + count,
+                var result = await Submit(entry.GetProperty("playerId").GetString()!, "prefix-" + count,
                     JsonNode.Parse(entry.GetProperty("rawCommand").GetRawText())!.AsObject());
+                if (resolvesReveal) revealEvents = result.Events;
             }
             var before = beforeReveal ?? throw new InvalidOperationException("Missing original pre-reveal state.");
-            var events = last?.Events ?? throw new InvalidOperationException("Missing actual declaration events.");
-            Check(count == 31 && current.DrawLedger.Counts.GetValueOrDefault("P2") == 1
+            var events = revealEvents ?? throw new InvalidOperationException("Missing original Ravenbloom reveal events.");
+            Check(count == 32 && current.DrawLedger.Counts.GetValueOrDefault("P2") == 1
                 && current.PendingCardChoice is null && current.PendingEffectPlay is null
                 && current.StackItems.Count == 0 && current.TriggerQueue.Count == 0
                 && current.Phase == MatchPhases.Main && current.TimingState == TimingStates.NeutralOpen
                 && current.FocusPlayerId is null && current.PriorityPlayerId is null,
                 "Ravenbloom never counts as a draw, queues Frozen Gem, or leaves a false target prompt.");
-            Check(!events.Any(ev => ev.Kind == "CARD_DRAWN"), "The printed put-into-hand action cannot create a draw event.");
+            Check(events.Count(ev => ev.Kind == "CARDS_REVEALED") == 1 && !events.Any(ev => ev.Kind == "CARD_DRAWN"),
+                "The academy reveals exactly one card without creating a draw event.");
             if (spell)
             {
                 var added = events.Single(ev => ev.Kind == "CARD_ADDED_TO_HAND");
@@ -95,7 +104,7 @@ internal static class RavenbloomPutIntoHandSqlAcceptance
             Check(current.TurnPlayerId == "P2" && current.Phase == MatchPhases.Main && current.TimingState == TimingStates.NeutralOpen,
                 "Original next EndTurn reaches P2 open main after current cold recovery.");
             var final = await Cold();
-            Check(count == 32 && coldCount == 6 && nextMatched == 4 && attacks.Count == 4
+            Check(count == 33 && coldCount == 6 && nextMatched == 4 && attacks.Count == 4
                 && malformedTargetIngressRejections == 15,
                 "Retain every normal command, required cold restore, original next command and independent attack.");
             var fileName = Path.Combine(output, branch + "-" + format + "-original-frame.json.gz");
@@ -152,7 +161,7 @@ internal static class RavenbloomPutIntoHandSqlAcceptance
                     SubmitDeckCommand submitted => await session.SubmitDeckAsync(actor, intent, submitted, raw, default),
                     ReadyCommand => await session.ReadyAsync(actor, intent, raw, default),
                     _ => await session.SubmitAsync(actor, intent, command, raw, default) };
-                Check(result.Accepted, result.ErrorMessage);
+                Check(result.Accepted, $"Command {count + 1} ({actor} {command.CmdType}) in {current.TimingState}. {result.ErrorMessage}");
                 if (afterCold)
                 {
                     Check(expected!.Accepted && MatchStateHasher.Hash(expected.State) == MatchStateHasher.Hash(result.State)

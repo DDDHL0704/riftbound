@@ -73,11 +73,6 @@
       "reason": "Full legal opening plus cold recovery and complete original journal/replay; nightly L3, not mechanism-only feedback."
     },
     {
-      "method": "Riftbound.ConformanceTests.RavenbloomPutIntoHandOpeningTests.OrdinaryDefendedRevealPreservesTheGenuineDrawCountAndOriginalNextTurn",
-      "source": "tests/Riftbound.ConformanceTests/RavenbloomPutIntoHandOpeningTests.cs",
-      "reason": "Full legal opening plus cold recovery and complete original journal/replay; nightly L3, not mechanism-only feedback."
-    },
-    {
       "method": "Riftbound.ConformanceTests.GrantedOriginHasteOpeningTests.AnActualEmptyOpeningRecoversAndPaysGrantedHasteEvenWhenTheGrantPaysTheMandatoryCost",
       "source": "tests/Riftbound.ConformanceTests/GrantedOriginHasteOpeningTests.cs",
       "reason": "Full legal opening plus cold recovery and complete original journal/replay; nightly L3, not mechanism-only feedback."
