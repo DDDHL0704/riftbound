@@ -318,6 +318,43 @@
   width: calc(100% / 1.398);
   transform: translate(-50%, -50%) rotate(-90deg);
 }
+/* Best-of-three: the registered battlefields side by side; the pick is lit, used ones fade out. */
+.series__fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 260px));
+  gap: 16px;
+  margin: 22px 0 8px;
+}
+.series__field {
+  all: unset;
+  box-sizing: border-box;
+  border-radius: 12px;
+  padding: 3px;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+}
+.series__field .city__art {
+  display: block;
+}
+.series__field:hover:not(:disabled) {
+  transform: translateY(-3px);
+}
+.series__field:focus-visible {
+  outline: 1px solid var(--glacier);
+}
+.series__field--on {
+  box-shadow: 0 0 0 2px var(--brass-hi), 0 0 24px rgba(240, 192, 96, 0.35);
+}
+.series__field:disabled {
+  cursor: default;
+}
+.series__field:disabled:not(.series__field--on) {
+  opacity: 0.45;
+}
+.series__field--used:disabled {
+  opacity: 0.22;
+  filter: grayscale(1);
+}
 .city__swap {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

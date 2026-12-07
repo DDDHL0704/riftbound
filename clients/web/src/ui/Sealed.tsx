@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { client, type ClientState } from "../net/client";
 import { RoomCode } from "./RoomCode";
-import { enabledCandidate } from "../game/actions";
 import { useCards } from "../game/cards";
 import { PackOpening } from "./PackOpening";
 import { SealedBuilder } from "./sealed/SealedBuilder";
-import { deckLock, draftFromSamePool, fieldUsesLeft, poolCounts, readDraft, rememberPool, seriesScore, writeDraft } from "../game/sealed";
-import type { MatchSeries, Prompt, Snapshot } from "../game/types";
+import { deckLock, draftFromSamePool, fieldUsesLeft, poolCounts, readDraft, rememberPool, writeDraft } from "../game/sealed";
+import type { Prompt, Snapshot } from "../game/types";
+import { PlayOrder, SeriesScore } from "./Series";
 import { Seat } from "./Lobby";
 
 /** Sealed rooms stay on this screen until a game is under way, including the gaps between games. */
@@ -92,7 +92,6 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
       />
     );
 
-  const score = series && series.bestOf > 1 ? seriesScore(series, state.handle) : null;
   return (
     <main className="sealed">
       <header className="sealed__head">
@@ -103,14 +102,7 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
           </p>
           <RoomCode code={state.roomId} className="setup__code" />
         </div>
-        {score && (
-          <p className="sealed__score" aria-label={`第 ${series!.gameNumber} 局，总比分 ${score.mine} 比 ${score.theirs}`}>
-            <small>第 {series!.gameNumber} 局</small>
-            <b>
-              {score.mine} : {score.theirs}
-            </b>
-          </p>
-        )}
+        {series && series.bestOf > 1 && <SeriesScore series={series} meId={state.handle} />}
         <div className="setup__seats">
           <Seat name={me?.name ?? state.handle} deck={me?.deckSubmitted} ready={me?.ready} self />
           <span className="setup__vs">对</span>
@@ -122,31 +114,5 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
       </header>
       {body}
     </main>
-  );
-}
-
-function PlayOrder({ series, meId, prompt, pending, drawn }: { series: MatchSeries; meId: string; prompt: Prompt | null; pending: boolean; drawn: boolean }) {
-  const chooser = series.playOrderChooserPlayerId;
-  const canChoose = Boolean(enabledCandidate(prompt, "CHOOSE_PLAY_ORDER"));
-  const first = series.gameNumber === 1;
-  return (
-    <section className="sealed__order">
-      <h2>{series.bestOf > 1 ? `第 ${series.gameNumber} 局 · 先后手` : "先后手"}</h2>
-      {canChoose ? (
-        <>
-          <p className="muted">{first ? "你被随机选中来决定先后手。" : drawn ? "上一局打平，由你决定这一局的先后手。" : `第 ${series.gameNumber - 1} 局你落败，由你决定这一局的先后手。`}</p>
-          <div className="lobby__row">
-            <button className="btn btn--primary" disabled={pending} onClick={() => void client.submit({ cmdType: "CHOOSE_PLAY_ORDER", goFirst: true })}>
-              我先手
-            </button>
-            <button className="btn" disabled={pending} onClick={() => void client.submit({ cmdType: "CHOOSE_PLAY_ORDER", goFirst: false })}>
-              我后手
-            </button>
-          </div>
-        </>
-      ) : (
-        <p className="muted">{chooser && chooser !== meId ? `${first ? "" : drawn ? "上一局打平。" : `第 ${series.gameNumber - 1} 局你获胜。`}等待 ${chooser} 决定先后手…` : (prompt?.reason ?? "等待服务器…")}</p>
-      )}
-    </section>
   );
 }
