@@ -1,4 +1,4 @@
-import { anyPowerFrom, isRecycle, isTap, powerFrom, powerTraitLabel, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
+import { anyPowerFrom, isRecycle, isTap, powerFrom, powerTraitLabel, recyclesByLoss, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
 import type { Choice } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
@@ -30,6 +30,77 @@ export function boonGroups(action: ObjectAction): BoonCostGroup[] {
   return action.requirement?.boonAdditionalCostGroups ?? [];
 }
 
+const HASTE_READY = "HASTE_READY";
+
+/**
+ * Mirrors an entry of the requirement's `optionalCostReductionGroups`: a unit such as 伊泽瑞尔 that takes 1 mana
+ * or 1 power off an optional extra cost (急速, 回响). While that cost is paid the server takes exactly one choice
+ * of the group and refuses the play without one (CN 356.4.c); `requiresOneOfOptionalCostSelections` lists the
+ * cost sets the group reduces.
+ */
+type ReductionGroup = { choiceIds: string[]; requiresOneOfOptionalCostSelections?: string[][] };
+
+function reductionGroups(action: ObjectAction): ReductionGroup[] {
+  return action.requirement?.optionalCostReductionGroups ?? [];
+}
+
+const reduces = (g: ReductionGroup, chosen: string[]) =>
+  (g.requiresOneOfOptionalCostSelections ?? []).some((set) => set.length > 0 && set.every((id) => chosen.includes(id)));
+
+/** A reduction group's choices exclude each other, so they read as radio buttons. */
+export function isReductionChoice(action: ObjectAction, id: string) {
+  return reductionGroups(action).some((g) => g.choiceIds.includes(id));
+}
+
+/** Keeps each reduction group in step with the costs chosen: one choice while its cost is paid (the first unless the player switched), none otherwise. */
+function withReductions(action: ObjectAction, chosen: string[]): string[] {
+  let out = chosen;
+  for (const g of reductionGroups(action)) {
+    const own = out.filter((c) => g.choiceIds.includes(c));
+    const rest = out.filter((c) => !g.choiceIds.includes(c));
+    if (!reduces(g, rest)) out = rest;
+    else {
+      // Rune payments stay last, as everywhere else.
+      const runes = rest.filter((c) => isTap(c) || isRecycle(c));
+      out = [...rest.filter((c) => !isTap(c) && !isRecycle(c)), own[own.length - 1] ?? g.choiceIds[0], ...runes];
+    }
+  }
+  return out;
+}
+
+/**
+ * Power the chosen 急速 adds beyond the printed cost, after a reduction taken in power and pool power the printed
+ * cost leaves over. Only counted when 急速 asks for the printed cost's color (千尾监视者: blue and blue); otherwise
+ * the server's quote names what is missing.
+ */
+function hastePower(pick: Pick) {
+  const req = pick.action.requirement ?? {};
+  const chosen = pick.sel.optionalCosts;
+  const trait: string = req.hasteReadyPowerTrait ?? "";
+  const traits: string[] = req.printedPowerTraits ?? [];
+  if (!chosen.includes(HASTE_READY) || (trait && traits.length && !traits.includes(trait))) return 0;
+  const hasteGroups = reductionGroups(pick.action).filter((g) => g.requiresOneOfOptionalCostSelections?.some((set) => set.includes(HASTE_READY)));
+  const cut = chosen.filter((c) => c.includes(":POWER") && hasteGroups.some((g) => g.choiceIds.includes(c))).length;
+  const pool = (trait ? Number(req.availablePowerByTrait?.[trait] ?? 0) : Number(req.availablePower ?? 0)) + Number(req.availableRainbowPower ?? 0);
+  const spare = Math.max(0, pool - (Number(req.printedPowerCost ?? 0) - pick.action.powerShortfall));
+  return Math.max(0, Number(req.hasteReadyPowerCost ?? 0) - cut - spare);
+}
+
+/** Recycles enough runes of the cost's color for the power now needed, and drops ones no longer needed, newest first. */
+function fitRecycles(pick: Pick, chosen: string[]): string[] {
+  if (pick.powerNeed != null) return chosen;
+  const p: Pick = { ...pick, sel: { ...pick.sel, optionalCosts: chosen } };
+  const need = neededPower(p);
+  let out = chosen;
+  for (const id of recyclesByLoss(payingRecycles(p).map((c) => c.id), pick.action.taps)) {
+    if (providedPower(p, out) >= need) break;
+    if (!out.includes(id)) out = [...out, id];
+  }
+  for (let last = out.filter(isRecycle).pop(); last && providedPower(p, out.filter((c) => c !== last)) >= need; last = out.filter(isRecycle).pop())
+    out = out.filter((c) => c !== last);
+  return out;
+}
+
 /**
  * The key shared by optional costs that exclude each other, or null. A showcase takes one card; a
  * targeted spell reduction ("TARGETED_SPELL_REDUCTION:<source>:MANA|POWER") takes one dimension per
@@ -46,9 +117,15 @@ export function exclusiveKey(action: ObjectAction, id: string): string | null {
 /** Toggles one optional cost, dropping any it excludes. */
 export function toggleCost(pick: Pick, id: string): string[] {
   const chosen = pick.sel.optionalCosts;
-  if (chosen.includes(id)) return chosen.filter((c) => c !== id);
-  const key = exclusiveKey(pick.action, id);
-  return [...(key ? chosen.filter((c) => !c.startsWith(key)) : chosen), id];
+  const group = reductionGroups(pick.action).find((g) => g.choiceIds.includes(id));
+  // A reduction is switched, never cleared: one of its group must stay picked while its cost is paid.
+  if (group && chosen.includes(id)) return chosen;
+  const key = group ? null : exclusiveKey(pick.action, id);
+  const next = chosen.includes(id)
+    ? chosen.filter((c) => c !== id)
+    : [...chosen.filter((c) => !(group ? group.choiceIds.includes(c) : key && c.startsWith(key))), id];
+  const paid = withReductions(pick.action, next);
+  return id === HASTE_READY || group ? fitRecycles(pick, paid) : paid;
 }
 
 /** A chosen target is offered again only when the play may hit one unit more than once (星落 OGN·029). */
@@ -69,8 +146,10 @@ function chosenTargets(sel: Selection) {
 export function offeredCosts(pick: Pick): Choice[] {
   const targets = chosenTargets(pick.sel);
   const steppers = new Set(boonSteppers(pick.action).map((g) => g.choiceId));
+  // A reduction shows only while the cost it reduces is chosen.
+  const idle = new Set(reductionGroups(pick.action).filter((g) => !reduces(g, pick.sel.optionalCosts)).flatMap((g) => g.choiceIds));
   return pick.action.optionalCosts.filter((c) => {
-    if (steppers.has(c.id)) return false;
+    if (steppers.has(c.id) || idle.has(c.id)) return false;
     if (!c.id.startsWith(TARGETED_SPELL_REDUCTION)) return true;
     return (c.objectIds ?? []).some((id) => targets.has(id));
   });
@@ -150,9 +229,9 @@ export function rewind(pick: Pick, k: number): Pick {
   return p;
 }
 
-/** Power the play still needs from recycles: the quote's figure when we have one, else the printed shortfall. */
+/** Power the play still needs from recycles: the quote's figure when we have one, else the printed shortfall plus 急速. */
 export function neededPower(pick: Pick) {
-  return pick.powerNeed ?? pick.action.powerShortfall;
+  return pick.powerNeed ?? pick.action.powerShortfall + hastePower(pick);
 }
 
 export function providedPower(pick: Pick, chosen: string[]) {
