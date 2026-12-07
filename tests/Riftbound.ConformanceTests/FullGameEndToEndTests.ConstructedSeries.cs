@@ -68,17 +68,19 @@ public sealed partial class FullGameEndToEndTests
             var selected = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var (player, deck) in decks)
             {
-                var candidate = Assert.Single(run.Live.PromptFor(player).Candidates!, candidate =>
-                    candidate.Action == CommandTypes.ChooseSeriesBattlefield);
-                var choices = candidate.Sources!.Select(source => source.Id).ToArray();
                 if (followsDraw)
                 {
-                    selected[player] = Assert.Single(choices);
-                    Assert.Equal(previousFields![player], selected[player]);
+                    var setup = run.Live.SnapshotFor(player).OpeningSetup!;
+                    Assert.Equal("READY", setup.Stage);
+                    Assert.Equal([CommandTypes.Ready], run.Live.PromptFor(player).EnabledActions());
+                    selected[player] = previousFields![player];
+                    Assert.Equal(selected[player], setup.OwnBattlefieldCardNo);
                 }
                 else
                 {
-                    selected[player] = choices[0];
+                    var candidate = Assert.Single(run.Live.PromptFor(player).Candidates!, candidate =>
+                        candidate.Action == CommandTypes.ChooseSeriesBattlefield);
+                    selected[player] = candidate.Sources![0].Id;
                     if (index > 0)
                     {
                         var forbidden = new ChooseSeriesBattlefieldCommand(deck.Battlefields[0]);

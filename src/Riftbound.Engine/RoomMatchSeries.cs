@@ -123,9 +123,8 @@ public static class RoomMatchSeries
                     || core.SealedBattlefieldHistory is not null || core.ConstructedBattlefields is not null || core.CityOpening is not null
                     || !core.Seats.OrderBy(pair => pair.Key).SequenceEqual(state.Seats.OrderBy(pair => pair.Key)))
                     return ["invalid completed core game frame"];
-                // A legal City sideboard exchange may change the live deck.
-                // The archived game still carries the deck actually played.
-                var deckLocked = !CityOpeningRules.Enabled(state) || series.Phase == MatchSeriesPhase.Finished
+                // The archive keeps the deck actually played even when the live deck is exchanged.
+                var deckLocked = series.Phase == MatchSeriesPhase.Finished
                     || !CityOpeningRules.MaySideboardInSeries(state)
                     || state.Status == MatchStatuses.Seating && !ConstructedSeriesDecks.BothSelected(state);
                 if (ConstructedSeriesDecks.Enabled(state) && deckLocked && core.PlayerDecklists.Any(entry =>
