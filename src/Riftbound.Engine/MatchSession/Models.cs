@@ -772,8 +772,6 @@ public interface IMatchSession
 {
     string RoomId { get; }
     string OpeningRule => OpeningRules.Standard;
-
-    int BestOf => 1;
     bool RewindAllowed => false;
 
     PlayerSessionDto EnsurePlayer(string playerId);
@@ -1120,8 +1118,6 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (!explicitCreation) return;
         if (session.OpeningRule != (creationOptions.OpeningRule ?? OpeningRules.Standard))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的开局规则不可更改。");
-        if (session.BestOf != creationOptions.MatchBestOf)
-            throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的局制不可更改。");
         if (session.RewindAllowed != creationOptions.RewindAllowed)
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的回退规则不可更改。");
     }
