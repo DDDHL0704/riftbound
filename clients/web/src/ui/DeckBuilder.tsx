@@ -3,16 +3,18 @@ import { cardInfo, cardName, useCards } from "../game/cards";
 import { PeekImage } from "./Card";
 import { DomainFilter, fitsDomains, legendDomains } from "./DomainFilter";
 import { copyLimit, deckProblems, deleteDeck, exportDeck, extraLegendAllowance, isBanned, FIELDS, fitsLegend, MAIN_CATEGORIES, MAIN_MIN, RUNES, saveDeck, type CustomDeck } from "../game/decks";
+import { CITY_SIDEBOARD_MAX } from "../game/opening";
 import type { CardInfo } from "../game/types";
 import { PowerTable } from "./PowerTable";
 
-type Tab = "legend" | "champion" | "fields" | "runes" | "main";
+type Tab = "legend" | "champion" | "fields" | "runes" | "main" | "side";
 const TABS: [Tab, string][] = [
   ["legend", "传奇"],
   ["champion", "英雄"],
   ["fields", "战场"],
   ["runes", "符文"],
   ["main", "主牌"],
+  ["side", "备牌"],
 ];
 const KINDS: [string, (c: CardInfo) => boolean][] = [
   ["全部", () => true],
@@ -20,6 +22,10 @@ const KINDS: [string, (c: CardInfo) => boolean][] = [
   ["法术", (c) => c.category.includes("法术")],
   ["装备", (c) => c.category.includes("装备")],
 ];
+
+// Token printings (VEN·T02 金币, VEN·T03 机器人 …) carry ordinary categories in the catalog, but the server
+// never accepts them in a deck.
+const TOKEN_NO = /[·-]T\d+$/;
 
 /** One printing per card: alternate arts share a name, and copy limits count names. */
 function printings(cards: Record<string, CardInfo>, keep: (c: CardInfo) => boolean, key: (c: CardInfo) => string) {
@@ -68,6 +74,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     () =>
       printings(cards, (c) => MAIN_CATEGORIES.has(c.category), (c) => c.name).filter((no) => {
         const c = cards[no];
+        if (TOKEN_NO.test(no)) return false;
         if (!fitsLegend(no, deck.legendCardNo)) return false;
         if (c.category.startsWith("专属") && c.hero !== legend?.hero) return false;
         if (!KINDS[kind][1](c)) return false;
@@ -79,20 +86,26 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     [cards, deck.legendCardNo, legend, kind, query, domains],
   );
 
-  // Counts go by card name, as the copy limit does.
-  const mainByName = useMemo(() => {
+  // Counts go by card name, as the copy limit does; the limit covers main deck and sideboard together.
+  const side = useMemo(() => deck.sideboard ?? [], [deck.sideboard]);
+  const byName = useMemo(() => {
     const m = new Map<string, number>();
-    for (const no of deck.mainDeck) m.set(cardName(no), (m.get(cardName(no)) ?? 0) + 1);
+    for (const no of [...deck.mainDeck, ...side]) m.set(cardName(no), (m.get(cardName(no)) ?? 0) + 1);
     return m;
-  }, [deck.mainDeck]);
+  }, [deck.mainDeck, side]);
   const countIn = (list: string[], no: string) => list.filter((x) => cardName(x) === cardName(no)).length;
+  const full = (no: string) => (byName.get(cardName(no)) ?? 0) >= copyLimit(no);
 
   const addMain = (no: string) => {
-    if ((mainByName.get(cardName(no)) ?? 0) >= copyLimit(no)) return;
+    if (full(no)) return;
     update({ ...deck, mainDeck: [...deck.mainDeck, no] });
   };
-  const removeFrom = (field: "mainDeck" | "runeDeck", no: string) => {
-    const list = [...deck[field]];
+  const addSide = (no: string) => {
+    if (full(no) || side.length >= CITY_SIDEBOARD_MAX) return;
+    update({ ...deck, sideboard: [...side, no] });
+  };
+  const removeFrom = (field: "mainDeck" | "runeDeck" | "sideboard", no: string) => {
+    const list = [...(deck[field] ?? [])];
     // Remove the last copy of this name, but never the champion's required copy from the main deck.
     for (let i = list.length - 1; i >= 0; i--) {
       if (cardName(list[i]) !== cardName(no)) continue;
@@ -111,6 +124,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
       legendCardNo: no,
       championCardNo: same ? deck.championCardNo : "",
       mainDeck: deck.mainDeck.filter((x) => keep(x) && (same || x !== deck.championCardNo)),
+      sideboard: side.filter(keep),
       runeDeck: deck.runeDeck.filter(keep),
       battlefields: deck.battlefields.filter(keep),
     });
@@ -159,8 +173,11 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     fields: deck.battlefields.length,
     runes: deck.runeDeck.length,
     main: deck.mainDeck.length,
+    side: side.length,
   };
-  const need: Record<Tab, number> = { legend: 1, champion: 1, fields: FIELDS, runes: RUNES, main: MAIN_MIN };
+  // The sideboard is optional, so its tab shows how full it is but never turns green.
+  const need: Record<Tab, number> = { legend: 1, champion: 1, fields: FIELDS, runes: RUNES, main: MAIN_MIN, side: CITY_SIDEBOARD_MAX };
+  const done = (id: Tab) => (id === "side" ? false : id === "runes" || id === "fields" ? counts[id] === need[id] : counts[id] >= need[id]);
 
   return (
     <main className="db">
@@ -204,7 +221,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
                 onClick={() => setTab(id)}
               >
                 {label}
-                <small className={counts[id] >= need[id] && (id !== "runes" && id !== "fields" ? true : counts[id] === need[id]) ? "is-ok" : ""}>
+                <small className={done(id) ? "is-ok" : ""}>
                   {counts[id]}/{need[id]}
                 </small>
               </button>
@@ -265,7 +282,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
               </div>
             </>
           )}
-          {tab === "main" && (
+          {(tab === "main" || tab === "side") && (
             <>
               <div className="db__filters">
                 <input className="input" placeholder="搜索卡名、效果或标签" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -275,20 +292,28 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
                     {label}
                   </button>
                 ))}
-                <span className="muted small">点击添加，右键或点「−」移除；同名最多 3 张。</span>
+                <span className="muted small">
+                  {tab === "main" ? "点击添加，右键或点「−」移除；同名最多 3 张，备牌也算在内。" : `只在城市赛房间登记，最多 ${CITY_SIDEBOARD_MAX} 张，开局前可以和主牌堆一换一。`}
+                </span>
               </div>
               <div className="db__grid">
-                {pool.map((no) => {
-                  const n = mainByName.get(cardName(no)) ?? 0;
-                  return tile(no, { count: n, dim: n >= copyLimit(no), onClick: () => addMain(no), onMinus: () => removeFrom("mainDeck", no) });
-                })}
+                {pool.map((no) =>
+                  tab === "main"
+                    ? tile(no, { count: countIn(deck.mainDeck, no), dim: full(no), onClick: () => addMain(no), onMinus: () => removeFrom("mainDeck", no) })
+                    : tile(no, { count: countIn(side, no), dim: full(no) || side.length >= CITY_SIDEBOARD_MAX, onClick: () => addSide(no), onMinus: () => removeFrom("sideboard", no) }),
+                )}
               </div>
             </>
           )}
         </section>
 
         <aside className="db__side">
-          <DeckList deck={deck} onPeek={setPeek} onAdd={addMain} onRemove={(no) => removeFrom("mainDeck", no)} />
+          <DeckList
+            deck={deck}
+            onPeek={setPeek}
+            main={{ onAdd: addMain, onRemove: (no) => removeFrom("mainDeck", no) }}
+            side={{ onAdd: addSide, onRemove: (no) => removeFrom("sideboard", no) }}
+          />
           {problems.length > 0 && (
             <ul className="db__problems">
               {problems.map((p) => (
@@ -303,16 +328,47 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
   );
 }
 
-function DeckList({ deck, onPeek, onAdd, onRemove }: { deck: CustomDeck; onPeek: (no: string | null) => void; onAdd: (no: string) => void; onRemove: (no: string) => void }) {
-  const rows = useMemo(() => {
-    const m = new Map<string, { no: string; n: number }>();
-    for (const no of deck.mainDeck) {
-      const key = cardName(no);
-      const cur = m.get(key);
-      m.set(key, { no: cur?.no ?? no, n: (cur?.n ?? 0) + 1 });
-    }
-    return [...m.values()].sort((a, b) => (cardInfo(a.no)?.cost ?? 0) - (cardInfo(b.no)?.cost ?? 0));
-  }, [deck.mainDeck]);
+type Steps = { onAdd: (no: string) => void; onRemove: (no: string) => void };
+
+/** One row per card name, cheapest first. */
+function rowsOf(list: string[]) {
+  const m = new Map<string, { no: string; n: number }>();
+  for (const no of list) {
+    const key = cardName(no);
+    const cur = m.get(key);
+    m.set(key, { no: cur?.no ?? no, n: (cur?.n ?? 0) + 1 });
+  }
+  return [...m.values()].sort((a, b) => (cardInfo(a.no)?.cost ?? 0) - (cardInfo(b.no)?.cost ?? 0));
+}
+
+function DeckList({ deck, onPeek, main, side }: { deck: CustomDeck; onPeek: (no: string | null) => void; main: Steps; side: Steps }) {
+  const mainRows = useMemo(() => rowsOf(deck.mainDeck), [deck.mainDeck]);
+  const sideRows = useMemo(() => rowsOf(deck.sideboard ?? []), [deck.sideboard]);
+  const group = (title: string, total: number, rows: { no: string; n: number }[], steps: Steps) => (
+    <>
+      <h4>
+        {title} <span className="muted">{total}</span>
+      </h4>
+      <ul>
+        {rows.map(({ no, n }) => (
+          <li key={no} onMouseEnter={() => onPeek(no)} onMouseLeave={() => onPeek(null)}>
+            <span className="dp__cost">{cardInfo(no)?.cost ?? "–"}</span>
+            <span className="dp__name">
+              {cardName(no)}
+              {steps === main && no === deck.championCardNo && <em className="muted"> 英雄</em>}
+            </span>
+            <button className="db__step" onClick={() => steps.onRemove(no)} aria-label="减少">
+              −
+            </button>
+            <span className="dp__count">{n}</span>
+            <button className="db__step" onClick={() => steps.onAdd(no)} aria-label="增加">
+              +
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
   return (
     <div className="db__list">
       <p className="small">
@@ -322,27 +378,8 @@ function DeckList({ deck, onPeek, onAdd, onRemove }: { deck: CustomDeck; onPeek:
         <span className="muted">战场</span> {deck.battlefields.map((no) => cardName(no)).join("、") || "—"}
       </p>
       <PowerTable deck={deck} onPeek={onPeek} />
-      <h4>
-        主牌 <span className="muted">{deck.mainDeck.length}</span>
-      </h4>
-      <ul>
-        {rows.map(({ no, n }) => (
-          <li key={no} onMouseEnter={() => onPeek(no)} onMouseLeave={() => onPeek(null)}>
-            <span className="dp__cost">{cardInfo(no)?.cost ?? "–"}</span>
-            <span className="dp__name">
-              {cardName(no)}
-              {no === deck.championCardNo && <em className="muted"> 英雄</em>}
-            </span>
-            <button className="db__step" onClick={() => onRemove(no)} aria-label="减少">
-              −
-            </button>
-            <span className="dp__count">{n}</span>
-            <button className="db__step" onClick={() => onAdd(no)} aria-label="增加">
-              +
-            </button>
-          </li>
-        ))}
-      </ul>
+      {group("主牌", deck.mainDeck.length, mainRows, main)}
+      {sideRows.length > 0 && group("备牌", sideRows.reduce((a, r) => a + r.n, 0), sideRows, side)}
     </div>
   );
 }

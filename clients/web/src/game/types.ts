@@ -333,6 +333,8 @@ export type PreconstructedDeck = {
   battlefields: string[];
   /** Legends registered besides the starting one, when a main-deck card allows it (e.g. 妮蔻·完美伪装). */
   additionalLegendCardNos?: string[];
+  /** Up to 10 cards registered beside the 40-card main deck in a city-challenge room; other rooms ignore it. */
+  sideboard?: string[];
 };
 
 export type CardInfo = {
