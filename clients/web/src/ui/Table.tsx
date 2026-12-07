@@ -47,7 +47,7 @@ import {
 import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
 import { OpeningReveal, useOpening } from "./table/OpeningReveal";
-import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, rewind, skipped, targetTaken, toggleCost, type Pick } from "./table/pick";
+import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, rewind, skipDeadTargets, skipped, targetOptions, targetTaken, toggleCost, type Pick } from "./table/pick";
 import { PickBar } from "./table/PickBar";
 import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
@@ -287,21 +287,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const moveOf = (id: string) => actions.get(id)?.find((a) => a.cmdType === "MOVE_UNIT");
   const grouping = pick?.action.cmdType === "MOVE_UNIT" && currentStep?.role === "destination";
   const destinationsOf = (id: string): string[] => (moveOf(id)?.requirement?.destinationChoices ?? []).map((d: { id: string }) => d.id);
-  // The server lists every legal target combination (#734): a target step offers only cards that extend the
-  // targets chosen so far into one of them, and may be left empty only if the chosen ones already form one.
-  // An empty list means the targets constrain nothing between them (the server skips listing them, e.g. 星落 may
-  // hit any unit twice); a play is only offered when it has a legal target, so empty never means "none".
-  const listed = pick?.action.requirement?.legalTargetSelections;
-  const legalSelections: string[][] | null = Array.isArray(listed) && listed.length ? listed : null;
-  const targetIndex = currentStep?.role === "target" && !currentStep.mode ? Number(currentStep.key.slice("target-".length)) : -1;
-  const fitsSoFar = (s: string[]) => pick!.sel.targets.slice(0, targetIndex).every((id, k) => s[k] === id);
-  const skipAllowed = !legalSelections || targetIndex < 0 || legalSelections.some((s) => s.length === targetIndex && fitsSoFar(s));
+  // A target step offers only cards that keep the targets on the way to a legal combination (#734).
+  const targets = pick ? targetOptions(pick, currentStep) : null;
+  const skipAllowed = !targets || targets.canSkip;
   const stepChoices = useMemo(() => {
-    let choices = currentStep?.choices ?? [];
-    if (legalSelections && targetIndex >= 0) {
-      const ok = new Set(legalSelections.filter((s) => s.length > targetIndex && fitsSoFar(s)).map((s) => s[targetIndex]));
-      choices = choices.filter((c) => ok.has(c.id));
-    }
+    let choices = targets?.choices ?? currentStep?.choices ?? [];
     // Spells that move their targets to one chosen place list each target's legal destinations (#478):
     // the chosen place must suit every moving target, so later targets must still share one with the earlier ones.
     const perTarget: Record<string, Choice[]> | null = pick?.action.requirement?.destinationChoicesByTargetObjectId ?? null;
@@ -478,7 +468,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     client.toast(missing.length ? `费用不足：还差 ${missing.join("、")}。` : readableError(quote.errorCode, quote.message));
   };
 
-  const advance = (p: Pick) => {
+  const advance = (next: Pick) => {
+    const p = skipDeadTargets(next);
     if (p.step >= p.action.steps.length) {
       if (offeredCosts(p).length || boonSteppers(p.action).length || p.action.powerShortfall > 0 || p.action.variablePower) setPick(p);
       else submitPick(p);
