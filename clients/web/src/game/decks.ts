@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { cardInfo, isNeutralColor } from "./cards";
+import { CITY_SIDEBOARD_MAX } from "./opening";
 import type { CardInfo, PreconstructedDeck } from "./types";
 
 // Custom decks live in this browser only. The server validates every submitted deck against the
@@ -67,6 +68,7 @@ export function newDeckFrom(base?: PreconstructedDeck): CustomDeck {
     runeDeck: [...(base?.runeDeck ?? [])],
     battlefields: [...(base?.battlefields ?? [])],
     additionalLegendCardNos: [...(base?.additionalLegendCardNos ?? [])],
+    sideboard: [...(base?.sideboard ?? [])],
     custom: true,
     updatedAt: Date.now(),
   };
@@ -127,10 +129,15 @@ export function deckProblems(deck: PreconstructedDeck): string[] {
   if (champion && !deck.mainDeck.includes(deck.championCardNo)) out.push("主牌堆必须包含 1 张所选英雄。");
   if (deck.runeDeck.length !== RUNES) out.push(`符文需要正好 ${RUNES} 张，现在 ${deck.runeDeck.length} 张。`);
   if (deck.battlefields.length !== FIELDS) out.push(`战场需要正好 ${FIELDS} 张，现在 ${deck.battlefields.length} 张。`);
+  const side = deck.sideboard ?? [];
+  if (side.length > CITY_SIDEBOARD_MAX) out.push(`备牌最多 ${CITY_SIDEBOARD_MAX} 张，现在 ${side.length} 张。`);
 
+  // A city room checks the main deck and sideboard together (CN tournament 403.3, S5CityOpening), so copy
+  // limits, exclusives, colours and bans count both.
+  const cards = [...deck.mainDeck, ...side];
   const byName = new Map<string, number>();
   let exclusive = 0;
-  for (const no of deck.mainDeck) {
+  for (const no of cards) {
     const c = cardInfo(no);
     if (!c) continue;
     byName.set(c.name, (byName.get(c.name) ?? 0) + 1);
@@ -140,15 +147,15 @@ export function deckProblems(deck: PreconstructedDeck): string[] {
     }
   }
   for (const [name, n] of byName) {
-    const no = deck.mainDeck.find((x) => cardInfo(x)?.name === name)!;
+    const no = cards.find((x) => cardInfo(x)?.name === name)!;
     if (n > copyLimit(no)) out.push(`《${name}》有 ${n} 张，上限 ${copyLimit(no)} 张。`);
   }
   if (exclusive > MAX_EXCLUSIVE) out.push(`专属牌最多 ${MAX_EXCLUSIVE} 张，现在 ${exclusive} 张。`);
   if (legend) {
-    const off = [...deck.mainDeck, ...deck.runeDeck, ...deck.battlefields].filter((no) => !fitsLegend(no, deck.legendCardNo));
+    const off = [...cards, ...deck.runeDeck, ...deck.battlefields].filter((no) => !fitsLegend(no, deck.legendCardNo));
     if (off.length) out.push(`有 ${new Set(off).size} 种牌的颜色不属于所选传奇。`);
   }
-  const banned = [...new Set([deck.legendCardNo, deck.championCardNo, ...deck.mainDeck, ...deck.runeDeck, ...deck.battlefields].filter((no) => no && isBanned(no)))];
+  const banned = [...new Set([deck.legendCardNo, deck.championCardNo, ...cards, ...deck.runeDeck, ...deck.battlefields].filter((no) => no && isBanned(no)))];
   for (const no of banned) out.push(`《${cardInfo(no)?.name}》是中国区标准赛制禁卡。`);
   const extra = deck.additionalLegendCardNos ?? [];
   const allowance = extraLegendAllowance(deck);
@@ -166,8 +173,9 @@ export function deckProblems(deck: PreconstructedDeck): string[] {
 //   战场 OGN·275/298 团结圣坛
 //   符文 6 OGN·007/298 红色符文
 //   主牌 3 UNL-001/219 某张牌
+//   备牌 2 UNL-002/219 另一张牌
 // The card number decides; the trailing name is only for people reading the list.
-const SECTIONS = { 传奇: "legend", 英雄: "champion", 战场: "battlefields", 符文: "runeDeck", 主牌: "mainDeck", 额外传奇: "additionalLegendCardNos" } as const;
+const SECTIONS = { 传奇: "legend", 英雄: "champion", 战场: "battlefields", 符文: "runeDeck", 主牌: "mainDeck", 备牌: "sideboard", 额外传奇: "additionalLegendCardNos" } as const;
 
 export function exportDeck(deck: PreconstructedDeck): string {
   const counted = (list: string[]) => {
@@ -183,6 +191,7 @@ export function exportDeck(deck: PreconstructedDeck): string {
     ...deck.battlefields.map((no) => `战场 ${no} ${name(no)}`),
     ...counted(deck.runeDeck).map(([no, n]) => `符文 ${n} ${no} ${name(no)}`),
     ...counted(deck.mainDeck).map(([no, n]) => `主牌 ${n} ${no} ${name(no)}`),
+    ...counted(deck.sideboard ?? []).map(([no, n]) => `备牌 ${n} ${no} ${name(no)}`),
     ...(deck.additionalLegendCardNos ?? []).map((no) => `额外传奇 ${no} ${name(no)}`),
   ].join("\n");
 }
@@ -198,7 +207,7 @@ export function parseDeck(text: string): { deck: CustomDeck; errors: string[] } 
       deck.name = line.slice(1).trim().slice(0, 30) || deck.name;
       continue;
     }
-    const m = /^(额外传奇|传奇|英雄|战场|符文|主牌)[\s:：]+(?:(\d+)\s*[x×]?\s+)?(\S+)/.exec(line);
+    const m = /^(额外传奇|传奇|英雄|战场|符文|主牌|备牌)[\s:：]+(?:(\d+)\s*[x×]?\s+)?(\S+)/.exec(line);
     if (!m) {
       errors.push(`第 ${i + 1} 行看不懂：${line.slice(0, 30)}`);
       continue;
@@ -213,7 +222,7 @@ export function parseDeck(text: string): { deck: CustomDeck; errors: string[] } 
     if (field === "legend") deck.legendCardNo = no;
     else if (field === "champion") deck.championCardNo = no;
     else if (field === "additionalLegendCardNos") deck.additionalLegendCardNos = [...(deck.additionalLegendCardNos ?? []), no];
-    else for (let k = 0; k < n; k++) deck[field].push(no);
+    else for (let k = 0; k < n; k++) (deck[field] ??= []).push(no);
   }
   return { deck, errors };
 }

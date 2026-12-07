@@ -33,14 +33,16 @@ export const openingTag = (rule?: string | null) => (isCityRule(rule) ? `城市�
 export const CITY_MAIN = 40;
 export const CITY_SIDEBOARD_MAX = 10;
 
-/** A city room registers exactly 40 main cards; whatever a deck holds beyond that goes to the sideboard. */
+/** A city room registers the deck's main deck and its own sideboard, as built in the deck editor. */
 export function citySplit(deck: PreconstructedDeck) {
-  return { mainDeck: deck.mainDeck.slice(0, CITY_MAIN), sideboard: deck.mainDeck.slice(CITY_MAIN) };
+  return { mainDeck: deck.mainDeck, sideboard: deck.sideboard ?? [] };
 }
 
+// The server takes exactly 40 main cards and at most 10 sideboard cards here (S5CityOpening.SubmissionErrors).
 export function cityDeckProblem(deck: PreconstructedDeck) {
-  const extra = deck.mainDeck.length - CITY_MAIN;
-  if (extra < 0) return `主牌堆需要 ${CITY_MAIN} 张`;
-  if (extra > CITY_SIDEBOARD_MAX) return `主牌堆 ${CITY_MAIN} 张，备牌至多 ${CITY_SIDEBOARD_MAX} 张`;
+  const main = deck.mainDeck.length;
+  if (main > CITY_MAIN) return `城市赛主牌堆要正好 ${CITY_MAIN} 张，现在 ${main} 张，多出的牌请移到备牌`;
+  if (main < CITY_MAIN) return `城市赛主牌堆要正好 ${CITY_MAIN} 张，现在 ${main} 张`;
+  if ((deck.sideboard?.length ?? 0) > CITY_SIDEBOARD_MAX) return `备牌至多 ${CITY_SIDEBOARD_MAX} 张`;
   return null;
 }
