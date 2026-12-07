@@ -243,10 +243,10 @@ public sealed partial class MatchSession
         {
             var selectionEvents = events.Where(e => e.Kind == "OFFICIAL_BATTLEFIELD_SELECTED").ToArray();
             var handEvents = events.Where(e => e.Kind == "OPENING_HAND_DRAWN").ToArray();
-            events = [events[0], new("S5_BATTLEFIELDS_REVEALED", "备牌更换结束，双方展示战场",
+            events = [events[0], new("S5_BATTLEFIELDS_REVEALED", ConstructedSeriesDecks.Enabled(readyState) ? "双方展示本局选定的战场" : "备牌更换结束，双方展示战场",
                 new Dictionary<string, object?> { ["openingRule"] = CityOpeningRules.Rule(readyState) }), .. selectionEvents, .. handEvents];
         }
-        if (ConstructedSeriesDecks.Enabled(readyState))
+        else if (ConstructedSeriesDecks.Enabled(readyState))
         {
             // Both choices enter the same journal row, before either opening hand.
             var selectionEvents = events.Where(e => e.Kind == "OFFICIAL_BATTLEFIELD_SELECTED");

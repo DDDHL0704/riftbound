@@ -929,8 +929,8 @@ public sealed record MatchSessionOptions(
         return options;
     }
 
-    public static MatchSessionOptions ForConstructedSeries()
-        => ForOpeningRule(OpeningRules.Standard) with { ConstructedBestOf = 3, HideSubmittedDeckIdentities = true };
+    public static MatchSessionOptions ForConstructedSeries(string openingRule = OpeningRules.Standard)
+        => ForOpeningRule(openingRule) with { ConstructedBestOf = 3, HideSubmittedDeckIdentities = true };
 
     public bool Equals(MatchSessionOptions? other) => other is not null
         && AllowLegacyReadyWithoutDeck == other.AllowLegacyReadyWithoutDeck

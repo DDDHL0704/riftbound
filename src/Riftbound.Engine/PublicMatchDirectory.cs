@@ -22,14 +22,12 @@ public static class PublicMatchCreation
         if (format == MatchFormats.Constructed && string.IsNullOrWhiteSpace(options?.SetCode)
             && options?.Packs is null)
         {
-            if (openingRule != OpeningRules.Standard && bestOf != 1)
-                throw new ArgumentException("城市挑战赛测试开局只支持构筑单局制。");
             if (bestOf is not (1 or 3))
                 throw new ArgumentException("构筑比赛只支持单局制或三局两胜。");
             return new(BestOf: bestOf, OpeningRule: openingRule);
         }
         if (openingRule != OpeningRules.Standard)
-            throw new ArgumentException("城市挑战赛测试开局只支持构筑单局制。");
+            throw new ArgumentException("城市挑战赛测试开局只支持构筑房间。");
         if (format == MatchFormats.Sealed && options?.Packs is { } packs)
         {
             if (!string.IsNullOrWhiteSpace(options.SetCode))

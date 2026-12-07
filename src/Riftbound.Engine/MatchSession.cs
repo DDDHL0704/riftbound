@@ -6619,7 +6619,8 @@ public sealed partial class MatchSession : IMatchSession
                 return current;
             }
 
-            if (CityOpeningRules.Enabled(state) && state.CityOpening?.FirstPlayerId is null)
+            if (CityOpeningRules.Enabled(state) && !ConstructedSeriesDecks.Enabled(state)
+                && state.CityOpening?.FirstPlayerId is null)
             {
                 var rejected = Rejected(state, "请等待双方登记卡组，确定先后手与随机战场后再完成备牌。", ErrorCodes.PhaseNotAllowed);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
@@ -6647,6 +6648,14 @@ public sealed partial class MatchSession : IMatchSession
             if (ConstructedSeriesDecks.Enabled(state) && ConstructedSeriesDecks.Selected(state, normalizedPlayerId) is null)
             {
                 var rejected = Rejected(state, "请先选择本局战场。", ErrorCodes.PhaseNotAllowed);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
+            }
+
+            if (CityOpeningRules.Enabled(state) && ConstructedSeriesDecks.Enabled(state)
+                && CityOpeningRules.MaySideboardInSeries(state) && !ConstructedSeriesDecks.BothSelected(state))
+            {
+                var rejected = Rejected(state, "请等待双方选定战场后再准备。", ErrorCodes.PhaseNotAllowed);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
                 return rejected;
             }
