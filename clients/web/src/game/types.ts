@@ -226,11 +226,24 @@ export type RewindCandidate = { action: string; requestStep?: number };
 
 /** Mirrors OpeningSetupDto. */
 export type OpeningSetup = {
-  stage: "REGISTER_DECKS" | "SIDEBOARD" | "PLAYING";
+  /** A best-of-three city room also passes through CHOOSE_PLAY_ORDER, CHOOSE_BATTLEFIELD and READY between games. */
+  stage: "REGISTER_DECKS" | "SIDEBOARD" | "PLAYING" | "CHOOSE_PLAY_ORDER" | "CHOOSE_BATTLEFIELD" | "READY";
   firstPlayerId: string;
   secondPlayerId: string;
   ownBattlefieldCardNo?: string | null;
   sideboard?: string[] | null;
+  /** Best-of-three only: the viewer's registered deck as it stands now, so another device can carry on. */
+  ownDeck?: OpeningDeck | null;
+};
+
+/** Mirrors OpeningDeckDto. */
+export type OpeningDeck = {
+  legendCardNo: string;
+  championCardNo: string;
+  mainDeck: string[];
+  runeDeck: string[];
+  battlefields: string[];
+  additionalLegendCardNos?: string[] | null;
 };
 
 export type Choice = { id: string; label: string; reason?: string | null; objectIds?: string[] };
