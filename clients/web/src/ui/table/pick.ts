@@ -9,8 +9,11 @@ export type Pick = {
   group: string[];
   /** Total recycled power the server's cost quote says this play needs (target taxes included). */
   powerNeed?: number;
-  /** The answer given at each step so far (null: an optional step left empty), so any step can be taken back. */
-  trail?: (string | null)[];
+  /**
+   * The answer given at each step so far, so any step can be taken back: null for an optional step the player
+   * left empty, false for one left empty by itself (see `skipDeadTargets`), which has nothing to take back.
+   */
+  trail?: (string | null | false)[];
 };
 
 /** Prefix of the pseudo-choices that add or remove a unit from a group move. */
@@ -98,9 +101,43 @@ export function applyChoice(pick: Pick, step: ActionStep, choiceId: string): Pic
   return { ...pick, sel, step: pick.step + 1, trail: [...(pick.trail ?? []), choiceId] };
 }
 
-/** Leaves the current optional step empty. */
-export function skipped(pick: Pick): Pick {
-  return { ...pick, step: pick.step + 1, trail: [...(pick.trail ?? []), null] };
+/** Leaves the current optional step empty; `auto` when no choice could be made there. */
+export function skipped(pick: Pick, auto = false): Pick {
+  return { ...pick, step: pick.step + 1, trail: [...(pick.trail ?? []), auto ? false : null] };
+}
+
+/**
+ * What a target step may take, from the server's list of every legal target combination (#734): the cards that
+ * extend the targets chosen so far into one of them, and whether the chosen ones already form one, so the step
+ * may stay empty. Targets go to the server as one ordered list, so the next one lands at `targets.length`
+ * whatever earlier steps were left out. Null when the step is no plain target step or the server lists nothing:
+ * an empty list means the targets constrain nothing between them (星落 may hit any unit twice); a play is
+ * only offered when it has a legal target, so empty never means "none".
+ */
+export function targetOptions(pick: Pick, step: ActionStep | undefined): { choices: Choice[]; canSkip: boolean } | null {
+  const listed: string[][] | undefined = pick.action.requirement?.legalTargetSelections;
+  if (step?.role !== "target" || step.mode || !Array.isArray(listed) || !listed.length) return null;
+  const chosen = pick.sel.targets;
+  const fits = listed.filter((s) => chosen.every((id, k) => s[k] === id));
+  const next = new Set(fits.filter((s) => s.length > chosen.length).map((s) => s[chosen.length]));
+  return { choices: step.choices.filter((c) => next.has(c.id)), canSkip: fits.some((s) => s.length === chosen.length) };
+}
+
+/**
+ * Passes over target steps that can take nothing, so the player is never left at a step with no choice and
+ * no way on (风箱炎息 hits up to three units in one place: with one unit there, the second and third have
+ * none). Once a target is left out every later one is too, with its move: a later target would shift into
+ * the empty place in the ordered list and mean something else.
+ */
+export function skipDeadTargets(pick: Pick): Pick {
+  let p = pick;
+  for (let step = p.action.steps[p.step]; step && !step.mode && (step.role === "target" || step.role === "move"); step = p.action.steps[p.step]) {
+    const leftOut = p.action.steps.slice(0, p.step).some((s, i) => s.role === "target" && !s.mode && typeof p.trail?.[i] !== "string");
+    const options = targetOptions(p, step);
+    if (!leftOut && !(options && options.choices.length === 0 && options.canSkip)) break;
+    p = skipped(p, true);
+  }
+  return p;
 }
 
 /**
@@ -109,7 +146,7 @@ export function skipped(pick: Pick): Pick {
  */
 export function rewind(pick: Pick, k: number): Pick {
   let p: Pick = { action: pick.action, sel: { targets: [], optionalCosts: [...pick.action.presetCosts] }, step: 0, group: pick.group, trail: [] };
-  for (const id of (pick.trail ?? []).slice(0, k)) p = id == null ? skipped(p) : applyChoice(p, p.action.steps[p.step], id);
+  for (const id of (pick.trail ?? []).slice(0, k)) p = typeof id === "string" ? applyChoice(p, p.action.steps[p.step], id) : skipped(p, id === false);
   return p;
 }
 
