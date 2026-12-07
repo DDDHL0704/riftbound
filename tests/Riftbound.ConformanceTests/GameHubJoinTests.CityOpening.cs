@@ -16,8 +16,9 @@ public sealed partial class GameHubJoinTests
     public async Task CityOpeningExplicitAndOmittedStandardKeepTheOriginalOpeningAndFirstTurn(bool explicitRule)
     {
         var run = await CityRun.Create(OpeningRules.Standard, false, legacyCreate: !explicitRule);
-        var (deck, _) = await CityDeck();
+        var (deck, reserve) = await CityDeck();
         var command = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+        await RejectCitySeriesDeck(run, "single-game-with-reserve", CityCommand(deck, reserve));
         await run.Act("alice", command);
         await run.Act("alice", new ReadyCommand()); // STANDARD still allows ready before the opponent's submission.
         Assert.Null(run.State.CityOpening); Assert.Null(run.Live.SnapshotFor("alice").OpeningSetup);

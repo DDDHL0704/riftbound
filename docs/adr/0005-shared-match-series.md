@@ -30,14 +30,16 @@ SQL 清单采用显式默认分片时，`sealed-series-recovery` 追加在原 69
 
 真实 SignalR／API 进程重启由既有 `run-process-restart-ci.py` 驱动追加 `SealedSeriesNetworkAcceptance`，沿用原有两个进程和 Actions 专用数据库。真实 HTTP 查询可选系列和大厅，SignalR 创建 OGN 单局制及 SFD 三局两胜房间，只用各自收到的六包构组，角色显式传 `null`；OGN 停在首局单方提交／准备，SFD 在第一局结束后停在第二局单方提交／准备。新进程以原凭证重新认证、旋转重连令牌，并逐项比较原快照、提示、卡池和重复提交回执；两进程的原始五张历史表必须完全相同。驱动完成历史比较后，才在已恢复的同一进程中补齐另一方提交并继续开局，验证原先准备状态未丢失，最终 HTTP 战绩只有一条且小分正确。共享事件不得包含卡池及提交牌面，快照只含本人一个卡池，提示不含卡池；槽位和闪卡字段检查保留。此场景通过投降验证网络生命周期，完整计分仍由上述 L2 对局负责；本地编译不代表实际网络验收通过。
 
-标准构筑房通过 `CreatePublicMatchWithOptions(playerId, { format: "constructed", openingRule: "STANDARD", bestOf: 3 })` 开启三局两胜。大厅与快照返回 `bestOf`，第二人入座后投影 `series`。先后手由 `CHOOSE_PLAY_ORDER { goFirst }` 决定。选定顺序后，首次用 `SUBMIT_DECK` 登记整场卡组。登记后沿用同一套主牌、选定英雄、符文、传奇和三张战场。标准开局采用房间原有的无备牌规则。依中国区《赛事规则》401.1.b、401.2–5、402.1、403.1 和 601.1。
+标准构筑房通过 `CreatePublicMatchWithOptions(playerId, { format: "constructed", openingRule: "STANDARD", bestOf: 3 })` 开启三局两胜。大厅与快照返回 `bestOf`，第二人入座后投影 `series`。先后手由 `CHOOSE_PLAY_ORDER { goFirst }` 决定。选定顺序后，首次用 `SUBMIT_DECK` 登记整场卡组。标准三局两胜与城市挑战赛三局两胜共用下面的卡组登记和局间换备流程。标准单局房仍拒绝非空备牌。依据中国区《赛事规则》401.2–5、402.1、403.3–10 和 601.1.b–c。
 
-`submitting_decks` 阶段有卡组的玩家使用 `CHOOSE_SERIES_BATTLEFIELD { cardNo }`。本人提示候选的 `sources[].id` 是可选战场编号，`metadata.selectedCardNo` 是本人当前选择。已选战场的玩家可 `READY`，其后可 `UNREADY` 撤回准备。只有双方准备才同时公开战场。已分胜负的局移出其战场，平局后自动沿用先后手和战场。开局前的判负不消耗未展示战场。依据中国区《核心规则》488.4–6 及《赛事规则》406.1.b–c、407.1–4。选战场和选先后手的相对顺序采用官方开局测试说明的先选先后手流程，正式标准规则未明确该相对顺序。
+`submitting_decks` 阶段有卡组的玩家使用 `CHOOSE_SERIES_BATTLEFIELD { cardNo }`。本人提示候选的 `sources[].id` 是可选战场编号，`metadata.selectedCardNo` 是本人当前选择。选定后锁定。有换备窗口时，双方都选定才可以换牌或准备。双方都准备后才同时公开战场。已分胜负的局移出其战场，平局后自动沿用先后手和战场。开局前的判负不消耗未展示战场。依据中国区《核心规则》488.4–6 及《赛事规则》406.1.a–c、407.1–4。房间按官方开局测试说明，先选先后手，再暗选战场。
 
 构筑也在同一房间日志保存每局终局帧。战场候选只读取本人的登记战场及已公开账本。未展示的选择只进入权威帧和本人提示。构筑整场结束后走共享战绩补写入口，`players[].score` 为胜局数。
 
 城市挑战赛三局两胜在同一建房入口使用 `openingRule: "S5_CITY_MODE1" / "S5_CITY_MODE2" / "S5_CITY_MODE3"` 和 `bestOf: 3`。三个模式各自的后手补偿每局生效。每局先定先后手，再由双方各自暗选一张登记战场。各自选定后锁定，双方都选完才开放该局的备牌窗口。双方准备后同时公开战场并开始调度。依据[官方城市挑战赛开局测试说明](https://weibo.com/ttarticle/p/show?id=2309405354639653732396)和核心规则 488.4–6。
 
-首次 `SUBMIT_DECK` 登记主牌 40 张、备牌至多 10 张和其他卡组组件。可换备牌时复用 `SUBMIT_DECK` 提交新的主牌和备牌分配。同名上限按两堆合计，主牌与备牌等量交换，所选英雄可以合法调整，传奇、额外传奇、符文与三张战场固定。第一局、完全跳过第一局后的下一局以及平局后的重赛沿用已登记或上一局的配置。赛事规则 401.1–5、403.3–10、406.1、601.1。若平局将比赛延至第四局或更晚，暂按 403.4、403.10 判断换牌窗口，官方测试说明只列到第三局，已记入 BACKLOG 待确认。
+两类构筑三局两胜房首次 `SUBMIT_DECK` 登记主牌 40 张、备牌 0 至 10 张和其他卡组组件。省略 `sideboard` 等同空备牌。可换备牌时复用 `SUBMIT_DECK` 提交完整的 `mainDeck`、`sideboard` 和其他卡组字段。同名上限按两堆合计，主牌与备牌等量交换，所选英雄可以合法调整，传奇、额外传奇、符文与三张战场固定。第一局、完全跳过第一局后的下一局以及平局后的重赛沿用已登记或上一局的配置。依据赛事规则 401.1–5、403.3–10、406.1、601.1。城市赛若因平局延至第四局或更晚，暂按 403.4、403.10 判断换牌窗口。城市赛测试说明只列到第三局，已记入 BACKLOG 待确认。
 
-城市赛三局两胜的 `openingSetup.stage` 为 `CHOOSE_PLAY_ORDER`、`REGISTER_DECKS`、`CHOOSE_BATTLEFIELD`、`SIDEBOARD`、`READY` 或 `PLAYING`。以本人提示为可操作依据。本人局间快照的 `openingSetup.ownDeck` 和 `sideboard` 是当前已接受的配置，`ownBattlefieldCardNo` 是己方已锁定的战场。观战无这些私有字段的内容。候选和快照直接读取已接受的配置和暗选记录，开局后的快照无需再投影整副主牌。
+标准和城市赛三局两胜的首局阶段依次为 `CHOOSE_PLAY_ORDER` → `REGISTER_DECKS` → `CHOOSE_BATTLEFIELD` → `READY` → `PLAYING`。允许换备的局间走 `CHOOSE_PLAY_ORDER` → `CHOOSE_BATTLEFIELD` → `SIDEBOARD` → `PLAYING`。完全跳过首局后，尚未登记的玩家先登记，随后选战场并进入 `READY`。平局后直接进入 `READY`。
+
+按钮以本人提示的 `candidates[].action` 为准。换备窗口开放时提供 `SUBMIT_DECK` 和 `READY`，准备后提供 `UNREADY`。玩家在 `SIDEBOARD` 阶段确认准备，双方确认后进入 `PLAYING`。局间快照的 `openingSetup` 包含 `stage`、`firstPlayerId`、`secondPlayerId`、本人已接受的 `ownDeck`、`sideboard` 和本人已锁定的 `ownBattlefieldCardNo`。备牌牌面只给本人，顶层 `sideboardCounts` 向双方及观战公开已登记的备牌张数（403.6）。候选和快照直接读取已接受的配置和暗选记录，进入 `PLAYING` 后省略 `ownDeck`。

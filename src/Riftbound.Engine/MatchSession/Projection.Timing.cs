@@ -909,9 +909,6 @@ public sealed partial record ResolutionResult
                         return ActionPromptBuilder.Build(state, player, true, "已准备，等待对手", [CommandTypes.Unready]);
                     if (ConstructedSeriesDecks.Selected(state, player) is null)
                         return ActionPromptBuilder.Build(state, player, true, "私下选择本局战场", [CommandTypes.ChooseSeriesBattlefield]);
-                    if (!CityOpeningRules.Enabled(state))
-                        return ActionPromptBuilder.Build(state, player, true, "确认本局战场后准备",
-                            [CommandTypes.ChooseSeriesBattlefield, CommandTypes.Ready]);
                     if (!CityOpeningRules.MaySideboardInSeries(state))
                         return ActionPromptBuilder.Build(state, player, true, "确认本局战场后准备", [CommandTypes.Ready]);
                     return ConstructedSeriesDecks.BothSelected(state)
