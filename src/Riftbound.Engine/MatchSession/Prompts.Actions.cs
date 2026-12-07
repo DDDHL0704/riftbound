@@ -150,7 +150,7 @@ internal static partial class ActionPromptBuilder
     {
         // Replacing a deck is available in the same setup window as READY.
         // Keep that window's ID so recorded READY commands still replay.
-        var window = state.Status == MatchStatuses.Seating && !CityOpeningRules.Enabled(state)
+        var window = state.Status == MatchStatuses.Seating && !CityOpeningRules.SupportsSideboards(state)
             && actions is [CommandTypes.SubmitDeck, CommandTypes.Ready]
                 ? CommandTypes.Ready
                 : string.Join(",", actions);

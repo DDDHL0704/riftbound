@@ -13,6 +13,7 @@ public sealed record CityOpeningState(
 
 public sealed partial record MatchState
 {
+    // Keep the persisted City field name for the shared constructed registration.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CityOpeningState? CityOpening { get; init; }
 }
@@ -23,6 +24,7 @@ public static class CityOpeningRules
         OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult());
     public static string Rule(MatchState state) => state.SessionOptions?.OpeningRule ?? OpeningRules.Standard;
     public static bool Enabled(MatchState state) => Rule(state) != OpeningRules.Standard;
+    internal static bool SupportsSideboards(MatchState state) => ConstructedSeriesDecks.Enabled(state) || Enabled(state);
 
     public static string? OptionError(MatchSessionOptions options)
     {
@@ -40,9 +42,9 @@ public static class CityOpeningRules
 
     internal static OpeningSetupDto? View(MatchState state, string? viewer)
     {
+        if (ConstructedSeriesDecks.Enabled(state)) return SeriesView(state, viewer);
         if (!Enabled(state)) return null;
         var setup = state.CityOpening;
-        if (ConstructedSeriesDecks.Enabled(state)) return SeriesView(state, viewer);
         return new(state.Status == MatchStatuses.InProgress || state.Status == MatchStatuses.Finished ? "PLAYING"
                 : setup?.FirstPlayerId is not null ? "SIDEBOARD" : "REGISTER_DECKS",
             setup?.FirstPlayerId ?? "", setup?.SecondPlayerId ?? "",
@@ -83,7 +85,7 @@ public static class CityOpeningRules
     internal static IReadOnlyList<string> SubmissionErrors(MatchState state, string player,
         OfficialDecklist deck, IReadOnlyList<string> sideboard, OfficialCardCatalog catalog)
     {
-        if (!Enabled(state)) return sideboard.Count == 0 ? [] : ["当前开局规则不支持登记备牌。"];
+        if (!SupportsSideboards(state)) return sideboard.Count == 0 ? [] : ["当前开局规则不支持登记备牌。"];
         var series = ConstructedSeriesDecks.Enabled(state);
         var setup = state.CityOpening;
         CityDeckRegistration? original = null;
@@ -103,7 +105,7 @@ public static class CityOpeningRules
     private static IReadOnlyList<string> ConfigurationErrors(MatchState state, OfficialDecklist deck,
         IReadOnlyList<string> sideboard, OfficialCardCatalog catalog, CityDeckRegistration? original = null)
     {
-        if (deck.MainDeck.Count != 40 || sideboard.Count > 10) return ["城市挑战赛构筑主牌堆须为 40 张，备牌至多 10 张。"];
+        if (deck.MainDeck.Count != 40 || sideboard.Count > 10) return ["构筑主牌堆须为 40 张，备牌至多 10 张。"];
         if (!deck.MainDeck.Contains(deck.ChampionCardNo, StringComparer.Ordinal))
             return ["主牌堆必须包含 1 张所选英雄牌；该牌开局进入英雄区。"];
         var combined = OfficialDeckValidator.Validate(deck with { MainDeck = deck.MainDeck.Concat(sideboard).ToArray() },
@@ -124,7 +126,7 @@ public static class CityOpeningRules
         => left.Order(StringComparer.Ordinal).SequenceEqual(right.Order(StringComparer.Ordinal), StringComparer.Ordinal);
 
     internal static IReadOnlyDictionary<string, int>? SideboardCounts(MatchState state)
-        => Enabled(state) && state.CityOpening is { } setup
+        => state.CityOpening is { } setup
             ? setup.Sideboards.ToDictionary(x => x.Key, x => x.Value.Count, StringComparer.Ordinal) : null;
 
     internal static bool ValidInsight(MatchState state) =>
@@ -136,14 +138,14 @@ public static class CityOpeningRules
         try
         {
             if (OptionError(state.SessionOptions ?? MatchSessionOptions.Default) is { } option) return [option];
-            if (!Enabled(state)) return state.CityOpening is null ? [] : ["city setup outside its opening rule"];
+            if (!SupportsSideboards(state)) return state.CityOpening is null ? [] : ["constructed setup outside its opening rule"];
             if (!ValidInsight(state)) return ["invalid city private Insight continuation"];
             if (state.CityOpening is not { } setup)
-                return state.PlayerDecklists.Count == 0 ? [] : ["city deck registration is missing"];
+                return state.PlayerDecklists.Count == 0 ? [] : ["constructed deck registration is missing"];
             if (setup.Registrations is null || setup.Sideboards is null
                 || !setup.Registrations.Keys.Order().SequenceEqual(state.PlayerDecklists.Keys.Order())
                 || !setup.Sideboards.Keys.Order().SequenceEqual(setup.Registrations.Keys.Order())
-                || setup.Registrations.Keys.Any(p => !state.Seats.ContainsKey(p))) return ["invalid city registrations"];
+                || setup.Registrations.Keys.Any(p => !state.Seats.ContainsKey(p))) return ["invalid constructed registrations"];
             var series = ConstructedSeriesDecks.Enabled(state);
             foreach (var (player, registration) in setup.Registrations)
             {
@@ -154,11 +156,11 @@ public static class CityOpeningRules
                         setup.FirstPlayerId is not null || series ? registration : null).Count > 0
                     || series && state.SeriesState is { Games.Count: 1 }
                         && !MatchSession.OfficialDecklistsEqual(registration.Deck, state.PlayerDecklists[player]))
-                    return ["invalid city registered deck or sideboard pool"];
+                    return ["invalid constructed registered deck or sideboard pool"];
             }
             if (series)
                 return setup.FirstPlayerId is null && setup.SecondPlayerId is null && setup.Battlefields is null
-                    && setup.SelectionCursor is null ? [] : ["city series uses the shared play-order and battlefield ledger"];
+                    && setup.SelectionCursor is null ? [] : ["constructed series uses the shared play-order and battlefield ledger"];
             if (setup.FirstPlayerId is null)
                 return setup.Registrations.Count < 2 && setup.SecondPlayerId is null && setup.Battlefields is null
                     && setup.SelectionCursor is null && state.ReadyPlayerIds.Count == 0
@@ -184,10 +186,10 @@ public sealed partial class MatchSession
 {
     public string OpeningRule => CityOpeningRules.Rule(state);
 
-    private static MatchState RegisterCityDeck(MatchState state, string player, OfficialDecklist deck,
+    private static MatchState RecordConstructedRegistration(MatchState state, string player, OfficialDecklist deck,
         IReadOnlyList<string> sideboard, List<GameEvent> events)
     {
-        if (!CityOpeningRules.Enabled(state)) return state;
+        if (!CityOpeningRules.SupportsSideboards(state)) return state;
         var current = state.CityOpening ?? new(new Dictionary<string, CityDeckRegistration>(),
             new Dictionary<string, IReadOnlyList<string>>());
         var registrations = current.Registrations.ToDictionary();

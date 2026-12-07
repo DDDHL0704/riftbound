@@ -6547,7 +6547,6 @@ public sealed partial class MatchSession : IMatchSession
                     SealedContextFor(normalizedPlayerId));
                 var sideboard = (command.Sideboard ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToArray();
                 var errors = validation.Errors.Concat(SealedSeriesDecks.SubmissionErrors(state, normalizedPlayerId, decklist))
-                    .Concat(ConstructedSeriesDecks.SubmissionErrors(state, normalizedPlayerId))
                     .Concat(CityOpeningRules.SubmissionErrors(state, normalizedPlayerId, decklist, sideboard, catalog)).ToArray();
                 if (errors.Length > 0)
                 {
@@ -6558,7 +6557,7 @@ public sealed partial class MatchSession : IMatchSession
                 }
                 else if (state.PlayerDecklists.TryGetValue(normalizedPlayerId, out var existingDecklist)
                     && OfficialDecklistsEqual(existingDecklist, decklist)
-                    && (!CityOpeningRules.Enabled(state) || state.CityOpening?.Sideboards.GetValueOrDefault(normalizedPlayerId) is { } currentReserve
+                    && (!CityOpeningRules.SupportsSideboards(state) || state.CityOpening?.Sideboards.GetValueOrDefault(normalizedPlayerId) is { } currentReserve
                         && CityOpeningRules.SamePool(currentReserve, sideboard)))
                 {
                     result = Rejected(
@@ -6576,7 +6575,7 @@ public sealed partial class MatchSession : IMatchSession
                         PlayerDecklists = decklists
                     };
                     var events = new List<GameEvent> { BuildDeckSubmittedEvent(normalizedPlayerId, decklist) };
-                    nextState = RegisterCityDeck(nextState, normalizedPlayerId, decklist, sideboard, events);
+                    nextState = RecordConstructedRegistration(nextState, normalizedPlayerId, decklist, sideboard, events);
                     result = new ResolutionResult(
                         true,
                         null,
@@ -6699,7 +6698,7 @@ public sealed partial class MatchSession : IMatchSession
                 return rejected;
             }
 
-            if (CityOpeningRules.Enabled(state) && ConstructedSeriesDecks.Enabled(state)
+            if (ConstructedSeriesDecks.Enabled(state)
                 && CityOpeningRules.MaySideboardInSeries(state) && !ConstructedSeriesDecks.BothSelected(state))
             {
                 var rejected = Rejected(state, "请等待双方选定战场后再准备。", ErrorCodes.PhaseNotAllowed);
