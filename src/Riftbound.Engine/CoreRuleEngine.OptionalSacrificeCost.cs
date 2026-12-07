@@ -77,7 +77,7 @@ public sealed partial class CoreRuleEngine
 
     internal static IReadOnlyList<OptionalSacrificePlayCost> OptionalSacrificePlayCosts(
         MatchState state, string player, CardBehaviorDefinition behavior, string? source,
-        int additionalMana = 0, int additionalPower = 0, string additionalTrait = "")
+        int additionalMana = 0, int additionalPower = 0, string additionalTrait = "", string destination = "BASE")
     {
         var pool = state.RunePools.GetValueOrDefault(player) ?? RunePool.Empty;
         var choices = OptionalSacrificeSelections(state, player, behavior);
@@ -88,7 +88,7 @@ public sealed partial class CoreRuleEngine
             if (!TryApplyBoonPlayCosts(state, player, behavior, costs, out var priced)) return null;
             var reduction = SelectedSacrificeCostReduction(state, player, priced, costs);
             var mana = CalculatePlayManaCost(state, player, priced, additionalMana,
-                optionalCosts: costs, sourceObjectId: source);
+                optionalCosts: costs, sourceObjectId: source, destination: destination);
             TrySelectPlayPowerCost(state, player, priced, null, pool,
                 SourceReplayPowerCost(state, player) + (additionalTrait.Length == 0 ? additionalPower : 0), extraTyped,
                 out var generic, out var typed);

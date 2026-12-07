@@ -3965,20 +3965,38 @@ internal static partial class ActionPromptBuilder
 
     private static int PromptMinimumManaCost(
         MatchState state, string playerId, CardBehaviorDefinition behavior,
-        string? sourceObjectId = null, int additionalMana = 0)
-        => CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId, additionalMana).Total;
+        string? sourceObjectId = null, int additionalMana = 0, bool mostExpensiveDestination = false)
+        => CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId, additionalMana,
+            PromptPlayManaDestination(state, playerId, behavior, mostExpensiveDestination)).Total;
+
+    private static string PromptPlayManaDestination(
+        MatchState state, string playerId, CardBehaviorDefinition behavior, bool mostExpensiveDestination = false)
+    {
+        // The local discount is the only part of the mana cost that depends on entry location.
+        if (!CoreRuleEngine.CanReceiveBattlefieldFirstPermanentManaReduction(state, playerId, behavior)
+            || !state.PlayerZones.Values.SelectMany(zones => zones.Battlefields)
+                .Any(id => CoreRuleEngine.BattlefieldFirstPermanentManaReductionAt(state, playerId, id) > 0))
+            return "BASE";
+
+        return PlayCardDestinationChoicesForBehavior(state, playerId, behavior)?.MaxBy(choice =>
+        {
+            var reduction = CoreRuleEngine.BattlefieldFirstPermanentManaReduction(state, playerId, behavior, choice.Id);
+            return mostExpensiveDestination ? -reduction : reduction;
+        })?.Id ?? "BASE";
+    }
 
     private static IReadOnlyList<CoreRuleEngine.OptionalSacrificePlayCost> AffordableOptionalSacrificePlayCosts(
         MatchState state, string playerId, CardBehaviorDefinition behavior, string? source,
-        int additionalMana = 0, int additionalPower = 0, string additionalTrait = "")
+        int additionalMana = 0, int additionalPower = 0, string additionalTrait = "",
+        string? destination = null, bool checkMana = true)
     {
         var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(playerId) ?? RunePool.Empty,
             CoreRuleEngine.PowerPurposeForPlay(behavior));
         var resources = PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, source);
         var reachability = new RunePaymentReachability(pool, resources);
         return CoreRuleEngine.OptionalSacrificePlayCosts(state, playerId, behavior, source,
-                additionalMana, additionalPower, additionalTrait)
-            .Where(cost => PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source, additionalMana) >= cost.Mana.Total
+                additionalMana, additionalPower, additionalTrait, destination ?? PromptPlayManaDestination(state, playerId, behavior))
+            .Where(cost => (!checkMana || PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source, additionalMana) >= cost.Mana.Total)
                 && reachability.CanPay(cost.GenericPower, cost.TypedPower)).ToArray();
     }
 
@@ -4671,7 +4689,8 @@ internal static partial class ActionPromptBuilder
         if (CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count == 0)
             return false;
 
-        var baseMana = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId);
+        // A player may choose a full-price destination even when a cheaper one is available.
+        var baseMana = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, mostExpensiveDestination: true);
         if (PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, baseMana) < baseMana)
             return true;
 
@@ -4682,7 +4701,7 @@ internal static partial class ActionPromptBuilder
         {
             if (extraMana <= 0)
                 continue;
-            var required = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, extraMana);
+            var required = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, extraMana, mostExpensiveDestination: true);
             if (PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, required) < required)
                 return true;
         }
@@ -5521,7 +5540,37 @@ internal static partial class ActionPromptBuilder
         var availablePowerByTraitWithPaymentResources = PlayCardAvailablePowerByTrait(
             runePool,
             paymentResourcePowerByTrait);
-        var manaCost = CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId);
+        var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior);
+        var hasOptionalUnitPayment = CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior);
+        // Locations with the same local discount use the same price.
+        var destinationsByReduction = destinationChoices is { Count: > 1 }
+            && CoreRuleEngine.CanReceiveBattlefieldFirstPermanentManaReduction(state, playerId, behavior)
+            ? destinationChoices.GroupBy(choice => CoreRuleEngine.BattlefieldFirstPermanentManaReduction(state, playerId, behavior, choice.Id)).ToArray()
+            : [];
+        (CoreRuleEngine.PlayManaCost Mana, CoreRuleEngine.OptionalSacrificePlayCost? Sacrifice) price;
+        Dictionary<string, int>? manaCostByDestination = null;
+        if (destinationsByReduction.Length > 1)
+        {
+            // Apply the same power constraints even if some locations cost more mana than is available.
+            var prices = destinationsByReduction.Select(group => (Choices: group, Price: PriceAt(group.First().Id, checkMana: false))).ToArray();
+            price = prices.MinBy(entry => entry.Price.Mana.Total).Price;
+            if (prices.Any(entry => entry.Price.Mana.Total != price.Mana.Total))
+                manaCostByDestination = prices.SelectMany(entry => entry.Choices.Select(choice => (choice.Id, entry.Price.Mana.Total)))
+                    .ToDictionary(entry => entry.Id, entry => entry.Total, StringComparer.Ordinal);
+        }
+        else
+            price = PriceAt(destinationChoices?.FirstOrDefault()?.Id ?? "BASE");
+
+        (CoreRuleEngine.PlayManaCost Mana, CoreRuleEngine.OptionalSacrificePlayCost? Sacrifice) PriceAt(string destination, bool checkMana = true)
+        {
+            var sacrifice = hasOptionalUnitPayment
+                ? AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId, destination: destination, checkMana: checkMana)
+                    .OrderBy(cost => cost.Mana.Total).ThenBy(cost => cost.GenericPower + cost.TypedPower.Values.Sum()).FirstOrDefault()
+                : null;
+            return (sacrifice?.Mana ?? CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId, destination: destination), sacrifice);
+        }
+
+        var (manaCost, sacrifice) = price;
         var minimumManaCost = manaCost.Total;
         var luxSpellOnlyGeneratedMana = PromptLuxSpellOnlyGeneratedMana(
             state,
@@ -5533,12 +5582,8 @@ internal static partial class ActionPromptBuilder
         CoreRuleEngine.TrySelectPlayPowerCost(state, playerId, behavior, null, runePool, CoreRuleEngine.SourceReplayPowerCost(state, playerId), new Dictionary<string, int>(),
             out var printedGenericCost, out var printedTypedCost,
             optionalPlayReduction: CoreRuleEngine.AvailableOptionalPlayPowerReduction(state, playerId, behavior));
-        if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior)
-            && AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId)
-                .OrderBy(cost => cost.Mana.Total).ThenBy(cost => cost.GenericPower + cost.TypedPower.Values.Sum()).FirstOrDefault() is { } sacrifice)
+        if (sacrifice is not null)
         {
-            manaCost = sacrifice.Mana;
-            minimumManaCost = manaCost.Total;
             printedGenericCost = sacrifice.GenericPower;
             printedTypedCost = sacrifice.TypedPower;
         }
@@ -5622,7 +5667,7 @@ internal static partial class ActionPromptBuilder
             }).ToArray(),
             ["targetChoicesByIndex"] = targetChoicesByIndex,
             ["legalTargetSelections"] = PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId),
-            ["destinationChoices"] = PlayCardDestinationChoicesForBehavior(state, playerId, behavior),
+            ["destinationChoices"] = destinationChoices,
             ["destinationChoicesByTargetObjectId"] = destinationChoicesByTargetObjectId,
             ["movementDestinationChoicesByIndex"] = behavior.MovesTargetsSequentially
                 ? Enumerable.Range(0, behavior.RequiredTargetCount).ToDictionary(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -5647,6 +5692,8 @@ internal static partial class ActionPromptBuilder
             ["composable"] = true,
             ["unsupportedReason"] = string.Empty
         };
+        if (manaCostByDestination is not null)
+            requirement["manaCostByDestination"] = manaCostByDestination;
         if (behavior.AnyNumberOfTargets && CoreRuleEngine.HasTargetGroupConstraint(behavior))
         {
             // The client can filter a prefix without enumerating all valid target sets.
