@@ -193,7 +193,7 @@ export type Snapshot = {
   sealedPacks?: SealedPackChoice[] | null;
   sideboardCounts?: Record<string, number> | null;
   openingRule?: string;
-  /** Present only under a city-challenge opening rule; battlefield and sideboard are the viewer's own. */
+  /** Present in city rooms and constructed best-of-three rooms; deck, battlefield and sideboard are the viewer's own. */
   openingSetup?: OpeningSetup | null;
   /** The room lets its players rewind the current game by mutual consent (player-made rooms only). */
   rewindAllowed?: boolean;

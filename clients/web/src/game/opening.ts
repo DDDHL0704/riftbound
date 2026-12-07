@@ -30,19 +30,25 @@ export const isCityRule = (rule?: string | null): rule is Exclude<OpeningRule, "
 /** "城市赛 · 后手多抽" for a test room; nothing for the standard opening. */
 export const openingTag = (rule?: string | null) => (isCityRule(rule) ? `城市赛 · ${OPENING_LABEL[rule]}` : null);
 
-export const CITY_MAIN = 40;
-export const CITY_SIDEBOARD_MAX = 10;
+export const SIDEBOARD_MAIN = 40;
+export const SIDEBOARD_MAX = 10;
 
-/** A city room registers the deck's main deck and its own sideboard, as built in the deck editor. */
-export function citySplit(deck: PreconstructedDeck) {
+/**
+ * Rooms that register a sideboard: every city room, and constructed best-of-three rooms, which swap between
+ * games (CN tournament 403.3–4, #1056). A standard single-game room takes none.
+ */
+export const takesSideboard = (rule: string | null | undefined, bestOf: number) => isCityRule(rule) || bestOf > 1;
+
+/** Such a room registers the deck's main deck and its own sideboard, as built in the deck editor. */
+export function sideboardSplit(deck: PreconstructedDeck) {
   return { mainDeck: deck.mainDeck, sideboard: deck.sideboard ?? [] };
 }
 
-// The server takes exactly 40 main cards and at most 10 sideboard cards here (S5CityOpening.SubmissionErrors).
-export function cityDeckProblem(deck: PreconstructedDeck) {
+// The server takes exactly 40 main cards and at most 10 sideboard cards in those rooms (CityOpeningRules.SubmissionErrors).
+export function sideboardDeckProblem(deck: PreconstructedDeck) {
   const main = deck.mainDeck.length;
-  if (main > CITY_MAIN) return `城市赛主牌堆要正好 ${CITY_MAIN} 张，现在 ${main} 张，多出的牌请移到备牌`;
-  if (main < CITY_MAIN) return `城市赛主牌堆要正好 ${CITY_MAIN} 张，现在 ${main} 张`;
-  if ((deck.sideboard?.length ?? 0) > CITY_SIDEBOARD_MAX) return `备牌至多 ${CITY_SIDEBOARD_MAX} 张`;
+  if (main > SIDEBOARD_MAIN) return `主牌堆要正好 ${SIDEBOARD_MAIN} 张，现在 ${main} 张，多出的牌请移到备牌`;
+  if (main < SIDEBOARD_MAIN) return `主牌堆要正好 ${SIDEBOARD_MAIN} 张，现在 ${main} 张`;
+  if ((deck.sideboard?.length ?? 0) > SIDEBOARD_MAX) return `备牌至多 ${SIDEBOARD_MAX} 张`;
   return null;
 }
