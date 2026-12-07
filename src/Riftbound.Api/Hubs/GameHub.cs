@@ -360,9 +360,14 @@ public sealed class GameHub(
                     ? await sessions.GetOrCreateAsync(roomId,
                         MatchSessionOptions.ForOpeningRule(normalizedOptions.OpeningRule) with { RewindAllowed = true },
                         Context.ConnectionAborted)
-                    : await sessions.GetOrCreatePlayerRoomAsync(roomId, Context.ConnectionAborted);
+                    : normalizedOptions.BestOf == 3
+                        ? await sessions.GetOrCreateAsync(roomId,
+                            MatchSessionOptions.ForConstructedSeries() with { RewindAllowed = true },
+                            Context.ConnectionAborted)
+                        : await sessions.GetOrCreatePlayerRoomAsync(roomId, Context.ConnectionAborted);
             playerSession = await session.EnsurePlayerAsync(normalizedPlayerId, Context.ConnectionAborted);
             match = normalizedOptions.Format == MatchFormats.Sealed || normalizedOptions.OpeningRule != OpeningRules.Standard
+                || normalizedOptions.BestOf == 3
                 ? await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions, Context.ConnectionAborted)
                 : await publicMatches.CreateAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
             playerConnections?.EnterRoom(Context.ConnectionId, normalizedPlayerId, roomId);
@@ -805,14 +810,14 @@ public sealed class GameHub(
                     receiptState: "REJECTED"));
         }
 
-        // A retried sealed submission keeps its original receipt. Its private views
-        // may predate readiness changes even when both positions have the same tick.
-        var duplicateSealedSubmission = result.IsDuplicate && command is SubmitDeckCommand
-            && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed;
-        var receiptEvents = !duplicateSealedSubmission
+        // The original command receipt remains valid. Broadcasting its old views could
+        // move a client back to an earlier game or undo a later readiness update.
+        var suppressDuplicateViews = result.IsDuplicate && (result.State.SessionOptions?.ConstructedBestOf == 3
+            || command is SubmitDeckCommand && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed);
+        var receiptEvents = !suppressDuplicateViews
             ? result.Events
             : Array.Empty<GameEvent>();
-        if (matchResultStore is not null && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed)
+        if (matchResultStore is not null && result.State.SeriesState is not null)
         {
             await MatchResultRecords.RecordFinishedSeriesAsync(matchResultStore, result, Context.ConnectionAborted);
         }
@@ -825,7 +830,7 @@ public sealed class GameHub(
                 Context.ConnectionAborted);
         }
 
-        if (!duplicateSealedSubmission && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
+        if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
         {
             await SendEvents(result);
 
@@ -864,8 +869,8 @@ public sealed class GameHub(
                 accepted: true,
                 serverTick: result.ServerTick,
                 eventCount: receiptEvents.Count,
-                snapshotCount: duplicateSealedSubmission ? 0 : result.Snapshots.Count,
-                promptCount: duplicateSealedSubmission ? 0 : result.Prompts.Count,
+                snapshotCount: suppressDuplicateViews ? 0 : result.Snapshots.Count,
+                promptCount: suppressDuplicateViews ? 0 : result.Prompts.Count,
                 receiptState: "ACCEPTED",
                 eventKinds: receiptEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
                 eventRefs: CommandReceiptFollowups.EventRefs(receiptEvents, result.ServerTick)));

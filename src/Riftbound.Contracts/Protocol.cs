@@ -115,6 +115,7 @@ public static class CommandTypes
     public const string Unready = "UNREADY";
     public const string SubmitDeck = "SUBMIT_DECK";
     public const string ChoosePlayOrder = "CHOOSE_PLAY_ORDER";
+    public const string ChooseSeriesBattlefield = "CHOOSE_SERIES_BATTLEFIELD";
     public const string Mulligan = "MULLIGAN";
     public const string PassPriority = "PASS_PRIORITY";
     public const string PassFocus = "PASS_FOCUS";
@@ -218,6 +219,8 @@ public sealed record ReadyCommand() : GameCommand("READY");
 public sealed record UnreadyCommand() : GameCommand(CommandTypes.Unready);
 
 public sealed record ChoosePlayOrderCommand(bool GoFirst) : GameCommand(CommandTypes.ChoosePlayOrder);
+
+public sealed record ChooseSeriesBattlefieldCommand(string CardNo) : GameCommand(CommandTypes.ChooseSeriesBattlefield);
 
 public sealed record SubmitDeckCommand(
     string LegendCardNo,

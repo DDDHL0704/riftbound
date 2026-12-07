@@ -1742,6 +1742,7 @@ internal static partial class ActionPromptBuilder
             CommandTypes.Ready => CandidatePresentation("setup", "ready", "primary", 20),
             CommandTypes.Unready => CandidatePresentation("setup", "unready", "secondary", 20),
             CommandTypes.SubmitDeck => CandidatePresentation("setup", "submit-deck", "primary", 10),
+            CommandTypes.ChooseSeriesBattlefield => CandidatePresentation("setup", "choose-series-battlefield", "primary", 5),
             CommandTypes.ChoosePlayOrder => CandidatePresentation("setup", "choose-play-order", "primary", 5),
             CommandTypes.Mulligan => CandidatePresentation("setup", "mulligan", "primary", 30),
             CommandTypes.PayCost => CandidatePresentation("payment", "pay-cost", "payment", 40),
@@ -1869,6 +1870,7 @@ internal static partial class ActionPromptBuilder
             CommandTypes.PassFocus => CommandTemplate(CommandTypes.PassFocus),
             CommandTypes.Pass => CommandTemplate(CommandTypes.Pass),
             CommandTypes.EndTurn => CommandTemplate(CommandTypes.EndTurn),
+            CommandTypes.ChooseSeriesBattlefield => CommandTemplate(CommandTypes.ChooseSeriesBattlefield, SourceBinding("cardNo", required: true)),
             CommandTypes.Unready => CommandTemplate(CommandTypes.Unready),
             CommandTypes.Surrender => CommandTemplate(CommandTypes.Surrender),
             CommandTypes.PlayCard => CommandTemplate(

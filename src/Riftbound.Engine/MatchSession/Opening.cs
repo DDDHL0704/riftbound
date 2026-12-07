@@ -157,7 +157,7 @@ public sealed partial class MatchSession
             && state.Seats.Keys.All(playerId => state.PlayerDecklists.ContainsKey(playerId));
     }
 
-    private static bool OfficialDecklistsEqual(OfficialDecklist left, OfficialDecklist right)
+    internal static bool OfficialDecklistsEqual(OfficialDecklist left, OfficialDecklist right)
     {
         return string.Equals(left.LegendCardNo, right.LegendCardNo, StringComparison.Ordinal)
             && string.Equals(left.ChampionCardNo, right.ChampionCardNo, StringComparison.Ordinal)
@@ -217,7 +217,9 @@ public sealed partial class MatchSession
                 seed,
                 rngCursor,
                 readyState.CityOpening?.Battlefields?.GetValueOrDefault(playerId)
-                    ?? SealedSeriesDecks.ForcedBattlefield(readyState, playerId), CityOpeningRules.Enabled(readyState));
+                    ?? ConstructedSeriesDecks.Selected(readyState, playerId)
+                    ?? SealedSeriesDecks.ForcedBattlefield(readyState, playerId), CityOpeningRules.Enabled(readyState),
+                ConstructedSeriesDecks.Enabled(readyState));
             rngCursor = playerOpening.RngCursor;
             selectedBattlefields[playerId] = playerOpening.SelectedBattlefieldCardNo;
             playerZones[playerId] = playerOpening.Zones;
@@ -243,6 +245,13 @@ public sealed partial class MatchSession
             var handEvents = events.Where(e => e.Kind == "OPENING_HAND_DRAWN").ToArray();
             events = [events[0], new("S5_BATTLEFIELDS_REVEALED", "备牌更换结束，双方展示战场",
                 new Dictionary<string, object?> { ["openingRule"] = CityOpeningRules.Rule(readyState) }), .. selectionEvents, .. handEvents];
+        }
+        if (ConstructedSeriesDecks.Enabled(readyState))
+        {
+            // Both choices enter the same journal row, before either opening hand.
+            var selectionEvents = events.Where(e => e.Kind == "OFFICIAL_BATTLEFIELD_SELECTED");
+            var handEvents = events.Where(e => e.Kind == "OPENING_HAND_DRAWN");
+            events = [events[0], .. selectionEvents, .. handEvents];
         }
         var playerExperience = seatOrder.ToDictionary(playerId => playerId, _ => 0, StringComparer.Ordinal);
         var nextState = readyState with
@@ -279,6 +288,7 @@ public sealed partial class MatchSession
                     ? pending : null
         };
 
+        nextState = ConstructedSeriesDecks.RecordOpening(nextState, selectedBattlefields);
         return new OfficialOpeningBuildResult(SealedSeriesDecks.RecordOpening(nextState, selectedBattlefields), events);
     }
 
@@ -288,7 +298,7 @@ public sealed partial class MatchSession
         IReadOnlyDictionary<string, OfficialCard> cardsByNo,
         long seed,
         long rngCursor,
-        string? forcedBattlefieldCardNo = null, bool cityOpening = false)
+        string? forcedBattlefieldCardNo = null, bool cityOpening = false, bool constructedSeries = false)
     {
         var cardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal);
         var objectLocations = new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal);
@@ -389,7 +399,8 @@ public sealed partial class MatchSession
         {
             new(
                 "OFFICIAL_BATTLEFIELD_SELECTED",
-                cityOpening ? $"{playerId} 展示备牌更换前已随机选定的战场"
+                constructedSeries ? $"{playerId} 展示本局选定的战场"
+                    : cityOpening ? $"{playerId} 展示备牌更换前已随机选定的战场"
                     : forcedBattlefieldCardNo is not null ? $"{playerId} 沿用上一局的战场"
                     : decklist.Battlefields.Count == 1 ? $"{playerId} 选定 1 张战场进入本局"
                     : $"{playerId} 随机选择 1 张战场进入本局",
