@@ -3,7 +3,7 @@ import { cardInfo, cardName, useCards } from "../game/cards";
 import { PeekImage } from "./Card";
 import { DomainFilter, fitsDomains, legendDomains } from "./DomainFilter";
 import { copyLimit, deckProblems, deleteDeck, exportDeck, extraLegendAllowance, isBanned, FIELDS, fitsLegend, MAIN_CATEGORIES, MAIN_MIN, RUNES, saveDeck, type CustomDeck } from "../game/decks";
-import { CITY_SIDEBOARD_MAX } from "../game/opening";
+import { SIDEBOARD_MAX } from "../game/opening";
 import type { CardInfo } from "../game/types";
 import { PowerTable } from "./PowerTable";
 
@@ -110,7 +110,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     update({ ...deck, mainDeck: [...deck.mainDeck, no] });
   };
   const addSide = (no: string) => {
-    if (full(no) || side.length >= CITY_SIDEBOARD_MAX) return;
+    if (full(no) || side.length >= SIDEBOARD_MAX) return;
     update({ ...deck, sideboard: [...side, no] });
   };
   const removeFrom = (field: "mainDeck" | "runeDeck" | "sideboard", no: string) => {
@@ -186,7 +186,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     side: side.length,
   };
   // The sideboard is optional, so its tab shows how full it is but never turns green.
-  const need: Record<Tab, number> = { legend: 1, champion: 1, fields: FIELDS, runes: RUNES, main: MAIN_MIN, side: CITY_SIDEBOARD_MAX };
+  const need: Record<Tab, number> = { legend: 1, champion: 1, fields: FIELDS, runes: RUNES, main: MAIN_MIN, side: SIDEBOARD_MAX };
   const done = (id: Tab) => (id === "side" ? false : id === "runes" || id === "fields" ? counts[id] === need[id] : counts[id] >= need[id]);
 
   return (
@@ -303,14 +303,14 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
                   </button>
                 ))}
                 <span className="muted small">
-                  {tab === "main" ? "点击添加，右键或点「−」移除；同名最多 3 张，备牌也算在内。" : `只在城市赛房间登记，最多 ${CITY_SIDEBOARD_MAX} 张，开局前可以和主牌堆一换一。`}
+                  {tab === "main" ? "点击添加，右键或点「−」移除；同名最多 3 张，备牌也算在内。" : `只在三局两胜和城市赛房间登记，最多 ${SIDEBOARD_MAX} 张，可以和主牌堆一换一。`}
                 </span>
               </div>
               <div className="db__grid">
                 {pool.map((no) =>
                   tab === "main"
                     ? tile(no, { count: countVersion(deck.mainDeck, no), dim: full(no), onClick: () => addMain(no), onMinus: () => removeFrom("mainDeck", no) })
-                    : tile(no, { count: countVersion(side, no), dim: full(no) || side.length >= CITY_SIDEBOARD_MAX, onClick: () => addSide(no), onMinus: () => removeFrom("sideboard", no) }),
+                    : tile(no, { count: countVersion(side, no), dim: full(no) || side.length >= SIDEBOARD_MAX, onClick: () => addSide(no), onMinus: () => removeFrom("sideboard", no) }),
                 )}
               </div>
             </>

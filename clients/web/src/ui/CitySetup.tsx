@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { client } from "../net/client";
 import { cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
-import { citySplit, type OpeningRule } from "../game/opening";
+import { sideboardSplit, type OpeningRule } from "../game/opening";
 import type { OpeningSetup, PreconstructedDeck } from "../game/types";
 import { DeckPreview } from "./DeckPreview";
 
@@ -44,14 +44,15 @@ type Props = {
 };
 
 /*
- * City-challenge sideboarding (CN tournament 403.3–4): play order and each side's random battlefield are
- * settled, every player sees only their own field, and may swap main and sideboard cards one for one
- * before confirming. The opponent's field stays hidden until both confirm.
+ * Sideboarding (CN tournament 403.3–4), before a city room's game and between best-of-three games after a
+ * decided one: play order and each side's battlefield are settled, every player sees only their own field, and
+ * may swap main and sideboard cards one for one before confirming. The opponent's field stays hidden until both
+ * confirm. A standard room shows no second-player compensation.
  */
 export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, canUnready, pending }: Props) {
   useCards();
-  const pool = useMemo(() => [...citySplit(deck).mainDeck, ...citySplit(deck).sideboard], [deck]);
-  const registered = setup.sideboard ?? citySplit(deck).sideboard;
+  const pool = useMemo(() => [...sideboardSplit(deck).mainDeck, ...sideboardSplit(deck).sideboard], [deck]);
+  const registered = setup.sideboard ?? sideboardSplit(deck).sideboard;
   const [side, setSide] = useState<string[]>(registered);
   const [out, setOut] = useState<string | null>(null);
   const main = useMemo(() => without(pool, side), [pool, side]);

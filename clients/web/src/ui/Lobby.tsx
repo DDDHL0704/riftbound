@@ -13,7 +13,7 @@ import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
 import type { Level } from "../ai/policy";
 import { Showcase } from "./Ambient";
 import { CitySetup } from "./CitySetup";
-import { cityDeckProblem, citySplit, isCityRule, OPENING_HINT, OPENING_LABEL, OPENING_RULES, openingTag, type OpeningRule } from "../game/opening";
+import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, OPENING_LABEL, OPENING_RULES, openingTag, type OpeningRule } from "../game/opening";
 import { sameAsSubmitted } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 
@@ -418,7 +418,7 @@ function Records({ server, handle }: { server: string; handle: string }) {
 
 export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot | null; prompt: Prompt | null }) {
   const [decks, setDecks] = useState<PreconstructedDeck[]>([]);
-  // The deck a room was registered with survives a reload, so a city room can still swap from the same pool.
+  // The deck a room was registered with survives a reload, so a sideboard room can still swap from the same pool.
   const deckKey = `riftbound.web.roomDeck.${state.roomId}`;
   const [deckId, setDeckId] = useState<string>(() => {
     try {
@@ -454,20 +454,20 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   useEffect(() => {
     if (deck) preloadArt([deck.legendCardNo, deck.championCardNo, ...deck.battlefields, ...deck.mainDeck, ...deck.runeDeck]);
   }, [deck]);
-  const city = isCityRule(snapshot?.openingRule);
-  const setup = snapshot?.openingSetup;
-  const cityProblem = city && deck ? cityDeckProblem(deck) : null;
-  const deckIssues = [...(deck && "custom" in deck ? deckProblems(deck) : []), ...(cityProblem ? [cityProblem] : [])];
-  // Until READY the server takes another deck (#742): a different pick reads "改用此卡组" and must be sent before readying.
-  const submitted = Boolean(me?.deckSubmitted);
-  const split = deck && city ? citySplit(deck) : null;
-  const changed = !submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck });
   // Best-of-three (tournament 401.3): one deck is registered for the match; between games only the play order,
-  // this game's battlefield and, in city rooms after a decided game, sideboard swaps change.
+  // this game's battlefield and, after a decided game, sideboard swaps change.
   const series = snapshot?.series ?? null;
   const bestOf = snapshot?.bestOf ?? series?.bestOf ?? 1;
+  const sideboarded = takesSideboard(snapshot?.openingRule, bestOf);
+  const setup = snapshot?.openingSetup;
+  const sideProblem = sideboarded && deck ? sideboardDeckProblem(deck) : null;
+  const deckIssues = [...(deck && "custom" in deck ? deckProblems(deck) : []), ...(sideProblem ? [sideProblem] : [])];
+  // Until READY the server takes another deck (#742): a different pick reads "改用此卡组" and must be sent before readying.
+  const submitted = Boolean(me?.deckSubmitted);
+  const split = deck && sideboarded ? sideboardSplit(deck) : null;
+  const changed = !submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck });
   const tags = [openingTag(snapshot?.openingRule), bestOf > 1 ? "三局两胜" : null].filter(Boolean).join(" · ");
-  // The server's copy of the registered deck wins (city rooms send it); otherwise the deck this browser sent.
+  // The server's copy of the registered deck wins (sideboard rooms send it); otherwise the deck this browser sent.
   const registered: PreconstructedDeck | null = setup?.ownDeck
     ? { id: `${state.roomId}:registered`, name: "", description: "", ...setup.ownDeck, additionalLegendCardNos: setup.ownDeck.additionalLegendCardNos ?? undefined, sideboard: setup.sideboard ?? [] }
     : submitted && deck && !changed ? deck : null;
@@ -480,7 +480,7 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
     } catch {
       /* without storage a reload falls back to the first deck */
     }
-    const split = city ? citySplit(deck) : null;
+    const split = sideboarded ? sideboardSplit(deck) : null;
     void client.submit({
       cmdType: "SUBMIT_DECK",
       legendCardNo: deck.legendCardNo,
@@ -542,11 +542,10 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
             ready={!!me?.ready}
             deckFields={registered?.battlefields}
             selected={setup?.ownBattlefieldCardNo}
-            lockOnPick={city}
           />
           {registered && <DeckPreview deck={registered} />}
         </section>
-      ) : city && setup?.stage === "SIDEBOARD" && (registered ?? deck) ? (
+      ) : sideboarded && setup?.stage === "SIDEBOARD" && (registered ?? deck) ? (
         <CitySetup
           deck={(registered ?? deck)!}
           setup={setup}

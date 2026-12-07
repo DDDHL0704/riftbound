@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { client, GameClient } from "../net/client";
 import type { PreconstructedDeck } from "../game/types";
 import { decide, type Level } from "./policy";
-import { citySplit, isCityRule } from "../game/opening";
+import { sideboardSplit, takesSideboard } from "../game/opening";
 
 /*
  * Practice mode: the computer takes the other seat through its own hub connection in this tab.
@@ -108,8 +108,8 @@ class PracticeBot {
     try {
       const promptId = prompt.promptId ?? "";
       if (prompt.candidates?.some((c) => c.action === "SUBMIT_DECK" && c.enabled) && this.deck && !this.submittedDeck) {
-        // A city-challenge room registers the deck's 40 main cards and its sideboard; preconstructed decks have none.
-        const city = isCityRule(snapshot.openingRule) ? citySplit(this.deck) : null;
+        // A city or best-of-three room registers the deck's 40 main cards and its sideboard; preconstructed decks have none.
+        const city = takesSideboard(snapshot.openingRule, snapshot.bestOf ?? 1) ? sideboardSplit(this.deck) : null;
         const receipt = await this.client.submit({
           cmdType: "SUBMIT_DECK",
           legendCardNo: this.deck.legendCardNo,
