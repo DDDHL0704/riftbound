@@ -234,6 +234,27 @@ function costLabel(req: Record<string, any>) {
   return parts.join(" + ");
 }
 
+/** Mana a play costs at a place, where places differ (猎风广场: a player's first unit or gear played there on their own turn costs 1 less). */
+export function manaCostAt(action: ObjectAction, destination: string | undefined): number | null {
+  const mana = destination ? action.requirement?.manaCostByDestination?.[destination] : undefined;
+  return typeof mana === "number" ? mana : null;
+}
+
+/**
+ * The play's cost line once its place is chosen: that place's mana and the runes tapped for it. The line
+ * built from the requirement shows the cheapest place; the server's quote taps any rune the chosen one adds.
+ */
+export function detailAt(action: ObjectAction, destination: string | undefined): string | undefined {
+  const req = action.requirement ?? {};
+  const mana = manaCostAt(action, destination);
+  if (mana == null || !action.detail || action.cmdType !== "PLAY_CARD" || req.spellManaAlternativeCostChoiceId) return action.detail;
+  const parts = action.detail.split(" · ").filter((p) => !p.startsWith("自动横置"));
+  parts[0] = costLabel({ ...req, minimumManaCost: mana }) || "免费";
+  const taps = Math.min(action.taps.length, Math.max(0, mana - Number(req.availableMana ?? 0)));
+  if (taps > 0) parts.push(`自动横置 ${taps} 枚符文`);
+  return parts.join(" · ");
+}
+
 /** The alternative base cost this requirement pays, e.g. "1 蓝色符能" (#559). */
 function alternativeCostLabel(req: Record<string, any>) {
   const alt = (req.spellManaAlternativeCostChoices ?? []).find((c: any) => c.id === req.spellManaAlternativeCostChoiceId);
