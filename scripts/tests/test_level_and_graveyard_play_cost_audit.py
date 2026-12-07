@@ -112,14 +112,16 @@ class LevelAndGraveyardPlayCostAuditTests(unittest.TestCase):
              'ResolveCostReductionMana(state, playerId, behavior, sourceObjectId)'),
             ('CoreRuleEngine.PlayManaCost.cs', 'CalculatePlayManaCost',
              'Math.Max(0, total - Math.Max(0, reduction.Floor))'),
-            ('CoreRuleEngine.PlayManaCost.cs', 'MinimumPlayManaCost', 'sourceObjectId: sourceObjectId, destination: null)'),
+            ('CoreRuleEngine.PlayManaCost.cs', 'MinimumPlayManaCost', 'sourceObjectId: sourceObjectId, destination: destination)'),
             ('CoreRuleEngine.cs', 'TryBuildPlayCardPlan',
              'optionalCostManaReduction, optionalCosts, paymentTargets, command.SourceObjectId,'),
             ('CoreRuleEngine.cs', 'ResolvePlayCard', 'PaymentCostRules.TryCommitPayment('),
             ('CoreRuleEngine.PlayCostPreview.cs', 'PreviewPlayCard',
              'TryBuildPlayCardPlan(state, new("COST_PREVIEW", playerId, CommandTypes.PlayCard),'),
             ('MatchSession.cs', 'PromptMinimumManaCost',
-             'CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId, additionalMana).Total'),
+             'CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId, additionalMana,'),
+            ('MatchSession.cs', 'PromptMinimumManaCost',
+             'PromptPlayManaDestination(state, playerId, behavior, mostExpensiveDestination)).Total;'),
         ]
         for filename, member, token in mutations:
             with self.subTest(member=member, token=token):
