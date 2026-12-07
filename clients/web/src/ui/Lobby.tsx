@@ -15,6 +15,7 @@ import { Showcase } from "./Ambient";
 import { CitySetup } from "./CitySetup";
 import { cityDeckProblem, citySplit, isCityRule, OPENING_HINT, OPENING_LABEL, OPENING_RULES, openingTag, type OpeningRule } from "../game/opening";
 import { sameAsSubmitted } from "../game/matchDeck";
+import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
@@ -63,6 +64,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [code, setCode] = useState("");
   const [rooms, setRooms] = useState<PublicMatch[]>([]);
   const [roomRule, setRoomRule] = useState<OpeningRule>("STANDARD");
+  const [roomBestOf, setRoomBestOf] = useState<1 | 3>(1);
   const [sets, setSets] = useState<SealedSet[]>([]);
   const [sealedSet, setSealedSet] = useState("");
   const [bestOf, setBestOf] = useState<1 | 3>(1);
@@ -102,7 +104,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const roomRules = (r: PublicMatch) =>
     r.format === "sealed"
       ? `现开 · ${r.sealedPacks?.length ? packMixLabel(r.sealedPacks, sets) : (sets.find((s) => s.setCode === r.setCode)?.name ?? r.setCode)} · ${r.bestOf === 3 ? "三局两胜" : "单局"}`
-      : openingTag(r.openingRule);
+      : [openingTag(r.openingRule), r.bestOf === 3 ? "三局两胜" : null].filter(Boolean).join(" · ");
   const packs: SealedPackChoice[] = sets.flatMap((s) => ((mix[s.setCode] ?? 0) > 0 ? [{ setCode: s.setCode, count: mix[s.setCode] }] : []));
   const mixTotal = packs.reduce((a, p) => a + p.count, 0);
   const mixOk = mixTotal >= MIX_MIN_PACKS && mixTotal <= MIX_MAX_PACKS;
@@ -137,8 +139,9 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         <div className="lobby__block">
           <h2>好友对战</h2>
           <RulePicker value={roomRule} onChange={setRoomRule} />
+          <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
           <div className="lobby__row">
-            <button className="btn" disabled={matching} onClick={() => void client.createRoom(roomRule)}>
+            <button className="btn" disabled={matching} onClick={() => void client.createRoom(roomRule, roomBestOf)}>
               创建房间
             </button>
           </div>
@@ -204,19 +207,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                   ))}
                 </div>
               )}
-              <div className="lobby__option" role="radiogroup" aria-label="赛制">
-                <span className="muted small">赛制</span>
-                {(
-                  [
-                    [1, "单局"],
-                    [3, "三局两胜"],
-                  ] as const
-                ).map(([n, label]) => (
-                  <button key={n} role="radio" aria-checked={n === bestOf} className={`chip${n === bestOf ? " chip--on" : ""}`} onClick={() => setBestOf(n)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <BestOfPicker value={bestOf} onChange={setBestOf} />
               <button
                 className="btn btn--primary"
                 disabled={matching || (mixing ? !mixOk : !sealedSet)}
@@ -471,6 +462,16 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   const submitted = Boolean(me?.deckSubmitted);
   const split = deck && city ? citySplit(deck) : null;
   const changed = !submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck });
+  // Best-of-three (tournament 401.3): one deck is registered for the match; between games only the play order,
+  // this game's battlefield and, in city rooms after a decided game, sideboard swaps change.
+  const series = snapshot?.series ?? null;
+  const bestOf = snapshot?.bestOf ?? series?.bestOf ?? 1;
+  const tags = [openingTag(snapshot?.openingRule), bestOf > 1 ? "三局两胜" : null].filter(Boolean).join(" · ");
+  // The server's copy of the registered deck wins (city rooms send it); otherwise the deck this browser sent.
+  const registered: PreconstructedDeck | null = setup?.ownDeck
+    ? { id: `${state.roomId}:registered`, name: "", description: "", ...setup.ownDeck, additionalLegendCardNos: setup.ownDeck.additionalLegendCardNos ?? undefined, sideboard: setup.sideboard ?? [] }
+    : submitted && deck && !changed ? deck : null;
+  const choosingField = bestOf > 1 && series?.phase === "submitting_decks" && submitted && setup?.stage !== "SIDEBOARD";
 
   const submitDeck = () => {
     if (!deck) return;
@@ -508,12 +509,13 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
       <header className="setup__head">
         <div>
           <RoomCode code={state.roomId} className="setup__code" />
-          {openingTag(snapshot?.openingRule) && (
-            <span className="setup__rule" title={OPENING_HINT[snapshot!.openingRule as OpeningRule]}>
-              {openingTag(snapshot?.openingRule)}
+          {tags && (
+            <span className="setup__rule" title={isCityRule(snapshot?.openingRule) ? OPENING_HINT[snapshot!.openingRule as OpeningRule] : undefined}>
+              {tags}
             </span>
           )}
         </div>
+        {series && bestOf > 1 && <SeriesScore series={series} meId={state.handle} />}
         <div className="setup__seats">
           <Seat name={me?.name ?? state.handle} deck={me?.deckSubmitted} ready={me?.ready} self />
           <span className="setup__vs">对</span>
@@ -528,9 +530,25 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
         </button>
       </header>
 
-      {city && setup?.stage === "SIDEBOARD" && deck ? (
+      {series?.phase === "choosing_play_order" ? (
+        <PlayOrder series={series} meId={state.handle} prompt={prompt} pending={state.pending} drawn={false} />
+      ) : choosingField ? (
+        <section className="setup__body">
+          <SeriesBattlefield
+            series={series!}
+            meId={state.handle}
+            prompt={prompt}
+            pending={state.pending}
+            ready={!!me?.ready}
+            deckFields={registered?.battlefields}
+            selected={setup?.ownBattlefieldCardNo}
+            lockOnPick={city}
+          />
+          {registered && <DeckPreview deck={registered} />}
+        </section>
+      ) : city && setup?.stage === "SIDEBOARD" && (registered ?? deck) ? (
         <CitySetup
-          deck={deck}
+          deck={(registered ?? deck)!}
           setup={setup}
           me={state.handle}
           rule={snapshot!.openingRule as OpeningRule}
@@ -699,6 +717,24 @@ function PracticeBlock({ server, disabled }: { server: string; disabled: boolean
           {starting ? "正在准备…" : "开始练习"}
         </button>
       </div>
+    </div>
+  );
+}
+
+function BestOfPicker({ value, onChange }: { value: 1 | 3; onChange: (bestOf: 1 | 3) => void }) {
+  return (
+    <div className="lobby__option" role="radiogroup" aria-label="赛制">
+      <span className="muted small">赛制</span>
+      {(
+        [
+          [1, "单局"],
+          [3, "三局两胜"],
+        ] as const
+      ).map(([n, label]) => (
+        <button key={n} role="radio" aria-checked={n === value} className={`chip${n === value ? " chip--on" : ""}`} onClick={() => onChange(n)}>
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

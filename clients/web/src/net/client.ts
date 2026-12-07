@@ -377,12 +377,14 @@ export class GameClient {
     await this.connection!.invoke("JoinRoom", roomId, this.state.handle, null);
   }
 
-  async createRoom(openingRule?: string) {
+  /** A constructed room; `bestOf` 3 plays a best-of-three with one registered deck (tournament 401.3). */
+  async createRoom(openingRule?: string, bestOf: 1 | 3 = 1) {
     this.set({ snapshot: null, prompt: null, log: [], tally: {}, plays: null });
-    const result = await (openingRule
+    const result = await (openingRule || bestOf === 3
       ? this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
           format: "constructed",
-          openingRule,
+          openingRule: openingRule ?? "STANDARD",
+          ...(bestOf === 3 ? { bestOf } : {}),
         })
       : this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatch", this.state.handle));
     return result?.match.roomId ?? null;
