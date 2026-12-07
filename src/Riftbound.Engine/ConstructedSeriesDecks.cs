@@ -32,10 +32,6 @@ internal static class ConstructedSeriesDecks
         if (OptionError(options) is { } error) throw new ArgumentException(error);
     }
 
-    internal static IReadOnlyList<string> SubmissionErrors(MatchState state, string player) =>
-        Enabled(state) && !CityOpeningRules.Enabled(state) && state.PlayerDecklists.ContainsKey(player)
-            ? ["构筑比赛的卡组登记后不可更改（401.3）。"] : [];
-
     internal static string? Selected(MatchState state, string player) =>
         state.ConstructedBattlefields?.Pending?.GetValueOrDefault(player);
 
@@ -60,10 +56,9 @@ internal static class ConstructedSeriesDecks
         if (!Enabled(state) || RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks
             || state.ReadyPlayerIds.Contains(player) || !Choices(state, player).Contains(command.CardNo, StringComparer.Ordinal))
             return ResolutionResult.Rejected(state, "当前不能选择这张战场。", ErrorCodes.PhaseNotAllowed);
-        if (CityOpeningRules.Enabled(state) && Selected(state, player) is not null)
+        // Both fields must stay fixed once their choices open the sideboard window.
+        if (Selected(state, player) is not null)
             return ResolutionResult.Rejected(state, "本局战场已锁定。", ErrorCodes.PhaseNotAllowed);
-        if (Selected(state, player) == command.CardNo)
-            return ResolutionResult.Rejected(state, "已经选定这张战场。", ErrorCodes.PhaseNotAllowed);
         var fields = state.ConstructedBattlefields ?? new(new Dictionary<string, string>(StringComparer.Ordinal), []);
         var pending = new Dictionary<string, string>(fields.Pending, StringComparer.Ordinal) { [player] = command.CardNo };
         var next = state with { Tick = state.Tick + 1, ConstructedBattlefields = fields with { Pending = pending } };

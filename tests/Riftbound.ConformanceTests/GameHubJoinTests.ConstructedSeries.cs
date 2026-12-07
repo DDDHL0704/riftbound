@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -42,6 +43,10 @@ public sealed partial class GameHubJoinTests
                 if (game == 1) Assert.True((await connection.SubmitIntent(id, player, "deck", submit)).Accepted);
                 var choice = new ChooseSeriesBattlefieldCommand(deck.Battlefields[game - 1]);
                 Assert.True((await connection.SubmitIntent(id, player, $"field-{game}", CityRaw(choice))).Accepted);
+                Assert.Empty(session.SnapshotFor(player).OpeningSetup!.Sideboard!);
+            }
+            foreach (var (player, connection) in new[] { ("alice", alice), ("bob", bob) })
+            {
                 Assert.True((await connection.SubmitIntent(id, player, $"ready-{game}", CityRaw(new ReadyCommand()))).Accepted);
             }
             if (game == 1)
@@ -56,5 +61,85 @@ public sealed partial class GameHubJoinTests
         var result = Assert.IsType<MatchResultRecord>(await store.GetMatchResultAsync(id, default));
         Assert.Equal(new[] { 2, 0 }, result.Players.Select(player => player.Score));
         Assert.Equal(1, store.Writes);
+    }
+
+    [Fact]
+    public async Task ConstructedSeriesSideboardStaysPrivateAndOpensWithSwappedCardsAfterColdReplay()
+    {
+        var run = await CityRun.Create(OpeningRules.Standard, practice: false, bestOf: 3);
+        var (deck, reserve) = await CityDeck();
+        var incoming = reserve[0];
+        var outgoing = deck.MainDeck[1];
+        var changed = deck with { MainDeck = [deck.MainDeck[0], incoming, .. deck.MainDeck.Skip(2)] };
+        var changedReserve = reserve.Skip(1).Append(outgoing).ToArray();
+        var swap = CityCommand(changed, changedReserve);
+
+        Assert.Equal("CHOOSE_PLAY_ORDER", run.Live.SnapshotFor("alice").OpeningSetup!.Stage);
+        await ChooseCitySeriesOrder(run, "alice");
+        Assert.Equal("REGISTER_DECKS", run.Live.SnapshotFor("alice").OpeningSetup!.Stage);
+        await RejectCitySeriesDeck(run, "over-ten", CityCommand(deck,
+            reserve.SelectMany(card => Enumerable.Repeat(card, 3)).Take(11).ToArray()));
+        await RejectCitySeriesDeck(run, "over-copy-limit", CityCommand(deck, [.. reserve, outgoing]));
+        var registration = await run.Act("alice", CityCommand(deck, reserve));
+        Assert.Equal(reserve, registration.Snapshots["alice"].OpeningSetup!.Sideboard);
+        Assert.Equal(reserve.Length, registration.Snapshots[run.Other].SideboardCounts!["alice"]);
+        Assert.DoesNotContain(incoming, JsonSerializer.Serialize(registration.Snapshots[run.Other], CityJson));
+        Assert.DoesNotContain(incoming, JsonSerializer.Serialize(registration.Prompts[run.Other], CityJson));
+        await run.Act(run.Other, CityCommand(deck, []));
+        foreach (var player in new[] { "alice", run.Other })
+            await run.Act(player, new ChooseSeriesBattlefieldCommand(deck.Battlefields[0]));
+        Assert.Equal("READY", run.Live.SnapshotFor("alice").OpeningSetup!.Stage);
+        await RejectCitySeriesDeck(run, "first-game-swap", swap);
+        await run.Act("alice", new ReadyCommand());
+        await run.Act(run.Other, new ReadyCommand());
+        await run.Act("alice", new SurrenderCommand());
+        Assert.Equal("alice", run.Live.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId);
+
+        await ChooseCitySeriesOrder(run, "alice");
+        var hiddenChoice = await run.Act("alice", new ChooseSeriesBattlefieldCommand(deck.Battlefields[1]));
+        Assert.Equal("CHOOSE_BATTLEFIELD", hiddenChoice.Snapshots["alice"].OpeningSetup!.Stage);
+        Assert.DoesNotContain(CommandTypes.Ready, hiddenChoice.Prompts["alice"].EnabledActions());
+        Assert.Null(hiddenChoice.Snapshots[run.Other].OpeningSetup!.OwnBattlefieldCardNo);
+        await RejectCitySeriesDeck(run, "before-other-field-swap", swap);
+        var earlyReady = await run.Live.ReadyAsync("alice", "before-other-field-ready", CityRaw(new ReadyCommand()), default);
+        Assert.Equal(ErrorCodes.PhaseNotAllowed, earlyReady.ErrorCode);
+        Assert.Equal(MatchStateHasher.Hash(run.State), MatchStateHasher.Hash(earlyReady.State));
+        await run.Act(run.Other, new ChooseSeriesBattlefieldCommand(deck.Battlefields[2]));
+        Assert.Equal("SIDEBOARD", run.Live.SnapshotFor("alice").OpeningSetup!.Stage);
+        Assert.Equal([CommandTypes.SubmitDeck, CommandTypes.Ready], run.Live.PromptFor("alice").EnabledActions());
+        await RejectCitySeriesDeck(run, "changed-registered-pool", CityCommand(changed, reserve));
+
+        var exchanged = await run.Act("alice", swap);
+        var own = exchanged.Snapshots["alice"].OpeningSetup!;
+        Assert.Equal(changed.MainDeck, own.OwnDeck!.MainDeck);
+        Assert.Equal(changedReserve, own.Sideboard);
+        Assert.Equal(deck.Battlefields[1], own.OwnBattlefieldCardNo);
+        Assert.Equal(deck.MainDeck, run.State.LastCompletedSeriesGame!.State.PlayerDecklists["alice"].MainDeck);
+        Assert.Empty(exchanged.Snapshots[run.Other].OpeningSetup!.Sideboard!);
+        Assert.Equal(reserve.Length, exchanged.Snapshots[run.Other].SideboardCounts!["alice"]);
+        Assert.DoesNotContain(incoming, JsonSerializer.Serialize(exchanged.Snapshots[run.Other], CityJson));
+        Assert.DoesNotContain(incoming, JsonSerializer.Serialize(exchanged.Prompts[run.Other], CityJson));
+        Assert.DoesNotContain(incoming, JsonSerializer.Serialize(exchanged.Events, CityJson));
+        var spectator = ResolutionResult.BuildSpectatorSnapshot(run.State);
+        Assert.Null(spectator.OpeningSetup!.OwnDeck);
+        Assert.Null(spectator.OpeningSetup.Sideboard);
+        Assert.Null(spectator.OpeningSetup.OwnBattlefieldCardNo);
+        Assert.Equal(reserve.Length, spectator.SideboardCounts!["alice"]);
+        await run.Act("alice", new ReadyCommand());
+        Assert.Equal([CommandTypes.Unready], run.Live.PromptFor("alice").EnabledActions());
+        Assert.Empty(run.State.CardObjects);
+        await run.Cold();
+        var opened = await run.Act(run.Other, new ReadyCommand());
+        Assert.Equal("PLAYING", opened.Snapshots["alice"].OpeningSetup!.Stage);
+        Assert.Null(opened.Snapshots["alice"].OpeningSetup!.OwnDeck);
+        Assert.Equal("alice", opened.State.TurnPlayerId);
+        var zones = opened.State.PlayerZones["alice"];
+        var cardsInPlay = zones.MainDeck.Concat(zones.Hand).Concat(zones.ChampionZone)
+            .Select(id => opened.State.CardObjects[id].CardNo);
+        Assert.Equal(changed.MainDeck.Order(StringComparer.Ordinal), cardsInPlay.Order(StringComparer.Ordinal));
+        var events = opened.Events.Select(item => item.Kind).ToArray();
+        Assert.Equal(2, events.Count(kind => kind == "OFFICIAL_BATTLEFIELD_SELECTED"));
+        Assert.True(Array.LastIndexOf(events, "OFFICIAL_BATTLEFIELD_SELECTED") < Array.IndexOf(events, "OPENING_HAND_DRAWN"));
+        await run.Cold();
     }
 }

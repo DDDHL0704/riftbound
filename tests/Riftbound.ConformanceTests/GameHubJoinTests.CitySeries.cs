@@ -94,10 +94,12 @@ public sealed partial class GameHubJoinTests
         await run.Cold();
     }
 
-    [Fact]
-    public async Task CitySeriesKeepsRegisteredCardsAfterTheFirstGameIsSkipped()
+    [Theory]
+    [InlineData(OpeningRules.S5CityMode3)]
+    [InlineData(OpeningRules.Standard)]
+    public async Task CitySeriesAndStandardKeepRegisteredCardsAfterTheFirstGameIsSkipped(string rule)
     {
-        var run = await CityRun.Create(OpeningRules.S5CityMode3, practice: false, bestOf: 3);
+        var run = await CityRun.Create(rule, practice: false, bestOf: 3);
         var (deck, reserve) = await CityDeck();
         await ChooseCitySeriesOrder(run, "alice");
         await run.Act("alice", CityCommand(deck, reserve));
@@ -118,7 +120,7 @@ public sealed partial class GameHubJoinTests
         await RejectCitySeriesDeck(run, "skipped-first-swap", CityCommand(swapped, reserve.Skip(1).Append(deck.MainDeck[1]).ToArray()));
         await run.Act("alice", new ReadyCommand());
         await run.Act(run.Other, new ReadyCommand());
-        Assert.Equal(1, run.State.PlayerScores["alice"]);
+        Assert.Equal(rule == OpeningRules.S5CityMode3 ? 1 : 0, run.State.PlayerScores["alice"]);
         Assert.Equal(deck.MainDeck, run.State.PlayerDecklists["alice"].MainDeck);
         await run.Cold();
     }
