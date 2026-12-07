@@ -1845,6 +1845,39 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Empty(result.Events);
     }
 
+    // Core 337.2: a reaction-speed ability may answer any stack item and inherits its context, including a
+    // trigger ordered outside a duel or battle (a conquest trigger in live room RB-VVFCFR). Resolution and
+    // recovery used to accept only open contexts, so passing priority failed and the match could not recover.
+    [Theory]
+    [InlineData(TimingStates.NeutralClosed)]
+    [InlineData("ORDERED_TRIGGER")]
+    public async Task P79LegendActEzrealResolvesAboveClosedOrOrderedTriggerItem(string timingContext)
+    {
+        var state = EzrealPriorityState("SFD·248/221", "P1-LEGEND-EZREAL-REPRINT", targetCount: 2);
+        state = state with { StackItems = [state.StackItems[0] with { TimingContext = timingContext }] };
+
+        var result = await new CoreRuleEngine().ResolveAsync(
+            state,
+            new PlayerIntent("intent-p7-9-ezreal-above-" + timingContext, "P1", "LEGEND_ACT"),
+            new LegendActCommand(
+                "P1-LEGEND-EZREAL-REPRINT",
+                "LEGEND_REACTION_EXHAUST_DRAW_AFTER_TWO_ENEMY_TARGETS",
+                [],
+                []),
+            CancellationToken.None);
+
+        Assert.True(result.Accepted);
+        var item = result.State.StackItems[^1];
+        Assert.NotNull(item.LegendDiscardDraw);
+        Assert.Equal(timingContext, item.TimingContext);
+        Assert.DoesNotContain("invalid captured legend discard effect", OfficialInsightAndSpellLockTests.Errors(result.State));
+        Assert.Contains("invalid captured legend discard effect", OfficialInsightAndSpellLockTests.Errors(result.State with {
+            StackItems = [result.State.StackItems[0], item with { TimingContext = "FORGED" }] }));
+        var resolved = await OfficialGraveyardRecastTests.Top(result.State);
+        Assert.Contains("P1-EZREAL-DRAW-001", resolved.State.PlayerZones["P1"].Hand);
+        Assert.Equal("STACK-PENDING-EZREAL-REACTION", Assert.Single(resolved.State.StackItems).StackItemId);
+    }
+
     [Fact]
     public async Task P79LegendTriggerJinxDrawsAtTurnStartWhenHandBelowTwo()
     {

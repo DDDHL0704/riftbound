@@ -303,8 +303,7 @@ internal static class BorrowedExhaustRules
                     || factory != (token.TokenFactoryCardNo ?? token.CardNo)))
             || !TargetsPlayer(spec) && item.TargetObjectIds.Any(id => !state.CardObjects.ContainsKey(id)
                 && (c.TargetTokenFactories is null || !c.TargetTokenFactories.ContainsKey(id)))
-            || (spec.Reaction ? item.TimingContext is not (TimingStates.NeutralOpen or TimingStates.SpellDuelOpen
-                    or TimingStates.NeutralClosed or TimingStates.SpellDuelClosed)
+            || (spec.Reaction ? !CoreRuleEngine.IsReactionStackTimingContext(item.TimingContext)
                 : spec.Swift ? item.TimingContext is not (TimingStates.NeutralOpen or TimingStates.SpellDuelOpen)
                 : item.TimingContext != TimingStates.NeutralOpen)) return false;
         return true;
