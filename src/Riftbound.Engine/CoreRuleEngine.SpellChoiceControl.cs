@@ -45,6 +45,8 @@ public sealed partial class CoreRuleEngine
                         throw new InvalidOperationException("A remade spell must retain a registered mode.");
                     var selected = CaptureSpellTriggers(context, controlled, controlledBehavior, out effects, targetSelection: true)
                         .Select(t => t with { TriggerId = $"spell-remade-{item.StackItemId}-{t.TriggerId}" }).ToArray();
+                    // CN 753: confirming a remake makes each choice again.
+                    effects = MarkEzrealEnemyTargetsThisTurn(context, effects, controlled.ControllerId, controlledBehavior, controlled);
                     triggers.AddRange(selected);
                     events.AddRange(selected.Select(BuildTriggerQueuedEvent));
                 }

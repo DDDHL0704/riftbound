@@ -366,6 +366,8 @@ public sealed partial class CoreRuleEngine
             : state.UntilEndOfTurnEffects;
         if (spec.DiscardsEquipmentAsCost || spec.DiscardsHandCardAsCost)
             effects = MarkPlayerDiscardedHandCardsThisTurn(effects, intent.PlayerId, [extras.Single()["DISCARD_HAND_CARD:".Length..]], zones);
+        if (targets.Count > 0 && source.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
+            effects = AddEzrealEnemyTargetChoices(state, effects, intent.PlayerId, targets);
         var next = state with { Tick = state.Tick + 1, ActivePlayerId = intent.PlayerId,
             TimingState = state.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed,
             PriorityPlayerId = intent.PlayerId, PassedPriorityPlayerIds = [],

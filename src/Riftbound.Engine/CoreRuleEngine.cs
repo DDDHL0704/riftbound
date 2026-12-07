@@ -3225,8 +3225,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             state,
             untilEndOfTurnEffects,
             intent.PlayerId,
-            command.SourceObjectId,
-            targetObjectIds);
+            behavior,
+            stackItem);
         untilEndOfTurnEffects = MarkPlayerPlayedSpellThisTurn(
             untilEndOfTurnEffects,
             intent.PlayerId,
@@ -4528,39 +4528,41 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         MatchState state,
         IReadOnlyList<string> existingEffectIds,
         string playerId,
-        string sourceObjectId,
-        IReadOnlyList<string> targetObjectIds)
+        CardBehaviorDefinition behavior,
+        StackItemState spell)
     {
-        if (!ControllerHasEzrealLegend(state, playerId)
-            || !state.CardObjects.TryGetValue(sourceObjectId, out var sourceState)
-            || !sourceState.Tags.Contains(CardObjectTags.SpellCard, StringComparer.Ordinal)
-            || !targetObjectIds.Any(targetObjectId => IsEnemyUnitOrEquipmentTarget(state, playerId, targetObjectId)))
+        if (!IsSpellPlayBehavior(behavior))
         {
             return existingEffectIds;
         }
 
-        return SetEzrealEnemyTargetCount(
-            existingEffectIds,
-            playerId,
-            EzrealEnemyTargetsThisTurnCount(existingEffectIds, playerId) + 1);
+        // CN 820.2: each Echo execution has its own choices, declared with the spell.
+        return AddEzrealEnemyTargetChoices(state, existingEffectIds, playerId,
+            spell.ModeExecutions?.SelectMany(mode => mode.Execution.TargetObjectIds)
+                ?? spell.RepeatExecutions?.SelectMany(execution => execution.TargetObjectIds)
+                ?? spell.TargetObjectIds);
     }
 
-    private static IReadOnlyList<string> MarkEzrealEnemyTargetsThisTurnForUnitAbility(
+    private static IReadOnlyList<string> AddEzrealEnemyTargetChoices(
         MatchState state,
         IReadOnlyList<string> existingEffectIds,
         string playerId,
-        IReadOnlyList<string> targetObjectIds)
+        IEnumerable<string> targetObjectIds)
     {
-        if (!ControllerHasEzrealLegend(state, playerId)
-            || !targetObjectIds.Any(targetObjectId => IsEnemyUnitOrEquipmentTarget(state, playerId, targetObjectId)))
+        if (!ControllerHasEzrealLegend(state, playerId))
         {
             return existingEffectIds;
         }
 
-        return SetEzrealEnemyTargetCount(
-            existingEffectIds,
-            playerId,
-            EzrealEnemyTargetsThisTurnCount(existingEffectIds, playerId) + 1);
+        var currentCount = EzrealEnemyTargetsThisTurnCount(existingEffectIds, playerId);
+        // Count each declared choice, including repeated choices of the same object.
+        var addedCount = targetObjectIds
+            .Where(targetObjectId => IsEnemyUnitOrEquipmentTarget(state, playerId, targetObjectId))
+            .Take(EzrealEnemyTargetThreshold - currentCount)
+            .Count();
+        return addedCount == 0
+            ? existingEffectIds
+            : SetEzrealEnemyTargetCount(existingEffectIds, playerId, currentCount + addedCount);
     }
 
     private static IReadOnlyList<string> SetEzrealEnemyTargetCount(
@@ -8474,7 +8476,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             ability.DamageAmount,
             1,
             []);
-        var untilEndOfTurnEffects = MarkEzrealEnemyTargetsThisTurnForUnitAbility(
+        var untilEndOfTurnEffects = AddEzrealEnemyTargetChoices(
             state,
             state.UntilEndOfTurnEffects,
             intent.PlayerId,
@@ -9251,7 +9253,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             1,
             [],
             timingContext: StackTimingContextForNewStackItem(state));
-        var untilEndOfTurnEffects = MarkEzrealEnemyTargetsThisTurnForUnitAbility(
+        var untilEndOfTurnEffects = AddEzrealEnemyTargetChoices(
             state,
             state.UntilEndOfTurnEffects,
             intent.PlayerId,

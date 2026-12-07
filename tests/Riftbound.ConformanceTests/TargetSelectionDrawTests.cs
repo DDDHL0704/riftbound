@@ -34,6 +34,25 @@ public sealed class TargetSelectionDrawTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task JarDrawsTwiceWhenStarfallSelectsItTwice()
+    {
+        const string starfall = "OGN·029/298";
+        var game = new Driver(AttackDamageDistributionTests.Spell(Position(Jar), "FALL", starfall, "P1"));
+        await game.Act("P1", new PlayCardCommand("FALL", starfall, ["SOURCE", "SOURCE"]));
+        var draws = game.State.TriggerQueue;
+        Assert.Equal(2, draws.Count);
+        Assert.All(draws, trigger => Assert.Equal("SOURCE", trigger.SourceObjectId));
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: draws.Select(t => t.TriggerId).ToArray()));
+        await game.Top();
+        await game.Top();
+        Assert.Contains("P1-D0", game.State.PlayerZones["P1"].Hand);
+        Assert.Contains("P1-D1", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(2, game.Events().Count(e => e.Event.Kind == "CARD_DRAWN"));
+        await game.Top();
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData("other-unit")] [InlineData("opponent")] [InlineData("ability")]
     public async Task JarIgnoresOtherUnitsOpponentsAndNonSpellAbilities(string branch)

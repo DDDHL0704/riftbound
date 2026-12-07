@@ -155,8 +155,9 @@ public sealed partial class CoreRuleEngine
             TimingState = TimingStates.NeutralClosed, PriorityPlayerId = intent.PlayerId, PassedPriorityPlayerIds = [],
             CardObjects = cards, PlayerZones = zones, ObjectLocations = locations, RunePools = payment.RunePools,
             PlayerExperience = payment.PlayerExperience, StackItems = [..state.StackItems, item],
-            UntilEndOfTurnEffects = MarkEzrealEnemyTargetsThisTurnForUnitAbility(
-                state, state.UntilEndOfTurnEffects, intent.PlayerId, targets) };
+            UntilEndOfTurnEffects = source.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
+                ? AddEzrealEnemyTargetChoices(state, state.UntilEndOfTurnEffects, intent.PlayerId, targets)
+                : state.UntilEndOfTurnEffects };
         return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
 
