@@ -772,6 +772,8 @@ public interface IMatchSession
 {
     string RoomId { get; }
     string OpeningRule => OpeningRules.Standard;
+
+    int BestOf => 1;
     bool RewindAllowed => false;
 
     PlayerSessionDto EnsurePlayer(string playerId);
@@ -886,6 +888,13 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int SealedBestOf { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ConstructedBestOf { get; init; }
+
+    [JsonIgnore]
+    public int MatchBestOf => DeckFormat == OfficialDeckFormat.Sealed ? SealedBestOf
+        : ConstructedBestOf == 0 ? 1 : ConstructedBestOf;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SealedPackChoiceDto>? SealedPacks { get; init; }
 
@@ -922,6 +931,9 @@ public sealed record MatchSessionOptions(
         return options;
     }
 
+    public static MatchSessionOptions ForConstructedSeries()
+        => ForOpeningRule(OpeningRules.Standard) with { ConstructedBestOf = 3, HideSubmittedDeckIdentities = true };
+
     public bool Equals(MatchSessionOptions? other) => other is not null
         && AllowLegacyReadyWithoutDeck == other.AllowLegacyReadyWithoutDeck
         && DeckFormat == other.DeckFormat
@@ -930,6 +942,7 @@ public sealed record MatchSessionOptions(
         && OpeningRule == other.OpeningRule
         && SealedSetCode == other.SealedSetCode
         && SealedBestOf == other.SealedBestOf
+        && ConstructedBestOf == other.ConstructedBestOf
         && (SealedPacks ?? []).SequenceEqual(other.SealedPacks ?? [])
         && (ReferenceEquals(SealedPoolOverridesByPlayer, other.SealedPoolOverridesByPlayer)
             || MatchStateHasher.HashValue(SealedPoolOverridesByPlayer) == MatchStateHasher.HashValue(other.SealedPoolOverridesByPlayer));
@@ -944,6 +957,7 @@ public sealed record MatchSessionOptions(
         hash.Add(OpeningRule, StringComparer.Ordinal);
         hash.Add(SealedSetCode, StringComparer.Ordinal);
         hash.Add(SealedBestOf);
+        hash.Add(ConstructedBestOf);
         foreach (var pack in SealedPacks ?? []) hash.Add(pack);
         hash.Add(MatchStateHasher.HashValue(SealedPoolOverridesByPlayer), StringComparer.Ordinal);
         return hash.ToHashCode();
@@ -1080,6 +1094,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             throw new ArgumentOutOfRangeException(paramName: null, message: "房间的卡组格式无效。");
         SealedRoomPools.RequireOptions(creationOptions);
         CityOpeningRules.RequireOptions(creationOptions);
+        ConstructedSeriesDecks.RequireOptions(creationOptions);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -1105,6 +1120,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (!explicitCreation) return;
         if (session.OpeningRule != (creationOptions.OpeningRule ?? OpeningRules.Standard))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的开局规则不可更改。");
+        if (session.BestOf != creationOptions.MatchBestOf)
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的局制不可更改。");
         if (session.RewindAllowed != creationOptions.RewindAllowed)
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的回退规则不可更改。");
     }

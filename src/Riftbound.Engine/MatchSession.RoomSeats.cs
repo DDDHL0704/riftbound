@@ -58,8 +58,8 @@ public sealed partial class MatchSession
             {
                 var catalog = await LoadOfficialCatalogAsync(cancellationToken).ConfigureAwait(false);
                 nextState = SealedRoomPools.AddPlayer(nextState, player.PlayerId, catalog);
-                nextState = RoomMatchSeries.SeatPlayers(nextState);
             }
+            nextState = RoomMatchSeries.SeatPlayers(nextState);
 
             var raw = JsonSerializer.SerializeToElement(new { cmdType = RoomSeatCommandType, playerId = player.PlayerId, seat = player.Seat });
             var events = new[] { new GameEvent("PLAYER_SEATED", "玩家加入房间", new Dictionary<string, object?> { ["playerId"] = player.PlayerId, ["seat"] = player.Seat }) };

@@ -31,6 +31,7 @@ public static class GameCommandJsonMapper
                 && goFirst.ValueKind is JsonValueKind.True or JsonValueKind.False
                     ? new ChoosePlayOrderCommand(goFirst.GetBoolean())
                     : new UnsupportedCommand(CommandTypes.ChoosePlayOrder, cmd.Clone()),
+            CommandTypes.ChooseSeriesBattlefield => new ChooseSeriesBattlefieldCommand(Text(cmd, "cardNo")),
             "SUBMIT_DECK" => new SubmitDeckCommand(
                 Text(cmd, "legendCardNo"),
                 Text(cmd, "championCardNo"),

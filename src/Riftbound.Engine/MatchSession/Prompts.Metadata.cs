@@ -733,6 +733,7 @@ internal static partial class ActionPromptBuilder
             CommandTypes.Unready => "取消准备",
             "SUBMIT_DECK" => "提交卡组",
             CommandTypes.ChoosePlayOrder => "选择先后手",
+            CommandTypes.ChooseSeriesBattlefield => "选择战场",
             "MULLIGAN" => "起手调度",
             "WAIT" => "等待",
             "PLAY_CARD" => "打出卡牌",

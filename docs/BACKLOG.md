@@ -10,6 +10,11 @@
 - **本次整合范围外的新工作**：N 线已合入 [#491](https://github.com/DDDHL0704/riftbound/pull/491) 的李青·苦修者横置技能与增益计数；O 线继续逐句核对和实现；Claude 已由 [#494](https://github.com/DDDHL0704/riftbound/pull/494) 适配伤害优先级显示，继续维护网页。它们的分支和工作树由各自维护，不属于旧来源清理对象。
 - **旧来源**：旧卡牌父链、共享流程草稿及测试优化分支已逐主题核对并归档；独有行为由上述 M 批次提取。旧战斗伤害换算、支付可达性、甘普朗与有限抵挡三组共享规则已按当前 main 核对并补齐，合入结论与验证证据见 P1；旧引用继续只读归档，来源恢复方式见下方。
 
+## 卡组对战三局两胜（D 线）
+
+- [ ] 标准构筑三局两胜（`d/constructed-bo3`）。待确认：正式标准赛先后手与选战场的相对顺序。暂用官方开局测试说明的先确定先后手，再暗选战场流程。
+- [ ] 城市挑战赛三局两胜及局间备牌，接在标准开局合入之后。
+
 ## P0 · 让 main 和夜间验收恢复全绿（A 线）
 
 - [x] **12 月 2 日起夜验的拉文布鲁姆学院回归失败**。最后一次完整全绿固定在 `ba10e9449`，首次失败固定在 `6afa1304e`。`4b71c017b` 的手动运行只验证了分区 2。`RavenbloomPutIntoHandOpeningTests.OrdinaryDefendedRevealPreservesTheGenuineDrawCountAndOriginalNextTurn` 的单位、法术和两种规则格式共四行提交被当前提示拒绝。PostgreSQL 分区 3 的 `ravenbloom-put-hand` 同样失败并终止分区。[最后一次完整全绿](https://github.com/DDDHL0704/riftbound/actions/runs/46607097163) · [分区 2 手动运行](https://github.com/DDDHL0704/riftbound/actions/runs/46840891182) · [首次失败](https://github.com/DDDHL0704/riftbound/actions/runs/46909224154) · [第二晚 `f13d9bcc2`](https://github.com/DDDHL0704/riftbound/actions/runs/47184856381) · [第三晚 `1f158c0e3`](https://github.com/DDDHL0704/riftbound/actions/runs/47456863438) · [第四晚 `18e82b787`](https://github.com/DDDHL0704/riftbound/actions/runs/47585010386)

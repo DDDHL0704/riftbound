@@ -527,6 +527,9 @@ public static partial class MatchRecoveryValidator
                     || goFirst.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     errors.Add($"command {command.ClientIntentId} raw CHOOSE_PLAY_ORDER goFirst must be a boolean");
                 break;
+            case CommandTypes.ChooseSeriesBattlefield:
+                ValidateRawCommandRequiredString(command, rawCommand, "cardNo", errors);
+                break;
             case CommandTypes.SubmitDeck:
                 if (allowAbsentDeckRoles)
                 {
@@ -904,6 +907,7 @@ public static partial class MatchRecoveryValidator
         return recoveredCommandType switch
         {
             CommandTypes.ChoosePlayOrder
+                or CommandTypes.ChooseSeriesBattlefield
                 or CommandTypes.SubmitDeck
                 or CommandTypes.Mulligan
                 or CommandTypes.PlayCard
