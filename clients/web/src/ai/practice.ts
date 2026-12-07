@@ -108,7 +108,7 @@ class PracticeBot {
     try {
       const promptId = prompt.promptId ?? "";
       if (prompt.candidates?.some((c) => c.action === "SUBMIT_DECK" && c.enabled) && this.deck && !this.submittedDeck) {
-        // A city-challenge room takes exactly 40 main cards; the rest is registered as the sideboard and kept there.
+        // A city-challenge room registers the deck's 40 main cards and its sideboard; preconstructed decks have none.
         const city = isCityRule(snapshot.openingRule) ? citySplit(this.deck) : null;
         const receipt = await this.client.submit({
           cmdType: "SUBMIT_DECK",

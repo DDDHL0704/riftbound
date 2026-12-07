@@ -142,7 +142,7 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, c
           )}
         </div>
       </div>
-      <DeckPreview deck={{ ...deck, mainDeck: main }} />
+      <DeckPreview deck={{ ...deck, mainDeck: main, sideboard: side }} />
     </section>
   );
 }
