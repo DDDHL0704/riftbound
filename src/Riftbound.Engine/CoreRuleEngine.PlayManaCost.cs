@@ -15,7 +15,7 @@ public sealed partial class CoreRuleEngine
         MatchState state, string playerId, CardBehaviorDefinition behavior,
         int additionalMana = 0, int optionalReduction = 0,
         IReadOnlyList<string>? optionalCosts = null, IReadOnlyList<string>? targets = null,
-        string? sourceObjectId = null, int? componentEchoReduction = null, string? destination = "BASE")
+        string? sourceObjectId = null, int? componentEchoReduction = null, string destination = "BASE")
     {
         if (EffectPlayIgnoresAllCosts(state, playerId)) return new(0, 0, 0, 0, 0, 0, 0, 0, 0);
         var echoReduction = componentEchoReduction
@@ -71,15 +71,17 @@ public sealed partial class CoreRuleEngine
             applied.GetValueOrDefault("timeAssassin"), applied.GetValueOrDefault("combatSpell"));
     }
 
-    // A prompt's lower bound may assume affordable optional reductions. The quote uses
+    // A prompt's lower bound at a legal destination may assume available optional reductions. The quote uses
     // the actual selections and targets instead, through the same cost calculation.
     internal static PlayManaCost MinimumPlayManaCost(
-        MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId, int additionalMana = 0)
+        MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId,
+        int additionalMana = 0, string destination = "BASE")
     {
         if (behavior.AppliedEquipmentPlayGrant is null && TurnEquipmentPlayRules.Available(state, playerId, behavior, sourceObjectId).FirstOrDefault() is { } grant)
-            return MinimumPlayManaCost(state, playerId, behavior with { AppliedEquipmentPlayGrant = grant.Id }, sourceObjectId, additionalMana);
+            return MinimumPlayManaCost(state, playerId, behavior with { AppliedEquipmentPlayGrant = grant.Id },
+                sourceObjectId, additionalMana, destination);
         if (HasOptionalUnitPaymentSelection(behavior))
-            return OptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId, additionalMana)
+            return OptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId, additionalMana, destination: destination)
                 .MinBy(cost => cost.Mana.Total)!.Mana;
         var optionalReduction = behavior.MayReturnFriendlyEquipmentAdditionalCost
             && state.CardObjects.Keys.Any(id => CanReturnFriendlyEquipmentAsAdditionalCost(state, playerId, id))
@@ -96,7 +98,7 @@ public sealed partial class CoreRuleEngine
                 && behavior.TargetTraitsManaReductionTags.Split('|').Any(tag => card.Tags.Contains(tag))))
             optionalReduction += behavior.TargetTraitsManaReduction;
         var cost = CalculatePlayManaCost(state, playerId, behavior, additionalMana, optionalReduction,
-            sourceObjectId: sourceObjectId, destination: null);
+            sourceObjectId: sourceObjectId, destination: destination);
         var reduction = Math.Min(cost.Total, AvailableOptionalPlayManaReduction(state, playerId, behavior));
         // An unselected-target prompt is only a lower bound. The final quote
         // chooses one joint mana/power price for the actual target set.
