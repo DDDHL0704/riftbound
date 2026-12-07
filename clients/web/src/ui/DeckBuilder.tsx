@@ -27,7 +27,15 @@ const KINDS: [string, (c: CardInfo) => boolean][] = [
 // never accepts them in a deck.
 const TOKEN_NO = /[·-]T\d+$/;
 
-/** One printing per card: alternate arts share a name, and copy limits count names. */
+// A card is its name plus subtitle: 薇古丝·冷眼旁观 and 薇古丝·郁郁 are different cards that share one copy
+// limit, while alternate arts (UNL-150 and UNL-150a) are the same card.
+const versionKey = (c: CardInfo) => `${c.name}|${c.sub ?? ""}`;
+const versionOf = (no: string) => {
+  const c = cardInfo(no);
+  return c ? versionKey(c) : no;
+};
+
+/** One printing per card: alternate arts share a name and subtitle. */
 function printings(cards: Record<string, CardInfo>, keep: (c: CardInfo) => boolean, key: (c: CardInfo) => string) {
   const best = new Map<string, string>();
   for (const [no, c] of Object.entries(cards)) {
@@ -65,14 +73,14 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
 
   const legends = useMemo(() => printings(cards, (c) => c.category === "传奇", (c) => `${c.name}|${c.hero}`), [cards]);
   const champions = useMemo(
-    () => printings(cards, (c) => c.category === "英雄单位" && Boolean(legend) && c.hero === legend!.hero, (c) => `${c.name}|${c.sub ?? ""}`),
+    () => printings(cards, (c) => c.category === "英雄单位" && Boolean(legend) && c.hero === legend!.hero, versionKey),
     [cards, legend],
   );
   const fields = useMemo(() => printings(cards, (c) => c.category === "战场", (c) => c.name).filter((no) => fitsLegend(no, deck.legendCardNo)), [cards, deck.legendCardNo]);
   const runes = useMemo(() => printings(cards, (c) => c.category === "符文", (c) => c.name).filter((no) => fitsLegend(no, deck.legendCardNo)), [cards, deck.legendCardNo]);
   const pool = useMemo(
     () =>
-      printings(cards, (c) => MAIN_CATEGORIES.has(c.category), (c) => c.name).filter((no) => {
+      printings(cards, (c) => MAIN_CATEGORIES.has(c.category), versionKey).filter((no) => {
         const c = cards[no];
         if (TOKEN_NO.test(no)) return false;
         if (!fitsLegend(no, deck.legendCardNo)) return false;
@@ -94,6 +102,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     return m;
   }, [deck.mainDeck, side]);
   const countIn = (list: string[], no: string) => list.filter((x) => cardName(x) === cardName(no)).length;
+  const countVersion = (list: string[], no: string) => list.filter((x) => versionOf(x) === versionOf(no)).length;
   const full = (no: string) => (byName.get(cardName(no)) ?? 0) >= copyLimit(no);
 
   const addMain = (no: string) => {
@@ -106,9 +115,10 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
   };
   const removeFrom = (field: "mainDeck" | "runeDeck" | "sideboard", no: string) => {
     const list = [...(deck[field] ?? [])];
-    // Remove the last copy of this name, but never the champion's required copy from the main deck.
+    // Remove the last copy of this card (runes: of this name), but never the champion's required copy.
+    const same = field === "runeDeck" ? (x: string) => cardName(x) === cardName(no) : (x: string) => versionOf(x) === versionOf(no);
     for (let i = list.length - 1; i >= 0; i--) {
-      if (cardName(list[i]) !== cardName(no)) continue;
+      if (!same(list[i])) continue;
       if (field === "mainDeck" && list[i] === deck.championCardNo && list.filter((x) => x === deck.championCardNo).length === 1) continue;
       list.splice(i, 1);
       break;
@@ -299,8 +309,8 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
               <div className="db__grid">
                 {pool.map((no) =>
                   tab === "main"
-                    ? tile(no, { count: countIn(deck.mainDeck, no), dim: full(no), onClick: () => addMain(no), onMinus: () => removeFrom("mainDeck", no) })
-                    : tile(no, { count: countIn(side, no), dim: full(no) || side.length >= CITY_SIDEBOARD_MAX, onClick: () => addSide(no), onMinus: () => removeFrom("sideboard", no) }),
+                    ? tile(no, { count: countVersion(deck.mainDeck, no), dim: full(no), onClick: () => addMain(no), onMinus: () => removeFrom("mainDeck", no) })
+                    : tile(no, { count: countVersion(side, no), dim: full(no) || side.length >= CITY_SIDEBOARD_MAX, onClick: () => addSide(no), onMinus: () => removeFrom("sideboard", no) }),
                 )}
               </div>
             </>
@@ -330,11 +340,11 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
 
 type Steps = { onAdd: (no: string) => void; onRemove: (no: string) => void };
 
-/** One row per card name, cheapest first. */
+/** One row per card (name and subtitle), cheapest first. */
 function rowsOf(list: string[]) {
   const m = new Map<string, { no: string; n: number }>();
   for (const no of list) {
-    const key = cardName(no);
+    const key = versionOf(no);
     const cur = m.get(key);
     m.set(key, { no: cur?.no ?? no, n: (cur?.n ?? 0) + 1 });
   }
@@ -343,8 +353,10 @@ function rowsOf(list: string[]) {
 
 function DeckList({ deck, onPeek, main, side }: { deck: CustomDeck; onPeek: (no: string | null) => void; main: Steps; side: Steps }) {
   const mainRows = useMemo(() => rowsOf(deck.mainDeck), [deck.mainDeck]);
+  // Two versions of one name in a list read apart by their subtitles.
+  const shared = (rows: { no: string }[]) => new Set(rows.map((r) => cardName(r.no)).filter((name, i, all) => all.indexOf(name) !== i));
   const sideRows = useMemo(() => rowsOf(deck.sideboard ?? []), [deck.sideboard]);
-  const group = (title: string, total: number, rows: { no: string; n: number }[], steps: Steps) => (
+  const group = (title: string, total: number, rows: { no: string; n: number }[], steps: Steps, twice = shared(rows)) => (
     <>
       <h4>
         {title} <span className="muted">{total}</span>
@@ -355,6 +367,7 @@ function DeckList({ deck, onPeek, main, side }: { deck: CustomDeck; onPeek: (no:
             <span className="dp__cost">{cardInfo(no)?.cost ?? "–"}</span>
             <span className="dp__name">
               {cardName(no)}
+              {twice.has(cardName(no)) && cardInfo(no)?.sub && <span className="muted"> · {cardInfo(no)!.sub}</span>}
               {steps === main && no === deck.championCardNo && <em className="muted"> 英雄</em>}
             </span>
             <button className="db__step" onClick={() => steps.onRemove(no)} aria-label="减少">
