@@ -18,9 +18,16 @@ public static class PublicMatchCreation
         if (string.IsNullOrEmpty(reusePoolsFrom)) reusePoolsFrom = null;
         if (reusePoolsFrom is not null && format != MatchFormats.Sealed)
             throw new ArgumentException("只有现开房间可以复用旧卡池。");
+        var bestOf = options?.BestOf ?? 1;
         if (format == MatchFormats.Constructed && string.IsNullOrWhiteSpace(options?.SetCode)
-            && options?.Packs is null && (options?.BestOf ?? 1) == 1)
-            return new(OpeningRule: openingRule);
+            && options?.Packs is null)
+        {
+            if (openingRule != OpeningRules.Standard && bestOf != 1)
+                throw new ArgumentException("城市挑战赛测试开局只支持构筑单局制。");
+            if (bestOf is not (1 or 3))
+                throw new ArgumentException("构筑比赛只支持单局制或三局两胜。");
+            return new(BestOf: bestOf, OpeningRule: openingRule);
+        }
         if (openingRule != OpeningRules.Standard)
             throw new ArgumentException("城市挑战赛测试开局只支持构筑单局制。");
         if (format == MatchFormats.Sealed && options?.Packs is { } packs)
@@ -37,7 +44,7 @@ public static class PublicMatchCreation
             return new(MatchFormats.Sealed, room.SealedSetCode, room.SealedBestOf,
                 OpeningRule: openingRule, ReuseSealedPoolsFromRoomId: reusePoolsFrom);
         }
-        throw new ArgumentException("建房参数无效：构筑赛只支持单局制；现开赛须指定已开放系列或卡包组合及 1 或 3 局制。");
+        throw new ArgumentException("建房参数无效：构筑赛不接受现开系列或卡包组合，现开赛须指定已开放系列或卡包组合。");
     }
 }
 

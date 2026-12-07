@@ -559,7 +559,7 @@ public sealed partial record ResolutionResult
             BuildTableSnapshotView(state, viewerPlayerId, battlefields, conquestOutcomes),
             Format: state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed ? MatchFormats.Sealed : MatchFormats.Constructed,
             SetCode: state.SessionOptions?.SealedSetCode,
-            BestOf: state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed ? state.SessionOptions.SealedBestOf : 1,
+            BestOf: state.SessionOptions?.MatchBestOf ?? 1,
             Series: RoomMatchSeries.ViewFor(state, includePrivatePool ? viewerPlayerId : null),
             SealedPool: includePrivatePool ? SealedRoomPools.ViewFor(state, viewerPlayerId) : null,
             SideboardCounts: CityOpeningRules.SideboardCounts(state) ?? SealedRoomPools.SideboardCountsFor(state),

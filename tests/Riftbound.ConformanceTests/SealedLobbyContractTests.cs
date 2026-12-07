@@ -80,13 +80,13 @@ public sealed partial class GameHubJoinTests
     }
 
     private const string InvalidRoomOptionsMessage =
-        "建房参数无效：构筑赛只支持单局制；现开赛须指定已开放系列或卡包组合及 1 或 3 局制。";
+        "建房参数无效：构筑赛不接受现开系列或卡包组合，现开赛须指定已开放系列或卡包组合。";
 
     [Theory]
     [InlineData("sealed", "unknown", 1, "该系列尚未开放现开赛。")]
     [InlineData("sealed", null, 3, InvalidRoomOptionsMessage)]
     [InlineData("sealed", "OGN", 2, "现开比赛只支持单局制或三局两胜。")]
-    [InlineData("constructed", null, 3, InvalidRoomOptionsMessage)]
+    [InlineData("constructed", null, 2, "构筑比赛只支持单局制或三局两胜。")]
     [InlineData("invalid", null, 1, InvalidRoomOptionsMessage)]
     public async Task SealedLobbyUnavailableModesRejectBeforeCreatingOrPublishingARoom(
         string format, string? setCode, int bestOf, string expectedMessage)

@@ -95,7 +95,7 @@ public sealed partial class FullGameEndToEndTests
             var second = result.State.Seats.Keys.Single(player => player != first);
             await run.Act(first, new MulliganCommand([]));
             result = await run.Act(second, new MulliganCommand([]));
-            result = await DriveSealedGameToScoreAsync(run, result, winners[index], gameNumber);
+            result = await DriveSeriesGameToScoreAsync(run, result, winners[index], gameNumber);
 
             var terminal = Assert.IsType<CompletedSeriesGame>(result.State.LastCompletedSeriesGame);
             Assert.Equal(gameNumber, terminal.GameNumber);
@@ -130,7 +130,7 @@ public sealed partial class FullGameEndToEndTests
         Assert.All(run.Journal.Entries, entry => Assert.Null(ResolutionResult.BuildSpectatorSnapshot(entry.AuthoritativeState).SealedPool));
     }
 
-    private static async Task<ResolutionResult> DriveSealedGameToScoreAsync(
+    private static async Task<ResolutionResult> DriveSeriesGameToScoreAsync(
         SealedSubmittedOpeningTests.Run run, ResolutionResult current, string winner, int gameNumber)
     {
         var result = current;
@@ -138,7 +138,7 @@ public sealed partial class FullGameEndToEndTests
         for (var step = 0; step < 64 && !run.State.SeriesState!.Games[gameNumber - 1].Completed; step++)
         {
             var session = Assert.IsType<MatchSession>(run.Live);
-            var prefix = $"sealed-{gameNumber}-{step}";
+            var prefix = $"series-score-{gameNumber}-{step}";
             result = await PassOpenSpellDuelAsync(session, result, prefix + "-resolve");
             if (run.State.SeriesState!.Games[gameNumber - 1].Completed) break;
             var actor = result.State.ActivePlayerId;
@@ -172,7 +172,7 @@ public sealed partial class FullGameEndToEndTests
         }
         Assert.True(recoveredInGame);
         Assert.True(run.State.SeriesState!.Games[gameNumber - 1].Completed,
-            $"Sealed score driver did not finish: {JsonSerializer.Serialize(result.State.PlayerScores)}, turn={result.State.TurnNumber}");
+            $"Series score driver did not finish: {JsonSerializer.Serialize(result.State.PlayerScores)}, turn={result.State.TurnNumber}");
         return result;
     }
 }

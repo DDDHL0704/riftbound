@@ -6,7 +6,7 @@
 
 | 入口／字段 | 契约 |
 | --- | --- |
-| 建房 | `CreatePublicMatchWithOptions(playerId, { format = "constructed", setCode = null, bestOf = 1, packs = null })`；现开单系列继续使用 `format = "sealed"`、`setCode` 和 `bestOf = 1 / 3`；自定义玩法传有序 `packs: [{ setCode, count }]`，此时 `setCode` 必须为空，系列不可重复且须已开放，每项至少 1 包、合计 6–12 包；默认仍为官方 602.4.a.1 的单系列六包。保留单参数 `CreatePublicMatch(playerId)` 作为默认构筑入口（SignalR 不支持通过 C# 可选参数省略线上的参数）；匹配队列只开放构筑。格式／系列会规范化，未开放系列、非法组合和非法局制在建房及发布目录前返回中文错误；构筑 `bestOf` 只能为 1。大厅列表保留同一房间格式、系列、局制及有序组合。 |
+| 建房 | `CreatePublicMatchWithOptions(playerId, { format = "constructed", setCode = null, bestOf = 1, packs = null })`；现开单系列继续使用 `format = "sealed"`、`setCode` 和 `bestOf = 1 / 3`；自定义玩法传有序 `packs: [{ setCode, count }]`，此时 `setCode` 必须为空，系列不可重复且须已开放，每项至少 1 包、合计 6–12 包；默认仍为官方 602.4.a.1 的单系列六包。保留单参数 `CreatePublicMatch(playerId)` 作为默认构筑入口（SignalR 不支持通过 C# 可选参数省略线上的参数）；匹配队列只开放构筑。格式／系列会规范化，未开放系列、非法组合和非法局制在建房及发布目录前返回中文错误；标准构筑 `bestOf` 也支持 1 或 3，见 ADR 0005。大厅列表保留同一房间格式、系列、局制及有序组合。 |
 | 系列 | `GET /sealed/sets` → `[{ setCode, name }]`；唯一开放名单为 `data/official/sealed-sets.json` 的 `enabled`；OGN、SFD、UNL、VEN、RAD 均开放。UNL 同时接受官方目录的 `UNL-` 编号和历史指示物的 `UNL·` 编号；VEN 的 `SP1–SP6` 是进阶包特殊异画目标。RAD 进阶包排除随附英雄包 `SP1–SP5`；特殊异画、终极实体编号仍待官方完整目录确认，因此对应概率暂为零。 |
 | 房间／快照 | `PublicMatchDto`、`SnapshotDto` 带 `format`、`setCode`、`bestOf`；自定义组合还带公开的有序 `sealedPacks: [{ setCode, count }]`；`setCode` 非现开为空，自定义组合也为空。 |
 | 私有卡池 | 快照顶层 `sealedPool: { setCode, packs: [{ setCode, cards: [{ cardNo, slot, foil }] }], pool: [{ cardNo, count }] }`；只向本人返回，对手和观战者为空（序列化可省略空值）。自定义组合的 `sealedPool.setCode` 为空，每包的 `setCode` 标明系列；每人按 `sealedPacks` 顺序依次开包，各包使用对应系列的槽位／概率配置和按包序号派生的私有种子。`slot` 为 `common / uncommon / rare_or_better / foil / rune_or_token`；稀有槽、闪卡槽及符文／指示物槽 `foil = true`。 |
@@ -20,7 +20,7 @@
 
 私有卡池的入座事务、种子派生、本人投影、卡池校验提交、可空角色／空白战场开局和空房间回放见 ADR 0006；公开现开建房已连接该流程。
 
-比赛层房间接入见 ADR 0005。现开 `PlayerMatchDto.players[].score` 使用胜局数（如 `2:1`）；构筑继续使用该局游戏内分数。单局结束不写公开战绩，只有达到比赛所需胜局时写一条。现开建房及局间约束已具备前端联调入口，完整打牌终局与 L2 验收仍按 BACKLOG 跟踪。
+比赛层房间接入见 ADR 0005。现开 `PlayerMatchDto.players[].score` 使用胜局数（如 `2:1`）；单局构筑使用该局游戏内分数，构筑三局两胜使用胜局数。单局结束不写公开战绩，只有达到比赛所需胜局时写一条。现开建房及局间约束已具备前端联调入口，完整打牌终局与 L2 验收仍按 BACKLOG 跟踪。
 
 ## 规则和流程
 
@@ -32,11 +32,11 @@
 
 判负只提供进程内可信应用服务 `MatchTournamentAdjudicationService.ApplyGameLossAsync(match, decisionId, { gameNumber, loserPlayerId })`，通过依赖注入获得；底层 `IMatchTournamentAdjudicator` 负责权威状态转换，供服务和原始动作重放使用。没有 SignalR／HTTP 玩家入口或候选行动；实际管理端鉴权和操作界面不在此契约。决定仅记录为私有日志的类型化 `TOURNAMENT_GAME_LOSS` 输入，不能由原始玩家命令解码。`decisionId` 在整个房间唯一，重复幂等、冲突拒绝，日志提交失败不安装结果；恢复和动作重放走同一状态入口。公开事件只含局号、判负玩家和是否跳过，没有卡组、卡池或自由文本裁定理由。
 
-裁定服务和玩家 Hub 的现开命令共用 `MatchResultRecords.RecordFinishedSeriesAsync`，仅在整场结束后写入一条含小分战绩；生成字段共用 `FromFinishedState`。权威日志先提交，战绩库故障不撤销已提交结果；使用相同裁定编号或玩家命令编号重试可补写，JSON 帧恢复后没有原始事件的幂等回执也能补写。已存在且与最终结果一致的战绩不再改写，保留原结束时间；冲突战绩按恢复不一致报错。局中结果、拒绝和未提交日志均不写战绩。构筑 Hub 保留既有按终局事件写入的流程。
+裁定服务和玩家 Hub 的现开命令共用 `MatchResultRecords.RecordFinishedSeriesAsync`，仅在整场结束后写入一条含小分战绩；生成字段共用 `FromFinishedState`。权威日志先提交，战绩库故障不撤销已提交结果；使用相同裁定编号或玩家命令编号重试可补写，JSON 帧恢复后没有原始事件的幂等回执也能补写。已存在且与最终结果一致的战绩不再改写，保留原结束时间；冲突战绩按恢复不一致报错。局中结果、拒绝和未提交日志均不写战绩。单局构筑 Hub 按终局事件写入。
 
 首局在双方准备／战场公开前被判负，记作完全跳过；不消耗未展示战场，下一局不得更换传奇、选定英雄、主牌和符文配置（403.9），战场仍按本局开始流程选择。低级别赛事不要求初始登记（602.3.f），因此尚未提交初始配置的玩家可首次建组；其首次合法提交立即成为不能更换的初始配置。若在战场同时公开后判负，即使尚未调度或行动，也按已开局记录消耗原实体，后续须换其他副本（406.1.c、602.3.e.4.a）。对外 `series` 的 phase 和先后手命令不变，跳过局计入胜局及 `gameNumber`；仅达到比赛胜局要求才结束比赛和产生最终战绩。
 
-多局模型共享，构筑入口暂不开放。比赛结束才记录一条含小分战绩；每局回放、恢复帧、局间提交和重连状态必须持久化。线上按低级别赛事，不做时限或 408 超时流程；602.4.a.8.k 打包时限仅建议。
+现开和构筑共用多局模型。比赛结束才记录一条含小分战绩；每局回放、恢复帧、局间提交和重连状态必须持久化。线上按低级别赛事，不做时限或 408 超时流程；602.4.a.8.k 打包时限仅建议。
 
 ## 卡包数据和来源等级
 

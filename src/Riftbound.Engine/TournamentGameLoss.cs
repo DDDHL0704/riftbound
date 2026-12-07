@@ -41,7 +41,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
 
             ResolutionResult result;
             var series = RoomMatchSeries.Current(state);
-            if (options.DeckFormat != OfficialDeckFormat.Sealed || series is null)
+            if (series is null)
                 result = ResolutionResult.Rejected(state, "当前房间未开放比赛裁定。", ErrorCodes.PhaseNotAllowed);
             else if (series.Phase == MatchSeriesPhase.Finished)
                 result = ResolutionResult.Rejected(state, "比赛已经结束，不能追加单局判负。", ErrorCodes.MatchFinished);
