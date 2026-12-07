@@ -2720,7 +2720,8 @@ internal static partial class ActionPromptBuilder
             || string.Equals(action, "REVEAL_CARD", StringComparison.Ordinal)
             || string.Equals(action, "TAP_RUNE", StringComparison.Ordinal)
             || string.Equals(action, "RECYCLE_RUNE", StringComparison.Ordinal)
-            || string.Equals(action, "DECLARE_BATTLE", StringComparison.Ordinal);
+            || string.Equals(action, "DECLARE_BATTLE", StringComparison.Ordinal)
+            || action == CommandTypes.ChooseSeriesBattlefield;
         var requiresTargetChoices = string.Equals(action, "ASSEMBLE_EQUIPMENT", StringComparison.Ordinal)
             || string.Equals(action, "DECLARE_BATTLE", StringComparison.Ordinal);
         var hasRequiredChoices = !requiresSourceChoices
@@ -2830,6 +2831,9 @@ internal static partial class ActionPromptBuilder
 
         return action switch
         {
+            CommandTypes.ChooseSeriesBattlefield => ConstructedSeriesDecks.Choices(state, playerId)
+                .Select(cardNo => new ActionPromptChoiceDto(cardNo, OfficialCardSourceIdentityGroups.KnownDisplayName(cardNo) ?? cardNo))
+                .ToArray(),
             "MULLIGAN" => zones.Hand
                 .Where(objectId => IsPromptHandCardControlledByPlayerOrLegacyOwned(state, playerId, objectId))
                 .Select(objectId => ObjectChoice(state, objectId, "起手调整候选"))
@@ -5963,6 +5967,7 @@ public sealed partial class MatchSession : IMatchSession
             throw new ArgumentOutOfRangeException(paramName: null, message: "房间的卡组格式无效。");
         SealedRoomPools.RequireOptions(this.options);
         CityOpeningRules.RequireOptions(this.options);
+        ConstructedSeriesDecks.RequireOptions(this.options);
         state = MatchState.Create(roomId) with
         {
             Seed = CreatePrivateOpeningSeed(),
@@ -6046,7 +6051,7 @@ public sealed partial class MatchSession : IMatchSession
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery room deck format is invalid");
         if (SealedRoomPools.OptionError(this.options) is { } optionsError)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, optionsError);
-        if (CityOpeningRules.OptionError(this.options) is { } openingError)
+        if ((CityOpeningRules.OptionError(this.options) ?? ConstructedSeriesDecks.OptionError(this.options)) is { } openingError)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, openingError);
         var recordedOptions = this.options == MatchSessionOptions.Default ? null : this.options;
         state = restoredState.SessionOptions == recordedOptions
@@ -6330,8 +6335,9 @@ public sealed partial class MatchSession : IMatchSession
         RequirePlayer(normalizedPlayerId);
         var normalizedIntentId = NormalizeClientIntentId(clientIntentId);
         var normalizedScenarioId = NormalizeScenarioId(scenarioId);
-        if (options.DeckFormat == OfficialDeckFormat.Sealed)
-            throw new MatchSessionException(ErrorCodes.UnsupportedCommand, "现开房间不能载入开发测试场景。");
+        if (RoomMatchSeries.Enabled(options))
+            throw new MatchSessionException(ErrorCodes.UnsupportedCommand, options.DeckFormat == OfficialDeckFormat.Sealed
+                ? "现开房间不能载入开发测试场景。" : "多局比赛房间不能载入开发测试场景。");
         var commandType = $"DEV_SEED_SCENARIO:{normalizedScenarioId}";
         var cacheKey = $"{normalizedPlayerId}:{normalizedIntentId}";
         if (rawCommand is { } presentRaw && presentRaw.ValueKind != JsonValueKind.Undefined)
@@ -6469,8 +6475,7 @@ public sealed partial class MatchSession : IMatchSession
                     "对局开始后不能更改卡组。",
                     ErrorCodes.PhaseNotAllowed);
             }
-            else if (options.DeckFormat == OfficialDeckFormat.Sealed
-                && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
+            else if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
             {
                 result = Rejected(state, "请先等待双方入座并完成先后手选择。", ErrorCodes.PhaseNotAllowed);
             }
@@ -6495,6 +6500,7 @@ public sealed partial class MatchSession : IMatchSession
                     SealedContextFor(normalizedPlayerId));
                 var sideboard = (command.Sideboard ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToArray();
                 var errors = validation.Errors.Concat(SealedSeriesDecks.SubmissionErrors(state, normalizedPlayerId, decklist))
+                    .Concat(ConstructedSeriesDecks.SubmissionErrors(state, normalizedPlayerId))
                     .Concat(CityOpeningRules.SubmissionErrors(state, normalizedPlayerId, decklist, sideboard, catalog)).ToArray();
                 if (errors.Length > 0)
                 {
@@ -6631,10 +6637,16 @@ public sealed partial class MatchSession : IMatchSession
                 return rejected;
             }
 
-            if (options.DeckFormat == OfficialDeckFormat.Sealed
-                && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
+            if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
             {
                 var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
+            }
+
+            if (ConstructedSeriesDecks.Enabled(state) && ConstructedSeriesDecks.Selected(state, normalizedPlayerId) is null)
+            {
+                var rejected = Rejected(state, "请先选择本局战场。", ErrorCodes.PhaseNotAllowed);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
                 return rejected;
             }
@@ -6805,6 +6817,10 @@ public sealed partial class MatchSession : IMatchSession
                 && !HasCanonicalOptionalStringArray(raw, "battlefieldTargetObjectIds"))
                 return Rejected(state, "战场目标选项格式无效，请按最新提示重试。", ErrorCodes.InvalidPayload);
 
+            if (command is ChooseSeriesBattlefieldCommand && rawCommand is { } battlefieldRaw
+                && !HasCanonicalRequiredText(battlefieldRaw, "cardNo"))
+                return Rejected(state, "战场牌号格式无效。", ErrorCodes.InvalidPayload);
+
             if (!MatchesPresentInput(rawCommand, command.CmdType, typedInput))
                 return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
@@ -6822,6 +6838,11 @@ public sealed partial class MatchSession : IMatchSession
                 else if (TryRejectUnavailablePromptAction(state, normalizedPlayerId, command, rawCommand, out var unavailableChoice))
                     result = unavailableChoice;
                 else result = RoomMatchSeries.Choose(state, normalizedPlayerId, choice);
+            }
+            else if (command is ChooseSeriesBattlefieldCommand battlefield)
+            {
+                result = TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var staleBattlefield)
+                    ? staleBattlefield : ConstructedSeriesDecks.Choose(state, normalizedPlayerId, battlefield);
             }
             else if (command is UnreadyCommand)
             {

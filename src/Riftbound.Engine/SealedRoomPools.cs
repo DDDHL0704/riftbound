@@ -172,7 +172,7 @@ public static class SealedRoomPools
         return snapshot.Format != (sealedRoom ? MatchFormats.Sealed : MatchFormats.Constructed)
             || snapshot.SetCode != state.SessionOptions?.SealedSetCode
             || MatchStateHasher.HashValue(snapshot.SealedPacks) != MatchStateHasher.HashValue(state.SessionOptions?.SealedPacks)
-            || snapshot.BestOf != (sealedRoom ? state.SessionOptions!.SealedBestOf : 1)
+            || snapshot.BestOf != (state.SessionOptions?.MatchBestOf ?? 1)
             || MatchStateHasher.HashValue(snapshot.Series) != MatchStateHasher.HashValue(RoomMatchSeries.ViewFor(state, viewerPlayerId))
             || MatchStateHasher.HashValue(snapshot.SideboardCounts) != MatchStateHasher.HashValue(
                 CityOpeningRules.SideboardCounts(state) ?? SideboardCountsFor(state))

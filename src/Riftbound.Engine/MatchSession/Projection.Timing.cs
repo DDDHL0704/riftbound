@@ -900,6 +900,17 @@ public sealed partial record ResolutionResult
         if (state.PendingRuleChoice is not null) return CoreRuleEngine.BuildRuleChoicePrompts(state);
         if (state.Status != MatchStatuses.InProgress)
         {
+            if (ConstructedSeriesDecks.Enabled(state) && state.Status == MatchStatuses.Seating)
+                return state.Seats.Keys.ToDictionary(player => player, player =>
+                {
+                    if (!state.PlayerDecklists.ContainsKey(player))
+                        return ActionPromptBuilder.Build(state, player, true, "登记本场比赛的卡组", [CommandTypes.SubmitDeck]);
+                    if (state.ReadyPlayerIds.Contains(player))
+                        return ActionPromptBuilder.Build(state, player, true, "已准备，等待对手", [CommandTypes.Unready]);
+                    var selected = ConstructedSeriesDecks.Selected(state, player);
+                    return ActionPromptBuilder.Build(state, player, true, selected is null ? "私下选择本局战场" : "确认本局战场后准备",
+                        selected is null ? [CommandTypes.ChooseSeriesBattlefield] : [CommandTypes.ChooseSeriesBattlefield, CommandTypes.Ready]);
+                }, StringComparer.Ordinal);
             if (CityOpeningRules.Enabled(state) && state.Status != MatchStatuses.Finished)
                 return state.Seats.Keys.ToDictionary(player => player, player =>
                 {

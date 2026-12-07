@@ -1863,6 +1863,10 @@ internal static partial class ActionPromptBuilder
     {
         return action switch
         {
+            CommandTypes.ChooseSeriesBattlefield => new Dictionary<string, object?>
+            {
+                ["selectedCardNo"] = ConstructedSeriesDecks.Selected(state, playerId)
+            },
             "MULLIGAN" => new Dictionary<string, object?>
             {
                 ["sourcePolicy"] = "opening-hand-cards",

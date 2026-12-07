@@ -20,12 +20,15 @@ public sealed record CompletedSeriesGame(int GameNumber, MatchState State);
 // rules continue to operate on the ordinary single-game MatchState.
 public static class RoomMatchSeries
 {
+    internal static bool Enabled(MatchSessionOptions? options)
+        => options?.DeckFormat == OfficialDeckFormat.Sealed || options?.ConstructedBestOf == 3;
+
     internal static MatchState SeatPlayers(MatchState state)
     {
-        if (state.SessionOptions?.DeckFormat != OfficialDeckFormat.Sealed || state.Seats.Count != 2)
+        if (!Enabled(state.SessionOptions) || state.Seats.Count != 2)
             return state;
         var players = state.Seats.OrderBy(entry => entry.Value, StringComparer.Ordinal).Select(entry => entry.Key).ToArray();
-        return state with { SeriesState = MatchSeries.Create(state.SessionOptions.SealedBestOf, players, state.Seed).State };
+        return state with { SeriesState = MatchSeries.Create(state.SessionOptions!.MatchBestOf, players, state.Seed).State };
     }
 
     internal static MatchSeries? Current(MatchState state)
@@ -48,7 +51,8 @@ public static class RoomMatchSeries
                 MatchSeriesPhase.Playing => MatchSeriesPhases.Playing,
                 _ => MatchSeriesPhases.Finished
             },
-            SealedSeriesDecks.UsedBattlefields(state),
+            ConstructedSeriesDecks.Enabled(state) ? ConstructedSeriesDecks.UsedBattlefields(state)
+                : SealedSeriesDecks.UsedBattlefields(state),
             series.PlayOrderChooserPlayerId,
             series.Phase is MatchSeriesPhase.ChoosingPlayOrder or MatchSeriesPhase.SubmittingDecks
                 ? SealedSeriesDecks.LockedDeckFor(state, viewerPlayerId) : null);
@@ -56,7 +60,7 @@ public static class RoomMatchSeries
 
     internal static IReadOnlyDictionary<string, ActionPromptDto>? ChoosingPrompts(MatchState state)
     {
-        if (state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed && state.Seats.Count < 2)
+        if (Enabled(state.SessionOptions) && state.Seats.Count < 2)
             return state.Seats.Keys.ToDictionary(player => player, player => ActionPromptBuilder.Build(
                 state, player, false, "等待双方入座", ["WAIT"]), StringComparer.Ordinal);
         if (Current(state) is not { Phase: MatchSeriesPhase.ChoosingPlayOrder } series) return null;
@@ -82,17 +86,19 @@ public static class RoomMatchSeries
 
     public static IReadOnlyList<string> Validate(MatchState state)
     {
-        if (state.SessionOptions?.DeckFormat != OfficialDeckFormat.Sealed)
+        if (ConstructedSeriesDecks.OptionError(state.SessionOptions) is { } optionError) return [optionError];
+        if (!Enabled(state.SessionOptions))
             return state.SeriesState is null && state.LastCompletedSeriesGame is null
-                ? SealedSeriesDecks.Validate(state) : ["non-sealed room contains a match series"];
+                ? ConstructedSeriesDecks.Validate(state).Concat(SealedSeriesDecks.Validate(state)).ToArray() : ["single-game constructed room contains a match series"];
         if (state.Seats.Count != 2)
-            return state.SeriesState is null ? SealedSeriesDecks.Validate(state) : ["match series requires both room seats"];
-        if (state.SeriesState is null) return ["sealed room is missing its match series"];
+            return state.SeriesState is null && state.LastCompletedSeriesGame is null && state.ConstructedBattlefields is null
+                ? SealedSeriesDecks.Validate(state) : ["match series requires both room seats"];
+        if (state.SeriesState is null) return ["room is missing its match series"];
         try
         {
             var series = Current(state)!;
             var players = state.Seats.OrderBy(entry => entry.Value, StringComparer.Ordinal).Select(entry => entry.Key);
-            if (series.State.BestOf != state.SessionOptions.SealedBestOf || !players.SequenceEqual(series.State.PlayerIds))
+            if (series.State.BestOf != state.SessionOptions!.MatchBestOf || !players.SequenceEqual(series.State.PlayerIds))
                 return ["match series disagrees with room configuration or seats"];
             if (series.Phase == MatchSeriesPhase.Playing && state.Status != MatchStatuses.InProgress
                 || series.Phase == MatchSeriesPhase.Finished && (state.Status != MatchStatuses.Finished || state.WinnerPlayerId != series.WinnerPlayerId)
@@ -102,6 +108,7 @@ public static class RoomMatchSeries
             if (series.Phase == MatchSeriesPhase.ChoosingPlayOrder && state.ReadyPlayerIds.Count > 0)
                 return ["players cannot be ready before play order selection"];
             if (SealedSeriesDecks.Validate(state) is { Count: > 0 } battlefieldErrors) return battlefieldErrors;
+            if (ConstructedSeriesDecks.Validate(state) is { Count: > 0 } constructedErrors) return constructedErrors;
             var last = series.State.Games.LastOrDefault(game => game.Completed);
             var archive = state.LastCompletedSeriesGame;
             if (last is null && archive is not null || last is not null && archive is null)
@@ -113,9 +120,13 @@ public static class RoomMatchSeries
                     || core.WinnerPlayerId != last.WinnerPlayerId || core.RoomId != state.RoomId || core.Seed != state.Seed
                     || core.Tick > state.Tick || core.RngCursor > state.RngCursor || core.SeriesState is not null
                     || core.LastCompletedSeriesGame is not null || core.PlayerSealedPools is not null || core.SessionOptions is not null
-                    || core.SealedBattlefieldHistory is not null
+                    || core.SealedBattlefieldHistory is not null || core.ConstructedBattlefields is not null
                     || !core.Seats.OrderBy(pair => pair.Key).SequenceEqual(state.Seats.OrderBy(pair => pair.Key)))
                     return ["invalid completed core game frame"];
+                if (ConstructedSeriesDecks.Enabled(state) && core.PlayerDecklists.Any(entry =>
+                    !state.PlayerDecklists.TryGetValue(entry.Key, out var current)
+                    || !MatchSession.OfficialDecklistsEqual(entry.Value, current)))
+                    return ["constructed series deck registration changed across games"];
                 return MatchRecoveryValidator.ValidateCompletedCoreGame(core);
             }
             return [];
@@ -154,7 +165,7 @@ public sealed partial class MatchSession
         var terminal = new CompletedSeriesGame(series.GameNumber, result.State with
         {
             SeriesState = null, LastCompletedSeriesGame = null, PlayerSealedPools = null, SessionOptions = null,
-            SealedBattlefieldHistory = null
+            SealedBattlefieldHistory = null, ConstructedBattlefields = null
         });
         var next = result.State with { SeriesState = completed.State, LastCompletedSeriesGame = terminal };
         if (completed.Phase != MatchSeriesPhase.Finished)
@@ -167,8 +178,10 @@ public sealed partial class MatchSession
                 RecycleShuffleVersion = next.RecycleShuffleVersion,
                 SessionOptions = next.SessionOptions, PlayerSealedPools = next.PlayerSealedPools,
                 SeriesState = completed.State, LastCompletedSeriesGame = terminal,
-                SealedBattlefieldHistory = next.SealedBattlefieldHistory
+                SealedBattlefieldHistory = next.SealedBattlefieldHistory,
+                ConstructedBattlefields = ConstructedSeriesDecks.NextGame(next, completed)
             };
+            if (ConstructedSeriesDecks.Enabled(next)) fresh = fresh with { PlayerDecklists = next.PlayerDecklists };
             next = StateWithRoomSeats(fresh, next.Seats, next.ActivePlayerId);
         }
         var events = result.Events.Select(item => item.Kind == "MATCH_WON" && completed.Phase != MatchSeriesPhase.Finished
