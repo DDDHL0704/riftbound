@@ -109,6 +109,8 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
             </li>
           );
         const id = trail[i];
+        // A step left empty by itself had no choice to make, so there is nothing to show or take back.
+        if (id === false) return null;
         const c = id ? s.choices.find((x) => x.id === id) : undefined;
         const oid = c ? choiceObjectIds(c).find((x) => objects[x]) : undefined;
         return (
@@ -201,7 +203,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
                     </button>
                   );
                 })}
-              {choices.length === 0 && <span className="muted small">所选单位没有共同的目的地。</span>}
+              {choices.length === 0 && step.role === "destination" && <span className="muted small">所选单位没有共同的目的地。</span>}
             </div>
             {otherActions.length > 0 && (
               <div className="pickbar__others">
