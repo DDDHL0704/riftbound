@@ -307,7 +307,7 @@ public sealed partial class CoreRuleEngine
         events.Add(new("COST_PAID", "支付技能费用", PaymentCostRules.BuildCostPaidPayload(plan, payment.RunePools, payment.PlayerExperience, payload)));
         events.Add(new("STACK_ITEM_ADDED", "技能加入结算链", new Dictionary<string, object?>(payload) { ["stackItemId"] = item.StackItemId }));
         var effects = source.Tags.Contains(CardObjectTags.UnitCard)
-            ? MarkEzrealEnemyTargetsThisTurnForUnitAbility(state, state.UntilEndOfTurnEffects, intent.PlayerId, targets)
+            ? AddEzrealEnemyTargetChoices(state, state.UntilEndOfTurnEffects, intent.PlayerId, targets)
             : state.UntilEndOfTurnEffects;
         if (discardsHandCard)
             effects = MarkPlayerDiscardedHandCardsThisTurn(effects, intent.PlayerId, [discard[0]["DISCARD_HAND_CARD:".Length..]], zones);

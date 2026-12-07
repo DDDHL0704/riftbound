@@ -61,6 +61,25 @@ public sealed class ReversalTargetChoiceTests
         Restore(done.State); ArmamentMightTests.PublicRecovery(done.State);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExplorerCountsAConfirmedRemakeAndIgnoresKeepingTheOriginalChoices(bool remake)
+    {
+        const string starfall = "OGN·029/298";
+        var initial = Position(starfall);
+        initial = initial with {
+            CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+                ["EXPLORER"] = OfficialGarenConquestBattlefieldCountTests.Printed("EXPLORER", "SFD·199/221", "P2") },
+            PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) {
+                ["P2"] = initial.PlayerZones["P2"] with { LegendZone = ["EXPLORER"] } },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>(initial.ObjectLocations) {
+                ["EXPLORER"] = new("P2", "LEGEND") } };
+        var state = await Open(initial, spell: starfall, targets: ["R-OTHER", "R-OTHER"]);
+        state = await RebuttalRulesTests.Choose(state, remake ? "CONFIRM" : "KEEP_ALL");
+        Assert.Equal(remake, state.UntilEndOfTurnEffects.Contains("EZREAL_ENEMY_TARGETS_THIS_TURN:P2:2"));
+    }
+
     [Fact]
     public async Task NewTargetsDoNotGrantANewMode()
     {
