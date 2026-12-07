@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Riftbound.Contracts;
 
 public static class OpeningRules
@@ -11,4 +13,9 @@ public static class OpeningRules
 }
 
 public sealed record OpeningSetupDto(string Stage, string FirstPlayerId, string SecondPlayerId,
-    string? OwnBattlefieldCardNo, IReadOnlyList<string>? Sideboard);
+    string? OwnBattlefieldCardNo, IReadOnlyList<string>? Sideboard,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OpeningDeckDto? OwnDeck = null);
+
+public sealed record OpeningDeckDto(string LegendCardNo, string ChampionCardNo,
+    IReadOnlyList<string> MainDeck, IReadOnlyList<string> RuneDeck, IReadOnlyList<string> Battlefields,
+    IReadOnlyList<string>? AdditionalLegendCardNos);
