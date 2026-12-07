@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
-import { choiceObjectIds, type ActionStep, type ObjectAction } from "../../game/actions";
+import { choiceObjectIds, detailAt, manaCostAt, type ActionStep, type ObjectAction } from "../../game/actions";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import type { PointedLink } from "./hooks";
@@ -172,7 +172,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
         <p className="pickbar__title">
           <strong>{info?.name ?? cardName(src?.cardNo)}</strong>
           <span>{pick.action.label}</span>
-          {pick.action.detail && <em className="pickbar__detail">{pick.action.detail}</em>}
+          {detailAt(pick.action, pick.sel.destination) && <em className="pickbar__detail">{detailAt(pick.action, pick.sel.destination)}</em>}
         </p>
         {!moving && (pick.action.steps.length > 1 || pick.step > 0) ? (
           <Trail pick={pick} objects={objects} onBack={onBack} />
@@ -200,6 +200,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
                       {choiceName(c.id, c.label, objects)}
                       {oid && badges.has(oid) && <span className="chip__badge">{badges.get(oid)}</span>}
                       {extraPower(c.id) > 0 && <span className="chip__cost">+{extraPower(c.id)} 符能</span>}
+                      {step.role === "destination" && manaCostAt(pick.action, c.id) != null && <span className="chip__cost">{manaCostAt(pick.action, c.id)} 法力</span>}
                     </button>
                   );
                 })}
