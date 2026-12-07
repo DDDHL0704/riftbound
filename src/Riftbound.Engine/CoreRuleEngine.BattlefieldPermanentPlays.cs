@@ -60,17 +60,25 @@ public sealed partial class CoreRuleEngine
         => BattlefieldTriggerSpecRules.TriggersForCard(cardNo).SingleOrDefault(t =>
             t.Kind == TriggerKinds.BattlefieldFirstPermanentPlayedInsight && t.OncePerTurn == true && t.RevealCount is > 0);
 
+    internal static bool CanReceiveBattlefieldFirstPermanentManaReduction(MatchState state, string player,
+        CardBehaviorDefinition behavior)
+        => state.TurnPlayerId == player && (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment);
+
     internal static int BattlefieldFirstPermanentManaReduction(MatchState state, string player,
-        CardBehaviorDefinition behavior, string? destination)
+        CardBehaviorDefinition behavior, string destination)
     {
-        if (state.TurnPlayerId != player || !behavior.PlaysSourceToBaseAsUnit && !behavior.PlaysSourceToBaseAsEquipment)
+        if (!destination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
+            || !CanReceiveBattlefieldFirstPermanentManaReduction(state, player, behavior))
             return 0;
-        return state.BattlefieldStates.Keys
-            .Where(id => destination is null || destination == "BATTLEFIELD:" + id)
-            .Where(id => !state.UntilEndOfTurnEffects.Contains(BattlefieldPermanentPlayUse(player, id), StringComparer.Ordinal))
-            .Select(id => BattlefieldLocalRules.Battlefield(state, id))
-            .Select(card => card is not null && BattlefieldStaticAbilitySpecRules.TryGetAbility(card.CardNo,
+        return BattlefieldFirstPermanentManaReductionAt(state, player, destination["BATTLEFIELD:".Length..]);
+    }
+
+    internal static int BattlefieldFirstPermanentManaReductionAt(MatchState state, string player, string battlefieldId)
+    {
+        return BattlefieldLocalRules.Battlefield(state, battlefieldId) is { } card
+            && BattlefieldStaticAbilitySpecRules.TryGetAbility(card.CardNo,
                 a => a.Kind == StaticAbilityKinds.BattlefieldFirstPermanentPlayManaReduction && a.Amount > 0, out var spec)
-                    ? spec.Amount : 0).DefaultIfEmpty().Max();
+            && !state.UntilEndOfTurnEffects.Contains(BattlefieldPermanentPlayUse(player, battlefieldId), StringComparer.Ordinal)
+                ? spec.Amount : 0;
     }
 }

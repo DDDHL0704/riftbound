@@ -57,6 +57,8 @@ class CombatSpellCostAuditTests(unittest.TestCase):
             ('CoreRuleEngine.EmpoweredSpellCosts.cs', 'source.FriendlyGenericPowerReduction'),
             ('CoreRuleEngine.cs', 'CombatSpellCostReductionMana = manaCost.CombatSpellReduction'),
             ('CoreRuleEngine.PlayCostPreview.cs', '-plan.CombatSpellCostReductionPower'),
+            ('MatchSession.cs', 'price = PriceAt(destinationChoices?.FirstOrDefault()?.Id ?? "BASE");'),
+            ('MatchSession.cs', 'CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId, destination: destination)'),
             ('MatchSession.cs', 'requirement["combatSpellCostReductionMana"] = manaCost.CombatSpellReduction'),
         ]
         for filename, token in checks:

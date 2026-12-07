@@ -1327,7 +1327,7 @@ def level_and_graveyard_play_cost_route(card: dict, clause: dict, sources: Sourc
             'Math.Max(0, total - Math.Max(0, reduction.Floor))', 'total -= amount;')),
         ('CoreRuleEngine.PlayManaCost.cs', 'MinimumPlayManaCost', (
             'var cost = CalculatePlayManaCost(state, playerId, behavior, additionalMana, optionalReduction,',
-            'sourceObjectId: sourceObjectId, destination: null)')),
+            'sourceObjectId: sourceObjectId, destination: destination)')),
         ('CoreRuleEngine.cs', 'TryBuildPlayCardPlan', (
             'var manaCost = CalculatePlayManaCost(state, intent.PlayerId, behavior, extraManaCost,',
             'optionalCostManaReduction, optionalCosts, paymentTargets, command.SourceObjectId,',
@@ -1339,7 +1339,8 @@ def level_and_graveyard_play_cost_route(card: dict, clause: dict, sources: Sourc
             'TryBuildPlayCardPlan(state, new("COST_PREVIEW", playerId, CommandTypes.PlayCard),',
             'plan.TotalManaCost', 'Adjust("卡牌减费", -plan.CostReductionMana)')),
         ('MatchSession.cs', 'PromptMinimumManaCost', (
-            'CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId, additionalMana).Total',)),
+            'CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId, additionalMana,',
+            'PromptPlayManaDestination(state, playerId, behavior, mostExpensiveDestination)).Total;')),
     ]
     for filename, member, tokens in requirements:
         body = executable_member(sources, filename, member)
@@ -1773,7 +1774,9 @@ def combat_spell_cost_route(card: dict, clause: dict, sources: Sources) -> dict 
             "TryBuildPlayCardPlan(state,", '-plan.CombatSpellCostReductionMana, -plan.CombatSpellCostReductionPower',
             "plan.OpponentSpellCostIncreaseMana, plan.OpponentSpellCostIncreasePower"]),
         ("MatchSession.cs", "PlayCardSourceRequirement", [
-            "CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId)",
+            'price = PriceAt(destinationChoices?.FirstOrDefault()?.Id ?? "BASE");',
+            "CoreRuleEngine.MinimumPlayManaCost(state, playerId, behavior, sourceObjectId, destination: destination)",
+            "var (manaCost, sacrifice) = price;",
             "CoreRuleEngine.SpellPowerReductionChoices(state, playerId, behavior)",
             'requirement["combatSpellCostReductionMana"] = manaCost.CombatSpellReduction']),
         ("CoreRuleEngine.PlayManaCost.cs", "MinimumPlayManaCost", ["CalculatePlayManaCost(state, playerId, behavior,"]),
