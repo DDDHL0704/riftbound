@@ -1042,7 +1042,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           prompt={prompt}
           objects={objects}
           onHover={hoverCard}
-          plays={effectPlayPanel}
+          // While a play is being put together its bar is the one place to answer; the offer comes back on 取消.
+          plays={pick ? null : effectPlayPanel}
           cardChoice={cardChoice}
           choiceOnTable={choiceOnTable || ruleOnTable}
           badges={badges}

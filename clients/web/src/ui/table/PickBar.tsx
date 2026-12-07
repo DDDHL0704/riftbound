@@ -4,7 +4,7 @@ import { choiceObjectIds, type ActionStep, type ObjectAction } from "../../game/
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import type { PointedLink } from "./hooks";
-import { boonSteppers, neededPower, neededPowerColor, offeredCosts, payingRecycles, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
+import { boonSteppers, isReductionChoice, neededPower, neededPowerColor, offeredCosts, payingRecycles, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
 
 type PickBarProps = {
   pick: Pick;
@@ -234,7 +234,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
               <div className="pickbar__choices">
                 {[...offeredCosts(pick), ...recycles].map((c) => (
                   <label key={c.id} className="chip chip--toggle">
-                    <input type="checkbox" checked={pick.sel.optionalCosts.includes(c.id)} onChange={() => onToggleCost(c.id)} />
+                    <input type={isReductionChoice(pick.action, c.id) ? "radio" : "checkbox"} checked={pick.sel.optionalCosts.includes(c.id)} onChange={() => onToggleCost(c.id)} />
                     {paymentChoiceLabel(c.id, c.label, objects)}
                   </label>
                 ))}
