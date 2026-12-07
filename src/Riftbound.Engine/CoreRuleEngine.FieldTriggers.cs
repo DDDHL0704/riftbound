@@ -492,8 +492,11 @@ public sealed partial class CoreRuleEngine
             events.AddRange(removal.Events);
         }
         var confirmed = item with { PermanentPlayTargetsPending = false, TargetObjectIds = selected.ToArray(), TargetGenerations = selected.ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration) };
-        if (item.FieldContext is { Kind: "COMBAT_MIGHT" or CombatMightDamageKind or AttackMightDamageKind })
-            next = next with { UntilEndOfTurnEffects = MarkEzrealEnemyTargetsThisTurnForUnitAbility(
+        // The target list can be staged before Ward or another trigger cost is paid.
+        // Count it only when the unit skill's declaration is confirmed.
+        if (selected.Count > 0 && state.CardObjects.TryGetValue(item.SourceObjectId, out var skillSource)
+            && skillSource.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
+            next = next with { UntilEndOfTurnEffects = AddEzrealEnemyTargetChoices(
                 state, next.UntilEndOfTurnEffects, item.ControllerId, selected) };
         if (item.ReflexiveCopy is { } copy)
             confirmed = confirmed with { ReflexiveCopy = copy with {
