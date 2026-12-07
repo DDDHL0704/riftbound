@@ -114,8 +114,9 @@ public sealed partial class CoreRuleEngine
             if (old is not null && HasConfirmedTargets(before, old) && !remade) continue;
             var executions = (item.ModeExecutions?.Select(m => m.Execution) ?? item.RepeatExecutions)?.Select(e => (Targets: e.TargetObjectIds, Bindings: (IReadOnlyDictionary<string, long>?)e.TargetGenerations))
                 ?? [(item.TargetObjectIds, item.TargetGenerations)];
+            // A spell can independently choose the same unit more than once.
             foreach (var execution in executions)
-            foreach (var id in execution.Targets.Distinct(StringComparer.Ordinal))
+            foreach (var id in execution.Targets)
                 if (result.State.CardObjects.TryGetValue(id, out var unit)
                     && (execution.Bindings is null || execution.Bindings.GetValueOrDefault(id, -1) == unit.ObjectGeneration))
                 {
