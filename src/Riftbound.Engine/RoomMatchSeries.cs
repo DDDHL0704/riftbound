@@ -120,14 +120,19 @@ public static class RoomMatchSeries
                     || core.WinnerPlayerId != last.WinnerPlayerId || core.RoomId != state.RoomId || core.Seed != state.Seed
                     || core.Tick > state.Tick || core.RngCursor > state.RngCursor || core.SeriesState is not null
                     || core.LastCompletedSeriesGame is not null || core.PlayerSealedPools is not null || core.SessionOptions is not null
-                    || core.SealedBattlefieldHistory is not null || core.ConstructedBattlefields is not null
+                    || core.SealedBattlefieldHistory is not null || core.ConstructedBattlefields is not null || core.CityOpening is not null
                     || !core.Seats.OrderBy(pair => pair.Key).SequenceEqual(state.Seats.OrderBy(pair => pair.Key)))
                     return ["invalid completed core game frame"];
-                if (ConstructedSeriesDecks.Enabled(state) && core.PlayerDecklists.Any(entry =>
+                // A legal City sideboard exchange may change the live deck.
+                // The archived game still carries the deck actually played.
+                var deckLocked = !CityOpeningRules.Enabled(state) || series.Phase == MatchSeriesPhase.Finished
+                    || !CityOpeningRules.MaySideboardInSeries(state)
+                    || state.Status == MatchStatuses.Seating && !ConstructedSeriesDecks.BothSelected(state);
+                if (ConstructedSeriesDecks.Enabled(state) && deckLocked && core.PlayerDecklists.Any(entry =>
                     !state.PlayerDecklists.TryGetValue(entry.Key, out var current)
                     || !MatchSession.OfficialDecklistsEqual(entry.Value, current)))
                     return ["constructed series deck registration changed across games"];
-                return MatchRecoveryValidator.ValidateCompletedCoreGame(core);
+                return MatchRecoveryValidator.ValidateCompletedCoreGame(core, CityOpeningRules.Rule(state));
             }
             return [];
         }
@@ -140,11 +145,15 @@ public static class RoomMatchSeries
 
 public static partial class MatchRecoveryValidator
 {
-    internal static IReadOnlyList<string> ValidateCompletedCoreGame(MatchState state)
+    internal static IReadOnlyList<string> ValidateCompletedCoreGame(MatchState state, string openingRule)
     {
         var errors = new List<string>();
+        // A terminal frame can still be suspended in the City's first-turn
+        // Insight if the player surrendered there. Validate with its room rule.
+        if (openingRule != OpeningRules.Standard)
+            state = state with { SessionOptions = MatchSessionOptions.ForOpeningRule(openingRule) };
         ValidateAuthoritativeState(state.RoomId, state.Tick, state,
-            new Dictionary<string, RecoveredPlayerView>(StringComparer.Ordinal), errors);
+            new Dictionary<string, RecoveredPlayerView>(StringComparer.Ordinal), errors, completedSeriesGame: true);
         return errors;
     }
 }
@@ -165,7 +174,7 @@ public sealed partial class MatchSession
         var terminal = new CompletedSeriesGame(series.GameNumber, result.State with
         {
             SeriesState = null, LastCompletedSeriesGame = null, PlayerSealedPools = null, SessionOptions = null,
-            SealedBattlefieldHistory = null, ConstructedBattlefields = null
+            SealedBattlefieldHistory = null, ConstructedBattlefields = null, CityOpening = null
         });
         var next = result.State with { SeriesState = completed.State, LastCompletedSeriesGame = terminal };
         if (completed.Phase != MatchSeriesPhase.Finished)
@@ -179,7 +188,8 @@ public sealed partial class MatchSession
                 SessionOptions = next.SessionOptions, PlayerSealedPools = next.PlayerSealedPools,
                 SeriesState = completed.State, LastCompletedSeriesGame = terminal,
                 SealedBattlefieldHistory = next.SealedBattlefieldHistory,
-                ConstructedBattlefields = ConstructedSeriesDecks.NextGame(next, completed)
+                ConstructedBattlefields = ConstructedSeriesDecks.NextGame(next, completed),
+                CityOpening = next.CityOpening
             };
             if (ConstructedSeriesDecks.Enabled(next)) fresh = fresh with { PlayerDecklists = next.PlayerDecklists };
             next = StateWithRoomSeats(fresh, next.Seats, next.ActivePlayerId);

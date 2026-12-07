@@ -115,7 +115,7 @@ public sealed partial class GameHubJoinTests
     [InlineData((OfficialDeckFormat)(-1), null, "房间的卡组格式无效。")]
     [InlineData(OfficialDeckFormat.Sealed, null, "现开房间必须校验卡组并隐藏提交内容。")]
     [InlineData(OfficialDeckFormat.ChinaStandard20260724, "unknown", "未知的开局规则。")]
-    [InlineData(OfficialDeckFormat.ChinaStandard20260724, OpeningRules.S5CityMode1, "城市挑战赛测试开局只支持提交正式卡组的构筑单局制。")]
+    [InlineData(OfficialDeckFormat.ChinaStandard20260724, OpeningRules.S5CityMode1, "城市挑战赛测试开局只支持提交正式卡组的构筑房间。")]
     public async Task MatchmakingRoomRejectionSendsOnlyTheChineseReason(
         OfficialDeckFormat deckFormat, string? openingRule, string expectedMessage)
     {

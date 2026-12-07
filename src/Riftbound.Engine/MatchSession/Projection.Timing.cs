@@ -907,9 +907,16 @@ public sealed partial record ResolutionResult
                         return ActionPromptBuilder.Build(state, player, true, "登记本场比赛的卡组", [CommandTypes.SubmitDeck]);
                     if (state.ReadyPlayerIds.Contains(player))
                         return ActionPromptBuilder.Build(state, player, true, "已准备，等待对手", [CommandTypes.Unready]);
-                    var selected = ConstructedSeriesDecks.Selected(state, player);
-                    return ActionPromptBuilder.Build(state, player, true, selected is null ? "私下选择本局战场" : "确认本局战场后准备",
-                        selected is null ? [CommandTypes.ChooseSeriesBattlefield] : [CommandTypes.ChooseSeriesBattlefield, CommandTypes.Ready]);
+                    if (ConstructedSeriesDecks.Selected(state, player) is null)
+                        return ActionPromptBuilder.Build(state, player, true, "私下选择本局战场", [CommandTypes.ChooseSeriesBattlefield]);
+                    if (!CityOpeningRules.Enabled(state))
+                        return ActionPromptBuilder.Build(state, player, true, "确认本局战场后准备",
+                            [CommandTypes.ChooseSeriesBattlefield, CommandTypes.Ready]);
+                    if (!CityOpeningRules.MaySideboardInSeries(state))
+                        return ActionPromptBuilder.Build(state, player, true, "确认本局战场后准备", [CommandTypes.Ready]);
+                    return ConstructedSeriesDecks.BothSelected(state)
+                        ? ActionPromptBuilder.Build(state, player, true, "更换备牌后准备", [CommandTypes.SubmitDeck, CommandTypes.Ready])
+                        : ActionPromptBuilder.Build(state, player, false, "等待对手选定战场", ["WAIT"]);
                 }, StringComparer.Ordinal);
             if (CityOpeningRules.Enabled(state) && state.Status != MatchStatuses.Finished)
                 return state.Seats.Keys.ToDictionary(player => player, player =>

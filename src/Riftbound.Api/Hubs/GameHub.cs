@@ -356,13 +356,13 @@ public sealed class GameHub(
                         : MatchSessionOptions.ForSealed(normalizedOptions.SetCode!, normalizedOptions.BestOf)) with
                         { RewindAllowed = true, SealedPoolOverridesByPlayer = poolOverrides }),
                     Context.ConnectionAborted)
-                : normalizedOptions.OpeningRule != OpeningRules.Standard
+                : normalizedOptions.BestOf == 3
                     ? await sessions.GetOrCreateAsync(roomId,
-                        MatchSessionOptions.ForOpeningRule(normalizedOptions.OpeningRule) with { RewindAllowed = true },
+                        MatchSessionOptions.ForConstructedSeries(normalizedOptions.OpeningRule) with { RewindAllowed = true },
                         Context.ConnectionAborted)
-                    : normalizedOptions.BestOf == 3
+                    : normalizedOptions.OpeningRule != OpeningRules.Standard
                         ? await sessions.GetOrCreateAsync(roomId,
-                            MatchSessionOptions.ForConstructedSeries() with { RewindAllowed = true },
+                            MatchSessionOptions.ForOpeningRule(normalizedOptions.OpeningRule) with { RewindAllowed = true },
                             Context.ConnectionAborted)
                         : await sessions.GetOrCreatePlayerRoomAsync(roomId, Context.ConnectionAborted);
             playerSession = await session.EnsurePlayerAsync(normalizedPlayerId, Context.ConnectionAborted);

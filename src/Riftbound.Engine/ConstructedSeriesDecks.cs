@@ -23,9 +23,8 @@ internal static class ConstructedSeriesDecks
     {
         null or 0 => null,
         3 when options.DeckFormat == OfficialDeckFormat.ChinaStandard20260724
-            && !options.AllowLegacyReadyWithoutDeck && options.HideSubmittedDeckIdentities
-            && options.OpeningRule is null or OpeningRules.Standard => null,
-        _ => "构筑三局两胜需要标准开局、正式卡组及私密登记。"
+            && !options.AllowLegacyReadyWithoutDeck && options.HideSubmittedDeckIdentities => null,
+        _ => "构筑三局两胜需要正式卡组及私密登记。"
     };
 
     internal static void RequireOptions(MatchSessionOptions options)
@@ -34,11 +33,13 @@ internal static class ConstructedSeriesDecks
     }
 
     internal static IReadOnlyList<string> SubmissionErrors(MatchState state, string player) =>
-        Enabled(state) && state.PlayerDecklists.ContainsKey(player)
+        Enabled(state) && !CityOpeningRules.Enabled(state) && state.PlayerDecklists.ContainsKey(player)
             ? ["构筑比赛的卡组登记后不可更改（401.3）。"] : [];
 
     internal static string? Selected(MatchState state, string player) =>
-        state.ConstructedBattlefields?.Pending.GetValueOrDefault(player);
+        state.ConstructedBattlefields?.Pending?.GetValueOrDefault(player);
+
+    internal static bool BothSelected(MatchState state) => state.ConstructedBattlefields?.Pending?.Count == 2;
 
     // Core 488.5 removes the fields from decisive games only. Tournament
     // 406.1.b requires the immediate rematch after a draw to use the same pair.
@@ -59,6 +60,8 @@ internal static class ConstructedSeriesDecks
         if (!Enabled(state) || RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks
             || state.ReadyPlayerIds.Contains(player) || !Choices(state, player).Contains(command.CardNo, StringComparer.Ordinal))
             return ResolutionResult.Rejected(state, "当前不能选择这张战场。", ErrorCodes.PhaseNotAllowed);
+        if (CityOpeningRules.Enabled(state) && Selected(state, player) is not null)
+            return ResolutionResult.Rejected(state, "本局战场已锁定。", ErrorCodes.PhaseNotAllowed);
         if (Selected(state, player) == command.CardNo)
             return ResolutionResult.Rejected(state, "已经选定这张战场。", ErrorCodes.PhaseNotAllowed);
         var fields = state.ConstructedBattlefields ?? new(new Dictionary<string, string>(StringComparer.Ordinal), []);
