@@ -1741,7 +1741,7 @@ internal static partial class ActionPromptBuilder
         string? sourceObjectId = null)
     {
         return CoreRuleEngine.SourceReplayPowerCost(state, playerId) > 0
-            || PromptMinimumManaCost(state, playerId, behavior, sourceObjectId) > 0
+            || PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, mostExpensiveDestination: true) > 0
             || PromptMaximumWardPower(state, playerId, behavior) > 0
             || PrintedPowerCostRules.ForPlay(behavior).Amount > 0
             || EchoCostRules.Available(state, playerId, behavior).Any(cost => cost.GenericPower > 0
