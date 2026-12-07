@@ -6090,7 +6090,6 @@ public sealed partial class MatchSession : IMatchSession
     }
 
     public string RoomId { get; }
-    public int BestOf => options.MatchBestOf;
 
     public static MatchSession Restore(
         MatchRecoveryFrame recovery,
@@ -6620,13 +6619,6 @@ public sealed partial class MatchSession : IMatchSession
                 return current;
             }
 
-            if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
-            {
-                var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
-            }
-
             if (CityOpeningRules.Enabled(state) && state.CityOpening?.FirstPlayerId is null)
             {
                 var rejected = Rejected(state, "请等待双方登记卡组，确定先后手与随机战场后再完成备牌。", ErrorCodes.PhaseNotAllowed);
@@ -6641,6 +6633,13 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "正式卡组房间需要先提交合法卡组才能准备。",
                     ErrorCodes.InvalidDeck);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
+            }
+
+            if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
+            {
+                var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
                 return rejected;
             }
