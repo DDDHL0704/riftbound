@@ -34,7 +34,9 @@ public sealed partial class CoreRuleEngine
             && context.ControllerId == item.ControllerId && context.StackItemId == item.StackItemId
             && item.TargetObjectIds.Count == 0 && item.TargetGenerations is null && item.OptionalCosts.Count == 0
             && item.DamageAmount == 0 && item.EffectRepeatCount == 1 && !item.SourceConfirmed && item.Destination.Length == 0
-            && item.TimingContext is TimingStates.NeutralOpen or TimingStates.SpellDuelOpen;
+            && (ability.TimingKind == LegendAbilityTimingKinds.ReactionWindow
+                ? IsReactionStackTimingContext(item.TimingContext)
+                : item.TimingContext is TimingStates.NeutralOpen or TimingStates.SpellDuelOpen);
     }
 
     internal static bool ValidLegendDiscardDrawChoice(MatchState state)
