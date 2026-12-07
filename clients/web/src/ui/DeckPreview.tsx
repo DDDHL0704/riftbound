@@ -13,6 +13,7 @@ export type PreviewDeck = {
   runeDeck: string[];
   battlefields: string[];
   additionalLegendCardNos?: string[];
+  sideboard?: string[];
 };
 
 /** Sections of the main deck, in the order a player reads a list. */
@@ -92,10 +93,12 @@ export function DeckPreview({ deck, left, className }: { deck: PreviewDeck; left
   const { bind, preview } = useCardPeek();
   const rows = useMemo(() => countRows(deck.mainDeck), [deck.mainDeck, cards]); // eslint-disable-line react-hooks/exhaustive-deps
   const runes = useMemo(() => countRows(deck.runeDeck, true), [deck.runeDeck, cards]); // eslint-disable-line react-hooks/exhaustive-deps
+  const side = useMemo(() => countRows(deck.sideboard ?? []), [deck.sideboard]);
   const sections: [string, Row[]][] = [
     ...SECTIONS.map(([title, test]): [string, Row[]] => [title, rows.filter((r) => test(cardInfo(r.no)?.category ?? ""))]),
     ["其他", rows.filter((r) => !SECTIONS.some(([, test]) => test(cardInfo(r.no)?.category ?? "")))],
     ["符文", runes],
+    ["备牌", side],
   ];
   const band = [deck.legendCardNo, ...(deck.additionalLegendCardNos ?? []), deck.championCardNo].filter(Boolean);
 
@@ -148,7 +151,7 @@ export function DeckPreview({ deck, left, className }: { deck: PreviewDeck; left
               <h4>
                 {title} <span className="muted">{items.reduce((a, r) => a + r.n, 0)}</span>
               </h4>
-              <div className="dp__grid">{items.map((r) => tile(r, title !== "符文"))}</div>
+              <div className="dp__grid">{items.map((r) => tile(r, title !== "符文" && title !== "备牌"))}</div>
             </section>
           ),
       )}
