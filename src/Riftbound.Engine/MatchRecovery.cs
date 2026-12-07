@@ -3980,7 +3980,8 @@ public static partial class MatchRecoveryValidator
         long? currentTick,
         MatchState? authoritativeState,
         IReadOnlyDictionary<string, RecoveredPlayerView> playerViews,
-        List<string> errors)
+        List<string> errors,
+        bool completedSeriesGame = false)
     {
         if (authoritativeState is null)
         {
@@ -4001,7 +4002,9 @@ public static partial class MatchRecoveryValidator
         ValidateTurnSequenceState(authoritativeState, errors);
         if (!CoreRuleEngine.ValidBoundLegends(authoritativeState)) errors.Add("invalid bound legend provenance");
         ValidateOpeningRoleDraw(authoritativeState, errors);
-        errors.AddRange(CityOpeningRules.Validate(authoritativeState));
+        if (!completedSeriesGame) errors.AddRange(CityOpeningRules.Validate(authoritativeState));
+        else if (!CityOpeningRules.ValidInsight(authoritativeState))
+            errors.Add("invalid city private Insight continuation");
         ValidateAuthoritativeStateScalars(authoritativeState, errors);
         errors.AddRange(SealedRoomPools.Validate(authoritativeState));
         errors.AddRange(RoomMatchSeries.Validate(authoritativeState));

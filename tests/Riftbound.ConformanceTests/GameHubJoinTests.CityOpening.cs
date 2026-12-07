@@ -168,11 +168,11 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task CityOpeningSealedAndSeriesRequestsAreRejectedAndQuickMatchRemainsStandard()
+    public async Task CityOpeningSealedAndInvalidBestOfRequestsAreRejectedAndQuickMatchRemainsStandard()
     {
         Assert.Throws<ArgumentException>(() => PublicMatchCreation.Normalize(new(MatchFormats.Sealed, "OGN", 1,
             OpeningRule: OpeningRules.S5CityMode1)));
-        Assert.Throws<ArgumentException>(() => PublicMatchCreation.Normalize(new(BestOf: 3, OpeningRule: OpeningRules.S5CityMode2)));
+        Assert.Throws<ArgumentException>(() => PublicMatchCreation.Normalize(new(BestOf: 2, OpeningRule: OpeningRules.S5CityMode2)));
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var queue = new InMemoryMatchmakingQueue(registry, () => "CITY-QUICK-STANDARD");
         await queue.EnqueueAsync("alice", default); var paired = await queue.EnqueueAsync("bob", default);
@@ -372,7 +372,7 @@ public sealed partial class GameHubJoinTests
         public IMatchSession Live { get; private set; } = null!;
         public string Other { get; private set; } = "bob";
         public MatchState State => Journal.Entries[^1].AuthoritativeState;
-        public static async Task<CityRun> Create(string rule, bool practice, bool legacyCreate = false)
+        public static async Task<CityRun> Create(string rule, bool practice, bool legacyCreate = false, int bestOf = 1)
         {
             var run = new CityRun { Other = practice ? "practice_bot" : "bob" };
             run.Registry = new(new CoreRuleEngine(), run.Journal, NoopMatchRecoveryStore.Instance, run.players);
@@ -380,8 +380,10 @@ public sealed partial class GameHubJoinTests
             var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "city-host", run.Registry,
                 publicMatches: directory, authenticatedHandle: "alice");
             var created = Assert.IsType<CreatePublicMatchResultDto>(legacyCreate ? await hub.CreatePublicMatch("alice")
-                : await hub.CreatePublicMatchWithOptions("alice", new(OpeningRule: rule)));
+                : await hub.CreatePublicMatchWithOptions("alice", new(OpeningRule: rule, BestOf: bestOf)));
             Assert.Equal(rule, created.Match.OpeningRule);
+            Assert.Equal(bestOf, created.Match.BestOf);
+            Assert.Equal(bestOf, Assert.Single(await directory.ListOpenAsync(default)).BestOf);
             Assert.Equal(rule, Assert.Single(await directory.ListOpenAsync(default)).OpeningRule);
             run.tokens["alice"] = created.PlayerSession.ReconnectToken;
             var clients = new RecordingHubClients();

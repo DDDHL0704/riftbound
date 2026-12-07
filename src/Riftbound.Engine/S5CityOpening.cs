@@ -29,7 +29,7 @@ public static class CityOpeningRules
         if (options.OpeningRule is { } rule && !OpeningRules.IsValid(rule)) return "未知的开局规则。";
         if (options.OpeningRule is not (null or OpeningRules.Standard)
             && (options.DeckFormat == OfficialDeckFormat.Sealed || options.AllowLegacyReadyWithoutDeck))
-            return "城市挑战赛测试开局只支持提交正式卡组的构筑单局制。";
+            return "城市挑战赛测试开局只支持提交正式卡组的构筑房间。";
         return null;
     }
 
@@ -42,6 +42,7 @@ public static class CityOpeningRules
     {
         if (!Enabled(state)) return null;
         var setup = state.CityOpening;
+        if (ConstructedSeriesDecks.Enabled(state)) return SeriesView(state, viewer);
         return new(state.Status == MatchStatuses.InProgress || state.Status == MatchStatuses.Finished ? "PLAYING"
                 : setup?.FirstPlayerId is not null ? "SIDEBOARD" : "REGISTER_DECKS",
             setup?.FirstPlayerId ?? "", setup?.SecondPlayerId ?? "",
@@ -49,20 +50,67 @@ public static class CityOpeningRules
             viewer is null ? null : setup?.Sideboards?.GetValueOrDefault(viewer));
     }
 
+    private static OpeningSetupDto SeriesView(MatchState state, string? viewer)
+    {
+        var first = state.SeriesState?.Games?.LastOrDefault()?.FirstPlayerId;
+        var second = first is null ? null : state.Seats.Keys.FirstOrDefault(player => player != first);
+        var selected = viewer is null ? null : ConstructedSeriesDecks.Selected(state, viewer);
+        var sideboard = viewer is null ? null : state.CityOpening?.Sideboards.GetValueOrDefault(viewer);
+        if (state.Status is MatchStatuses.InProgress or MatchStatuses.Finished)
+            return new("PLAYING", first ?? "", second ?? "", null, sideboard);
+
+        // The setup payload is viewer-specific. A reconnect can resume the
+        // accepted configuration even when the browser has no saved deck.
+        var deck = viewer is null ? null : state.PlayerDecklists.GetValueOrDefault(viewer);
+        var ownDeck = deck is null ? null : new OpeningDeckDto(deck.LegendCardNo, deck.ChampionCardNo,
+            deck.MainDeck, deck.RuneDeck, deck.Battlefields, deck.AdditionalLegendCardNos);
+        var maySideboard = MaySideboardInSeries(state);
+        var needsRegistration = viewer is null ? state.PlayerDecklists.Count < 2 : deck is null;
+        var stage = state.SeriesState is not null && first is null ? "CHOOSE_PLAY_ORDER"
+            : needsRegistration ? "REGISTER_DECKS"
+            : selected is null || maySideboard && !ConstructedSeriesDecks.BothSelected(state) ? "CHOOSE_BATTLEFIELD"
+            : maySideboard ? "SIDEBOARD" : "READY";
+        return new(stage, first ?? "", second ?? "", selected, sideboard, ownDeck);
+    }
+
+    // 403.5, 403.9 and 403.10 lock the first game, the game after a
+    // skipped first game and a draw rematch to their existing configuration.
+    internal static bool MaySideboardInSeries(MatchState state) => state.SeriesState is { Games.Count: > 1 } series
+        && series.Games[^2].WinnerPlayerId is not null && !(series.Games.Count == 2 && series.Games[0].Skipped);
+
     // CN tournament 403.3–4, 401.2.a and 601.1: only equal-size main/sideboard
     // exchanges; rune, legend, extra registered roles and battlefield lists stay fixed.
     internal static IReadOnlyList<string> SubmissionErrors(MatchState state, string player,
         OfficialDecklist deck, IReadOnlyList<string> sideboard, OfficialCardCatalog catalog)
     {
         if (!Enabled(state)) return sideboard.Count == 0 ? [] : ["当前开局规则不支持登记备牌。"];
+        var series = ConstructedSeriesDecks.Enabled(state);
+        var setup = state.CityOpening;
+        CityDeckRegistration? original = null;
+        if (series)
+        {
+            original = setup?.Registrations.GetValueOrDefault(player);
+            if (original is not null && (!MaySideboardInSeries(state) || !ConstructedSeriesDecks.BothSelected(state)))
+                return ["本局未开放备牌更换。"];
+        }
+        else if (setup?.FirstPlayerId is not null)
+        {
+            original = setup.Registrations[player];
+        }
+        return ConfigurationErrors(state, deck, sideboard, catalog, original);
+    }
+
+    private static IReadOnlyList<string> ConfigurationErrors(MatchState state, OfficialDecklist deck,
+        IReadOnlyList<string> sideboard, OfficialCardCatalog catalog, CityDeckRegistration? original = null)
+    {
         if (deck.MainDeck.Count != 40 || sideboard.Count > 10) return ["城市挑战赛构筑主牌堆须为 40 张，备牌至多 10 张。"];
+        if (!deck.MainDeck.Contains(deck.ChampionCardNo, StringComparer.Ordinal))
+            return ["主牌堆必须包含 1 张所选英雄牌；该牌开局进入英雄区。"];
         var combined = OfficialDeckValidator.Validate(deck with { MainDeck = deck.MainDeck.Concat(sideboard).ToArray() },
             catalog, state.SessionOptions!.DeckFormat);
         if (!combined.IsValid) return combined.Errors;
-        if (state.CityOpening is not { FirstPlayerId: not null } setup) return [];
-        if (!setup.Registrations.TryGetValue(player, out var original)
-            || !SamePool(original.Deck.MainDeck.Concat(original.Sideboard), deck.MainDeck.Concat(sideboard))
-            || !FixedRolesEqual(original.Deck, deck) || sideboard.Count != original.Sideboard.Count)
+        if (original is not null && (!SamePool(original.Deck.MainDeck.Concat(original.Sideboard), deck.MainDeck.Concat(sideboard))
+            || !FixedRolesEqual(original.Deck, deck) || sideboard.Count != original.Sideboard.Count))
             return ["备牌只能与已登记主牌堆等量交换，不能改变符文、传奇或战场。"];
         return [];
     }
@@ -79,26 +127,38 @@ public static class CityOpeningRules
         => Enabled(state) && state.CityOpening is { } setup
             ? setup.Sideboards.ToDictionary(x => x.Key, x => x.Value.Count, StringComparer.Ordinal) : null;
 
+    internal static bool ValidInsight(MatchState state) =>
+        state.PendingCardChoice is not { ChoiceWindow: CoreRuleEngine.OpeningInsightWindow } insight
+        || CoreRuleEngine.ValidCityInsightChoice(state, insight);
+
     public static IReadOnlyList<string> Validate(MatchState state)
     {
         try
         {
             if (OptionError(state.SessionOptions ?? MatchSessionOptions.Default) is { } option) return [option];
             if (!Enabled(state)) return state.CityOpening is null ? [] : ["city setup outside its opening rule"];
+            if (!ValidInsight(state)) return ["invalid city private Insight continuation"];
             if (state.CityOpening is not { } setup)
                 return state.PlayerDecklists.Count == 0 ? [] : ["city deck registration is missing"];
             if (setup.Registrations is null || setup.Sideboards is null
                 || !setup.Registrations.Keys.Order().SequenceEqual(state.PlayerDecklists.Keys.Order())
                 || !setup.Sideboards.Keys.Order().SequenceEqual(setup.Registrations.Keys.Order())
                 || setup.Registrations.Keys.Any(p => !state.Seats.ContainsKey(p))) return ["invalid city registrations"];
+            var series = ConstructedSeriesDecks.Enabled(state);
             foreach (var (player, registration) in setup.Registrations)
             {
                 if (registration is null || registration.Deck is null || registration.Sideboard is null
                     || setup.Sideboards[player] is null
-                    || SubmissionErrors(state, player, registration.Deck, registration.Sideboard, Catalog.Value).Count > 0
-                    || SubmissionErrors(state, player, state.PlayerDecklists[player], setup.Sideboards[player], Catalog.Value).Count > 0)
+                    || ConfigurationErrors(state, registration.Deck, registration.Sideboard, Catalog.Value).Count > 0
+                    || ConfigurationErrors(state, state.PlayerDecklists[player], setup.Sideboards[player], Catalog.Value,
+                        setup.FirstPlayerId is not null || series ? registration : null).Count > 0
+                    || series && state.SeriesState is { Games.Count: 1 }
+                        && !MatchSession.OfficialDecklistsEqual(registration.Deck, state.PlayerDecklists[player]))
                     return ["invalid city registered deck or sideboard pool"];
             }
+            if (series)
+                return setup.FirstPlayerId is null && setup.SecondPlayerId is null && setup.Battlefields is null
+                    && setup.SelectionCursor is null ? [] : ["city series uses the shared play-order and battlefield ledger"];
             if (setup.FirstPlayerId is null)
                 return setup.Registrations.Count < 2 && setup.SecondPlayerId is null && setup.Battlefields is null
                     && setup.SelectionCursor is null && state.ReadyPlayerIds.Count == 0
@@ -113,8 +173,6 @@ public static class CityOpeningRules
                 || state.OpeningSecondActionPlayerId is not null
                     && state.OpeningSecondActionPlayerId != setup.SecondPlayerId)
                 return ["city play order or battlefield selection disagrees with its original random stream"];
-            if (state.PendingCardChoice is { ChoiceWindow: CoreRuleEngine.OpeningInsightWindow } insight
-                && !CoreRuleEngine.ValidCityInsightChoice(state, insight)) return ["invalid city private Insight continuation"];
             return [];
         }
         catch (Exception e) when (e is NullReferenceException or ArgumentException or InvalidOperationException
@@ -135,9 +193,11 @@ public sealed partial class MatchSession
         var registrations = current.Registrations.ToDictionary();
         var sideboards = current.Sideboards.ToDictionary();
         sideboards[player] = sideboard.ToArray();
-        if (current.FirstPlayerId is null) registrations[player] = new(deck, sideboard.ToArray());
+        var series = ConstructedSeriesDecks.Enabled(state);
+        if (series) registrations.TryAdd(player, new(deck, sideboards[player]));
+        else if (current.FirstPlayerId is null) registrations[player] = new(deck, sideboards[player]);
         current = current with { Registrations = registrations, Sideboards = sideboards };
-        if (current.FirstPlayerId is null && registrations.Count == 2)
+        if (!series && current.FirstPlayerId is null && registrations.Count == 2)
         {
             var selection = SelectCityOpening(state with { CityOpening = current }, state.RngCursor);
             current = current with { FirstPlayerId = selection.First, SecondPlayerId = selection.Second,
