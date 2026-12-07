@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { cardInfo, isNeutralColor } from "./cards";
-import { CITY_SIDEBOARD_MAX } from "./opening";
+import { SIDEBOARD_MAX } from "./opening";
 import type { CardInfo, PreconstructedDeck } from "./types";
 
 // Custom decks live in this browser only. The server validates every submitted deck against the
@@ -130,9 +130,9 @@ export function deckProblems(deck: PreconstructedDeck): string[] {
   if (deck.runeDeck.length !== RUNES) out.push(`符文需要正好 ${RUNES} 张，现在 ${deck.runeDeck.length} 张。`);
   if (deck.battlefields.length !== FIELDS) out.push(`战场需要正好 ${FIELDS} 张，现在 ${deck.battlefields.length} 张。`);
   const side = deck.sideboard ?? [];
-  if (side.length > CITY_SIDEBOARD_MAX) out.push(`备牌最多 ${CITY_SIDEBOARD_MAX} 张，现在 ${side.length} 张。`);
+  if (side.length > SIDEBOARD_MAX) out.push(`备牌最多 ${SIDEBOARD_MAX} 张，现在 ${side.length} 张。`);
 
-  // A city room checks the main deck and sideboard together (CN tournament 403.3, S5CityOpening), so copy
+  // A room that registers a sideboard checks the main deck and sideboard together (CN tournament 403.3, S5CityOpening), so copy
   // limits, exclusives, colours and bans count both.
   const cards = [...deck.mainDeck, ...side];
   const byName = new Map<string, number>();

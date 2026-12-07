@@ -53,10 +53,8 @@ type FieldProps = {
   ready: boolean;
   /** The registered battlefields when this browser knows them; otherwise the list comes from the prompt. */
   deckFields?: string[];
-  /** The server's record of this game's pick, where the room sends one (city rooms). */
+  /** The server's record of this game's pick. */
   selected?: string | null;
-  /** City rooms lock a pick at once, so it takes a second press to send. */
-  lockOnPick?: boolean;
 };
 
 /*
@@ -64,11 +62,11 @@ type FieldProps = {
  * revealed together when the game opens. A field used in a decided game is out for the rest of the match
  * (core 488.5); after a draw the same pair is replayed (tournament 406.1.b), so the server offers only that one.
  */
-export function SeriesBattlefield({ series, meId, prompt, pending, ready, deckFields, selected, lockOnPick }: FieldProps) {
+export function SeriesBattlefield({ series, meId, prompt, pending, ready, deckFields, selected }: FieldProps) {
   useCards();
   const choose = enabledCandidate(prompt, "CHOOSE_SERIES_BATTLEFIELD");
   const choices = choose?.sources?.map((s) => s.id) ?? [];
-  // A standard room stops offering the choice once the player is ready, so the last pick is kept here.
+  // The choice is no longer offered once sent, so the pick is kept here until the server's record arrives.
   const [picked, setPicked] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const sent: string | null = choose?.metadata?.selectedCardNo ?? selected ?? picked;
@@ -91,17 +89,16 @@ export function SeriesBattlefield({ series, meId, prompt, pending, ready, deckFi
     setPicked(cardNo);
     void client.submit({ cmdType: "CHOOSE_SERIES_BATTLEFIELD", cardNo });
   };
+  // The server locks a pick at once (it may open the sideboard window), so it takes a second press to send.
   const pick = (cardNo: string) => {
-    if (cardNo === current) return;
-    if (lockOnPick) setDraft(cardNo);
-    else send(cardNo);
+    if (cardNo !== current) setDraft(cardNo);
   };
-  const confirming = Boolean(lockOnPick && choose && draft && !sent);
+  const confirming = Boolean(choose && draft && !sent);
 
   return (
     <div className="setup__pick series">
       <h2>第 {series.gameNumber} 局 · 选择战场</h2>
-      <p className="muted">{lockOnPick ? "确定后不能更改，开局时双方同时公开。" : "开局时双方同时公开。"}</p>
+      <p className="muted">确定后不能更改，开局时双方同时公开。</p>
       <div className="series__fields" role="radiogroup" aria-label="本局战场">
         {fields.map((no) => {
           const open = choices.includes(no);
