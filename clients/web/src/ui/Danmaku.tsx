@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { client, type ChatLine } from "../net/client";
-import { pressed, SHORTCUTS } from "./table/shortcuts";
 
 /*
  * Room chat as bullet comments: each line flies once across the upper half of the board, the
@@ -46,10 +45,8 @@ export function Danmaku({ chat, meId }: { chat: ChatLine[]; meId: string }) {
   );
 }
 
-/**
- * Lines a player can send without typing, for when both hands are on the game. Their order is their
- * number key (`SHORTCUTS.phrases`): with the chat line empty, 1–8 send them.
- */
+/** Lines a player can send without typing, picked from the list beside the chat line. Number keys don't send them:
+ * a stray digit sent a line nobody meant. */
 const PHRASES = ["你好", "稍等", "好牌", "打得好", "谢谢", "抱歉", "gg", "再来一局"];
 
 /**
@@ -103,12 +100,6 @@ export function ChatBox() {
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") e.currentTarget.blur();
-          // On an empty line a digit sends its phrase and hands the keys back to the table. Not while an
-          // input method is composing: there the digits pick candidates.
-          if (text || !pressed(e, SHORTCUTS.phrases) || e.repeat || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
-          e.preventDefault();
-          quick(PHRASES[Number(e.key) - 1]);
-          e.currentTarget.blur();
         }}
       />
       <button type="button" className="chatbox__more" aria-label="常用语" aria-expanded={open} onClick={() => setOpen(!open)}>

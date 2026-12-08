@@ -86,7 +86,7 @@ const SPOTS: Spot[] = [
     places: ["above center"],
     say: (
       <>
-        <K s={SHORTCUTS.confirm} /> 写弹幕，<K s={SHORTCUTS.phrases} /> 发常用语
+        <K s={SHORTCUTS.confirm} /> 写弹幕
       </>
     ),
   },
