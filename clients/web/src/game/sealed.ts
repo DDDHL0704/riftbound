@@ -150,7 +150,12 @@ export function writeDraft(roomId: string, handle: string, draft: SealedDraft) {
   }
 }
 
-/** Custom pack mixes (unofficial, server PR #457): 6–12 packs in total, each set listed once. */
+/** The official sealed pool: six packs of one set, sent as a plain set code. */
+export const OFFICIAL_PACKS = 6;
+/**
+ * Custom pack lists (unofficial, server PR #457): 6–12 packs in total, each set listed once. A single set
+ * with any count other than the official six goes through this path as a one-entry list.
+ */
 export const MIX_MIN_PACKS = 6;
 export const MIX_MAX_PACKS = 12;
 
