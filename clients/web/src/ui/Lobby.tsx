@@ -3,7 +3,7 @@ import { client, type ClientState } from "../net/client";
 import { cardInfo } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
 import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
-import { MIX_MAX_PACKS, MIX_MIN_PACKS, packMixLabel, readPoolInfo } from "../game/sealed";
+import { MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, packMixLabel, readPoolInfo } from "../game/sealed";
 import { deckProblems, newDeckFrom, parseDeck, saveDeck, useCustomDecks, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
 import { RoomCode } from "./RoomCode";
@@ -70,6 +70,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [bestOf, setBestOf] = useState<1 | 3>(1);
   const [mixing, setMixing] = useState(false);
   const [mix, setMix] = useState<Record<string, number>>({});
+  const [packCount, setPackCount] = useState(OFFICIAL_PACKS);
 
   useEffect(() => {
     let alive = true;
@@ -109,6 +110,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const mixTotal = packs.reduce((a, p) => a + p.count, 0);
   const mixOk = mixTotal >= MIX_MIN_PACKS && mixTotal <= MIX_MAX_PACKS;
   const bump = (setCode: string, by: number) => setMix((m) => ({ ...m, [setCode]: Math.max(0, Math.min(MIX_MAX_PACKS, (m[setCode] ?? 0) + by)) }));
+  // Six packs of one set stay the official room; any other count is sent as a one-set pack list.
+  const singlePacks = packCount === OFFICIAL_PACKS ? undefined : [{ setCode: sealedSet, count: packCount }];
 
   return (
     <main className="gate gate--lobby">
@@ -198,20 +201,34 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                   </span>
                 </div>
               ) : (
-                <div className="lobby__option" role="radiogroup" aria-label="系列">
-                  <span className="muted small">系列</span>
-                  {sets.map((s) => (
-                    <button key={s.setCode} role="radio" aria-checked={s.setCode === sealedSet} className={`chip${s.setCode === sealedSet ? " chip--on" : ""}`} onClick={() => setSealedSet(s.setCode)}>
-                      {s.name}
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <div className="lobby__option" role="radiogroup" aria-label="系列">
+                    <span className="muted small">系列</span>
+                    {sets.map((s) => (
+                      <button key={s.setCode} role="radio" aria-checked={s.setCode === sealedSet} className={`chip${s.setCode === sealedSet ? " chip--on" : ""}`} onClick={() => setSealedSet(s.setCode)}>
+                        {s.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="lobby__option" aria-label="包数">
+                    <span className="muted small">包数</span>
+                    <span className="mix mix--on mix--count">
+                      <button className="mix__step" aria-label="少一包" disabled={packCount <= MIX_MIN_PACKS} onClick={() => setPackCount((n) => n - 1)}>
+                        −
+                      </button>
+                      <b>{packCount}</b>
+                      <button className="mix__step" aria-label="多一包" disabled={packCount >= MIX_MAX_PACKS} onClick={() => setPackCount((n) => n + 1)}>
+                        ＋
+                      </button>
+                    </span>
+                  </div>
+                </>
               )}
               <BestOfPicker value={bestOf} onChange={setBestOf} />
               <button
                 className="btn btn--primary"
                 disabled={matching || (mixing ? !mixOk : !sealedSet)}
-                onClick={() => void (mixing ? client.createSealedRoom(null, bestOf, packs) : client.createSealedRoom(sealedSet, bestOf))}
+                onClick={() => void (mixing ? client.createSealedRoom(null, bestOf, packs) : client.createSealedRoom(singlePacks ? null : sealedSet, bestOf, singlePacks))}
               >
                 创建现开房间
               </button>

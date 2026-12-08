@@ -4,8 +4,8 @@ import { RoomCode } from "./RoomCode";
 import { useCards } from "../game/cards";
 import { PackOpening } from "./PackOpening";
 import { SealedBuilder } from "./sealed/SealedBuilder";
-import { deckLock, draftFromSamePool, fieldUsesLeft, poolCounts, readDraft, rememberPool, writeDraft } from "../game/sealed";
-import type { Prompt, Snapshot } from "../game/types";
+import { deckLock, draftFromSamePool, fieldUsesLeft, packMixLabel, poolCounts, readDraft, rememberPool, writeDraft } from "../game/sealed";
+import type { Prompt, SealedSet, Snapshot } from "../game/types";
 import { PlayOrder, SeriesScore } from "./Series";
 import { Seat } from "./Lobby";
 
@@ -22,6 +22,16 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
   const [draft, setDraft] = useState(() => readDraft(state.roomId, state.handle));
   // Tearing the last pack already counts every pack as opened; stay on the packs until the player moves on.
   const [stayOnPacks, setStayOnPacks] = useState(false);
+  // Set names for the header of a custom pack list; the codes stand in until they load.
+  const [sets, setSets] = useState<SealedSet[]>([]);
+  useEffect(() => {
+    if (!snapshot.sealedPacks?.length) return;
+    let alive = true;
+    void client.listSealedSets().then((list) => alive && setSets(list));
+    return () => {
+      alive = false;
+    };
+  }, [state.server, snapshot.sealedPacks?.length]);
   const pool = snapshot.sealedPool;
   const series = snapshot.series ?? null;
   const me = snapshot.players[state.handle];
@@ -97,7 +107,7 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
       <header className="sealed__head">
         <div>
           <p className="muted small">
-            现开{snapshot.sealedPacks?.length ? ` · ${snapshot.sealedPacks.map((p) => `${p.setCode}×${p.count}`).join(" + ")}` : ""}
+            现开{snapshot.sealedPacks?.length ? ` · ${packMixLabel(snapshot.sealedPacks, sets)}` : ""}
             {bestOf === 3 ? " · 三局两胜" : " · 单局"}
           </p>
           <RoomCode code={state.roomId} className="setup__code" />
