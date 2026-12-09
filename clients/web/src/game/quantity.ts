@@ -1,0 +1,90 @@
+import { enabledCandidate } from "./actions";
+import type { Prompt } from "./types";
+
+/**
+ * A number the server asks for midway through an effect: how much of a spread damage one unit takes, how many
+ * resources a conversion makes. The server narrows it by halves, offering the lower and the upper half of the
+ * range each round (ids `QUANTITY:<source>:<generation>:<ability>:<purpose>:<min>:<max>:<lo>:<hi>`), so one
+ * number can take several rounds. The player picks the number once; the later rounds answer themselves.
+ */
+export type QuantityChoice = {
+  /** The same in every round of one number. */
+  key: string;
+  min: number;
+  max: number;
+  halves: { id: string; lo: number; hi: number }[];
+  /** The card whose effect asks. */
+  source: string;
+  /** What the number is for; the unit taking damage when it is spread damage. */
+  purpose: string;
+  paymentId: string;
+  paymentWindow: string;
+};
+
+const QUANTITY_ID = /^(QUANTITY:([^:]*):[^:]*:[^:]*:([^:]*)):(\d+):(\d+):(\d+):(\d+)$/;
+
+export function quantityChoice(prompt: Prompt | null): QuantityChoice | null {
+  const cand = enabledCandidate(prompt, "PAY_COST");
+  const md = cand?.metadata;
+  const choices = cand?.selectionSteps?.[0]?.choices ?? [];
+  if (!md || md.paymentWindow !== "RULE_REPLACEMENT" || choices.length !== 2) return null;
+  const parsed = choices.map((c) => QUANTITY_ID.exec(c.id));
+  const [a, b] = parsed;
+  if (!a || !b || a[1] !== b[1] || a[4] !== b[4] || a[5] !== b[5]) return null;
+  return {
+    key: a[1],
+    min: Number(a[4]),
+    max: Number(a[5]),
+    halves: parsed.map((m, i) => ({ id: choices[i].id, lo: Number(m![6]), hi: Number(m![7]) })),
+    source: decodeURIComponent(a[2]),
+    purpose: decodeURIComponent(a[3]),
+    paymentId: String(md.paymentId),
+    paymentWindow: String(md.paymentWindow),
+  };
+}
+
+/** The answer that keeps `value` in range. */
+export function halfFor(q: QuantityChoice, value: number) {
+  return q.halves.find((h) => h.lo <= value && value <= h.hi);
+}
+
+/**
+ * The server's sentence says what is asked, then its terms: "为 冷面摆渡人 分配伤害；剩余 5 点，每名目标至少 1 点。"
+ * The first part is the box title, the rest the line under it.
+ */
+export function quantityWords(reason?: string | null): { title: string; note?: string } {
+  const text = (reason ?? "").trim();
+  const cut = text.search(/[；，]/);
+  if (cut < 0) return { title: text.replace(/。$/, "") || "选择数量" };
+  return { title: text.slice(0, cut), note: text.slice(cut + 1).trim() || undefined };
+}
+
+/**
+ * The number the player picked, kept while the server asks the narrower rounds after it. A round follows it only
+ * when it is narrower than the last one answered, so the same question asked again (after a rewind) is asked
+ * of the player instead of answered from an old pick.
+ */
+let goal: { key: string; value: number; span: number; from: number; to: number } | null = null;
+let sentFor: string | null = null;
+
+export function aimQuantity(q: QuantityChoice, value: number) {
+  goal = { key: q.key, value, span: q.max - q.min, from: q.min, to: q.max };
+}
+
+/** The picked number and the range it was picked from, when this round only narrows it. */
+export function followedQuantity(q: QuantityChoice) {
+  const g = goal;
+  return g && g.key === q.key && q.max - q.min < g.span && q.min <= g.value && g.value <= q.max ? g : null;
+}
+
+/** Marks a round as answered; false when it already was (a second mount of the same prompt). */
+export function answerRound(q: QuantityChoice, promptId: string | undefined) {
+  if (!promptId || sentFor === promptId) return false;
+  sentFor = promptId;
+  if (goal) goal = { ...goal, span: q.max - q.min };
+  return true;
+}
+
+export function forgetQuantity() {
+  goal = null;
+}

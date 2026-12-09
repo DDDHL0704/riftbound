@@ -7,6 +7,7 @@ import { cardName, choiceCardNo, paymentChoiceLabel } from "../game/cards";
 import { choiceObjectIds, enabledCandidate, isRecycle, isTap } from "../game/actions";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
+import { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords, type QuantityChoice } from "../game/quantity";
 import { Card, EffectText, type HoverHandler } from "./Card";
 import { TEMPO_ACTIONS } from "./Overlay";
 import { MatchTime } from "./table/Clock";
@@ -101,6 +102,9 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   const choiceMd = (type === "CARD_CHOICE" || type === "HAND_CHOICE") && cardChoice ? cardChoice.cand.metadata : undefined;
   const choiceTitle = choiceMd ? CHOICE_TITLE[String(choiceMd.choiceWindow ?? "")] : undefined;
   const choiceSource = choiceMd?.sourceObjectId ? objects[String(choiceMd.sourceObjectId)] : undefined;
+  // A number asked midway through an effect: the server's sentence says what it is for.
+  const quantity = actionable ? quantityChoice(prompt) : null;
+  const quantityText = quantity ? quantityWords(prompt?.reason) : null;
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   // The tour opens once per browser on the first table; both can be reopened from the footer.
   // It waits until the opening hands are settled, so it never covers the mulligan.
@@ -194,7 +198,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
           )}
         </p>
         {/* What to do now. A decision box says it itself; while the opponent acts, the dock beside the hand says so. */}
-        {(actionable || type === "MATCH_RESULT") && <h2 className="rail__title">{ruleChoiceLabel(prompt) ?? view?.title ?? "行动"}</h2>}
+        {(actionable || type === "MATCH_RESULT") && <h2 className="rail__title">{quantityText?.title ?? ruleChoiceLabel(prompt) ?? view?.title ?? "行动"}</h2>}
       </header>
 
       {pinned && <PinnedCard cardNo={pinned} onUnpin={() => setPinned(null)} />}
@@ -202,11 +206,16 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
       <DecisionBox
         key={prompt?.promptId ?? "none"}
         // Damage is assigned on the cards themselves, and cards on offer that lie on the table can be picked there, so
-        // those boxes wait at the board's edge instead of covering the cards.
-        side={type === "ASSIGN_COMBAT_DAMAGE" || Boolean(enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE")) || Boolean(choiceOnTable)}
-        title={actionable ? ruleChoiceLabel(prompt) ?? choiceTitle ?? view?.title ?? "行动" : "等待对手"}
-        source={actionable ? choiceSource : undefined}
-        message={actionable && !ruleChoiceLabel(prompt) ? ownWords(view?.message || prompt?.reason) : undefined}
+        // those boxes wait at the board's edge instead of covering the cards. So does a number for a unit on the table.
+        side={
+          type === "ASSIGN_COMBAT_DAMAGE" ||
+          Boolean(enabledCandidate(prompt, "ASSIGN_EFFECT_DAMAGE")) ||
+          Boolean(choiceOnTable) ||
+          Boolean(quantity && objects[quantity.purpose])
+        }
+        title={actionable ? quantityText?.title ?? ruleChoiceLabel(prompt) ?? choiceTitle ?? view?.title ?? "行动" : "等待对手"}
+        source={actionable ? (quantity ? objects[quantity.source] : choiceSource) : undefined}
+        message={quantityText ? quantityText.note : actionable && !ruleChoiceLabel(prompt) ? ownWords(view?.message || prompt?.reason) : undefined}
       >
         <RewindRequestBar snapshot={snapshot} prompt={prompt} meId={meId} />
         {plays}
@@ -219,8 +228,10 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
         {(type === "HAND_CHOICE" || type === "CARD_CHOICE" || enabledCandidate(prompt, "CHOOSE_CARDS")) && cardChoice && (
           <ChoicePanel prompt={prompt} choice={cardChoice} objects={objects} onHover={onHover} badges={badges} link={link} />
         )}
-        {enabledCandidate(prompt, "PAY_COST") && (
-          <PayPanel prompt={prompt} objects={objects} pool={snapshot.players[meId]?.runePool} onHover={onHover} />
+        {quantity ? (
+          <QuantityPanel prompt={prompt} q={quantity} pending={state.pending} />
+        ) : (
+          enabledCandidate(prompt, "PAY_COST") && <PayPanel prompt={prompt} objects={objects} pool={snapshot.players[meId]?.runePool} onHover={onHover} />
         )}
         <GenericPanel prompt={prompt} />
       </DecisionBox>
@@ -817,6 +828,90 @@ function choiceButtonText(window: string, picked: number, min: number, max: numb
  * your units there) shows as that card: same-named runes would be identical buttons, and the card shows which
  * one is exhausted. The player picks a card, then confirms.
  */
+/** Up to this many numbers are buttons; a wider range is typed. */
+const QUANTITY_BUTTONS = 12;
+
+/**
+ * Every number in the range at once. The server asks it in halves; after the pick, the later rounds are sent
+ * by themselves and the box shows the pick until the number is settled.
+ */
+function QuantityPanel({ prompt, q, pending }: { prompt: Prompt | null; q: QuantityChoice; pending: boolean }) {
+  // Read once per question: answering the round narrows the kept pick, and the box keeps showing it meanwhile.
+  const [followed] = useState(() => followedQuantity(q));
+  const [typed, setTyped] = useState(String(q.min));
+  const [clicked, setClicked] = useState<number | null>(null);
+  const send = (value: number) => {
+    const half = halfFor(q, value);
+    if (!half) return;
+    void client
+      .submit({ cmdType: "PAY_COST", paymentId: q.paymentId, paymentWindow: q.paymentWindow, paymentChoiceIds: [half.id] })
+      .then((r) => {
+        if (r?.accepted) return;
+        forgetQuantity();
+        setClicked(null);
+      });
+  };
+  // A new question forgets an old pick; a round that only narrows the pick is answered here.
+  useEffect(() => {
+    if (!followed) forgetQuantity();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (followed && !pending && answerRound(q, prompt?.promptId)) send(followed.value);
+  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (value: number) => {
+    if (value < q.min || value > q.max || !answerRound(q, prompt?.promptId)) return;
+    aimQuantity(q, value);
+    setClicked(value);
+    send(value);
+  };
+
+  const from = followed?.from ?? q.min;
+  const to = followed?.to ?? q.max;
+  const chosen = followed?.value ?? clicked ?? undefined;
+  if (to - from + 1 > QUANTITY_BUTTONS) {
+    const n = Number(typed);
+    return (
+      <div className="panel">
+        <div className="tempo">
+          <input
+            className="input"
+            type="number"
+            min={q.min}
+            max={q.max}
+            value={chosen ?? typed}
+            disabled={chosen != null}
+            onChange={(e) => setTyped(e.target.value)}
+            aria-label={`${q.min}–${q.max}`}
+          />
+          <button
+            className="btn btn--primary"
+            disabled={chosen != null || pending || !Number.isInteger(n) || n < q.min || n > q.max}
+            onClick={() => pick(n)}
+          >
+            确认
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="panel">
+      <div className="choices choices--numbers">
+        {Array.from({ length: to - from + 1 }, (_, i) => from + i).map((n) => (
+          <button
+            key={n}
+            className={`btn${n === chosen ? " btn--primary" : ""}`}
+            disabled={chosen != null || pending}
+            onClick={() => pick(n)}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PayPanel({
   prompt,
   objects,
