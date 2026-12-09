@@ -344,6 +344,15 @@ body:has(.decide .decide__body > *) .rail__title {
 .choices--cards {
   gap: 12px;
 }
+/* Numbers to pick from: equal cells, as many to a row as fit (four in the box at the edge). */
+.choices--numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 6px;
+}
+.choices--numbers .btn {
+  padding: 0;
+}
 /* An ability's effects to choose from: one row each. */
 .choices--options {
   flex-direction: column;

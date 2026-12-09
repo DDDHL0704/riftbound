@@ -61,6 +61,7 @@ import { TablePings } from "./table/Pings";
 import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
+import { quantityChoice } from "../game/quantity";
 
 export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
 
@@ -113,17 +114,19 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     () => setHover(null),
   );
 
+  // A number asked midway through an effect is answered in the decision box; the unit it is for stays marked.
+  const quantity = useMemo(() => quantityChoice(prompt), [prompt]);
   // A choice the server asks midway through an action (where Yasuo's unit goes, which unit moves) names
   // things on the table: they light up and answer it when clicked, like a pick.
   const ruleChoice = useMemo(() => {
     const cand = enabledCandidate(prompt, "PAY_COST");
     const md = cand?.metadata;
     const first = cand?.selectionSteps?.[0];
-    if (!cand || !md || md.paymentWindow !== "RULE_REPLACEMENT" || !first || md.cost?.mana || md.cost?.power) return null;
+    if (!cand || !md || md.paymentWindow !== "RULE_REPLACEMENT" || !first || md.cost?.mana || md.cost?.power || quantity) return null;
     const map = new Map<string, string>();
     for (const c of first.choices) for (const id of choiceObjectIds(c)) map.set(id, c.id);
     return { md, map };
-  }, [prompt]);
+  }, [prompt, quantity]);
   // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
   const cardChoice = useCardChoice(prompt, objects);
   const link = usePointedLink();
@@ -642,6 +645,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (pick && [...pick.action.requiredCosts, ...pick.sel.optionalCosts].some((c) => !isTap(c) && !isRecycle(c) && c.split(":").pop() === id))
       marks.push("selected");
     if (!pick && committed.includes(id)) marks.push("selected");
+    if (quantity?.purpose === id) marks.push("selected");
     if (!pick && actions.has(id)) marks.push(autoTapOf(id) != null ? "autopay" : "playable");
     if (endTurn.armed && leftover.includes(id)) marks.push("nudge");
     if (blocked(id)) marks.push("blocked");
