@@ -67,8 +67,12 @@ public sealed partial class CoreRuleEngine
         var selections = new List<IReadOnlyList<string>> { Array.Empty<string>() };
         if (OptionalBoonPlaySpec(behavior) is not { } spec || EffectPlayIgnoresAllCosts(state, player)) return selections;
         var sources = BoonPlayCostSources(state, player);
-        if (spec.IgnoreBase) selections.AddRange(sources.Select(source => (IReadOnlyList<string>)new[] { BoonPlayChoice(source, 1) }));
-        else if (sources.Count > 0) selections.Add(sources.Select(source => BoonPlayChoice(source, source.Count)).ToArray());
+        if (sources.Count > 0)
+        {
+            // Each single-boon waiver has the same price. The picker separately offers every payer.
+            selections.Add(spec.IgnoreBase ? [BoonPlayChoice(sources[0], 1)]
+                : sources.Select(source => BoonPlayChoice(source, source.Count)).ToArray());
+        }
         return selections;
     }
 

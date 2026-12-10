@@ -172,6 +172,14 @@ internal static partial class ActionPromptBuilder
         CardBehaviorDefinition behavior,
         string? sourceObjectId = null)
     {
+        if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
+        {
+            // A target must be payable under one complete branch, including its Ward tax.
+            return PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId, (targets, ward) =>
+                AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId,
+                    additionalPower: ward, targets: targets).Count > 0);
+        }
+
         var runePool = state.RunePools.GetValueOrDefault(playerId) ?? RunePool.Empty;
         return PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId, (targets, ward) =>
         {
@@ -1539,11 +1547,16 @@ internal static partial class ActionPromptBuilder
         return new RunePaymentReachability(runePool, paymentResourcePowerByTrait).TraitUpperBounds();
     }
 
-    private static bool PromptCanPayPlayPower(
+    private static bool PromptCanPayPlayCosts(
         MatchState state, string playerId, CardBehaviorDefinition behavior, string sourceObjectId)
     {
         if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
             return AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId).Count > 0;
+
+        var minimumMana = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId);
+        if (state.PendingEffectPlay is null
+            && PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, requiredMana: minimumMana) < minimumMana)
+            return false;
 
         var cost = PrintedPowerCostRules.ForPlay(behavior);
         if (cost.Amount == 0 || cost.Traits.Count == 0)
@@ -1741,7 +1754,7 @@ internal static partial class ActionPromptBuilder
         string? sourceObjectId = null)
     {
         return CoreRuleEngine.SourceReplayPowerCost(state, playerId) > 0
-            || PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, mostExpensiveDestination: true) > 0
+            || PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId) > 0
             || PromptMaximumWardPower(state, playerId, behavior) > 0
             || PrintedPowerCostRules.ForPlay(behavior).Amount > 0
             || EchoCostRules.Available(state, playerId, behavior).Any(cost => cost.GenericPower > 0
