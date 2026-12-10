@@ -196,9 +196,12 @@ internal static partial class ActionPromptBuilder
         };
     }
 
-    private static IReadOnlyDictionary<string, object?> MoveUnitMetadataFor(MatchState state, string playerId)
+    private static IReadOnlyDictionary<string, object?> MoveUnitMetadataFor(
+        MatchState state,
+        string playerId,
+        IReadOnlyList<MoveUnitPromptRequirement> requirements)
     {
-        var sourceRequirements = MoveUnitSourceRequirements(state, playerId)
+        var sourceRequirements = requirements
             .Select(MoveUnitSourceRequirementView)
             .ToArray();
         return new Dictionary<string, object?>
@@ -382,169 +385,6 @@ internal static partial class ActionPromptBuilder
             && !cardObject.IsFaceDown
             && (!cardObject.IsAttacking && !cardObject.IsDefending || CoreRuleEngine.IsEstablishedBattleDuelParticipant(state, objectId))
             && cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal);
-    }
-
-    private static bool HasBattleDamageAssignmentKeyword(IReadOnlyList<string> tags)
-    {
-        return tags.Contains(CardCombatKeywordNames.Bulwark, StringComparer.Ordinal)
-            || tags.Contains(CardCombatKeywordNames.BackRow, StringComparer.Ordinal);
-    }
-
-    private static bool HasBattleDamageAssignmentKeyword(
-        MatchState state,
-        string objectId,
-        CardObjectState cardObject)
-    {
-        return HasBattleDamageAssignmentKeyword(cardObject.Tags)
-            || HasFriendlyFilteredUnitsGrantedKeyword(
-                state,
-                objectId,
-                cardObject,
-                CardCombatKeywordNames.Bulwark)
-            || HasFriendlyFilteredUnitsGrantedKeyword(
-                state,
-                objectId,
-                cardObject,
-                CardCombatKeywordNames.BackRow);
-    }
-
-    private static bool HasFriendlyFilteredUnitsGrantedKeyword(
-        MatchState state,
-        string objectId,
-        CardObjectState cardObject,
-        string keyword)
-    {
-        if (!cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            || cardObject.IsFaceDown
-            || !TryFindPromptPublicFieldObjectLocation(state.PlayerZones, objectId, out var targetLocation)
-            || !IsPromptPublicObjectLocationCompatible(state, objectId, targetLocation.Zone))
-        {
-            return false;
-        }
-
-        var controllerId = EffectivePromptPublicObjectControllerId(state.PlayerZones, objectId, cardObject);
-        if (string.IsNullOrWhiteSpace(controllerId))
-        {
-            return false;
-        }
-
-        return PromptPublicStaticAuraSourceObjectIds(state)
-            .Any(sourceObjectId =>
-                state.CardObjects.TryGetValue(sourceObjectId, out var sourceState)
-                && !sourceState.IsFaceDown
-                && StaticAuraSpecRules.GetStaticAuras(sourceState.CardNo)
-                    .Where(StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura)
-                    .Where(aura => PublicFieldFriendlyPromptKeywordAuraAppliesToParticipant(
-                        aura,
-                        sourceObjectId,
-                        objectId,
-                        cardObject))
-                    .Any(aura => aura.GrantedKeyword is { Length: > 0 } grantedKeyword
-                        && CardCombatKeywordRules.KeywordAmount([grantedKeyword], keyword) > 0)
-                && string.Equals(
-                    EffectivePromptPublicObjectControllerId(state.PlayerZones, sourceObjectId, sourceState),
-                    controllerId,
-                    StringComparison.Ordinal));
-    }
-
-    private static IReadOnlyList<string> PromptPublicStaticAuraSourceObjectIds(MatchState state)
-    {
-        return state.PlayerZones
-            .SelectMany(entry => entry.Value.Base
-                .Concat(entry.Value.Battlefields)
-                .Concat(entry.Value.LegendZone))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(objectId => objectId, StringComparer.Ordinal)
-            .ToArray();
-    }
-
-    private static string EffectivePromptPublicObjectControllerId(
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        string objectId,
-        CardObjectState cardObject)
-    {
-        if (!string.IsNullOrWhiteSpace(cardObject.ControllerId))
-        {
-            return cardObject.ControllerId;
-        }
-
-        // A battlefield can be owned while uncontrolled (CN core 190.2).
-        if (cardObject.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag, StringComparer.Ordinal))
-        {
-            return string.Empty;
-        }
-
-        if (!string.IsNullOrWhiteSpace(cardObject.OwnerId))
-        {
-            return cardObject.OwnerId;
-        }
-
-        return TryFindPromptPublicStaticAuraSourceLocation(playerZones, objectId, out var location)
-            ? location.PlayerId
-            : string.Empty;
-    }
-
-    private static bool TryFindPromptPublicStaticAuraSourceLocation(
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        string objectId,
-        out (string PlayerId, string Zone) location)
-    {
-        foreach (var (playerId, zones) in playerZones)
-        {
-            if (zones.Base.Contains(objectId, StringComparer.Ordinal))
-            {
-                location = (playerId, "BASE");
-                return true;
-            }
-
-            if (zones.Battlefields.Contains(objectId, StringComparer.Ordinal))
-            {
-                location = (playerId, "BATTLEFIELD");
-                return true;
-            }
-
-            if (zones.LegendZone.Contains(objectId, StringComparer.Ordinal))
-            {
-                location = (playerId, "LEGEND");
-                return true;
-            }
-        }
-
-        location = default;
-        return false;
-    }
-
-    private static bool TryFindPromptPublicFieldObjectLocation(
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        string objectId,
-        out (string PlayerId, string Zone) location)
-    {
-        foreach (var (playerId, zones) in playerZones)
-        {
-            if (zones.Base.Contains(objectId, StringComparer.Ordinal))
-            {
-                location = (playerId, "BASE");
-                return true;
-            }
-
-            if (zones.Battlefields.Contains(objectId, StringComparer.Ordinal))
-            {
-                location = (playerId, "BATTLEFIELD");
-                return true;
-            }
-        }
-
-        location = default;
-        return false;
-    }
-
-    private static bool IsPromptPublicObjectLocationCompatible(
-        MatchState state,
-        string objectId,
-        string zone)
-    {
-        return !state.ObjectLocations.TryGetValue(objectId, out var location)
-            || string.Equals(location.Zone, zone, StringComparison.Ordinal);
     }
 
     private static IEnumerable<string> ControlledBattlefieldExtraStandbyObjects(MatchState state, string playerId)

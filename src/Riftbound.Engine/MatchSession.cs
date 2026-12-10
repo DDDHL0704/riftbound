@@ -2697,20 +2697,48 @@ internal static partial class ActionPromptBuilder
         bool promptActionable,
         string promptReason)
     {
-        // Each hide source shares the same destinations and fee options for this player.
-        var hideRequirements = action == CommandTypes.HideCard ? HideCardSourceRequirements(state, playerId) : null;
-        var firstHideRequirement = hideRequirements?.FirstOrDefault();
-        var sources = AnnotatePromptChoiceObjectIds(hideRequirements is null
-            ? SourcesFor(state, playerId, action)
-            : hideRequirements.Select(r => ObjectChoice(state, r.SourceObjectId, "implemented standby source")).ToArray());
+        IReadOnlyList<ActionPromptChoiceDto>? sources;
+        IReadOnlyList<ActionPromptChoiceDto>? destinations;
+        IReadOnlyList<ActionPromptChoiceDto>? optionalCosts;
+        IReadOnlyDictionary<string, object?>? metadata;
+        if (action == CommandTypes.MoveUnit)
+        {
+            // Roam reads live auras (CN365.1, CN359.3.f.2).
+            // One evaluation supplies all four movement prompt fields.
+            var requirements = MoveUnitSourceRequirements(state, playerId);
+            sources = requirements.Select(requirement => requirement.SourceObjectId)
+                .Distinct(StringComparer.Ordinal)
+                .Select(objectId => ObjectChoice(state, objectId, "face-up controlled non-combat unit with implemented move route"))
+                .ToArray();
+            var destinationChoices = requirements.SelectMany(requirement => requirement.DestinationChoices)
+                .DistinctBy(choice => choice.Id, StringComparer.Ordinal).ToArray();
+            destinations = destinationChoices.Length > 0 ? destinationChoices : null;
+            var costChoices = requirements.SelectMany(requirement => requirement.OptionalCostChoices)
+                .DistinctBy(choice => choice.Id, StringComparer.Ordinal).ToArray();
+            optionalCosts = costChoices.Length > 0 ? costChoices : null;
+            metadata = MoveUnitMetadataFor(state, playerId, requirements);
+        }
+        else
+        {
+            // Each hide source shares the same destinations and fee options for this player.
+            var hideRequirements = action == CommandTypes.HideCard ? HideCardSourceRequirements(state, playerId) : null;
+            var firstHideRequirement = hideRequirements?.FirstOrDefault();
+            sources = hideRequirements is null
+                ? SourcesFor(state, playerId, action)
+                : hideRequirements.Select(r => ObjectChoice(state, r.SourceObjectId, "implemented standby source")).ToArray();
+            destinations = hideRequirements is null
+                ? DestinationsFor(state, playerId, action)
+                : firstHideRequirement?.DestinationChoices ?? [];
+            optionalCosts = hideRequirements is null
+                ? OptionalCostsFor(state, playerId, action)
+                : firstHideRequirement?.OptionalCostChoices.Concat(firstHideRequirement.PaymentResourceChoices).ToArray();
+            metadata = hideRequirements is null ? MetadataFor(state, playerId, action) : HideCardMetadataFor(hideRequirements);
+        }
+        sources = AnnotatePromptChoiceObjectIds(sources);
+        destinations = AnnotatePromptChoiceObjectIds(destinations);
+        optionalCosts = AnnotatePromptChoiceObjectIds(optionalCosts);
         var targets = AnnotatePromptChoiceObjectIds(TargetsFor(state, playerId, action));
-        var destinations = AnnotatePromptChoiceObjectIds(hideRequirements is null
-            ? DestinationsFor(state, playerId, action)
-            : firstHideRequirement?.DestinationChoices ?? []);
         var modes = AnnotatePromptChoiceObjectIds(ModesFor(state, playerId, action));
-        var optionalCosts = AnnotatePromptChoiceObjectIds(hideRequirements is null
-            ? OptionalCostsFor(state, playerId, action)
-            : firstHideRequirement?.OptionalCostChoices.Concat(firstHideRequirement.PaymentResourceChoices).ToArray());
         var requiresSourceChoices = string.Equals(action, "PLAY_CARD", StringComparison.Ordinal)
             || string.Equals(action, "MOVE_UNIT", StringComparison.Ordinal)
             || string.Equals(action, "ASSEMBLE_EQUIPMENT", StringComparison.Ordinal)
@@ -2812,7 +2840,7 @@ internal static partial class ActionPromptBuilder
             destinations,
             modes,
             optionalCosts,
-            hideRequirements is null ? MetadataFor(state, playerId, action) : HideCardMetadataFor(hideRequirements),
+            metadata,
             selectionSteps,
             commandTemplate,
             ComposerFor(selectionSteps, commandTemplate),
@@ -2859,11 +2887,6 @@ internal static partial class ActionPromptBuilder
                 .Select(requirement => requirement.SourceObjectId)
                 .Distinct(StringComparer.Ordinal)
                 .Select(objectId => ObjectChoice(state, objectId, "implemented activated ability source"))
-                .ToArray(),
-            "MOVE_UNIT" => MoveUnitSourceRequirements(state, playerId)
-                .Select(requirement => requirement.SourceObjectId)
-                .Distinct(StringComparer.Ordinal)
-                .Select(objectId => ObjectChoice(state, objectId, "face-up controlled non-combat unit with implemented move route"))
                 .ToArray(),
             "ASSEMBLE_EQUIPMENT" => AssembleEquipmentSourceRequirements(state, playerId)
                 .Select(requirement => requirement.SourceObjectId)
