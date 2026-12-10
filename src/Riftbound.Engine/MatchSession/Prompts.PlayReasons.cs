@@ -92,9 +92,14 @@ internal static partial class ActionPromptBuilder
         if (withTargets.Length == 0)
             return new(sourceId, "NO_TARGET", "这张牌需要选择目标，但当前没有合法目标。");
 
-        if (!withTargets.Any(behavior => PromptHasRequiredDestinationChoices(state, playerId, behavior)))
+        var withDestinations = withTargets.Where(behavior => PromptHasRequiredDestinationChoices(state, playerId, behavior)).ToArray();
+        if (withDestinations.Length == 0)
             return new(sourceId, "OTHER", "当前没有合法的打出位置。");
 
-        return new(sourceId, "COST", "当前无法支付打出这张牌所需的费用。");
+        if (withDestinations.All(behavior => !PromptCanPayPlayCosts(state, playerId, behavior, sourceId)
+            || !PromptHasRequiredTargetChoices(state, playerId, behavior, sourceId)))
+            return new(sourceId, "COST", "当前无法支付打出这张牌所需的费用。");
+
+        return new(sourceId, "OTHER", "当前无法打出这张牌。");
     }
 }
