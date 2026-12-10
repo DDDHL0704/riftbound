@@ -78,10 +78,11 @@ public sealed partial class CoreRuleEngine
     internal static bool TrySelectPlayPowerCost(MatchState state, string player, CardBehaviorDefinition behavior,
         string? printedChoice, RunePool pool, int extraGeneric, IReadOnlyDictionary<string, int> extraTyped,
         out int generic, out IReadOnlyDictionary<string, int> typed,
-        IReadOnlyList<string>? additionalPrinted = null, int optionalPlayReduction = 0)
+        IReadOnlyList<string>? additionalPrinted = null, int optionalPlayReduction = 0,
+        IReadOnlyList<string>? targets = null)
     {
         var selected = SpellPlayPowerOptions(state, player, behavior, printedChoice, extraGeneric, extraTyped, additionalPrinted,
-                optionalPlayReduction: optionalPlayReduction)
+                optionalPlayReduction: optionalPlayReduction, targets: targets)
             .OrderBy(a => PaymentCostRules.PowerDeficit(pool, a.GenericPower, a.TypedPower)).FirstOrDefault();
         generic = selected?.GenericPower ?? extraGeneric; typed = selected?.TypedPower ?? extraTyped;
         return selected is not null;
