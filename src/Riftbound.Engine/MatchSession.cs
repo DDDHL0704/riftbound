@@ -3988,16 +3988,22 @@ internal static partial class ActionPromptBuilder
     private static IReadOnlyList<CoreRuleEngine.OptionalSacrificePlayCost> AffordableOptionalSacrificePlayCosts(
         MatchState state, string playerId, CardBehaviorDefinition behavior, string? source,
         int additionalMana = 0, int additionalPower = 0, string additionalTrait = "",
-        string? destination = null, bool checkMana = true)
+        string? destination = null, bool checkMana = true, IReadOnlyList<string>? targets = null)
     {
         var pool = PaymentCostRules.PowerPoolForPurpose(state.RunePools.GetValueOrDefault(playerId) ?? RunePool.Empty,
             CoreRuleEngine.PowerPurposeForPlay(behavior));
         var resources = PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, source);
         var reachability = new RunePaymentReachability(pool, resources);
-        return CoreRuleEngine.OptionalSacrificePlayCosts(state, playerId, behavior, source,
-                additionalMana, additionalPower, additionalTrait, destination ?? PromptPlayManaDestination(state, playerId, behavior))
-            .Where(cost => (!checkMana || PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source, additionalMana) >= cost.Mana.Total)
-                && reachability.CanPay(cost.GenericPower, cost.TypedPower)).ToArray();
+        var prices = CoreRuleEngine.OptionalSacrificePlayCosts(state, playerId, behavior, source,
+            additionalMana, additionalPower, additionalTrait,
+            destination ?? PromptPlayManaDestination(state, playerId, behavior), targets);
+        // Even when the cheapest choice costs zero, another choice can use ready runes.
+        var availableMana = checkMana
+            ? PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source,
+                requiredMana: prices.Max(price => price.Mana.Total))
+            : int.MaxValue;
+        return prices.Where(cost => availableMana >= cost.Mana.Total
+            && reachability.CanPay(cost.GenericPower, cost.TypedPower)).ToArray();
     }
 
     private static bool PromptCardObjectHasTags(
@@ -4017,9 +4023,7 @@ internal static partial class ActionPromptBuilder
     {
         var behaviors = PlayCardPromptVariants(state, playerId, objectId)
             .Where(behavior => CardPermissionKeywordRules.EvaluatePlayTiming(state, playerId, behavior).IsAllowed)
-            .Where(behavior => state.PendingEffectPlay is not null || PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, objectId)
-                >= PromptMinimumManaCost(state, playerId, behavior, objectId))
-            .Where(behavior => PromptCanPayPlayPower(state, playerId, behavior, objectId))
+            .Where(behavior => PromptCanPayPlayCosts(state, playerId, behavior, objectId))
             .Where(behavior => PromptHasRequiredDestinationChoices(state, playerId, behavior))
             .ToArray();
         if (ShouldPreferModeSpecificPlayCardBehaviors(state, playerId, behaviors, objectId))
@@ -4644,18 +4648,19 @@ internal static partial class ActionPromptBuilder
         string playerId,
         CardBehaviorDefinition behavior,
         string? sourceObjectId,
-        int extraManaCost = 0)
+        int extraManaCost = 0,
+        int? requiredMana = null)
     {
         var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
             ? currentPool
             : RunePool.Empty;
-        var requiredMana = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, extraManaCost);
-        var available = PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, requiredMana);
+        var manaToPay = requiredMana ?? PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, extraManaCost);
+        var available = PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, manaToPay);
         // A ready rune is a payment resource only when the cost still has a
         // mana shortfall after the other available resource actions.  Keeping
         // it out when the pool already covers the cost prevents unrelated
         // payment prompts from advertising every ready rune.
-        if (available < requiredMana)
+        if (available < manaToPay)
             available += CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count;
         // All acquired mana shares the stored-mana capacity, including pools
         // restricted to a different purpose.
@@ -4690,7 +4695,7 @@ internal static partial class ActionPromptBuilder
             return false;
 
         // A player may choose a full-price destination even when a cheaper one is available.
-        var baseMana = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, mostExpensiveDestination: true);
+        var baseMana = PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId);
         if (PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, baseMana) < baseMana)
             return true;
 
@@ -4701,13 +4706,20 @@ internal static partial class ActionPromptBuilder
         {
             if (extraMana <= 0)
                 continue;
-            var required = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, extraMana, mostExpensiveDestination: true);
+            var required = PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId, extraMana);
             if (PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, required) < required)
                 return true;
         }
 
         return false;
     }
+
+    private static int PromptManaWithoutOptionalUnitPayment(
+        MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId, int extraMana = 0)
+        => CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior)
+            ? CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior, extraMana, sourceObjectId: sourceObjectId,
+                destination: PromptPlayManaDestination(state, playerId, behavior, mostExpensiveDestination: true)).Total
+            : PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, extraMana, mostExpensiveDestination: true);
 
     private static IEnumerable<int> OptionalManaCostsThatMayBePaid(
         MatchState state,
@@ -5594,6 +5606,10 @@ internal static partial class ActionPromptBuilder
 
         // A base-power waiver removes both the amount shown to the client and its traits.
         var printedPower = PrintedPowerCostRules.ForCard(behavior.IgnorePrintedPowerCost ? "" : behavior.CardNo);
+        var availableManaWithResources = hasOptionalUnitPayment
+            ? PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId,
+                requiredMana: PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId))
+            : PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId);
         // A timed permission offers a normal play directly from banishment without a pending effect.
         var sourceZone = state.PendingEffectPlay?.SourceZone ?? (state.ObjectLocations.GetValueOrDefault(sourceObjectId)?.Zone == "BANISHED"
             ? "BANISHED"
@@ -5680,9 +5696,8 @@ internal static partial class ActionPromptBuilder
             ["paymentResourcePowerByChoice"] = paymentResourcePowerByChoice,
             ["availableMana"] = AvailablePlayMana(state, runePool, behavior),
             ["availableSpellOnlyMana"] = IsPromptSpellPlayBehavior(behavior) ? runePool.SpellOnlyMana : 0,
-            ["availableManaWithPaymentResources"] = PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId),
-            ["paymentResourceMana"] = PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId)
-                - AvailablePlayMana(state, runePool, behavior),
+            ["availableManaWithPaymentResources"] = availableManaWithResources,
+            ["paymentResourceMana"] = availableManaWithResources - AvailablePlayMana(state, runePool, behavior),
             ["availablePower"] = runePool.TotalPower,
             ["availablePowerByTrait"] = availablePowerByTrait,
             ["availablePowerWithPaymentResources"] = new RunePaymentReachability(runePool, paymentResourcePowerByTrait).MaximumTotal,
