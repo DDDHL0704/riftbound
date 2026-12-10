@@ -88,7 +88,12 @@ internal static partial class ActionPromptBuilder
                 }
             }
 
-            if (!HasMoveUnitPromptRoamPermission(state, playerId, objectId, zones)
+            if (!state.CardObjects.TryGetValue(objectId, out var sourceState)
+                || !CoreRuleEngine.HasRoamPermission(
+                    state,
+                    playerId,
+                    objectId,
+                    sourceState)
                 || !TryMoveUnitPreciseBattlefieldOrigin(state, playerId, objectId, zones, out var preciseOrigin, out var preciseOriginLabel))
             {
                 continue;
@@ -123,29 +128,6 @@ internal static partial class ActionPromptBuilder
     private static bool HasMoveUnitPromptPreventMoveToBase(MatchState state, string playerId, string sourceObjectId) =>
         BattlefieldLocalRules.PreventsMoveToBase(state, sourceObjectId);
 
-    private static bool HasMoveUnitPromptRoamPermission(
-        MatchState state,
-        string playerId,
-        string sourceObjectId,
-        PlayerZones zones)
-    {
-        if (!zones.Battlefields.Contains(sourceObjectId, StringComparer.Ordinal)
-            || !state.CardObjects.TryGetValue(sourceObjectId, out var sourceState))
-        {
-            return false;
-        }
-
-        return sourceState.Tags.Contains(MoveUnitRoamKeyword, StringComparer.Ordinal)
-            || sourceState.UntilEndOfTurnEffects.Contains(MoveUnitRoamOptionalCost, StringComparer.Ordinal)
-            || HasSourceObjectFilteredPromptKeyword(state, sourceState, MoveUnitRoamKeyword)
-            || HasFriendlyFilteredUnitsGrantedKeyword(
-                state,
-                sourceObjectId,
-                sourceState,
-                MoveUnitRoamKeyword)
-            || BattlefieldLocalRules.GrantsKeyword(state, sourceObjectId, MoveUnitRoamKeyword);
-    }
-
     private static IEnumerable<ActionPromptChoiceDto> MoveUnitBaronNestDestinationChoices(
         MatchState state,
         string playerId,
@@ -168,29 +150,6 @@ internal static partial class ActionPromptBuilder
             .Where(choice => !string.Equals(choice.Id, origin, StringComparison.Ordinal))
             .GroupBy(choice => choice.Id, StringComparer.Ordinal)
             .Select(group => group.First());
-    }
-
-    private static bool HasSourceObjectFilteredPromptKeyword(
-        MatchState state,
-        CardObjectState sourceState,
-        string keyword)
-    {
-        if (!sourceState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            || sourceState.IsFaceDown)
-        {
-            return false;
-        }
-
-        return StaticAuraSpecRules.GetStaticAuras(sourceState.CardNo)
-            .Where(StaticAuraSpecRules.IsSourceObjectKeywordStaticAura)
-            .Where(aura => string.IsNullOrWhiteSpace(aura.TargetFilter)
-                || StaticAuraSpecRules.TargetMatchesFilter(aura, sourceState))
-            .Where(aura => !aura.RequiredPlayerExperience.HasValue
-                || (!string.IsNullOrWhiteSpace(sourceState.ControllerId)
-                    && state.PlayerExperience.TryGetValue(sourceState.ControllerId, out var experience)
-                    && experience >= aura.RequiredPlayerExperience.Value))
-            .Any(aura => aura.GrantedKeyword is { Length: > 0 } grantedKeyword
-                && CardCombatKeywordRules.KeywordAmount([grantedKeyword], keyword) > 0);
     }
 
     private static bool HasBattlefieldAllUnitsGrantedKeywordStaticAura(string? cardNo, string keyword)
@@ -1994,23 +1953,4 @@ internal static partial class ActionPromptBuilder
             && behavior.RequiredTargetCount > 0;
     }
 
-    private static bool PublicFieldFriendlyPromptKeywordAuraAppliesToParticipant(
-        StaticAuraSpec aura,
-        string sourceObjectId,
-        string targetObjectId,
-        CardObjectState target)
-    {
-        if (target.IsFaceDown)
-        {
-            return false;
-        }
-
-        if (string.Equals(aura.TargetScope, StaticAuraTargetScopes.OtherFriendlyUnits, StringComparison.Ordinal))
-        {
-            return !string.Equals(sourceObjectId, targetObjectId, StringComparison.Ordinal);
-        }
-
-        return string.Equals(aura.TargetScope, StaticAuraTargetScopes.FriendlyFilteredUnits, StringComparison.Ordinal)
-            && StaticAuraSpecRules.TargetMatchesFilter(aura, target);
-    }
 }

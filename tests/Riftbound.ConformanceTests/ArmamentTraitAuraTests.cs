@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -92,6 +93,15 @@ public sealed partial class ArmamentTraitAuraTests
         await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF"));
         for (var i = 0; i < 4 && game.State.FocusPlayerId is { } focus; i++) await game.Act(focus, new PassFocusCommand());
         Assert.True(Has(game, "ALLY", "游走")); Assert.True(Has(game, "FRIEND", "游走"));
+        var candidate = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.MoveUnit && c.Enabled);
+        var routes = JsonSerializer.SerializeToElement(candidate.Metadata, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            .GetProperty("sourceRequirements").EnumerateArray();
+        var route = Assert.Single(routes, r => r.GetProperty("sourceObjectId").GetString() == "FRIEND"
+            && r.GetProperty("mode").GetString() == "ROAM");
+        Assert.Contains(route.GetProperty("destinationChoices").EnumerateArray(),
+            choice => choice.GetProperty("id").GetString() == move.Destination);
+        move = move with { Origin = route.GetProperty("origin").GetString()!,
+            OptionalCosts = route.GetProperty("requiredOptionalCosts").Deserialize<string[]>() };
         await game.Act("P1", move); Assert.Equal("OTHER", game.State.ObjectLocations["FRIEND"].BattlefieldObjectId);
         Assert.False(Has(game, "FRIEND", "游走")); Assert.True(Has(game, "ALLY", "游走")); await game.Replay();
     }
