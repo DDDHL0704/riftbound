@@ -5,7 +5,7 @@ namespace Riftbound.Engine;
 public sealed partial class CoreRuleEngine
 {
     // A public permanent can grant keywords to friendly units at its current
-    // battlefield, including itself when it is also a unit (CN356.2, CN359.3.f.2).
+    // battlefield, including itself when it is also a unit (CN365.1, CN359.3.f.2).
     internal static IEnumerable<(string SourceId, string InstanceId, string CardNo, StaticAuraSpec Aura)> SameBattlefieldFriendlyKeywordAuras(
         MatchState state, CardObjectState target)
     {

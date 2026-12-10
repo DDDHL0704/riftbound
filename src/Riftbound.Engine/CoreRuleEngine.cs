@@ -19176,7 +19176,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && IsBattlefieldCardObject(cardObject);
     }
 
-    private static bool HasRoamPermission(
+    // CN144.4.c.1 / CN810.1: prompts and movement execution read the same live permission.
+    internal static bool HasRoamPermission(
         MatchState state,
         string playerId,
         string sourceObjectId,

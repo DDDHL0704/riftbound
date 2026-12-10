@@ -738,22 +738,9 @@ internal static partial class ActionPromptBuilder
                     .GroupBy(choice => choice.Id, StringComparer.Ordinal)
                     .Select(group => group.First())
             ],
-            "MOVE_UNIT" => MoveUnitDestinationChoices(state, playerId),
             "DECLARE_BATTLE" => DeclareBattleDestinationChoices(state, playerId),
             _ => null
         };
-    }
-
-    private static IReadOnlyList<ActionPromptChoiceDto>? MoveUnitDestinationChoices(
-        MatchState state,
-        string playerId)
-    {
-        var choices = MoveUnitSourceRequirements(state, playerId)
-            .SelectMany(requirement => requirement.DestinationChoices)
-            .GroupBy(choice => choice.Id, StringComparer.Ordinal)
-            .Select(group => group.First())
-            .ToArray();
-        return choices.Length == 0 ? null : choices;
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto>? PlayCardDestinationChoices(MatchState state, string playerId)
@@ -858,25 +845,12 @@ internal static partial class ActionPromptBuilder
         {
             "PLAY_CARD" => PlayCardOptionalCostChoices(state, playerId),
             "REVEAL_CARD" => RevealCardOptionalCostChoices(state, playerId),
-            "MOVE_UNIT" => MoveUnitOptionalCostChoices(state, playerId),
             "ASSEMBLE_EQUIPMENT" => AssembleEquipmentOptionalCostChoices(state, playerId),
             "DECLARE_BATTLE" => DeclareBattleOptionalCostChoices(state, playerId),
             "ACTIVATE_ABILITY" => ActivateAbilityOptionalCostChoices(state, playerId),
             "LEGEND_ACT" => LegendActionOptionalCostChoices(state, playerId),
             _ => null
         };
-    }
-
-    private static IReadOnlyList<ActionPromptChoiceDto>? MoveUnitOptionalCostChoices(
-        MatchState state,
-        string playerId)
-    {
-        var choices = MoveUnitSourceRequirements(state, playerId)
-            .SelectMany(requirement => requirement.OptionalCostChoices)
-            .GroupBy(choice => choice.Id, StringComparer.Ordinal)
-            .Select(group => group.First())
-            .ToArray();
-        return choices.Length == 0 ? null : choices;
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto>? AssembleEquipmentOptionalCostChoices(
@@ -1905,7 +1879,6 @@ internal static partial class ActionPromptBuilder
                 ["destination"] = "rune-deck-bottom"
             },
             "ACTIVATE_ABILITY" => ActivateAbilityMetadataFor(state, playerId),
-            "MOVE_UNIT" => MoveUnitMetadataFor(state, playerId),
             "ASSEMBLE_EQUIPMENT" => AssembleEquipmentMetadataFor(state, playerId),
             "DECLARE_BATTLE" => DeclareBattleMetadataFor(state, playerId),
             "ASSIGN_COMBAT_DAMAGE" => AssignCombatDamageMetadataFor(state, playerId),

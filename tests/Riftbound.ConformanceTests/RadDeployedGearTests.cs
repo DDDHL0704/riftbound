@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -61,13 +62,126 @@ public sealed class RadDeployedGearTests
     {
         var state = Put(Create(), "CARD", Portal, "P1", "BATTLEFIELD", "BF");
         state = RadUnitEffectTestFixture.Place(state, "ALLY", "P1", "BATTLEFIELD", "BF");
-        var move = new MoveUnitCommand("ALLY", "BATTLEFIELD:BF", "BATTLEFIELD:OTHER", ["ROAM"]);
-        await Reject(RadUnitEffectTestFixture.Place(state, "CARD", "P2", "BATTLEFIELD", "BF"), "P1", move);
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "BF");
+        state = Put(state, "ELSEWHERE", "OGN·219/298", "P1", "BATTLEFIELD", "OTHER");
         var game = new Driver(state);
+        var routes = MoveRoutes(game, "P1");
+        Assert.Contains(routes, route => IsReturnToBase(route, "ALLY"));
+        var roam = Assert.Single(routes, route => route.GetProperty("mode").GetString() == "ROAM");
+        Assert.Equal("ALLY", roam.GetProperty("sourceObjectId").GetString());
+        Assert.Equal("BATTLEFIELD:BF", roam.GetProperty("origin").GetString());
+        Assert.Contains(routes, route => IsReturnToBase(route, "ELSEWHERE"));
+        var destination = Assert.Single(roam.GetProperty("destinationChoices").EnumerateArray(),
+            choice => choice.GetProperty("id").GetString() == "BATTLEFIELD:OTHER");
+        Assert.DoesNotContain(roam.GetProperty("destinationChoices").EnumerateArray(),
+            choice => choice.GetProperty("id").GetString() == "BATTLEFIELD:BF");
+        var costs = roam.GetProperty("requiredOptionalCosts").Deserialize<string[]>();
+        Assert.Equal(new[] { "ROAM" }, costs);
+        Assert.Equal("ROAM", Assert.Single(roam.GetProperty("optionalCostChoices").EnumerateArray()).GetProperty("id").GetString());
+        var move = new MoveUnitCommand(roam.GetProperty("sourceObjectId").GetString()!,
+            roam.GetProperty("origin").GetString()!, destination.GetProperty("id").GetString()!, costs);
+        var enemyRoutes = MoveRoutes(new Driver(state with { ActivePlayerId = "P2", TurnPlayerId = "P2" }), "P2");
+        Assert.Contains(enemyRoutes, route => IsReturnToBase(route, "ENEMY"));
+        Assert.DoesNotContain(enemyRoutes, route => route.GetProperty("mode").GetString() == "ROAM");
+        Assert.DoesNotContain(routes, route => route.GetProperty("sourceObjectId").GetString() == "ELSEWHERE"
+            && route.GetProperty("mode").GetString() == "ROAM");
+
+        var heldPortal = RadUnitEffectTestFixture.Place(state, "CARD", "P2", "BATTLEFIELD", "BF");
+        Assert.DoesNotContain(MoveRoutes(new Driver(heldPortal), "P1"),
+            route => route.GetProperty("sourceObjectId").GetString() == "ALLY"
+                && route.GetProperty("mode").GetString() == "ROAM");
+        var destroyedPortal = RadUnitEffectTestFixture.Place(state, "CARD", "P1", "GRAVEYARD");
+        Assert.DoesNotContain(MoveRoutes(new Driver(destroyedPortal), "P1"),
+            route => route.GetProperty("sourceObjectId").GetString() == "ALLY"
+                && route.GetProperty("mode").GetString() == "ROAM");
+
+        await Reject(RadUnitEffectTestFixture.Place(game.State, "CARD", "P2", "BATTLEFIELD", "BF"), "P1", move);
+        await Reject(game.State, "P1", move with { SourceObjectId = "ELSEWHERE", Origin = "BATTLEFIELD:OTHER", Destination = "BATTLEFIELD:BF" });
+
         await game.Act("P1", move);
         Assert.Equal("OTHER", game.State.ObjectLocations["ALLY"].BattlefieldObjectId);
+        Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
         await game.Replay();
     }
+
+    [Fact]
+    public async Task OpponentHoldDestroysThePortalAndItsLaterOccupantsHaveNoRoamRoute()
+    {
+        var state = Put(Create(), "CARD", Portal, "P1", "BATTLEFIELD", "OTHER");
+        var game = new Driver(state);
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Equal("DEPLOYMENT_OPPONENT_HELD_DESTROY", Assert.Single(game.State.StackItems).HeldContext!.Kind);
+        await game.Top();
+        Assert.Contains("CARD", game.State.PlayerZones["P1"].Graveyard);
+        await game.Act("P2", new EndTurnCommand());
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        for (var pass = 0; pass < 4 && game.State.FocusPlayerId is { } focus; pass++)
+            await game.Act(focus, new PassFocusCommand());
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        var routes = MoveRoutes(game, "P1");
+        Assert.Contains(routes, route => IsReturnToBase(route, "ALLY"));
+        Assert.DoesNotContain(routes, route => route.GetProperty("sourceObjectId").GetString() == "ALLY"
+            && route.GetProperty("mode").GetString() == "ROAM");
+        await Reject(game.State, "P1", new MoveUnitCommand("ALLY", "BATTLEFIELD:OTHER", "BATTLEFIELD:BF", ["ROAM"]));
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task PortalReadySkillOffersAllThreeFriendlyUnitsHereASimultaneousPromptMove()
+    {
+        var state = RadUnitEffectTestFixture.Place(Hand(Portal), "ALLY", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "SECOND", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "THIRD", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = state with
+        {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects)
+            {
+                ["ALLY"] = state.CardObjects["ALLY"] with { IsExhausted = true }
+            },
+            RunePools = new Dictionary<string, RunePool>(state.RunePools)
+            {
+                ["P1"] = new(30, 0, new Dictionary<string, int> { ["orange"] = 1 })
+            }
+        };
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("CARD", Portal, [], Destination: "BATTLEFIELD:BF"));
+        await Choose(game, ["ALLY"]);
+        await Pay(game, true);
+        await game.Top();
+        for (var pass = 0; pass < 4 && game.State.FocusPlayerId is { } focus; pass++)
+            await game.Act(focus, new PassFocusCommand());
+        Assert.False(game.State.CardObjects["ALLY"].IsExhausted);
+
+        var routes = MoveRoutes(game, "P1").Where(route => route.GetProperty("mode").GetString() == "ROAM").ToArray();
+        Assert.Equal(new[] { "ALLY", "SECOND", "THIRD" },
+            routes.Select(route => route.GetProperty("sourceObjectId").GetString()).Order(StringComparer.Ordinal));
+        var route = routes[0];
+        var destination = Assert.Single(route.GetProperty("destinationChoices").EnumerateArray(),
+            choice => choice.GetProperty("id").GetString() == "BATTLEFIELD:OTHER");
+        var units = routes.Select(item => item.GetProperty("sourceObjectId").GetString()!).ToArray();
+        await game.Act("P1", new MoveUnitCommand(units[0], route.GetProperty("origin").GetString()!,
+            destination.GetProperty("id").GetString()!,
+            route.GetProperty("requiredOptionalCosts").Deserialize<string[]>(), units));
+        Assert.All(units, unit =>
+        {
+            Assert.Equal("OTHER", game.State.ObjectLocations[unit].BattlefieldObjectId);
+            Assert.True(game.State.CardObjects[unit].IsExhausted);
+        });
+        await game.Replay();
+    }
+
+    private static JsonElement.ArrayEnumerator MoveRoutes(Driver game, string player)
+    {
+        var move = Assert.Single(game.PromptFor(player).Candidates!,
+            candidate => candidate.Enabled && candidate.Action == CommandTypes.MoveUnit);
+        return JsonSerializer.SerializeToElement(move.Metadata, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            .GetProperty("sourceRequirements").EnumerateArray();
+    }
+
+    private static bool IsReturnToBase(JsonElement route, string unit)
+        => route.GetProperty("sourceObjectId").GetString() == unit
+            && route.GetProperty("mode").GetString() == "BATTLEFIELD_TO_BASE";
 
     [Theory]
     [InlineData(true)] [InlineData(false)]
