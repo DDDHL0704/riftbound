@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { client, isQuickRoom, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
@@ -15,13 +15,19 @@ import { CitySetup } from "./CitySetup";
 import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, OPENING_LABEL, OPENING_RULES, openingTag, type OpeningRule } from "../game/opening";
 import { sameAsSubmitted } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
-import { chosenDeckId, DeckChip, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
+import { chosenDeckId, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
 import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords } from "./Profile";
+import { Gallery } from "./Gallery";
+import { DeckLibrary } from "./DeckLibrary";
+import { resetGuide, SettingsPanel } from "./Guide";
 import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile } from "../game/types";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
+
+// Quick and ranked matches use the standard opening, whose only compensation is the second player's extra rune.
+const SECOND_PLAYER_RULE = "后手补偿：第一个回合召出 3 张符文，平时 2 张";
 
 type Mode = "ranked" | "quick" | "friend" | "practice" | "sealed";
 
@@ -62,8 +68,10 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   // The deck the player brings to a quick match, a room or practice; rooms start with it (see SetupScreen).
   const { all: decks, loaded } = useAllDecks(state.server);
   const [deckId, setDeckId] = useState(chosenDeckId);
-  const [shelf, setShelf] = useState(false);
   const [editing, setEditing] = useState<CustomDeck | null>(null);
+  // The card gallery and the deck library replace the lobby while open; settings open over it.
+  const [view, setView] = useState<"lobby" | "gallery" | "decks">("lobby");
+  const [settings, setSettings] = useState(false);
   const [importing, setImporting] = useState(false);
   // A deck that is gone (deleted, or never chosen) falls back to the first one that can be played.
   const deck = decks.find((d) => d.id === deckId) ?? decks.find((d) => !deckProblem(d));
@@ -127,12 +135,19 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   // Six packs of one set stay the official room; any other count is sent as a one-set pack list.
   const singlePacks = packCount === OFFICIAL_PACKS ? undefined : [{ setCode: sealedSet, count: packCount }];
   const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
-  const chip = (
-    <>
-      <DeckChip deck={deck} open={shelf} disabled={matching} onToggle={() => setShelf(!shelf)} />
-      {problem && <span className="warn small tray__bad">这套卡组还不完整：{problem}</span>}
-    </>
-  );
+  const editDeck = (d: PreconstructedDeck) => setEditing("custom" in d ? (d as CustomDeck) : newDeckFrom(d));
+
+  useEffect(() => {
+    if (!settings) return;
+    const close = () => setSettings(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [settings]);
 
   if (editing)
     return (
@@ -144,6 +159,20 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         }}
       />
     );
+  if (view === "gallery") return <Gallery onClose={() => setView("lobby")} />;
+  if (view === "decks")
+    return (
+      <DeckLibrary
+        decks={decks}
+        chosen={deck?.id}
+        onChoose={(id) => {
+          choose(id);
+          setView("lobby");
+        }}
+        onEdit={setEditing}
+        onClose={() => setView("lobby")}
+      />
+    );
 
   return (
     <main className="gate gate--lobby">
@@ -152,6 +181,22 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       <div className="lobby">
         <header className="lobby__bar">
           <h1 className="gate__title lobby__title">符文战场</h1>
+          <nav className="lobby__nav">
+            <button onClick={() => setView("gallery")}>卡牌图鉴</button>
+            <button onClick={() => setView("decks")}>我的卡组</button>
+            <span className="lobby__settings">
+              <button
+                aria-expanded={settings}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSettings(!settings);
+                }}
+              >
+                设置
+              </button>
+              {settings && <SettingsPanel onClose={() => setSettings(false)} />}
+            </span>
+          </nav>
           <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
         </header>
         <Unfinished handle={state.handle} disabled={matching} />
@@ -194,7 +239,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         </div>
         <div className="tray" style={vars({ "--n": modes.length, "--sel": modes.findIndex((m) => m.id === mode) })}>
           <div id="tray-ranked" role="tabpanel" aria-labelledby="mode-ranked" className="tray__panel" hidden={mode !== "ranked"}>
-            {chip}
+            <p className="tray__rule">{SECOND_PLAYER_RULE}</p>
             {matching ? (
               <>
                 <span className="tray__wait">
@@ -211,7 +256,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             )}
           </div>
           <div id="tray-quick" role="tabpanel" aria-labelledby="mode-quick" className="tray__panel" hidden={mode !== "quick"}>
-            {chip}
+            <p className="tray__rule">{SECOND_PLAYER_RULE}</p>
             {matching ? (
               <>
                 <span className="tray__wait">
@@ -228,7 +273,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             )}
           </div>
           <div id="tray-friend" role="tabpanel" aria-labelledby="mode-friend" className="tray__panel" hidden={mode !== "friend"}>
-            {chip}
             <RulePicker value={roomRule} onChange={setRoomRule} />
             <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
             <button className="btn btn--primary tray__go" disabled={matching || blocked} onClick={() => void client.createRoom(roomRule, roomBestOf)}>
@@ -247,7 +291,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               </button>
             </form>
           </div>
-          <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} chip={chip} />
+          <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} />
           {sets.length > 0 && (
             <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
               <Seg
@@ -306,26 +350,20 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               )}
             </div>
           )}
-          {shelf && mode !== "sealed" && !matching && (
-            <section className="shelf" aria-label="卡组">
-              <DeckGrid
-                decks={decks}
-                selected={deck?.id}
-                onPick={(id) => {
-                  choose(id);
-                  setShelf(false);
-                }}
-              />
-              <div className="shelf__tools">
+          {mode !== "sealed" && (
+            <section className="tray__decks" aria-label="卡组">
+              <DeckGrid decks={decks} selected={deck?.id} disabled={matching} compact onPick={choose} />
+              <div className="tray__tools">
+                {problem && <span className="warn small tray__bad">这套卡组还不完整：{problem}</span>}
                 {deck && (
-                  <button className="btn btn--ghost" onClick={() => setEditing("custom" in deck ? (deck as CustomDeck) : newDeckFrom(deck))}>
-                    {"custom" in deck ? "编辑卡组" : "复制并编辑"}
+                  <button className="btn btn--ghost btn--small" disabled={matching} onClick={() => editDeck(deck)}>
+                    {"custom" in deck ? "编辑这套" : "复制并编辑"}
                   </button>
                 )}
-                <button className="btn btn--ghost" onClick={() => setEditing(newDeckFrom())}>
+                <button className="btn btn--ghost btn--small" disabled={matching} onClick={() => setEditing(newDeckFrom())}>
                   新建卡组
                 </button>
-                <button className="btn btn--ghost" aria-expanded={importing} onClick={() => setImporting(!importing)}>
+                <button className="btn btn--ghost btn--small" disabled={matching} aria-expanded={importing} onClick={() => setImporting(!importing)}>
                   导入卡组
                 </button>
               </div>
@@ -341,6 +379,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             </section>
           )}
         </div>
+        {records.profile && <FirstSteps profile={records.profile} disabled={matching || blocked} />}
+        {records.ladder && records.profile && <SeasonBar ladder={records.ladder} profile={records.profile} />}
         <Records matches={records.matches} ladder={records.ladder} handle={state.handle} onOpen={setViewing} />
       </div>
       {viewing && (
@@ -488,7 +528,7 @@ function Records({ matches, ladder, handle, onOpen }: { matches: PlayerMatch[]; 
     <section className="records">
       {ladder && (
         <div>
-          <h2>{seasonName(ladder.season.id)}天梯</h2>
+          <h2>天梯</h2>
           {ladder.entries.length ? (
             <ol className="records__board ladder">
               {ladder.entries.map(row)}
@@ -509,6 +549,106 @@ function Records({ matches, ladder, handle, onOpen }: { matches: PlayerMatch[]; 
           </ul>
         </div>
       )}
+    </section>
+  );
+}
+
+// Where each tier starts (Ladder.Tier on the server); 王者 is the top three of 大师, so it has no score of its own.
+// 黑铁 has no floor; the bar measures it from 800.
+const TIER_FLOORS: [string, number][] = [
+  ["黑铁", 800],
+  ["青铜", 900],
+  ["白银", 1000],
+  ["黄金", 1100],
+  ["铂金", 1200],
+  ["钻石", 1300],
+  ["大师", 1450],
+];
+
+/** How far the player is through their tier, and what the next step asks. */
+function tierProgress(rating: number, tier: string) {
+  const i = TIER_FLOORS.findIndex(([name]) => name === tier);
+  if (tier === "王者") return { share: 1, next: "本赛季最高段位" };
+  if (i < 0 || i === TIER_FLOORS.length - 1) return { share: 1, next: "大师前三名即为王者" };
+  const [, floor] = TIER_FLOORS[i];
+  const [nextName, nextFloor] = TIER_FLOORS[i + 1];
+  return { share: Math.min(1, Math.max(0, (rating - floor) / (nextFloor - floor))), next: `再得 ${nextFloor - rating} 分升${nextName}` };
+}
+
+/** This season: its days left, the player's tier with how far to the next, and their ranked record this month. */
+function SeasonBar({ ladder, profile }: { ladder: Ladder; profile: PlayerProfile }) {
+  const days = Math.max(0, Math.ceil((new Date(ladder.season.endsAtUtc).getTime() - Date.now()) / 86_400_000));
+  const { share, next } = tierProgress(profile.rating, profile.tier);
+  const s = profile.season;
+  return (
+    <section className="season" aria-label="赛季">
+      <div className="season__when">
+        <h2>{seasonName(ladder.season.id)}赛季</h2>
+        <span>还剩 {days} 天</span>
+      </div>
+      <div className="season__tier">
+        <span className={tierClass(profile.tier)}>{profile.tier}</span>
+        <b>{profile.rating}</b>
+        <span className="season__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
+          <i style={{ width: `${share * 100}%` }} />
+        </span>
+        <span className="season__next">{next}</span>
+      </div>
+      <div className="season__record">
+        <b className="records__win">{s.wins}</b> 胜 <b className="records__loss">{s.losses}</b> 负
+        {profile.rank != null && <span>第 {profile.rank} 名</span>}
+      </div>
+    </section>
+  );
+}
+
+const FIRST_STEPS_KEY = "riftbound.web.firstStepsDone";
+const FIRST_STEPS_ART = "UNL-231/219";
+
+/**
+ * For a player with fewer than three finished matches: one game against the easy computer, with the table tour
+ * shown again from its start. It goes away by itself after three matches, or when dismissed.
+ */
+function FirstSteps({ profile, disabled }: { profile: PlayerProfile; disabled: boolean }) {
+  const [done, setDone] = useState(() => {
+    try {
+      return localStorage.getItem(FIRST_STEPS_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [starting, setStarting] = useState(false);
+  if (done || profile.totalMatches >= 3) return null;
+  const dismiss = () => {
+    setDone(true);
+    try {
+      localStorage.setItem(FIRST_STEPS_KEY, "1");
+    } catch {
+      /* gone for this visit */
+    }
+  };
+  const art = cardInfo(FIRST_STEPS_ART)?.image;
+  return (
+    <section className="firststeps">
+      {art && <img className="firststeps__art" src={art} alt="" draggable={false} />}
+      <div className="firststeps__text">
+        <h2>第一次玩符文战场？</h2>
+        <p>先和简单难度的电脑打一局，桌上会逐个介绍每个区域怎么用。</p>
+      </div>
+      <button
+        className="btn btn--primary"
+        disabled={disabled || starting}
+        onClick={() => {
+          setStarting(true);
+          resetGuide();
+          void startPractice("easy", "random", "STANDARD").finally(() => setStarting(false));
+        }}
+      >
+        {starting ? "正在准备…" : "开始新手对局"}
+      </button>
+      <button className="btn btn--ghost" onClick={dismiss}>
+        不用了
+      </button>
     </section>
   );
 }
@@ -747,7 +887,7 @@ export function Seat({ name, deck, ready, self }: { name?: string; deck?: boolea
 }
 
 /** Practice against the computer: it joins a fresh room with a preconstructed deck. */
-function PracticeTray({ server, disabled, hidden, chip }: { server: string; disabled: boolean; hidden: boolean; chip: ReactNode }) {
+function PracticeTray({ server, disabled, hidden }: { server: string; disabled: boolean; hidden: boolean }) {
   const [level, setLevel] = useState<Level>("normal");
   const [deckId, setDeckId] = useState("random");
   const decks = usePreconstructed(server, true);
@@ -755,7 +895,6 @@ function PracticeTray({ server, disabled, hidden, chip }: { server: string; disa
   const [rule, setRule] = useState<OpeningRule>("STANDARD");
   return (
     <div id="tray-practice" role="tabpanel" aria-labelledby="mode-practice" className="tray__panel" hidden={hidden}>
-      {chip}
       <Seg label="难度" value={level} options={(Object.keys(LEVEL_LABEL) as Level[]).map((l) => [l, LEVEL_LABEL[l], LEVEL_HINT[l]] as const)} onChange={setLevel} />
       <select className="input tray__select" value={deckId} onChange={(e) => setDeckId(e.target.value)} aria-label="电脑卡组">
         <option value="random">电脑随机卡组</option>
