@@ -78,7 +78,7 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
                 }
 
                 var roomId = NormalizeRoomId(roomIdFactory());
-                var session = await sessions.GetOrCreateAsync(roomId, cancellationToken).ConfigureAwait(false);
+                var session = await sessions.GetOrCreateQuickRoomAsync(roomId, cancellationToken).ConfigureAwait(false);
                 if (session.OpeningRule != OpeningRules.Standard || session.RewindAllowed)
                     throw new InvalidOperationException("快速匹配只支持关闭回退的标准开局房间。");
                 var opponentSession = await session.EnsurePlayerAsync(opponentPlayerId, cancellationToken)

@@ -1,0 +1,105 @@
+using System.Text.Json;
+using Npgsql;
+using Riftbound.CardCatalog;
+using Riftbound.Contracts;
+using Riftbound.Engine;
+using Riftbound.Persistence;
+
+internal static class RankedLadderSqlAcceptance
+{
+    internal static async Task RunAsync(NpgsqlDataSource dataSource, string output)
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        var room = "SQL-RANKED-" + suffix;
+        var legacyRoom = "SQL-LEGACY-" + suffix;
+        var alice = "alice-" + suffix;
+        var bob = "bob-" + suffix;
+        var clock = new TestClock(DateTimeOffset.Parse("2026-12-31T15:59:59Z"));
+        var results = new PostgresMatchResultStore(dataSource);
+        try
+        {
+            var registry = Registry();
+            var session = await registry.GetOrCreateAsync(room, MatchSessionOptions.ForRanked(alice, bob), default);
+            await session.EnsurePlayerAsync(alice, default);
+            await session.EnsurePlayerAsync(bob, default);
+            var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+            var deck = PreconstructedDeckCatalog.Build(catalog).Single(item => item.Id == "lillia-lowcurve").Decklist;
+            var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+            foreach (var player in new[] { alice, bob })
+                Check((await session.SubmitDeckAsync(player, "deck", submit, null, default)).Accepted, "ranked deck rejected");
+            foreach (var player in new[] { alice, bob })
+                Check((await session.ReadyAsync(player, "ready", null, default)).Accepted, "ranked ready rejected");
+            var finish = await session.SubmitAsync(bob, "resign", new SurrenderCommand(), null, default);
+            Check(finish.Accepted, finish.ErrorMessage ?? "ranked surrender rejected");
+
+            // No hub write is needed: the terminal journal command already settled the match.
+            var result = await results.GetMatchResultAsync(room, default);
+            Check(result is { Mode: "ranked" } && result.FinishedAtUtc == clock.GetUtcNow()
+                && result.Players.All(player => player.LegendCardNo == deck.LegendCardNo), "missing ranked journal result");
+            var december = LadderRules.SeasonAt(clock.GetUtcNow());
+            await results.SetAvatarAsync(alice, deck.LegendCardNo, default);
+            var page = await results.GetLadderAsync(december, 1, bob, default);
+            Check(page.Entries is [{ Rating: 1016 }] && page.Entries[0].AvatarCardNo == deck.LegendCardNo
+                && page.Me is { Rating: 984, Rank: 2 }, "incorrect ranked standings");
+
+            clock.Advance(TimeSpan.FromSeconds(1));
+            var restored = await Registry().GetOrCreateAsync(room, default);
+            Check(restored.SnapshotFor(alice).Ranked, "ranked marker lost on restore");
+            var duplicate = await restored.SubmitAsync(bob, "resign", new SurrenderCommand(), null, default);
+            Check(duplicate.Accepted, "restored ranked duplicate rejected");
+            var retry = MatchResultRecords.FromFinishedState(duplicate.State, clock.GetUtcNow());
+            var secondStore = new PostgresMatchResultStore(dataSource);
+            await Task.WhenAll(results.RecordFinalMatchResultAsync(retry, default).AsTask(),
+                secondStore.RecordMatchResultAsync(retry, default).AsTask());
+            var january = await secondStore.GetStandingAsync("2027-01", alice, default);
+            var archived = await secondStore.GetStandingAsync(december.Id, alice, default);
+            Check(january is { Rating: 1008, Rank: null, Wins: 0 } && archived is { Rating: 1016, Rank: 1, Wins: 1 },
+                "retry changed Elo or previous season standings");
+            Check((await secondStore.GetMatchResultAsync(room, default))!.Players.Single(player => player.PlayerId == alice)
+                .RatingChange is { Delta: 16, Season: "2026-12" }, "rating change did not survive restart");
+
+            await results.RecordMatchResultAsync(new(legacyRoom,
+                [new(alice, "P1", 8, true), new(bob, "P2", 0, false)], alice, clock.GetUtcNow()), default);
+            var recent = await results.ListMatchResultsForPlayerAsync(alice, 10, default);
+            Check(recent.Count == 2 && recent[0].Mode is null && recent[0].Players.All(player => player.LegendCardNo is null
+                && player.RatingChange is null), "legacy fields changed");
+            var legends = await results.ListPlayerLegendsAsync(alice, default);
+            Check(legends is [{ Matches: 1, Wins: 1 }] && legends[0].LegendCardNo == deck.LegendCardNo,
+                "legend stats counted legacy nulls");
+            await results.SetAvatarAsync(alice, null, default);
+            Check((await results.GetStandingAsync(december.Id, alice, default)).AvatarCardNo is null, "avatar was not cleared");
+
+            Directory.CreateDirectory(output);
+            await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { page, january, archived, legends }));
+        }
+        finally
+        {
+            await using var cleanup = dataSource.CreateCommand("""
+                delete from matches where match_id = @room or match_id = @legacy;
+                delete from ladder_standings where player_id = @alice or player_id = @bob;
+                delete from player_avatars where player_id = @alice;
+                """);
+            cleanup.Parameters.AddWithValue("room", room);
+            cleanup.Parameters.AddWithValue("legacy", legacyRoom);
+            cleanup.Parameters.AddWithValue("alice", alice);
+            cleanup.Parameters.AddWithValue("bob", bob);
+            await cleanup.ExecuteNonQueryAsync();
+        }
+
+        InMemoryMatchSessionRegistry Registry() => new(new CoreRuleEngine(), new PostgresMatchJournal(dataSource),
+            new PostgresMatchRecoveryStore(dataSource), new PostgresMatchPlayerStore(dataSource), MatchSessionOptions.Default,
+            timeProvider: clock);
+    }
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private sealed class TestClock(DateTimeOffset initial) : TimeProvider
+    {
+        private DateTimeOffset now = initial;
+        public override DateTimeOffset GetUtcNow() => now;
+        public void Advance(TimeSpan elapsed) => now += elapsed;
+    }
+}
