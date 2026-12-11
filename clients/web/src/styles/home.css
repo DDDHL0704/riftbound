@@ -173,16 +173,26 @@
 
 /* ---------- season: days left, the player's tier and its progress, the month's ranked record ---------- */
 
+/* The season, the ladder and the player's last matches share one panel: the season heads it, the two lists sit
+   side by side below. */
+.standing {
+  margin-top: 12px;
+  padding: 18px 24px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(30, 24, 48, 0.72);
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.25);
+}
+.standing > .records:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
 .season {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px 36px;
-  margin-top: 12px;
-  padding: 16px 22px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: rgba(30, 24, 48, 0.72);
 }
 .season__when h2 {
   margin: 0;
@@ -241,11 +251,9 @@
 .season__record span {
   margin-left: 14px;
 }
-/* The season heads the records below it, so those lose their own top rule. */
 .season + .records {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 0;
+  margin-top: 18px;
+  padding-top: 18px;
 }
 
 /* ---------- pages opened from the bar: the card gallery and the deck library ---------- */
@@ -426,6 +434,9 @@
     order: 3;
     width: 100%;
     margin-left: -14px;
+  }
+  .standing {
+    padding: 16px;
   }
   .season {
     grid-template-columns: 1fr;
