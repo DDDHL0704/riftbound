@@ -1,8 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Npgsql;
 using Riftbound.Engine;
 
@@ -21,16 +19,6 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<IMatchRecoveryStore>(NoopMatchRecoveryStore.Instance);
             services.AddSingleton<IMatchPlayerStore>(NoopMatchPlayerStore.Instance);
             services.AddSingleton<IMatchResultStore, InMemoryMatchResultStore>();
-            var accountsPath = configuration["Riftbound:Accounts:Path"];
-            if (string.IsNullOrWhiteSpace(accountsPath))
-            {
-                services.TryAddSingleton<IPlayerIdentityStore, InMemoryPlayerIdentityStore>();
-            }
-            else
-            {
-                services.TryAddSingleton<IPlayerIdentityStore>(provider => new FilePlayerIdentityStore(
-                    accountsPath, provider.GetRequiredService<ILogger<FilePlayerIdentityStore>>()));
-            }
             return services;
         }
 

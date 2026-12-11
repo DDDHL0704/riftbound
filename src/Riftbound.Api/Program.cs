@@ -78,6 +78,7 @@ if (messagePackEnabled)
                 options.SerializerOptions, json.Value.PayloadSerializerOptions));
 }
 builder.Services.AddRiftboundPersistence(builder.Configuration);
+builder.Services.TryAddSingleton<IPlayerIdentityStore, InMemoryPlayerIdentityStore>();
 builder.Services.AddSingleton<PlayerIdentityService>();
 builder.Services.AddSingleton<PlayerConnections>();
 builder.Services.AddSingleton<IRuleEngine, CoreRuleEngine>();
@@ -108,8 +109,6 @@ if (builder.Environment.IsDevelopment()
 }
 
 var app = builder.Build();
-// Load the file-backed accounts before the first connection.
-app.Services.GetRequiredService<IPlayerIdentityStore>();
 app.Logger.LogInformation("SignalR transport initialized. MessagePackEnabled={MessagePackEnabled} RedisBackplaneEnabled={RedisBackplaneEnabled}",
     messagePackEnabled, redisBackplaneEnabled);
 

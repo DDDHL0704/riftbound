@@ -55,6 +55,31 @@ public sealed class PlayerIdentityTests
     }
 
     [Fact]
+    public async Task ConcurrentRegisterKeepsOnlyTheWinningKey()
+    {
+        var service = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        const string firstKey = "first-account-key-1234";
+        const string secondKey = "second-account-key-5678";
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async Task<PlayerIdentityResult> RegisterWhenReleased(string key)
+        {
+            await start.Task;
+            return await service.RegisterAsync("Player", key, default);
+        }
+
+        var first = RegisterWhenReleased(firstKey);
+        var second = RegisterWhenReleased(secondKey);
+        start.SetResult();
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Equal(PlayerIdentityStatus.Registered, Assert.Single(results, result => result.Authenticated).Status);
+        Assert.Equal(PlayerIdentityStatus.HandleClaimed, Assert.Single(results, result => !result.Authenticated).Status);
+        Assert.True(await service.VerifyAsync("player", results[0].Authenticated ? firstKey : secondKey, default));
+        Assert.False(await service.VerifyAsync("player", results[0].Authenticated ? secondKey : firstKey, default));
+    }
+
+    [Fact]
     public async Task FirstClaimRegistersHandleAndAuthenticates()
     {
         var service = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
