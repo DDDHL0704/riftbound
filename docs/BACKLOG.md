@@ -14,6 +14,10 @@
 
 - [ ] 排位匹配、月度天梯和个人资料。接口和前端对接示例见 [#1076](https://github.com/DDDHL0704/riftbound/pull/1076)，分支 `y/ladder-profile`。
 
+## 大厅社交服务端（S 线）
+
+- [ ] 在线玩家、邀请对战和大厅聊天。Hub 接口与验收见 [#1083](https://github.com/DDDHL0704/riftbound/pull/1083)。好友和私聊在该 PR 合入后单独开发。
+
 ## 卡组对战三局两胜（D 线）
 
 - [x] 标准构筑三局两胜（[#1047](https://github.com/DDDHL0704/riftbound/pull/1047)，L2 全绿并已合入）。待确认：正式标准赛先后手与选战场的相对顺序。暂用官方开局测试说明的先确定先后手，再暗选战场流程。
