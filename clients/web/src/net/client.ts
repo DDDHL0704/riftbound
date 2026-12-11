@@ -118,6 +118,23 @@ function randomKey() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// The room a quick match put this tab in: its setup readies with the lobby's deck (SetupScreen).
+const QUICK_KEY = "riftbound.web.quickRoom";
+function markQuickRoom(roomId: string) {
+  try {
+    sessionStorage.setItem(QUICK_KEY, roomId);
+  } catch {
+    /* the room then waits for the ready button */
+  }
+}
+export function isQuickRoom(roomId: string) {
+  try {
+    return Boolean(roomId) && sessionStorage.getItem(QUICK_KEY) === roomId;
+  } catch {
+    return false;
+  }
+}
+
 export function defaultServer() {
   const fromQuery = new URLSearchParams(location.search).get("server");
   return fromQuery || import.meta.env.VITE_SERVER || "http://127.0.0.1:5088";
@@ -244,6 +261,7 @@ export class GameClient {
 
     connection.on("Joined", (m: ServerMessage<PlayerSession>) => {
       const session = m.payload;
+      if (this.state.phase === "matchmaking") markQuickRoom(m.roomId);
       this.set({ session, roomId: m.roomId, phase: "room" });
       save(this.ns, { server, handle: this.state.handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
     });
@@ -595,9 +613,10 @@ export class GameClient {
   /**
    * Sends intent bound to the prompt it answers; the server decides legality. `forPrompt` names the
    * prompt a selection was built from: once that prompt is gone the selection is stale, so it is
-   * dropped here instead of being sent under the newer prompt's identity.
+   * dropped here instead of being sent under the newer prompt's identity. `quiet` keeps a refusal off the
+   * screen, for commands the page sends on its own and tries again.
    */
-  async submit(cmd: Record<string, unknown>, forPrompt?: string): Promise<CommandReceipt | null> {
+  async submit(cmd: Record<string, unknown>, forPrompt?: string, quiet = false): Promise<CommandReceipt | null> {
     if (!this.connection || this.state.pending) return null;
     const prompt = this.state.prompt;
     if (forPrompt && prompt?.promptId !== forPrompt) {
@@ -614,11 +633,12 @@ export class GameClient {
         `web-${Date.now().toString(36)}-${++seq}`,
         body,
       );
-      if (!receipt.accepted) this.toast(readableError(receipt.errorCode, receipt.message));
-      else if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd);
+      if (!receipt.accepted) {
+        if (!quiet) this.toast(readableError(receipt.errorCode, receipt.message));
+      } else if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd);
       return receipt;
     } catch (error) {
-      this.toast(error instanceof Error ? error.message : "提交失败");
+      if (!quiet) this.toast(error instanceof Error ? error.message : "提交失败");
       return null;
     } finally {
       this.set({ pending: false });

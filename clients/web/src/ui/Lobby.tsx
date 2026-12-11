@@ -1,10 +1,10 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import { client, type ClientState } from "../net/client";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { client, isQuickRoom, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
 import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
 import { MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, packMixLabel, readPoolInfo } from "../game/sealed";
-import { deckProblems, newDeckFrom, parseDeck, saveDeck, useCustomDecks, type CustomDeck } from "../game/decks";
+import { deckProblems, newDeckFrom, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
 import { RoomCode } from "./RoomCode";
 import { preloadArt } from "../game/art";
@@ -15,6 +15,7 @@ import { CitySetup } from "./CitySetup";
 import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, OPENING_LABEL, OPENING_RULES, openingTag, type OpeningRule } from "../game/opening";
 import { sameAsSubmitted } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
+import { chosenDeckId, DeckChip, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
@@ -93,6 +94,23 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [mix, setMix] = useState<Record<string, number>>({});
   const [packCount, setPackCount] = useState(OFFICIAL_PACKS);
   const records = useRecords(state.server, state.handle);
+  // The deck the player brings to a quick match, a room or practice; rooms start with it (see SetupScreen).
+  const { all: decks, loaded } = useAllDecks(state.server);
+  const [deckId, setDeckId] = useState(chosenDeckId);
+  const [shelf, setShelf] = useState(false);
+  const [editing, setEditing] = useState<CustomDeck | null>(null);
+  const [importing, setImporting] = useState(false);
+  // A deck that is gone (deleted, or never chosen) falls back to the first one that can be played.
+  const deck = decks.find((d) => d.id === deckId) ?? decks.find((d) => !deckProblem(d));
+  const choose = (id: string) => {
+    setDeckId(id);
+    rememberDeck(id);
+  };
+  useEffect(() => {
+    if (loaded && deck && deck.id !== deckId) choose(deck.id);
+  }, [loaded, deck, deckId]);
+  const problem = deckProblem(deck);
+  const blocked = !deck || Boolean(problem);
 
   useEffect(() => {
     let alive = true;
@@ -128,7 +146,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const modes = MODES.filter((m) => m.id !== "sealed" || sets.length > 0);
   // While a search runs the quick-match tray stays open, since that is where it is cancelled.
   const mode: Mode = matching ? "quick" : modes.some((m) => m.id === picked) ? picked : "quick";
-  const choose = (m: Mode) => {
+  const pickMode = (m: Mode) => {
     setPicked(m);
     localStorage.setItem(MODE_KEY, m);
   };
@@ -143,6 +161,23 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   // Six packs of one set stay the official room; any other count is sent as a one-set pack list.
   const singlePacks = packCount === OFFICIAL_PACKS ? undefined : [{ setCode: sealedSet, count: packCount }];
   const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
+  const chip = (
+    <>
+      <DeckChip deck={deck} open={shelf} disabled={matching} onToggle={() => setShelf(!shelf)} />
+      {problem && <span className="warn small tray__bad">这套卡组还不完整：{problem}</span>}
+    </>
+  );
+
+  if (editing)
+    return (
+      <DeckBuilder
+        initial={editing}
+        onClose={() => {
+          choose(editing.id);
+          setEditing(null);
+        }}
+      />
+    );
 
   return (
     <main className="gate gate--lobby">
@@ -183,7 +218,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 className="mode"
                 style={vars({ "--i": i, "--origin": m.origin })}
                 disabled={matching && m.id !== "quick"}
-                onClick={() => choose(m.id)}
+                onClick={() => pickMode(m.id)}
               >
                 {art && <img className="mode__art" src={art} alt="" draggable={false} />}
                 <span className="mode__name">{m.name}</span>
@@ -193,6 +228,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         </div>
         <div className="tray" style={vars({ "--n": modes.length, "--sel": modes.findIndex((m) => m.id === mode) })}>
           <div id="tray-quick" role="tabpanel" aria-labelledby="mode-quick" className="tray__panel" hidden={mode !== "quick"}>
+            {chip}
             {matching ? (
               <>
                 <span className="tray__wait">
@@ -203,31 +239,32 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </button>
               </>
             ) : (
-              <button className="btn btn--primary tray__go" onClick={() => void client.quickMatch()}>
+              <button className="btn btn--primary tray__go" disabled={blocked} onClick={() => void client.quickMatch()}>
                 开始匹配
               </button>
             )}
           </div>
           <div id="tray-friend" role="tabpanel" aria-labelledby="mode-friend" className="tray__panel" hidden={mode !== "friend"}>
+            {chip}
             <RulePicker value={roomRule} onChange={setRoomRule} />
             <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
-            <button className="btn btn--primary tray__go" disabled={matching} onClick={() => void client.createRoom(roomRule, roomBestOf)}>
+            <button className="btn btn--primary tray__go" disabled={matching || blocked} onClick={() => void client.createRoom(roomRule, roomBestOf)}>
               创建房间
             </button>
             <form
               className="tray__join"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (code.trim()) void client.joinRoom(code.trim().toUpperCase());
+                if (code.trim() && !blocked) void client.joinRoom(code.trim().toUpperCase());
               }}
             >
               <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="房间号" aria-label="房间号" />
-              <button className="btn" type="submit" disabled={matching || !code.trim()}>
+              <button className="btn" type="submit" disabled={matching || blocked || !code.trim()}>
                 加入房间
               </button>
             </form>
           </div>
-          <PracticeTray server={state.server} disabled={matching} hidden={mode !== "practice"} />
+          <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} chip={chip} />
           {sets.length > 0 && (
             <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
               <Seg
@@ -285,6 +322,40 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </p>
               )}
             </div>
+          )}
+          {shelf && mode !== "sealed" && !matching && (
+            <section className="shelf" aria-label="卡组">
+              <DeckGrid
+                decks={decks}
+                selected={deck?.id}
+                onPick={(id) => {
+                  choose(id);
+                  setShelf(false);
+                }}
+              />
+              <div className="shelf__tools">
+                {deck && (
+                  <button className="btn btn--ghost" onClick={() => setEditing("custom" in deck ? (deck as CustomDeck) : newDeckFrom(deck))}>
+                    {"custom" in deck ? "编辑卡组" : "复制并编辑"}
+                  </button>
+                )}
+                <button className="btn btn--ghost" onClick={() => setEditing(newDeckFrom())}>
+                  新建卡组
+                </button>
+                <button className="btn btn--ghost" aria-expanded={importing} onClick={() => setImporting(!importing)}>
+                  导入卡组
+                </button>
+              </div>
+              {importing && (
+                <ImportDeck
+                  onCancel={() => setImporting(false)}
+                  onImported={(d) => {
+                    setImporting(false);
+                    setEditing(d);
+                  }}
+                />
+              )}
+            </section>
           )}
         </div>
         <Records matches={records.matches} board={records.board} handle={state.handle} />
@@ -475,30 +546,28 @@ function Records({ matches, board, handle }: { matches: MatchRecord[]; board: Ra
 }
 
 export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot | null; prompt: Prompt | null }) {
-  const [decks, setDecks] = useState<PreconstructedDeck[]>([]);
+  const { all, loaded } = useAllDecks(state.server);
   // The deck a room was registered with survives a reload, so a sideboard room can still swap from the same pool.
+  // A new room starts with the deck chosen in the lobby.
   const deckKey = `riftbound.web.roomDeck.${state.roomId}`;
   const [deckId, setDeckId] = useState<string>(() => {
     try {
-      return sessionStorage.getItem(deckKey) ?? "";
+      return sessionStorage.getItem(deckKey) ?? chosenDeckId();
     } catch {
-      return "";
+      return chosenDeckId();
     }
   });
-  const custom = useCustomDecks();
   const [editing, setEditing] = useState<CustomDeck | null>(null);
-  const [importing, setImporting] = useState<string | null>(null);
-  const [importErrors, setImportErrors] = useState<string[]>([]);
-
+  const [importing, setImporting] = useState(false);
+  // Once the list is in, a deck that is gone falls back to the first preconstructed one.
   useEffect(() => {
-    fetch(`${state.server.replace(/\/$/, "")}/decks/preconstructed`)
-      .then((r) => r.json())
-      .then((d: PreconstructedDeck[]) => {
-        setDecks(d);
-        setDeckId((current) => current || d[0]?.id || "");
-      })
-      .catch(() => client.toast("无法读取预组卡组列表"));
-  }, [state.server]);
+    if (loaded && !all.some((d) => d.id === deckId)) setDeckId(all.find((d) => !("custom" in d))?.id ?? "");
+  }, [loaded, all, deckId]);
+  // A deck picked here is also the lobby's choice next time.
+  const pick = (id: string) => {
+    setDeckId(id);
+    rememberDeck(id);
+  };
 
   const me = snapshot?.players[state.handle];
   const opponent = snapshot ? Object.values(snapshot.players).find((p) => p.id !== state.handle) : undefined;
@@ -506,7 +575,6 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   const canSubmit = Boolean(enabledCandidate(prompt, "SUBMIT_DECK"));
   const canReady = Boolean(enabledCandidate(prompt, "READY"));
   const canUnready = Boolean(enabledCandidate(prompt, "UNREADY"));
-  const all: PreconstructedDeck[] = [...custom, ...decks];
   const deck = all.find((d) => d.id === deckId);
   // Fetch the chosen deck's art while the player is still in setup, so the table opens fully drawn.
   useEffect(() => {
@@ -531,32 +599,62 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
     : submitted && deck && !changed ? deck : null;
   const choosingField = bestOf > 1 && series?.phase === "submitting_decks" && submitted && setup?.stage !== "SIDEBOARD";
 
-  const submitDeck = () => {
-    if (!deck) return;
+  const submitDeck = (quiet = false) => {
+    if (!deck) return Promise.resolve(null);
     try {
       sessionStorage.setItem(deckKey, deck.id);
     } catch {
       /* without storage a reload falls back to the first deck */
     }
     const split = sideboarded ? sideboardSplit(deck) : null;
-    void client.submit({
-      cmdType: "SUBMIT_DECK",
-      legendCardNo: deck.legendCardNo,
-      championCardNo: deck.championCardNo,
-      mainDeck: split?.mainDeck ?? deck.mainDeck,
-      ...(split ? { sideboard: split.sideboard } : {}),
-      runeDeck: deck.runeDeck,
-      battlefields: deck.battlefields,
-      ...(deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: deck.additionalLegendCardNos } : {}),
-    });
+    return client.submit(
+      {
+        cmdType: "SUBMIT_DECK",
+        legendCardNo: deck.legendCardNo,
+        championCardNo: deck.championCardNo,
+        mainDeck: split?.mainDeck ?? deck.mainDeck,
+        ...(split ? { sideboard: split.sideboard } : {}),
+        runeDeck: deck.runeDeck,
+        battlefields: deck.battlefields,
+        ...(deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: deck.additionalLegendCardNos } : {}),
+      },
+      undefined,
+      quiet,
+    );
   };
+
+  // The deck chosen in the lobby goes in as soon as the room opens. A quick match or a practice game also readies
+  // with it, since pressing start there already said so; a room joined by code waits for its button. Both seats
+  // enter at once, so a submit can lose the race to the other seat's (the prompt moves on): it goes again, quietly,
+  // on the next prompt. Once through, changing deck or readiness goes through the buttons as before.
+  const auto = useRef({ room: "", submitTried: "", readyTried: "", submitted: false, readied: false });
+  if (auto.current.room !== state.roomId) auto.current = { room: state.roomId, submitTried: "", readyTried: "", submitted: false, readied: false };
+  const promptId = prompt?.promptId ?? "";
+  const firstPick = series?.phase !== "choosing_play_order" && !choosingField && !(sideboarded && setup?.stage === "SIDEBOARD") && (series?.gameNumber ?? 1) === 1;
+  useEffect(() => {
+    const a = auto.current;
+    if (a.submitted || a.submitTried === promptId || !firstPick || !canSubmit || submitted || !deck || deckIssues.length > 0 || state.pending) return;
+    a.submitTried = promptId;
+    void submitDeck(true).then((r) => {
+      if (r?.accepted) a.submitted = true;
+    });
+  });
+  const readiesItself = practice?.roomId === state.roomId || isQuickRoom(state.roomId);
+  useEffect(() => {
+    const a = auto.current;
+    if (!readiesItself || a.readied || a.readyTried === promptId || !canReady || changed || me?.ready || state.pending) return;
+    a.readyTried = promptId;
+    void client.submit({ cmdType: "READY" }, undefined, true).then((r) => {
+      if (r?.accepted) a.readied = true;
+    });
+  });
 
   if (editing)
     return (
       <DeckBuilder
         initial={editing}
         onClose={() => {
-          setDeckId(editing.id);
+          pick(editing.id);
           setEditing(null);
         }}
       />
@@ -619,32 +717,10 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
       <section className="setup__body">
         <div className="setup__pick">
         <h2>{me?.deckSubmitted ? "卡组已提交" : "选择卡组"}</h2>
-        <div className="decks" role="radiogroup" aria-label="预组卡组">
-          {all.map((d) => {
-            const legend = cardInfo(d.legendCardNo);
-            const champion = cardInfo(d.championCardNo);
-            return (
-              <button
-                key={d.id}
-                role="radio"
-                aria-checked={d.id === deckId}
-                className={`deck${d.id === deckId ? " deck--on" : ""}`}
-                disabled={!canSubmit}
-                onClick={() => setDeckId(d.id)}
-              >
-                {champion?.image && <img src={champion.image} alt="" loading="lazy" />}
-                <span className="deck__name">
-                  {"custom" in d && <em className="deck__tag">自定义</em>}
-                  {d.name}
-                </span>
-                <span className="deck__legend">{legend?.name ?? d.legendCardNo}</span>
-              </button>
-            );
-          })}
-        </div>
+        <DeckGrid decks={all} selected={deckId} disabled={!canSubmit} onPick={pick} />
         <div className="setup__actions">
           {canSubmit && changed && (
-            <button className="btn btn--primary" disabled={!deck || state.pending || deckIssues.length > 0} onClick={submitDeck}>
+            <button className="btn btn--primary" disabled={!deck || state.pending || deckIssues.length > 0} onClick={() => void submitDeck()}>
               {submitted ? "改用此卡组" : "使用此卡组"}
             </button>
           )}
@@ -659,7 +735,7 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
             </button>
           )}
           {canSubmit && (
-            <button className="btn btn--ghost" onClick={() => (setImporting(""), setImportErrors([]))}>
+            <button className="btn btn--ghost" aria-expanded={importing} onClick={() => setImporting(!importing)}>
               导入卡组
             </button>
           )}
@@ -676,38 +752,14 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
           )}
           {!canSubmit && !canReady && <p className="muted">{prompt?.reason ?? "等待服务器…"}</p>}
         </div>
-        {importing !== null && (
-          <div className="import">
-            <textarea className="input import__text" rows={8} value={importing} onChange={(e) => setImporting(e.target.value)} placeholder={"# 卡组名\n传奇 UNL-181/219 戏命师\n主牌 3 …"} />
-            {importErrors.length > 0 && (
-              <ul className="db__problems">
-                {importErrors.slice(0, 5).map((e) => (
-                  <li key={e}>{e}</li>
-                ))}
-              </ul>
-            )}
-            <div className="lobby__row">
-              <button
-                className="btn btn--primary"
-                disabled={!importing.trim()}
-                onClick={() => {
-                  const { deck: parsed, errors } = parseDeck(importing);
-                  if (errors.length || !parsed.legendCardNo) {
-                    setImportErrors(errors.length ? errors : ["没有找到传奇。"]);
-                    return;
-                  }
-                  saveDeck(parsed);
-                  setImporting(null);
-                  setEditing(parsed);
-                }}
-              >
-                导入并打开
-              </button>
-              <button className="btn btn--ghost" onClick={() => setImporting(null)}>
-                取消
-              </button>
-            </div>
-          </div>
+        {importing && (
+          <ImportDeck
+            onCancel={() => setImporting(false)}
+            onImported={(d) => {
+              setImporting(false);
+              setEditing(d);
+            }}
+          />
         )}
         </div>
         {deck && <DeckPreview deck={deck} />}
@@ -727,20 +779,15 @@ export function Seat({ name, deck, ready, self }: { name?: string; deck?: boolea
 }
 
 /** Practice against the computer: it joins a fresh room with a preconstructed deck. */
-function PracticeTray({ server, disabled, hidden }: { server: string; disabled: boolean; hidden: boolean }) {
+function PracticeTray({ server, disabled, hidden, chip }: { server: string; disabled: boolean; hidden: boolean; chip: ReactNode }) {
   const [level, setLevel] = useState<Level>("normal");
   const [deckId, setDeckId] = useState("random");
-  const [decks, setDecks] = useState<PreconstructedDeck[]>([]);
+  const decks = usePreconstructed(server, true);
   const [starting, setStarting] = useState(false);
   const [rule, setRule] = useState<OpeningRule>("STANDARD");
-  useEffect(() => {
-    fetch(`${server.replace(/\/$/, "")}/decks/preconstructed`)
-      .then((r) => r.json())
-      .then((d: PreconstructedDeck[]) => setDecks(d))
-      .catch(() => undefined);
-  }, [server]);
   return (
     <div id="tray-practice" role="tabpanel" aria-labelledby="mode-practice" className="tray__panel" hidden={hidden}>
+      {chip}
       <Seg label="难度" value={level} options={(Object.keys(LEVEL_LABEL) as Level[]).map((l) => [l, LEVEL_LABEL[l], LEVEL_HINT[l]] as const)} onChange={setLevel} />
       <select className="input tray__select" value={deckId} onChange={(e) => setDeckId(e.target.value)} aria-label="电脑卡组">
         <option value="random">电脑随机卡组</option>
