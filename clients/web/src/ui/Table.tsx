@@ -1027,6 +1027,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               tally={state.tally}
               turns={snapshot.turnNumber}
               matchContinues={matchContinues}
+              rating={snapshot.ranked && state.rating?.roomId === state.roomId ? state.rating : null}
             />
           )}
         </div>

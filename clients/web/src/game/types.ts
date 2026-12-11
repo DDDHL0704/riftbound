@@ -160,6 +160,8 @@ export type SealedLockedDeck = { legendCardNo: string; championCardNo: string; m
 
 export type Snapshot = {
   tick: number;
+  /** A ranked ladder game (#1076): only the two queued players sit, and its result moves both ratings. */
+  ranked?: boolean;
   turnNumber: number;
   activePlayerId: string;
   players: Record<string, SnapshotPlayer>;
@@ -406,3 +408,33 @@ export type PlayCostQuote = {
   /** The play needs targets the quoted command did not name yet. */
   requiresTargetSelection?: boolean;
 };
+
+/** GET /ladder and the profile endpoints (#1076). A season is a Beijing-time calendar month, "2026-12". */
+export type LadderEntry = { rank: number; playerId: string; rating: number; tier: string; wins: number; losses: number; avatarCardNo: string | null };
+export type Ladder = { season: { id: string; endsAtUtc: string }; entries: LadderEntry[]; me: LadderEntry | null };
+export type PlayerProfile = {
+  handle: string;
+  totalMatches: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  avatarCardNo: string | null;
+  rating: number;
+  tier: string;
+  rank: number | null;
+  season: { id: string; wins: number; losses: number; winRate: number };
+};
+/** One finished match from the player's side; results recorded before #1076 have no mode, legends or rating. */
+export type PlayerMatch = {
+  roomId: string;
+  finishedAtUtc: string;
+  mode: string | null;
+  opponent: string | null;
+  myLegendCardNo: string | null;
+  opponentLegendCardNo: string | null;
+  won: boolean;
+  ratingDelta: number | null;
+};
+export type PlayerLegend = { legendCardNo: string; matches: number; wins: number; winRate: number };
+/** The hub's Rating message: this player's change from the ranked game that just ended. */
+export type RatingChange = { roomId: string; playerId: string; before: number; after: number; delta: number; tierBefore: string; tierAfter: string; season: string };

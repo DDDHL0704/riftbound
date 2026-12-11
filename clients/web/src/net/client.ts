@@ -17,6 +17,7 @@ import type {
   ServerMessage,
   Snapshot,
   UnfinishedMatch,
+  RatingChange,
 } from "../game/types";
 import { checkForUpdate } from "./version";
 
@@ -63,6 +64,10 @@ export type ClientState = {
   plays: Plays | null;
   /** Chat lines of the current room, newest last (the rail's chat tab). Only what arrived while connected: the server keeps no history. */
   chat: ChatLine[];
+  /** Which queue a search runs in while phase is "matchmaking". */
+  queue: "quick" | "ranked" | null;
+  /** The rating change the server sent when this player's last ranked game ended. */
+  rating: RatingChange | null;
 };
 
 // The room seat lives in sessionStorage so two tabs can hold two different players;
@@ -200,6 +205,8 @@ export class GameClient {
       pending: false,
       toast: null,
       chat: [],
+      queue: null,
+      rating: null,
       connectionNote: "",
       eventBatches: [],
       tally: {},
@@ -326,7 +333,7 @@ export class GameClient {
     connection.on("Joined", (m: ServerMessage<PlayerSession>) => {
       const session = m.payload;
       if (this.state.phase === "matchmaking") markQuickRoom(m.roomId);
-      this.set({ session, roomId: m.roomId, phase: "room" });
+      this.set({ session, roomId: m.roomId, phase: "room", queue: null });
       save(this.ns, { server, handle: this.state.handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
     });
     connection.on("Snapshot", (m: ServerMessage<Snapshot>) => {
@@ -383,12 +390,13 @@ export class GameClient {
         this.toast("这局是旧版本的存档，接不上了，可以在大厅续开。", "info");
       }
     });
+    connection.on("Rating", (change: RatingChange) => this.set({ rating: change }));
     connection.on("Matchmaking", (m: ServerMessage<{ state: string; roomId?: string; message?: string }>) => {
       const status = m.payload;
       if (status.state === "MATCHED" && status.roomId) {
         void this.joinRoom(status.roomId);
       } else if (status.state === "REJECTED") {
-        this.set({ phase: "lobby" });
+        this.set({ phase: "lobby", queue: null });
         this.toast(status.message || "匹配请求被拒绝");
       }
     });
@@ -605,13 +613,30 @@ export class GameClient {
   }
 
   async quickMatch() {
-    this.set({ phase: "matchmaking" });
+    this.set({ phase: "matchmaking", queue: "quick" });
     await this.connection!.invoke("EnqueueMatchmaking", this.state.handle);
   }
 
+  /** Joins the ranked queue (#1076): the server pairs ratings close to each other first, then anyone after 30 s. */
+  async rankedMatch() {
+    this.set({ phase: "matchmaking", queue: "ranked" });
+    await this.connection!.invoke("EnqueueRankedMatchmaking", this.state.handle);
+  }
+
   async cancelMatch() {
-    await this.connection!.invoke("CancelMatchmaking", this.state.handle);
-    this.set({ phase: "lobby" });
+    await this.connection!.invoke(this.state.queue === "ranked" ? "CancelRankedMatchmaking" : "CancelMatchmaking", this.state.handle);
+    this.set({ phase: "lobby", queue: null });
+  }
+
+  /** Sets the account's avatar to a legend print, or back to the name's first letter; the account key is the proof. */
+  async setAvatar(cardNo: string | null) {
+    const response = await fetch(`${this.state.server.replace(/\/$/, "")}/players/${encodeURIComponent(this.state.handle)}/avatar`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.key}` },
+      body: JSON.stringify({ cardNo }),
+    }).catch(() => null);
+    if (!response?.ok) this.toast(response?.status === 401 ? "登录已失效，请重新登录后再换头像。" : "头像没有换成，请稍后再试。");
+    return Boolean(response?.ok);
   }
 
   /** Drops the connection and forgets the stored seat; the practice opponent uses this when it is done. */

@@ -16,18 +16,21 @@ import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENI
 import { sameAsSubmitted } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 import { chosenDeckId, DeckChip, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
+import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords } from "./Profile";
+import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile } from "../game/types";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 
-type Mode = "quick" | "friend" | "practice" | "sealed";
+type Mode = "ranked" | "quick" | "friend" | "practice" | "sealed";
 
 /**
  * Each way to play is a card showing a full-art legend print, zoomed in on the illustration; `origin` is the
  * zoom point, chosen per print so its frame and corner icons fall out of view.
  */
 const MODES: { id: Mode; name: string; art: string; origin: string }[] = [
+  { id: "ranked", name: "排位赛", art: "UNL-229/219", origin: "55% 18%" },
   { id: "quick", name: "快速匹配", art: "UNL-226/219", origin: "55% 18%" },
   { id: "friend", name: "好友对战", art: "SFD·224/221", origin: "36% 16%" },
   { id: "practice", name: "人机练习", art: "UNL-231/219", origin: "55% 18%" },
@@ -52,7 +55,10 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [mixing, setMixing] = useState(false);
   const [mix, setMix] = useState<Record<string, number>>({});
   const [packCount, setPackCount] = useState(OFFICIAL_PACKS);
-  const records = useRecords(state.server, state.handle);
+  // Bumped after the player changes their picture, so the header and the ladder read it again.
+  const [version, setVersion] = useState(0);
+  const records = useLobbyRecords(state.server, state.handle, version);
+  const [viewing, setViewing] = useState<string | null>(null);
   // The deck the player brings to a quick match, a room or practice; rooms start with it (see SetupScreen).
   const { all: decks, loaded } = useAllDecks(state.server);
   const [deckId, setDeckId] = useState(chosenDeckId);
@@ -101,10 +107,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   }, [state.server]);
 
   const matching = state.phase === "matchmaking";
+  const queue: Mode = state.queue === "ranked" ? "ranked" : "quick";
   // The sealed card appears once the server lists its sets; a server without any has no sealed play.
   const modes = MODES.filter((m) => m.id !== "sealed" || sets.length > 0);
-  // While a search runs the quick-match tray stays open, since that is where it is cancelled.
-  const mode: Mode = matching ? "quick" : modes.some((m) => m.id === picked) ? picked : "quick";
+  // While a search runs its tray stays open, since that is where it is cancelled.
+  const mode: Mode = matching ? queue : modes.some((m) => m.id === picked) ? picked : "quick";
   const pickMode = (m: Mode) => {
     setPicked(m);
     localStorage.setItem(MODE_KEY, m);
@@ -145,7 +152,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       <div className="lobby">
         <header className="lobby__bar">
           <h1 className="gate__title lobby__title">符文战场</h1>
-          <Me handle={state.handle} profile={records.profile} />
+          <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
         </header>
         <Unfinished handle={state.handle} disabled={matching} />
         {rooms.length > 0 && (
@@ -176,7 +183,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 aria-controls={`tray-${m.id}`}
                 className="mode"
                 style={vars({ "--i": i, "--origin": m.origin })}
-                disabled={matching && m.id !== "quick"}
+                disabled={matching && m.id !== queue}
                 onClick={() => pickMode(m.id)}
               >
                 {art && <img className="mode__art" src={art} alt="" draggable={false} />}
@@ -186,6 +193,23 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           })}
         </div>
         <div className="tray" style={vars({ "--n": modes.length, "--sel": modes.findIndex((m) => m.id === mode) })}>
+          <div id="tray-ranked" role="tabpanel" aria-labelledby="mode-ranked" className="tray__panel" hidden={mode !== "ranked"}>
+            {chip}
+            {matching ? (
+              <>
+                <span className="tray__wait">
+                  <span className="pulse" aria-hidden /> 正在寻找积分相近的对手…
+                </span>
+                <button className="btn tray__go" onClick={() => void client.cancelMatch()}>
+                  取消匹配
+                </button>
+              </>
+            ) : (
+              <button className="btn btn--primary tray__go" disabled={blocked} onClick={() => void client.rankedMatch()}>
+                开始排位
+              </button>
+            )}
+          </div>
           <div id="tray-quick" role="tabpanel" aria-labelledby="mode-quick" className="tray__panel" hidden={mode !== "quick"}>
             {chip}
             {matching ? (
@@ -317,8 +341,18 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             </section>
           )}
         </div>
-        <Records matches={records.matches} board={records.board} handle={state.handle} />
+        <Records matches={records.matches} ladder={records.ladder} handle={state.handle} onOpen={setViewing} />
       </div>
+      {viewing && (
+        <ProfileSheet
+          key={viewing}
+          server={state.server}
+          handle={viewing}
+          own={viewing === state.handle}
+          onClose={() => setViewing(null)}
+          onChanged={() => setVersion((v) => v + 1)}
+        />
+      )}
     </main>
   );
 }
@@ -407,111 +441,72 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
   );
 }
 
-type Profile = { handle: string; totalMatches: number; wins: number; losses: number; winRate: number };
-/** An item of GET /players/{handle}/matches, from this player's side; older results have no mode or legends. */
-type MatchRecord = {
-  roomId: string;
-  finishedAtUtc: string;
-  mode: string | null;
-  opponent: string | null;
-  myLegendCardNo: string | null;
-  opponentLegendCardNo: string | null;
-  won: boolean;
-  ratingDelta: number | null;
-};
-const MODE_NAME: Record<string, string> = { ranked: "排位", quick: "快速", friend: "好友", sealed: "现开" };
-type Ranked = Profile & { rank: number };
-
-/** This player's record, recent matches and the server's leaderboard; each part is empty until it arrives. */
-function useRecords(server: string, handle: string) {
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [matches, setMatches] = useState<MatchRecord[]>([]);
-  const [board, setBoard] = useState<Ranked[]>([]);
-  useEffect(() => {
-    const base = server.replace(/\/$/, "");
-    const get = <T,>(path: string) => fetch(base + path).then((r) => (r.ok ? (r.json() as Promise<T>) : Promise.reject(r.status)));
-    const who = encodeURIComponent(handle);
-    let alive = true;
-    void Promise.allSettled([get<Profile>(`/players/${who}`), get<MatchRecord[]>(`/players/${who}/matches?limit=8`), get<Ranked[]>("/leaderboard?limit=10")]).then(([p, m, b]) => {
-      if (!alive) return;
-      if (p.status === "fulfilled") setProfile(p.value);
-      if (m.status === "fulfilled") setMatches(m.value);
-      if (b.status === "fulfilled") setBoard(b.value);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [server, handle]);
-  return { profile, matches, board };
-}
-
-/** The player's name with their overall record beside it once they have finished a match. */
-function Me({ handle, profile }: { handle: string; profile: Profile | null }) {
-  const played = profile && profile.totalMatches > 0 ? profile : null;
+/** The player's picture, name, tier and rating; it opens their card. Signing out sits beside it. */
+function Me({ handle, profile, onOpen }: { handle: string; profile: PlayerProfile | null; onOpen: () => void }) {
   return (
-    <p className="lobby__me">
-      <strong>{handle}</strong>
-      {played && (
-        <>
+    <div className="lobby__me">
+      <button className="lobby__card" onClick={onOpen}>
+        <Avatar cardNo={profile?.avatarCardNo} name={handle} size={40} />
+        <strong>{handle}</strong>
+        {profile && (
           <span>
-            <b className="records__win">{played.wins}</b> 胜 <b className="records__loss">{played.losses}</b> 负
+            <span className={tierClass(profile.tier)}>{profile.tier}</span> <b>{profile.rating}</b>
           </span>
-          <span>
-            胜率 <b>{Math.round(played.winRate * 100)}%</b>
-          </span>
-        </>
-      )}
+        )}
+      </button>
       <button className="lobby__out" onClick={() => void client.signOut()}>
         退出登录
       </button>
-    </p>
+    </div>
   );
 }
 
-function Records({ matches, board, handle }: { matches: MatchRecord[]; board: Ranked[]; handle: string }) {
-  if (!matches.length && !board.length) return null;
-  const when = (iso: string) => {
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  };
+/**
+ * This season's ladder beside the player's last matches. The ladder lists the top 50 and, when the player is
+ * ranked lower, their own row after them; any row opens that player's card.
+ */
+function Records({ matches, ladder, handle, onOpen }: { matches: PlayerMatch[]; ladder: Ladder | null; handle: string; onOpen: (handle: string) => void }) {
+  if (!matches.length && !ladder) return null;
+  const me = ladder?.me && !ladder.entries.some((e) => e.playerId === handle) ? ladder.me : null;
+  const row = (e: LadderEntry) => (
+    <li key={e.playerId} className={e.playerId === handle ? "is-me" : ""}>
+      <button onClick={() => onOpen(e.playerId)}>
+        <span className="records__rank">{e.rank}</span>
+        <span className="ladder__who">
+          <Avatar cardNo={e.avatarCardNo} name={e.playerId} size={24} />
+          <span className="records__opp">{e.playerId}</span>
+        </span>
+        <span className={tierClass(e.tier)}>{e.tier}</span>
+        <b className="records__score">{e.rating}</b>
+        <span className="muted">
+          {e.wins} 胜 {e.losses} 负
+        </span>
+      </button>
+    </li>
+  );
   return (
     <section className="records">
+      {ladder && (
+        <div>
+          <h2>{seasonName(ladder.season.id)}天梯</h2>
+          {ladder.entries.length ? (
+            <ol className="records__board ladder">
+              {ladder.entries.map(row)}
+              {me && row(me)}
+            </ol>
+          ) : (
+            <p className="muted small">这个赛季还没有人打排位。</p>
+          )}
+        </div>
+      )}
       {matches.length > 0 && (
         <div>
           <h2>最近对局</h2>
           <ul className="records__list">
             {matches.map((m) => (
-              <li key={m.roomId + m.finishedAtUtc}>
-                <span className={m.won ? "records__win" : "records__loss"}>{m.won ? "胜" : "负"}</span>
-                <span className="records__opp">对 {m.opponent ?? "—"}</span>
-                {m.ratingDelta != null ? (
-                  <span className={`records__score ${m.ratingDelta >= 0 ? "records__win" : "records__loss"}`}>
-                    {m.ratingDelta > 0 ? `+${m.ratingDelta}` : m.ratingDelta}
-                  </span>
-                ) : (
-                  <span className="muted">{MODE_NAME[m.mode ?? ""] ?? ""}</span>
-                )}
-                <span className="muted">{when(m.finishedAtUtc)}</span>
-              </li>
+              <MatchRow key={m.roomId + m.finishedAtUtc} m={m} />
             ))}
           </ul>
-        </div>
-      )}
-      {board.length > 0 && (
-        <div>
-          <h2>排行榜</h2>
-          <ol className="records__board">
-            {board.map((r) => (
-              <li key={r.handle} className={r.handle === handle ? "is-me" : ""}>
-                <span className="records__rank">{r.rank}</span>
-                <span className="records__opp">{r.handle}</span>
-                <span className="muted">
-                  {r.wins} 胜 {r.losses} 负
-                </span>
-                <span>{Math.round(r.winRate * 100)}%</span>
-              </li>
-            ))}
-          </ol>
         </div>
       )}
     </section>
