@@ -28,7 +28,10 @@ public sealed partial class MatchSession
     private static readonly IReadOnlyList<string> MainOpenActions =
         [.. MainOpenSourceDrivenActions, CommandTypes.EndTurn, CommandTypes.Surrender];
 
-    private sealed record PromptFreshnessCache(MatchState State, RewindFrame? Rewind)
+    private sealed record PromptFreshnessCache(
+        MatchState State,
+        RewindFrame? Rewind,
+        IReadOnlyDictionary<string, ActionPromptDto>? UnprojectedPrompts = null)
     {
         public Dictionary<string, IReadOnlyList<ActionPromptDto>> ByPlayer { get; } = new(StringComparer.Ordinal);
     }
@@ -257,16 +260,22 @@ public sealed partial class MatchSession
 
         if (!cache.ByPlayer.TryGetValue(playerId, out var prompts))
         {
-            prompts = BuildPromptFreshnessCandidates(state, playerId, frame);
+            prompts = BuildPromptFreshnessCandidates(state, playerId, frame, cache.UnprojectedPrompts);
             cache.ByPlayer.Add(playerId, prompts);
         }
         return prompts;
     }
 
     private static IReadOnlyList<ActionPromptDto> BuildPromptFreshnessCandidates(
-        MatchState state, string playerId, RewindFrame? frame)
+        MatchState state,
+        string playerId,
+        RewindFrame? frame,
+        IReadOnlyDictionary<string, ActionPromptDto>? unprojectedPrompts = null)
     {
-        var unprojectedPrompt = ResolutionResult.BuildPrompts(state)[playerId];
+        var unprojectedPrompt = unprojectedPrompts is not null
+            && unprojectedPrompts.TryGetValue(playerId, out var cachedPrompt)
+                ? cachedPrompt
+                : ResolutionResult.BuildPrompts(state)[playerId];
         var currentPrompt = ProjectRewindPrompt(unprojectedPrompt, frame);
         if (!IsOrdinaryMainOpenPromptState(state, playerId))
         {

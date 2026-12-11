@@ -173,6 +173,8 @@ public sealed partial class MatchSession
                 state = result.State;
                 Volatile.Write(ref rewindFrame, next);
             }
+            if (result.Accepted && next is null)
+                promptFreshnessCache = new PromptFreshnessCache(result.State, null, stored.Prompts);
         }
         lastEventSequence = completedSequence;
         stored = stored with { EventMessages = eventMessages };
