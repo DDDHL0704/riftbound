@@ -6,6 +6,80 @@ namespace Riftbound.ConformanceTests;
 public sealed class PlayerIdentityTests
 {
     [Fact]
+    public async Task RegisterCreatesAccountAndRejectsAnySecondRegistration()
+    {
+        var service = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        const string originalKey = "original-account-key-1234";
+        const string otherKey = "different-account-key-5678";
+
+        Assert.Equal(new PlayerIdentityResult(true, PlayerIdentityStatus.Registered, "符文玩家"),
+            await service.RegisterAsync("  符文玩家  ", originalKey, default));
+        Assert.Equal(new PlayerIdentityResult(false, PlayerIdentityStatus.HandleClaimed, "符文玩家"),
+            await service.RegisterAsync("符文玩家", originalKey, default));
+        Assert.Equal(new PlayerIdentityResult(false, PlayerIdentityStatus.HandleClaimed, "符文玩家"),
+            await service.RegisterAsync("符文玩家", otherKey, default));
+        Assert.True(await service.VerifyAsync("符文玩家", originalKey, default));
+        Assert.False(await service.VerifyAsync("符文玩家", otherKey, default));
+    }
+
+    [Theory]
+    [InlineData(" ", "valid-account-key-1234", PlayerIdentityStatus.InvalidHandle)]
+    [InlineData("Alice", " short ", PlayerIdentityStatus.WeakKey)]
+    public async Task RegisterAndSignInUseExistingIdentityValidation(
+        string handle, string key, PlayerIdentityStatus expectedStatus)
+    {
+        var service = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+
+        var registration = await service.RegisterAsync(handle, key, default);
+        var signIn = await service.SignInAsync(handle, key, default);
+
+        Assert.Equal(new PlayerIdentityResult(false, expectedStatus, PlayerIdentityService.NormalizeHandle(handle)),
+            registration);
+        Assert.Equal(registration, signIn);
+    }
+
+    [Fact]
+    public async Task SignInVerifiesExistingAccountsWithoutClaimingUnknownHandles()
+    {
+        var service = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        const string key = "alice-account-key-1234";
+        const string wrongKey = "different-account-key-5678";
+
+        Assert.Equal(new PlayerIdentityResult(false, PlayerIdentityStatus.UnknownHandle, "alice"),
+            await service.SignInAsync("  ALICE ", wrongKey, default));
+        Assert.True((await service.RegisterAsync("Alice", key, default)).Authenticated);
+        Assert.Equal(new PlayerIdentityResult(true, PlayerIdentityStatus.Verified, "alice"),
+            await service.SignInAsync("  ALICE ", key, default));
+        Assert.Equal(new PlayerIdentityResult(false, PlayerIdentityStatus.WrongKey, "alice"),
+            await service.SignInAsync("Alice", wrongKey, default));
+    }
+
+    [Fact]
+    public async Task ConcurrentRegisterKeepsOnlyTheWinningKey()
+    {
+        var service = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        const string firstKey = "first-account-key-1234";
+        const string secondKey = "second-account-key-5678";
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async Task<PlayerIdentityResult> RegisterWhenReleased(string key)
+        {
+            await start.Task;
+            return await service.RegisterAsync("Player", key, default);
+        }
+
+        var first = RegisterWhenReleased(firstKey);
+        var second = RegisterWhenReleased(secondKey);
+        start.SetResult();
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Equal(PlayerIdentityStatus.Registered, Assert.Single(results, result => result.Authenticated).Status);
+        Assert.Equal(PlayerIdentityStatus.HandleClaimed, Assert.Single(results, result => !result.Authenticated).Status);
+        Assert.True(await service.VerifyAsync("player", results[0].Authenticated ? firstKey : secondKey, default));
+        Assert.False(await service.VerifyAsync("player", results[0].Authenticated ? secondKey : firstKey, default));
+    }
+
+    [Fact]
     public async Task FirstClaimRegistersHandleAndAuthenticates()
     {
         var service = new PlayerIdentityService(new InMemoryPlayerIdentityStore());

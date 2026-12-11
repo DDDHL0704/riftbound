@@ -177,6 +177,8 @@ export type Snapshot = {
     spellDuel?: { isActive: boolean; isClosed?: boolean; battlefieldObjectId?: string | null; focusPlayerId?: string | null };
     /** A resolving effect waits for its player to play a card (幽灵主母 plays a unit from the graveyard). */
     pendingEffectPlay?: { playerId: string; optional: boolean; step: string; reason: string } | null;
+    /** The payment or rule choice being answered; choiceKind names which question a rule choice is. */
+    pendingPayment?: { playerId: string; paymentWindow: string; choiceKind?: string | null } | null;
   };
   turnState: string;
   table?: {

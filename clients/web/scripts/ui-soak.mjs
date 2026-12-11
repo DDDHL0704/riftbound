@@ -308,32 +308,47 @@ async function login(page, handle) {
 // The lobby shows one way to play at a time: a mode card opens its options in the tray below.
 const TRAY = ".tray__panel:not([hidden])";
 const openMode = (page, id) => page.click(`#mode-${id}`);
-async function joinRoom(page, code) {
+// Decks are chosen in the lobby (the n-th on the shelf); the room submits the chosen one on its own.
+async function chooseDeck(page, n) {
+  await page.click(`${TRAY} .deckchip`);
+  await page.locator(".shelf .deck").nth(n).click();
+}
+// Readying can lose a race with the other seat's deck going in (the prompt moves on, the click is refused as
+// expired), so it is pressed again until the seat is ready.
+async function readyUp(page) {
+  for (let i = 0; i < 5; i++) {
+    await page.waitForSelector('button:text-is("准备开战")');
+    await page.click('button:text-is("准备开战")');
+    const ready = await page
+      .waitForFunction(() => {
+        const s = window.__rb?.state;
+        return s?.snapshot?.players[s.handle]?.ready || s?.snapshot?.timing.roomStatus === "IN_PROGRESS";
+      }, null, { timeout: 3000 })
+      .then(() => true, () => false);
+    if (ready) return;
+    await page.click(".toast").catch(() => undefined);
+  }
+  throw new Error("seat never readied");
+}
+async function joinRoom(page, code, deck) {
   await openMode(page, "friend");
+  if (deck !== undefined) await chooseDeck(page, deck);
   await page.fill(".tray__join .input", code);
   await page.click(".tray__join button[type=submit]");
 }
 
-// Default setup: a constructed room, each seat picks a preconstructed deck and readies.
+// Default setup: a constructed room, each seat picks a preconstructed deck in the lobby and readies.
 // SOAK_OPENING picks the friend-room opening by its chip label (e.g. 后手洞察); a city room confirms
 // only after both decks are in, so every seat submits before any seat readies.
 async function constructedSetup(pages, [a, b]) {
   await openMode(pages[0], "friend");
+  await chooseDeck(pages[0], a);
   if (process.env.SOAK_OPENING) await pages[0].click(`${TRAY} [role=radio]:text-is("${process.env.SOAK_OPENING}")`);
   await pages[0].click(`${TRAY} button:text-is("创建房间")`);
   await pages[0].waitForSelector(".setup__code");
   const code = await pages[0].textContent(".setup__code");
-  await joinRoom(pages[1], code);
-  for (const [i, deck] of [[0, a], [1, b]]) {
-    const p = pages[i];
-    await p.waitForSelector(".deck");
-    await p.locator(".deck").nth(deck).click();
-    await p.click("button:text-is(\"使用此卡组\")");
-  }
-  for (const p of pages) {
-    await p.waitForSelector("button:text-is(\"准备开战\")");
-    await p.click("button:text-is(\"准备开战\")");
-  }
+  await joinRoom(pages[1], code, b);
+  for (const p of pages) await readyUp(p);
 }
 
 // Sealed: the host creates the room from the lobby options; the rest happens in STEP.
@@ -481,12 +496,8 @@ async function playBot(browser, code, deck) {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.log("page error:", e.message));
   await login(page, `bot${Date.now() % 1e5}`);
-  await joinRoom(page, code);
-  await page.waitForSelector(".deck");
-  await page.locator(".deck").nth(deck).click();
-  await page.click("button:text-is(\"使用此卡组\")");
-  await page.waitForSelector("button:text-is(\"准备开战\")");
-  await page.click("button:text-is(\"准备开战\")");
+  await joinRoom(page, code, deck);
+  await readyUp(page);
   console.log(`bot joined ${code} with deck ${deck}`);
   for (;;) {
     const label = await page.evaluate(STEP).catch((e) => "EVAL_ERR " + e.message.slice(0, 120));
