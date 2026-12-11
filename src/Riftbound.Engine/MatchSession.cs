@@ -6374,6 +6374,8 @@ public sealed partial class MatchSession : IMatchSession
             normalizedPlayerId, frame, includeTargets: true);
     }
 
+    public bool IsUnfinished => Volatile.Read(ref state).Status != MatchStatuses.Finished;
+
     public long? TickForSeatedPlayer(string playerId)
     {
         var frame = Volatile.Read(ref rewindFrame);

@@ -16,7 +16,7 @@ public sealed class RoomChat(TimeProvider timeProvider)
         var length = 0;
         var (receipt, message) = window.Prepare<ChatMessageDto>(roomId, playerId, clientMessageId, rateLimited =>
         {
-            var cleaned = text is null ? string.Empty : string.Concat(text.Where(character => !char.IsControl(character))).Trim();
+            var cleaned = Clean(text);
             length = new StringInfo(cleaned).LengthInTextElements;
             if (length is < 1 or > 40)
                 return (Reject(ErrorCodes.InvalidPayload, "消息须为 1 到 40 个字。"), null);
@@ -28,6 +28,9 @@ public sealed class RoomChat(TimeProvider timeProvider)
         });
         return (receipt, message, length);
     }
+
+    internal static string Clean(string? text) =>
+        text is null ? string.Empty : string.Concat(text.Where(character => !char.IsControl(character))).Trim();
 
     private static ChatReceiptDto Reject(string code, string message) => new(false, null, code, message);
 }

@@ -12,16 +12,19 @@ internal static class PlayerAccountsSqlAcceptance
     {
         var registrationHandle = $"注册-{Guid.NewGuid():N}";
         var signInHandle = $"登录-{Guid.NewGuid():N}";
+        var practiceHandle = $"练习-{Guid.NewGuid():N}";
+        var preMigrationHandle = $"旧账号-{Guid.NewGuid():N}";
         try
         {
             await CheckRegistrationAsync(dataSource, registrationHandle);
             await CheckSignInAsync(dataSource, signInHandle);
+            await CheckSocialEligibilityAsync(dataSource, signInHandle, practiceHandle, preMigrationHandle);
         }
         finally
         {
             await using var connection = await dataSource.OpenConnectionAsync();
             await using var command = new NpgsqlCommand("delete from player_identity where handle = any(@handles)", connection);
-            command.Parameters.AddWithValue("handles", new[] { registrationHandle, signInHandle });
+            command.Parameters.AddWithValue("handles", new[] { registrationHandle, signInHandle, practiceHandle, preMigrationHandle });
             await command.ExecuteNonQueryAsync();
         }
 
@@ -73,6 +76,25 @@ internal static class PlayerAccountsSqlAcceptance
         Check(await returning.SignInAsync(handle, OtherKey, default)
             == new PlayerIdentityResult(false, PlayerIdentityStatus.WrongKey, handle),
             "PostgreSQL sign-in did not reject the wrong key.");
+    }
+
+    private static async Task CheckSocialEligibilityAsync(NpgsqlDataSource dataSource, string registered, string practice, string preMigration)
+    {
+        var identity = new PlayerIdentityService(new PostgresPlayerIdentityStore(dataSource));
+        Check(await identity.IsRegisteredAsync(registered, default), "Registered account flag was not persisted.");
+        Check((await identity.AuthenticateAsync(practice, AccountKey, default)).Authenticated
+            && !(await identity.SignInAsync(practice, AccountKey, default)).Authenticated
+            && !await identity.IsRegisteredAsync(practice, default), "A practice identity appeared as an account.");
+
+        await using var insert = dataSource.CreateCommand(
+            "insert into player_identity (handle, key_hash, is_registered) values (@handle, @hash, null)");
+        insert.Parameters.AddWithValue("handle", preMigration);
+        insert.Parameters.AddWithValue("hash", PlayerKeyHasher.Hash(AccountKey));
+        await insert.ExecuteNonQueryAsync();
+        Check(!(await identity.SignInAsync(preMigration, OtherKey, default)).Authenticated
+            && !await identity.IsRegisteredAsync(preMigration, default), "An invalid sign-in activated an old account.");
+        Check((await identity.SignInAsync(preMigration, AccountKey, default)).Authenticated
+            && await identity.IsRegisteredAsync(preMigration, default), "Explicit sign-in did not activate the old account.");
     }
 
     private static void Check(bool condition, string message)
