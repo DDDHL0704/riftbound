@@ -4,7 +4,7 @@ using Riftbound.Persistence;
 
 internal static class SocialStoreSqlAcceptance
 {
-    public static async Task RunAsync(NpgsqlDataSource dataSource)
+    public static async Task RunAsync(NpgsqlDataSource dataSource, string output)
     {
         var suffix = Guid.NewGuid().ToString("N");
         var alice = "social-a-" + suffix;
@@ -62,6 +62,8 @@ internal static class SocialStoreSqlAcceptance
                 "removed friend was still allowed to message");
             Check((await restored.GetDirectMessagesAsync(bob, alice, null, 50, default)).Messages.Count == 50,
                 "removing a friend deleted conversation history");
+            Directory.CreateDirectory(output);
+            await File.WriteAllTextAsync(Path.Combine(output, "receipt.json"), "{\"status\":\"SOCIAL_FRIENDS_MESSAGES_PASSED\"}\n");
         }
         finally
         {
