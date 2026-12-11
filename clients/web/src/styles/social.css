@@ -1,7 +1,8 @@
 /* ---------- the lobby's social column: who is online, invitations, lobby chat (#1083) ---------- */
 
-/* The lobby and its social column. Wide screens put the column beside the lobby, where it stays in view while the
-   page scrolls; narrower ones put it after the records. */
+/* The lobby and its social column. Wide screens pin the column to the window's right edge from top to bottom, like
+   a game client's friends list, and centre the lobby in the rest, which widens with the screen; narrower ones put
+   the column after the records. */
 .lobby-shell {
   position: relative;
   width: min(1120px, 100%);
@@ -10,17 +11,37 @@
   gap: 28px;
 }
 @media (min-width: 1280px) {
+  :root {
+    --social-w: clamp(288px, 19vw, 360px);
+  }
   .lobby-shell--social {
-    width: min(1452px, 100%);
-    grid-template-columns: minmax(0, 1120px) 300px;
-    justify-content: center;
-    align-items: start;
-    gap: 32px;
+    width: 100%;
+    display: block;
+    /* The lobby keeps the page's 24px on its left and twice that from the column. */
+    padding-right: calc(var(--social-w) + 24px);
+  }
+  .lobby-shell--social .lobby {
+    width: min(1560px, 100%);
+    margin-inline: auto;
   }
   .lobby-shell--social .social {
-    position: sticky;
-    top: 24px;
-    height: min(760px, calc(100vh - 48px));
+    position: fixed;
+    z-index: 5;
+    inset: 0 0 0 auto;
+    width: var(--social-w);
+    border: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+    background: rgba(24, 19, 38, 0.88);
+    box-shadow: -24px 0 50px rgba(0, 0, 0, 0.3);
+  }
+  /* Its first heading sits level with the lobby's title. */
+  .lobby-shell--social .online {
+    padding-top: calc(5vh + 6px);
+  }
+  /* An invitation opens beside the column instead of over its chat box. */
+  :root:has(.lobby-shell--social) .invite {
+    right: calc(var(--social-w) + 24px);
   }
 }
 
