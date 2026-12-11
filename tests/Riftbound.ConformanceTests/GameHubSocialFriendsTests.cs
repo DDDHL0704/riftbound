@@ -92,12 +92,15 @@ public sealed partial class GameHubJoinTests
         await alice.Hub.RequestFriend("bob");
         await bob.Hub.RespondFriend("alice", true);
         var aliceSecond = await Registered("alice", signIn: true);
+        var directMessageGroup = new RecordingGameClient();
+        alice.Clients.RouteGroups = _ => directMessageGroup;
+        aliceSecond.Clients.RouteGroups = _ => directMessageGroup;
+        bob.Clients.RouteGroups = _ => directMessageGroup;
 
         var sent = await alice.Hub.SendDirectMessage("bob", "client-1", "  hello  ");
         Assert.True(sent.Accepted);
         Assert.Equal(sent, await aliceSecond.Hub.SendDirectMessage("bob", "client-1", "different"));
-        Assert.Single(alice.Clients.GroupClient.DirectMessages);
-        Assert.Single(bob.Clients.GroupClient.DirectMessages);
+        Assert.Single(directMessageGroup.DirectMessages);
         Assert.Empty(aliceSecond.Clients.GroupClient.DirectMessages);
         Assert.Equal("hello", Assert.Single((await bob.Hub.GetDirectMessages("alice", null, 80)).Messages).Text);
         Assert.Equal(1, Assert.Single((await bob.Hub.ListFriends()).Friends).Unread);
