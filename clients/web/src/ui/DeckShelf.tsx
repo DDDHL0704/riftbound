@@ -57,9 +57,22 @@ export function deckProblem(deck: PreconstructedDeck | undefined) {
   return deck && "custom" in deck ? (deckProblems(deck as CustomDeck)[0] ?? null) : null;
 }
 
-export function DeckGrid({ decks, selected, disabled, onPick }: { decks: PreconstructedDeck[]; selected?: string; disabled?: boolean; onPick: (id: string) => void }) {
+/** Every deck as a tile; `compact` lays them out as short rows (the lobby lists them all under the mode). */
+export function DeckGrid({
+  decks,
+  selected,
+  disabled,
+  compact,
+  onPick,
+}: {
+  decks: PreconstructedDeck[];
+  selected?: string;
+  disabled?: boolean;
+  compact?: boolean;
+  onPick: (id: string) => void;
+}) {
   return (
-    <div className="decks" role="radiogroup" aria-label="卡组">
+    <div className={`decks${compact ? " decks--compact" : ""}`} role="radiogroup" aria-label="卡组">
       {decks.map((d) => {
         const legend = cardInfo(d.legendCardNo);
         const champion = cardInfo(d.championCardNo);
@@ -113,23 +126,5 @@ export function ImportDeck({ onImported, onCancel }: { onImported: (deck: Custom
         </button>
       </div>
     </div>
-  );
-}
-
-/** The chosen deck as one control beside a mode's options; it opens the deck shelf. */
-export function DeckChip({ deck, open, disabled, onToggle }: { deck?: PreconstructedDeck; open: boolean; disabled?: boolean; onToggle: () => void }) {
-  const champion = deck ? cardInfo(deck.championCardNo) : undefined;
-  const legend = deck ? cardInfo(deck.legendCardNo) : undefined;
-  return (
-    <button className="deckchip" aria-expanded={open} aria-label="更换卡组" disabled={disabled} onClick={onToggle}>
-      {champion?.image ? <img className="deckchip__art" src={champion.image} alt="" draggable={false} /> : <span className="deckchip__art" aria-hidden />}
-      <span className="deckchip__text">
-        <b>{deck?.name ?? "选择卡组"}</b>
-        {legend && <small>{legend.name}</small>}
-      </span>
-      <svg className="deckchip__caret" viewBox="0 0 16 16" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 6l4 4 4-4" />
-      </svg>
-    </button>
   );
 }

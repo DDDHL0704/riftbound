@@ -65,6 +65,14 @@ function rank(e: Entry, term: string) {
   return -1;
 }
 
+/** Every card once (alternate arts share one entry) in catalog order, set by set, for browsing without a query. */
+export function catalogCards(cards: Record<string, CardInfo>): string[] {
+  return entries(cards)
+    .slice()
+    .sort((a, b) => (a.info.sort ?? 1e9) - (b.info.sort ?? 1e9))
+    .map((e) => e.no);
+}
+
 /**
  * Cards matching every word of the query (words are split by spaces), best first; at most `limit` of them, with
  * the number that matched.

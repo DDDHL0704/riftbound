@@ -20,6 +20,15 @@ const STEPS: { sel: string; title: string; text: string }[] = [
 
 const SEEN_KEY = "riftbound.web.guideSeen";
 
+/** The tour opens again at the next table, for a new player starting their first game. */
+export function resetGuide() {
+  try {
+    localStorage.removeItem(SEEN_KEY);
+  } catch {
+    /* storage off: the tour shows anyway */
+  }
+}
+
 export function guideSeen() {
   try {
     return localStorage.getItem(SEEN_KEY) === "1";
@@ -86,8 +95,8 @@ export function TableGuide({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Small popover in the rail footer: sound, volume and the keyboard shortcuts. */
-export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGuide: () => void }) {
+/** Small popover in the rail footer (and the lobby's bar): sound, volume and the keyboard shortcuts. The tour button needs a table. */
+export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGuide?: () => void }) {
   const on = useSoundEnabled();
   const volume = useSoundVolume();
   const ambience = useAmbienceEnabled();
@@ -138,9 +147,11 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
         ))}
       </dl>
       <div className="guide__actions">
-        <button className="btn btn--small" onClick={onGuide}>
-          桌面导览
-        </button>
+        {onGuide && (
+          <button className="btn btn--small" onClick={onGuide}>
+            桌面导览
+          </button>
+        )}
         <button className="btn btn--primary btn--small" onClick={onClose}>
           完成
         </button>
