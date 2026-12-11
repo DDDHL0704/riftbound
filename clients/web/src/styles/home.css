@@ -1,8 +1,9 @@
 /* ---------- lobby home: bar entries, the deck list in the tray, first steps, the season, and the two pages the bar opens ---------- */
 
-/* Entries beside the player's card: quiet text buttons, so the mode cards stay the loudest thing on the page. */
+/* Entries beside the player's card: quiet text buttons, so the mode cards stay the loudest thing on the page. The
+   title, the entries and the card's text stand on one baseline. */
 .lobby__bar {
-  align-items: center;
+  align-items: baseline;
 }
 .lobby__nav {
   display: flex;
