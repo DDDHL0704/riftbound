@@ -60,7 +60,7 @@ public sealed partial class GameHubJoinTests
         Assert.True((await bob.Hub.RequestFriend("alice")).Accepted);
         Assert.Contains((await alice.Hub.ListFriends()).Friends, friend => friend.Handle == "bob");
         Assert.Contains((await bob.Hub.ListFriends()).Friends, friend => friend.Handle == "alice");
-        Assert.Empty(alice.Clients.GroupClient.FriendRequests);
+        Assert.Single(alice.Clients.GroupClient.FriendRequests);
 
         var charlie = await Registered("charlie");
         await alice.Hub.RequestFriend("charlie");
