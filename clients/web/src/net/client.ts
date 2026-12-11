@@ -17,6 +17,7 @@ import type {
   Snapshot,
   UnfinishedMatch,
 } from "../game/types";
+import { checkForUpdate } from "./version";
 
 /**
  * `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. The
@@ -331,6 +332,7 @@ export class GameClient {
     connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…" }));
     connection.onreconnected(async () => {
       this.set({ connectionNote: "" });
+      void checkForUpdate();
       if (!(await this.authenticate())) return;
       const resume = loadSaved(this.ns);
       if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) {
@@ -351,6 +353,8 @@ export class GameClient {
       return false;
     }
     if (!(await this.authenticate())) return false;
+    // A tab can come back from the browser's cache holding an older page than the server's.
+    void checkForUpdate();
 
     if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
       this.set({ phase: "room", roomId: saved.roomId });
