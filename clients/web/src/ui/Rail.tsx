@@ -3,10 +3,12 @@ import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { client, type ClientState } from "../net/client";
-import { cardName, choiceCardNo, paymentChoiceLabel } from "../game/cards";
+import { cardName, choiceCardNo, nameObjectIds, paymentChoiceLabel } from "../game/cards";
 import { choiceObjectIds, enabledCandidate, isRecycle, isTap } from "../game/actions";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
+import { needsLayout, ruleChoiceParts, ruleChoiceTitle } from "../game/ruleChoice";
+import { RuleChoiceBody } from "./table/RuleChoice";
 import { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords, type QuantityChoice } from "../game/quantity";
 import { Card, EffectText, type HoverHandler } from "./Card";
 import { TEMPO_ACTIONS } from "./Overlay";
@@ -44,10 +46,14 @@ type RailProps = {
   link?: PointedLink;
 };
 
-/** A rule choice midway through an action arrives as a payment; its own label says what is being chosen. */
-function ruleChoiceLabel(prompt: Prompt | null): string | undefined {
+/**
+ * A rule choice midway through an action arrives as a payment; its own label says what is being chosen, unless the
+ * kind of choice has plainer words of its own.
+ */
+function ruleChoiceLabel(prompt: Prompt | null, kind: string | null | undefined, objects: Record<string, GameObject>): { title: string; note?: string; stack?: boolean } | undefined {
   const pay = enabledCandidate(prompt, "PAY_COST");
-  return pay?.metadata?.paymentWindow === "RULE_REPLACEMENT" && pay.label ? pay.label : undefined;
+  if (pay?.metadata?.paymentWindow !== "RULE_REPLACEMENT" || !pay.label) return undefined;
+  return ruleChoiceTitle(kind, prompt?.reason ?? undefined, objects) ?? { title: pay.label };
 }
 
 /**
@@ -74,7 +80,7 @@ function choiceText(c: Choice, objects: Record<string, GameObject>) {
   // The server's label says what the option does (恢复 X, 抵挡伤害（剩余 2 点）); only a bare card number or
   // object id is swapped for the card's name.
   const cardNumber = /^[A-Z]{2,4}·\S+$/.test(c.label);
-  if (c.label && c.label !== c.id && !objects[c.label] && !cardNumber) return c.label;
+  if (c.label && c.label !== c.id && !objects[c.label] && !cardNumber) return nameObjectIds(c.label, objects);
   const o = [...(c.objectIds ?? []), c.id, c.id.split(":").pop() ?? ""].map((id) => objects[id]).find((x) => x?.cardNo);
   return o ? cardName(o.cardNo) : cardNumber ? cardName(c.label) : c.label;
 }
@@ -105,6 +111,12 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   // A number asked midway through an effect: the server's sentence says what it is for.
   const quantity = actionable ? quantityChoice(prompt) : null;
   const quantityText = quantity ? quantityWords(prompt?.reason) : null;
+  const rule = ruleChoiceLabel(prompt, snapshot.timing.pendingPayment?.choiceKind, objects);
+  // Asked while the top of the chain resolves: that card is the one asking.
+  const ruleTop = rule?.stack ? snapshot.stack[snapshot.stack.length - 1] : undefined;
+  const ruleSource = ruleTop?.sourceObjectId
+    ? objects[ruleTop.sourceObjectId] ?? (ruleTop.cardNo ? ({ objectId: ruleTop.sourceObjectId, cardNo: ruleTop.cardNo } as GameObject) : undefined)
+    : undefined;
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   // The tour opens once per browser on the first table; both can be reopened from the footer.
   // It waits until the opening hands are settled, so it never covers the mulligan.
@@ -198,7 +210,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
           )}
         </p>
         {/* What to do now. A decision box says it itself; while the opponent acts, the dock beside the hand says so. */}
-        {(actionable || type === "MATCH_RESULT") && <h2 className="rail__title">{quantityText?.title ?? ruleChoiceLabel(prompt) ?? view?.title ?? "行动"}</h2>}
+        {(actionable || type === "MATCH_RESULT") && <h2 className="rail__title">{quantityText?.title ?? rule?.title ?? view?.title ?? "行动"}</h2>}
       </header>
 
       {pinned && <PinnedCard cardNo={pinned} onUnpin={() => setPinned(null)} />}
@@ -213,9 +225,9 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
           Boolean(choiceOnTable) ||
           Boolean(quantity && objects[quantity.purpose])
         }
-        title={actionable ? quantityText?.title ?? ruleChoiceLabel(prompt) ?? choiceTitle ?? view?.title ?? "行动" : "等待对手"}
-        source={actionable ? (quantity ? objects[quantity.source] : choiceSource) : undefined}
-        message={quantityText ? quantityText.note : actionable && !ruleChoiceLabel(prompt) ? ownWords(view?.message || prompt?.reason) : undefined}
+        title={actionable ? quantityText?.title ?? rule?.title ?? choiceTitle ?? view?.title ?? "行动" : "等待对手"}
+        source={actionable ? (quantity ? objects[quantity.source] : choiceSource ?? ruleSource) : undefined}
+        message={quantityText ? quantityText.note : !actionable ? undefined : rule ? rule.note : ownWords(view?.message || prompt?.reason)}
       >
         <RewindRequestBar snapshot={snapshot} prompt={prompt} meId={meId} />
         {plays}
@@ -933,6 +945,12 @@ function PayPanel({
   const md = cand.metadata ?? {};
   if (md.serverPaymentState === "WAIT") return null;
   const steps = cand.selectionSteps ?? [];
+  // A choice midway through an effect, offered as one flat list: laid out by what each option does.
+  if (md.paymentWindow === "RULE_REPLACEMENT" && steps.length === 1) {
+    const parts = ruleChoiceParts(steps[0].choices, objects);
+    if (needsLayout(parts))
+      return <RuleChoiceBody key={prompt?.promptId} parts={parts} paymentId={md.paymentId} paymentWindow={md.paymentWindow} objects={objects} onHover={onHover} />;
+  }
   const tableObject = (c: Choice) =>
     choiceObjectIds(c)
       .map((id) => objects[id])
