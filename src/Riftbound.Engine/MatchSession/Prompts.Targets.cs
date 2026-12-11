@@ -281,12 +281,15 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId)
     {
+        var cache = BuildCacheFor(state)?.ActivateAbilitySources;
+        if (cache is not null && cache.TryGetValue(playerId, out var cached))
+            return cached;
         if (!state.PlayerZones.TryGetValue(playerId, out var zones))
         {
             return [];
         }
 
-        return zones.Base
+        var requirements = zones.Base
             .Concat(zones.Battlefields)
             .Concat(zones.LegendZone)
             .Concat(state.BattlefieldStates.Keys.Where(id => P4ActivatedAbilityCatalog.GetAll()
@@ -295,6 +298,8 @@ internal static partial class ActionPromptBuilder
             .Distinct(StringComparer.Ordinal)
             .SelectMany(objectId => ActivateAbilityRequirementsForSource(state, playerId, objectId))
             .ToArray();
+        cache?.Add(playerId, requirements);
+        return requirements;
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> ActivateAbilityHoneyfruitLevelSixChoices(
