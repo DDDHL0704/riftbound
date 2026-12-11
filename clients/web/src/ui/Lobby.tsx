@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { client, type ClientState } from "../net/client";
-import { cardInfo } from "../game/cards";
+import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
 import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
 import { MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, packMixLabel, readPoolInfo } from "../game/sealed";
@@ -11,13 +11,32 @@ import { preloadArt } from "../game/art";
 import { enabledCandidate } from "../game/actions";
 import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
 import type { Level } from "../ai/policy";
-import { Showcase } from "./Ambient";
 import { CitySetup } from "./CitySetup";
 import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, OPENING_LABEL, OPENING_RULES, openingTag, type OpeningRule } from "../game/opening";
 import { sameAsSubmitted } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
+
+const vars = (v: Record<string, string | number>) => v as CSSProperties;
+
+type Mode = "quick" | "friend" | "practice" | "sealed";
+
+/**
+ * Each way to play is a card showing a full-art legend print, zoomed in on the illustration; `origin` is the
+ * zoom point, chosen per print so its frame and corner icons fall out of view.
+ */
+const MODES: { id: Mode; name: string; art: string; origin: string }[] = [
+  { id: "quick", name: "快速匹配", art: "UNL-226/219", origin: "55% 18%" },
+  { id: "friend", name: "好友对战", art: "SFD·224/221", origin: "36% 16%" },
+  { id: "practice", name: "人机练习", art: "UNL-231/219", origin: "55% 18%" },
+  { id: "sealed", name: "现开赛", art: "UNL-237/219", origin: "58% 18%" },
+];
+const MODE_KEY = "riftbound.web.lobbyMode";
+const savedMode = (): Mode => {
+  const m = localStorage.getItem(MODE_KEY);
+  return MODES.some((x) => x.id === m) ? (m as Mode) : "quick";
+};
 
 export function ConnectScreen({ state }: { state: ClientState }) {
   const [handle, setHandle] = useState(state.handle);
@@ -61,6 +80,8 @@ export function ConnectScreen({ state }: { state: ClientState }) {
 }
 
 export function LobbyScreen({ state }: { state: ClientState }) {
+  useCards();
+  const [picked, setPicked] = useState<Mode>(savedMode);
   const [code, setCode] = useState("");
   const [rooms, setRooms] = useState<PublicMatch[]>([]);
   const [roomRule, setRoomRule] = useState<OpeningRule>("STANDARD");
@@ -71,6 +92,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [mixing, setMixing] = useState(false);
   const [mix, setMix] = useState<Record<string, number>>({});
   const [packCount, setPackCount] = useState(OFFICIAL_PACKS);
+  const records = useRecords(state.server, state.handle);
 
   useEffect(() => {
     let alive = true;
@@ -102,6 +124,14 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   }, [state.server]);
 
   const matching = state.phase === "matchmaking";
+  // The sealed card appears once the server lists its sets; a server without any has no sealed play.
+  const modes = MODES.filter((m) => m.id !== "sealed" || sets.length > 0);
+  // While a search runs the quick-match tray stays open, since that is where it is cancelled.
+  const mode: Mode = matching ? "quick" : modes.some((m) => m.id === picked) ? picked : "quick";
+  const choose = (m: Mode) => {
+    setPicked(m);
+    localStorage.setItem(MODE_KEY, m);
+  };
   const roomRules = (r: PublicMatch) =>
     r.format === "sealed"
       ? `现开 · ${r.sealedPacks?.length ? packMixLabel(r.sealedPacks, sets) : (sets.find((s) => s.setCode === r.setCode)?.name ?? r.setCode)} · ${r.bestOf === 3 ? "三局两胜" : "单局"}`
@@ -112,78 +142,105 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const bump = (setCode: string, by: number) => setMix((m) => ({ ...m, [setCode]: Math.max(0, Math.min(MIX_MAX_PACKS, (m[setCode] ?? 0) + by)) }));
   // Six packs of one set stay the official room; any other count is sent as a one-set pack list.
   const singlePacks = packCount === OFFICIAL_PACKS ? undefined : [{ setCode: sealedSet, count: packCount }];
+  const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
 
   return (
     <main className="gate gate--lobby">
-      <header className="lobby__head">
-        <Showcase />
-        <h1 className="gate__title gate__title--small">符文战场</h1>
-        <p className="lobby__who">
-          <strong>{state.handle}</strong>
-        </p>
-      </header>
-      <section className="lobby__grid">
+      {/* The open card's art, blurred far out, tints the page behind everything. */}
+      {glow && <img key={glow} className="lobby__glow" src={glow} alt="" aria-hidden draggable={false} />}
+      <div className="lobby">
+        <header className="lobby__bar">
+          <h1 className="gate__title lobby__title">符文战场</h1>
+          <Me handle={state.handle} profile={records.profile} />
+        </header>
         <Unfinished handle={state.handle} disabled={matching} />
-        <div className="lobby__block">
-          <h2>快速匹配</h2>
-          {matching ? (
-            <div className="lobby__matching">
-              <span className="pulse" aria-hidden /> 正在寻找对手…
-              <button className="btn btn--ghost" onClick={() => void client.cancelMatch()}>
-                取消匹配
+        {rooms.length > 0 && (
+          <ul className="rooms">
+            {rooms.map((r) => (
+              <li key={r.roomId}>
+                <RoomCode className="rooms__code" code={r.roomId} />
+                <span className="muted">
+                  {r.hostPlayerId}，{r.seatCount}/{r.capacity} 人
+                </span>
+                {roomRules(r) && <span className="rooms__rules">{roomRules(r)}</span>}
+                <button className="btn btn--small" disabled={matching} onClick={() => void client.joinRoom(r.roomId)}>
+                  加入
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="modes" role="tablist" aria-label="玩法" style={vars({ "--n": modes.length })}>
+          {modes.map((m, i) => {
+            const art = cardInfo(m.art)?.image;
+            return (
+              <button
+                key={m.id}
+                id={`mode-${m.id}`}
+                role="tab"
+                aria-selected={mode === m.id}
+                aria-controls={`tray-${m.id}`}
+                className="mode"
+                style={vars({ "--i": i, "--origin": m.origin })}
+                disabled={matching && m.id !== "quick"}
+                onClick={() => choose(m.id)}
+              >
+                {art && <img className="mode__art" src={art} alt="" draggable={false} />}
+                <span className="mode__name">{m.name}</span>
               </button>
-            </div>
-          ) : (
-            <button className="btn btn--primary" onClick={() => void client.quickMatch()}>
-              开始匹配
-            </button>
-          )}
+            );
+          })}
         </div>
-        <div className="lobby__block">
-          <h2>好友对战</h2>
-          <RulePicker value={roomRule} onChange={setRoomRule} />
-          <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
-          <div className="lobby__row">
-            <button className="btn" disabled={matching} onClick={() => void client.createRoom(roomRule, roomBestOf)}>
+        <div className="tray" style={vars({ "--n": modes.length, "--sel": modes.findIndex((m) => m.id === mode) })}>
+          <div id="tray-quick" role="tabpanel" aria-labelledby="mode-quick" className="tray__panel" hidden={mode !== "quick"}>
+            {matching ? (
+              <>
+                <span className="tray__wait">
+                  <span className="pulse" aria-hidden /> 正在寻找对手…
+                </span>
+                <button className="btn tray__go" onClick={() => void client.cancelMatch()}>
+                  取消匹配
+                </button>
+              </>
+            ) : (
+              <button className="btn btn--primary tray__go" onClick={() => void client.quickMatch()}>
+                开始匹配
+              </button>
+            )}
+          </div>
+          <div id="tray-friend" role="tabpanel" aria-labelledby="mode-friend" className="tray__panel" hidden={mode !== "friend"}>
+            <RulePicker value={roomRule} onChange={setRoomRule} />
+            <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
+            <button className="btn btn--primary tray__go" disabled={matching} onClick={() => void client.createRoom(roomRule, roomBestOf)}>
               创建房间
             </button>
+            <form
+              className="tray__join"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (code.trim()) void client.joinRoom(code.trim().toUpperCase());
+              }}
+            >
+              <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="房间号" aria-label="房间号" />
+              <button className="btn" type="submit" disabled={matching || !code.trim()}>
+                加入房间
+              </button>
+            </form>
           </div>
-          <form
-            className="lobby__row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (code.trim()) void client.joinRoom(code.trim().toUpperCase());
-            }}
-          >
-            <input
-              className="input"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="房间号"
-              aria-label="房间号"
-            />
-            <button className="btn" type="submit" disabled={matching || !code.trim()}>
-              加入
-            </button>
-          </form>
-        </div>
-        <PracticeBlock server={state.server} disabled={matching} />
-        {sets.length > 0 && (
-          <div className="lobby__block lobby__block--wide">
-            <h2>现开赛</h2>
-            {mixing && <p className="muted small">非官方玩法 · 合计 {MIX_MIN_PACKS}–{MIX_MAX_PACKS} 包，双方相同</p>}
-            <div className="lobby__options">
-              <div className="lobby__option" role="radiogroup" aria-label="卡包">
-                <span className="muted small">卡包</span>
-                <button role="radio" aria-checked={!mixing} className={`chip${!mixing ? " chip--on" : ""}`} onClick={() => setMixing(false)}>
-                  单一系列
-                </button>
-                <button role="radio" aria-checked={mixing} className={`chip${mixing ? " chip--on" : ""}`} onClick={() => setMixing(true)}>
-                  自由组合
-                </button>
-              </div>
+          <PracticeTray server={state.server} disabled={matching} hidden={mode !== "practice"} />
+          {sets.length > 0 && (
+            <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
+              <Seg
+                label="卡包"
+                value={mixing ? "mix" : "one"}
+                options={[
+                  ["one", "单一系列"],
+                  ["mix", "自由组合"],
+                ]}
+                onChange={(v) => setMixing(v === "mix")}
+              />
               {mixing ? (
-                <div className="lobby__option lobby__mix" aria-label="卡包组合">
+                <div className="tray__mix" aria-label="卡包组合">
                   {sets.map((s) => (
                     <span key={s.setCode} className={`mix${(mix[s.setCode] ?? 0) > 0 ? " mix--on" : ""}`}>
                       <span>{s.name}</span>
@@ -202,62 +259,36 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </div>
               ) : (
                 <>
-                  <div className="lobby__option" role="radiogroup" aria-label="系列">
-                    <span className="muted small">系列</span>
-                    {sets.map((s) => (
-                      <button key={s.setCode} role="radio" aria-checked={s.setCode === sealedSet} className={`chip${s.setCode === sealedSet ? " chip--on" : ""}`} onClick={() => setSealedSet(s.setCode)}>
-                        {s.name}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="lobby__option" aria-label="包数">
-                    <span className="muted small">包数</span>
-                    <span className="mix mix--on mix--count">
-                      <button className="mix__step" aria-label="少一包" disabled={packCount <= MIX_MIN_PACKS} onClick={() => setPackCount((n) => n - 1)}>
-                        −
-                      </button>
-                      <b>{packCount}</b>
-                      <button className="mix__step" aria-label="多一包" disabled={packCount >= MIX_MAX_PACKS} onClick={() => setPackCount((n) => n + 1)}>
-                        ＋
-                      </button>
-                    </span>
-                  </div>
+                  <Seg label="系列" value={sealedSet} options={sets.map((s) => [s.setCode, s.name] as const)} onChange={setSealedSet} />
+                  <span className="mix mix--on mix--count" aria-label="包数">
+                    <button className="mix__step" aria-label="少一包" disabled={packCount <= MIX_MIN_PACKS} onClick={() => setPackCount((n) => n - 1)}>
+                      −
+                    </button>
+                    <b>{packCount}</b> 包
+                    <button className="mix__step" aria-label="多一包" disabled={packCount >= MIX_MAX_PACKS} onClick={() => setPackCount((n) => n + 1)}>
+                      ＋
+                    </button>
+                  </span>
                 </>
               )}
               <BestOfPicker value={bestOf} onChange={setBestOf} />
               <button
-                className="btn btn--primary"
+                className="btn btn--primary tray__go"
                 disabled={matching || (mixing ? !mixOk : !sealedSet)}
                 onClick={() => void (mixing ? client.createSealedRoom(null, bestOf, packs) : client.createSealedRoom(singlePacks ? null : sealedSet, bestOf, singlePacks))}
               >
                 创建现开房间
               </button>
+              {mixing && (
+                <p className="tray__note">
+                  非官方玩法，合计 {MIX_MIN_PACKS}–{MIX_MAX_PACKS} 包，双方相同
+                </p>
+              )}
             </div>
-          </div>
-        )}
-        <div className="lobby__block lobby__block--wide">
-          <h2>等待中的房间</h2>
-          {rooms.length === 0 ? (
-            <p className="muted">暂无</p>
-          ) : (
-            <ul className="rooms">
-              {rooms.map((r) => (
-                <li key={r.roomId}>
-                  <RoomCode className="rooms__code" code={r.roomId} />
-                  <span className="muted">
-                    {r.hostPlayerId}，{r.seatCount}/{r.capacity} 人
-                  </span>
-                  {roomRules(r) && <span className="rooms__rules">{roomRules(r)}</span>}
-                  <button className="btn btn--small" disabled={matching} onClick={() => void client.joinRoom(r.roomId)}>
-                    加入
-                  </button>
-                </li>
-              ))}
-            </ul>
           )}
         </div>
-      </section>
-      <Records server={state.server} handle={state.handle} />
+        <Records matches={records.matches} board={records.board} handle={state.handle} />
+      </div>
     </main>
   );
 }
@@ -269,7 +300,7 @@ const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用�
  * still loads is joined again; one saved by another build can be continued in a new room from its last
  * snapshot (续开). A sealed room this browser played can also open a new room with the same pools, carrying
  * the deck built there (ADR 0009). Any entry can be removed for both players; the server cleans up the obviously
- * dead ones by itself. The block is absent when there is nothing unfinished.
+ * dead ones by itself. The list is absent when there is nothing unfinished.
  */
 function Unfinished({ handle, disabled }: { handle: string; disabled: boolean }) {
   const [list, setList] = useState<UnfinishedMatch[]>([]);
@@ -293,59 +324,56 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
     }
   };
   return (
-    <div className="lobby__block lobby__block--wide">
-      <h2>未完成的对局</h2>
-      <ul className="rooms">
-        {list.map((m) => {
-          const others = m.players.map((p) => p.playerId).filter((id) => id !== handle);
-          const pool = readPoolInfo(m.roomId, handle);
-          return (
-            <li key={m.roomId}>
-              <RoomCode className="rooms__code" code={m.roomId} />
-              <span className="muted">
-                {others.length ? `对 ${others.join("、")}` : "等待对手"} · {new Date(m.updatedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-              </span>
-              {m.canRecoverDirectly ? (
-                <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void run(() => client.joinRoom(m.roomId))}>
-                  回到对局
-                </button>
-              ) : m.canResume ? (
-                <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void run(() => client.resumeMatch(m.roomId))}>
-                  续开
-                </button>
-              ) : (
-                <span className="muted small">{RESUME_ERRORS[m.resumeError ?? ""] ?? "暂时无法继续"}</span>
-              )}
-              {pool && !m.canRecoverDirectly && (
-                <button
-                  className="btn btn--small"
-                  disabled={disabled || busy}
-                  onClick={() => void run(() => client.createSealedRoom(pool.setCode, pool.bestOf, pool.packs, m.roomId))}
-                >
-                  同卡池开新房
-                </button>
-              )}
-              <button
-                className={`btn btn--small ${confirming === m.roomId ? "btn--danger" : "btn--ghost"}`}
-                disabled={disabled || busy}
-                onBlur={() => setConfirming(null)}
-                onMouseLeave={() => setConfirming(null)}
-                onClick={() =>
-                  confirming === m.roomId
-                    ? void run(async () => {
-                        setConfirming(null);
-                        if (await client.removeUnfinished(m.roomId)) setList((l) => l.filter((x) => x.roomId !== m.roomId));
-                      })
-                    : setConfirming(m.roomId)
-                }
-              >
-                {confirming === m.roomId ? "确认移除" : "移除"}
+    <ul className="rooms rooms--mine" aria-label="未完成的对局">
+      {list.map((m) => {
+        const others = m.players.map((p) => p.playerId).filter((id) => id !== handle);
+        const pool = readPoolInfo(m.roomId, handle);
+        return (
+          <li key={m.roomId}>
+            <RoomCode className="rooms__code" code={m.roomId} />
+            <span className="muted">
+              {others.length ? `对 ${others.join("、")}` : "等待对手"} · {new Date(m.updatedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+            </span>
+            {m.canRecoverDirectly ? (
+              <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void run(() => client.joinRoom(m.roomId))}>
+                回到对局
               </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+            ) : m.canResume ? (
+              <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void run(() => client.resumeMatch(m.roomId))}>
+                续开
+              </button>
+            ) : (
+              <span className="muted small">{RESUME_ERRORS[m.resumeError ?? ""] ?? "暂时无法继续"}</span>
+            )}
+            {pool && !m.canRecoverDirectly && (
+              <button
+                className="btn btn--small"
+                disabled={disabled || busy}
+                onClick={() => void run(() => client.createSealedRoom(pool.setCode, pool.bestOf, pool.packs, m.roomId))}
+              >
+                同卡池开新房
+              </button>
+            )}
+            <button
+              className={`btn btn--small ${confirming === m.roomId ? "btn--danger" : "btn--ghost"}`}
+              disabled={disabled || busy}
+              onBlur={() => setConfirming(null)}
+              onMouseLeave={() => setConfirming(null)}
+              onClick={() =>
+                confirming === m.roomId
+                  ? void run(async () => {
+                      setConfirming(null);
+                      if (await client.removeUnfinished(m.roomId)) setList((l) => l.filter((x) => x.roomId !== m.roomId));
+                    })
+                  : setConfirming(m.roomId)
+              }
+            >
+              {confirming === m.roomId ? "确认移除" : "移除"}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -353,8 +381,8 @@ type Profile = { handle: string; totalMatches: number; wins: number; losses: num
 type MatchRecord = { roomId: string; winnerPlayerId: string; finishedAt: string; players: { playerId: string; score: number; won: boolean }[] };
 type Ranked = Profile & { rank: number };
 
-/** This player's record, recent matches and the server's leaderboard. */
-function Records({ server, handle }: { server: string; handle: string }) {
+/** This player's record, recent matches and the server's leaderboard; each part is empty until it arrives. */
+function useRecords(server: string, handle: string) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
   const [board, setBoard] = useState<Ranked[]>([]);
@@ -373,25 +401,40 @@ function Records({ server, handle }: { server: string; handle: string }) {
       alive = false;
     };
   }, [server, handle]);
+  return { profile, matches, board };
+}
 
-  if (!profile && !board.length) return null;
+/** The player's name with their overall record beside it once they have finished a match. */
+function Me({ handle, profile }: { handle: string; profile: Profile | null }) {
+  const played = profile && profile.totalMatches > 0 ? profile : null;
+  return (
+    <p className="lobby__me">
+      <strong>{handle}</strong>
+      {played && (
+        <>
+          <span>
+            <b className="records__win">{played.wins}</b> 胜 <b className="records__loss">{played.losses}</b> 负
+          </span>
+          <span>
+            胜率 <b>{Math.round(played.winRate * 100)}%</b>
+          </span>
+        </>
+      )}
+    </p>
+  );
+}
+
+function Records({ matches, board, handle }: { matches: MatchRecord[]; board: Ranked[]; handle: string }) {
+  if (!matches.length && !board.length) return null;
   const when = (iso: string) => {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
   };
   return (
     <section className="records">
-      <div className="lobby__block">
-        <h2>我的战绩</h2>
-        {profile && profile.totalMatches > 0 ? (
-          <p className="records__summary">
-            <b>{profile.totalMatches}</b> 局 · <b className="records__win">{profile.wins}</b> 胜 <b className="records__loss">{profile.losses}</b> 负 · 胜率{" "}
-            <b>{Math.round(profile.winRate * 100)}%</b>
-          </p>
-        ) : (
-          <p className="muted">暂无</p>
-        )}
-        {matches.length > 0 && (
+      {matches.length > 0 && (
+        <div>
+          <h2>最近对局</h2>
           <ul className="records__list">
             {matches.map((m) => {
               const me = m.players.find((p) => p.playerId === handle);
@@ -408,13 +451,11 @@ function Records({ server, handle }: { server: string; handle: string }) {
               );
             })}
           </ul>
-        )}
-      </div>
-      <div className="lobby__block">
-        <h2>排行榜</h2>
-        {board.length === 0 ? (
-          <p className="muted">暂无</p>
-        ) : (
+        </div>
+      )}
+      {board.length > 0 && (
+        <div>
+          <h2>排行榜</h2>
           <ol className="records__board">
             {board.map((r) => (
               <li key={r.handle} className={r.handle === handle ? "is-me" : ""}>
@@ -427,8 +468,8 @@ function Records({ server, handle }: { server: string; handle: string }) {
               </li>
             ))}
           </ol>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -686,7 +727,7 @@ export function Seat({ name, deck, ready, self }: { name?: string; deck?: boolea
 }
 
 /** Practice against the computer: it joins a fresh room with a preconstructed deck. */
-function PracticeBlock({ server, disabled }: { server: string; disabled: boolean }) {
+function PracticeTray({ server, disabled, hidden }: { server: string; disabled: boolean; hidden: boolean }) {
   const [level, setLevel] = useState<Level>("normal");
   const [deckId, setDeckId] = useState("random");
   const [decks, setDecks] = useState<PreconstructedDeck[]>([]);
@@ -699,72 +740,70 @@ function PracticeBlock({ server, disabled }: { server: string; disabled: boolean
       .catch(() => undefined);
   }, [server]);
   return (
-    <div className="lobby__block lobby__block--wide lobby__practice">
-      <h2>人机练习</h2>
-      <div className="lobby__options">
-        <div className="lobby__option" role="radiogroup" aria-label="难度">
-          <span className="muted small">难度</span>
-          {(Object.keys(LEVEL_LABEL) as Level[]).map((l) => (
-            <button key={l} role="radio" aria-checked={level === l} className={`chip${level === l ? " chip--on" : ""}`} onClick={() => setLevel(l)} title={LEVEL_HINT[l]}>
-              {LEVEL_LABEL[l]}
-            </button>
-          ))}
-        </div>
-        <label className="lobby__option">
-          <span className="muted small">电脑卡组</span>
-          <select className="input lobby__select" value={deckId} onChange={(e) => setDeckId(e.target.value)}>
-            <option value="random">随机</option>
-            {decks.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <RulePicker value={rule} onChange={setRule} />
-        <button
-          className="btn btn--primary"
-          disabled={disabled || starting}
-          onClick={() => {
-            setStarting(true);
-            void startPractice(level, deckId, rule).finally(() => setStarting(false));
-          }}
-        >
-          {starting ? "正在准备…" : "开始练习"}
+    <div id="tray-practice" role="tabpanel" aria-labelledby="mode-practice" className="tray__panel" hidden={hidden}>
+      <Seg label="难度" value={level} options={(Object.keys(LEVEL_LABEL) as Level[]).map((l) => [l, LEVEL_LABEL[l], LEVEL_HINT[l]] as const)} onChange={setLevel} />
+      <select className="input tray__select" value={deckId} onChange={(e) => setDeckId(e.target.value)} aria-label="电脑卡组">
+        <option value="random">电脑随机卡组</option>
+        {decks.map((d) => (
+          <option key={d.id} value={d.id}>
+            {d.name}
+          </option>
+        ))}
+      </select>
+      <RulePicker value={rule} onChange={setRule} />
+      <button
+        className="btn btn--primary tray__go"
+        disabled={disabled || starting}
+        onClick={() => {
+          setStarting(true);
+          void startPractice(level, deckId, rule).finally(() => setStarting(false));
+        }}
+      >
+        {starting ? "正在准备…" : "开始练习"}
+      </button>
+    </div>
+  );
+}
+
+/** A row of mutually exclusive options read as one control; the third entry of an option is its hover hint. */
+function Seg<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string, string?])[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text, hint]) => (
+        <button key={String(v)} type="button" role="radio" aria-checked={v === value} className="seg__opt" title={hint} onClick={() => onChange(v)}>
+          {text}
         </button>
-      </div>
+      ))}
     </div>
   );
 }
 
 function BestOfPicker({ value, onChange }: { value: 1 | 3; onChange: (bestOf: 1 | 3) => void }) {
   return (
-    <div className="lobby__option" role="radiogroup" aria-label="赛制">
-      <span className="muted small">赛制</span>
-      {(
-        [
-          [1, "单局"],
-          [3, "三局两胜"],
-        ] as const
-      ).map(([n, label]) => (
-        <button key={n} role="radio" aria-checked={n === value} className={`chip${n === value ? " chip--on" : ""}`} onClick={() => onChange(n)}>
-          {label}
-        </button>
-      ))}
-    </div>
+    <Seg<1 | 3>
+      label="赛制"
+      value={value}
+      options={[
+        [1, "单局"],
+        [3, "三局两胜"],
+      ]}
+      onChange={onChange}
+    />
   );
 }
 
 /** The opening a new constructed room uses; the three test modes say what they change on hover. */
 function RulePicker({ value, onChange }: { value: OpeningRule; onChange: (rule: OpeningRule) => void }) {
-  return (
-    <div className="lobby__option" role="radiogroup" aria-label="开局规则">
-      <span className="muted small">开局</span>
-      {OPENING_RULES.map((r) => (
-        <button key={r} role="radio" aria-checked={value === r} className={`chip${value === r ? " chip--on" : ""}`} onClick={() => onChange(r)} title={OPENING_HINT[r]}>
-          {OPENING_LABEL[r]}
-        </button>
-      ))}
-    </div>
-  );
+  // Beside the three city variants, "standard opening" reads better here than the shared label.
+  return <Seg label="开局规则" value={value} options={OPENING_RULES.map((r) => [r, r === "STANDARD" ? "标准开局" : OPENING_LABEL[r], OPENING_HINT[r]] as const)} onChange={onChange} />;
 }

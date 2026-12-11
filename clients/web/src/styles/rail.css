@@ -12,10 +12,6 @@
   .packs__cards {
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   }
-  .lobby__grid,
-  .records {
-    grid-template-columns: 1fr;
-  }
   .setup__body {
     grid-template-columns: 1fr;
   }

@@ -1,0 +1,455 @@
+/* ---------- lobby: a row of mode cards, one open at a time, with its options in the tray below ---------- */
+
+.gate--lobby {
+  position: relative;
+  /* clip, not hidden: a hidden box can still be scrolled sideways when a focused control moves into view. */
+  overflow: clip;
+  padding: 5vh 24px 64px;
+}
+/* The open mode's art, blurred far out, tints the top of the page. */
+.lobby__glow {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 80vh;
+  object-fit: cover;
+  object-position: 50% 30%;
+  filter: blur(80px) saturate(1.3);
+  opacity: 0.22;
+  mask-image: linear-gradient(180deg, #000 30%, transparent);
+  pointer-events: none;
+  animation: lobby-glow-in 0.8s ease-out;
+}
+@keyframes lobby-glow-in {
+  from {
+    opacity: 0;
+  }
+}
+.lobby {
+  position: relative;
+  width: min(1120px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.lobby__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: 8px;
+}
+.lobby__title {
+  font-size: clamp(30px, 3.2vw, 40px);
+  letter-spacing: 0.16em;
+  padding-left: 0;
+}
+.lobby__me {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lobby__me strong {
+  color: var(--text);
+  font-size: 17px;
+}
+.lobby__me b {
+  font-family: var(--font-num);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* ---------- mode cards ---------- */
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
+  gap: 16px;
+}
+.mode {
+  position: relative;
+  height: clamp(230px, 38vh, 360px);
+  padding: 0;
+  border: 1px solid rgba(237, 230, 214, 0.14);
+  border-radius: 16px;
+  /* clip, not hidden: the zoomed art overflows, and a hidden box would scroll it when the card takes focus. */
+  overflow: clip;
+  background: var(--felt);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.42);
+  transition:
+    transform 0.35s var(--ease-out),
+    box-shadow 0.35s,
+    border-color 0.35s;
+  animation: mode-in 0.7s var(--ease-out) backwards;
+  animation-delay: calc(var(--i) * 80ms);
+}
+@keyframes mode-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+.mode__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0%;
+  /* Only the illustration above the print's name banner shows; the zoom point comes with each mode. */
+  transform: scale(1.7);
+  transform-origin: var(--origin, 55% 18%);
+  filter: saturate(0.55) brightness(0.6);
+  transition:
+    filter 0.35s,
+    transform 0.6s var(--ease-out);
+}
+.mode::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 38%, rgba(21, 17, 31, 0.7) 64%, rgba(21, 17, 31, 0.97));
+  pointer-events: none;
+}
+.mode__name {
+  position: absolute;
+  z-index: 1;
+  left: 22px;
+  right: 22px;
+  bottom: 20px;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(20px, 2vw, 26px);
+  letter-spacing: 0.12em;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
+}
+.mode__name::after {
+  content: "";
+  display: block;
+  width: 0;
+  height: 2px;
+  margin-top: 10px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--brass-hi), transparent);
+  transition: width 0.4s var(--ease-out);
+}
+.mode:hover:not(:disabled) .mode__art {
+  filter: saturate(0.8) brightness(0.78);
+}
+.mode[aria-selected="true"] {
+  border-color: rgba(255, 210, 122, 0.7);
+  transform: translateY(-6px);
+  box-shadow:
+    0 28px 50px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 210, 122, 0.3),
+    0 0 40px rgba(240, 181, 74, 0.2);
+}
+.mode[aria-selected="true"] .mode__art {
+  filter: none;
+  transform: scale(1.76);
+}
+.mode[aria-selected="true"] .mode__name::after {
+  width: 64px;
+}
+.mode:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.mode:focus-visible {
+  outline: 2px solid var(--glacier);
+  outline-offset: 3px;
+}
+
+/* ---------- tray: the open mode's options, primary action always at the right ---------- */
+
+.tray {
+  position: relative;
+  margin-top: 6px;
+  padding: 20px 24px;
+  border: 1px solid rgba(240, 181, 74, 0.24);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgb(41, 32, 64), rgb(31, 25, 49));
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.35);
+}
+/* A notch under the open card. Cards and tray share one width and a 16px gap, so card i is centred at
+   (width + 16px) / n * (i + 0.5) - 8px. */
+.tray::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: calc((100% + 16px) / var(--n) * (var(--sel) + 0.5) - 8px - 7px);
+  width: 14px;
+  height: 14px;
+  border-left: 1px solid rgba(240, 181, 74, 0.24);
+  border-top: 1px solid rgba(240, 181, 74, 0.24);
+  background: rgb(41, 32, 64);
+  transform: rotate(45deg);
+  transition: left 0.4s var(--ease-out);
+}
+.tray__panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+  min-height: 46px;
+}
+.tray__panel[hidden] {
+  display: none;
+}
+.tray__go {
+  margin-left: auto;
+  min-width: 156px;
+  min-height: 46px;
+  font-size: 15px;
+}
+.tray__wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--brass-hi);
+}
+.tray__select {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 999px;
+}
+.tray__mix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tray__join {
+  flex-basis: 100%;
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.tray__join .input {
+  width: min(300px, 100%);
+  min-width: 0;
+  text-transform: uppercase;
+}
+.tray__join .btn {
+  flex: none;
+}
+.tray__note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Mutually exclusive options read as one control. */
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.seg__opt {
+  min-height: 34px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+.seg__opt:hover {
+  color: var(--text);
+}
+.seg__opt[aria-checked="true"] {
+  background: linear-gradient(180deg, rgba(255, 210, 122, 0.24), rgba(240, 181, 74, 0.1));
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 122, 0.5);
+  color: var(--brass-hi);
+}
+.seg__opt:focus-visible {
+  outline: 2px solid var(--glacier);
+  outline-offset: 1px;
+}
+
+/* ---------- rooms: your unfinished matches (brass) and open rooms to join (glacier) ---------- */
+
+.rooms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.rooms li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 14px 10px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(30, 24, 48, 0.88);
+}
+.rooms li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--glacier);
+}
+.rooms--mine li::before {
+  background: var(--brass);
+}
+.rooms__code {
+  font-family: var(--font-num);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.rooms__rules {
+  color: var(--brass);
+  font-size: 12px;
+}
+/* The first button takes the free space, so a row's actions sit together at the right. */
+.rooms li .btn {
+  margin-left: auto;
+}
+.rooms li .btn ~ .btn {
+  margin-left: 0;
+}
+
+/* ---------- records ---------- */
+
+.records {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 48px;
+  margin-top: 20px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.records h2 {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+.records__win {
+  color: #7fd79a;
+}
+.records__loss {
+  color: var(--ember);
+}
+.records__list,
+.records__board {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.records__list li,
+.records__board li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.records__opp {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.records__score,
+.records__rank {
+  font-family: var(--font-num);
+  font-size: 15px;
+}
+.records__rank {
+  color: var(--brass);
+  text-align: center;
+}
+.records__board li.is-me {
+  color: var(--brass-hi);
+}
+
+@media (max-width: 760px) {
+  .gate--lobby {
+    padding: 24px 14px 48px;
+  }
+  .modes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .mode {
+    height: 150px;
+  }
+  /* A short wide card shows little of the print, so it zooms further past the frame. */
+  .mode__art {
+    transform: scale(2);
+  }
+  .mode[aria-selected="true"] .mode__art {
+    transform: scale(2.06);
+  }
+  .seg {
+    display: flex;
+    width: 100%;
+  }
+  .seg__opt {
+    flex: 1;
+    padding: 0 8px;
+  }
+  .mode__name {
+    left: 16px;
+    bottom: 14px;
+  }
+  .mode__name::after {
+    margin-top: 6px;
+  }
+  .tray {
+    padding: 16px;
+  }
+  .tray::before {
+    display: none;
+  }
+  .records {
+    grid-template-columns: 1fr;
+  }
+  .tray__go {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode,
+  .lobby__glow {
+    animation: none;
+  }
+}
