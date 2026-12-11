@@ -18,9 +18,9 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<IMatchJournal>(NoopMatchJournal.Instance);
             services.AddSingleton<IMatchRecoveryStore>(NoopMatchRecoveryStore.Instance);
             services.AddSingleton<IMatchPlayerStore>(NoopMatchPlayerStore.Instance);
-            services.AddSingleton<InMemoryMatchResultStore>();
-            services.AddSingleton<IMatchResultStore>(provider => provider.GetRequiredService<InMemoryMatchResultStore>());
-            services.AddSingleton<ILadderStore>(provider => provider.GetRequiredService<InMemoryMatchResultStore>());
+            services.AddSingleton<IMatchResultStore, InMemoryMatchResultStore>();
+            services.AddSingleton<ILadderStore>(provider =>
+                (InMemoryMatchResultStore)provider.GetRequiredService<IMatchResultStore>());
             return services;
         }
 
@@ -28,9 +28,9 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<IMatchJournal, PostgresMatchJournal>();
         services.AddSingleton<IMatchRecoveryStore, PostgresMatchRecoveryStore>();
         services.AddSingleton<IMatchPlayerStore, PostgresMatchPlayerStore>();
-        services.AddSingleton<PostgresMatchResultStore>();
-        services.AddSingleton<IMatchResultStore>(provider => provider.GetRequiredService<PostgresMatchResultStore>());
-        services.AddSingleton<ILadderStore>(provider => provider.GetRequiredService<PostgresMatchResultStore>());
+        services.AddSingleton<IMatchResultStore, PostgresMatchResultStore>();
+        services.AddSingleton<ILadderStore>(provider =>
+            (PostgresMatchResultStore)provider.GetRequiredService<IMatchResultStore>());
         services.AddSingleton<IDevelopmentMatchStore, PostgresDevelopmentMatchStore>();
         services.AddSingleton<IPlayerIdentityStore, PostgresPlayerIdentityStore>();
         services.AddHostedService<PostgresSchemaInitializer>();
