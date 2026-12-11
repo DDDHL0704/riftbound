@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
@@ -237,10 +237,9 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
       </DecisionBox>
 
       <Chain snapshot={snapshot} objects={objects} meId={meId} onHover={onHover} />
-      <Log entries={state.log} objects={objects} meId={state.handle} />
+      <Records state={state} snapshot={snapshot} objects={objects} />
 
       <footer className="rail__foot">
-        <ChatBox />
         <span className="muted">
           <RoomCode code={state.roomId} />
           {snapshot.series && snapshot.series.bestOf > 1 && ` · 第 ${snapshot.series.gameNumber} 局 ${snapshot.series.wins[meId] ?? 0}:${Object.entries(snapshot.series.wins).find(([id]) => id !== meId)?.[1] ?? 0}`}
@@ -1195,8 +1194,13 @@ const PROCEDURAL = new Set([
   "PAYMENT_WINDOW_OPENED", "PAYMENT_WINDOW_CLOSED", "BATTLE_ROLES_ASSIGNED", "LEGEND_EXHAUSTED",
 ]);
 
-function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects: Record<string, GameObject>; meId: string }) {
-  const ref = useRef<HTMLOListElement>(null);
+/**
+ * The rail's lower half: the match record and the room chat, one tab each. Opponent lines that come in while
+ * the record is showing put a count on the chat tab until it is opened.
+ */
+function Records({ state, snapshot, objects }: { state: ClientState; snapshot: Snapshot; objects: Record<string, GameObject> }) {
+  const meId = state.handle;
+  const [tab, setTab] = useState<"log" | "chat">("log");
   const [full, setFull] = useState(() => {
     try {
       return localStorage.getItem(LOG_KEY) === "on";
@@ -1213,6 +1217,108 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
       }
       return !on;
     });
+  const last = state.chat[state.chat.length - 1]?.id ?? "";
+  const [read, setRead] = useState(last);
+  useEffect(() => {
+    if (tab === "chat") setRead(last);
+  }, [tab, last]);
+  const unread = tab === "chat" ? 0 : state.chat.slice(state.chat.findIndex((c) => c.id === read) + 1).filter((c) => c.playerId !== meId).length;
+  return (
+    <section className="log">
+      <div className="rail__sub log__head" role="tablist">
+        <button role="tab" className="log__tab" data-rail-tab="log" aria-selected={tab === "log"} onClick={() => setTab("log")}>
+          对局记录
+        </button>
+        <button role="tab" className="log__tab" data-rail-tab="chat" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>
+          聊天
+          {unread > 0 && <span className="log__unread">{unread}</span>}
+        </button>
+        {tab === "log" && (
+          <button className="log__mode" onClick={toggle} title={full ? "隐藏横置符文、让过等例行记录" : "显示包括例行步骤在内的全部记录"}>
+            {full ? "全部" : "关键"}
+          </button>
+        )}
+      </div>
+      {tab === "log" ? <Log entries={state.log} objects={objects} meId={meId} full={full} /> : <Chat lines={state.chat} snapshot={snapshot} meId={meId} />}
+    </section>
+  );
+}
+
+/**
+ * Keeps a scrolling list on its newest line while the reader is at the bottom. New lines, a line that grows (a
+ * repeat count, revealed cards loading) and the box shrinking under a new panel all bring the bottom back; after
+ * scrolling up to read, the list holds still and `away` puts up a button back to the newest line.
+ */
+function useFollow(change: unknown) {
+  const box = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  const [away, setAway] = useState(false);
+  const toBottom = () => {
+    const el = box.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+  useLayoutEffect(() => {
+    if (atBottom.current) toBottom();
+  }, [change]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const keep = new ResizeObserver(() => atBottom.current && toBottom());
+    keep.observe(el);
+    if (el.firstElementChild) keep.observe(el.firstElementChild);
+    return () => keep.disconnect();
+  }, []);
+  const onScroll = () => {
+    const el = box.current;
+    if (!el) return;
+    atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
+    setAway(!atBottom.current);
+  };
+  const jump = (
+    <button
+      className="log__jump"
+      aria-label="回到最新"
+      title="回到最新"
+      onClick={() => {
+        atBottom.current = true;
+        setAway(false);
+        toBottom();
+      }}
+    >
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M8 3v9M4 8.5L8 12.5l4-4" />
+      </svg>
+    </button>
+  );
+  return { box, onScroll, jump: away ? jump : null };
+}
+
+function Chat({ lines, snapshot, meId }: { lines: ClientState["chat"]; snapshot: Snapshot; meId: string }) {
+  const { box, onScroll, jump } = useFollow(lines[lines.length - 1]?.id);
+  // As in the record, the computer's generated handle reads as "电脑" in practice.
+  const bot = usePractice() ? practiceHandle() : null;
+  const who = (id: string) => (id === meId ? "你" : id === bot ? "电脑" : snapshot.players[id]?.name || id);
+  return (
+    <div className="chat">
+      <div className="log__pane">
+        <div className="log__scroll" ref={box} onScroll={onScroll}>
+          <ol className="chat__lines">
+            {lines.map((c) => (
+              <li key={c.id} className={`chat__line ${c.playerId === meId ? "is-me" : "is-opp"}`}>
+                <span className="chat__who">{who(c.playerId)}</span>
+                {c.text}
+              </li>
+            ))}
+          </ol>
+        </div>
+        {jump}
+      </div>
+      <ChatBox />
+    </div>
+  );
+}
+
+function Log({ entries, objects, meId, full }: { entries: ClientState["log"]; objects: Record<string, GameObject>; meId: string; full: boolean }) {
   const pattern = useMemo(() => {
     const ids = Object.keys(objects).filter((id) => objects[id]?.cardNo).sort((a, b) => b.length - a.length);
     if (!ids.length) return null;
@@ -1254,26 +1360,11 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
     }
     return out;
   }, [shown, full, opened]);
-  // New lines scroll the record down only while the reader is at the bottom; reading back holds still.
-  const atBottom = useRef(true);
-  useEffect(() => {
-    if (atBottom.current) ref.current?.scrollTo({ top: ref.current.scrollHeight });
-  }, [rows.length, full]);
+  const { box, onScroll, jump } = useFollow(`${rows.length}:${entries[entries.length - 1]?.id}:${full}`);
   return (
-    <section className="log" aria-label="对局记录">
-      <h3 className="rail__sub log__head">
-        对局记录
-        <button className="log__mode" onClick={toggle} title={full ? "隐藏横置符文、让过等例行记录" : "显示包括例行步骤在内的全部记录"}>
-          {full ? "全部" : "关键"}
-        </button>
-      </h3>
-      <ol
-        ref={ref}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
-        }}
-      >
+    <div className="log__pane">
+      <div className="log__scroll" ref={box} onScroll={onScroll}>
+      <ol>
         {rows.map(({ entry, count, first, more }) => {
           const named = readable(entry.text, objects, pattern).replace(me, "$1你");
           const text = bot ? named.replace(bot, "$1电脑") : named;
@@ -1313,6 +1404,8 @@ function Log({ entries, objects, meId }: { entries: ClientState["log"]; objects:
           );
         })}
       </ol>
-    </section>
+      </div>
+      {jump}
+    </div>
   );
 }

@@ -81,7 +81,7 @@ const SPOTS: Spot[] = [
     ),
   },
   {
-    at: [".chatbox"],
+    at: [".chatbox", '[data-rail-tab="chat"]'],
     within: ".rail",
     places: ["above center"],
     say: (
