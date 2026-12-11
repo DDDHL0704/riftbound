@@ -1,5 +1,6 @@
 import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
+import { accountKey } from "./accountKey";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck } from "../game/matchDeck";
 import { recordPlays, settlePlays, type Plays } from "../game/plays";
@@ -91,6 +92,13 @@ function writeJson(storage: () => Storage, key: string, value: unknown) {
   }
 }
 
+// The account this device stays signed in to (the player's own client only), until they sign out.
+const ACCOUNT_KEY = "riftbound.web.account";
+type Account = { server: string; handle: string };
+
+/** How a connection proves its name: an account (sign in, or register a new one) or a device-held key. */
+type SignInMethod = "SignIn" | "Register" | "Authenticate";
+
 function keyFor(ns: string, handle: string) {
   return readJson<Record<string, string>>(() => localStorage, storageKeys(ns).keys)?.[handle];
 }
@@ -173,6 +181,7 @@ export class GameClient {
   private listeners = new Set<() => void>();
   private pingListeners = new Set<(ping: TablePing) => void>();
   private key = "";
+  private method: SignInMethod = "Authenticate";
   state: ClientState;
 
   /** `ns` namespaces the stored seat and keys; the player's own client uses the default "". */
@@ -238,17 +247,71 @@ export class GameClient {
   }
 
   /**
+   * Connects under a name with a key this device holds: the practice opponent's, or the seat of a match being
+   * resumed after a reload (for an account, the key saved when it signed in).
+   */
+  connect(server: string, handle: string) {
+    const typed = handle.trim();
+    // A key saved before names were lower-cased sits under the typed case, and the server holds the name to it.
+    const key = keyFor(this.ns, typed.toLowerCase()) || keyFor(this.ns, typed) || randomKey();
+    return this.open(server, typed, key, "Authenticate");
+  }
+
+  /**
+   * Signs in to the player's account, or registers it first. The key is worked out from the name and password
+   * here (accountKey); the device then stays signed in until signOut.
+   */
+  async signIn(server: string, handle: string, password: string, register: boolean) {
+    const name = handle.trim().toLowerCase();
+    this.set({ phase: "connecting", server, handle: name, connectionNote: "" });
+    // Let the busy state paint before the key derivation holds the page for a moment.
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+    const ok = await this.open(server, name, accountKey(name, password), register ? "Register" : "SignIn");
+    if (ok && !this.ns) writeJson(() => localStorage, ACCOUNT_KEY, { server, handle: name } satisfies Account);
+    return ok;
+  }
+
+  /** The account this device is signed in to, if any. */
+  hasAccount() {
+    return Boolean(readJson<Account>(() => localStorage, ACCOUNT_KEY));
+  }
+
+  /** Signs in again with the account this device remembers (its key was saved at the last sign-in). */
+  async resumeAccount() {
+    const account = readJson<Account>(() => localStorage, ACCOUNT_KEY);
+    const key = account && keyFor(this.ns, account.handle);
+    if (!account || !key) return false;
+    const ok = await this.open(account.server, account.handle, key, "SignIn");
+    if (!ok) writeJson(() => localStorage, ACCOUNT_KEY, null);
+    return ok;
+  }
+
+  /** Leaves the account: this device forgets its key and shows the sign-in page again. */
+  async signOut() {
+    const handle = this.state.handle;
+    writeJson(() => localStorage, ACCOUNT_KEY, null);
+    const keys = readJson<Record<string, string>>(() => localStorage, storageKeys(this.ns).keys) ?? {};
+    delete keys[handle];
+    writeJson(() => localStorage, storageKeys(this.ns).keys, keys);
+    save(this.ns, null);
+    const connection = this.connection;
+    this.connection = null;
+    this.key = "";
+    this.set({ phase: "offline", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, plays: null, chat: [], connectionNote: "" });
+    await connection?.stop().catch(() => undefined);
+  }
+
+  /**
    * Connects with the binary MessagePack hub protocol (#689: smaller frames, same field names and command shapes);
    * a server that does not offer it gets the JSON protocol instead.
    */
-  async connect(server: string, handle: string, binary = true): Promise<boolean> {
+  private async open(server: string, handle: string, key: string, method: SignInMethod, binary = true): Promise<boolean> {
     const saved = loadSaved(this.ns);
     // The server knows a player by the trimmed, lower-cased name (PlayerIdentityService.NormalizeHandle) and
     // addresses every snapshot and prompt to it, so "Alice" must play as "alice" or none of them reach this seat.
-    const typed = handle.trim();
-    const normalized = typed.toLowerCase();
-    // A key saved before names were lower-cased sits under the typed case, and the server holds the name to it.
-    this.key = keyFor(this.ns, normalized) || keyFor(this.ns, typed) || randomKey();
+    const normalized = handle.trim().toLowerCase();
+    this.key = key;
+    this.method = method;
     this.set({ phase: "connecting", server, handle: normalized, connectionNote: "" });
 
     await this.connection?.stop().catch(() => undefined);
@@ -331,7 +394,8 @@ export class GameClient {
     connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…" }));
     connection.onreconnected(async () => {
       this.set({ connectionNote: "" });
-      if (!(await this.authenticate())) return;
+      // A registered account is signed in to again, not registered twice.
+      if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method))) return;
       const resume = loadSaved(this.ns);
       if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) {
         await connection.invoke("Reconnect", resume.roomId, this.state.handle, resume.reconnectToken);
@@ -346,11 +410,11 @@ export class GameClient {
     try {
       await connection.start();
     } catch {
-      if (binary) return this.connect(server, handle, false);
+      if (binary) return this.open(server, handle, key, method, false);
       this.set({ phase: "offline", connectionNote: `无法连接 ${server}，请确认服务端已启动。` });
       return false;
     }
-    if (!(await this.authenticate())) return false;
+    if (!(await this.authenticate(method))) return false;
 
     if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
       this.set({ phase: "room", roomId: saved.roomId });
@@ -368,24 +432,25 @@ export class GameClient {
     return this.connect(saved.server, saved.handle);
   }
 
-  private async authenticate() {
-    const result = await this.connection!.invoke<{ authenticated: boolean; status: string }>(
-      "Authenticate",
-      this.state.handle,
-      this.key,
-    );
-    if (!result.authenticated) {
-      const why =
-        result.status === "HandleClaimed"
-          ? "这个名字已被其他玩家使用，请换一个。"
-          : result.status === "InvalidHandle"
-            ? "名字不可用：请使用字母、数字或下划线。"
-            : `身份验证失败（${result.status}）`;
-      this.set({ phase: "offline", connectionNote: why });
-      await this.connection?.stop();
-      return false;
+  private async authenticate(method: SignInMethod) {
+    let status: string;
+    try {
+      const result = await this.connection!.invoke<{ authenticated: boolean; status: string }>(method, this.state.handle, this.key);
+      if (result.authenticated) return true;
+      status = result.status;
+    } catch (error) {
+      status = error instanceof Error ? error.message : "";
     }
-    return true;
+    // Statuses from GameHub.Register / SignIn / Authenticate (PlayerIdentityStatus).
+    const why: Record<string, string> = {
+      HandleClaimed: method === "Register" ? "这个名字已经有人注册了。换一个，或者直接登录。" : "这个名字已被其他玩家使用，请换一个。",
+      UnknownHandle: "没有这个账号，先注册一个吧。",
+      WrongKey: "密码不对。",
+      InvalidHandle: "请填写玩家名。",
+    };
+    this.set({ phase: "offline", connectionNote: why[status] ?? `登录没有成功（${status || "未知原因"}）` });
+    await this.connection?.stop();
+    return false;
   }
 
   async joinRoom(roomId: string) {
