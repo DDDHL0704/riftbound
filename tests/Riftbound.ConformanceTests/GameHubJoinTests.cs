@@ -18094,6 +18094,7 @@ public sealed partial class GameHubJoinTests
         public RecordingGameClient GroupClient { get; } = new();
 
         public string? EventViewer { set => GroupClient.EventViewer = value; }
+        public Func<IReadOnlyList<string>, IGameClient>? RouteGroups { get; set; }
 
         public IGameClient All => GroupClient;
 
@@ -18111,7 +18112,7 @@ public sealed partial class GameHubJoinTests
 
         public IGameClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => GroupClient;
 
-        public IGameClient Groups(IReadOnlyList<string> groupNames) => routeGroups?.Invoke(groupNames) ?? GroupClient;
+        public IGameClient Groups(IReadOnlyList<string> groupNames) => RouteGroups?.Invoke(groupNames) ?? routeGroups?.Invoke(groupNames) ?? GroupClient;
 
         public IGameClient OthersInGroup(string groupName) => GroupClient;
 
