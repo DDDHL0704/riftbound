@@ -18,7 +18,7 @@ export const OPENING_LABEL: Record<OpeningRule, string> = {
 };
 
 export const OPENING_HINT: Record<OpeningRule, string> = {
-  STANDARD: "开局流程不变",
+  STANDARD: "后手第一个回合召出 3 张符文，平时 2 张",
   S5_CITY_MODE1: "第五赛季城市挑战赛测试：后手在第一次抽牌阶段额外抽一张",
   S5_CITY_MODE2: "第五赛季城市挑战赛测试：后手在第一次抽牌前查看牌库顶一张，可以回收",
   S5_CITY_MODE3: "第五赛季城市挑战赛测试：后手以 1 分开始",
