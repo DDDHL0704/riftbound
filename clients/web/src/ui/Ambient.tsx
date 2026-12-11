@@ -1,5 +1,4 @@
 import type { CSSProperties, PointerEvent } from "react";
-import { cardInfo, useCards } from "../game/cards";
 
 /** A small deterministic generator, so the motes sit in the same places on every render and reload. */
 function seeded(seed: number) {
@@ -91,30 +90,4 @@ export function tiltHandlers() {
       for (const k of ["--rx", "--ry", "--gx", "--gy"]) el.style.removeProperty(k);
     },
   };
-}
-
-/** Legends fanned out like a hand above the lobby; cards whose art is unavailable are skipped. */
-const SHOWCASE = ["UNL-181/219", "UNL-191/219", "UNL-197/219", "UNL-199/219", "UNL-203/219"];
-
-export function Showcase() {
-  useCards();
-  const list = SHOWCASE.flatMap((no) => {
-    const info = cardInfo(no);
-    return info?.image ? [{ no, image: info.image, name: info.name }] : [];
-  });
-  if (!list.length) return null;
-  const mid = (list.length - 1) / 2;
-  return (
-    <div className="showcase" aria-hidden>
-      {list.map((c, i) => (
-        <span
-          key={c.no}
-          className="showcase__card"
-          style={vars({ "--a": `${(i - mid) * 9}deg`, "--lift": `${Math.abs(i - mid) * 14}px`, "--i": i })}
-        >
-          <img src={c.image} alt="" draggable={false} />
-        </span>
-      ))}
-    </div>
-  );
 }

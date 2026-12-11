@@ -27,10 +27,6 @@
   line-height: 1.1;
   padding-left: 0.18em;
 }
-.gate__title--small {
-  font-size: 32px;
-  letter-spacing: 0.12em;
-}
 .gate__form {
   width: min(360px, 100%);
   margin-top: 40px;
@@ -55,31 +51,6 @@
   margin: 0;
   color: var(--ember);
 }
-
-.gate--lobby {
-  padding-top: 6vh;
-}
-.lobby__head {
-  text-align: center;
-  margin-bottom: 32px;
-}
-.lobby__who {
-  margin: 6px 0 0;
-  color: var(--muted);
-}
-.lobby__who strong {
-  color: var(--text);
-}
-.lobby__grid {
-  width: min(820px, 100%);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-}
 .import {
   display: grid;
   gap: 10px;
@@ -95,81 +66,6 @@
   font-size: 12.5px;
   resize: vertical;
 }
-.records {
-  width: min(820px, 100%);
-  margin-top: 20px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-}
-.records__summary {
-  font-size: 14px;
-}
-.records__summary b {
-  font-family: var(--font-num);
-  font-size: 20px;
-}
-.records__win {
-  color: #7fd79a;
-}
-.records__loss {
-  color: var(--ember);
-}
-.records__list,
-.records__board {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-}
-.records__list li,
-.records__board li {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto auto;
-  gap: 10px;
-  align-items: center;
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
-}
-.records__opp {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.records__score,
-.records__rank {
-  font-family: var(--font-num);
-  font-size: 15px;
-}
-.records__rank {
-  color: var(--brass);
-  text-align: center;
-}
-.records__board li.is-me {
-  color: var(--brass-hi);
-}
-.lobby__block {
-  padding: 24px;
-  background: var(--felt);
-  display: grid;
-  gap: 12px;
-  align-content: start;
-}
-.lobby__block--wide {
-  grid-column: 1 / -1;
-}
-.lobby__block h2 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 20px;
-}
-.lobby__block p {
-  margin: 0;
-}
 .lobby__row {
   display: flex;
   gap: 8px;
@@ -178,11 +74,6 @@
   flex: 1;
   min-width: 0;
   text-transform: uppercase;
-}
-.lobby__matching {
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }
 .pulse {
   width: 10px;
@@ -195,34 +86,6 @@
   50% {
     opacity: 0.25;
   }
-}
-.rooms {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-.rooms li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.2);
-}
-.rooms__code {
-  font-family: var(--font-num);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-}
-/* The first button takes the free space, so a row's actions sit together at the right. */
-.rooms li .btn {
-  margin-left: auto;
-}
-.rooms li .btn ~ .btn {
-  margin-left: 0;
 }
 
 .gate--setup {
