@@ -76,6 +76,8 @@ public interface ILadderStore
 {
     // Closed season standings remain queryable by season, including their final rank and tier.
     ValueTask<LadderStanding> GetStandingAsync(string season, string playerId, CancellationToken cancellationToken);
+    ValueTask<IReadOnlyDictionary<string, LadderStanding>> GetStandingsAsync(
+        string season, IReadOnlyList<string> playerIds, CancellationToken cancellationToken);
     ValueTask<LadderDto> GetLadderAsync(LadderSeasonDto season, int limit, string? playerId, CancellationToken cancellationToken);
     ValueTask SetAvatarAsync(string playerId, string? cardNo, CancellationToken cancellationToken);
 }

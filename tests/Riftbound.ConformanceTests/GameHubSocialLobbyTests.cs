@@ -1,0 +1,264 @@
+using Riftbound.Api.Hubs;
+using Riftbound.CardCatalog;
+using Riftbound.Contracts;
+using Riftbound.Engine;
+using Xunit;
+
+namespace Riftbound.ConformanceTests;
+
+public sealed partial class GameHubJoinTests
+{
+    [Fact]
+    public async Task SocialLobbyRejectsAnonymousAndPracticeConnections()
+    {
+        var fixture = new SocialLobbyFixture();
+        var anonymous = fixture.Connect("anonymous");
+        var computer = fixture.Connect("computer");
+        var (alice, _) = await fixture.Register("alice");
+        Assert.True((await computer.Hub.Authenticate("computer", "local-practice-key-1234")).Authenticated);
+
+        foreach (var hub in new[] { anonymous.Hub, computer.Hub })
+        {
+            Assert.Equal(ErrorCodes.AccountRequired, (await hub.ListOnlinePlayers()).ErrorCode);
+            Assert.Equal(ErrorCodes.AccountRequired, (await hub.InvitePlayer("alice", new())).ErrorCode);
+            Assert.Equal(ErrorCodes.AccountRequired, (await hub.RespondInvite("missing", true)).ErrorCode);
+            Assert.Equal(ErrorCodes.AccountRequired, (await hub.CancelInvite("missing")).ErrorCode);
+            Assert.Equal(ErrorCodes.AccountRequired, (await hub.SendLobbyChat("one", "secret")).ErrorCode);
+            Assert.Equal(ErrorCodes.AccountRequired, hub.GetLobbyChat().ErrorCode);
+        }
+
+        Assert.Empty(alice.GetLobbyChat().Messages);
+        Assert.Empty(computer.Groups.Added);
+        Assert.Equal("alice", Assert.Single((await alice.ListOnlinePlayers()).Players).Handle);
+        Assert.Single(fixture.Events.PresenceMessages);
+    }
+
+    [Fact]
+    public async Task SocialLobbyTracksPresenceAcrossTabsQueuesAndRooms()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var secondTab = fixture.Connect("alice-second").Hub;
+        Assert.True((await secondTab.Authenticate("alice", SocialLobbyFixture.Key)).Authenticated);
+        await fixture.Ladder.SetAvatarAsync("alice", "OGN-001", default);
+
+        Assert.Equal(2, (await bob.ListOnlinePlayers()).Count);
+        Assert.Equal(new PresenceDto("alice", "LOBBY"), Assert.Single(fixture.Events.PresenceMessages, entry => entry.Handle == "alice"));
+        Assert.Equal(MatchmakingStates.Queued, (await secondTab.EnqueueMatchmaking("alice")).State);
+        Assert.Equal("MATCHMAKING", (await bob.ListOnlinePlayers()).Players[0].Status);
+        Assert.Equal(ErrorCodes.PlayerBusy, (await bob.InvitePlayer("alice", new())).ErrorCode);
+        await alice.OnDisconnectedAsync(null);
+        Assert.Equal("MATCHMAKING", (await bob.ListOnlinePlayers()).Players[0].Status);
+        await secondTab.CancelMatchmaking("alice");
+        Assert.Equal(MatchmakingStates.Queued, (await secondTab.EnqueueRankedMatchmaking("alice")).State);
+        await secondTab.CancelRankedMatchmaking("alice");
+        await secondTab.JoinRoom("RB-LOBBY", "alice");
+        var player = (await bob.ListOnlinePlayers()).Players[0];
+        Assert.Equal(new OnlinePlayerDto("alice", "IN_MATCH", "OGN-001", "白银", 1000), player);
+        await secondTab.LeaveRoom();
+        await secondTab.OnDisconnectedAsync(null);
+
+        Assert.Equal(new[] { "LOBBY", "MATCHMAKING", "LOBBY", "MATCHMAKING", "LOBBY", "IN_MATCH", "LOBBY", "OFFLINE" },
+            fixture.Events.PresenceMessages.Where(entry => entry.Handle == "alice").Select(entry => entry.Status));
+        Assert.Equal(1, (await bob.ListOnlinePlayers()).Count);
+    }
+
+    [Fact]
+    public async Task SocialLobbyReportsBothMatchedPlayersBeforeTheyJoin()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        await alice.EnqueueMatchmaking("alice");
+        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueMatchmaking("bob")).State);
+        Assert.All((await bob.ListOnlinePlayers()).Players, entry => Assert.Equal("IN_MATCH", entry.Status));
+    }
+
+    [Fact]
+    public async Task SocialLobbyReturnsBothPlayersToLobbyWhenMatchFinishes()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var sent = await alice.InvitePlayer("bob", new());
+        var accepted = await bob.RespondInvite(sent.InviteId!, true);
+        var room = Assert.IsType<string>(accepted.RoomId);
+        await alice.JoinRoom(room, "alice");
+        await bob.JoinRoom(room, "bob");
+
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var deck = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)
+            .Single(item => item.Id == "lillia-lowcurve").Decklist;
+        var submit = CityRaw(new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
+            deck.MainDeck, deck.RuneDeck, deck.Battlefields));
+        Assert.True((await alice.SubmitIntent(room, "alice", "deck", submit)).Accepted);
+        Assert.True((await bob.SubmitIntent(room, "bob", "deck", submit)).Accepted);
+        Assert.True((await alice.Ready(room, "alice", "ready")).Accepted);
+        Assert.True((await bob.Ready(room, "bob", "ready")).Accepted);
+        Assert.True((await bob.SubmitIntent(room, "bob", "surrender", CityRaw(new SurrenderCommand()))).Accepted);
+
+        Assert.All((await alice.ListOnlinePlayers()).Players, entry => Assert.Equal("LOBBY", entry.Status));
+        Assert.Equal(2, fixture.Events.PresenceMessages.TakeLast(2).Count(entry => entry.Status == "LOBBY"));
+        var match = await fixture.Ladder.GetMatchResultAsync(room, default);
+        Assert.Equal(MatchModes.Friend, match?.Mode);
+        Assert.All(match!.Players, player => Assert.Null(player.RatingChange));
+    }
+
+    [Fact]
+    public async Task SocialLobbyAcceptsInviteOnceAndReservesAHiddenFriendRoom()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, aliceClients) = await fixture.Register("alice");
+        var (bob, bobClients) = await fixture.Register("bob");
+        var (other, otherClients) = await fixture.Register("other");
+        Assert.Equal(ErrorCodes.CannotInviteSelf, (await alice.InvitePlayer("Alice", new())).ErrorCode);
+        Assert.Equal(ErrorCodes.PlayerOffline, (await alice.InvitePlayer("unknown", new())).ErrorCode);
+
+        var options = new InviteOptionsDto(OpeningRules.S5CityMode1, 3);
+        var sent = await alice.InvitePlayer(" BOB ", options);
+        Assert.True(sent.Accepted);
+        Assert.Equal(new InviteDto(sent.InviteId!, "alice", options, fixture.Clock.GetUtcNow().AddSeconds(30)),
+            Assert.Single(fixture.Events.Invites));
+        Assert.Equal("account:bob", Assert.Single(fixture.InviteGroups));
+        Assert.Equal(ErrorCodes.InvitePending, (await alice.InvitePlayer("other", new())).ErrorCode);
+        Assert.Equal(ErrorCodes.InviteNotFound, (await other.RespondInvite(sent.InviteId!, true)).ErrorCode);
+        Assert.Equal(ErrorCodes.InviteNotFound, (await bob.CancelInvite(sent.InviteId!)).ErrorCode);
+
+        var bobTab = fixture.Connect("bob-second").Hub;
+        Assert.True((await bobTab.SignIn("bob", SocialLobbyFixture.Key)).Authenticated);
+        var attempts = await Task.WhenAll(bob.RespondInvite(sent.InviteId!, true), bobTab.RespondInvite(sent.InviteId!, true));
+        var result = Assert.Single(attempts, attempt => attempt.Outcome == "ACCEPTED");
+        Assert.Equal(ErrorCodes.InviteNotFound, Assert.Single(attempts, attempt => attempt.Outcome is null).ErrorCode);
+        Assert.Equal(result, Assert.Single(fixture.Events.InviteResults));
+        Assert.Equal(new[] { "account:alice", "account:bob" }, Assert.Single(fixture.ResultGroups));
+        Assert.NotNull(result.RoomId);
+        Assert.Empty(await alice.ListPublicMatches());
+        var session = await fixture.Sessions.FindAsync(result.RoomId, default);
+        Assert.NotNull(session);
+        Assert.Equal(MatchModes.Friend, session.MatchMode);
+        Assert.Equal(options.OpeningRule, session.OpeningRule);
+
+        await other.JoinRoom(result.RoomId, "other");
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, Assert.IsType<ErrorDto>(Assert.Single(otherClients.CallerClient.Errors).Payload).Code);
+        await alice.JoinRoom(result.RoomId, "alice");
+        await bob.JoinRoom(result.RoomId, "bob");
+        var aliceJoined = Assert.Single(aliceClients.CallerClient.JoinedMessages);
+        var bobJoined = Assert.Single(bobClients.CallerClient.JoinedMessages);
+        Assert.Equal(result.RoomId, aliceJoined.RoomId);
+        Assert.Equal(result.RoomId, bobJoined.RoomId);
+        Assert.Equal("P1", Assert.IsType<PlayerSessionDto>(aliceJoined.Payload).Seat);
+        Assert.Equal("P2", Assert.IsType<PlayerSessionDto>(bobJoined.Payload).Seat);
+    }
+
+    [Theory]
+    [InlineData("decline", "DECLINED")]
+    [InlineData("cancel", "CANCELLED")]
+    [InlineData("expiry", "EXPIRED")]
+    [InlineData("disconnect", "OFFLINE")]
+    [InlineData("join", "CANCELLED")]
+    [InlineData("queue", "CANCELLED")]
+    public async Task SocialLobbyFinishesInvitesAndReleasesSender(string action, string expectedOutcome)
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        await fixture.Register("other");
+        var inviteId = (await alice.InvitePlayer("bob", new())).InviteId!;
+        switch (action)
+        {
+            case "decline": await bob.RespondInvite(inviteId, false); break;
+            case "cancel": await alice.CancelInvite(inviteId); break;
+            case "expiry":
+                fixture.Clock.Advance(TimeSpan.FromSeconds(30));
+                using (await fixture.Lobby.EnterAsync(default))
+                    await fixture.Lobby.ExpireInvitesAsync(fixture.Connect("timer").Clients);
+                break;
+            case "disconnect":
+                var secondTab = fixture.Connect("bob-second").Hub;
+                Assert.True((await secondTab.SignIn("bob", SocialLobbyFixture.Key)).Authenticated);
+                await bob.OnDisconnectedAsync(null);
+                Assert.Empty(fixture.Events.InviteResults);
+                await secondTab.OnDisconnectedAsync(null);
+                break;
+            case "join": await bob.JoinRoom("RB-OTHER", "bob"); break;
+            case "queue": await bob.EnqueueMatchmaking("bob"); break;
+        }
+
+        Assert.Equal(new InviteResultDto(inviteId, expectedOutcome), Assert.Single(fixture.Events.InviteResults));
+        Assert.Equal(new[] { "account:alice", "account:bob" }, Assert.Single(fixture.ResultGroups));
+        Assert.Equal(ErrorCodes.InviteNotFound, (await alice.CancelInvite(inviteId)).ErrorCode);
+        Assert.True((await alice.InvitePlayer("other", new())).Accepted);
+    }
+
+    [Fact]
+    public async Task SocialLobbyChatSharesReceiptAcrossAccountTabs()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var second = fixture.Connect("alice-second").Hub;
+        Assert.True((await second.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+
+        var sent = await alice.SendLobbyChat("one", "  你好  ");
+        Assert.True(sent.Accepted);
+        Assert.Equal(sent, await second.SendLobbyChat("one", "retry"));
+        var expected = new LobbyChatMessageDto(sent.MessageId!, "alice", "你好", fixture.Clock.GetUtcNow());
+        Assert.Equal(expected, Assert.Single(fixture.Events.LobbyMessages));
+        Assert.Equal(expected, Assert.Single(bob.GetLobbyChat().Messages));
+    }
+
+    private sealed class SocialLobbyFixture
+    {
+        public const string Key = "registered-test-key-1234";
+        private readonly PlayerIdentityService identity = new(new InMemoryPlayerIdentityStore());
+        private readonly PlayerConnections connections = new();
+        private readonly InMemoryPublicMatchDirectory publicMatches = new();
+        private readonly LobbyChat chat;
+        private readonly InMemoryMatchmakingQueue quick;
+        private readonly RankedMatchmakingQueue ranked;
+        public RoomMessageClock Clock { get; } = new();
+        public SocialLobby Lobby { get; }
+        public InMemoryMatchSessionRegistry Sessions { get; } = new(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        public InMemoryMatchResultStore Ladder { get; } = new();
+        public RecordingGameClient Events { get; } = new();
+        public List<string> InviteGroups { get; } = [];
+        public List<IReadOnlyList<string>> ResultGroups { get; } = [];
+
+        public SocialLobbyFixture()
+        {
+            Lobby = new(Clock);
+            chat = new(Clock);
+            quick = new(Sessions, () => "RB-QUICK", connections);
+            ranked = new(Sessions, Ladder, Clock, connections);
+        }
+
+        public (GameHub Hub, RecordingHubClients Clients, RecordingGroupManager Groups) Connect(string id)
+        {
+            var groups = new RecordingGroupManager();
+            var clients = new RecordingHubClients(group =>
+            {
+                if (group.StartsWith("account:", StringComparison.Ordinal)) InviteGroups.Add(group);
+                return Events;
+            }, targets =>
+            {
+                ResultGroups.Add(targets);
+                return Events;
+            });
+            var hub = new GameHub(Sessions, playerIdentity: identity, playerConnections: connections,
+                matchmakingQueue: quick, rankedQueue: ranked, publicMatches: publicMatches, matchResultStore: Ladder,
+                socialLobby: Lobby, lobbyChat: chat, ladder: Ladder, clock: Clock)
+            {
+                Clients = clients, Groups = groups, Context = new TestHubCallerContext(id, null)
+            };
+            return (hub, clients, groups);
+        }
+
+        public async Task<(GameHub Hub, RecordingHubClients Clients)> Register(string handle)
+        {
+            var (hub, clients, _) = Connect(handle);
+            Assert.True((await hub.Register(handle, Key)).Authenticated);
+            return (hub, clients);
+        }
+    }
+}

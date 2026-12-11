@@ -49,6 +49,12 @@ internal static class RankedLadderSqlAcceptance
             Check(page.Entries is [{ Rating: 1016 }] && page.Entries[0].AvatarCardNo == deck.LegendCardNo
                 && page.Me is { Rating: 984, Rank: 2 }, "incorrect ranked standings");
 
+            var unranked = "new-" + suffix;
+            var standings = await results.GetStandingsAsync(december.Id, [alice, bob, unranked], default);
+            Check(standings[alice] is { Rating: 1016, Rank: 1 } && standings[alice].AvatarCardNo == deck.LegendCardNo
+                && standings[bob] is { Rating: 984, Rank: 2 }
+                && standings[unranked] is { Rating: LadderRules.StartingRating, Rank: null }, "incorrect batched standings");
+
             clock.Advance(TimeSpan.FromSeconds(1));
             var restored = await Registry().GetOrCreateAsync(room, default);
             Check(restored.SnapshotFor(alice).Ranked, "ranked marker lost on restore");

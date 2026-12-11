@@ -35,6 +35,8 @@ public interface IPlayerIdentityStore
         CancellationToken cancellationToken);
 
     ValueTask<bool> VerifyAsync(string normalizedHandle, string keyHash, CancellationToken cancellationToken);
+
+    ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken);
 }
 
 public enum PlayerIdentityStatus
@@ -52,7 +54,8 @@ public sealed record PlayerIdentityResult(bool Authenticated, PlayerIdentityStat
 
 public sealed class InMemoryPlayerIdentityStore : IPlayerIdentityStore
 {
-    private readonly ConcurrentDictionary<string, string> _keyHashByHandle = new(StringComparer.Ordinal);
+    private sealed record Identity(string KeyHash, bool IsRegistered);
+    private readonly ConcurrentDictionary<string, Identity> _identityByHandle = new(StringComparer.Ordinal);
 
     public ValueTask<PlayerIdentityStatus> ClaimOrVerifyAsync(
         string normalizedHandle,
@@ -60,7 +63,7 @@ public sealed class InMemoryPlayerIdentityStore : IPlayerIdentityStore
         CancellationToken cancellationToken)
     {
         // Handles are write-once, so a failed add can safely check the winning key.
-        if (_keyHashByHandle.TryAdd(normalizedHandle, keyHash))
+        if (_identityByHandle.TryAdd(normalizedHandle, new Identity(keyHash, false)))
         {
             return ValueTask.FromResult(PlayerIdentityStatus.Registered);
         }
@@ -72,25 +75,32 @@ public sealed class InMemoryPlayerIdentityStore : IPlayerIdentityStore
 
     public ValueTask<PlayerIdentityStatus> RegisterAsync(
         string normalizedHandle, string keyHash, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(_keyHashByHandle.TryAdd(normalizedHandle, keyHash)
+        ValueTask.FromResult(_identityByHandle.TryAdd(normalizedHandle, new Identity(keyHash, true))
             ? PlayerIdentityStatus.Registered
             : PlayerIdentityStatus.HandleClaimed);
 
     public ValueTask<PlayerIdentityStatus> SignInAsync(
         string normalizedHandle, string keyHash, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(CheckKey(normalizedHandle, keyHash));
+        ValueTask.FromResult(IsRegistered(normalizedHandle)
+            ? CheckKey(normalizedHandle, keyHash) : PlayerIdentityStatus.UnknownHandle);
 
     public ValueTask<bool> VerifyAsync(string normalizedHandle, string keyHash, CancellationToken cancellationToken) =>
         ValueTask.FromResult(CheckKey(normalizedHandle, keyHash) == PlayerIdentityStatus.Verified);
 
+    public ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(IsRegistered(normalizedHandle));
+
+    private bool IsRegistered(string handle) =>
+        _identityByHandle.TryGetValue(handle, out var identity) && identity.IsRegistered;
+
     private PlayerIdentityStatus CheckKey(string handle, string keyHash)
     {
-        if (!_keyHashByHandle.TryGetValue(handle, out var stored))
+        if (!_identityByHandle.TryGetValue(handle, out var identity))
         {
             return PlayerIdentityStatus.UnknownHandle;
         }
 
-        return string.Equals(stored, keyHash, StringComparison.Ordinal)
+        return string.Equals(identity.KeyHash, keyHash, StringComparison.Ordinal)
             ? PlayerIdentityStatus.Verified
             : PlayerIdentityStatus.WrongKey;
     }
@@ -108,6 +118,8 @@ public static class PlayerKeyHasher
 
 public sealed class PlayerIdentityService(IPlayerIdentityStore store)
 {
+    public ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken) =>
+        store.IsRegisteredAsync(normalizedHandle, cancellationToken);
     public const int MinimumKeyLength = 16;
 
     public ValueTask<PlayerIdentityResult> AuthenticateAsync(
