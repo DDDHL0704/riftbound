@@ -69,7 +69,8 @@ var victoryCleanupGarenOnly = args.SequenceEqual(new[] { "--victory-cleanup-gare
 var pakaDualTypeRevealOnly = args.SequenceEqual(new[] { "--paka-dual-type-reveal-only" });
 var rankedLadderOnly = args.SequenceEqual(new[] { "--ranked-ladder-only" });
 var developmentResumeOnly = args.SequenceEqual(new[] { "--development-resume-only" });
-if (args.Length != 0 && !sealedSeriesOnly && !openingRandomnessOnly && !optionalCostsOnly && !battlefieldPlayRecoveryOnly && !battlefieldPlayDamageOnly && !banishEffectPlayOnly && !hereLocationOnly && !fateWeaverOnly && !multiControllerOrderOnly && !emptyObservedRepeatOnly && !observedPlayWindowOnly && !ravenbloomPutHandOnly && !attachedPredictOnly && !copiedLastBreathOnly && !copiedDuelOnly && !empoweredInsightOnly && !pakaRevealOnly && !emptyRevealFollowupOnly && !pakaDualTypeRevealOnly && !hweiMoveDiscardTypesOnly && !destructionGraveyardOnly && !conditionalCounterPaymentOnly && !reversalTargetChoiceOnly && !spellRemakeDeclarationOnly && !candlelitPrivateLookOnly && !candlelitObservedPendingOnly && !candlelitOptionalObservedOnly && !candlelitLegendPendingOnly && !revealedHandPromptOrderOnly && !battlefieldSpellDamageOnly && !exhaustedLegendConfirmationOnly && !teemoCountedDamageOnly && !controllerDamageBonusOnly && !specialTriggerDamageBonusOnly && !roomSeatJournalOnly && !battlefieldStartControllerOnly && !battlefieldStartLabYouOnly && !deckPendingParentOnly && !wildClawReflexiveOnly && !lightningRushFlowOnly && !finalConquestScoreOnly && !burnoutActionCompletionOnly && !victoryCleanupGarenOnly && !battleResultContinuationOnly && !dravenFirstWinScoreOnly && !selectedFieldDamageOnly && !dravenBattleDeathOnly && !developmentResumeOnly && !rankedLadderOnly && !partition.IsPartition) throw new ArgumentException("Unknown PostgreSQL acceptance selector.");
+var playerAccountsOnly = args.SequenceEqual(new[] { "--player-accounts-only" });
+if (args.Length != 0 && !playerAccountsOnly && !sealedSeriesOnly && !openingRandomnessOnly && !optionalCostsOnly && !battlefieldPlayRecoveryOnly && !battlefieldPlayDamageOnly && !banishEffectPlayOnly && !hereLocationOnly && !fateWeaverOnly && !multiControllerOrderOnly && !emptyObservedRepeatOnly && !observedPlayWindowOnly && !ravenbloomPutHandOnly && !attachedPredictOnly && !copiedLastBreathOnly && !copiedDuelOnly && !empoweredInsightOnly && !pakaRevealOnly && !emptyRevealFollowupOnly && !pakaDualTypeRevealOnly && !hweiMoveDiscardTypesOnly && !destructionGraveyardOnly && !conditionalCounterPaymentOnly && !reversalTargetChoiceOnly && !spellRemakeDeclarationOnly && !candlelitPrivateLookOnly && !candlelitObservedPendingOnly && !candlelitOptionalObservedOnly && !candlelitLegendPendingOnly && !revealedHandPromptOrderOnly && !battlefieldSpellDamageOnly && !exhaustedLegendConfirmationOnly && !teemoCountedDamageOnly && !controllerDamageBonusOnly && !specialTriggerDamageBonusOnly && !roomSeatJournalOnly && !battlefieldStartControllerOnly && !battlefieldStartLabYouOnly && !deckPendingParentOnly && !wildClawReflexiveOnly && !lightningRushFlowOnly && !finalConquestScoreOnly && !burnoutActionCompletionOnly && !victoryCleanupGarenOnly && !battleResultContinuationOnly && !dravenFirstWinScoreOnly && !selectedFieldDamageOnly && !dravenBattleDeathOnly && !developmentResumeOnly && !rankedLadderOnly && !partition.IsPartition) throw new ArgumentException("Unknown PostgreSQL acceptance selector.");
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
 await using var dataSource = NpgsqlDataSource.Create(connectionString);
 await using (var connection = await dataSource.OpenConnectionAsync()) {
@@ -77,6 +78,12 @@ await using (var connection = await dataSource.OpenConnectionAsync()) {
         await using var command = new NpgsqlCommand(await File.ReadAllTextAsync(path), connection);
         await command.ExecuteNonQueryAsync();
     }
+}
+if (playerAccountsOnly)
+{
+    await PlayerAccountsSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "player-accounts"));
+    Console.WriteLine("SCOPED_POSTGRES_ONLY: player-accounts; registration and sign-in passed.");
+    return;
 }
 if (rankedLadderOnly)
 {
@@ -568,6 +575,6 @@ await partition.RunAsync("draven-battle-death", () => DravenBattleDeathSqlAccept
 
 await partition.RunAsync("sealed-series-recovery", () => SealedSeriesSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "sealed-series-recovery")));
 await partition.RunAsync("development-resume", () => DevelopmentResumeSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "development-resume")));
-
+await partition.RunAsync("player-accounts", () => PlayerAccountsSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "player-accounts")));
 
 await partition.CompleteAsync(output);

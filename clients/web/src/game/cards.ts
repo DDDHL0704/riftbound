@@ -176,11 +176,26 @@ export function colorOf(tags: string[] | undefined) {
 }
 
 /** Rune payment choices arrive labelled by card number ("回收符文支付：OGN·089/298"); name the rune instead. */
-export function paymentChoiceLabel(id: string, label: string, objects: Record<string, GameObject>) {
+export function paymentChoiceLabel(id: string, raw: string, objects: Record<string, GameObject>) {
+  const label = nameObjectIds(raw, objects);
   const tail = id.split(":").pop() ?? id;
   const o = objects[id] ?? objects[tail];
   if (!o) return nameCardNumbers(label);
   // A label that already names the card ("让学徒铁匠变为休眠状态") reads as it is.
   const name = cardName(o.cardNo);
   return label.includes(name) ? label : `${label.split(/[：:]/)[0]}：${name}`;
+}
+
+// A real object id: the seat's name, the zone, the card number's parts ("甲-RUNE-SFD-R01-11").
+const OBJECT_ID = /[^\s（）()，,：:、；。]+-[A-Z]+-[^\s（）()，,：:、；。]+/g;
+
+/**
+ * The server sometimes writes an object's id into a sentence ("摧毁友方单位 甲-MAIN-OGN-001-298-3", "名（甲-…）"):
+ * the card's name reads instead, and an id in brackets, which only repeats the name before it, goes.
+ */
+export function nameObjectIds(text: string, objects: Record<string, GameObject>) {
+  if (!text.includes("-")) return text;
+  return text
+    .replace(/（([^（）]+)）/g, (whole, id: string) => (objects[id]?.cardNo ? "" : whole))
+    .replace(OBJECT_ID, (id) => (objects[id]?.cardNo ? cardName(objects[id].cardNo) : id));
 }

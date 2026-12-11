@@ -72,6 +72,8 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p test_l3_workflow.py -v
       - name: Compile the complete nightly PostgreSQL acceptance in Release
         run: dotnet build tests/Riftbound.PostgresAcceptance -c Release -m:1 --nologo -v:q
+      - name: Real PostgreSQL player registration and sign-in
+        run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --player-accounts-only
       - name: Ranked ladder settlement and recovery in PostgreSQL
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --ranked-ladder-only
       - name: Real PostgreSQL and two-player SignalR with actual API process restart
