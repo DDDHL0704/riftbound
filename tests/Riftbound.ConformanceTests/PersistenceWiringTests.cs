@@ -21,6 +21,34 @@ public sealed class PersistenceWiringTests
         Assert.Same(NoopMatchRecoveryStore.Instance, provider.GetRequiredService<IMatchRecoveryStore>());
         Assert.Same(NoopMatchPlayerStore.Instance, provider.GetRequiredService<IMatchPlayerStore>());
         Assert.IsType<InMemoryMatchResultStore>(provider.GetRequiredService<IMatchResultStore>());
+        Assert.IsType<InMemoryPlayerIdentityStore>(provider.GetRequiredService<IPlayerIdentityStore>());
+    }
+
+    [Fact]
+    public void AddRiftboundPersistenceUsesFileAccountsWithOnlyAnAccountsPath()
+    {
+        var directory = Directory.CreateTempSubdirectory("riftbound-account-wiring-");
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Riftbound:Accounts:Path"] = Path.Combine(directory.FullName, "accounts.jsonl")
+                })
+                .Build();
+
+            services.AddRiftboundPersistence(configuration);
+
+            using var provider = services.BuildServiceProvider();
+            Assert.IsType<FilePlayerIdentityStore>(provider.GetRequiredService<IPlayerIdentityStore>());
+            Assert.Same(NoopMatchJournal.Instance, provider.GetRequiredService<IMatchJournal>());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -30,7 +58,8 @@ public sealed class PersistenceWiringTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Riftbound"] = "Host=localhost;Port=5432;Database=riftbound_test"
+                ["ConnectionStrings:Riftbound"] = "Host=localhost;Port=5432;Database=riftbound_test",
+                ["Riftbound:Accounts:Path"] = "accounts.jsonl"
             })
             .Build();
 
