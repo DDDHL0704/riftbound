@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Http;
 using Riftbound.Api;
+using Riftbound.CardCatalog;
 using Riftbound.Engine;
 using Xunit;
 
@@ -31,7 +33,7 @@ public sealed class PlayerProfileEndpointTests
                 DateTimeOffset.Parse("2026-06-29T02:00:00Z")),
             CancellationToken.None);
 
-        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("Alice", store, CancellationToken.None);
+        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("Alice", store, store, TimeProvider.System, CancellationToken.None);
         Assert.Equal("alice", profile.Handle);
         Assert.Equal(2, profile.TotalMatches);
         Assert.Equal(1, profile.Wins);
@@ -44,12 +46,15 @@ public sealed class PlayerProfileEndpointTests
         {
             Assert.DoesNotContain("hand", match.ToString(), StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("deck", match.ToString(), StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(2, match.Players.Count);
+            Assert.Null(match.Mode);
+            Assert.Null(match.MyLegendCardNo);
+            Assert.Null(match.OpponentLegendCardNo);
+            Assert.Null(match.RatingDelta);
         });
-        Assert.Equal("charlie", matches[0].WinnerPlayerId);
-        Assert.Equal(
-            ["charlie:P1:8:True", "alice:P2:7:False"],
-            matches[0].Players.Select(player => $"{player.PlayerId}:{player.Seat}:{player.Score}:{player.Won}").ToArray());
+        Assert.Equal("charlie", matches[0].Opponent);
+        Assert.False(matches[0].Won);
+        Assert.Equal("bob", matches[1].Opponent);
+        Assert.True(matches[1].Won);
     }
 
     [Fact]
@@ -71,6 +76,44 @@ public sealed class PlayerProfileEndpointTests
         Assert.Equal(
             ["1:alice:2:2:0:1", "2:charlie:2:1:1:0.5", "3:bob:2:0:2:0"],
             leaderboard.Select(entry => $"{entry.Rank}:{entry.Handle}:{entry.TotalMatches}:{entry.Wins}:{entry.Losses}:{entry.WinRate}").ToArray());
+    }
+
+    [Fact]
+    public async Task RecentMatchesAreLimitedToTwenty()
+    {
+        var store = new InMemoryMatchResultStore();
+        for (int i = 0; i < 24; i++)
+            await store.RecordMatchResultAsync(Result($"room-{i}", "alice", "bob", "alice", "2026-06-29T01:00:00Z"), default);
+
+        Assert.Equal(20, (await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", 50, store, default)).Count);
+        Assert.Equal(20, (await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default)).Count);
+    }
+
+    [Fact]
+    public async Task AvatarRequiresTheOwnersKeyAndOnlyAcceptsLegends()
+    {
+        const string key = "player-avatar-alice-key";
+        var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        Assert.True((await identity.AuthenticateAsync("alice", key, default)).Authenticated);
+        var store = new InMemoryMatchResultStore();
+        var request = new DefaultHttpContext().Request;
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var legend = catalog.Cards.First(card => card.CardCategoryName == "传奇").CardNo;
+        var unit = catalog.Cards.First(card => card.CardCategoryName == "单位").CardNo;
+        request.Headers.Authorization = "Bearer some-other-player-key";
+        Assert.Equal(401, await Update(legend));
+        Assert.Null((await store.GetStandingAsync("2026-12", "alice", default)).AvatarCardNo);
+
+        request.Headers.Authorization = "Bearer " + key;
+        Assert.Equal(204, await Update(legend.ToLowerInvariant()));
+        Assert.Equal(400, await Update(unit));
+        Assert.Equal(legend, (await store.GetStandingAsync("2026-12", "alice", default)).AvatarCardNo);
+        Assert.Equal(204, await Update(null));
+        Assert.Null((await store.GetStandingAsync("2026-12", "alice", default)).AvatarCardNo);
+
+        async Task<int?> Update(string? cardNo) =>
+            (await PlayerProfileEndpoints.SetPlayerAvatarAsync("Alice", new(cardNo), request, identity, store, default)
+                as IStatusCodeHttpResult)?.StatusCode;
     }
 
     private static MatchResultRecord Result(

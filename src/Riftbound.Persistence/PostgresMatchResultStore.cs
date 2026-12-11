@@ -1,45 +1,22 @@
+using System.Text.Json;
 using Npgsql;
+using NpgsqlTypes;
+using Riftbound.Contracts;
 using Riftbound.Engine;
 
 namespace Riftbound.Persistence;
 
-public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMatchResultStore
+public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMatchResultStore, ILadderStore
 {
+    private static readonly JsonSerializerOptions RatingJson = new(JsonSerializerDefaults.Web);
+
     public async ValueTask RecordFinalMatchResultAsync(MatchResultRecord result, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        // Lock a stable parent row, including when no result exists yet. This
-        // serializes independent store instances and API processes as well as
-        // two connections retrying the same accepted final command.
-        const string createSql = """
-            insert into matches (match_id, status, winner_player_id, updated_at)
-            values (@match_id, 'FINISHED', @winner_player_id, now())
-            on conflict (match_id) do nothing;
-            """;
-        await using (var create = new NpgsqlCommand(createSql, connection, transaction))
-        {
-            create.Parameters.AddWithValue("match_id", NormalizeRequired(result.RoomId, nameof(result.RoomId)));
-            create.Parameters.AddWithValue("winner_player_id", NormalizeRequired(result.WinnerPlayerId, nameof(result.WinnerPlayerId)));
-            await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-        await using (var gate = new NpgsqlCommand("select match_id from matches where match_id=@match_id for update", connection, transaction))
-        {
-            gate.Parameters.AddWithValue("match_id", NormalizeRequired(result.RoomId, nameof(result.RoomId)));
-            await gate.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        }
-        var existing = await LoadResultAsync(connection, result.RoomId, cancellationToken, transaction).ConfigureAwait(false);
-        if (existing is not null)
-        {
-            existing = existing with { Players = await LoadPlayersAsync(connection, result.RoomId, cancellationToken, transaction).ConfigureAwait(false) };
-            MatchResultRecords.RequireSameFinalResult(existing, result);
-        }
-        else
-        {
-            await UpsertMatchAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
-            await UpsertResultAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
-            await ReplaceResultPlayersAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
-        }
+        // Upserting the stable parent locks the room until its result and both ratings commit.
+        await LockMatchAsync(connection, transaction, result.RoomId, cancellationToken).ConfigureAwait(false);
+        await RecordInTransactionAsync(connection, transaction, result, firstOnly: true, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -47,12 +24,28 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await LockMatchAsync(connection, transaction, result.RoomId, cancellationToken).ConfigureAwait(false);
+        await RecordInTransactionAsync(connection, transaction, result, firstOnly: false, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
 
-        await UpsertMatchAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
+    internal static async Task RecordInTransactionAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        MatchResultRecord result, bool firstOnly, CancellationToken cancellationToken)
+    {
+        var existing = await LoadResultAsync(connection, result.RoomId, cancellationToken, transaction).ConfigureAwait(false);
+        if (existing is not null && (firstOnly || result.Mode == MatchModes.Ranked || existing.Mode == MatchModes.Ranked))
+        {
+            existing = existing with { Players = await LoadPlayersAsync(connection, result.RoomId, cancellationToken, transaction).ConfigureAwait(false) };
+            MatchResultRecords.RequireSameFinalResult(existing, result);
+            return;
+        }
+
+        if (result.Mode == MatchModes.Ranked)
+            result = await SettleRankedAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
+
         await UpsertResultAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
         await ReplaceResultPlayersAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await UpsertMatchAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<MatchResultRecord?> GetMatchResultAsync(
@@ -106,7 +99,7 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select mr.match_id, mr.winner_player_id, mr.finished_at
+            select mr.match_id, mr.winner_player_id, mr.finished_at, mr.mode
             from match_results mr
             join match_result_players mrp on mrp.match_id = mr.match_id
             where mrp.player_id = @player_id
@@ -176,6 +169,40 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
         return entries;
     }
 
+    private static async Task LockMatchAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string roomId,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            insert into matches (match_id, status) values (@room, 'FINISHED') on conflict (match_id) do nothing;
+            select match_id from matches where match_id = @room for update;
+            """;
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("room", NormalizeRequired(roomId, nameof(roomId)));
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<IReadOnlyList<PlayerLegendDto>> ListPlayerLegendsAsync(string playerId, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            select legend_card_no, count(*)::int as games, count(*) filter (where won)::int
+            from match_result_players
+            where player_id = @player_id and legend_card_no is not null
+            group by legend_card_no
+            order by games desc, legend_card_no collate "C";
+            """;
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("player_id", NormalizeRequired(playerId, nameof(playerId)));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var legends = new List<PlayerLegendDto>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var games = reader.GetInt32(1);
+            var wins = reader.GetInt32(2);
+            legends.Add(new(reader.GetString(0), games, wins, (double)wins / games));
+        }
+        return legends;
+    }
+
     private static async Task UpsertMatchAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -192,7 +219,7 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("match_id", NormalizeRequired(result.RoomId, nameof(result.RoomId)));
-        command.Parameters.AddWithValue("winner_player_id", NormalizeRequired(result.WinnerPlayerId, nameof(result.WinnerPlayerId)));
+        command.Parameters.AddWithValue("winner_player_id", NpgsqlDbType.Text, (object?)result.WinnerPlayerId ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -203,17 +230,19 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
         CancellationToken cancellationToken)
     {
         const string sql = """
-            insert into match_results (match_id, winner_player_id, finished_at, updated_at)
-            values (@match_id, @winner_player_id, @finished_at, now())
+            insert into match_results (match_id, winner_player_id, finished_at, mode, updated_at)
+            values (@match_id, @winner_player_id, @finished_at, @mode, now())
             on conflict (match_id) do update
             set winner_player_id = excluded.winner_player_id,
                 finished_at = excluded.finished_at,
+                mode = excluded.mode,
                 updated_at = now();
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("match_id", NormalizeRequired(result.RoomId, nameof(result.RoomId)));
-        command.Parameters.AddWithValue("winner_player_id", NormalizeRequired(result.WinnerPlayerId, nameof(result.WinnerPlayerId)));
+        command.Parameters.AddWithValue("winner_player_id", NpgsqlDbType.Text, (object?)result.WinnerPlayerId ?? DBNull.Value);
         command.Parameters.AddWithValue("finished_at", result.FinishedAtUtc.ToUniversalTime());
+        command.Parameters.AddWithValue("mode", NpgsqlDbType.Text, (object?)result.Mode ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -233,8 +262,8 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
         }
 
         const string insertSql = """
-            insert into match_result_players (match_id, player_id, seat, score, won)
-            values (@match_id, @player_id, @seat, @score, @won);
+            insert into match_result_players (match_id, player_id, seat, score, won, legend_card_no, rating_change)
+            values (@match_id, @player_id, @seat, @score, @won, @legend, @rating);
             """;
         foreach (var player in result.Players)
         {
@@ -244,6 +273,9 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
             insert.Parameters.AddWithValue("seat", NormalizeRequired(player.Seat, nameof(player.Seat)));
             insert.Parameters.AddWithValue("score", Math.Max(0, player.Score));
             insert.Parameters.AddWithValue("won", player.Won);
+            insert.Parameters.AddWithValue("legend", NpgsqlDbType.Text, (object?)player.LegendCardNo ?? DBNull.Value);
+            var rating = player.RatingChange is null ? null : JsonSerializer.Serialize(player.RatingChange, RatingJson);
+            insert.Parameters.AddWithValue("rating", NpgsqlDbType.Jsonb, (object?)rating ?? DBNull.Value);
             await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }
@@ -255,7 +287,7 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
         NpgsqlTransaction? transaction = null)
     {
         const string sql = """
-            select match_id, winner_player_id, finished_at
+            select match_id, winner_player_id, finished_at, mode
             from match_results
             where match_id = @match_id;
             """;
@@ -274,7 +306,7 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
         NpgsqlTransaction? transaction = null)
     {
         const string sql = """
-            select player_id, seat, score, won
+            select player_id, seat, score, won, legend_card_no, rating_change
             from match_result_players
             where match_id = @match_id
             order by case seat when 'P1' then 0 when 'P2' then 1 else 2 end, player_id;
@@ -289,7 +321,9 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
                 reader.GetString(0),
                 reader.GetString(1),
                 reader.GetInt32(2),
-                reader.GetBoolean(3)));
+                reader.GetBoolean(3),
+                NullableText(reader, 4),
+                reader.IsDBNull(5) ? null : JsonSerializer.Deserialize<RatingChangeDto>(reader.GetString(5), RatingJson)));
         }
 
         return players;
@@ -300,9 +334,13 @@ public sealed class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMat
         return new MatchResultRecord(
             reader.GetString(0),
             [],
-            reader.GetString(1),
-            reader.GetFieldValue<DateTimeOffset>(2));
+            NullableText(reader, 1),
+            reader.GetFieldValue<DateTimeOffset>(2),
+            NullableText(reader, 3));
     }
+
+    private static string? NullableText(NpgsqlDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 
     private static string NormalizeRequired(string? value, string name)
     {

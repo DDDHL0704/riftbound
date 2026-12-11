@@ -357,6 +357,11 @@
       "id": "development-resume",
       "sourceType": "DevelopmentResumeSqlAcceptance",
       "defaultPartition": 2
+    },
+    {
+      "id": "ranked-ladder",
+      "sourceType": "RankedLadderSqlAcceptance",
+      "defaultPartition": 2
     }
   ]
 }

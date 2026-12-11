@@ -297,9 +297,10 @@ internal static class SealedSeriesNetworkAcceptance
                         await MulliganAndSurrender();
                         Check(Series().GetProperty("phase").GetString() == "finished", "Resumed sealed series did not finish.");
                         var history = await History();
-                        Check(history.Length == 1 && history[0].WinnerPlayerId == peers[0].Actor
-                            && history[0].Players.Single(p => p.PlayerId == peers[0].Actor).Score == (bestOf == 1 ? 1 : 2)
-                            && history[0].Players.Single(p => p.PlayerId == peers[1].Actor).Score == 0,
+                        Check(history.Length == 1 && history[0].Won && history[0].Mode == "sealed"
+                            && history[0].Opponent == peers[1].Actor && history[0].RatingDelta is null
+                            && Series().GetProperty("wins").GetProperty(peers[0].Actor).GetInt32() == (bestOf == 1 ? 1 : 2)
+                            && Series().GetProperty("wins").GetProperty(peers[1].Actor).GetInt32() == 0,
                             "The real public history must contain one series result with game wins.");
                     }
                 }

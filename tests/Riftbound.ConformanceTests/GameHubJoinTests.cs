@@ -17766,7 +17766,9 @@ public sealed partial class GameHubJoinTests
         IMatchResultStore? matchResultStore = null,
         PlayerConnections? playerConnections = null,
         string? authenticatedHandle = null,
-        IDevelopmentMatchStore? developmentMatchStore = null)
+        IDevelopmentMatchStore? developmentMatchStore = null,
+        RankedMatchmakingQueue? rankedQueue = null,
+        TimeProvider? clock = null)
     {
         clients.EventViewer = authenticatedHandle?.Trim();
         return new GameHub(registry ?? new InMemoryMatchSessionRegistry(
@@ -17779,7 +17781,7 @@ public sealed partial class GameHubJoinTests
             publicMatches,
             matchResultStore,
             playerConnections,
-            developmentMatchStore)
+            developmentMatchStore, rankedQueue: rankedQueue, clock: clock)
         {
             Clients = clients,
             Groups = groups,
@@ -18000,6 +18002,14 @@ public sealed partial class GameHubJoinTests
         public List<WsServerMessage> Errors { get; } = [];
 
         public List<WsServerMessage> MatchmakingMessages { get; } = [];
+
+        public List<RatingChangeDto> Ratings { get; } = [];
+
+        public Task Rating(RatingChangeDto message)
+        {
+            Ratings.Add(message);
+            return Task.CompletedTask;
+        }
 
         public Task Joined(WsServerMessage message)
         {
