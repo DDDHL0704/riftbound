@@ -49,7 +49,34 @@ public sealed class GameHub(
     private static readonly RoomPing DefaultRoomPing = new(TimeProvider.System);
     private sealed record RoomMembership(string RoomId, string PlayerId);
 
-    public async Task<AuthResultDto> Authenticate(string handle, string playerKey)
+    public Task<AuthResultDto> Authenticate(string handle, string playerKey) =>
+        AuthenticateConnectionAsync(handle, (identity, ct) => identity.AuthenticateAsync(handle, playerKey, ct));
+
+    public Task<AuthResultDto> Register(string handle, string accountKey) =>
+        AuthenticateAccountAsync(handle, nameof(Register), (identity, ct) => identity.RegisterAsync(handle, accountKey, ct));
+
+    public Task<AuthResultDto> SignIn(string handle, string accountKey) =>
+        AuthenticateAccountAsync(handle, nameof(SignIn), (identity, ct) => identity.SignInAsync(handle, accountKey, ct));
+
+    private async Task<AuthResultDto> AuthenticateAccountAsync(
+        string handle, string operation, Func<PlayerIdentityService, CancellationToken, ValueTask<PlayerIdentityResult>> authenticate)
+    {
+        var status = "Error";
+        try
+        {
+            var result = await AuthenticateConnectionAsync(handle, authenticate);
+            status = result.Status;
+            return result;
+        }
+        finally
+        {
+            logger?.LogInformation("Account {Operation} for {PlayerId}: {Status}",
+                operation, PlayerIdentityService.NormalizeHandle(handle), status);
+        }
+    }
+
+    private async Task<AuthResultDto> AuthenticateConnectionAsync(
+        string handle, Func<PlayerIdentityService, CancellationToken, ValueTask<PlayerIdentityResult>> authenticate)
     {
         if (Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var currentHandle)
             && currentHandle is string current
@@ -62,7 +89,7 @@ public sealed class GameHub(
             return new AuthResultDto(false, "IDENTITY_NOT_CONFIGURED", PlayerIdentityService.NormalizeHandle(handle));
         }
 
-        var result = await playerIdentity.AuthenticateAsync(handle, playerKey, Context.ConnectionAborted);
+        var result = await authenticate(playerIdentity, Context.ConnectionAborted);
         if (result.Authenticated)
         {
             Context.Items[AuthenticatedHandleItemKey] = result.NormalizedHandle;

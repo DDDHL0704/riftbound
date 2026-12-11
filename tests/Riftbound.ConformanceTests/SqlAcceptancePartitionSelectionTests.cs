@@ -134,13 +134,13 @@ public sealed class SqlAcceptancePartitionSelectionTests : IDisposable
     }
 
     [Fact]
-    public void CommittedPlanKeepsAllSeventyOneIdentitiesAcrossFourNonemptyPartitions()
+    public void CommittedPlanKeepsAllSeventyTwoIdentitiesAcrossFourNonemptyPartitions()
     {
         using var plan = JsonDocument.Parse(SqlAcceptancePartition.PlanJson());
         var rows = plan.RootElement.GetProperty("cases").EnumerateArray().ToArray();
         var ids = rows.Select(row => row.GetProperty("id").GetString()!).ToArray();
-        Assert.Equal(71, ids.Length);
-        Assert.Equal(71, ids.Distinct().Count());
+        Assert.Equal(72, ids.Length);
+        Assert.Equal(72, ids.Distinct().Count());
         Assert.Equal("sealed-series-recovery", ids[69]);
         Assert.Equal(4, plan.RootElement.GetProperty("defaultPartitionCount").GetInt32());
         var all = new List<string>();
