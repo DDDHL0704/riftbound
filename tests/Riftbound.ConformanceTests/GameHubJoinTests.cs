@@ -18020,6 +18020,14 @@ public sealed partial class GameHubJoinTests
         public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return Task.CompletedTask; }
         public Task Invite(InviteDto message) { Invites.Add(message); return Task.CompletedTask; }
         public Task InviteResult(InviteResultDto message) { InviteResults.Add(message); return Task.CompletedTask; }
+        public List<FriendRequestDto> FriendRequests { get; } = [];
+        public List<FriendDto> FriendsAdded { get; } = [];
+        public List<FriendDto> FriendsRemoved { get; } = [];
+        public List<DirectMessageDto> DirectMessages { get; } = [];
+        public Task FriendRequest(FriendRequestDto message) { FriendRequests.Add(message); return Task.CompletedTask; }
+        public Task FriendAdded(FriendDto message) { FriendsAdded.Add(message); return Task.CompletedTask; }
+        public Task FriendRemoved(FriendDto message) { FriendsRemoved.Add(message); return Task.CompletedTask; }
+        public Task DirectMessage(DirectMessageDto message) { DirectMessages.Add(message); return Task.CompletedTask; }
 
         public Task Joined(WsServerMessage message)
         {
