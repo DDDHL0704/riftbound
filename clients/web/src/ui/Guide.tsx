@@ -15,7 +15,7 @@ const STEPS: { sel: string; title: string; text: string }[] = [
   { sel: ".side--me", title: "你的区域", text: "传奇与英雄的技能按钮在旁边；基地放打出的单位；点符文横置得法力，或回收得符能。" },
   { sel: ".hand", title: "手牌", text: "把牌拖到桌面上打出，或点一下选择操作。发光的牌现在就能打出，带浅金边的会自动横置符文付费。" },
   { sel: ".dock", title: "行动按钮", text: `让过、结束回合（${SHORTCUTS.pass.label}），以及一键横置全部符文（${SHORTCUTS.tapAll.label}）。没有可响应的牌时会自动让过，可在设置里关掉。` },
-  { sel: ".rail", title: "提示与记录", text: `顶部说明现在该做什么，中间是结算链（上方先结算），下方是对局记录。以后按 ${SHORTCUTS.help.label} 可以一眼查看所有操作。` },
+  { sel: ".rail", title: "提示与记录", text: `顶部说明现在该做什么，中间是结算链（上方先结算），下方是对局记录和聊天。以后按 ${SHORTCUTS.help.label} 可以一眼查看所有操作。` },
 ];
 
 const SEEN_KEY = "riftbound.web.guideSeen";

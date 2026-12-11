@@ -16,7 +16,6 @@ export type LogAction =
   | "reveal"
   | "ability"
   | "rune"
-  | "chat"
   | "error"
   | "step";
 
@@ -41,7 +40,6 @@ const ACTIONS: [RegExp, LogAction][] = [
 ];
 
 export function actionOf(kind: string, tone: string): LogAction {
-  if (tone === "chat") return "chat";
   if (tone === "error") return "error";
   return ACTIONS.find(([re]) => re.test(kind))?.[1] ?? "step";
 }
@@ -99,7 +97,6 @@ const PATHS: Record<LogAction, ReactNode> = {
   ability: <path d="M8 1.8 9.3 6.7l4.9 1.3-4.9 1.3L8 14.2 6.7 9.3 1.8 8l4.9-1.3z" />,
   // A rune.
   rune: <path d="M8 1.8 12.6 8 8 14.2 3.4 8zM8 5v6" />,
-  chat: <path d="M2.4 3.4h11.2v7.4H7.4l-3 2.6v-2.6h-2z" />,
   error: <path d="M8 2.2 14.2 13.4H1.8zM8 6.4v3.4M8 11.6v.2" />,
   step: <circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none" />,
 };
