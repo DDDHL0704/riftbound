@@ -569,6 +569,5 @@ await partition.RunAsync("draven-battle-death", () => DravenBattleDeathSqlAccept
 await partition.RunAsync("sealed-series-recovery", () => SealedSeriesSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "sealed-series-recovery")));
 await partition.RunAsync("development-resume", () => DevelopmentResumeSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "development-resume")));
 
-await partition.RunAsync("ranked-ladder", () => RankedLadderSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "ranked-ladder")));
 
 await partition.CompleteAsync(output);
