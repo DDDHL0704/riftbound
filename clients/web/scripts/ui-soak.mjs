@@ -302,19 +302,28 @@ async function login(page, handle) {
   await page.goto(WEB);
   await page.fill(".gate__form input", handle);
   await page.click(".gate__form button[type=submit]");
-  await page.waitForSelector(".lobby__grid", { timeout: 15000 });
+  await page.waitForSelector(".modes", { timeout: 15000 });
+}
+
+// The lobby shows one way to play at a time: a mode card opens its options in the tray below.
+const TRAY = ".tray__panel:not([hidden])";
+const openMode = (page, id) => page.click(`#mode-${id}`);
+async function joinRoom(page, code) {
+  await openMode(page, "friend");
+  await page.fill(".tray__join .input", code);
+  await page.click(".tray__join button[type=submit]");
 }
 
 // Default setup: a constructed room, each seat picks a preconstructed deck and readies.
 // SOAK_OPENING picks the friend-room opening by its chip label (e.g. 后手洞察); a city room confirms
 // only after both decks are in, so every seat submits before any seat readies.
 async function constructedSetup(pages, [a, b]) {
-  if (process.env.SOAK_OPENING) await pages[0].click(`.lobby__block [role=radio]:text-is("${process.env.SOAK_OPENING}")`);
-  await pages[0].click("button:text-is(\"创建房间\")");
+  await openMode(pages[0], "friend");
+  if (process.env.SOAK_OPENING) await pages[0].click(`${TRAY} [role=radio]:text-is("${process.env.SOAK_OPENING}")`);
+  await pages[0].click(`${TRAY} button:text-is("创建房间")`);
   await pages[0].waitForSelector(".setup__code");
   const code = await pages[0].textContent(".setup__code");
-  await pages[1].fill(".lobby__row .input", code);
-  await pages[1].click(".lobby__row button[type=submit]");
+  await joinRoom(pages[1], code);
   for (const [i, deck] of [[0, a], [1, b]]) {
     const p = pages[i];
     await p.waitForSelector(".deck");
@@ -329,19 +338,19 @@ async function constructedSetup(pages, [a, b]) {
 
 // Sealed: the host creates the room from the lobby options; the rest happens in STEP.
 async function sealedSetup(pages) {
-  if (SEALED.mix) await pages[0].click("button[role=radio]:text-is(\"自由组合\")");
+  await openMode(pages[0], "sealed");
+  if (SEALED.mix) await pages[0].click(`${TRAY} button[role=radio]:text-is("自由组合")`);
   if (SEALED.set) {
     const sets = await (await fetch(`${API}/sealed/sets`)).json();
     const name = sets.find((s) => s.setCode === SEALED.set)?.name;
     if (!name) throw new Error(`sealed set ${SEALED.set} is not open on the server`);
-    await pages[0].click(`button[role=radio]:text-is("${name}")`);
+    await pages[0].click(`${TRAY} button[role=radio]:text-is("${name}")`);
   }
-  if (SEALED.bestOf === 3) await pages[0].click("button[role=radio]:text-is(\"三局两胜\")");
-  await pages[0].click("button:text-is(\"创建现开房间\")");
+  if (SEALED.bestOf === 3) await pages[0].click(`${TRAY} button[role=radio]:text-is("三局两胜")`);
+  await pages[0].click(`${TRAY} button:text-is("创建现开房间")`);
   await pages[0].waitForSelector(".setup__code");
   const code = await pages[0].textContent(".setup__code");
-  await pages[1].fill(".lobby__row .input", code);
-  await pages[1].click(".lobby__row button[type=submit]");
+  await joinRoom(pages[1], code);
   await pages[1].waitForSelector("main.sealed");
 }
 
@@ -472,8 +481,7 @@ async function playBot(browser, code, deck) {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.log("page error:", e.message));
   await login(page, `bot${Date.now() % 1e5}`);
-  await page.fill(".lobby__row .input", code);
-  await page.click(".lobby__row button[type=submit]");
+  await joinRoom(page, code);
   await page.waitForSelector(".deck");
   await page.locator(".deck").nth(deck).click();
   await page.click("button:text-is(\"使用此卡组\")");
