@@ -251,7 +251,11 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
   }, []);
 }
 
-/** A hovered card can move or vanish without a mouseleave; drop the preview once nothing is under the pointer. */
+/**
+ * A hovered card can move or vanish without a mouseleave; drop the preview once nothing is under the pointer. Every
+ * element that opens a preview on hover belongs in this list, or its preview closes on the first pointer move
+ * (attached gear's tags were missing, so equipped gear could not be read).
+ */
 export function useHoverAutoClear(hovering: boolean, clear: () => void) {
   const clearRef = useRef(clear);
   clearRef.current = clear;
@@ -262,7 +266,7 @@ export function useHoverAutoClear(hovering: boolean, clear: () => void) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const el = document.elementFromPoint(e.clientX, e.clientY);
-        if (!el?.closest(".card, .field__card, .chain__item, .dmgmark__hit, [data-card-no]")) clearRef.current();
+        if (!el?.closest(".card, .gear-tag, .field__card, .chain__item, .dmgmark__hit, [data-card-no]")) clearRef.current();
       });
     };
     window.addEventListener("pointermove", check);
