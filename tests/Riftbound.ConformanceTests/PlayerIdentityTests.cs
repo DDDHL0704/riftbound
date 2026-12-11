@@ -88,6 +88,20 @@ public sealed class PlayerIdentityTests
 
         Assert.True(result.Authenticated);
         Assert.Equal(PlayerIdentityStatus.Registered, result.Status);
+        Assert.False(await service.IsRegisteredAsync("alice", default));
+    }
+
+    [Fact]
+    public async Task ExplicitAccountRegistrationIsDistinguishedFromPracticeIdentity()
+    {
+        var store = new InMemoryPlayerIdentityStore();
+        var service = new PlayerIdentityService(store);
+        await service.AuthenticateAsync("computer", "computer-practice-key-1234", default);
+        await service.RegisterAsync("alice", "alice-account-key-1234", default);
+        Assert.False(await service.IsRegisteredAsync("computer", default));
+        Assert.False((await service.SignInAsync("computer", "computer-practice-key-1234", default)).Authenticated);
+        Assert.True(await service.VerifyAsync("computer", "computer-practice-key-1234", default));
+        Assert.True(await service.IsRegisteredAsync("alice", default));
     }
 
     [Fact]

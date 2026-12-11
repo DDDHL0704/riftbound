@@ -81,6 +81,9 @@ builder.Services.AddRiftboundPersistence(builder.Configuration);
 builder.Services.TryAddSingleton<IPlayerIdentityStore, InMemoryPlayerIdentityStore>();
 builder.Services.AddSingleton<PlayerIdentityService>();
 builder.Services.AddSingleton<PlayerConnections>();
+builder.Services.AddSingleton<LobbyChat>();
+builder.Services.AddSingleton<SocialLobby>();
+builder.Services.AddHostedService<InviteExpiryService>();
 builder.Services.AddSingleton<IRuleEngine, CoreRuleEngine>();
 builder.Services.TryAddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddSingleton(services => new MatchTournamentAdjudicationService(

@@ -67,15 +67,27 @@ public sealed partial class PostgresMatchResultStore
     }
 
     private static async Task<LadderStanding> FindStandingAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
-        string season, string playerId, CancellationToken cancellationToken)
+        string season, string playerId, CancellationToken cancellationToken) =>
+        (await FindStandingsAsync(connection, transaction, season, [playerId], cancellationToken).ConfigureAwait(false))[playerId];
+
+    public async ValueTask<IReadOnlyDictionary<string, LadderStanding>> GetStandingsAsync(
+        string season, IReadOnlyList<string> playerIds, CancellationToken cancellationToken)
+    {
+        if (playerIds.Count == 0) return new Dictionary<string, LadderStanding>();
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await FindStandingsAsync(connection, null, season, playerIds.ToArray(), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<IReadOnlyDictionary<string, LadderStanding>> FindStandingsAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
+        string season, string[] playerIds, CancellationToken cancellationToken)
     {
         const string sql = """
             select s.season_id, s.rating, s.games, s.wins, s.losses, s.reached_order, a.card_no,
                    case when s.season_id = @season then 1 +
                        (select count(*)::int from ladder_standings r where r.season_id = @season and r.rating > s.rating) +
                        (select count(*)::int from ladder_standings r where r.season_id = @season
-                            and r.rating = s.rating and r.reached_order < s.reached_order) end
-            from (values (@player)) as p(player_id)
+                            and r.rating = s.rating and r.reached_order < s.reached_order) end, p.player_id
+            from unnest(@players) as p(player_id)
             left join lateral (
                 select season_id, rating, games, wins, losses, reached_order
                 from ladder_standings
@@ -86,17 +98,27 @@ public sealed partial class PostgresMatchResultStore
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("season", season);
-        command.Parameters.AddWithValue("player", playerId);
+        command.Parameters.AddWithValue("players", playerIds);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        var rowSeason = NullableText(reader, 0);
-        var avatar = NullableText(reader, 6);
-        if (rowSeason == season)
-            return new(season, playerId, reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3),
-                reader.GetInt32(4), reader.GetInt64(5), reader.GetInt32(7), avatar);
-        var rating = rowSeason is null ? LadderRules.StartingRating :
-            LadderRules.StartingRatingFor(season, rowSeason, reader.GetInt32(1));
-        return new(season, playerId, rating, AvatarCardNo: avatar);
+        var standings = new Dictionary<string, LadderStanding>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var playerId = reader.GetString(8);
+            var rowSeason = NullableText(reader, 0);
+            var avatar = NullableText(reader, 6);
+            if (rowSeason == season)
+            {
+                standings[playerId] = new(season, playerId, reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3),
+                    reader.GetInt32(4), reader.GetInt64(5), reader.GetInt32(7), avatar);
+            }
+            else
+            {
+                var rating = rowSeason is null ? LadderRules.StartingRating :
+                    LadderRules.StartingRatingFor(season, rowSeason, reader.GetInt32(1));
+                standings[playerId] = new(season, playerId, rating, AvatarCardNo: avatar);
+            }
+        }
+        return standings;
     }
 
     private static async Task<MatchResultRecord> SettleRankedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,

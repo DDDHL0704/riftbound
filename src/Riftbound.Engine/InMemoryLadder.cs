@@ -15,6 +15,18 @@ public sealed partial class InMemoryMatchResultStore
             return ValueTask.FromResult(FindStanding(season, playerId));
     }
 
+    public ValueTask<IReadOnlyDictionary<string, LadderStanding>> GetStandingsAsync(
+        string season, IReadOnlyList<string> playerIds, CancellationToken cancellationToken)
+    {
+        lock (ladderGate)
+        {
+            var ranked = RankedStandings(season).ToDictionary(standing => standing.PlayerId, StringComparer.Ordinal);
+            return ValueTask.FromResult<IReadOnlyDictionary<string, LadderStanding>>(
+                playerIds.ToDictionary(player => player,
+                    player => ranked.GetValueOrDefault(player) ?? FindStanding(season, player), StringComparer.Ordinal));
+        }
+    }
+
     public ValueTask<LadderDto> GetLadderAsync(
         LadderSeasonDto season, int limit, string? playerId, CancellationToken cancellationToken)
     {
