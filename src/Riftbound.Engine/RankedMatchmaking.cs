@@ -4,7 +4,7 @@ namespace Riftbound.Engine;
 
 public sealed class RankedMatchmakingQueue(
     IMatchSessionRegistry sessions, ILadderStore ladder, TimeProvider clock,
-    PlayerConnections? connections = null, Func<string>? roomIdFactory = null) : IMatchmakingQueue
+    PlayerConnections? connections = null, Func<string>? roomIdFactory = null, Func<bool>? canCreateSession = null) : IMatchmakingQueue
 {
     private sealed record Entry(string PlayerId, DateTimeOffset QueuedAt, string Season, int Rating);
 
@@ -20,6 +20,7 @@ public sealed class RankedMatchmakingQueue(
         {
             if (connections?.IsConnected(playerId) == false) return new(MatchmakingStates.Idle, playerId);
             if (waiting.Any(entry => entry.PlayerId == playerId)) return new(MatchmakingStates.Queued, playerId);
+            if (canCreateSession?.Invoke() == false) return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.ServerBusy, Message: RoomCapacity.BusyMessage);
 
             var now = clock.GetUtcNow();
             var season = LadderRules.SeasonAt(now).Id;
@@ -45,6 +46,7 @@ public sealed class RankedMatchmakingQueue(
         try
         {
             if (connections is not null) waiting.RemoveAll(entry => !connections.IsConnected(entry.PlayerId));
+            if (canCreateSession?.Invoke() == false) return null;
             var now = clock.GetUtcNow();
             for (var i = 0; i < waiting.Count - 1; i++)
             {
@@ -104,7 +106,15 @@ public sealed class RankedMatchmakingQueue(
         // The roster survives a partial seat write. Only these two authenticated
         // players may claim seats even if another request guesses the room code.
         var options = MatchSessionOptions.ForRanked(opponent.PlayerId, player.PlayerId);
-        var session = await sessions.GetOrCreateAsync(roomId, options, cancellationToken).ConfigureAwait(false);
+        IMatchSession session;
+        try
+        {
+            session = await sessions.GetOrCreateAsync(roomId, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (MatchSessionException exception) when (exception.Code == ErrorCodes.ServerBusy)
+        {
+            return null;
+        }
         var opponentSession = await session.EnsurePlayerAsync(opponent.PlayerId, cancellationToken).ConfigureAwait(false);
         var playerSession = await session.EnsurePlayerAsync(player.PlayerId, cancellationToken).ConfigureAwait(false);
         waiting.Remove(player);

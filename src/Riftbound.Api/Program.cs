@@ -101,11 +101,16 @@ builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMat
     (roomId, eventSequence, reason) => services.GetRequiredService<ILogger<InMemoryMatchSessionRegistry>>()
         .LogWarning("Match recovery failed for room {RoomId} at event {EventSequence}. {Reason}",
             roomId, eventSequence, reason),
-    services.GetRequiredService<TimeProvider>()));
+    services.GetRequiredService<TimeProvider>(),
+    () => CanCreateRoom(services)));
 builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), RoomCodeGenerator.NewRoomId,
-    services.GetRequiredService<PlayerConnections>()));
-builder.Services.AddSingleton<RankedMatchmakingQueue>();
+    services.GetRequiredService<PlayerConnections>(), () => CanCreateRoom(services)));
+builder.Services.AddHostedService<QuickMatchmakingService>();
+builder.Services.AddSingleton<RankedMatchmakingQueue>(services => new RankedMatchmakingQueue(
+    services.GetRequiredService<IMatchSessionRegistry>(), services.GetRequiredService<ILadderStore>(),
+    services.GetRequiredService<TimeProvider>(), services.GetRequiredService<PlayerConnections>(),
+    canCreateSession: () => CanCreateRoom(services)));
 builder.Services.AddHostedService<RankedMatchmakingService>();
 builder.Services.AddSingleton<IPublicMatchDirectory>(services => new InMemoryPublicMatchDirectory(
     () => DateTimeOffset.UtcNow, services.GetRequiredService<PlayerConnections>()));
@@ -136,12 +141,12 @@ if (devUiDistProvider is not null)
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-app.MapGet("/health", (IConfiguration configuration, IHostEnvironment environment) => Results.Ok(
-    RiftboundOperationalStatus.Build(configuration, environment)));
+app.MapGet("/health", (IConfiguration configuration, IHostEnvironment environment, IMatchSessionRegistry sessions) => Results.Ok(
+    RiftboundOperationalStatus.Build(configuration, environment, sessions.ActiveCount)));
 
-app.MapGet("/metrics", (IConfiguration configuration, IHostEnvironment environment) =>
+app.MapGet("/metrics", (IConfiguration configuration, IHostEnvironment environment, IMatchSessionRegistry sessions) =>
 {
-    var status = RiftboundOperationalStatus.Build(configuration, environment);
+    var status = RiftboundOperationalStatus.Build(configuration, environment, sessions.ActiveCount);
     return status.MetricsEnabled
         ? Results.Text(
             RiftboundOperationalStatus.ToPrometheus(status),
@@ -287,4 +292,10 @@ static IReadOnlyList<ImplementedCardBehavior> ImplementedBehaviors(IReadOnlyList
         .ToArray();
 
     return OfficialRuleDomainBehaviorCatalog.MergeWithNonPlayCardDomains(cards, playCardBehaviors);
+}
+
+static bool CanCreateRoom(IServiceProvider services)
+{
+    var maximum = services.GetRequiredService<IConfiguration>().GetValue<int>("Riftbound:Rooms:MaxActive");
+    return maximum <= 0 || services.GetRequiredService<IMatchSessionRegistry>().ActiveCount < maximum;
 }

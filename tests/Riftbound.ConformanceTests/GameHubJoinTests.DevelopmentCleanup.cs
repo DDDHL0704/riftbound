@@ -95,6 +95,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(2, setup.Store.Matches.Count);
 
         var clients = new RecordingHubClients();
+        setup.Connections.Register("late-join", "bob");
         var hub = CreateHub(clients, new RecordingGroupManager(), "late-join", setup.Registry,
             playerConnections: setup.Connections, authenticatedHandle: "bob");
         await hub.JoinRoom("TARGET", "bob");

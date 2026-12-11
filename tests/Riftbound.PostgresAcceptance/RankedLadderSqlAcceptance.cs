@@ -82,6 +82,19 @@ internal static class RankedLadderSqlAcceptance
             await results.SetAvatarAsync(alice, null, default);
             Check((await results.GetStandingAsync(december.Id, alice, default)).AvatarCardNo is null, "avatar was not cleared");
 
+            var identities = new PostgresPlayerIdentityStore(dataSource);
+            Check(await identities.RegisterAsync(alice, PlayerKeyHasher.Hash("ranked-test-account"), default)
+                == PlayerIdentityStatus.Registered, "could not register the account for the rename");
+            var renamed = alice + "-renamed";
+            Check(await identities.RenameAsync(alice, renamed, default) == PlayerIdentityStatus.Verified,
+                "could not rename after the match finished");
+            var renamedResult = await results.GetMatchResultAsync(room, default);
+            Check(renamedResult?.WinnerPlayerId == renamed
+                && renamedResult.Players.Any(player => player.PlayerId == renamed && player.RatingChange?.PlayerId == renamed),
+                "result and rating entry did not follow the account rename");
+            var replay = await Registry().GetOrCreateAsync(room, default);
+            Check(replay.SnapshotFor(alice).Ranked, "historical replay inputs changed during rename");
+
             Directory.CreateDirectory(output);
             await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { page, january, archived, legends }));
         }
@@ -89,13 +102,15 @@ internal static class RankedLadderSqlAcceptance
         {
             await using var cleanup = dataSource.CreateCommand("""
                 delete from matches where match_id = @room or match_id = @legacy;
-                delete from ladder_standings where player_id = @alice or player_id = @bob;
-                delete from player_avatars where player_id = @alice;
+                delete from ladder_standings where player_id in (@alice, @bob, @renamed);
+                delete from player_avatars where player_id in (@alice, @renamed);
+                delete from player_identity where handle in (@alice, @renamed);
                 """);
             cleanup.Parameters.AddWithValue("room", room);
             cleanup.Parameters.AddWithValue("legacy", legacyRoom);
             cleanup.Parameters.AddWithValue("alice", alice);
             cleanup.Parameters.AddWithValue("bob", bob);
+            cleanup.Parameters.AddWithValue("renamed", alice + "-renamed");
             await cleanup.ExecuteNonQueryAsync();
         }
 

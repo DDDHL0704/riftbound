@@ -1,4 +1,5 @@
 using Npgsql;
+using NpgsqlTypes;
 using Riftbound.Engine;
 
 namespace Riftbound.Persistence;
@@ -13,89 +14,174 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
         return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
     }
 
-    public async ValueTask<PlayerIdentityStatus> ClaimOrVerifyAsync(
-        string normalizedHandle,
-        string keyHash,
-        CancellationToken cancellationToken)
+    public async ValueTask<PlayerIdentityStatus> ClaimOrVerifyAsync(string handle, string keyHash, CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-
-        if (await TryInsertAsync(connection, normalizedHandle, keyHash, false, cancellationToken).ConfigureAwait(false))
-        {
-            return PlayerIdentityStatus.Registered;
-        }
-
-        var status = await CheckKeyAsync(connection, normalizedHandle, keyHash, cancellationToken).ConfigureAwait(false);
-        return status == PlayerIdentityStatus.Verified
-            ? PlayerIdentityStatus.Verified
-            : PlayerIdentityStatus.HandleClaimed;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        if (await InsertAsync(connection, handle, keyHash, false, cancellationToken)) return PlayerIdentityStatus.Registered;
+        var status = await CheckAsync(connection, handle, keyHash, cancellationToken);
+        return status is PlayerIdentityStatus.Verified or PlayerIdentityStatus.Banned ? status : PlayerIdentityStatus.HandleClaimed;
     }
 
-    public async ValueTask<PlayerIdentityStatus> RegisterAsync(
-        string normalizedHandle, string keyHash, CancellationToken cancellationToken)
+    public async ValueTask<PlayerIdentityStatus> RegisterAsync(string handle, string keyHash, CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await TryInsertAsync(connection, normalizedHandle, keyHash, true, cancellationToken).ConfigureAwait(false)
-            ? PlayerIdentityStatus.Registered
-            : PlayerIdentityStatus.HandleClaimed;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await InsertAsync(connection, handle, keyHash, true, cancellationToken)
+            ? PlayerIdentityStatus.Registered : PlayerIdentityStatus.HandleClaimed;
     }
 
-    public async ValueTask<PlayerIdentityStatus> SignInAsync(
-        string normalizedHandle, string keyHash, CancellationToken cancellationToken)
+    public async ValueTask<PlayerIdentityStatus> SignInAsync(string handle, string keyHash, CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var status = await CheckKeyAsync(connection, normalizedHandle, keyHash, cancellationToken,
-            accountSignIn: true).ConfigureAwait(false);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var status = await CheckAsync(connection, handle, keyHash, cancellationToken, accountSignIn: true);
         if (status != PlayerIdentityStatus.Verified) return status;
 
-        // Before the account flag existed, Register and Authenticate wrote the
-        // same row. Explicit sign-in confirms the account without promoting bots
-        // that continue to use Authenticate.
+        // An explicit sign-in classifies older identities whose registration type was unknown.
         await using var promote = new NpgsqlCommand(
             "update player_identity set is_registered = true where handle = @handle and is_registered is null", connection);
-        promote.Parameters.AddWithValue("handle", normalizedHandle);
-        await promote.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        promote.Parameters.AddWithValue("handle", handle);
+        await promote.ExecuteNonQueryAsync(cancellationToken);
         return status;
     }
 
-    public async ValueTask<bool> VerifyAsync(string normalizedHandle, string keyHash, CancellationToken cancellationToken)
+    public async ValueTask<bool> VerifyAsync(string handle, string keyHash, CancellationToken cancellationToken)
     {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await CheckKeyAsync(connection, normalizedHandle, keyHash, cancellationToken).ConfigureAwait(false)
-            == PlayerIdentityStatus.Verified;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await CheckAsync(connection, handle, keyHash, cancellationToken) == PlayerIdentityStatus.Verified;
     }
 
-    private static async Task<bool> TryInsertAsync(NpgsqlConnection connection, string normalizedHandle, string keyHash, bool isRegistered,
-        CancellationToken cancellationToken)
+    public async ValueTask<PlayerIdentityStatus> ResetKeyAsync(string handle, string keyHash, CancellationToken cancellationToken)
     {
-        // Let the unique handle constraint pick one winner without updating the existing key.
-        await using var insert = new NpgsqlCommand(
-            "insert into player_identity (handle, key_hash, is_registered) values (@handle, @keyHash, @isRegistered) "
-            + "on conflict (handle) do nothing",
-            connection);
-        insert.Parameters.AddWithValue("handle", normalizedHandle);
-        insert.Parameters.AddWithValue("keyHash", keyHash);
-        insert.Parameters.AddWithValue("isRegistered", isRegistered);
-        return await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("update player_identity set key_hash=@key where handle=@handle", connection);
+        command.Parameters.AddWithValue("handle", handle);
+        command.Parameters.AddWithValue("key", keyHash);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.UnknownHandle;
     }
 
-    private static async Task<PlayerIdentityStatus> CheckKeyAsync(
-        NpgsqlConnection connection, string normalizedHandle, string keyHash,
-        CancellationToken cancellationToken, bool accountSignIn = false)
+    public async ValueTask<PlayerIdentityStatus> ChangeKeyAsync(string handle, string oldHash, string newHash, CancellationToken cancellationToken)
     {
-        await using var select = new NpgsqlCommand(accountSignIn
-            ? "select key_hash from player_identity where handle = @handle and is_registered is distinct from false"
-            : "select key_hash from player_identity where handle = @handle",
-            connection);
-        select.Parameters.AddWithValue("handle", normalizedHandle);
-        var stored = (string?)await select.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        if (stored is null)
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("update player_identity set key_hash=@new where handle=@handle and key_hash=@old and not banned", connection);
+        command.Parameters.AddWithValue("handle", handle);
+        command.Parameters.AddWithValue("new", newHash);
+        command.Parameters.AddWithValue("old", oldHash);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.WrongKey;
+    }
+
+    public async ValueTask<PlayerIdentityStatus> RenameAsync(string handle, string newHandle, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        try
         {
-            return PlayerIdentityStatus.UnknownHandle;
-        }
+            await using (var account = new NpgsqlCommand("update player_identity set handle=@new, key_salt_handle=coalesce(key_salt_handle, handle) where handle=@old", connection, transaction))
+            {
+                account.Parameters.AddWithValue("old", handle);
+                account.Parameters.AddWithValue("new", newHandle);
+                if (await account.ExecuteNonQueryAsync(cancellationToken) != 1) return PlayerIdentityStatus.UnknownHandle;
+            }
 
-        return string.Equals(stored, keyHash, StringComparison.Ordinal)
-            ? PlayerIdentityStatus.Verified
-            : PlayerIdentityStatus.WrongKey;
+            // Check durable seats too, including rooms that have not been loaded since restart.
+            await using (var active = new NpgsqlCommand("""
+                select exists (
+                    select 1 from match_players p join matches m using (match_id)
+                    where p.player_id = @old and m.status <> 'FINISHED'
+                )
+                """, connection, transaction))
+            {
+                active.Parameters.AddWithValue("old", handle);
+                if (await active.ExecuteScalarAsync(cancellationToken) is true)
+                    return PlayerIdentityStatus.PlayerInMatch;
+            }
+
+            // Update ownership and preserve the IDs consumed by deterministic replay.
+            string[] updates =
+            [
+                "update matches set winner_player_id=@new where winner_player_id=@old",
+                "update match_results set winner_player_id=@new where winner_player_id=@old",
+                "update command_log set player_id=@new, replay_player_id=coalesce(replay_player_id, player_id) where player_id=@old",
+                "update match_players set player_id=@new, replay_player_id=coalesce(replay_player_id, player_id) where player_id=@old",
+                "update snapshots set player_id=@new, replay_player_id=coalesce(replay_player_id, player_id) where player_id=@old",
+                "update action_prompts set player_id=@new, replay_player_id=coalesce(replay_player_id, player_id) where player_id=@old",
+                "update match_result_players set player_id=@new where player_id=@old",
+                "update ladder_standings set player_id=@new where player_id=@old",
+                "update player_avatars set player_id=@new where player_id=@old",
+                "update issue_reports set reporter=@new where reporter=@old",
+                "update issue_reports set resolved_by=@new where resolved_by=@old",
+                "update match_result_players set rating_change=jsonb_set(rating_change, '{playerId}', to_jsonb(@new::text)) where player_id=@new and rating_change is not null"
+            ];
+            foreach (var sql in updates)
+            {
+                await using var update = new NpgsqlCommand(sql, connection, transaction);
+                update.Parameters.AddWithValue("old", handle);
+                update.Parameters.AddWithValue("new", newHandle);
+                await update.ExecuteNonQueryAsync(cancellationToken);
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return PlayerIdentityStatus.Verified;
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return PlayerIdentityStatus.HandleClaimed;
+        }
     }
+
+    public async ValueTask<PlayerIdentityStatus> SetBannedAsync(string handle, bool banned, string? reason, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("update player_identity set banned=@banned, ban_reason=@reason where handle=@handle", connection);
+        command.Parameters.AddWithValue("handle", handle);
+        command.Parameters.AddWithValue("banned", banned);
+        command.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)reason ?? DBNull.Value);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.UnknownHandle;
+    }
+
+    public async ValueTask<IReadOnlyList<PlayerIdentityRecord>> ListAsync(string[] onlineHandles, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        const string sql = "select handle, claimed_at, banned, ban_reason, key_salt_handle from player_identity where is_registered order by case when handle = any(@online) then 0 else 1 end, handle";
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("online", onlineHandles);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var accounts = new List<PlayerIdentityRecord>();
+        while (await reader.ReadAsync(cancellationToken))
+            accounts.Add(new(reader.GetString(0), reader.GetFieldValue<DateTimeOffset>(1), reader.GetBoolean(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? reader.GetString(0) : reader.GetString(4)));
+        return accounts;
+    }
+
+    public async ValueTask<PlayerIdentityRecord?> FindAsync(string handle, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("select handle, claimed_at, banned, ban_reason, key_salt_handle from player_identity where handle=@handle", connection);
+        command.Parameters.AddWithValue("handle", handle);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadAccount(reader) : null;
+    }
+
+    private static async Task<bool> InsertAsync(NpgsqlConnection connection, string handle, string keyHash, bool isRegistered, CancellationToken cancellationToken)
+    {
+        const string sql = "insert into player_identity(handle,key_hash,key_salt_handle,is_registered) values(@handle,@key,@handle,@registered) on conflict(handle) do nothing";
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("handle", handle);
+        command.Parameters.AddWithValue("key", keyHash);
+        command.Parameters.AddWithValue("registered", isRegistered);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    private static async Task<PlayerIdentityStatus> CheckAsync(NpgsqlConnection connection, string handle, string keyHash, CancellationToken cancellationToken, bool accountSignIn = false)
+    {
+        await using var command = new NpgsqlCommand(
+            "select key_hash, banned, is_registered from player_identity where handle=@handle", connection);
+        command.Parameters.AddWithValue("handle", handle);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return PlayerIdentityStatus.UnknownHandle;
+        if (reader.GetBoolean(1)) return PlayerIdentityStatus.Banned;
+        if (accountSignIn && !reader.IsDBNull(2) && !reader.GetBoolean(2)) return PlayerIdentityStatus.UnknownHandle;
+        return reader.GetString(0) == keyHash ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.WrongKey;
+    }
+
+    private static PlayerIdentityRecord ReadAccount(NpgsqlDataReader reader) =>
+        new(reader.GetString(0), reader.GetFieldValue<DateTimeOffset>(1), reader.GetBoolean(2),
+            reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? reader.GetString(0) : reader.GetString(4));
 }

@@ -150,7 +150,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select player_id, client_intent_id, command_type,
+            select coalesce(replay_player_id, player_id), client_intent_id, command_type,
                    started_tick, completed_tick,
                    started_event_sequence, completed_event_sequence,
                    accepted, error_message, payload::text, rule_inputs::text, payload->>'clock' as clock
@@ -224,11 +224,11 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
     {
         var prompts = await LoadLatestPromptsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
         const string sql = """
-            select distinct on (player_id)
-                   player_id, snapshot_tick, last_event_sequence, payload::text
+            select distinct on (coalesce(replay_player_id, player_id))
+                   coalesce(replay_player_id, player_id), snapshot_tick, last_event_sequence, payload::text
             from snapshots
             where match_id = @match_id
-            order by player_id, last_event_sequence desc, snapshot_tick desc, id desc;
+            order by coalesce(replay_player_id, player_id), last_event_sequence desc, snapshot_tick desc, id desc;
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("match_id", roomId);
@@ -339,7 +339,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             return MatchState.Create(roomId) with { Seed = openingSeed };
 
         const string sql = """
-            select player_id, seat
+            select coalesce(replay_player_id, player_id), seat
             from match_players
             where match_id = @match_id
             order by
@@ -423,11 +423,11 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select distinct on (player_id)
-                   player_id, prompt_tick, last_event_sequence, payload::text
+            select distinct on (coalesce(replay_player_id, player_id))
+                   coalesce(replay_player_id, player_id), prompt_tick, last_event_sequence, payload::text
             from action_prompts
             where match_id = @match_id
-            order by player_id, last_event_sequence desc, prompt_tick desc, id desc;
+            order by coalesce(replay_player_id, player_id), last_event_sequence desc, prompt_tick desc, id desc;
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("match_id", roomId);

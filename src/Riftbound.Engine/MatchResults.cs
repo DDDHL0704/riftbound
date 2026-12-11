@@ -141,6 +141,8 @@ public interface IMatchResultStore
         string playerId,
         int limit,
         CancellationToken cancellationToken);
+
+    ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 }
 
 public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadderStore
@@ -259,6 +261,38 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
             .Take(safeLimit)
             .ToArray();
         return ValueTask.FromResult<IReadOnlyList<MatchResultRecord>>(results);
+    }
+
+    public ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (ladderGate)
+        {
+            foreach (var pair in resultsByRoom.ToArray())
+            {
+                var result = pair.Value;
+                if (!result.Players.Any(player => player.PlayerId == oldPlayerId)) continue;
+                var updated = result with
+                {
+                    WinnerPlayerId = result.WinnerPlayerId == oldPlayerId ? newPlayerId : result.WinnerPlayerId,
+                    Players = result.Players.Select(player => player.PlayerId == oldPlayerId
+                        ? player with
+                        {
+                            PlayerId = newPlayerId,
+                            RatingChange = player.RatingChange is { } change ? change with { PlayerId = newPlayerId } : null
+                        }
+                        : player).ToArray()
+                };
+                resultsByRoom[pair.Key] = updated;
+            }
+            foreach (var pair in standings.Where(pair => pair.Key.PlayerId == oldPlayerId).ToArray())
+            {
+                standings.Remove(pair.Key);
+                standings[(pair.Key.Season, newPlayerId)] = pair.Value with { PlayerId = newPlayerId };
+            }
+            if (avatars.Remove(oldPlayerId, out var cardNo)) avatars[newPlayerId] = cardNo;
+        }
+        return ValueTask.CompletedTask;
     }
 
     private static MatchResultRecord NormalizeResult(MatchResultRecord result)

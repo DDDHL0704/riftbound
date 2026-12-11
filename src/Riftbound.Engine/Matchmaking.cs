@@ -17,7 +17,9 @@ public sealed record MatchmakingQueueResult(
     string? RoomId = null,
     string? OpponentPlayerId = null,
     PlayerSessionDto? PlayerSession = null,
-    PlayerSessionDto? OpponentSession = null);
+    PlayerSessionDto? OpponentSession = null,
+    string? ErrorCode = null,
+    string? Message = null);
 
 public interface IMatchmakingQueue
 {
@@ -26,6 +28,7 @@ public interface IMatchmakingQueue
     ValueTask<MatchmakingQueueResult> CancelAsync(string playerId, CancellationToken cancellationToken);
 
     ValueTask RemoveDisconnectedAsync(string playerId, CancellationToken cancellationToken);
+    ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(CancellationToken cancellationToken) => ValueTask.FromResult<MatchmakingQueueResult?>(null);
 }
 
 public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
@@ -33,8 +36,8 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
     private readonly IMatchSessionRegistry sessions;
     private readonly Func<string> roomIdFactory;
     private readonly PlayerConnections? connections;
-    private readonly Queue<string> waitingOrder = new();
-    private readonly HashSet<string> waitingPlayers = new(StringComparer.Ordinal);
+    private readonly Func<bool>? canCreateSession;
+    private readonly List<string> waiting = [];
     private readonly SemaphoreSlim gate = new(1, 1);
 
     public InMemoryMatchmakingQueue(IMatchSessionRegistry sessions)
@@ -42,11 +45,12 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
     {
     }
 
-    public InMemoryMatchmakingQueue(IMatchSessionRegistry sessions, Func<string> roomIdFactory, PlayerConnections? connections = null)
+    public InMemoryMatchmakingQueue(IMatchSessionRegistry sessions, Func<string> roomIdFactory, PlayerConnections? connections = null, Func<bool>? canCreateSession = null)
     {
         this.sessions = sessions;
         this.roomIdFactory = roomIdFactory;
         this.connections = connections;
+        this.canCreateSession = canCreateSession;
     }
 
     public async ValueTask<MatchmakingQueueResult> EnqueueAsync(
@@ -62,65 +66,77 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
                 return new MatchmakingQueueResult(MatchmakingStates.Idle, normalizedPlayerId);
             }
 
-            if (waitingPlayers.Contains(normalizedPlayerId))
+            if (waiting.Contains(normalizedPlayerId, StringComparer.Ordinal))
+                return new(MatchmakingStates.Queued, normalizedPlayerId);
+            if (canCreateSession?.Invoke() == false)
+                return new(MatchmakingStates.Rejected, normalizedPlayerId, ErrorCode: ErrorCodes.ServerBusy,
+                    Message: RoomCapacity.BusyMessage);
+
+            waiting.Add(normalizedPlayerId);
+            try
             {
-                return new MatchmakingQueueResult(MatchmakingStates.Queued, normalizedPlayerId);
+                return await TryMatchAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false)
+                    ?? new(MatchmakingStates.Queued, normalizedPlayerId);
             }
-
-            while (waitingOrder.Count > 0)
+            catch
             {
-                var opponentPlayerId = waitingOrder.Dequeue();
-                if (!waitingPlayers.Remove(opponentPlayerId)
-                    || (connections is not null && !connections.IsConnected(opponentPlayerId))
-                    || string.Equals(opponentPlayerId, normalizedPlayerId, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var roomId = NormalizeRoomId(roomIdFactory());
-                var session = await sessions.GetOrCreateQuickRoomAsync(roomId, cancellationToken).ConfigureAwait(false);
-                if (session.OpeningRule != OpeningRules.Standard || session.RewindAllowed)
-                    throw new InvalidOperationException("快速匹配只支持关闭回退的标准开局房间。");
-                var opponentSession = await session.EnsurePlayerAsync(opponentPlayerId, cancellationToken)
-                    .ConfigureAwait(false);
-                var playerSession = await session.EnsurePlayerAsync(normalizedPlayerId, cancellationToken)
-                    .ConfigureAwait(false);
-
-                return new MatchmakingQueueResult(
-                    MatchmakingStates.Matched,
-                    normalizedPlayerId,
-                    roomId,
-                    opponentPlayerId,
-                    playerSession,
-                    opponentSession);
+                waiting.Remove(normalizedPlayerId);
+                throw;
             }
-
-            waitingPlayers.Add(normalizedPlayerId);
-            waitingOrder.Enqueue(normalizedPlayerId);
-            return new MatchmakingQueueResult(MatchmakingStates.Queued, normalizedPlayerId);
         }
-        finally
-        {
-            gate.Release();
-        }
+        finally { gate.Release(); }
     }
 
-    public async ValueTask<MatchmakingQueueResult> CancelAsync(
-        string playerId,
-        CancellationToken cancellationToken)
+    public async ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (canCreateSession?.Invoke() == false) return null;
+            RemoveOfflinePlayers();
+            return waiting.Count < 2 ? null : await TryMatchAsync(waiting[1], cancellationToken).ConfigureAwait(false);
+        }
+        finally { gate.Release(); }
+    }
+
+    private async ValueTask<MatchmakingQueueResult?> TryMatchAsync(string playerId, CancellationToken cancellationToken)
+    {
+        RemoveOfflinePlayers();
+        if (!waiting.Contains(playerId, StringComparer.Ordinal)) return new(MatchmakingStates.Idle, playerId);
+        var opponent = waiting.FirstOrDefault(candidate => candidate != playerId);
+        if (opponent is null) return null;
+
+        var roomId = NormalizeRoomId(roomIdFactory());
+        IMatchSession session;
+        try
+        {
+            session = await sessions.GetOrCreateQuickRoomAsync(roomId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (MatchSessionException exception) when (exception.Code == ErrorCodes.ServerBusy)
+        {
+            // A room can claim the final slot after enqueue. Leave both entries in order for the retry.
+            return null;
+        }
+
+        if (session.OpeningRule != OpeningRules.Standard || session.RewindAllowed)
+            throw new InvalidOperationException("快速匹配只支持关闭回退的标准开局房间。");
+        var opponentSession = await session.EnsurePlayerAsync(opponent, cancellationToken).ConfigureAwait(false);
+        var playerSession = await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
+        waiting.Remove(opponent);
+        waiting.Remove(playerId);
+        return new(MatchmakingStates.Matched, playerId, roomId, opponent, playerSession, opponentSession);
+    }
+
+    public async ValueTask<MatchmakingQueueResult> CancelAsync(string playerId, CancellationToken cancellationToken)
     {
         var normalizedPlayerId = NormalizeQueuedPlayer(playerId);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return waitingPlayers.Remove(normalizedPlayerId)
-                ? new MatchmakingQueueResult(MatchmakingStates.Cancelled, normalizedPlayerId)
-                : new MatchmakingQueueResult(MatchmakingStates.Idle, normalizedPlayerId);
+            return new(waiting.Remove(normalizedPlayerId) ? MatchmakingStates.Cancelled : MatchmakingStates.Idle,
+                normalizedPlayerId);
         }
-        finally
-        {
-            gate.Release();
-        }
+        finally { gate.Release(); }
     }
 
     public async ValueTask RemoveDisconnectedAsync(string playerId, CancellationToken cancellationToken)
@@ -129,17 +145,14 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            // Recheck inside the queue lock: an older connection closing must not
-            // cancel a newer connection's queue entry.
-            if (connections is not null && !connections.IsConnected(normalizedPlayerId))
-            {
-                waitingPlayers.Remove(normalizedPlayerId);
-            }
+            if (connections?.IsConnected(normalizedPlayerId) == false) waiting.Remove(normalizedPlayerId);
         }
-        finally
-        {
-            gate.Release();
-        }
+        finally { gate.Release(); }
+    }
+
+    private void RemoveOfflinePlayers()
+    {
+        if (connections is not null) waiting.RemoveAll(player => !connections.IsConnected(player));
     }
 
     private static string NormalizeQueuedPlayer(string playerId)
