@@ -45,6 +45,7 @@ export function useTableHotkeys(onEscape: () => void) {
       if (pressed(e, SHORTCUTS.confirm)) {
         const confirm = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) button")].find((b) => b.textContent?.startsWith("确认") && !b.disabled);
         const chat = document.querySelector<HTMLInputElement>(".chatbox input");
+        const chatTab = document.querySelector<HTMLButtonElement>('[data-rail-tab="chat"]');
         // A focused button keeps its own Enter, so a dialog's button still answers to it.
         const pressing = e.target instanceof HTMLElement && e.target.closest("button, a, select, textarea");
         if (confirm) {
@@ -53,6 +54,11 @@ export function useTableHotkeys(onEscape: () => void) {
         } else if (chat && !pressing) {
           e.preventDefault();
           chat.focus();
+        } else if (chatTab && !pressing) {
+          // The chat line lives on the rail's chat tab: open it, then type once it is drawn.
+          e.preventDefault();
+          chatTab.click();
+          requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".chatbox input")?.focus());
         }
       }
       // Backspace takes back the last answered step of a half-built selection.

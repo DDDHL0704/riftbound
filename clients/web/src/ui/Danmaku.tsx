@@ -3,8 +3,8 @@ import { client, type ChatLine } from "../net/client";
 
 /*
  * Room chat as bullet comments: each line flies once across the upper half of the board, the
- * player's own in brass, the opponent's in white. They never take clicks. The log keeps every line,
- * so one that flew past unread can still be read there.
+ * player's own in brass, the opponent's in white. They never take clicks. The rail's chat tab keeps
+ * the lines, so one that flew past unread can still be read there.
  */
 
 const LANES = 5;
