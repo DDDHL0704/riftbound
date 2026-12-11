@@ -22,7 +22,7 @@ import type {
  * `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. The
  * facts (who acted, the cards named, a payment's runes) come from the event itself, as the server projected it.
  */
-export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info" | "chat"; cards?: string[] } & LogFacts;
+export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info"; cards?: string[] } & LogFacts;
 
 /** A line someone in the room typed; it flies across the table once and stays in the log. */
 export type ChatLine = { id: string; playerId: string; text: string };
@@ -59,7 +59,7 @@ export type ClientState = {
   tally: Record<string, Record<string, number>>;
   /** The current game's public plays and reveals, each player's, from the events this tab received. */
   plays: Plays | null;
-  /** Chat lines of the current room, newest last. Only what arrived while connected: the server keeps no history. */
+  /** Chat lines of the current room, newest last (the rail's chat tab). Only what arrived while connected: the server keeps no history. */
   chat: ChatLine[];
 };
 
@@ -281,9 +281,7 @@ export class GameClient {
     connection.on("Chat", (m: ServerMessage<ChatMessage>) => {
       const c = m.payload;
       if (m.roomId !== this.state.roomId || !c?.text) return;
-      const who = c.playerId === this.state.handle ? "你" : this.state.snapshot?.players[c.playerId]?.name || c.playerId;
-      this.set({ chat: [...this.state.chat, { id: c.messageId, playerId: c.playerId, text: c.text }].slice(-30) });
-      this.pushLog([{ tick: m.serverTick, kind: "CHAT", text: `${who}：${c.text}`, tone: "chat", actor: c.playerId }]);
+      this.set({ chat: [...this.state.chat, { id: c.messageId, playerId: c.playerId, text: c.text }].slice(-200) });
     });
     connection.on("Ping", (m: ServerMessage<PingMessage>) => {
       const p = m.payload;
