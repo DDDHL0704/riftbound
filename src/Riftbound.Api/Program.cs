@@ -83,7 +83,11 @@ builder.Services.AddSingleton<PlayerIdentityService>();
 builder.Services.AddSingleton<PlayerConnections>();
 builder.Services.AddSingleton<IRuleEngine, CoreRuleEngine>();
 builder.Services.TryAddSingleton<TimeProvider>(TimeProvider.System);
-builder.Services.AddSingleton<MatchTournamentAdjudicationService>();
+builder.Services.AddSingleton(services => new MatchTournamentAdjudicationService(
+    services.GetRequiredService<IMatchResultStore>(),
+    services.GetRequiredService<TimeProvider>(),
+    result => GameHub.PublishRankedResultAsync(services.GetRequiredService<IHubContext<GameHub, IGameClient>>().Clients,
+        services.GetRequiredService<ILogger<MatchTournamentAdjudicationService>>(), result)));
 builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMatchSessionRegistry(
     services.GetRequiredService<IRuleEngine>(),
     services.GetRequiredService<IMatchJournal>(),
@@ -98,6 +102,8 @@ builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMat
 builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), RoomCodeGenerator.NewRoomId,
     services.GetRequiredService<PlayerConnections>()));
+builder.Services.AddSingleton<RankedMatchmakingQueue>();
+builder.Services.AddHostedService<RankedMatchmakingService>();
 builder.Services.AddSingleton<IPublicMatchDirectory>(services => new InMemoryPublicMatchDirectory(
     () => DateTimeOffset.UtcNow, services.GetRequiredService<PlayerConnections>()));
 
@@ -246,6 +252,9 @@ app.MapDevelopmentMatchEndpoints();
 
 app.MapGet("/players/{handle}", PlayerProfileEndpoints.GetPlayerProfileAsync);
 app.MapGet("/players/{handle}/matches", PlayerProfileEndpoints.GetPlayerMatchesAsync);
+app.MapGet("/players/{handle}/legends", PlayerProfileEndpoints.GetPlayerLegendsAsync);
+app.MapPut("/players/{handle}/avatar", PlayerProfileEndpoints.SetPlayerAvatarAsync);
+app.MapGet("/ladder", PlayerProfileEndpoints.GetLadderAsync);
 app.MapGet("/leaderboard", PlayerProfileEndpoints.GetLeaderboardAsync);
 
 app.MapHub<GameHub>("/hubs/game");

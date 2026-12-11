@@ -27,6 +27,8 @@ public interface IGameClient
     Task Error(WsServerMessage message);
 
     Task Matchmaking(WsServerMessage message);
+
+    Task Rating(RatingChangeDto message);
 }
 
 public sealed class GameHub(
@@ -41,7 +43,9 @@ public sealed class GameHub(
     IDevelopmentMatchStore? developmentMatchStore = null,
     ILogger<GameHub>? logger = null,
     RoomChat? roomChat = null,
-    RoomPing? roomPing = null) : Hub<IGameClient>
+    RoomPing? roomPing = null,
+    RankedMatchmakingQueue? rankedQueue = null,
+    TimeProvider? clock = null) : Hub<IGameClient>
 {
     private const string AuthenticatedHandleItemKey = "riftbound:authenticatedHandle";
     private const string JoinedRoomItemKey = "riftbound:joinedRoom";
@@ -106,6 +110,8 @@ public sealed class GameHub(
         {
             await matchmakingQueue.RemoveDisconnectedAsync(playerId, CancellationToken.None);
         }
+        if (playerId is not null && rankedQueue is not null)
+            await rankedQueue.RemoveDisconnectedAsync(playerId, CancellationToken.None);
         await base.OnDisconnectedAsync(exception);
     }
 
@@ -166,7 +172,13 @@ public sealed class GameHub(
         return receipt;
     }
 
-    public async Task<MatchmakingStatusDto> EnqueueMatchmaking(string playerId)
+    public Task<MatchmakingStatusDto> EnqueueMatchmaking(string playerId) =>
+        EnqueueMatchmakingAsync(playerId, matchmakingQueue, ranked: false);
+
+    public Task<MatchmakingStatusDto> EnqueueRankedMatchmaking(string playerId) =>
+        EnqueueMatchmakingAsync(playerId, rankedQueue, ranked: true);
+
+    private async Task<MatchmakingStatusDto> EnqueueMatchmakingAsync(string playerId, IMatchmakingQueue? queue, bool ranked)
     {
         var normalizedPlayerId = PlayerIdentityService.NormalizeHandle(playerId);
         if (TryRejectUnauthenticatedOrMismatchedIdentity(
@@ -178,7 +190,7 @@ public sealed class GameHub(
             return rejected;
         }
 
-        if (matchmakingQueue is null)
+        if (queue is null)
         {
             var result = RejectedMatchmakingStatus(
                 normalizedPlayerId,
@@ -190,13 +202,13 @@ public sealed class GameHub(
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
-            MatchmakingPlayerGroup(normalizedPlayerId),
+            MatchmakingPlayerGroup(normalizedPlayerId, ranked),
             Context.ConnectionAborted);
 
         MatchmakingQueueResult queueResult;
         try
         {
-            queueResult = await matchmakingQueue.EnqueueAsync(normalizedPlayerId, Context.ConnectionAborted);
+            queueResult = await queue.EnqueueAsync(normalizedPlayerId, Context.ConnectionAborted);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or MatchSessionException)
         {
@@ -208,30 +220,22 @@ public sealed class GameHub(
             return result;
         }
 
-        var callerStatus = MatchmakingStatusFor(queueResult, normalizedPlayerId);
-        await Clients.Caller.Matchmaking(new WsServerMessage(
-            MessageType.MATCHMAKING,
-            callerStatus.RoomId ?? string.Empty,
-            normalizedPlayerId,
-            0,
-            callerStatus));
-
-        if (string.Equals(queueResult.State, MatchmakingStates.Matched, StringComparison.Ordinal)
-            && !string.IsNullOrWhiteSpace(queueResult.OpponentPlayerId))
+        await Clients.Caller.Matchmaking(MatchmakingMessage(queueResult, normalizedPlayerId));
+        if (queueResult is { State: MatchmakingStates.Matched, OpponentPlayerId: { } opponent })
         {
-            var opponentStatus = MatchmakingStatusFor(queueResult, queueResult.OpponentPlayerId);
-            await Clients.Group(MatchmakingPlayerGroup(queueResult.OpponentPlayerId)).Matchmaking(new WsServerMessage(
-                MessageType.MATCHMAKING,
-                opponentStatus.RoomId ?? string.Empty,
-                queueResult.OpponentPlayerId,
-                0,
-                opponentStatus));
+            await Clients.Group(MatchmakingPlayerGroup(opponent, ranked))
+                .Matchmaking(MatchmakingMessage(queueResult, opponent));
         }
-
-        return callerStatus;
+        return MatchmakingStatusFor(queueResult, normalizedPlayerId);
     }
 
-    public async Task<MatchmakingStatusDto> CancelMatchmaking(string playerId)
+    public Task<MatchmakingStatusDto> CancelMatchmaking(string playerId) =>
+        CancelMatchmakingAsync(playerId, matchmakingQueue, ranked: false);
+
+    public Task<MatchmakingStatusDto> CancelRankedMatchmaking(string playerId) =>
+        CancelMatchmakingAsync(playerId, rankedQueue, ranked: true);
+
+    private async Task<MatchmakingStatusDto> CancelMatchmakingAsync(string playerId, IMatchmakingQueue? queue, bool ranked)
     {
         var normalizedPlayerId = PlayerIdentityService.NormalizeHandle(playerId);
         if (TryRejectUnauthenticatedOrMismatchedIdentity(
@@ -243,7 +247,7 @@ public sealed class GameHub(
             return rejected;
         }
 
-        if (matchmakingQueue is null)
+        if (queue is null)
         {
             var result = RejectedMatchmakingStatus(
                 normalizedPlayerId,
@@ -256,7 +260,7 @@ public sealed class GameHub(
         MatchmakingQueueResult queueResult;
         try
         {
-            queueResult = await matchmakingQueue.CancelAsync(normalizedPlayerId, Context.ConnectionAborted);
+            queueResult = await queue.CancelAsync(normalizedPlayerId, Context.ConnectionAborted);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -270,7 +274,7 @@ public sealed class GameHub(
 
         await Groups.RemoveFromGroupAsync(
             Context.ConnectionId,
-            MatchmakingPlayerGroup(normalizedPlayerId),
+            MatchmakingPlayerGroup(normalizedPlayerId, ranked),
             Context.ConnectionAborted);
 
         var callerStatus = MatchmakingStatusFor(queueResult, normalizedPlayerId);
@@ -844,17 +848,24 @@ public sealed class GameHub(
         var receiptEvents = !suppressDuplicateViews
             ? result.Events
             : Array.Empty<GameEvent>();
-        if (matchResultStore is not null && result.State.SeriesState is not null)
+        if (matchResultStore is not null && MatchResultRecords.IsRankedFinish(result.State, result.Events))
+        {
+            var settled = await MatchResultRecords.RecordRankedFinishAsync(matchResultStore, result, clock ?? TimeProvider.System);
+            if (!result.IsDuplicate) await PublishRankedResultAsync(Clients, logger, settled);
+        }
+        else if (matchResultStore is not null && result.State.SeriesState is not null)
         {
             await MatchResultRecords.RecordFinishedSeriesAsync(matchResultStore, result, Context.ConnectionAborted);
         }
         else if (matchResultStore is not null
             && result.State.Status == MatchStatuses.Finished
-            && result.Events.Any(gameEvent => string.Equals(gameEvent.Kind, "MATCH_WON", StringComparison.Ordinal)))
+            && result.Events.Any(gameEvent => gameEvent.Kind is "MATCH_WON" or "MATCH_DRAWN"))
         {
-            await matchResultStore.RecordMatchResultAsync(
-                MatchResultRecords.FromFinishedState(result.State, DateTimeOffset.UtcNow),
-                Context.ConnectionAborted);
+            var finished = MatchResultRecords.FromFinishedState(result.State, (clock ?? TimeProvider.System).GetUtcNow());
+            if (result.State.SessionOptions?.RewindAllowed == true)
+                await matchResultStore.RecordMatchResultAsync(finished, Context.ConnectionAborted);
+            else
+                await matchResultStore.RecordFinalMatchResultAsync(finished, Context.ConnectionAborted);
         }
 
         if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
@@ -958,10 +969,22 @@ public sealed class GameHub(
         return $"{RoomGroup(roomId)}:player:{Uri.EscapeDataString(playerId)}";
     }
 
-    private static string MatchmakingPlayerGroup(string playerId)
+    internal static async Task PublishRankedResultAsync(IHubClients<IGameClient> clients, ILogger? logger, MatchResultRecord result)
     {
-        return $"matchmaking:player:{playerId}";
+        foreach (var player in result.Players)
+        {
+            if (player.RatingChange is not { } change) continue;
+            logger?.LogInformation("Ranked result {RoomId} {PlayerId} {Season}: {Before} -> {After} ({Delta})",
+                change.RoomId, change.PlayerId, change.Season, change.Before, change.After, change.Delta);
+            await clients.Group(PlayerGroup(change.RoomId, change.PlayerId)).Rating(change);
+        }
     }
+
+    internal static string MatchmakingPlayerGroup(string playerId, bool ranked) =>
+        ranked ? $"ranked:player:{playerId}" : $"matchmaking:player:{playerId}";
+
+    internal static WsServerMessage MatchmakingMessage(MatchmakingQueueResult result, string playerId) =>
+        new(MessageType.MATCHMAKING, result.RoomId ?? string.Empty, playerId, 0, MatchmakingStatusFor(result, playerId));
 
     private bool TryRejectUnauthenticatedOrMismatchedIdentity(
         string normalizedPlayerId,
@@ -976,7 +999,7 @@ public sealed class GameHub(
             rejected = RejectedMatchmakingStatus(
                 normalizedPlayerId,
                 ErrorCodes.AuthenticationRequired,
-                "快速匹配需要先完成身份认证。");
+                "匹配需要先完成身份认证。");
             rejection = SendMatchmakingError(normalizedPlayerId, rejected);
             return true;
         }
