@@ -1,0 +1,234 @@
+import { useEffect, useMemo, useState } from "react";
+import { client } from "../net/client";
+import { cardInfo, cardName, useCards } from "../game/cards";
+import type { Ladder, PlayerLegend, PlayerMatch, PlayerProfile } from "../game/types";
+
+const base = (server: string) => server.replace(/\/$/, "");
+const get = <T,>(server: string, path: string) =>
+  fetch(base(server) + path).then((r) => (r.ok ? (r.json() as Promise<T>) : Promise.reject(r.status)));
+
+/** Ladder tiers from lowest to highest (#1076); the class colours each so a column of them reads at a glance. */
+const TIERS = ["黑铁", "青铜", "白银", "黄金", "铂金", "钻石", "大师", "王者"];
+export const tierClass = (tier: string) => `tier tier--${Math.max(0, TIERS.indexOf(tier))}`;
+
+export const MODE_NAME: Record<string, string> = { ranked: "排位", quick: "快速", friend: "好友", sealed: "现开" };
+
+/** "2026-12" → "12 月". */
+export const seasonName = (id: string) => `${Number(id.slice(5)) || id} 月`;
+
+export const when = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+};
+
+export const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+
+/** A player's picture: the art of the legend print they chose, or the first letter of their name. */
+export function Avatar({ cardNo, name, size = 32 }: { cardNo?: string | null; name: string; size?: number }) {
+  useCards();
+  const art = cardInfo(cardNo)?.image;
+  return (
+    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.46 }} aria-hidden>
+      {art ? <img src={art} alt="" loading="lazy" decoding="async" draggable={false} /> : [...name][0]?.toUpperCase()}
+    </span>
+  );
+}
+
+/** The lobby's data: this player's profile and recent matches, and this season's ladder. Each is null until it arrives. */
+export function useLobbyRecords(server: string, handle: string, version: number) {
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [matches, setMatches] = useState<PlayerMatch[]>([]);
+  const [ladder, setLadder] = useState<Ladder | null>(null);
+  useEffect(() => {
+    const who = encodeURIComponent(handle);
+    let alive = true;
+    void Promise.allSettled([
+      get<PlayerProfile>(server, `/players/${who}`),
+      get<PlayerMatch[]>(server, `/players/${who}/matches?limit=8`),
+      get<Ladder>(server, `/ladder?limit=50&me=${who}`),
+    ]).then(([p, m, l]) => {
+      if (!alive) return;
+      if (p.status === "fulfilled") setProfile(p.value);
+      if (m.status === "fulfilled") setMatches(m.value);
+      if (l.status === "fulfilled") setLadder(l.value);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [server, handle, version]);
+  return { profile, matches, ladder };
+}
+
+/** One finished match from the player's side: result, opponent, both legends, then the rating change or the mode. */
+export function MatchRow({ m }: { m: PlayerMatch }) {
+  const legends = m.myLegendCardNo || m.opponentLegendCardNo ? `${cardName(m.myLegendCardNo)} 对 ${cardName(m.opponentLegendCardNo)}` : "";
+  return (
+    <li className="match">
+      <span className={m.won ? "records__win" : "records__loss"}>{m.won ? "胜" : "负"}</span>
+      <span className="match__who">
+        <span className="records__opp">{m.opponent ?? "—"}</span>
+        {legends && <small className="muted">{legends}</small>}
+      </span>
+      {m.ratingDelta != null ? (
+        <span className={`records__score ${m.ratingDelta >= 0 ? "records__win" : "records__loss"}`}>{signed(m.ratingDelta)}</span>
+      ) : (
+        <span className="muted">{MODE_NAME[m.mode ?? ""] ?? ""}</span>
+      )}
+      <span className="muted">{when(m.finishedAtUtc)}</span>
+    </li>
+  );
+}
+
+/**
+ * A player's card over the lobby: picture, tier, rating and place, this season's ranked record, the legends they
+ * play most and their last 20 matches. On their own card the player can change the picture to any legend print.
+ */
+export function ProfileSheet({ server, handle, own, onClose, onChanged }: { server: string; handle: string; own: boolean; onClose: () => void; onChanged: () => void }) {
+  useCards();
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [matches, setMatches] = useState<PlayerMatch[]>([]);
+  const [legends, setLegends] = useState<PlayerLegend[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    const who = encodeURIComponent(handle);
+    let alive = true;
+    void Promise.allSettled([
+      get<PlayerProfile>(server, `/players/${who}`),
+      get<PlayerMatch[]>(server, `/players/${who}/matches?limit=20`),
+      get<PlayerLegend[]>(server, `/players/${who}/legends`),
+    ]).then(([p, m, l]) => {
+      if (!alive) return;
+      if (p.status === "fulfilled") setProfile(p.value);
+      else setFailed(true);
+      if (m.status === "fulfilled") setMatches(m.value);
+      if (l.status === "fulfilled") setLegends(l.value);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [server, handle]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (picking ? setPicking(false) : onClose());
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [picking, onClose]);
+
+  const choose = async (cardNo: string | null) => {
+    if (await client.setAvatar(cardNo)) {
+      setProfile((p) => (p ? { ...p, avatarCardNo: cardNo } : p));
+      setPicking(false);
+      onChanged();
+    }
+  };
+  const s = profile?.season;
+
+  return (
+    <div className="profile" role="dialog" aria-modal aria-label={`${handle} 的资料`} onClick={onClose}>
+      <div className="profile__box" onClick={(e) => e.stopPropagation()}>
+        <header className="profile__head">
+          {own ? (
+            <button className="profile__face" aria-label="换头像" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+              <Avatar cardNo={profile?.avatarCardNo} name={handle} size={72} />
+            </button>
+          ) : (
+            <Avatar cardNo={profile?.avatarCardNo} name={handle} size={72} />
+          )}
+          <div className="profile__who">
+            <h2>{handle}</h2>
+            {profile && (
+              <p>
+                <span className={tierClass(profile.tier)}>{profile.tier}</span>
+                <b className="profile__rating">{profile.rating}</b>
+                {profile.rank != null && <span className="muted">第 {profile.rank} 名</span>}
+              </p>
+            )}
+          </div>
+          <button className="btn btn--ghost btn--small profile__close" onClick={onClose}>
+            关闭
+          </button>
+        </header>
+
+        {picking ? (
+          <AvatarPicker current={profile?.avatarCardNo ?? null} name={handle} onPick={(c) => void choose(c)} />
+        ) : failed ? (
+          <p className="muted">资料没有读到，请稍后再试。</p>
+        ) : (
+          profile && (
+            <div className="profile__body">
+              <dl className="profile__stats">
+                <div>
+                  <dt>{seasonName(s!.id)}排位</dt>
+                  <dd>
+                    <b className="records__win">{s!.wins}</b> 胜 <b className="records__loss">{s!.losses}</b> 负
+                  </dd>
+                </div>
+                <div>
+                  <dt>排位胜率</dt>
+                  <dd>
+                    <b>{s!.wins + s!.losses ? Math.round(s!.winRate * 100) : 0}%</b>
+                  </dd>
+                </div>
+                <div>
+                  <dt>全部对局</dt>
+                  <dd>
+                    <b>{profile.totalMatches}</b> 局
+                  </dd>
+                </div>
+              </dl>
+              {legends.length > 0 && (
+                <section>
+                  <h3>常用传奇</h3>
+                  <ul className="profile__legends">
+                    {legends.slice(0, 6).map((l) => (
+                      <li key={l.legendCardNo}>
+                        <Avatar cardNo={l.legendCardNo} name={cardName(l.legendCardNo)} size={36} />
+                        <span>{cardName(l.legendCardNo)}</span>
+                        <span className="muted">{l.matches} 局</span>
+                        <b>{Math.round(l.winRate * 100)}%</b>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              <section>
+                <h3>最近对局</h3>
+                {matches.length ? (
+                  <ul className="records__list">
+                    {matches.map((m) => (
+                      <MatchRow key={m.roomId + m.finishedAtUtc} m={m} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted small">还没有打完的对局。</p>
+                )}
+              </section>
+            </div>
+          )
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Each legend once (its first print in the catalog), by name, plus the plain letter. */
+function AvatarPicker({ current, name, onPick }: { current: string | null; name: string; onPick: (cardNo: string | null) => void }) {
+  const cards = useCards();
+  const legends = useMemo(() => {
+    const first = new Map<string, string>();
+    for (const [no, c] of Object.entries(cards)) if (c.category === "传奇" && c.image && !first.has(c.name)) first.set(c.name, no);
+    return [...first].sort(([a], [b]) => a.localeCompare(b, "zh-Hans-CN"));
+  }, [cards]);
+  return (
+    <div className="picker">
+      <button className={`picker__item${current == null ? " is-on" : ""}`} title="名字首字" onClick={() => onPick(null)}>
+        <Avatar name={name} size={56} />
+      </button>
+      {legends.map(([legend, no]) => (
+        <button key={no} className={`picker__item${current === no ? " is-on" : ""}`} title={legend} onClick={() => onPick(no)}>
+          <Avatar cardNo={no} name={legend} size={56} />
+        </button>
+      ))}
+    </div>
+  );
+}
