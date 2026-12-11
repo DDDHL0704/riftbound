@@ -1,0 +1,327 @@
+/* ---------- the lobby's social column: who is online, invitations, lobby chat (#1083) ---------- */
+
+/* The lobby and its social column. Wide screens put the column beside the lobby, where it stays in view while the
+   page scrolls; narrower ones put it after the records. */
+.lobby-shell {
+  position: relative;
+  width: min(1120px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+}
+@media (min-width: 1280px) {
+  .lobby-shell--social {
+    width: min(1452px, 100%);
+    grid-template-columns: minmax(0, 1120px) 300px;
+    justify-content: center;
+    align-items: start;
+    gap: 32px;
+  }
+  .lobby-shell--social .social {
+    position: sticky;
+    top: 24px;
+    height: min(760px, calc(100vh - 48px));
+  }
+}
+
+.social {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(30, 24, 48, 0.82);
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.3);
+  overflow: clip;
+}
+.social h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+.social h2 b {
+  font-family: var(--font-num);
+  font-size: 18px;
+  letter-spacing: 0;
+  color: var(--brass);
+}
+
+/* Who is online: up to about half the column, then it scrolls; the chat takes the rest. */
+.online {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  max-height: 48%;
+  min-height: 0;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.online__list {
+  min-height: 0;
+  margin: 0 -6px;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.online__list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 4px 6px;
+  border-radius: 10px;
+}
+.online__list li:hover {
+  background: var(--glass);
+}
+.online__who {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.online__who:hover .online__name {
+  color: var(--brass-hi);
+}
+.online__who:focus-visible {
+  outline: 2px solid var(--glacier);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.online__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.online__who .tier {
+  font-size: 12px;
+}
+/* Someone in a match or a queue cannot be invited; their row steps back. */
+.online__list li.is-busy .online__who {
+  opacity: 0.6;
+}
+.online__busy {
+  font-size: 12px;
+  color: var(--muted);
+}
+.online__wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--brass-hi);
+}
+.online__wait .btn {
+  min-height: 26px;
+  padding: 0 8px;
+}
+.online__alone {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* The rules of the friend room an invitation proposes, opened under the player's row. */
+.online__invite {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 6px;
+  padding: 10px;
+  border: 1px solid rgba(240, 181, 74, 0.24);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+}
+.online__invite .seg {
+  display: flex;
+  flex-wrap: wrap;
+  border-radius: 14px;
+}
+.online__invite .seg__opt {
+  flex: 1 1 auto;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+/* The lobby chat fills what the list leaves. */
+.lobbychat {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px 16px 16px;
+}
+.lobbychat__lines {
+  flex: 1 1 auto;
+  min-height: 160px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.lobbychat__lines li {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.lobbychat__who {
+  margin-right: 0.5em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--glacier);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lobbychat__who:hover {
+  text-decoration: underline;
+}
+.lobbychat__lines li.is-me .lobbychat__who {
+  color: var(--brass);
+}
+.lobbychat__empty {
+  color: var(--muted);
+}
+.lobbychat__send {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.lobbychat__send .input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+}
+.lobbychat__send .btn {
+  min-height: 36px;
+}
+
+/* Below the lobby, the list and the chat sit side by side while there is room. */
+@media (max-width: 1279px) {
+  .social {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+  .online {
+    max-height: 340px;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+  .lobbychat__lines {
+    height: 240px;
+    flex: none;
+  }
+}
+@media (max-width: 760px) {
+  .social {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .online {
+    max-height: 300px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+/* ---------- an invitation to this player, over any screen ---------- */
+
+.invite {
+  position: fixed;
+  z-index: 90;
+  right: 24px;
+  bottom: 24px;
+  width: min(340px, calc(100vw - 32px));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px 19px;
+  border: 1px solid rgba(240, 181, 74, 0.5);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgb(52, 40, 80), rgb(31, 25, 49));
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.55), 0 0 32px rgba(240, 181, 74, 0.12);
+  overflow: clip;
+  animation: invite-in 0.32s var(--ease-out);
+}
+.invite__text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.invite__text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.invite__text > span {
+  display: flex;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.invite__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+}
+.invite__actions .btn {
+  flex: 1;
+}
+/* Runs out with the invitation. */
+.invite__time {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--brass-deep), var(--brass-hi));
+  transform-origin: left;
+  transform: scaleX(0);
+  animation-name: invite-time;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes invite-time {
+  from {
+    transform: scaleX(var(--from, 1));
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes invite-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .invite {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  .invite {
+    right: 16px;
+    bottom: 16px;
+  }
+}
