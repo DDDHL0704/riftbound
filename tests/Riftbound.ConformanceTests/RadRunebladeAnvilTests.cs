@@ -151,6 +151,59 @@ public sealed class RadRunebladeAnvilTests
     }
 
     [Fact]
+    public async Task QuicksandPitFromBanishOffersItsReducedPriceAgainstWard()
+    {
+        const string pit = "SFD·164/221";
+        var state = RadGearTestPosition.Put(Position("HAND", pit), "WARD", "OGN·013/298", "P2", "BATTLEFIELD", "BF");
+        state = state with
+        {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects)
+            {
+                ["WARD"] = state.CardObjects["WARD"] with
+                {
+                    Tags = state.CardObjects["WARD"].Tags.Append(CardObjectTags.Spellshield).Distinct().ToArray()
+                }
+            },
+            RunePools = new Dictionary<string, RunePool>(state.RunePools)
+            {
+                ["P1"] = new(4, 1, new Dictionary<string, int> { [RuneTrait.Yellow] = 1 })
+            }
+        };
+        var game = new Driver(state);
+        await game.PlayQuoted("P1", new PlayCardCommand("ANVIL", Anvil, []));
+        await game.Top();
+        AssertGrant(game.State, "P1", "TOP");
+        while (game.State.SpellDuelState.IsActive)
+            await game.Act(game.State.FocusPlayerId!, new PassFocusCommand());
+        Assert.Equal(1, CoreRuleEngine.SpellshieldPowerCostForTarget(game.State, "P1", "WARD"));
+
+        var command = new PlayCardCommand("TOP", pit, ["WARD"]);
+        var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, command));
+        Assert.True(quote.CanPay, $"{quote.Message}; phase={game.State.Phase}, timing={game.State.TimingState}, turn={game.State.TurnPlayerId}, active={game.State.ActivePlayerId}, priority={game.State.PriorityPlayerId}, focus={game.State.FocusPlayerId}, stack={game.State.StackItems.Count}");
+        Assert.Equal(3, quote.Cost!.Mana);
+        Assert.Equal(1, quote.Cost.GenericPower);
+        Assert.Equal(1, quote.Cost.PowerByTrait[RuneTrait.Yellow]);
+
+        var prompt = game.PromptFor("P1");
+        var play = Assert.Single(prompt.Candidates!, candidate => candidate.Action == CommandTypes.PlayCard);
+        Assert.Contains(play.Sources ?? [], source => source.Id == "TOP");
+        Assert.True(play.Enabled, play.Reason);
+        var requirements = JsonSerializer.SerializeToElement(play.Metadata!["sourceRequirements"], new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var row = Assert.Single(requirements.EnumerateArray(), entry => entry.GetProperty("sourceObjectId").GetString() == "TOP");
+        Assert.Equal("BANISHED", row.GetProperty("sourceZone").GetString());
+        Assert.Equal(3, row.GetProperty("minimumManaCost").GetInt32());
+        Assert.Contains(row.GetProperty("legalTargetSelections").EnumerateArray(),
+            selection => selection.GetArrayLength() == 1 && selection[0].GetString() == "WARD");
+
+        await game.PlayQuoted("P1", command);
+        Assert.Equal(RunePool.Empty, game.State.RunePools["P1"]);
+        await game.Top();
+        Assert.Contains("WARD", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Empty(game.State.TimedBanishPlayGrants ?? []);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task EnteringMyEndingPhaseExpiresThePermissionWithoutReturningTheCard()
     {
         var game = new Driver(Position("HAND"));
