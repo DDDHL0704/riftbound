@@ -15,7 +15,7 @@ import { pressed, SHORTCUTS } from "./shortcuts";
 const SHOWN = 60;
 
 /** A card's full text, its CN erratum mark, and the reminder text of the keywords it uses. */
-function CardText({ cardNo }: { cardNo: string }) {
+export function CardText({ cardNo }: { cardNo: string }) {
   const info = cardInfo(cardNo);
   if (!info?.effect) return null;
   const keywords = [...new Set(tokenizeEffect(info.effect).flatMap((t) => (t.kind === "keyword" ? [t.text] : [])))]
