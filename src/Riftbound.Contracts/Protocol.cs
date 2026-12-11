@@ -82,6 +82,13 @@ public sealed record InviteResultDto(string InviteId, string? Outcome, string? R
 public sealed record InviteReceiptDto(bool Accepted, string? InviteId, DateTimeOffset? ExpiresAtUtc, string? ErrorCode, string? ErrorMessage);
 public sealed record LobbyChatMessageDto(string MessageId, string PlayerId, string Text, DateTimeOffset SentAtUtc);
 public sealed record LobbyChatHistoryDto(IReadOnlyList<LobbyChatMessageDto> Messages, string? ErrorCode = null);
+public sealed record FriendDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating, int Unread);
+public sealed record FriendRequestDto(string Handle, DateTimeOffset CreatedAtUtc);
+public sealed record FriendRequestsDto(IReadOnlyList<FriendRequestDto> Incoming, IReadOnlyList<FriendRequestDto> Outgoing);
+public sealed record FriendReceiptDto(bool Accepted, string? Handle, string? ErrorCode, string? ErrorMessage);
+public sealed record DirectMessageDto(long MessageId, string From, string To, string Text, DateTimeOffset SentAtUtc);
+public sealed record DirectMessageReceiptDto(bool Accepted, long? MessageId, string? ErrorCode, string? ErrorMessage);
+public sealed record DirectMessagesPageDto(IReadOnlyList<DirectMessageDto> Messages, long? NextBeforeMessageId, string? ErrorCode = null);
 
 public sealed record PingMessageDto(string PingId, string PlayerId, string TargetId, DateTimeOffset SentAt);
 
@@ -113,6 +120,8 @@ public static class ErrorCodes
     public const string InvitePending = "INVITE_PENDING";
     public const string InviteNotFound = "INVITE_NOT_FOUND";
     public const string CannotInviteSelf = "CANNOT_INVITE_SELF";
+    public const string UnknownHandle = "UNKNOWN_HANDLE";
+    public const string NotFriends = "NOT_FRIENDS";
     public const string PingRateLimited = "PING_RATE_LIMITED";
     public const string CardNotInHand = "CARD_NOT_IN_HAND";
     public const string InvalidDeck = "INVALID_DECK";
