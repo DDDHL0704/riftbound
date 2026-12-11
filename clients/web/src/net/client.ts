@@ -18,6 +18,7 @@ import type {
   Snapshot,
   UnfinishedMatch,
 } from "../game/types";
+import { checkForUpdate } from "./version";
 
 /**
  * `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. The
@@ -394,6 +395,7 @@ export class GameClient {
     connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…" }));
     connection.onreconnected(async () => {
       this.set({ connectionNote: "" });
+      void checkForUpdate();
       // A registered account is signed in to again, not registered twice.
       if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method))) return;
       const resume = loadSaved(this.ns);
@@ -415,6 +417,8 @@ export class GameClient {
       return false;
     }
     if (!(await this.authenticate(method))) return false;
+    // A tab can come back from the browser's cache holding an older page than the server's.
+    void checkForUpdate();
 
     if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
       this.set({ phase: "room", roomId: saved.roomId });

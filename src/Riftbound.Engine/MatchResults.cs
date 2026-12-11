@@ -8,13 +8,16 @@ public sealed record MatchResultPlayerRecord(
     string PlayerId,
     string Seat,
     int Score,
-    bool Won);
+    bool Won,
+    string? LegendCardNo = null,
+    RatingChangeDto? RatingChange = null);
 
 public sealed record MatchResultRecord(
     string RoomId,
     IReadOnlyList<MatchResultPlayerRecord> Players,
-    string WinnerPlayerId,
-    DateTimeOffset FinishedAtUtc);
+    string? WinnerPlayerId,
+    DateTimeOffset FinishedAtUtc,
+    string? Mode = null);
 
 public static class MatchResultRecords
 {
@@ -54,23 +57,50 @@ public static class MatchResultRecords
     {
         // The original finish time belongs to the first committed result.
         if (existing.RoomId != record.RoomId || existing.WinnerPlayerId != record.WinnerPlayerId
-            || !existing.Players.OrderBy(player => player.PlayerId, StringComparer.Ordinal)
-                .SequenceEqual(record.Players.OrderBy(player => player.PlayerId, StringComparer.Ordinal)))
+            || !FinalScores(existing).SequenceEqual(FinalScores(record)))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "已保存的比赛战绩与最终比赛小分不一致。");
     }
 
+    private static IEnumerable<(string PlayerId, string Seat, int Score, bool Won)> FinalScores(MatchResultRecord result) =>
+        result.Players.OrderBy(player => player.PlayerId, StringComparer.Ordinal)
+            .Select(player => (player.PlayerId, player.Seat, player.Score, player.Won));
+
+    public static void RequireRankedPlayers(MatchResultRecord result)
+    {
+        if (result.Players.Count != 2 || result.Players[0].PlayerId == result.Players[1].PlayerId
+            || result.WinnerPlayerId is not null && !result.Players.Any(player => player.PlayerId == result.WinnerPlayerId))
+            throw new ArgumentException("A ranked result requires two distinct players and a valid outcome.", nameof(result));
+    }
+
+    public static async ValueTask<MatchResultRecord> RecordRankedFinishAsync(
+        IMatchResultStore results, ResolutionResult resolution, TimeProvider clock)
+    {
+        var finishedAt = resolution.Snapshots.Values.FirstOrDefault()?.Clock?.AsOfUtc ?? clock.GetUtcNow();
+        // The command has committed. A departing caller must not cancel its settlement.
+        await results.RecordFinalMatchResultAsync(FromFinishedState(resolution.State, finishedAt), CancellationToken.None)
+            .ConfigureAwait(false);
+        return (await results.GetMatchResultAsync(resolution.State.RoomId, CancellationToken.None).ConfigureAwait(false))!;
+    }
+
+    public static bool IsRankedFinish(MatchState state, IReadOnlyList<GameEvent> events) =>
+        state.SessionOptions?.Mode == MatchModes.Ranked && state.Status == MatchStatuses.Finished
+        && events.Any(gameEvent => gameEvent.Kind is "MATCH_WON" or "MATCH_DRAWN");
+
     public static MatchResultRecord FromFinishedState(MatchState state, DateTimeOffset finishedAtUtc)
     {
-        if (state.Status != MatchStatuses.Finished || string.IsNullOrWhiteSpace(state.WinnerPlayerId))
-            throw new InvalidOperationException("Cannot record a match result without a finished match and a winner.");
+        if (state.Status != MatchStatuses.Finished)
+            throw new InvalidOperationException("Cannot record a match result without a finished match.");
         var winner = state.WinnerPlayerId;
         var series = RoomMatchSeries.ViewFor(state);
         var players = state.Seats.Select(entry => new MatchResultPlayerRecord(entry.Key, entry.Value,
                 series is not null ? series.Wins.GetValueOrDefault(entry.Key) : state.PlayerScores.GetValueOrDefault(entry.Key),
-                string.Equals(entry.Key, winner, StringComparison.Ordinal)))
+                string.Equals(entry.Key, winner, StringComparison.Ordinal),
+                state.PlayerDecklists.GetValueOrDefault(entry.Key)?.LegendCardNo))
             .OrderBy(player => player.Seat == "P1" ? "0" : player.Seat == "P2" ? "1" : $"2:{player.Seat}", StringComparer.Ordinal)
             .ThenBy(player => player.PlayerId, StringComparer.Ordinal).ToArray();
-        return new(state.RoomId, players, winner, finishedAtUtc);
+        var mode = state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed
+            ? MatchModes.Sealed : state.SessionOptions?.Mode ?? MatchModes.Friend;
+        return new(state.RoomId, players, winner, finishedAtUtc, mode);
     }
 }
 
@@ -104,13 +134,16 @@ public interface IMatchResultStore
         int limit,
         CancellationToken cancellationToken);
 
+    ValueTask<IReadOnlyList<PlayerLegendDto>> ListPlayerLegendsAsync(string playerId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     ValueTask<IReadOnlyList<MatchResultRecord>> ListMatchResultsForPlayerAsync(
         string playerId,
         int limit,
         CancellationToken cancellationToken);
 }
 
-public sealed class InMemoryMatchResultStore : IMatchResultStore
+public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadderStore
 {
     private readonly ConcurrentDictionary<string, MatchResultRecord> resultsByRoom = new(StringComparer.Ordinal);
 
@@ -118,16 +151,41 @@ public sealed class InMemoryMatchResultStore : IMatchResultStore
     {
         cancellationToken.ThrowIfCancellationRequested();
         var normalized = NormalizeResult(result);
-        var stored = resultsByRoom.GetOrAdd(normalized.RoomId, normalized);
-        MatchResultRecords.RequireSameFinalResult(stored, normalized);
+        lock (ladderGate)
+        {
+            if (resultsByRoom.TryGetValue(normalized.RoomId, out var existing))
+                MatchResultRecords.RequireSameFinalResult(existing, normalized);
+            else
+                resultsByRoom[normalized.RoomId] = normalized.Mode == MatchModes.Ranked ? SettleRanked(normalized) : normalized;
+        }
         return ValueTask.CompletedTask;
     }
 
     public ValueTask RecordMatchResultAsync(MatchResultRecord result, CancellationToken cancellationToken)
     {
+        if (result.Mode == MatchModes.Ranked) return RecordFinalMatchResultAsync(result, cancellationToken);
         var normalized = NormalizeResult(result);
-        resultsByRoom[normalized.RoomId] = normalized;
+        lock (ladderGate)
+        {
+            if (resultsByRoom.TryGetValue(normalized.RoomId, out var existing) && existing.Mode == MatchModes.Ranked)
+                MatchResultRecords.RequireSameFinalResult(existing, normalized);
+            else
+                resultsByRoom[normalized.RoomId] = normalized;
+        }
         return ValueTask.CompletedTask;
+    }
+
+    public ValueTask<IReadOnlyList<PlayerLegendDto>> ListPlayerLegendsAsync(string playerId, CancellationToken cancellationToken)
+    {
+        var normalized = NormalizeRequired(playerId, nameof(playerId));
+        var entries = resultsByRoom.Values.SelectMany(result => result.Players)
+            .Where(player => player.PlayerId == normalized && player.LegendCardNo is not null)
+            .GroupBy(player => player.LegendCardNo!, StringComparer.Ordinal)
+            .Select(group => new PlayerLegendDto(group.Key, group.Count(), group.Count(player => player.Won),
+                (double)group.Count(player => player.Won) / group.Count()))
+            .OrderByDescending(entry => entry.Matches).ThenBy(entry => entry.LegendCardNo, StringComparer.Ordinal)
+            .ToArray();
+        return ValueTask.FromResult<IReadOnlyList<PlayerLegendDto>>(entries);
     }
 
     public ValueTask<MatchResultRecord?> GetMatchResultAsync(string roomId, CancellationToken cancellationToken)
@@ -206,19 +264,20 @@ public sealed class InMemoryMatchResultStore : IMatchResultStore
     private static MatchResultRecord NormalizeResult(MatchResultRecord result)
     {
         var roomId = NormalizeRequired(result.RoomId, nameof(result.RoomId));
-        var winnerPlayerId = NormalizeRequired(result.WinnerPlayerId, nameof(result.WinnerPlayerId));
+        var winnerPlayerId = result.WinnerPlayerId?.Trim();
         var players = result.Players
-            .Select(player => new MatchResultPlayerRecord(
-                NormalizeRequired(player.PlayerId, nameof(player.PlayerId)),
-                NormalizeRequired(player.Seat, nameof(player.Seat)),
-                Math.Max(0, player.Score),
-                player.Won))
+            .Select(player => player with
+            {
+                PlayerId = NormalizeRequired(player.PlayerId, nameof(player.PlayerId)),
+                Seat = NormalizeRequired(player.Seat, nameof(player.Seat)),
+                Score = Math.Max(0, player.Score)
+            })
             .GroupBy(player => player.PlayerId, StringComparer.Ordinal)
             .Select(group => group.Last())
             .OrderBy(player => SeatSortKey(player.Seat), StringComparer.Ordinal)
             .ThenBy(player => player.PlayerId, StringComparer.Ordinal)
             .ToArray();
-        if (!players.Any(player => string.Equals(player.PlayerId, winnerPlayerId, StringComparison.Ordinal)))
+        if (winnerPlayerId is not null && !players.Any(player => player.PlayerId == winnerPlayerId))
         {
             throw new ArgumentException("Match result winner must be one of the recorded players.", nameof(result));
         }
@@ -227,7 +286,7 @@ public sealed class InMemoryMatchResultStore : IMatchResultStore
             roomId,
             players,
             winnerPlayerId,
-            result.FinishedAtUtc == default ? DateTimeOffset.UtcNow : result.FinishedAtUtc.ToUniversalTime());
+            result.FinishedAtUtc == default ? DateTimeOffset.UtcNow : result.FinishedAtUtc.ToUniversalTime(), result.Mode);
     }
 
     private static string NormalizeRequired(string? value, string name)

@@ -25,6 +25,7 @@ internal sealed class RawEnvelopeTestClient : IGameClient
         public Task Events(WsServerMessage message) { OtherMessages.Add(message); return Task.CompletedTask; }
         public Task Chat(WsServerMessage message) { OtherMessages.Add(message); return Task.CompletedTask; }
         public Task Ping(WsServerMessage message) { OtherMessages.Add(message); return Task.CompletedTask; }
+        public Task Rating(RatingChangeDto message) => Task.CompletedTask;
         public Task Matchmaking(WsServerMessage message) { OtherMessages.Add(message); return Task.CompletedTask; }
     }
 internal sealed class RawEnvelopeTestHubClients : IHubCallerClients<IGameClient>

@@ -13,6 +13,8 @@ public sealed partial class MatchSession
         string playerId, CancellationToken cancellationToken)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
+        if (options.RankedPlayerIds is { } roster && !roster.Contains(normalizedPlayerId, StringComparer.Ordinal))
+            throw new MatchSessionException(ErrorCodes.PlayerNotInRoom, "排位房间只允许配对的玩家加入。");
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {

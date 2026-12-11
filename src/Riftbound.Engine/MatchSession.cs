@@ -5984,6 +5984,7 @@ public sealed partial class MatchSession : IMatchSession
     private readonly IMatchJournal journal;
     private readonly IMatchPlayerStore playerStore;
     private readonly MatchSessionOptions options;
+    public string? MatchMode => options.Mode;
     private readonly bool allowFreshReconnectTokens;
     private readonly long openingSeed;
     private readonly object seatGate = new();
@@ -6269,7 +6270,7 @@ public sealed partial class MatchSession : IMatchSession
 
     public PlayerSessionDto EnsurePlayer(string playerId)
     {
-        if (RewindAllowed || options.DeckFormat == OfficialDeckFormat.Sealed)
+        if (RewindAllowed || options.DeckFormat == OfficialDeckFormat.Sealed || MatchMode == MatchModes.Ranked)
             return EnsurePlayerAsync(playerId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         var normalizedPlayerId = NormalizePlayerId(playerId);
         lock (seatGate)
@@ -6420,6 +6421,8 @@ public sealed partial class MatchSession : IMatchSession
         RequirePlayer(normalizedPlayerId);
         var normalizedIntentId = NormalizeClientIntentId(clientIntentId);
         var normalizedScenarioId = NormalizeScenarioId(scenarioId);
+        if (MatchMode == MatchModes.Ranked)
+            throw new MatchSessionException(ErrorCodes.UnsupportedCommand, "排位房间不能载入开发测试场景。");
         if (RoomMatchSeries.Enabled(options))
             throw new MatchSessionException(ErrorCodes.UnsupportedCommand, options.DeckFormat == OfficialDeckFormat.Sealed
                 ? "现开房间不能载入开发测试场景。" : "多局比赛房间不能载入开发测试场景。");
@@ -6886,7 +6889,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, command.CmdType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed || command is UnreadyCommand
+                return RewindAllowed || MatchMode == MatchModes.Ranked || command is UnreadyCommand
                     ? cached.Result with { IsDuplicate = true } : cached.Result;
             }
 

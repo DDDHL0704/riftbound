@@ -349,6 +349,12 @@ body:has(.decide .decide__body > *) .rail__title {
 .choices--numbers .btn {
   padding: 0;
 }
+/* Every name a declaration may pick: a scrolling block under the search field. */
+.rulechoice__names {
+  max-height: 220px;
+  overflow-y: auto;
+  align-content: flex-start;
+}
 /* A rule choice's rarely needed ways to pay, folded under the main answers. */
 .rulechoice__more > summary {
   width: fit-content;
