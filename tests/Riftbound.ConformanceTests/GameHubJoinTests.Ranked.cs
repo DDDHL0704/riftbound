@@ -1,4 +1,5 @@
 using Riftbound.Api;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -40,7 +41,9 @@ public sealed partial class GameHubJoinTests
         await outsider.JoinRoom("LADDER", "outsider");
         Assert.Equal(ErrorCodes.PlayerNotInRoom, Assert.IsType<ErrorDto>(outsiderClients.CallerClient.Errors.Last().Payload).Code);
 
-        var (deck, _) = await CityDeck();
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var deck = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)
+            .Single(item => item.Id == "lillia-lowcurve").Decklist;
         var submit = CityRaw(new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
             deck.MainDeck, deck.RuneDeck, deck.Battlefields));
         var ready = CityRaw(new ReadyCommand());
