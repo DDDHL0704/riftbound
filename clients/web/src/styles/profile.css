@@ -42,15 +42,21 @@
   transform-origin: 50% 30%;
 }
 
-/* The lobby header: the player's own card, then signing out. */
+/* The lobby header: the player's own card, then signing out. Name, tier, rating and 退出登录 differ in size, so they
+   share one baseline; the picture stands out of that line, centred on the card's left. */
 .lobby__me {
-  align-items: center;
+  align-items: baseline;
 }
 .lobby__card {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 3px 14px 3px 3px;
+  /* wrap makes the single line centrable with align-content, so the text sits level with the picture's middle. */
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  gap: 6px 10px;
+  min-height: 48px;
+  padding: 0 14px 0 54px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: none;
@@ -68,6 +74,12 @@
 .lobby__card:focus-visible {
   outline: 2px solid var(--glacier);
   outline-offset: 2px;
+}
+.lobby__card .avatar {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  translate: 0 -50%;
 }
 .lobby__card > span:last-child {
   display: flex;
