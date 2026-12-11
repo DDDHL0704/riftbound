@@ -11,13 +11,6 @@
     radial-gradient(ellipse 50% 50% at 50% 100%, rgba(114, 196, 222, 0.1), transparent 70%),
     var(--ink);
 }
-.gate__mark {
-  width: 4px;
-  height: 72px;
-  margin-bottom: 20px;
-  background: linear-gradient(var(--glacier), var(--ink) 50%, var(--brass));
-  border-radius: 2px;
-}
 .gate__title {
   margin: 0;
   font-family: var(--font-display);
@@ -27,29 +20,10 @@
   line-height: 1.1;
   padding-left: 0.18em;
 }
-.gate__form {
-  width: min(360px, 100%);
-  margin-top: 40px;
-  display: grid;
-  gap: 16px;
-}
-.formfield {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--muted);
-}
 .gate__advanced summary {
   cursor: pointer;
   color: var(--muted);
   font-size: 13px;
-}
-.gate__advanced .formfield {
-  margin-top: 10px;
-}
-.gate__note {
-  margin: 0;
-  color: var(--ember);
 }
 .import {
   display: grid;

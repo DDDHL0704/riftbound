@@ -298,10 +298,14 @@ const PENDING = () => {
   return enabled.length ? { type: p.view?.type, enabled, promptId: p.promptId } : null;
 };
 
+// Every soak player is a fresh account, registered on the sign-in page.
 async function login(page, handle) {
   await page.goto(WEB);
-  await page.fill(".gate__form input", handle);
-  await page.click(".gate__form button[type=submit]");
+  await page.click('[data-auth="register"]');
+  await page.fill('.login input[name="handle"]', handle);
+  await page.fill('.login input[name="password"]', "soak-password");
+  await page.fill('.login input[name="confirm"]', "soak-password");
+  await page.click(".login button[type=submit]");
   await page.waitForSelector(".modes", { timeout: 15000 });
 }
 

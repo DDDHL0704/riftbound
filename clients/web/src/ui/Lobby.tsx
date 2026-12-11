@@ -39,47 +39,6 @@ const savedMode = (): Mode => {
   return MODES.some((x) => x.id === m) ? (m as Mode) : "quick";
 };
 
-export function ConnectScreen({ state }: { state: ClientState }) {
-  const [handle, setHandle] = useState(state.handle);
-  const [server, setServer] = useState(state.server);
-  const busy = state.phase === "connecting";
-
-  return (
-    <main className="gate">
-      <div className="gate__mark" aria-hidden />
-      <h1 className="gate__title">符文战场</h1>
-      <form
-        className="gate__form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (handle.trim()) void client.connect(server.trim(), handle);
-        }}
-      >
-        <label className="formfield">
-          <input
-            value={handle}
-            onChange={(e) => setHandle(e.target.value)}
-            placeholder="玩家名"
-            aria-label="玩家名"
-            autoFocus
-            maxLength={24}
-          />
-        </label>
-        <details className="gate__advanced">
-          <summary>服务器地址</summary>
-          <label className="formfield">
-            <input value={server} onChange={(e) => setServer(e.target.value)} aria-label="服务器地址" />
-          </label>
-        </details>
-        <button className="btn btn--primary" type="submit" disabled={busy || !handle.trim()}>
-          {busy ? "正在连接…" : "进入大厅"}
-        </button>
-        {state.connectionNote && <p className="gate__note">{state.connectionNote}</p>}
-      </form>
-    </main>
-  );
-}
-
 export function LobbyScreen({ state }: { state: ClientState }) {
   useCards();
   const [picked, setPicked] = useState<Mode>(savedMode);
@@ -491,6 +450,9 @@ function Me({ handle, profile }: { handle: string; profile: Profile | null }) {
           </span>
         </>
       )}
+      <button className="lobby__out" onClick={() => void client.signOut()}>
+        退出登录
+      </button>
     </p>
   );
 }
