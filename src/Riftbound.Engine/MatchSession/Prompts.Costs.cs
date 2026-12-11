@@ -218,11 +218,13 @@ internal static partial class ActionPromptBuilder
         var runePool = state.RunePools.GetValueOrDefault(playerId) ?? RunePool.Empty;
         return PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId, (targets, ward) =>
         {
-            var mana = CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior, targets: targets).Total;
+            var mana = CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior,
+                targets: targets, sourceObjectId: sourceObjectId).Total;
             mana = Math.Max(0, mana - CoreRuleEngine.AvailableOptionalPlayManaReduction(state, playerId, behavior));
             return CanPayPlayPowerCosts(state, playerId, runePool,
-                PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior), behavior, ward, "",
-                targets: targets, manaCost: mana, availableMana: PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, null));
+                PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, sourceObjectId), behavior, ward, "",
+                targets: targets, manaCost: mana,
+                availableMana: PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId));
         });
     }
 
