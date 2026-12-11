@@ -4044,19 +4044,20 @@ internal static partial class ActionPromptBuilder
         string playerId,
         string objectId)
     {
+        var cache = BuildCacheFor(state)?.PlayBehaviors;
+        var key = new PromptSourceKey(playerId, objectId);
+        if (cache is not null && cache.TryGetValue(key, out var cached))
+            return cached;
         var behaviors = PlayCardPromptVariants(state, playerId, objectId)
             .Where(behavior => CardPermissionKeywordRules.EvaluatePlayTiming(state, playerId, behavior).IsAllowed)
             .Where(behavior => PromptCanPayPlayCosts(state, playerId, behavior, objectId))
             .Where(behavior => PromptHasRequiredDestinationChoices(state, playerId, behavior))
             .ToArray();
-        if (ShouldPreferModeSpecificPlayCardBehaviors(state, playerId, behaviors, objectId))
-        {
-            return behaviors
-                .Where(behavior => !string.IsNullOrWhiteSpace(behavior.Mode))
-                .ToArray();
-        }
-
-        return behaviors;
+        var result = ShouldPreferModeSpecificPlayCardBehaviors(state, playerId, behaviors, objectId)
+            ? behaviors.Where(behavior => !string.IsNullOrWhiteSpace(behavior.Mode)).ToArray()
+            : behaviors;
+        cache?.Add(key, result);
+        return result;
     }
 
     private static IEnumerable<CardBehaviorDefinition> PlayCardPromptVariants(MatchState state, string playerId, string objectId)

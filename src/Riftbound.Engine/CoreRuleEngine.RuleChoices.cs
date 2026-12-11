@@ -17,6 +17,7 @@ public sealed partial class CoreRuleEngine
 {
     internal const string RuleChoiceWindow = "RULE_REPLACEMENT";
     private static readonly AsyncLocal<RuleChoiceFrame?> RuleChoices = new();
+    internal static bool IsRuleChoiceResolutionActive => RuleChoices.Value is not null;
     private sealed class RuleChoiceRequired(RuleChoiceRequest request) : Exception { public RuleChoiceRequest Request { get; } = request; }
     private sealed class RuleChoiceFrame(MatchState origin, IReadOnlyList<RuleChoiceAnswer> answers)
     {
