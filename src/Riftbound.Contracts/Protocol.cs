@@ -185,24 +185,43 @@ public sealed record CreatePublicMatchResultDto(
     PublicMatchDto Match,
     PlayerSessionDto PlayerSession);
 
+public sealed record LadderSeasonDto(string Id, DateTimeOffset EndsAtUtc);
+
+public sealed record LadderEntryDto(
+    int Rank, string PlayerId, int Rating, string Tier, int Wins, int Losses, string? AvatarCardNo);
+
+public sealed record LadderDto(LadderSeasonDto Season, IReadOnlyList<LadderEntryDto> Entries, LadderEntryDto? Me);
+
+public sealed record RatingChangeDto(
+    string RoomId, string PlayerId, int Before, int After, int Delta, string TierBefore, string TierAfter, string Season);
+
+public sealed record PlayerSeasonDto(string Id, int Wins, int Losses, double WinRate);
+
 public sealed record PlayerProfileDto(
     string Handle,
     int TotalMatches,
     int Wins,
     int Losses,
-    double WinRate);
-
-public sealed record PlayerMatchParticipantDto(
-    string PlayerId,
-    string Seat,
-    int Score,
-    bool Won);
+    double WinRate,
+    string? AvatarCardNo,
+    int Rating,
+    string Tier,
+    int? Rank,
+    PlayerSeasonDto Season);
 
 public sealed record PlayerMatchDto(
     string RoomId,
-    string WinnerPlayerId,
-    DateTimeOffset FinishedAt,
-    IReadOnlyList<PlayerMatchParticipantDto> Players);
+    DateTimeOffset FinishedAtUtc,
+    string? Mode,
+    string? Opponent,
+    string? MyLegendCardNo,
+    string? OpponentLegendCardNo,
+    bool Won,
+    int? RatingDelta);
+
+public sealed record PlayerLegendDto(string LegendCardNo, int Matches, int Wins, double WinRate);
+
+public sealed record PlayerAvatarDto([property: JsonRequired] string? CardNo);
 
 public sealed record LeaderboardEntryDto(
     int Rank,
@@ -485,6 +504,9 @@ public sealed record SnapshotDto(
     public MatchClockDto? Clock { get; init; }
 
     public bool RewindAllowed { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Ranked { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IEnumerable<RewindTargetDto>? RewindTargets { get; init; }

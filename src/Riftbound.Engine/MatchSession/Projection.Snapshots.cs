@@ -567,6 +567,7 @@ public sealed partial record ResolutionResult
             OpeningRule: CityOpeningRules.Rule(state),
             OpeningSetup: CityOpeningRules.View(state, includePrivatePool ? viewerPlayerId : null))
         {
+            Ranked = state.SessionOptions?.Mode == MatchModes.Ranked,
             RewindAllowed = state.SessionOptions?.RewindAllowed == true
         };
     }

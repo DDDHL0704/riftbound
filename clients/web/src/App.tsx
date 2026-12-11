@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { client } from "./net/client";
+import { useUpdateReady } from "./net/version";
 import { useCards } from "./game/cards";
 import { LobbyScreen, SetupScreen } from "./ui/Lobby";
 import { LoginScreen } from "./ui/Login";
@@ -12,6 +13,7 @@ let resumed = false;
 
 export function App() {
   const state = useSyncExternalStore(client.subscribe, client.getState);
+  const updateReady = useUpdateReady();
   useCards();
 
   useEffect(() => {
@@ -44,6 +46,11 @@ export function App() {
     <>
       {!atTable && <Ambient variant="gate" />}
       {screen}
+      {updateReady && (
+        <button className="update" onClick={() => location.reload()}>
+          网页已更新，点此刷新
+        </button>
+      )}
       {state.toast && (
         <div className={`toast toast--${state.toast.tone}`} role="alert" onClick={() => client.dismissToast()}>
           {state.toast.text}

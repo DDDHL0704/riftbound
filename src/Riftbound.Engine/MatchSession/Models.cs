@@ -773,6 +773,7 @@ public interface IMatchSession
     string RoomId { get; }
     string OpeningRule => OpeningRules.Standard;
     bool RewindAllowed => false;
+    string? MatchMode => null;
 
     PlayerSessionDto EnsurePlayer(string playerId);
 
@@ -831,6 +832,9 @@ public interface IMatchSessionRegistry
     ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateAsync(roomId, cancellationToken);
 
+    ValueTask<IMatchSession> GetOrCreateQuickRoomAsync(string roomId, CancellationToken cancellationToken) =>
+        GetOrCreateAsync(roomId, cancellationToken);
+
     ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken);
 
     ValueTask<IMatchSession> GetOrCreateAsync(string roomId, CancellationToken cancellationToken);
@@ -866,6 +870,19 @@ public sealed record MatchSessionOptions(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? OpeningRule { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mode { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? RankedPlayerIds { get; init; }
+
+    public static MatchSessionOptions ForRanked(string firstPlayer, string secondPlayer) =>
+        ForOpeningRule(OpeningRules.Standard) with
+        {
+            Mode = MatchModes.Ranked,
+            RankedPlayerIds = [firstPlayer, secondPlayer]
+        };
 
     public static MatchSessionOptions ForOpeningRule(string openingRule)
     {
@@ -938,6 +955,8 @@ public sealed record MatchSessionOptions(
         && RewindAllowed == other.RewindAllowed
         && HideSubmittedDeckIdentities == other.HideSubmittedDeckIdentities
         && OpeningRule == other.OpeningRule
+        && Mode == other.Mode
+        && (RankedPlayerIds ?? []).SequenceEqual(other.RankedPlayerIds ?? [], StringComparer.Ordinal)
         && SealedSetCode == other.SealedSetCode
         && SealedBestOf == other.SealedBestOf
         && ConstructedBestOf == other.ConstructedBestOf
@@ -953,6 +972,8 @@ public sealed record MatchSessionOptions(
         hash.Add(RewindAllowed);
         hash.Add(HideSubmittedDeckIdentities);
         hash.Add(OpeningRule, StringComparer.Ordinal);
+        hash.Add(Mode, StringComparer.Ordinal);
+        foreach (var player in RankedPlayerIds ?? []) hash.Add(player, StringComparer.Ordinal);
         hash.Add(SealedSetCode, StringComparer.Ordinal);
         hash.Add(SealedBestOf);
         hash.Add(ConstructedBestOf);
@@ -1023,6 +1044,9 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
     public ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateCoreAsync(roomId, sessionOptions with { RewindAllowed = true }, false, cancellationToken);
+
+    public ValueTask<IMatchSession> GetOrCreateQuickRoomAsync(string roomId, CancellationToken cancellationToken) =>
+        GetOrCreateCoreAsync(roomId, sessionOptions with { Mode = MatchModes.Quick }, true, cancellationToken);
 
     public ValueTask<IMatchSession> GetOrCreateAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateCoreAsync(roomId, sessionOptions, false, cancellationToken);
@@ -1116,6 +1140,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private static void CheckExplicitRoomRules(IMatchSession session, MatchSessionOptions creationOptions, bool explicitCreation)
     {
         if (!explicitCreation) return;
+        if (session.MatchMode != creationOptions.Mode)
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的模式不可更改。");
         if (session.OpeningRule != (creationOptions.OpeningRule ?? OpeningRules.Standard))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的开局规则不可更改。");
         if (session.RewindAllowed != creationOptions.RewindAllowed)

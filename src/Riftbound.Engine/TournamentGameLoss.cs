@@ -37,11 +37,13 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             if (tournamentDecisions.TryGetValue(intentId, out var cached))
                 return IntentConflicts(cached, TournamentGameLossDecision.CommandType, fingerprint)
                     ? ResolutionResult.Rejected(state, ClientIntentConflictMessage, ErrorCodes.ClientIntentConflict)
-                    : cached.Result;
+                    : MatchMode == MatchModes.Ranked ? cached.Result with { IsDuplicate = true } : cached.Result;
 
             ResolutionResult result;
             var series = RoomMatchSeries.Current(state);
-            if (series is null)
+            if (MatchMode == MatchModes.Ranked)
+                result = ApplyRankedGameLoss(decision, playerId);
+            else if (series is null)
                 result = ResolutionResult.Rejected(state, "当前房间未开放比赛裁定。", ErrorCodes.PhaseNotAllowed);
             else if (series.Phase == MatchSeriesPhase.Finished)
                 result = ResolutionResult.Rejected(state, "比赛已经结束，不能追加单局判负。", ErrorCodes.MatchFinished);
@@ -74,4 +76,20 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             serialGate.Release();
         }
     }
+
+    private ResolutionResult ApplyRankedGameLoss(TournamentGameLossDecision decision, string playerId)
+    {
+        if (state.Status != MatchStatuses.InProgress || decision.GameNumber != 1)
+            return ResolutionResult.Rejected(state, "当前排位赛无法裁定单局判负。", ErrorCodes.PhaseNotAllowed);
+        var winner = state.Seats.Keys.Single(id => id != playerId);
+        var terminal = state with { Tick = state.Tick + 1, Status = MatchStatuses.Finished, WinnerPlayerId = winner };
+        var matchWon = new GameEvent("MATCH_WON", "对手被判本局负", new Dictionary<string, object?>
+        {
+            ["winnerPlayerId"] = winner,
+            ["reason"] = "GAME_LOSS"
+        });
+        return new(true, null, terminal, [matchWon], ResolutionResult.BuildSnapshots(terminal),
+            ResolutionResult.BuildPrompts(terminal));
+    }
+
 }

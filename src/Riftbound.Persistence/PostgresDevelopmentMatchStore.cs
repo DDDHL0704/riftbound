@@ -286,6 +286,7 @@ public sealed record DevelopmentMatchCandidate(string RoomId, string Status, Dat
         if (State is null) return "SNAPSHOT_MISSING";
         if (!HasParticipant(playerId)) return "NOT_A_PARTICIPANT";
         if (!State.Seats.ContainsKey(playerId)) return "PLAYER_NOT_IN_SNAPSHOT";
+        if (State.SessionOptions?.Mode == MatchModes.Ranked) return "RANKED_ROOM";
         if (State.Status == MatchStatuses.Finished) return "MATCH_FINISHED";
         return null;
     }
