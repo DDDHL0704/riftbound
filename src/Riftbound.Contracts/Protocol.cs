@@ -73,6 +73,16 @@ public sealed record ChatMessageDto(string MessageId, string PlayerId, string Te
 
 public sealed record ChatReceiptDto(bool Accepted, string? MessageId, string? ErrorCode, string? ErrorMessage);
 
+public sealed record PresenceDto(string Handle, string Status);
+public sealed record OnlinePlayerDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating);
+public sealed record OnlinePlayersDto(IReadOnlyList<OnlinePlayerDto> Players, int Count, string? ErrorCode = null);
+public sealed record InviteOptionsDto(string OpeningRule = OpeningRules.Standard, int BestOf = 1);
+public sealed record InviteDto(string InviteId, string From, InviteOptionsDto Options, DateTimeOffset ExpiresAtUtc);
+public sealed record InviteResultDto(string InviteId, string? Outcome, string? RoomId = null, string? ErrorCode = null, string? ErrorMessage = null);
+public sealed record InviteReceiptDto(bool Accepted, string? InviteId, DateTimeOffset? ExpiresAtUtc, string? ErrorCode, string? ErrorMessage);
+public sealed record LobbyChatMessageDto(string MessageId, string PlayerId, string Text, DateTimeOffset SentAtUtc);
+public sealed record LobbyChatHistoryDto(IReadOnlyList<LobbyChatMessageDto> Messages, string? ErrorCode = null);
+
 public sealed record PingMessageDto(string PingId, string PlayerId, string TargetId, DateTimeOffset SentAt);
 
 public sealed record PingReceiptDto(bool Accepted, string? PingId, string? ErrorCode, string? ErrorMessage);
@@ -97,6 +107,12 @@ public static class ErrorCodes
     public const string InvalidTarget = "INVALID_TARGET";
     public const string InvalidPayload = "INVALID_PAYLOAD";
     public const string ChatRateLimited = "CHAT_RATE_LIMITED";
+    public const string AccountRequired = "ACCOUNT_REQUIRED";
+    public const string PlayerOffline = "PLAYER_OFFLINE";
+    public const string PlayerBusy = "PLAYER_BUSY";
+    public const string InvitePending = "INVITE_PENDING";
+    public const string InviteNotFound = "INVITE_NOT_FOUND";
+    public const string CannotInviteSelf = "CANNOT_INVITE_SELF";
     public const string PingRateLimited = "PING_RATE_LIMITED";
     public const string CardNotInHand = "CARD_NOT_IN_HAND";
     public const string InvalidDeck = "INVALID_DECK";

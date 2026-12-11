@@ -774,6 +774,7 @@ public interface IMatchSession
     string OpeningRule => OpeningRules.Standard;
     bool RewindAllowed => false;
     string? MatchMode => null;
+    bool IsUnfinished => true;
 
     PlayerSessionDto EnsurePlayer(string playerId);
 
@@ -877,6 +878,9 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? RankedPlayerIds { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? PrivatePlayerIds { get; init; }
+
     public static MatchSessionOptions ForRanked(string firstPlayer, string secondPlayer) =>
         ForOpeningRule(OpeningRules.Standard) with
         {
@@ -957,6 +961,7 @@ public sealed record MatchSessionOptions(
         && OpeningRule == other.OpeningRule
         && Mode == other.Mode
         && (RankedPlayerIds ?? []).SequenceEqual(other.RankedPlayerIds ?? [], StringComparer.Ordinal)
+        && (PrivatePlayerIds ?? []).SequenceEqual(other.PrivatePlayerIds ?? [], StringComparer.Ordinal)
         && SealedSetCode == other.SealedSetCode
         && SealedBestOf == other.SealedBestOf
         && ConstructedBestOf == other.ConstructedBestOf
@@ -974,6 +979,7 @@ public sealed record MatchSessionOptions(
         hash.Add(OpeningRule, StringComparer.Ordinal);
         hash.Add(Mode, StringComparer.Ordinal);
         foreach (var player in RankedPlayerIds ?? []) hash.Add(player, StringComparer.Ordinal);
+        foreach (var player in PrivatePlayerIds ?? []) hash.Add(player, StringComparer.Ordinal);
         hash.Add(SealedSetCode, StringComparer.Ordinal);
         hash.Add(SealedBestOf);
         hash.Add(ConstructedBestOf);
