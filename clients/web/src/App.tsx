@@ -8,6 +8,7 @@ import { SealedScreen, sealedSetupOpen } from "./ui/Sealed";
 import { Table } from "./ui/Table";
 import { resumePractice } from "./ai/practice";
 import { Ambient } from "./ui/Ambient";
+import { InviteNotice } from "./ui/Social";
 
 let resumed = false;
 
@@ -46,6 +47,7 @@ export function App() {
     <>
       {!atTable && <Ambient variant="gate" />}
       {screen}
+      {state.phase !== "offline" && state.phase !== "connecting" && <InviteNotice state={state} />}
       {updateReady && (
         <button className="update" onClick={() => location.reload()}>
           网页已更新，点此刷新
