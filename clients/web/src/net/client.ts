@@ -39,6 +39,40 @@ type PingReceipt = { accepted: boolean; pingId?: string | null; errorCode?: stri
 
 export type EventBatch = { seq: number; events: GameEvent[] };
 
+/** A signed-in player and where they are (#1083): LOBBY can be invited; MATCHMAKING and IN_MATCH are busy. */
+export type OnlinePlayer = { handle: string; status: string; avatarCardNo?: string | null; tier: string; rating: number };
+/** A line of the lobby's shared chat. */
+export type LobbyChatLine = { messageId: string; playerId: string; text: string; sentAtUtc: string };
+/** The room an invitation opens: the same choices as a friend room. */
+export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
+/** An invitation to this player. `deadline` is this browser's clock: the server lets it lapse 30 s after sending. */
+export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number };
+/** The invitation this tab sent and is waiting on. */
+export type OutgoingInvite = { inviteId: string; to: string; deadline: number };
+type InviteResult = { inviteId: string; outcome?: string | null; roomId?: string | null; errorCode?: string | null; errorMessage?: string | null };
+
+// The server ends an invitation 30 s after it is sent (SocialLobby.InviteLifetime). Counting from when it arrived
+// keeps a browser whose clock is off from showing the wrong time left; the server's result closes it either way.
+const INVITE_LIFETIME_MS = 30_000;
+
+const INVITE_ERRORS: Record<string, string> = {
+  PLAYER_OFFLINE: "对方已经离线了。",
+  PLAYER_BUSY: "对方正在匹配或对局，等会儿再邀请吧。",
+  INVITE_PENDING: "上一个邀请还在等回应。",
+  INVITE_NOT_FOUND: "这个邀请已经失效了。",
+  ACCOUNT_REQUIRED: "登录账号后才能邀请。",
+};
+
+// What the inviter hears when the invitation ends without a game.
+const OUTCOME_TEXT: Record<string, string> = {
+  DECLINED: "拒绝了你的邀请。",
+  EXPIRED: "没有回应，邀请已过期。",
+  OFFLINE: "已经离线，邀请作废。",
+  CANCELLED: "去匹配或进了别的房间，邀请作废。",
+};
+
+const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null };
+
 export type Phase = "offline" | "connecting" | "lobby" | "matchmaking" | "room";
 
 export type ClientState = {
@@ -68,6 +102,16 @@ export type ClientState = {
   queue: "quick" | "ranked" | null;
   /** The rating change the server sent when this player's last ranked game ended. */
   rating: RatingChange | null;
+  /**
+   * Players signed in right now, this one included, kept current by Presence. Null until the list arrives, and for
+   * a connection without an account (the practice opponent) or a server without the lobby.
+   */
+  online: OnlinePlayer[] | null;
+  /** The lobby chat, oldest first: the server's last 50 lines, then whatever arrived since. */
+  lobbyChat: LobbyChatLine[];
+  /** Invitations to this player still waiting for an answer, oldest first. */
+  invites: IncomingInvite[];
+  outgoing: OutgoingInvite | null;
 };
 
 // The room seat lives in sessionStorage so two tabs can hold two different players;
@@ -207,6 +251,10 @@ export class GameClient {
       chat: [],
       queue: null,
       rating: null,
+      online: null,
+      lobbyChat: [],
+      invites: [],
+      outgoing: null,
       connectionNote: "",
       eventBatches: [],
       tally: {},
@@ -305,7 +353,7 @@ export class GameClient {
     const connection = this.connection;
     this.connection = null;
     this.key = "";
-    this.set({ phase: "offline", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, plays: null, chat: [], connectionNote: "" });
+    this.set({ phase: "offline", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, plays: null, chat: [], connectionNote: "", ...NO_LOBBY });
     await connection?.stop().catch(() => undefined);
   }
 
@@ -320,7 +368,7 @@ export class GameClient {
     const normalized = handle.trim().toLowerCase();
     this.key = key;
     this.method = method;
-    this.set({ phase: "connecting", server, handle: normalized, connectionNote: "" });
+    this.set({ phase: "connecting", server, handle: normalized, connectionNote: "", ...NO_LOBBY });
 
     await this.connection?.stop().catch(() => undefined);
     const builder = new signalR.HubConnectionBuilder()
@@ -400,12 +448,21 @@ export class GameClient {
         this.toast(status.message || "匹配请求被拒绝");
       }
     });
+    connection.on("Presence", (p: { handle: string; status: string }) => this.presence(p.handle, p.status));
+    connection.on("LobbyChat", (line: LobbyChatLine) => this.addLobbyChat([line]));
+    connection.on("Invite", (invite: Omit<IncomingInvite, "deadline">) => {
+      if (this.state.invites.some((i) => i.inviteId === invite.inviteId)) return;
+      this.set({ invites: [...this.state.invites, { inviteId: invite.inviteId, from: invite.from, options: invite.options, deadline: Date.now() + INVITE_LIFETIME_MS }] });
+    });
+    connection.on("InviteResult", (result: InviteResult) => this.inviteEnded(result));
     connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…" }));
     connection.onreconnected(async () => {
       this.set({ connectionNote: "" });
       void checkForUpdate();
       // A registered account is signed in to again, not registered twice.
       if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method))) return;
+      // Presence and chat sent while the connection was down are gone; read both again.
+      void this.refreshLobby();
       const resume = loadSaved(this.ns);
       if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) {
         await connection.invoke("Reconnect", resume.roomId, this.state.handle, resume.reconnectToken);
@@ -427,6 +484,7 @@ export class GameClient {
     if (!(await this.authenticate(method))) return false;
     // A tab can come back from the browser's cache holding an older page than the server's.
     void checkForUpdate();
+    void this.refreshLobby();
 
     if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
       this.set({ phase: "room", roomId: saved.roomId });
@@ -637,6 +695,112 @@ export class GameClient {
     }).catch(() => null);
     if (!response?.ok) this.toast(response?.status === 401 ? "登录已失效，请重新登录后再换头像。" : "头像没有换成，请稍后再试。");
     return Boolean(response?.ok);
+  }
+
+  /**
+   * Reads who is online and the lobby chat (#1083). A connection without an account, or a server without the
+   * lobby, leaves `online` null, and the lobby then shows neither.
+   */
+  async refreshLobby() {
+    const connection = this.connection;
+    // Only the player's own client shows the lobby; the practice opponent has no account.
+    if (!connection || this.ns) return;
+    const [list, chat] = await Promise.all([
+      connection.invoke<{ players: OnlinePlayer[]; errorCode?: string | null }>("ListOnlinePlayers").catch(() => null),
+      connection.invoke<{ messages: LobbyChatLine[]; errorCode?: string | null }>("GetLobbyChat").catch(() => null),
+    ]);
+    if (this.connection !== connection) return;
+    this.set({ online: list && !list.errorCode ? list.players : null });
+    if (chat && !chat.errorCode) this.addLobbyChat(chat.messages);
+  }
+
+  private onlineTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** One player's status changed. Someone new has no picture or tier yet, so the whole list is read again. */
+  private presence(handle: string, status: string) {
+    const online = this.state.online;
+    if (!online) return;
+    if (status === "OFFLINE") this.set({ online: online.filter((p) => p.handle !== handle) });
+    else if (online.some((p) => p.handle === handle)) this.set({ online: online.map((p) => (p.handle === handle ? { ...p, status } : p)) });
+    else {
+      // Several players arriving together are read once.
+      clearTimeout(this.onlineTimer);
+      this.onlineTimer = setTimeout(() => void this.refreshLobby(), 300);
+    }
+  }
+
+  /** Adds lines to the lobby chat; one sent again with the same id is already there, so it is skipped. */
+  private addLobbyChat(lines: LobbyChatLine[]) {
+    const seen = new Set(this.state.lobbyChat.map((l) => l.messageId));
+    const fresh = lines.filter((l) => l?.text && !seen.has(l.messageId));
+    if (fresh.length) this.set({ lobbyChat: [...this.state.lobbyChat, ...fresh].slice(-100) });
+  }
+
+  async sendLobbyChat(text: string): Promise<boolean> {
+    if (!this.connection) return false;
+    try {
+      const receipt = await this.connection.invoke<ChatReceipt>("SendLobbyChat", `lobby-${Date.now().toString(36)}-${++seq}`, text);
+      if (!receipt.accepted) this.toast(receipt.errorMessage || "消息没有发出去");
+      return receipt.accepted;
+    } catch {
+      this.toast("消息没有发出去");
+      return false;
+    }
+  }
+
+  /** Invites a player in the lobby to a friend room with these rules; it waits for their answer for 30 s. */
+  async invite(to: string, options: InviteOptions) {
+    if (!this.connection) return false;
+    const receipt = await this.connection
+      .invoke<{ accepted: boolean; inviteId?: string | null; errorCode?: string | null; errorMessage?: string | null }>("InvitePlayer", to, options)
+      .catch(() => null);
+    if (!receipt?.accepted || !receipt.inviteId) {
+      this.toast(INVITE_ERRORS[receipt?.errorCode ?? ""] ?? "邀请没有发出去。");
+      return false;
+    }
+    this.set({ outgoing: { inviteId: receipt.inviteId, to, deadline: Date.now() + INVITE_LIFETIME_MS } });
+    return true;
+  }
+
+  /** Takes back this tab's invitation; the result that follows is not news to this player, so it says nothing. */
+  async cancelInvite() {
+    const outgoing = this.state.outgoing;
+    if (!outgoing || !this.connection) return;
+    this.set({ outgoing: null });
+    await this.connection.invoke("CancelInvite", outgoing.inviteId).catch(() => undefined);
+  }
+
+  /**
+   * Answers an invitation. Accepting opens the room on the server, and this tab, the one that said yes, goes in;
+   * the player's other tabs only see the invitation close.
+   */
+  async respondInvite(inviteId: string, accept: boolean) {
+    if (!this.connection) return;
+    this.set({ invites: this.state.invites.filter((i) => i.inviteId !== inviteId) });
+    const result = await this.connection.invoke<InviteResult>("RespondInvite", inviteId, accept).catch(() => null);
+    if (!result || result.errorCode) {
+      if (accept) this.toast(INVITE_ERRORS[result?.errorCode ?? ""] ?? readableError(result?.errorCode ?? undefined, result?.errorMessage ?? undefined));
+      return;
+    }
+    if (accept && result.outcome === "ACCEPTED" && result.roomId) await this.joinRoom(result.roomId);
+  }
+
+  /**
+   * An invitation ended. For the one this tab sent, an accepted one takes it into the room (the inviter is the
+   * host); any other ending says why. An invitation to this player just closes.
+   */
+  private inviteEnded(result: InviteResult) {
+    const outgoing = this.state.outgoing;
+    const mine = outgoing?.inviteId === result.inviteId;
+    const incoming = this.state.invites.find((i) => i.inviteId === result.inviteId);
+    this.set({ invites: this.state.invites.filter((i) => i.inviteId !== result.inviteId), ...(mine ? { outgoing: null } : {}) });
+    if (mine) {
+      if (result.outcome === "ACCEPTED" && result.roomId) void this.joinRoom(result.roomId);
+      else if (result.outcome && OUTCOME_TEXT[result.outcome]) this.toast(`${outgoing.to} ${OUTCOME_TEXT[result.outcome]}`, "info");
+    } else if (incoming && this.state.phase === "lobby" && (result.outcome === "CANCELLED" || result.outcome === "OFFLINE")) {
+      // Out of the lobby, it was this player's own queue or room that ended it.
+      this.toast(`${incoming.from} 收回了邀请。`, "info");
+    }
   }
 
   /** Drops the connection and forgets the stored seat; the practice opponent uses this when it is done. */
