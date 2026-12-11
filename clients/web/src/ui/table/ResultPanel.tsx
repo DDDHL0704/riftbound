@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { client, type ClientState } from "../../net/client";
-import type { MatchSeries, SnapshotPlayer } from "../../game/types";
+import type { MatchSeries, RatingChange, SnapshotPlayer } from "../../game/types";
+import { signed, tierClass } from "../Profile";
 import { Confetti } from "../Ambient";
 
 /** The end-of-game screen: result, score (and series score), what each side did, and the way out. */
@@ -13,6 +14,7 @@ export function ResultPanel({
   tally,
   turns,
   matchContinues,
+  rating,
 }: {
   winner: string;
   meId: string;
@@ -22,6 +24,8 @@ export function ResultPanel({
   tally: ClientState["tally"];
   turns: number;
   matchContinues: boolean;
+  /** A ranked game's rating change for this player, once the server sends it. */
+  rating?: RatingChange | null;
 }) {
   return (
     <motion.div className={`result ${winner === meId ? "result--win" : "result--loss"}`} role="status" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -44,6 +48,7 @@ export function ResultPanel({
           {me.score} : {opp?.score ?? 0}
         </p>
       )}
+      {rating && <RatingLine rating={rating} />}
       <ResultStats tally={tally} meId={meId} oppId={opp?.id} turns={turns} />
       {matchContinues ? (
         <p className="muted">等待下一局…</p>
@@ -53,6 +58,17 @@ export function ResultPanel({
         </button>
       )}
     </motion.div>
+  );
+}
+
+/** The rating before → after with the change, and the new tier when it moved. */
+function RatingLine({ rating }: { rating: RatingChange }) {
+  return (
+    <motion.p className="result__rating" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}>
+      <span className="muted">{rating.before}</span> → <b>{rating.after}</b>
+      <span className={rating.delta >= 0 ? "records__win" : "records__loss"}>{signed(rating.delta)}</span>
+      {rating.tierAfter !== rating.tierBefore && <span className={tierClass(rating.tierAfter)}>{rating.tierAfter}</span>}
+    </motion.p>
   );
 }
 
