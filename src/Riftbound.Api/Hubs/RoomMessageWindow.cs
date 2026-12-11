@@ -14,6 +14,11 @@ internal sealed class RoomMessageWindow<TReceipt>(TimeProvider timeProvider)
 
     internal (TReceipt Receipt, TMessage? Message) Prepare<TMessage>(
         string roomId, string playerId, string clientId, Func<bool, (TReceipt Receipt, TMessage? Message)> prepare)
+        where TMessage : class => Prepare(roomId, playerId, string.Empty, clientId, prepare);
+
+    internal (TReceipt Receipt, TMessage? Message) Prepare<TMessage>(
+        string roomId, string playerId, string deduplicationId, string clientId,
+        Func<bool, (TReceipt Receipt, TMessage? Message)> prepare)
         where TMessage : class
     {
         // De-duplicate and reserve the send slot together, even across different connections.
@@ -30,7 +35,7 @@ internal sealed class RoomMessageWindow<TReceipt>(TimeProvider timeProvider)
                 lastSweep = now;
             }
 
-            var key = (roomId, playerId);
+            var key = (deduplicationId.Length == 0 ? roomId : $"{roomId}:{deduplicationId}", playerId);
             if (!senders.TryGetValue(key, out var sender))
                 senders.Add(key, sender = new Sender());
             sender.LastActivity = now;

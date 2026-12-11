@@ -6,6 +6,7 @@ public enum FriendRequestResult
 {
     Added,
     AlreadyExists,
+    AlreadyPending,
     BecameFriends,
     UnknownHandle
 }
@@ -22,14 +23,13 @@ public sealed record FriendRequestRecord(string From, string To, DateTimeOffset 
 
 public interface ISocialStore
 {
-    ValueTask<bool> IsRegisteredAsync(string handle, CancellationToken cancellationToken);
     ValueTask<FriendRequestResult> RequestFriendAsync(string from, string to, DateTimeOffset createdAtUtc, CancellationToken cancellationToken);
     ValueTask<FriendResponseResult> RespondFriendAsync(string owner, string requester, bool accept, CancellationToken cancellationToken);
     ValueTask<bool> RemoveFriendAsync(string owner, string other, CancellationToken cancellationToken);
     ValueTask<bool> AreFriendsAsync(string owner, string other, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<FriendRecord>> ListFriendsAsync(string owner, CancellationToken cancellationToken);
     ValueTask<FriendRequestsDto> ListFriendRequestsAsync(string owner, CancellationToken cancellationToken);
-    ValueTask<(DirectMessageDto? Message, bool Duplicate)> SendDirectMessageAsync(string from, string to, string clientMessageId, string text, DateTimeOffset sentAtUtc, CancellationToken cancellationToken);
+    ValueTask<(DirectMessageDto? Message, bool Duplicate, bool IsFriend)> SendDirectMessageAsync(string from, string to, string clientMessageId, string text, DateTimeOffset sentAtUtc, CancellationToken cancellationToken);
     ValueTask<DirectMessagesPageDto> GetDirectMessagesAsync(string owner, string other, long? beforeMessageId, int limit, CancellationToken cancellationToken);
     ValueTask MarkDirectMessagesReadAsync(string owner, string other, CancellationToken cancellationToken);
 }
@@ -37,28 +37,16 @@ public interface ISocialStore
 public sealed class InMemorySocialStore : ISocialStore
 {
     private readonly object gate = new();
-    private readonly HashSet<string> registered = new(StringComparer.Ordinal);
     private readonly HashSet<(string A, string B)> friends = new();
     private readonly Dictionary<(string From, string To), DateTimeOffset> requests = new();
     private readonly List<StoredMessage> messages = [];
     private long nextMessageId;
-
-    public void Register(string handle)
-    {
-        lock (gate) registered.Add(Normalize(handle));
-    }
-
-    public ValueTask<bool> IsRegisteredAsync(string handle, CancellationToken cancellationToken)
-    {
-        lock (gate) return ValueTask.FromResult(registered.Contains(Normalize(handle)));
-    }
 
     public ValueTask<FriendRequestResult> RequestFriendAsync(string from, string to, DateTimeOffset createdAtUtc, CancellationToken cancellationToken)
     {
         from = Normalize(from); to = Normalize(to);
         lock (gate)
         {
-            if (registered.Count > 0 && !registered.Contains(to)) return ValueTask.FromResult(FriendRequestResult.UnknownHandle);
             var pair = Pair(from, to);
             if (friends.Contains(pair)) return ValueTask.FromResult(FriendRequestResult.AlreadyExists);
             if (requests.Remove((to, from)))
@@ -66,8 +54,8 @@ public sealed class InMemorySocialStore : ISocialStore
                 friends.Add(pair);
                 return ValueTask.FromResult(FriendRequestResult.BecameFriends);
             }
-            requests.TryAdd((from, to), createdAtUtc);
-            return ValueTask.FromResult(FriendRequestResult.Added);
+            return ValueTask.FromResult(requests.TryAdd((from, to), createdAtUtc)
+                ? FriendRequestResult.Added : FriendRequestResult.AlreadyPending);
         }
     }
 
@@ -119,19 +107,20 @@ public sealed class InMemorySocialStore : ISocialStore
         }
     }
 
-    public ValueTask<(DirectMessageDto? Message, bool Duplicate)> SendDirectMessageAsync(string from, string to, string clientMessageId, string text, DateTimeOffset sentAtUtc, CancellationToken cancellationToken)
+    public ValueTask<(DirectMessageDto? Message, bool Duplicate, bool IsFriend)> SendDirectMessageAsync(string from, string to, string clientMessageId, string text, DateTimeOffset sentAtUtc, CancellationToken cancellationToken)
     {
         from = Normalize(from); to = Normalize(to);
         lock (gate)
         {
+            if (!friends.Contains(Pair(from, to))) return ValueTask.FromResult<(DirectMessageDto?, bool, bool)>((null, false, false));
             var existing = messages.FirstOrDefault(message => message.From == from && message.To == to && message.ClientMessageId == clientMessageId);
-            if (existing is not null) return ValueTask.FromResult<(DirectMessageDto?, bool)>((existing.ToDto(), true));
+            if (existing is not null) return ValueTask.FromResult<(DirectMessageDto?, bool, bool)>((existing.ToDto(), true, true));
             var stored = new StoredMessage(++nextMessageId, from, to, clientMessageId, text, sentAtUtc);
             messages.Add(stored);
             var pair = Pair(from, to);
             var pairMessages = messages.Where(message => Pair(message.From, message.To) == pair).OrderBy(message => message.Id).ToArray();
             foreach (var old in pairMessages.Take(Math.Max(0, pairMessages.Length - 200))) messages.Remove(old);
-            return ValueTask.FromResult<(DirectMessageDto?, bool)>((stored.ToDto(), false));
+            return ValueTask.FromResult<(DirectMessageDto?, bool, bool)>((stored.ToDto(), false, true));
         }
     }
 

@@ -7,6 +7,8 @@ namespace Riftbound.Api.Hubs;
 
 public sealed partial class GameHub
 {
+    private static readonly DirectMessageChat DefaultDirectMessageChat = new(TimeProvider.System);
+
     public async Task<FriendReceiptDto> RequestFriend(string handle)
     {
         if (AccountHandle is not { } owner || socialStore is null)
@@ -19,14 +21,12 @@ public sealed partial class GameHub
         if (result == FriendRequestResult.UnknownHandle) return new(false, target, ErrorCodes.UnknownHandle, "找不到该账号。");
         if (result == FriendRequestResult.BecameFriends)
         {
-            var ownerFriend = await BuildFriendAsync(owner, target);
-            var targetFriend = await BuildFriendAsync(target, owner);
-            await Clients.Group(SocialLobby.AccountGroup(owner)).FriendAdded(ownerFriend);
-            await Clients.Group(SocialLobby.AccountGroup(target)).FriendAdded(targetFriend);
+            await Clients.Group(SocialLobby.AccountGroup(owner)).FriendAdded(new(target));
+            await Clients.Group(SocialLobby.AccountGroup(target)).FriendAdded(new(owner));
         }
         else if (result == FriendRequestResult.Added)
         {
-            await Clients.Group(SocialLobby.AccountGroup(target)).FriendRequest(new(owner, (clock ?? TimeProvider.System).GetUtcNow()));
+            await Clients.Group(SocialLobby.AccountGroup(target)).FriendRequest(new(owner));
         }
         return new(true, target, null, null);
     }
@@ -40,10 +40,8 @@ public sealed partial class GameHub
         if (changed == FriendResponseResult.NotFound) return new(false, target, ErrorCodes.UnknownHandle, "找不到该申请。");
         if (changed == FriendResponseResult.Accepted)
         {
-            var ownerFriend = await BuildFriendAsync(owner, target);
-            var targetFriend = await BuildFriendAsync(target, owner);
-            await Clients.Group(SocialLobby.AccountGroup(owner)).FriendAdded(ownerFriend);
-            await Clients.Group(SocialLobby.AccountGroup(target)).FriendAdded(targetFriend);
+            await Clients.Group(SocialLobby.AccountGroup(owner)).FriendAdded(new(target));
+            await Clients.Group(SocialLobby.AccountGroup(target)).FriendAdded(new(owner));
         }
         return new(true, target, null, null);
     }
@@ -54,15 +52,14 @@ public sealed partial class GameHub
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);
         await socialStore.RemoveFriendAsync(owner, target, Context.ConnectionAborted);
-        var removed = new FriendDto(owner, "OFFLINE", null, "", 0, 0);
-        await Clients.Group(SocialLobby.AccountGroup(owner)).FriendRemoved(removed with { Handle = target });
-        await Clients.Group(SocialLobby.AccountGroup(target)).FriendRemoved(removed with { Handle = owner });
+        await Clients.Group(SocialLobby.AccountGroup(owner)).FriendRemoved(new(target));
+        await Clients.Group(SocialLobby.AccountGroup(target)).FriendRemoved(new(owner));
         return new(true, target, null, null);
     }
 
-    public async Task<IReadOnlyList<FriendDto>> ListFriends()
+    public async Task<FriendListDto> ListFriends()
     {
-        if (AccountHandle is not { } owner || socialStore is null) return [];
+        if (AccountHandle is not { } owner || socialStore is null) return new([], ErrorCodes.AccountRequired);
         var rows = await socialStore.ListFriendsAsync(owner, Context.ConnectionAborted);
         var statuses = new Dictionary<string, string>(StringComparer.Ordinal);
         if (socialLobby is not null)
@@ -77,12 +74,12 @@ public sealed partial class GameHub
             result.Add(new(row.Handle, statuses.GetValueOrDefault(row.Handle, "OFFLINE"), profile.AvatarCardNo,
                 profile.Tier, profile.Rating, row.Unread));
         }
-        return result;
+        return new(result);
     }
 
     public async Task<FriendRequestsDto> ListFriendRequests()
     {
-        if (AccountHandle is not { } owner || socialStore is null) return new([], []);
+        if (AccountHandle is not { } owner || socialStore is null) return new([], [], ErrorCodes.AccountRequired);
         return await socialStore.ListFriendRequestsAsync(owner, Context.ConnectionAborted);
     }
 
@@ -93,14 +90,13 @@ public sealed partial class GameHub
         var target = PlayerIdentityService.NormalizeHandle(toHandle);
         if (!await socialStore.AreFriendsAsync(owner, target, Context.ConnectionAborted))
             return new(false, null, ErrorCodes.NotFriends, "只能给好友发送私聊。");
-        if (string.IsNullOrWhiteSpace(clientMessageId)) return new(false, null, ErrorCodes.InvalidPayload, "缺少消息编号。");
-        var cleaned = RoomChat.Clean(text);
-        if (new StringInfo(cleaned).LengthInTextElements is < 1 or > 40)
-            return new(false, null, ErrorCodes.InvalidPayload, "消息须为 1 到 40 个字。");
-        var (message, duplicate) = await socialStore.SendDirectMessageAsync(owner, target, clientMessageId, cleaned,
+        var (receipt, isRetry) = (directMessageChat ?? DefaultDirectMessageChat).Prepare(owner, target, clientMessageId, text);
+        if (!receipt.Accepted) return new(false, null, receipt.ErrorCode, receipt.ErrorMessage);
+        var (message, duplicate, isFriend) = await socialStore.SendDirectMessageAsync(owner, target, clientMessageId, RoomChat.Clean(text),
             (clock ?? TimeProvider.System).GetUtcNow(), Context.ConnectionAborted);
+        if (!isFriend) return new(false, null, ErrorCodes.NotFriends, "只能给好友发送私聊。");
         if (message is null) return new(false, null, ErrorCodes.UnsupportedCommand, "私聊发送失败。");
-        if (!duplicate)
+        if (!duplicate && !isRetry)
             await Clients.Groups([SocialLobby.AccountGroup(owner), SocialLobby.AccountGroup(target)]).DirectMessage(message);
         return new(true, message.MessageId, null, null);
     }
@@ -124,13 +120,6 @@ public sealed partial class GameHub
             return new(false, target, ErrorCodes.NotFriends, "只能读取好友私聊。");
         await socialStore.MarkDirectMessagesReadAsync(owner, target, Context.ConnectionAborted);
         return new(true, target, null, null);
-    }
-
-    private async Task<FriendDto> BuildFriendAsync(string owner, string friend)
-    {
-        var profile = await ProfileAsync(friend);
-        var unread = (await socialStore!.ListFriendsAsync(owner, Context.ConnectionAborted)).FirstOrDefault(row => row.Handle == friend)?.Unread ?? 0;
-        return new(friend, socialLobby?.Status(friend) ?? "OFFLINE", profile.AvatarCardNo, profile.Tier, profile.Rating, unread);
     }
 
     private async Task<(string? AvatarCardNo, string Tier, int Rating)> ProfileAsync(string handle)

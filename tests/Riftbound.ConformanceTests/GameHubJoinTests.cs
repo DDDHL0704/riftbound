@@ -17768,7 +17768,10 @@ public sealed partial class GameHubJoinTests
         string? authenticatedHandle = null,
         IDevelopmentMatchStore? developmentMatchStore = null,
         RankedMatchmakingQueue? rankedQueue = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        SocialLobby? socialLobby = null,
+        ISocialStore? socialStore = null,
+        DirectMessageChat? directMessageChat = null)
     {
         clients.EventViewer = authenticatedHandle?.Trim();
         return new GameHub(registry ?? new InMemoryMatchSessionRegistry(
@@ -17781,7 +17784,8 @@ public sealed partial class GameHubJoinTests
             publicMatches,
             matchResultStore,
             playerConnections,
-            developmentMatchStore, rankedQueue: rankedQueue, clock: clock)
+            developmentMatchStore, rankedQueue: rankedQueue, clock: clock, socialLobby: socialLobby,
+            socialStore: socialStore, directMessageChat: directMessageChat)
         {
             Clients = clients,
             Groups = groups,
@@ -18020,13 +18024,13 @@ public sealed partial class GameHubJoinTests
         public Task LobbyChat(LobbyChatMessageDto message) { LobbyMessages.Add(message); return Task.CompletedTask; }
         public Task Invite(InviteDto message) { Invites.Add(message); return Task.CompletedTask; }
         public Task InviteResult(InviteResultDto message) { InviteResults.Add(message); return Task.CompletedTask; }
-        public List<FriendRequestDto> FriendRequests { get; } = [];
-        public List<FriendDto> FriendsAdded { get; } = [];
-        public List<FriendDto> FriendsRemoved { get; } = [];
+        public List<FriendRequestEventDto> FriendRequests { get; } = [];
+        public List<FriendHandleDto> FriendsAdded { get; } = [];
+        public List<FriendHandleDto> FriendsRemoved { get; } = [];
         public List<DirectMessageDto> DirectMessages { get; } = [];
-        public Task FriendRequest(FriendRequestDto message) { FriendRequests.Add(message); return Task.CompletedTask; }
-        public Task FriendAdded(FriendDto message) { FriendsAdded.Add(message); return Task.CompletedTask; }
-        public Task FriendRemoved(FriendDto message) { FriendsRemoved.Add(message); return Task.CompletedTask; }
+        public Task FriendRequest(FriendRequestEventDto message) { FriendRequests.Add(message); return Task.CompletedTask; }
+        public Task FriendAdded(FriendHandleDto message) { FriendsAdded.Add(message); return Task.CompletedTask; }
+        public Task FriendRemoved(FriendHandleDto message) { FriendsRemoved.Add(message); return Task.CompletedTask; }
         public Task DirectMessage(DirectMessageDto message) { DirectMessages.Add(message); return Task.CompletedTask; }
 
         public Task Joined(WsServerMessage message)

@@ -84,7 +84,10 @@ public sealed record LobbyChatMessageDto(string MessageId, string PlayerId, stri
 public sealed record LobbyChatHistoryDto(IReadOnlyList<LobbyChatMessageDto> Messages, string? ErrorCode = null);
 public sealed record FriendDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating, int Unread);
 public sealed record FriendRequestDto(string Handle, DateTimeOffset CreatedAtUtc);
-public sealed record FriendRequestsDto(IReadOnlyList<FriendRequestDto> Incoming, IReadOnlyList<FriendRequestDto> Outgoing);
+public sealed record FriendRequestEventDto(string From);
+public sealed record FriendHandleDto(string Handle);
+public sealed record FriendRequestsDto(IReadOnlyList<FriendRequestDto> Incoming, IReadOnlyList<FriendRequestDto> Outgoing, string? ErrorCode = null);
+public sealed record FriendListDto(IReadOnlyList<FriendDto> Friends, string? ErrorCode = null);
 public sealed record FriendReceiptDto(bool Accepted, string? Handle, string? ErrorCode, string? ErrorMessage);
 public sealed record DirectMessageDto(long MessageId, string From, string To, string Text, DateTimeOffset SentAtUtc);
 public sealed record DirectMessageReceiptDto(bool Accepted, long? MessageId, string? ErrorCode, string? ErrorMessage);
