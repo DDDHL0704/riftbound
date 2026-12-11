@@ -17,7 +17,12 @@ export type RuleChoiceParts = {
   more: Choice[];
   /** Everything else (paying, declining, the effect's own options), as the server words them. */
   rest: Choice[];
+  /** Only names to pick from, too many for a column of buttons (every spell name, every attribute): searched instead. */
+  long: boolean;
 };
+
+/** More answers than this, and nothing else to lay out, and the names are searched instead of listed as buttons. */
+const LONG_LIST = 16;
 
 const ANY_AMOUNT = /^SPEND_POWER:(\d+)$/;
 const BY_COLOUR = /^SPEND_POWER:[^:]+:|^SPEND_POWER:ALLOCATE$/;
@@ -34,7 +39,7 @@ function tableObject(c: Choice, objects: Record<string, GameObject>) {
 }
 
 export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameObject>): RuleChoiceParts {
-  const parts: RuleChoiceParts = { amounts: [], groups: [], more: [], rest: [] };
+  const parts: RuleChoiceParts = { amounts: [], groups: [], more: [], rest: [], long: false };
   // Options on a table object, keyed by what they do: the id and the words with the object's id taken out. Words that
   // still differ (移除 盖伦, 移除 诺克萨斯) name their objects already and stay buttons.
   const byVerb = new Map<string, { choice: Choice; object: GameObject }[]>();
@@ -76,11 +81,12 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
     parts.groups = parts.groups.filter((g) => g !== tap);
     parts.more.push(...tap.options.map((o) => o.choice));
   }
+  parts.long = !parts.amounts.length && !parts.groups.length && parts.rest.filter((c) => !/DECLINE/.test(c.id)).length > LONG_LIST;
   return parts;
 }
 
-/** Worth laying out: amounts or repeated per-object options, which read badly as a column of buttons. */
-export const needsLayout = (p: RuleChoiceParts) => p.amounts.length > 1 || p.groups.length > 0;
+/** Worth laying out: amounts, repeated per-object options or a long list, which read badly as a column of buttons. */
+export const needsLayout = (p: RuleChoiceParts) => p.amounts.length > 1 || p.groups.length > 0 || p.long;
 
 /** The server's sentence, shown as it is. */
 const REASON = (reason: string) => reason;
