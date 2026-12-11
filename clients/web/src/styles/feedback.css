@@ -75,6 +75,29 @@
   color: #fff;
   font-size: 13px;
 }
+/* A newer build is on the server: same strip as the connection note, in brass, and the whole strip reloads. */
+.update {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 101;
+  padding: 6px 18px;
+  border: 0;
+  border-radius: 0 0 8px 8px;
+  background: var(--brass);
+  color: var(--ink);
+  font: 600 13px var(--font-ui);
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.update:hover {
+  background: var(--brass-hi);
+}
+.update:focus-visible {
+  outline: 2px solid var(--brass-hi);
+  outline-offset: 2px;
+}
 
 
 /* ---------- chain arrows ---------- */
