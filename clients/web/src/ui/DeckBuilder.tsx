@@ -100,7 +100,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     const m = new Map<string, number>();
     for (const no of [...deck.mainDeck, ...side]) m.set(cardName(no), (m.get(cardName(no)) ?? 0) + 1);
     return m;
-  }, [deck.mainDeck, side]);
+  }, [deck.mainDeck, side, cards]); // eslint-disable-line react-hooks/exhaustive-deps
   const countIn = (list: string[], no: string) => list.filter((x) => cardName(x) === cardName(no)).length;
   const countVersion = (list: string[], no: string) => list.filter((x) => versionOf(x) === versionOf(no)).length;
   const full = (no: string) => (byName.get(cardName(no)) ?? 0) >= copyLimit(no);
