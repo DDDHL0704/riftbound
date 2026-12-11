@@ -2,7 +2,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { client } from "./net/client";
 import { useUpdateReady } from "./net/version";
 import { useCards } from "./game/cards";
-import { ConnectScreen, LobbyScreen, SetupScreen } from "./ui/Lobby";
+import { LobbyScreen, SetupScreen } from "./ui/Lobby";
+import { LoginScreen } from "./ui/Login";
 import { SealedScreen, sealedSetupOpen } from "./ui/Sealed";
 import { Table } from "./ui/Table";
 import { resumePractice } from "./ai/practice";
@@ -18,9 +19,12 @@ export function App() {
   useEffect(() => {
     if (resumed) return;
     resumed = true;
-    if (client.hasResumableRoom()) void client.resume().then((ok) => {
-      if (ok) void resumePractice();
-    });
+    if (client.hasResumableRoom())
+      void client.resume().then((ok) => {
+        if (ok) void resumePractice();
+      });
+    // A device that signed in before goes straight to the lobby.
+    else if (client.hasAccount()) void client.resumeAccount();
   }, []);
 
   useEffect(() => {
@@ -30,7 +34,7 @@ export function App() {
   }, [state.toast]);
 
   let screen;
-  if (state.phase === "offline" || state.phase === "connecting") screen = <ConnectScreen state={state} />;
+  if (state.phase === "offline" || state.phase === "connecting") screen = <LoginScreen state={state} />;
   else if (state.phase === "lobby" || state.phase === "matchmaking") screen = <LobbyScreen state={state} />;
   else if (state.snapshot && sealedSetupOpen(state.snapshot)) screen = <SealedScreen state={state} snapshot={state.snapshot} prompt={state.prompt} />;
   else if (!state.snapshot || state.snapshot.timing.roomStatus !== "IN_PROGRESS" && !state.snapshot.timing.winnerPlayerId)
