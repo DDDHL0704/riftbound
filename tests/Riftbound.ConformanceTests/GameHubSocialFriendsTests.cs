@@ -25,9 +25,9 @@ public sealed partial class GameHubJoinTests
         var bob = await Registered("bob");
         Assert.Equal(ErrorCodes.UnknownHandle, (await alice.Hub.RequestFriend("unknown")).ErrorCode);
         Assert.True((await alice.Hub.RequestFriend("bob")).Accepted);
-        Assert.Equal(new FriendRequestEventDto("alice"), Assert.Single(bob.Clients.GroupClient.FriendRequests));
+        Assert.Equal("alice", Assert.Single((await bob.Hub.ListFriendRequests()).Incoming).Handle);
         Assert.True((await alice.Hub.RequestFriend("bob")).Accepted);
-        Assert.Single(bob.Clients.GroupClient.FriendRequests);
+        Assert.Single((await bob.Hub.ListFriendRequests()).Incoming);
         Assert.True((await bob.Hub.RespondFriend("alice", true)).Accepted);
         Assert.Equal(new FriendHandleDto("bob"), Assert.Single(alice.Clients.GroupClient.FriendsAdded));
         Assert.Equal(new FriendHandleDto("alice"), Assert.Single(bob.Clients.GroupClient.FriendsAdded));
