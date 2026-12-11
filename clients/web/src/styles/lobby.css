@@ -6,17 +6,17 @@
   overflow: clip;
   padding: 5vh 24px 64px;
 }
-/* The open mode's art, blurred far out, tints the top of the page. */
+/* The open mode's art, blurred far out, tints the whole window, edges included, and stays put as the page scrolls. */
 .lobby__glow {
-  position: absolute;
-  inset: 0 0 auto;
+  position: fixed;
+  inset: 0;
   width: 100%;
-  height: 80vh;
+  height: 100%;
   object-fit: cover;
   object-position: 50% 30%;
   filter: blur(80px) saturate(1.3);
   opacity: 0.22;
-  mask-image: linear-gradient(180deg, #000 30%, transparent);
+  mask-image: linear-gradient(180deg, #000 35%, rgba(0, 0, 0, 0.45));
   pointer-events: none;
   animation: lobby-glow-in 0.8s ease-out;
 }
@@ -94,7 +94,8 @@
 }
 .mode {
   position: relative;
-  height: clamp(230px, 38vh, 360px);
+  /* Taller as the lobby widens, so wide screens get portrait cards rather than short wide strips. */
+  height: clamp(230px, min(40vh, 26vw), 420px);
   padding: 0;
   border: 1px solid rgba(237, 230, 214, 0.14);
   border-radius: 16px;
