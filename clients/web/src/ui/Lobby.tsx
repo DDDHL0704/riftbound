@@ -449,7 +449,18 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
 }
 
 type Profile = { handle: string; totalMatches: number; wins: number; losses: number; winRate: number };
-type MatchRecord = { roomId: string; winnerPlayerId: string; finishedAt: string; players: { playerId: string; score: number; won: boolean }[] };
+/** An item of GET /players/{handle}/matches, from this player's side; older results have no mode or legends. */
+type MatchRecord = {
+  roomId: string;
+  finishedAtUtc: string;
+  mode: string | null;
+  opponent: string | null;
+  myLegendCardNo: string | null;
+  opponentLegendCardNo: string | null;
+  won: boolean;
+  ratingDelta: number | null;
+};
+const MODE_NAME: Record<string, string> = { ranked: "排位", quick: "快速", friend: "好友", sealed: "现开" };
 type Ranked = Profile & { rank: number };
 
 /** This player's record, recent matches and the server's leaderboard; each part is empty until it arrives. */
@@ -507,20 +518,20 @@ function Records({ matches, board, handle }: { matches: MatchRecord[]; board: Ra
         <div>
           <h2>最近对局</h2>
           <ul className="records__list">
-            {matches.map((m) => {
-              const me = m.players.find((p) => p.playerId === handle);
-              const opp = m.players.find((p) => p.playerId !== handle);
-              return (
-                <li key={m.roomId + m.finishedAt}>
-                  <span className={me?.won ? "records__win" : "records__loss"}>{me?.won ? "胜" : "负"}</span>
-                  <span className="records__opp">对 {opp?.playerId ?? "—"}</span>
-                  <span className="records__score">
-                    {me?.score ?? 0} : {opp?.score ?? 0}
+            {matches.map((m) => (
+              <li key={m.roomId + m.finishedAtUtc}>
+                <span className={m.won ? "records__win" : "records__loss"}>{m.won ? "胜" : "负"}</span>
+                <span className="records__opp">对 {m.opponent ?? "—"}</span>
+                {m.ratingDelta != null ? (
+                  <span className={`records__score ${m.ratingDelta >= 0 ? "records__win" : "records__loss"}`}>
+                    {m.ratingDelta > 0 ? `+${m.ratingDelta}` : m.ratingDelta}
                   </span>
-                  <span className="muted">{when(m.finishedAt)}</span>
-                </li>
-              );
-            })}
+                ) : (
+                  <span className="muted">{MODE_NAME[m.mode ?? ""] ?? ""}</span>
+                )}
+                <span className="muted">{when(m.finishedAtUtc)}</span>
+              </li>
+            ))}
           </ul>
         </div>
       )}
