@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { cardInfo, COLOR_HEX } from "../game/cards";
+import { cardInfo, COLOR_HEX, useCards } from "../game/cards";
 import { byColor, PLAY, POWER_COLOR_NAME, powerDemand, type PowerDeck, type PowerDemandRow } from "../game/powerDemand";
 
 /**
@@ -7,6 +7,8 @@ import { byColor, PLAY, POWER_COLOR_NAME, powerDemand, type PowerDeck, type Powe
  * costs of the main deck, and the power its card text can ask for. A row opens to the cards behind it.
  */
 export function PowerTable({ deck, onPeek }: { deck: PowerDeck; onPeek: (no: string | null) => void }) {
+  // Costs and colours come from the card data, which can arrive after a restored deck (a reload on a slow link).
+  const cards = useCards();
   const rows = useMemo(() => {
     const demand = powerDemand(deck);
     // The legend's colours and the runes' colours always show, so rune counts are there before any card asks.
@@ -14,7 +16,7 @@ export function PowerTable({ deck, onPeek }: { deck: PowerDeck; onPeek: (no: str
     const missing = [...new Set(shown)].filter((c) => POWER_COLOR_NAME[c] && !demand.some((r) => r.key === c));
     const empty = (c: string): PowerDemandRow => ({ key: c, colors: [c], play: 0, effect: 0, variable: false, most: 0, sources: [] });
     return [...demand, ...missing.map(empty)].sort(byColor);
-  }, [deck]);
+  }, [deck, cards]); // eslint-disable-line react-hooks/exhaustive-deps
   const runes = useMemo(() => {
     const m = new Map<string, number>();
     for (const no of deck.runeDeck) {
@@ -22,7 +24,7 @@ export function PowerTable({ deck, onPeek }: { deck: PowerDeck; onPeek: (no: str
       m.set(color, (m.get(color) ?? 0) + 1);
     }
     return m;
-  }, [deck.runeDeck]);
+  }, [deck.runeDeck, cards]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!rows.length) return null;
   return (
     <div className="db__power small">
