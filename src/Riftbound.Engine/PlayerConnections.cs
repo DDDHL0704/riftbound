@@ -6,6 +6,8 @@ public sealed class PlayerConnections
     private readonly object gate = new();
     private readonly Dictionary<string, (string PlayerId, string? RoomId)> connections = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<string, Action> abortConnection = new(StringComparer.Ordinal);
+
     private readonly Dictionary<string, int> joiningRooms = new(StringComparer.Ordinal);
 
     // Reserve the room until the join/reconnect has committed and recorded its live connection.
@@ -39,7 +41,7 @@ public sealed class PlayerConnections
         public void Dispose() => owner.EndRoomEntry(roomId);
     }
 
-    public void Register(string connectionId, string playerId)
+    public void Register(string connectionId, string playerId, Action? abort = null)
     {
         lock (gate)
         {
@@ -47,6 +49,7 @@ public sealed class PlayerConnections
             var room = connections.TryGetValue(connectionId, out var existing) && existing.PlayerId == normalized
                 ? existing.RoomId : null;
             connections[connectionId] = (normalized, room);
+            if (abort is not null) abortConnection[connectionId] = abort;
         }
     }
 
@@ -72,8 +75,20 @@ public sealed class PlayerConnections
     {
         lock (gate)
         {
+            abortConnection.Remove(connectionId);
             return connections.Remove(connectionId, out var existing) ? existing.PlayerId : null;
         }
+    }
+
+    public void Abort(string connectionId)
+    {
+        Action? abort;
+        lock (gate)
+        {
+            abortConnection.Remove(connectionId, out abort);
+        }
+
+        abort?.Invoke();
     }
 
     public bool IsConnected(string playerId)
@@ -90,5 +105,25 @@ public sealed class PlayerConnections
         {
             return connections.Values.Any(connection => connection.PlayerId == playerId && connection.RoomId == roomId);
         }
+    }
+    public string[] ConnectedPlayers()
+    {
+        lock (gate) return connections.Values.Select(value => value.PlayerId).Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    public string[] ConnectionIdsFor(string playerId)
+    {
+        lock (gate) return connections.Where(pair => pair.Value.PlayerId == PlayerIdentityService.NormalizeHandle(playerId)).Select(pair => pair.Key).ToArray();
+    }
+
+    public string[] ConnectionIdsInRoom(string roomId)
+    {
+        var normalized = roomId.Trim().ToUpperInvariant();
+        lock (gate) return connections.Where(pair => pair.Value.RoomId == normalized).Select(pair => pair.Key).ToArray();
+    }
+
+    public bool IsRegisteredConnection(string connectionId)
+    {
+        lock (gate) return connections.ContainsKey(connectionId);
     }
 }

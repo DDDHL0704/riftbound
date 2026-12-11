@@ -6176,6 +6176,11 @@ public sealed partial class MatchSession : IMatchSession
     }
 
     public string RoomId { get; }
+    public string Status => Volatile.Read(ref state).Status;
+    public string Mode => options.Mode ?? (options.DeckFormat == OfficialDeckFormat.Sealed ? MatchModes.Sealed : MatchModes.Friend);
+    public long EventSequence => Volatile.Read(ref lastEventSequence);
+    public DateTimeOffset CreatedAtUtc { get; } = DateTimeOffset.UtcNow;
+    public IReadOnlyList<string> Players => Volatile.Read(ref state).Seats.Keys.Order(StringComparer.Ordinal).ToArray();
 
     public static MatchSession Restore(
         MatchRecoveryFrame recovery,
@@ -6374,13 +6379,25 @@ public sealed partial class MatchSession : IMatchSession
             normalizedPlayerId, frame, includeTargets: true);
     }
 
-    public bool IsUnfinished => Volatile.Read(ref state).Status != MatchStatuses.Finished;
+    public bool IsUnfinished => !Volatile.Read(ref removed) && Volatile.Read(ref state).Status != MatchStatuses.Finished;
 
     public long? TickForSeatedPlayer(string playerId)
     {
         var frame = Volatile.Read(ref rewindFrame);
         var current = frame?.State ?? Volatile.Read(ref state);
         return current.Seats.ContainsKey(NormalizePlayerId(playerId)) ? frame?.Tick ?? current.Tick : null;
+    }
+
+    public async ValueTask<(long EventSequence, ActionPromptDto Prompt)?> CaptureIssuePromptAsync(
+        string playerId, CancellationToken cancellationToken)
+    {
+        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (removed || !state.Seats.ContainsKey(NormalizePlayerId(playerId))) return null;
+            return (lastEventSequence, PromptFor(playerId));
+        }
+        finally { serialGate.Release(); }
     }
 
     public ActionPromptDto PromptFor(string playerId)

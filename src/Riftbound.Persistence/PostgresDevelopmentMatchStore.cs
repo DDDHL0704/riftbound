@@ -14,6 +14,9 @@ public interface IDevelopmentMatchStore
         CancellationToken cancellationToken);
     ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId, CancellationToken cancellationToken);
     ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken);
+    ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
+
     ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(DateTimeOffset emptyBefore,
         DateTimeOffset staleBefore, CancellationToken cancellationToken);
@@ -39,6 +42,32 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
     public async ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId,
         CancellationToken cancellationToken)
         => (await LoadAsync(null, roomId, unfinishedOnly: false, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+
+    public async ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken)
+    {
+        const string sql = """
+            select m.match_id, m.status, m.created_at, m.last_event_sequence,
+                coalesce((select array_agg(p.player_id order by p.seat)
+                    from match_players p where p.match_id = m.match_id), array[]::text[]),
+                coalesce(s.payload->'sessionOptions'->>'mode',
+                    case when s.payload->'sessionOptions'->>'deckFormat' = '2' then 'sealed' else 'friend' end)
+            from matches m
+            left join lateral (
+                select payload from state_snapshots
+                where match_id = m.match_id
+                order by last_event_sequence desc, state_tick desc limit 1
+            ) s on true
+            where m.status <> 'FINISHED'
+            order by m.created_at desc;
+            """;
+        await using var command = dataSource.CreateCommand(sql);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var rooms = new List<AdminMatchState>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            rooms.Add(new(reader.GetString(0), reader.GetString(5), reader.GetFieldValue<string[]>(4),
+                reader.GetString(1), reader.GetFieldValue<DateTimeOffset>(2), reader.GetInt64(3)));
+        return rooms;
+    }
 
     public async ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId,
         CancellationToken cancellationToken)

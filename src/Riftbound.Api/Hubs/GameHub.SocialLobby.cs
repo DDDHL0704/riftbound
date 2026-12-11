@@ -97,7 +97,11 @@ public sealed partial class GameHub
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or MatchSessionException)
         {
-            return new(inviteId, null, ErrorCode: ErrorCodeFor(exception), ErrorMessage: "好友房创建失败。");
+            var code = ErrorCodeFor(exception);
+            if (code == ErrorCodes.ServerBusy)
+                logger?.LogWarning("Rejected new room {RoomId} for {PlayerId} with {ErrorCode}", roomId, handle, code);
+            return new(inviteId, null, ErrorCode: code,
+                ErrorMessage: code == ErrorCodes.ServerBusy ? RoomCapacity.BusyMessage : "好友房创建失败。");
         }
 
         var result = await lobby.FinishInviteAsync(invite, "ACCEPTED", Clients, roomId);

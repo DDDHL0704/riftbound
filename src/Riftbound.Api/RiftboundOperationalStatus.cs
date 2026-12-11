@@ -21,7 +21,9 @@ internal sealed record RiftboundOperationalSnapshot(
     bool MetricsEnabled,
     int ConfiguredCorsOriginCount,
     bool DevelopmentLoopbackCorsFallback,
-    IReadOnlyList<RiftboundDependencyStatus> Dependencies);
+    IReadOnlyList<RiftboundDependencyStatus> Dependencies,
+    int ActiveMatches = 0,
+    int MaxActiveMatches = 0);
 
 internal static class RiftboundOperationalStatus
 {
@@ -30,7 +32,8 @@ internal static class RiftboundOperationalStatus
 
     internal static RiftboundOperationalSnapshot Build(
         IConfiguration configuration,
-        IHostEnvironment environment)
+        IHostEnvironment environment,
+        int activeMatches = 0)
     {
         var redisConnectionString = ResolveRedisBackplaneConnectionString(configuration);
         var redisBackplaneConfigured = !string.IsNullOrWhiteSpace(redisConnectionString);
@@ -125,6 +128,12 @@ internal static class RiftboundOperationalStatus
         builder.Append(' ');
         builder.Append(snapshot.ConfiguredCorsOriginCount);
         builder.AppendLine();
+        builder.AppendLine("# HELP riftbound_active_matches Number of active rooms held by the server process.");
+        builder.AppendLine("# TYPE riftbound_active_matches gauge");
+        builder.AppendLine("riftbound_active_matches " + snapshot.ActiveMatches);
+        builder.AppendLine("# HELP riftbound_max_active_matches Configured active room limit, with zero meaning unlimited.");
+        builder.AppendLine("# TYPE riftbound_max_active_matches gauge");
+        builder.AppendLine("riftbound_max_active_matches " + snapshot.MaxActiveMatches);
         builder.AppendLine("# HELP riftbound_redis_backplane_configured Whether SignalR Redis backplane configuration is present.");
         builder.AppendLine("# TYPE riftbound_redis_backplane_configured gauge");
         builder.Append("riftbound_redis_backplane_configured");

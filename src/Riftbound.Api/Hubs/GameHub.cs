@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -27,7 +29,6 @@ public interface IGameClient
     Task Error(WsServerMessage message);
 
     Task Matchmaking(WsServerMessage message);
-
     Task Rating(RatingChangeDto message);
 
     Task Presence(PresenceDto message);
@@ -37,6 +38,8 @@ public interface IGameClient
     Task Invite(InviteDto message);
 
     Task InviteResult(InviteResultDto message);
+    Task Kicked(KickedDto message);
+    Task RoomClosed(RoomClosedDto message);
 }
 
 public sealed partial class GameHub(
@@ -47,8 +50,11 @@ public sealed partial class GameHub(
     IMatchmakingQueue? matchmakingQueue = null,
     IPublicMatchDirectory? publicMatches = null,
     IMatchResultStore? matchResultStore = null,
+    ILadderStore? ladderStore = null,
     PlayerConnections? playerConnections = null,
     IDevelopmentMatchStore? developmentMatchStore = null,
+    IPlayerIdentityStore? playerIdentityStore = null,
+    IIssueReportStore? issueReports = null,
     ILogger<GameHub>? logger = null,
     RoomChat? roomChat = null,
     RoomPing? roomPing = null,
@@ -59,11 +65,424 @@ public sealed partial class GameHub(
     SocialLobby? socialLobby = null) : Hub<IGameClient>
 {
     private const string AuthenticatedHandleItemKey = "riftbound:authenticatedHandle";
+    private const string SignedInItemKey = "riftbound:signedIn";
     private const string JoinedRoomItemKey = "riftbound:joinedRoom";
     private const string RegisteredAccountItemKey = "riftbound:registeredAccount";
+    private static readonly JsonSerializerOptions ReportPromptJsonOptions = CreateReportPromptJsonOptions();
     private static readonly RoomChat DefaultRoomChat = new(TimeProvider.System);
     private static readonly RoomPing DefaultRoomPing = new(TimeProvider.System);
     private sealed record RoomMembership(string RoomId, string PlayerId);
+
+    public bool AmIAdmin() => IsAdmin();
+
+    public async Task<string?> AccountKeySaltHandle(string handle)
+    {
+        if (playerIdentityStore is null) return null;
+        var account = await playerIdentityStore.FindAsync(
+            PlayerIdentityService.NormalizeHandle(handle), Context.ConnectionAborted);
+        return account?.KeySaltHandle;
+    }
+
+    public async Task<PasswordChangeResult> ChangePassword(string oldAccountKey, string newAccountKey)
+    {
+        if (!IsSignedInConnection(out var handle) || playerIdentity is null)
+            return new(false, ErrorCodes.WrongKey);
+
+        var status = await playerIdentity.ChangeKeyAsync(handle, oldAccountKey, newAccountKey, Context.ConnectionAborted);
+        if (status == PlayerIdentityStatus.Verified)
+            await DisconnectPlayerAsync(handle, "密码已修改，请重新登录。", Context.ConnectionId);
+        return new(status == PlayerIdentityStatus.Verified, status.ToString());
+    }
+
+    public async Task<AdminResultDto<IReadOnlyList<AdminPlayerDto>>> AdminListPlayers()
+    {
+        if (!IsAdmin())
+        {
+            LogAdmin("list-players", "all", ErrorCodes.AdminOnly);
+            return new(false, null, ErrorCodes.AdminOnly);
+        }
+
+        var connectedPlayers = playerConnections?.ConnectedPlayers() ?? [];
+        var records = playerIdentityStore is null
+            ? []
+            : await playerIdentityStore.ListAsync(connectedPlayers, Context.ConnectionAborted);
+        var rooms = await ListActiveRoomsAsync();
+        var roomByPlayer = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var room in rooms)
+            foreach (var player in room.Players)
+                roomByPlayer.TryAdd(player, room.RoomId);
+
+        var players = new List<AdminPlayerDto>(records.Count);
+        foreach (var record in records)
+        {
+            var inMatchRoomId = roomByPlayer.GetValueOrDefault(record.Handle);
+            players.Add(new AdminPlayerDto(
+                record.Handle,
+                record.RegisteredAtUtc,
+                playerConnections?.IsConnected(record.Handle) == true,
+                record.Banned,
+                record.BanReason,
+                inMatchRoomId));
+        }
+
+        LogAdmin("list-players", "all", "ok");
+        return new(true, players);
+    }
+
+    public Task<PasswordChangeResult> AdminResetPassword(string handle, string newAccountKey) =>
+        AdminKeyChange(handle, newAccountKey);
+
+    public async Task<PasswordChangeResult> AdminRename(string oldHandle, string newHandle)
+    {
+        var oldName = PlayerIdentityService.NormalizeHandle(oldHandle);
+        var newName = PlayerIdentityService.NormalizeHandle(newHandle);
+        if (!IsAdmin())
+        {
+            LogAdmin("rename", oldName, ErrorCodes.AdminOnly);
+            return new(false, ErrorCodes.AdminOnly);
+        }
+
+        if (await sessions.FindActiveRoomForPlayerAsync(oldName, Context.ConnectionAborted) is not null)
+        {
+            LogAdmin("rename", oldName, ErrorCodes.PlayerInMatch);
+            return new(false, ErrorCodes.PlayerInMatch);
+        }
+
+        if (newName.Length == 0 || playerIdentityStore is null)
+        {
+            LogAdmin("rename", oldName + "->" + newName, PlayerIdentityStatus.InvalidHandle.ToString());
+            return new(false, PlayerIdentityStatus.InvalidHandle.ToString());
+        }
+
+        var status = await playerIdentityStore.RenameAsync(oldName, newName, Context.ConnectionAborted);
+        if (status == PlayerIdentityStatus.Verified)
+        {
+            // Once the account row is changed, finish the in-memory projections even if the caller disconnects.
+            if (matchResultStore is not null)
+                await matchResultStore.RenamePlayerAsync(oldName, newName, CancellationToken.None);
+            if (ladderStore is not null)
+                await ladderStore.RenamePlayerAsync(oldName, newName, CancellationToken.None);
+            if (issueReports is not null)
+                await issueReports.RenameReporterAsync(oldName, newName, CancellationToken.None);
+            await DisconnectPlayerAsync(oldName, "账号已改名，请用新名字重新登录。");
+        }
+
+        var result = status == PlayerIdentityStatus.PlayerInMatch ? ErrorCodes.PlayerInMatch : status.ToString();
+        LogAdmin("rename", oldName + "->" + newName, result);
+        return new(status == PlayerIdentityStatus.Verified, result);
+    }
+
+    public Task<PasswordChangeResult> AdminBan(string handle, string reason) => SetBan(handle, true, reason);
+
+    public Task<PasswordChangeResult> AdminUnban(string handle) => SetBan(handle, false, null);
+
+    private async Task<PasswordChangeResult> SetBan(string handle, bool banned, string? reason)
+    {
+        var normalizedHandle = PlayerIdentityService.NormalizeHandle(handle);
+        var action = banned ? "ban" : "unban";
+        if (!IsAdmin())
+        {
+            LogAdmin(action, normalizedHandle, ErrorCodes.AdminOnly);
+            return new(false, ErrorCodes.AdminOnly);
+        }
+
+        if (playerIdentityStore is null)
+        {
+            LogAdmin(action, normalizedHandle, PlayerIdentityStatus.UnknownHandle.ToString());
+            return new(false, PlayerIdentityStatus.UnknownHandle.ToString());
+        }
+
+        var status = await playerIdentityStore.SetBannedAsync(
+            normalizedHandle, banned, banned ? reason : null, Context.ConnectionAborted);
+        if (status == PlayerIdentityStatus.Verified && banned)
+            await DisconnectPlayerAsync(normalizedHandle, reason ?? "账号已被封禁。");
+        LogAdmin(action, normalizedHandle, status.ToString());
+        return new(status == PlayerIdentityStatus.Verified, status.ToString());
+    }
+
+    private async Task<PasswordChangeResult> AdminKeyChange(string handle, string key)
+    {
+        var normalizedHandle = PlayerIdentityService.NormalizeHandle(handle);
+        if (!IsAdmin())
+        {
+            LogAdmin("reset-password", normalizedHandle, ErrorCodes.AdminOnly);
+            return new(false, ErrorCodes.AdminOnly);
+        }
+
+        if ((key ?? string.Empty).Trim().Length < PlayerIdentityService.MinimumKeyLength)
+        {
+            LogAdmin("reset-password", normalizedHandle, PlayerIdentityStatus.WeakKey.ToString());
+            return new(false, PlayerIdentityStatus.WeakKey.ToString());
+        }
+
+        if (playerIdentityStore is null)
+        {
+            LogAdmin("reset-password", normalizedHandle, PlayerIdentityStatus.UnknownHandle.ToString());
+            return new(false, PlayerIdentityStatus.UnknownHandle.ToString());
+        }
+
+        var status = await playerIdentityStore.ResetKeyAsync(
+            normalizedHandle, PlayerKeyHasher.Hash(key ?? string.Empty), Context.ConnectionAborted);
+        if (status == PlayerIdentityStatus.Verified)
+            await DisconnectPlayerAsync(normalizedHandle, "管理员重置了账号密钥，请重新登录。");
+        LogAdmin("reset-password", normalizedHandle, status.ToString());
+        return new(status == PlayerIdentityStatus.Verified, status.ToString());
+    }
+
+    private void LogAdmin(string action, string target, string result)
+    {
+        var actor = Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var value) ? value as string : null;
+        logger?.LogInformation("Admin operation {Action} by {Actor} on {Target}: {Result}", action, actor, target, result);
+    }
+
+    private bool IsCurrentConnectionAuthenticated(out string handle)
+    {
+        handle = string.Empty;
+        if (!Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var value) || value is not string bound)
+            return false;
+        if (playerConnections is not null && !playerConnections.IsRegisteredConnection(Context.ConnectionId))
+            return false;
+        handle = bound;
+        return true;
+    }
+
+    private bool IsSignedInConnection(out string handle)
+    {
+        if (!IsCurrentConnectionAuthenticated(out handle)) return false;
+        return Context.Items.TryGetValue(SignedInItemKey, out var signedIn) && signedIn is true;
+    }
+
+    private bool IsAdmin()
+    {
+        if (!IsSignedInConnection(out var handle)) return false;
+        var configuredHandles = configuration?.GetSection("Riftbound:Admin:Handles").Get<string[]>() ?? [];
+        return configuredHandles
+            .Select(PlayerIdentityService.NormalizeHandle)
+            .Contains(handle, StringComparer.Ordinal);
+    }
+
+    public async Task<ReportReceiptDto> ReportIssue(
+        string roomId, string clientReportId, string text, string clientVersion)
+    {
+        if (!IsCurrentConnectionAuthenticated(out var reporter))
+            return new(false, null, ErrorCodes.AuthenticationRequired, "请先登录。");
+        if (issueReports is null)
+            return new(false, null, ErrorCodes.UnsupportedCommand, "问题反馈未配置。");
+        if (string.IsNullOrWhiteSpace(clientReportId))
+            return new(false, null, ErrorCodes.InvalidPayload, "反馈编号不能为空。");
+        var previousReport = await issueReports.FindByClientIdAsync(reporter, clientReportId, Context.ConnectionAborted);
+        if (previousReport is not null) return new(true, previousReport.Id);
+        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+            || joined is not RoomMembership membership
+            || membership.RoomId != roomId
+            || membership.PlayerId != reporter)
+            return new(false, null, ErrorCodes.PlayerNotInRoom, "只有本房间玩家可以反馈问题。");
+
+        var normalizedText = (text ?? string.Empty).Trim();
+        var textLength = normalizedText.EnumerateRunes().Count();
+        if (textLength is < 1 or > 500)
+            return new(false, null, ErrorCodes.InvalidPayload, "反馈内容长度必须为 1 到 500 字。");
+
+        var session = await sessions.FindAsync(roomId, Context.ConnectionAborted);
+        var capture = session is null ? null : await session.CaptureIssuePromptAsync(reporter, Context.ConnectionAborted);
+        if (capture is not { } projection)
+            return new(false, null, ErrorCodes.PlayerNotInRoom, "只有本房间玩家可以反馈问题。");
+
+        var promptJson = JsonSerializer.Serialize(projection.Prompt, ReportPromptJsonOptions);
+        var submission = await issueReports.AddAsync(
+            roomId,
+            reporter,
+            projection.EventSequence,
+            promptJson,
+            normalizedText,
+            (clientVersion ?? string.Empty).Trim(),
+            clientReportId,
+            DateTimeOffset.UtcNow.AddHours(-1),
+            Context.ConnectionAborted);
+        if (submission.RateLimited)
+            return new(false, null, ErrorCodes.RateLimited, "反馈过于频繁，请稍后再试。");
+        return submission.Report is null
+            ? new(false, null, ErrorCodes.InvalidPayload, "反馈提交失败。")
+            : new(true, submission.Report.Id);
+    }
+
+    public async Task<AdminResultDto<IReadOnlyList<IssueReportDto>>> AdminListReports(bool onlyOpen)
+    {
+        if (!IsAdmin() || issueReports is null)
+        {
+            LogAdmin("list-reports", "all", ErrorCodes.AdminOnly);
+            return new(false, null, ErrorCodes.AdminOnly);
+        }
+
+        var reports = (await issueReports.ListAsync(onlyOpen, Context.ConnectionAborted))
+            .Select(report => ToReport(report))
+            .ToArray();
+        LogAdmin("list-reports", "all", "ok");
+        return new(true, reports);
+    }
+
+    public async Task<AdminResultDto<IssueReportDto>> AdminGetReport(long id)
+    {
+        if (!IsAdmin() || issueReports is null)
+        {
+            LogAdmin("get-report", id.ToString(), ErrorCodes.AdminOnly);
+            return new(false, null, ErrorCodes.AdminOnly);
+        }
+
+        var report = await issueReports.GetAsync(id, Context.ConnectionAborted);
+        LogAdmin("get-report", id.ToString(), report is null ? "not-found" : "ok");
+        return report is null
+            ? new(false, null, ErrorCodes.MatchNotFound)
+            : new(true, ToReport(report, includePrompt: true));
+    }
+
+    public async Task<PasswordChangeResult> AdminResolveReport(long id, string resolution)
+    {
+        if (!IsAdmin() || issueReports is null)
+        {
+            LogAdmin("resolve-report", id.ToString(), ErrorCodes.AdminOnly);
+            return new(false, ErrorCodes.AdminOnly);
+        }
+
+        if (string.IsNullOrWhiteSpace(resolution))
+        {
+            LogAdmin("resolve-report", id.ToString(), ErrorCodes.InvalidPayload);
+            return new(false, ErrorCodes.InvalidPayload);
+        }
+
+        var handle = (string)Context.Items[AuthenticatedHandleItemKey]!;
+        var resolved = await issueReports.ResolveAsync(id, handle, resolution.Trim(), Context.ConnectionAborted);
+        LogAdmin("resolve-report", id.ToString(), resolved ? "ok" : "not-found");
+        return new(resolved, resolved ? "Resolved" : "NotFound");
+    }
+
+    private static JsonSerializerOptions CreateReportPromptJsonOptions()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.Converters.Add(new JsonStringEnumConverter());
+        PromptWireProjection.Configure(options);
+        return options;
+    }
+
+    private static IssueReportDto ToReport(IssueReportRecord report, bool includePrompt = false)
+    {
+        JsonElement? prompt = null;
+        if (includePrompt)
+        {
+            using var document = JsonDocument.Parse(report.PromptJson);
+            prompt = document.RootElement.Clone();
+        }
+
+        return new IssueReportDto(report.Id, report.RoomId, report.Reporter, report.EventSequence, report.Text,
+            report.ClientVersion, report.CreatedAtUtc, report.Resolved, report.ResolvedBy, report.Resolution, prompt);
+    }
+
+    public async Task<AdminResultDto<IReadOnlyList<AdminMatchDto>>> AdminListMatches()
+    {
+        if (!IsAdmin())
+        {
+            LogAdmin("list-matches", "all", ErrorCodes.AdminOnly);
+            return new(false, null, ErrorCodes.AdminOnly);
+        }
+
+        var matches = await ListActiveRoomsAsync();
+        LogAdmin("list-matches", "all", "ok");
+        var views = matches.Select(match => new AdminMatchDto(
+            match.RoomId, match.Mode, match.Players, match.Status, match.CreatedAtUtc, match.EventSequence)).ToArray();
+        return new(true, views);
+    }
+
+    private async Task<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync()
+    {
+        var live = await sessions.ListAdminMatchesAsync(Context.ConnectionAborted);
+        if (developmentMatchStore is null) return live;
+        var persisted = await developmentMatchStore.ListActiveRoomsAsync(Context.ConnectionAborted);
+        var savedById = persisted.ToDictionary(room => room.RoomId, StringComparer.Ordinal);
+        foreach (var room in live)
+            savedById[room.RoomId] = savedById.TryGetValue(room.RoomId, out var saved)
+                ? room with { CreatedAtUtc = saved.CreatedAtUtc } : room;
+        return savedById.Values.OrderByDescending(room => room.CreatedAtUtc).ToArray();
+    }
+
+    public async Task<AdminResultDto<AdminStatsDto>> AdminStats()
+    {
+        if (!IsAdmin())
+        {
+            LogAdmin("stats", "all", ErrorCodes.AdminOnly);
+            return new(false, null, ErrorCodes.AdminOnly);
+        }
+
+        var max = Math.Max(0, configuration?.GetValue<int>("Riftbound:Rooms:MaxActive") ?? 0);
+        LogAdmin("stats", "all", "ok");
+        return new(true, new(sessions.ActiveCount, max, playerConnections?.ConnectedPlayers().Length ?? 0));
+    }
+
+    private async Task DisconnectPlayerAsync(string handle, string reason, string? exceptConnectionId = null)
+    {
+        if (playerConnections is null) return;
+        foreach (var connectionId in playerConnections.ConnectionIdsFor(handle).Where(id => id != exceptConnectionId))
+        {
+            try
+            {
+                await Clients.Client(connectionId).Kicked(new KickedDto(reason));
+            }
+            catch (Exception exception)
+            {
+                logger?.LogWarning(exception, "Could not notify connection {ConnectionId} for {PlayerId}", connectionId, handle);
+            }
+            finally
+            {
+                playerConnections.Abort(connectionId);
+                playerConnections.Disconnect(connectionId);
+            }
+        }
+    }
+
+    public async Task<PasswordChangeResult> AdminEndMatch(string roomId)
+    {
+        if (!IsAdmin())
+        {
+            LogAdmin("end-match", roomId, ErrorCodes.AdminOnly);
+            return new(false, ErrorCodes.AdminOnly);
+        }
+
+        using var lobbyEntry = await EnterSocialLobbyAsync();
+        var activeRooms = await sessions.ListAdminMatchesAsync(Context.ConnectionAborted);
+        var live = activeRooms.FirstOrDefault(match => match.RoomId == roomId);
+        var saved = developmentMatchStore is null ? null
+            : await developmentMatchStore.FindRemovalCandidateAsync(roomId, Context.ConnectionAborted);
+        var canonicalRoomId = live?.RoomId ?? saved?.RoomId;
+        if (canonicalRoomId is null)
+        {
+            LogAdmin("end-match", roomId, ErrorCodes.MatchNotFound);
+            return new(false, ErrorCodes.MatchNotFound);
+        }
+
+        roomId = canonicalRoomId;
+        var result = await sessions.CloseUnfinishedRoomAsync(roomId, async token =>
+            developmentMatchStore is null
+                ? live is not null
+                : await developmentMatchStore.DeleteUnfinishedAsync(roomId, null, token),
+            Context.ConnectionAborted);
+        if (result == DevelopmentMatchRemoval.Removed)
+        {
+            await Clients.Group(RoomGroup(roomId)).RoomClosed(new RoomClosedDto(roomId, "管理员结束了这局"));
+            if (publicMatches is not null) await publicMatches.RemoveAsync(roomId, CancellationToken.None);
+            if (playerConnections is not null)
+            {
+                foreach (var connectionId in playerConnections.ConnectionIdsInRoom(roomId))
+                    playerConnections.LeaveRoom(connectionId);
+            }
+            if (socialLobby is not null && live is not null)
+            {
+                foreach (var player in live.Players)
+                    await socialLobby.RefreshAsync(player, Clients);
+            }
+        }
+
+        LogAdmin("end-match", roomId, result == DevelopmentMatchRemoval.Removed ? "ok" : result.ToString());
+        return new(result == DevelopmentMatchRemoval.Removed, result.ToString());
+    }
 
     public Task<AuthResultDto> Authenticate(string handle, string playerKey) =>
         AuthenticateConnectionAsync(handle, (identity, ct) => identity.AuthenticateAsync(handle, playerKey, ct));
@@ -82,6 +501,8 @@ public sealed partial class GameHub(
         {
             var result = await AuthenticateConnectionAsync(handle, authenticate);
             status = result.Status;
+            if (operation == nameof(SignIn) && result.Authenticated)
+                Context.Items[SignedInItemKey] = true;
             return result;
         }
         finally
@@ -119,10 +540,16 @@ public sealed partial class GameHub(
                 await socialLobby!.ConnectAsync(result.NormalizedHandle, Context.ConnectionId, Clients);
             }
             Context.Items[AuthenticatedHandleItemKey] = result.NormalizedHandle;
-            playerConnections?.Register(Context.ConnectionId, result.NormalizedHandle);
+            playerConnections?.Register(Context.ConnectionId, result.NormalizedHandle, Context.Abort);
         }
 
-        return new AuthResultDto(result.Authenticated, result.Status.ToString(), result.NormalizedHandle);
+        var reason = result.Status == PlayerIdentityStatus.Banned && playerIdentityStore is not null
+            ? (await playerIdentityStore.FindAsync(result.NormalizedHandle, Context.ConnectionAborted))?.BanReason
+            : null;
+        return new AuthResultDto(result.Authenticated, result.Status.ToString(), result.NormalizedHandle)
+        {
+            BanReason = reason
+        };
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
@@ -250,6 +677,15 @@ public sealed partial class GameHub(
             return result;
         }
 
+        if (queueResult.State == MatchmakingStates.Rejected)
+        {
+            logger?.LogWarning("Rejected {Mode} matchmaking for {PlayerId} in {RoomId} with {ErrorCode}",
+                ranked ? "ranked" : "quick", normalizedPlayerId, "(new)", queueResult.ErrorCode ?? ErrorCodes.ServerBusy);
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, MatchmakingPlayerGroup(normalizedPlayerId, ranked), Context.ConnectionAborted);
+            var result = RejectedMatchmakingStatus(normalizedPlayerId, queueResult.ErrorCode ?? ErrorCodes.ServerBusy, queueResult.Message ?? RoomCapacity.BusyMessage);
+            await SendMatchmakingError(normalizedPlayerId, result);
+            return result;
+        }
         await Clients.Caller.Matchmaking(MatchmakingMessage(queueResult, normalizedPlayerId));
         if (socialLobby is not null)
             await socialLobby.MatchmakingAsync(queueResult, ranked, sessions, Clients);
@@ -347,6 +783,13 @@ public sealed partial class GameHub(
                 normalizedPlayerId,
                 ErrorCodes.InvalidPayload,
                 exception.Message);
+            return null;
+        }
+
+        if (IsAtRoomLimit())
+        {
+            logger?.LogWarning("Rejected new room {RoomId} for {PlayerId} with {ErrorCode}", "(new)", normalizedPlayerId, ErrorCodes.ServerBusy);
+            await SendClientError(string.Empty, normalizedPlayerId, ErrorCodes.ServerBusy, RoomCapacity.BusyMessage);
             return null;
         }
 
@@ -586,7 +1029,7 @@ public sealed partial class GameHub(
 
     public async Task<EventHistoryPageDto> RequestEventHistory(string roomId, long afterStep, int limit)
     {
-        if (!Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var bound) || bound is not string playerId)
+        if (!IsCurrentConnectionAuthenticated(out var playerId))
             return new(null, 0, null, [], new ErrorDto(ErrorCodes.AuthenticationRequired, "请先连接并完成身份认证。"));
 
         if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
@@ -600,7 +1043,7 @@ public sealed partial class GameHub(
 
     public async Task<PromptDiagnosticsDto?> RequestPromptDiagnostics(string roomId)
     {
-        if (!Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var bound) || bound is not string playerId)
+        if (!IsCurrentConnectionAuthenticated(out var playerId))
             return null;
 
         var session = await sessions.FindAsync(roomId, Context.ConnectionAborted);
@@ -688,7 +1131,7 @@ public sealed partial class GameHub(
     public async Task<PlayCostQuoteDto> PreviewPlayCard(string roomId, PlayCostPreviewRequestDto request)
     {
         // The caller cannot supply another player's identity. A read must not create a room.
-        if (!Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var bound) || bound is not string playerId)
+        if (!IsCurrentConnectionAuthenticated(out var playerId))
             return PlayCostQuoteDto.Rejected(request, -1, ErrorCodes.AuthenticationRequired, "请先连接并完成身份认证。");
         var session = await sessions.FindAsync(roomId, Context.ConnectionAborted);
         if (session is null)
@@ -981,13 +1424,19 @@ public sealed partial class GameHub(
             await Clients.Group(PlayerGroup(message.RoomId, message.PlayerId)).Events(message);
     }
 
+    private bool IsAtRoomLimit()
+    {
+        var max = configuration?.GetValue<int>("Riftbound:Rooms:MaxActive") ?? 0;
+        return max > 0 && sessions.ActiveCount >= max;
+    }
+
     private string NormalizeRoomPlayerId(string playerId) => playerIdentity is null
         ? playerId?.Trim() ?? string.Empty
         : PlayerIdentityService.NormalizeHandle(playerId);
 
     private ErrorDto? RoomIdentityError(string playerId)
     {
-        if (!Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var bound) || bound is not string boundHandle)
+        if (!IsCurrentConnectionAuthenticated(out var boundHandle))
         {
             return new ErrorDto(ErrorCodes.AuthenticationRequired, "请先连接并完成身份认证。");
         }
@@ -1055,7 +1504,7 @@ public sealed partial class GameHub(
         rejection = Task.CompletedTask;
         rejected = new MatchmakingStatusDto(MatchmakingStates.Rejected, normalizedPlayerId);
 
-        if (!Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var bound) || bound is not string boundHandle)
+        if (!IsCurrentConnectionAuthenticated(out var boundHandle))
         {
             rejected = RejectedMatchmakingStatus(
                 normalizedPlayerId,
@@ -1090,7 +1539,7 @@ public sealed partial class GameHub(
     private bool TryRejectPublicMatchIdentity(string normalizedPlayerId, out Task rejection)
     {
         rejection = Task.CompletedTask;
-        if (!Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var bound) || bound is not string boundHandle)
+        if (!IsCurrentConnectionAuthenticated(out var boundHandle))
         {
             rejection = SendClientError(
                 string.Empty,
@@ -1161,6 +1610,8 @@ public sealed partial class GameHub(
         var code = ex is MatchSessionException matchSessionException
             ? matchSessionException.Code
             : ErrorCodes.UnsupportedCommand;
+        if (code == ErrorCodes.ServerBusy)
+            logger?.LogWarning("Rejected new room {RoomId} for {PlayerId} with {ErrorCode}", roomId, playerId, code);
         var message = ex switch
         {
             MatchSessionException when code == ErrorCodes.RecoveryInconsistent => "这场对局暂时无法恢复。",
