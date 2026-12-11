@@ -23,12 +23,19 @@ internal static class RankedLadderSqlAcceptance
             await session.EnsurePlayerAsync(alice, default);
             await session.EnsurePlayerAsync(bob, default);
             var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
-            var deck = PreconstructedDeckCatalog.Build(catalog).Single(item => item.Id == "lillia-lowcurve").Decklist;
+            var deck = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)
+                .Single(item => item.Id == "lillia-lowcurve").Decklist;
             var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
             foreach (var player in new[] { alice, bob })
-                Check((await session.SubmitDeckAsync(player, "deck", submit, null, default)).Accepted, "ranked deck rejected");
+            {
+                var submitted = await session.SubmitDeckAsync(player, "deck", submit, null, default);
+                Check(submitted.Accepted, $"Ranked deck rejected: {submitted.ErrorCode} {submitted.ErrorMessage}");
+            }
             foreach (var player in new[] { alice, bob })
-                Check((await session.ReadyAsync(player, "ready", null, default)).Accepted, "ranked ready rejected");
+            {
+                var ready = await session.ReadyAsync(player, "ready", null, default);
+                Check(ready.Accepted, $"Ranked readiness rejected: {ready.ErrorCode} {ready.ErrorMessage}");
+            }
             var finish = await session.SubmitAsync(bob, "resign", new SurrenderCommand(), null, default);
             Check(finish.Accepted, finish.ErrorMessage ?? "ranked surrender rejected");
 
