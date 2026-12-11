@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { client } from "../../net/client";
-import { paymentChoiceLabel } from "../../game/cards";
+import { cardName, paymentChoiceLabel } from "../../game/cards";
 import { traitColor } from "../../game/actions";
 import type { RuleChoiceParts } from "../../game/ruleChoice";
 import type { Choice, GameObject } from "../../game/types";
@@ -68,7 +68,7 @@ export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHov
           ))}
         </div>
       )}
-      {answers.map(button)}
+      {parts.long ? <NameSearch options={answers} objects={objects} sent={sent} onPick={send} /> : answers.map(button)}
       {parts.groups.map((g) => (
         <div key={g.verb} className="panel__group">
           <p className="small muted">{g.verb}</p>
@@ -103,6 +103,53 @@ export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHov
         </details>
       )}
     </div>
+  );
+}
+
+/**
+ * Hundreds of names to declare one of (every spell name, every attribute): sorted by pinyin, searched by typing, the
+ * ones already seen in this game first, and confirmed with a button so a slip while scrolling sends nothing.
+ */
+function NameSearch({ options, objects, sent, onPick }: { options: Choice[]; objects: Record<string, GameObject>; sent: string | null; onPick: (id: string) => void }) {
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<Choice | null>(null);
+  const sorted = useMemo(() => [...options].sort((a, b) => a.label.localeCompare(b.label, "zh-Hans-CN")), [options]);
+  // A spell's name or a unit's attribute that a card on the table, in a graveyard or in hand already shows.
+  const seen = useMemo(() => {
+    const shown = new Set(Object.values(objects).flatMap((o) => [...(o.cardNo ? [cardName(o.cardNo)] : []), ...o.tags.map((t) => t.replace(/^HERO:/, ""))]));
+    return sorted.filter((c) => shown.has(c.label));
+  }, [sorted, objects]);
+  const q = query.trim();
+  const shown = q ? sorted.filter((c) => c.label.includes(q)) : sorted;
+  const chip = (c: Choice) => (
+    <button key={c.id} className={`chip${picked?.id === c.id ? " chip--on" : ""}`} disabled={sent != null} onClick={() => setPicked(c)}>
+      {c.label}
+    </button>
+  );
+  return (
+    <>
+      <input
+        className="input"
+        type="search"
+        autoFocus
+        placeholder="搜索名称"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && shown.length === 1) setPicked(shown[0]);
+        }}
+      />
+      {!q && seen.length > 0 && (
+        <div className="panel__group">
+          <p className="small muted">本局出现过</p>
+          <div className="choices">{seen.map(chip)}</div>
+        </div>
+      )}
+      <div className="choices rulechoice__names">{shown.length ? shown.map(chip) : <p className="small muted">没有这个名称</p>}</div>
+      <button className="btn btn--wide btn--primary" disabled={!picked || sent != null} onClick={() => picked && onPick(picked.id)}>
+        {picked ? `确认：${picked.label}` : "确认"}
+      </button>
+    </>
   );
 }
 
