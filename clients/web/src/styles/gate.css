@@ -36,9 +36,17 @@
 }
 .import__text {
   width: 100%;
+  height: auto;
+  min-height: 10em;
+  padding: 10px 14px;
   font-family: ui-monospace, Menlo, monospace;
   font-size: 12.5px;
   resize: vertical;
+}
+.deck-copy {
+  flex-basis: 100%;
+  display: grid;
+  gap: 6px;
 }
 .lobby__row {
   display: flex;
