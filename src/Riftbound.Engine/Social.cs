@@ -1,3 +1,4 @@
+using System.Text;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
@@ -14,12 +15,22 @@ public enum FriendRequestResult
 public enum FriendResponseResult
 {
     Accepted,
+    AlreadyFriends,
     Declined,
     NotFound
 }
 
 public sealed record FriendRecord(string Handle, int Unread);
-public sealed record FriendRequestRecord(string From, string To, DateTimeOffset CreatedAtUtc);
+public sealed record DirectMessageWriteResult(long? MessageId = null, DirectMessageDto? Message = null, bool NotFriends = false);
+
+public static class SocialPair
+{
+    // PostgreSQL COLLATE "C" compares UTF-8 bytes. UTF-16 ordinal comparison
+    // differs for supplementary characters next to high BMP characters.
+    public static (string First, string Second) Ordered(string first, string second) =>
+        Encoding.UTF8.GetBytes(first).AsSpan().SequenceCompareTo(Encoding.UTF8.GetBytes(second)) < 0
+            ? (first, second) : (second, first);
+}
 
 public interface ISocialStore
 {
@@ -29,7 +40,9 @@ public interface ISocialStore
     ValueTask<bool> AreFriendsAsync(string owner, string other, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<FriendRecord>> ListFriendsAsync(string owner, CancellationToken cancellationToken);
     ValueTask<FriendRequestsDto> ListFriendRequestsAsync(string owner, CancellationToken cancellationToken);
-    ValueTask<(DirectMessageDto? Message, bool Duplicate, bool IsFriend)> SendDirectMessageAsync(string from, string to, string clientMessageId, string text, DateTimeOffset sentAtUtc, CancellationToken cancellationToken);
+    // Prepare runs only for a new send between friends. Returning null skips the write.
+    ValueTask<DirectMessageWriteResult> SendDirectMessageAsync(string from, string to, string clientMessageId,
+        Func<string?> prepareText, DateTimeOffset sentAtUtc, CancellationToken cancellationToken);
     ValueTask<DirectMessagesPageDto> GetDirectMessagesAsync(string owner, string other, long? beforeMessageId, int limit, CancellationToken cancellationToken);
     ValueTask MarkDirectMessagesReadAsync(string owner, string other, CancellationToken cancellationToken);
 }
@@ -37,9 +50,10 @@ public interface ISocialStore
 public sealed class InMemorySocialStore : ISocialStore
 {
     private readonly object gate = new();
-    private readonly HashSet<(string A, string B)> friends = new();
+    private readonly HashSet<(string First, string Second)> friends = new();
     private readonly Dictionary<(string From, string To), DateTimeOffset> requests = new();
-    private readonly List<StoredMessage> messages = [];
+    private readonly Dictionary<(string First, string Second), List<StoredMessage>> conversations = new();
+    private readonly Dictionary<(string From, string To, string ClientId), long> receiptIds = new();
     private long nextMessageId;
 
     public ValueTask<FriendRequestResult> RequestFriendAsync(string from, string to, DateTimeOffset createdAtUtc, CancellationToken cancellationToken)
@@ -64,9 +78,11 @@ public sealed class InMemorySocialStore : ISocialStore
         owner = Normalize(owner); requester = Normalize(requester);
         lock (gate)
         {
+            var pair = Pair(owner, requester);
             if (!requests.Remove((requester, owner)))
-                return ValueTask.FromResult(FriendResponseResult.NotFound);
-            if (accept) friends.Add(Pair(owner, requester));
+                return ValueTask.FromResult(accept && friends.Contains(pair)
+                    ? FriendResponseResult.AlreadyFriends : FriendResponseResult.NotFound);
+            if (accept) friends.Add(pair);
             return ValueTask.FromResult(accept ? FriendResponseResult.Accepted : FriendResponseResult.Declined);
         }
     }
@@ -86,9 +102,10 @@ public sealed class InMemorySocialStore : ISocialStore
         owner = Normalize(owner);
         lock (gate)
         {
-            var result = friends.Where(pair => pair.A == owner || pair.B == owner)
-                .Select(pair => pair.A == owner ? pair.B : pair.A)
-                .Select(handle => new FriendRecord(handle, messages.Count(message => message.To == owner && message.From == handle && !message.Read)))
+            var result = friends.Where(pair => pair.First == owner || pair.Second == owner)
+                .Select(pair => pair.First == owner ? pair.Second : pair.First)
+                .Select(handle => new FriendRecord(handle, conversations.GetValueOrDefault(Pair(owner, handle))
+                    ?.Count(message => message.Message.To == owner && !message.Read) ?? 0))
                 .OrderBy(friend => friend.Handle, StringComparer.Ordinal).ToArray();
             return ValueTask.FromResult<IReadOnlyList<FriendRecord>>(result);
         }
@@ -107,20 +124,30 @@ public sealed class InMemorySocialStore : ISocialStore
         }
     }
 
-    public ValueTask<(DirectMessageDto? Message, bool Duplicate, bool IsFriend)> SendDirectMessageAsync(string from, string to, string clientMessageId, string text, DateTimeOffset sentAtUtc, CancellationToken cancellationToken)
+    public ValueTask<DirectMessageWriteResult> SendDirectMessageAsync(string from, string to, string clientMessageId,
+        Func<string?> prepareText, DateTimeOffset sentAtUtc, CancellationToken cancellationToken)
     {
-        from = Normalize(from); to = Normalize(to);
+        from = Normalize(from);
+        to = Normalize(to);
         lock (gate)
         {
-            if (!friends.Contains(Pair(from, to))) return ValueTask.FromResult<(DirectMessageDto?, bool, bool)>((null, false, false));
-            var existing = messages.FirstOrDefault(message => message.From == from && message.To == to && message.ClientMessageId == clientMessageId);
-            if (existing is not null) return ValueTask.FromResult<(DirectMessageDto?, bool, bool)>((existing.ToDto(), true, true));
-            var stored = new StoredMessage(++nextMessageId, from, to, clientMessageId, text, sentAtUtc);
-            messages.Add(stored);
+            var receiptKey = (from, to, clientMessageId);
+            if (receiptIds.TryGetValue(receiptKey, out var receiptId))
+                return ValueTask.FromResult(new DirectMessageWriteResult(receiptId));
+
             var pair = Pair(from, to);
-            var pairMessages = messages.Where(message => Pair(message.From, message.To) == pair).OrderBy(message => message.Id).ToArray();
-            foreach (var old in pairMessages.Take(Math.Max(0, pairMessages.Length - 200))) messages.Remove(old);
-            return ValueTask.FromResult<(DirectMessageDto?, bool, bool)>((stored.ToDto(), false, true));
+            if (!friends.Contains(pair))
+                return ValueTask.FromResult(new DirectMessageWriteResult(NotFriends: true));
+
+            var text = prepareText();
+            if (text is null) return ValueTask.FromResult(new DirectMessageWriteResult());
+
+            var message = new DirectMessageDto(++nextMessageId, from, to, text, sentAtUtc);
+            if (!conversations.TryGetValue(pair, out var messages)) conversations.Add(pair, messages = []);
+            messages.Add(new StoredMessage(message));
+            receiptIds.Add(receiptKey, message.MessageId);
+            if (messages.Count > 200) messages.RemoveAt(0);
+            return ValueTask.FromResult(new DirectMessageWriteResult(message.MessageId, message));
         }
     }
 
@@ -129,9 +156,11 @@ public sealed class InMemorySocialStore : ISocialStore
         owner = Normalize(owner); other = Normalize(other); limit = Math.Clamp(limit, 1, 50);
         lock (gate)
         {
-            var query = messages.Where(message => Pair(message.From, message.To) == Pair(owner, other));
-            if (beforeMessageId is { } before) query = query.Where(message => message.Id < before);
-            var selected = query.OrderByDescending(message => message.Id).Take(limit).Select(message => message.ToDto()).ToArray();
+            if (!conversations.TryGetValue(Pair(owner, other), out var messages))
+                return ValueTask.FromResult(new DirectMessagesPageDto([], null));
+            var selected = Enumerable.Reverse(messages).Select(stored => stored.Message)
+                .Where(message => beforeMessageId is null || message.MessageId < beforeMessageId)
+                .Take(limit).ToArray();
             return ValueTask.FromResult(new DirectMessagesPageDto(selected, selected.Length == limit ? selected[^1].MessageId : null));
         }
     }
@@ -141,23 +170,18 @@ public sealed class InMemorySocialStore : ISocialStore
         owner = Normalize(owner); other = Normalize(other);
         lock (gate)
         {
-            foreach (var message in messages.Where(message => message.From == other && message.To == owner)) message.Read = true;
+            if (conversations.TryGetValue(Pair(owner, other), out var messages))
+                foreach (var message in messages.Where(message => message.Message.To == owner)) message.Read = true;
         }
         return ValueTask.CompletedTask;
     }
 
     private static string Normalize(string handle) => PlayerIdentityService.NormalizeHandle(handle);
-    private static (string A, string B) Pair(string first, string second) => string.CompareOrdinal(first, second) < 0 ? (first, second) : (second, first);
+    private static (string First, string Second) Pair(string first, string second) => SocialPair.Ordered(first, second);
 
-    private sealed class StoredMessage(long id, string from, string to, string clientMessageId, string text, DateTimeOffset sentAtUtc)
+    private sealed class StoredMessage(DirectMessageDto message)
     {
-        public long Id { get; } = id;
-        public string From { get; } = from;
-        public string To { get; } = to;
-        public string ClientMessageId { get; } = clientMessageId;
-        public string Text { get; } = text;
-        public DateTimeOffset SentAtUtc { get; } = sentAtUtc;
+        public DirectMessageDto Message { get; } = message;
         public bool Read { get; set; }
-        public DirectMessageDto ToDto() => new(Id, From, To, Text, SentAtUtc);
     }
 }

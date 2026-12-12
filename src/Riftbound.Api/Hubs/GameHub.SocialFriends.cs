@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.AspNetCore.SignalR;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -21,6 +20,7 @@ public sealed partial class GameHub
         if (result == FriendRequestResult.UnknownHandle) return new(false, target, ErrorCodes.UnknownHandle, "找不到该账号。");
         if (result == FriendRequestResult.BecameFriends)
         {
+            logger?.LogInformation("Friendship added {PlayerId} {FriendHandle}", owner, target);
             await Clients.Group(SocialLobby.AccountGroup(owner)).FriendAdded(new(target));
             await Clients.Group(SocialLobby.AccountGroup(target)).FriendAdded(new(owner));
         }
@@ -37,9 +37,10 @@ public sealed partial class GameHub
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);
         var changed = await socialStore.RespondFriendAsync(owner, target, accept, Context.ConnectionAborted);
-        if (changed == FriendResponseResult.NotFound) return new(false, target, ErrorCodes.UnknownHandle, "找不到该申请。");
+        if (accept && changed == FriendResponseResult.NotFound) return new(false, target, ErrorCodes.UnknownHandle, "找不到该申请。");
         if (changed == FriendResponseResult.Accepted)
         {
+            logger?.LogInformation("Friendship added {PlayerId} {FriendHandle}", owner, target);
             await Clients.Group(SocialLobby.AccountGroup(owner)).FriendAdded(new(target));
             await Clients.Group(SocialLobby.AccountGroup(target)).FriendAdded(new(owner));
         }
@@ -51,9 +52,12 @@ public sealed partial class GameHub
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);
-        await socialStore.RemoveFriendAsync(owner, target, Context.ConnectionAborted);
-        await Clients.Group(SocialLobby.AccountGroup(owner)).FriendRemoved(new(target));
-        await Clients.Group(SocialLobby.AccountGroup(target)).FriendRemoved(new(owner));
+        if (await socialStore.RemoveFriendAsync(owner, target, Context.ConnectionAborted))
+        {
+            logger?.LogInformation("Friendship removed {PlayerId} {FriendHandle}", owner, target);
+            await Clients.Group(SocialLobby.AccountGroup(owner)).FriendRemoved(new(target));
+            await Clients.Group(SocialLobby.AccountGroup(target)).FriendRemoved(new(owner));
+        }
         return new(true, target, null, null);
     }
 
@@ -67,12 +71,17 @@ public sealed partial class GameHub
             using var lobbyEntry = await socialLobby.EnterAsync(Context.ConnectionAborted);
             foreach (var row in rows) statuses[row.Handle] = socialLobby.Status(row.Handle);
         }
+        var handles = rows.Select(row => row.Handle).ToArray();
+        var season = LadderRules.SeasonAt((clock ?? TimeProvider.System).GetUtcNow());
+        var standings = ladder is null || handles.Length == 0 ? null
+            : await ladder.GetStandingsAsync(season.Id, handles, Context.ConnectionAborted);
         var result = new List<FriendDto>(rows.Count);
         foreach (var row in rows)
         {
-            var profile = await ProfileAsync(row.Handle);
-            result.Add(new(row.Handle, statuses.GetValueOrDefault(row.Handle, "OFFLINE"), profile.AvatarCardNo,
-                profile.Tier, profile.Rating, row.Unread));
+            var standing = standings?.GetValueOrDefault(row.Handle);
+            var rating = standing?.Rating ?? LadderRules.StartingRating;
+            result.Add(new(row.Handle, statuses.GetValueOrDefault(row.Handle, "OFFLINE"), standing?.AvatarCardNo,
+                LadderRules.Tier(rating, standing?.Rank), rating, row.Unread));
         }
         return new(result);
     }
@@ -88,17 +97,11 @@ public sealed partial class GameHub
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(toHandle);
-        if (!await socialStore.AreFriendsAsync(owner, target, Context.ConnectionAborted))
-            return new(false, null, ErrorCodes.NotFriends, "只能给好友发送私聊。");
-        var (receipt, isRetry) = (directMessageChat ?? DefaultDirectMessageChat).Prepare(owner, target, clientMessageId, text);
-        if (!receipt.Accepted) return new(false, null, receipt.ErrorCode, receipt.ErrorMessage);
-        var (message, duplicate, isFriend) = await socialStore.SendDirectMessageAsync(owner, target, clientMessageId, RoomChat.Clean(text),
-            (clock ?? TimeProvider.System).GetUtcNow(), Context.ConnectionAborted);
-        if (!isFriend) return new(false, null, ErrorCodes.NotFriends, "只能给好友发送私聊。");
-        if (message is null) return new(false, null, ErrorCodes.UnsupportedCommand, "私聊发送失败。");
-        if (!duplicate && !isRetry)
+        var (receipt, message) = await (directMessageChat ?? DefaultDirectMessageChat)
+            .SendAsync(socialStore, owner, target, clientMessageId, text, Context.ConnectionAborted);
+        if (message is not null)
             await Clients.Groups([SocialLobby.AccountGroup(owner), SocialLobby.AccountGroup(target)]).DirectMessage(message);
-        return new(true, message.MessageId, null, null);
+        return receipt;
     }
 
     public async Task<DirectMessagesPageDto> GetDirectMessages(string handle, long? beforeMessageId, int limit)
@@ -120,13 +123,5 @@ public sealed partial class GameHub
             return new(false, target, ErrorCodes.NotFriends, "只能读取好友私聊。");
         await socialStore.MarkDirectMessagesReadAsync(owner, target, Context.ConnectionAborted);
         return new(true, target, null, null);
-    }
-
-    private async Task<(string? AvatarCardNo, string Tier, int Rating)> ProfileAsync(string handle)
-    {
-        var season = LadderRules.SeasonAt((clock ?? TimeProvider.System).GetUtcNow());
-        var standing = ladder is null ? null : (await ladder.GetStandingsAsync(season.Id, [handle], Context.ConnectionAborted)).GetValueOrDefault(handle);
-        var rating = standing?.Rating ?? LadderRules.StartingRating;
-        return (standing?.AvatarCardNo, LadderRules.Tier(rating, standing?.Rank), rating);
     }
 }

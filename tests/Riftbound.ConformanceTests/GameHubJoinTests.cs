@@ -17987,7 +17987,8 @@ public sealed partial class GameHubJoinTests
 
     private sealed class RecordingGameClient(
         Action<WsServerMessage>? forwardChat = null,
-        Action<WsServerMessage>? forwardPing = null) : IGameClient
+        Action<WsServerMessage>? forwardPing = null,
+        Func<DirectMessageDto, Task>? forwardDirectMessage = null) : IGameClient
     {
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
@@ -18031,7 +18032,11 @@ public sealed partial class GameHubJoinTests
         public Task FriendRequest(FriendRequestEventDto message) { FriendRequests.Add(message); return Task.CompletedTask; }
         public Task FriendAdded(FriendHandleDto message) { FriendsAdded.Add(message); return Task.CompletedTask; }
         public Task FriendRemoved(FriendHandleDto message) { FriendsRemoved.Add(message); return Task.CompletedTask; }
-        public Task DirectMessage(DirectMessageDto message) { DirectMessages.Add(message); return Task.CompletedTask; }
+        public Task DirectMessage(DirectMessageDto message)
+        {
+            DirectMessages.Add(message);
+            return forwardDirectMessage?.Invoke(message) ?? Task.CompletedTask;
+        }
 
         public Task Joined(WsServerMessage message)
         {
@@ -18094,7 +18099,6 @@ public sealed partial class GameHubJoinTests
         public RecordingGameClient GroupClient { get; } = new();
 
         public string? EventViewer { set => GroupClient.EventViewer = value; }
-        public Func<IReadOnlyList<string>, IGameClient>? RouteGroups { get; set; }
 
         public IGameClient All => GroupClient;
 
@@ -18112,7 +18116,7 @@ public sealed partial class GameHubJoinTests
 
         public IGameClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => GroupClient;
 
-        public IGameClient Groups(IReadOnlyList<string> groupNames) => RouteGroups?.Invoke(groupNames) ?? routeGroups?.Invoke(groupNames) ?? GroupClient;
+        public IGameClient Groups(IReadOnlyList<string> groupNames) => routeGroups?.Invoke(groupNames) ?? GroupClient;
 
         public IGameClient OthersInGroup(string groupName) => GroupClient;
 
