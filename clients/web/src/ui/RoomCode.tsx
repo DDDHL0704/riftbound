@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
  * Copies `text`. The clipboard API needs a secure page, which a LAN or Tailscale address over plain http is not;
  * there the old copy command still works through a hidden text area.
  */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);
