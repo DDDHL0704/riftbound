@@ -16,9 +16,11 @@ internal sealed class RankedMatchmakingService(
             {
                 while (!stoppingToken.IsCancellationRequested)
                 {
-                    using var entry = await lobby.EnterAsync(stoppingToken);
+                    using var operation = await sessions.EnterPlayerOperationAsync(stoppingToken);
                     if (await queue.MatchWaitingAsync(stoppingToken) is not { } match) break;
-                    await lobby.MatchmakingAsync(match, ranked: true, sessions, hub.Clients);
+                    var room = await sessions.FindAsync(match.RoomId!, stoppingToken);
+                    using (await lobby.EnterAsync(stoppingToken))
+                        await lobby.MatchmakingAsync(match, ranked: true, room, hub.Clients);
                     await hub.Clients.Group(GameHub.MatchmakingPlayerGroup(match.PlayerId, ranked: true))
                         .Matchmaking(GameHub.MatchmakingMessage(match, match.PlayerId));
                     await hub.Clients.Group(GameHub.MatchmakingPlayerGroup(match.OpponentPlayerId!, ranked: true))

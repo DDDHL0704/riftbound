@@ -112,10 +112,27 @@ internal static class PlayerAccountsSqlAcceptance
             Check(await store.CountRecentAsync(reporter, DateTimeOffset.UtcNow.AddHours(-1), default) == 1,
                 "PostgreSQL report retry inserted a duplicate row.");
             var reportId = first.Report!.Id;
-            Check(await store.ResolveAsync(reportId, "admin", "handled", default),
+            var second = await store.AddAsync("report-room", reporter, 5, "{}", "another issue", "v1", "client-report-2",
+                DateTimeOffset.UtcNow.AddHours(-1), default);
+            await using (var tie = dataSource.CreateCommand(
+                "update issue_reports set created_at = now() + interval '1 minute' where reporter = @reporter"))
+            {
+                tie.Parameters.AddWithValue("reporter", reporter);
+                await tie.ExecuteNonQueryAsync();
+            }
+
+            var firstPage = await store.ListAsync(false, 0, 1, default);
+            var secondPage = await store.ListAsync(false, 1, 1, default);
+            Check(firstPage.Single().Id == second.Report!.Id && secondPage.Single().Id == reportId,
+                "PostgreSQL report pages did not break timestamp ties by descending ID.");
+            Check(firstPage.Single().PromptJson is null && secondPage.Single().PromptJson is null,
+                "PostgreSQL report summaries loaded the prompt.");
+            Check(await store.ResolveAsync(second.Report!.Id, "admin", "handled", default),
                 "PostgreSQL report could not be resolved.");
-            var resolved = await store.GetAsync(reportId, default);
-            Check(resolved is { Resolved: true, ResolvedBy: "admin", Resolution: "handled" },
+            Check((await store.ListAsync(true, 0, 1, default)).Single().Id == reportId,
+                "PostgreSQL report pages did not filter resolved reports before paging.");
+            var resolved = await store.GetAsync(second.Report!.Id, default);
+            Check(resolved is { Resolved: true, ResolvedBy: "admin", Resolution: "handled", PromptJson: "{}" },
                 "PostgreSQL report resolution was not persisted.");
         }
         finally

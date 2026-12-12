@@ -16,9 +16,11 @@ internal sealed class QuickMatchmakingService(
             {
                 while (!stoppingToken.IsCancellationRequested)
                 {
-                    using var entry = await lobby.EnterAsync(stoppingToken);
+                    using var operation = await sessions.EnterPlayerOperationAsync(stoppingToken);
                     if (await queue.MatchWaitingAsync(stoppingToken) is not { } match) break;
-                    await lobby.MatchmakingAsync(match, ranked: false, sessions, hub.Clients);
+                    var room = await sessions.FindAsync(match.RoomId!, stoppingToken);
+                    using (await lobby.EnterAsync(stoppingToken))
+                        await lobby.MatchmakingAsync(match, ranked: false, room, hub.Clients);
                     await hub.Clients.Group(GameHub.MatchmakingPlayerGroup(match.PlayerId, ranked: false))
                         .Matchmaking(GameHub.MatchmakingMessage(match, match.PlayerId));
                     await hub.Clients.Group(GameHub.MatchmakingPlayerGroup(match.OpponentPlayerId!, ranked: false))

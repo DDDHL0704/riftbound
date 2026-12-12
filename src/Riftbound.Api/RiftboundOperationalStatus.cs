@@ -22,8 +22,8 @@ internal sealed record RiftboundOperationalSnapshot(
     int ConfiguredCorsOriginCount,
     bool DevelopmentLoopbackCorsFallback,
     IReadOnlyList<RiftboundDependencyStatus> Dependencies,
-    int ActiveMatches = 0,
-    int MaxActiveMatches = 0);
+    int ActiveMatches,
+    int MaxActiveMatches);
 
 internal static class RiftboundOperationalStatus
 {
@@ -33,7 +33,7 @@ internal static class RiftboundOperationalStatus
     internal static RiftboundOperationalSnapshot Build(
         IConfiguration configuration,
         IHostEnvironment environment,
-        int activeMatches = 0)
+        int activeMatches)
     {
         var redisConnectionString = ResolveRedisBackplaneConnectionString(configuration);
         var redisBackplaneConfigured = !string.IsNullOrWhiteSpace(redisConnectionString);
@@ -52,6 +52,8 @@ internal static class RiftboundOperationalStatus
             MetricsEnabled: MetricsEnabled(configuration),
             ConfiguredCorsOriginCount: ResolveDevUiOrigins(configuration).Count,
             DevelopmentLoopbackCorsFallback: environment.IsDevelopment(),
+            ActiveMatches: activeMatches,
+            MaxActiveMatches: Math.Max(0, configuration.GetValue<int>("Riftbound:Rooms:MaxActive")),
             Dependencies:
             [
                 new RiftboundDependencyStatus(

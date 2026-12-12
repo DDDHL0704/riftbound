@@ -14,6 +14,6 @@ create table if not exists issue_reports (
  resolution text null,
  unique (reporter, client_report_id)
 );
-create index if not exists idx_issue_reports_created on issue_reports(created_at desc);
+create index if not exists idx_issue_reports_created_id on issue_reports(created_at desc, id desc);
 create index if not exists idx_issue_reports_reporter_created on issue_reports(reporter, created_at desc);
-create index if not exists idx_issue_reports_open_created on issue_reports(created_at desc) where not resolved;
+create index if not exists idx_issue_reports_open_created_id on issue_reports(created_at desc, id desc) where not resolved;

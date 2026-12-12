@@ -5,7 +5,7 @@ public sealed record IssueReportRecord(
     string RoomId,
     string Reporter,
     long EventSequence,
-    string PromptJson,
+    string? PromptJson,
     string Text,
     string ClientVersion,
     DateTimeOffset CreatedAtUtc,
@@ -28,7 +28,7 @@ public interface IIssueReportStore
         DateTimeOffset rateLimitSince,
         CancellationToken cancellationToken);
 
-    ValueTask<IReadOnlyList<IssueReportRecord>> ListAsync(bool onlyOpen, CancellationToken cancellationToken);
+    ValueTask<IReadOnlyList<IssueReportRecord>> ListAsync(bool onlyOpen, int page, int pageSize, CancellationToken cancellationToken);
 
     ValueTask<IssueReportRecord?> GetAsync(long id, CancellationToken cancellationToken);
 
@@ -86,13 +86,20 @@ public sealed class InMemoryIssueReportStore : IIssueReportStore
         }
     }
 
-    public ValueTask<IReadOnlyList<IssueReportRecord>> ListAsync(bool onlyOpen, CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<IssueReportRecord>> ListAsync(bool onlyOpen, int page, int pageSize, CancellationToken cancellationToken)
     {
         lock (gate)
         {
+            var safePageSize = Math.Clamp(pageSize, 1, 100);
+            var offset = (long)Math.Max(0, page) * safePageSize;
+            if (offset >= records.Count) return ValueTask.FromResult<IReadOnlyList<IssueReportRecord>>([]);
             IReadOnlyList<IssueReportRecord> reports = records
                 .Where(report => !onlyOpen || !report.Resolved)
                 .OrderByDescending(report => report.CreatedAtUtc)
+                .ThenByDescending(report => report.Id)
+                .Skip((int)offset)
+                .Take(safePageSize)
+                .Select(report => report with { PromptJson = null })
                 .ToArray();
             return ValueTask.FromResult(reports);
         }

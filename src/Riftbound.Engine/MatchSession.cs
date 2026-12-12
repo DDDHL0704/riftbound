@@ -6358,7 +6358,7 @@ public sealed partial class MatchSession : IMatchSession
             throw new MatchSessionException(ErrorCodes.InvalidReconnectToken, "重连令牌无效。");
         }
 
-        return await RotateReconnectTokenAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false);
+        return await RotateVerifiedReconnectTokenAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false);
     }
 
     public SnapshotDto SnapshotFor(string playerId)

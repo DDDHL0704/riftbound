@@ -45,6 +45,7 @@ public static class DevelopmentMatchEndpoints
         if (!environment.IsDevelopment()) return Results.NotFound();
         var playerId = PlayerIdentityService.NormalizeHandle(request.PlayerId);
         if (playerId.Length == 0) return Error(400, "PLAYER_ID_REQUIRED", "请提供玩家名称。");
+        using var operation = await sessions.EnterPlayerOperationAsync(cancellationToken).ConfigureAwait(false);
         if (!await HasVerifiedIdentityAsync(identity, playerId, httpRequest, cancellationToken).ConfigureAwait(false))
             return Error(401, ErrorCodes.AuthenticationRequired, "请使用已注册的玩家凭证。");
         var store = services.GetService<IDevelopmentMatchStore>();
@@ -137,10 +138,10 @@ public static class DevelopmentMatchEndpoints
         if (!match.UsesCurrentRuleInputs || match.State?.Seats.ContainsKey(playerId) != true) return false;
         try
         {
-            await sessions.GetOrCreateAsync(match.RoomId, cancellationToken).ConfigureAwait(false);
+            await sessions.RequirePlayerRoomAsync(match.RoomId, playerId, cancellationToken).ConfigureAwait(false);
             return true;
         }
-        catch (MatchSessionException exception) when (exception.Code is ErrorCodes.RecoveryInconsistent or ErrorCodes.MatchNotFound)
+        catch (MatchSessionException exception) when (exception.Code is ErrorCodes.RecoveryInconsistent or ErrorCodes.MatchNotFound or ErrorCodes.PlayerNotInRoom)
         {
             return false;
         }
