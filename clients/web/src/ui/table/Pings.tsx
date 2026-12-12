@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { createPortal } from "react-dom";
 import { client, type TablePing } from "../../net/client";
 import type { Snapshot } from "../../game/types";
-import { pressed, SHORTCUTS, typing } from "./shortcuts";
+import { hasShortcutLayer, pressed, SHORTCUTS, typing } from "./shortcuts";
 
 /*
  * Table pings: Alt/Option+click, or G with the pointer on it, marks a public card, battlefield or chain item, and a
@@ -62,7 +62,7 @@ function usePingInput(snapshot: Snapshot) {
     };
     // Captured ahead of the card's own handlers: with Alt held a press neither plays, picks nor drags the card.
     const onPress = (e: MouseEvent) => {
-      if (!e.altKey || e.button !== 0 || !(e.target instanceof Element) || !e.target.closest(SPOT)) return;
+      if (!e.altKey || hasShortcutLayer() || e.button !== 0 || !(e.target instanceof Element) || !e.target.closest(SPOT)) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.type === "click") ping(e.target);

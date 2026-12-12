@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { pressed, SHORTCUTS, type Shortcut } from "./table/shortcuts";
+import { SHORTCUTS, useShortcutLayer, type Shortcut } from "./table/shortcuts";
 
 /*
  * The cheat sheet: for players who know the game, every region's mouse use and keys at once. The table dims, each
@@ -161,8 +161,7 @@ export function Cheatsheet({ onClose }: { onClose: () => void }) {
   const [regions, setRegions] = useState<{ spot: Spot; box: Box }[]>([]);
   const [notes, setNotes] = useState<Box[] | null>(null);
   const refs = useRef<(HTMLParagraphElement | null)[]>([]);
-  const close = useRef(onClose);
-  close.current = onClose;
+  useShortcutLayer(true, onClose, SHORTCUTS.help);
 
   useLayoutEffect(() => {
     const look = () => {
@@ -179,20 +178,6 @@ export function Cheatsheet({ onClose }: { onClose: () => void }) {
     if (notes || !regions.length) return;
     setNotes(layout(regions, refs.current.slice(0, regions.length).map((el) => ({ w: el?.offsetWidth ?? 0, h: el?.offsetHeight ?? 0 }))));
   }, [regions, notes]);
-
-  // While open, the keys belong to the sheet: "?" and Esc close it, and nothing reaches the table's hotkeys.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      e.stopPropagation();
-      if (pressed(e, SHORTCUTS.help) || pressed(e, SHORTCUTS.cancel)) {
-        e.preventDefault();
-        close.current();
-      } else if (pressed(e, SHORTCUTS.pass)) e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
 
   return createPortal(
     <div

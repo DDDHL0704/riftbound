@@ -142,13 +142,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   useEffect(() => {
     if (!settings) return;
     const close = () => setSettings(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("click", close);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("click", close);
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("click", close);
   }, [settings]);
 
   if (editing)

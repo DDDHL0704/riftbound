@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { client, type ChatLine } from "../net/client";
+import { useChatDraft } from "./useChatDraft";
+import { useShortcutLayer } from "./table/shortcuts";
 
 /*
  * Room chat as bullet comments: each line flies once across the upper half of the board, the
@@ -54,10 +56,10 @@ const PHRASES = ["你好", "稍等", "好牌", "打得好", "谢谢", "抱歉", 
  * The button beside it opens the ready-made phrases; a refused one (too fast) toasts like a typed line.
  */
 export function ChatBox() {
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
+  const { text, setText, submit } = useChatDraft((line) => client.sendChat(line));
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLFormElement>(null);
+  useShortcutLayer(open, () => setOpen(false));
 
   // The phrase list closes on any press outside the chat box.
   useEffect(() => {
@@ -69,28 +71,12 @@ export function ChatBox() {
     return () => window.removeEventListener("pointerdown", away);
   }, [open]);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const line = text.trim();
-    if (!line || sending) return;
-    setSending(true);
-    // Keep the text when the server refuses it (too long, too fast), so it can be fixed and sent again.
-    if (await client.sendChat(line)) setText("");
-    setSending(false);
-  };
   const quick = (line: string) => {
     setOpen(false);
     void client.sendChat(line);
   };
   return (
-    <form
-      ref={box}
-      className="chatbox"
-      onSubmit={submit}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") setOpen(false);
-      }}
-    >
+    <form ref={box} className="chatbox" onSubmit={submit}>
       <input
         value={text}
         maxLength={40}
@@ -99,7 +85,7 @@ export function ChatBox() {
         enterKeyHint="send"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Escape") e.currentTarget.blur();
+          if (!open && !e.nativeEvent.isComposing && e.key === "Escape") e.currentTarget.blur();
         }}
       />
       <button type="button" className="chatbox__more" aria-label="常用语" aria-expanded={open} onClick={() => setOpen(!open)}>

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { cardInfo, keywordReminder, tokenizeEffect, useCards } from "../../game/cards";
 import { searchCards } from "../../game/cardSearch";
 import { EffectText, PeekImage } from "../Card";
-import { pressed, SHORTCUTS } from "./shortcuts";
+import { pressed, SHORTCUTS, useShortcutLayer } from "./shortcuts";
 
 /*
  * Look up any card mid-match: ⌘K / Ctrl+K or "/" opens the search over the public catalog. ↑↓ (or the pointer)
@@ -59,30 +59,10 @@ export function CardSearch({ onPin, onClose }: { onPin: (cardNo: string) => void
   const [active, setActive] = useState(0);
   const { hits, total } = useMemo(() => searchCards(cards, query, SHOWN), [cards, query]);
   const list = useRef<HTMLUListElement>(null);
-  const live = useRef({ hits, active, onPin, onClose });
-  live.current = { hits, active, onPin, onClose };
-
-  // While open the keys belong to the search: letters go to its field, and none of them reach the table's hotkeys
-  // (Esc would also cancel a half-built play, Space would pass).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      e.stopPropagation();
-      if (e.isComposing) return;
-      const { hits, active, onPin, onClose } = live.current;
-      if (pressed(e, SHORTCUTS.cancel) || ((e.metaKey || e.ctrlKey) && pressed(e, SHORTCUTS.search))) {
-        e.preventDefault();
-        onClose();
-      } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && hits.length) {
-        e.preventDefault();
-        setActive((active + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length);
-      } else if (pressed(e, SHORTCUTS.confirm) && hits[active]) {
-        e.preventDefault();
-        onPin(hits[active]);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  const input = useRef<HTMLInputElement>(null);
+  useShortcutLayer(true, onClose);
+  // Focus after saving the opener, so Esc can return to the search button.
+  useEffect(() => input.current?.focus(), []);
 
   useEffect(() => {
     list.current?.children[active]?.scrollIntoView({ block: "nearest" });
@@ -96,7 +76,20 @@ export function CardSearch({ onPin, onClose }: { onPin: (cardNo: string) => void
         <div className="cardsearch__side">
           <input
             className="cardsearch__input"
-            autoFocus
+            ref={input}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if ((e.metaKey || e.ctrlKey) && pressed(e, SHORTCUTS.search)) {
+                e.preventDefault();
+                onClose();
+              } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && hits.length) {
+                e.preventDefault();
+                setActive((active + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length);
+              } else if (pressed(e, SHORTCUTS.confirm) && hits[active]) {
+                e.preventDefault();
+                onPin(hits[active]);
+              }
+            }}
             value={query}
             placeholder="卡名、卡牌文本、类型或领域"
             aria-controls="cardsearch-results"
