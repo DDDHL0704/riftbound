@@ -67,7 +67,8 @@
 .online {
   display: flex;
   flex-direction: column;
-  flex: 0 1 auto;
+  /* A full chat must not shrink the player list (and its invitation button) to zero. */
+  flex: none;
   max-height: 48%;
   min-height: 0;
   padding: 16px 16px 12px;
@@ -297,6 +298,11 @@
 .invite__actions .btn {
   flex: 1;
 }
+.invite__seconds {
+  display: none;
+  margin-left: 8px;
+  white-space: nowrap;
+}
 /* Runs out with the invitation. */
 .invite__time {
   position: absolute;
@@ -328,6 +334,13 @@
 @media (prefers-reduced-motion: reduce) {
   .invite {
     animation: none;
+  }
+  .invite__time {
+    display: none;
+    animation: none;
+  }
+  .invite__seconds {
+    display: inline;
   }
 }
 @media (max-width: 760px) {

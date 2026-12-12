@@ -166,15 +166,6 @@ export function tokenizeEffect(effect: string): EffectToken[] {
   return out;
 }
 
-export function isUnit(tags: string[] | undefined) {
-  return Boolean(tags?.includes("CARD_TYPE:UNIT"));
-}
-
-export function colorOf(tags: string[] | undefined) {
-  const tag = tags?.find((t) => t.startsWith("COLOR:") && !isNeutralColor(t.slice(6)));
-  return tag ? tag.slice(6) : "colorless";
-}
-
 /** Rune payment choices arrive labelled by card number ("回收符文支付：OGN·089/298"); name the rune instead. */
 export function paymentChoiceLabel(id: string, raw: string, objects: Record<string, GameObject>) {
   const label = nameObjectIds(raw, objects);

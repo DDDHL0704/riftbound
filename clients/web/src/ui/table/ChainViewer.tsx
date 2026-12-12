@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { cardInfo, cardName } from "../../game/cards";
 import type { GameObject, Snapshot, StackItem } from "../../game/types";
 import { EffectText, type HoverHandler } from "../Card";
-import { pressed, SHORTCUTS, typing } from "./shortcuts";
+import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./shortcuts";
 
 type Entry = {
   key: string;
@@ -132,6 +132,7 @@ export function ChainViewer({
 }) {
   const list = entries(snapshot, objects, meId, oppName);
   const shown = open && list.length > 0;
+  useShortcutLayer(shown, onClose, SHORTCUTS.chain);
 
   useEffect(() => {
     if (open && !list.length) onClose();
