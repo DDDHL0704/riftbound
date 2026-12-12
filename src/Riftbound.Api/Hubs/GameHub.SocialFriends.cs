@@ -8,8 +8,11 @@ public sealed partial class GameHub
 {
     private static readonly DirectMessageChat DefaultDirectMessageChat = new(TimeProvider.System);
 
+    // Social writes share the rename gate so a request already in flight
+    // cannot put the old handle back after the account and its records move.
     public async Task<FriendReceiptDto> RequestFriend(string handle)
     {
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);
@@ -33,6 +36,7 @@ public sealed partial class GameHub
 
     public async Task<FriendReceiptDto> RespondFriend(string handle, bool accept)
     {
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);
@@ -49,6 +53,7 @@ public sealed partial class GameHub
 
     public async Task<FriendReceiptDto> RemoveFriend(string handle)
     {
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);
@@ -94,6 +99,7 @@ public sealed partial class GameHub
 
     public async Task<DirectMessageReceiptDto> SendDirectMessage(string toHandle, string clientMessageId, string text)
     {
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(toHandle);
@@ -116,6 +122,7 @@ public sealed partial class GameHub
 
     public async Task<FriendReceiptDto> MarkDirectMessagesRead(string handle)
     {
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);

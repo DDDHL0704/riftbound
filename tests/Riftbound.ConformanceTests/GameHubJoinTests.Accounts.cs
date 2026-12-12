@@ -223,6 +223,66 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task AdminRenameMovesFriendshipsRequestsAndMessageReceiptsInMemory()
+    {
+        const string key = "rename-social-account-key";
+        const string oldName = "alice";
+        const string newName = "zara";
+        var identityStore = new InMemoryPlayerIdentityStore();
+        var identity = new PlayerIdentityService(identityStore);
+        foreach (var handle in new[] { "admin", oldName, "bob", "charlie", "dana" })
+            await identity.RegisterAsync(handle, key, default);
+        var store = new InMemorySocialStore();
+        var connections = new PlayerConnections();
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Riftbound:Admin:Handles:0"] = "admin" }).Build();
+        var lobby = new SocialLobby(TimeProvider.System);
+        var admin = Connect("admin");
+        var alice = Connect(oldName);
+        var bob = Connect("bob");
+        foreach (var (hub, handle) in new[] { (admin, "admin"), (alice, oldName), (bob, "bob") })
+            Assert.True((await hub.SignIn(handle, key)).Authenticated);
+
+        var sentAt = DateTimeOffset.UnixEpoch;
+        await store.RequestFriendAsync(oldName, "bob", sentAt, default);
+        await store.RespondFriendAsync("bob", oldName, true, default);
+        await store.RequestFriendAsync("charlie", oldName, sentAt, default);
+        await store.RequestFriendAsync(oldName, "dana", sentAt, default);
+        var outgoing = await alice.SendDirectMessage("bob", "outgoing", "one");
+        Assert.True(outgoing.Accepted);
+        Assert.True((await bob.MarkDirectMessagesRead(oldName)).Accepted);
+        var incoming = await bob.SendDirectMessage(oldName, "incoming", "two");
+        Assert.True(incoming.Accepted);
+
+        Assert.True((await admin.AdminRename(oldName, newName)).Accepted);
+        Assert.Equal(ErrorCodes.AccountRequired, (await alice.SendDirectMessage("bob", "after", "old")).ErrorCode);
+        var renamed = Connect(newName);
+        Assert.True((await renamed.SignIn(newName, key)).Authenticated);
+        Assert.Equal(newName, Assert.Single((await bob.ListFriends()).Friends).Handle);
+        Assert.Equal(0, Assert.Single((await bob.ListFriends()).Friends).Unread);
+        Assert.Equal(1, Assert.Single((await renamed.ListFriends()).Friends).Unread);
+        var requests = await renamed.ListFriendRequests();
+        Assert.Equal(new FriendRequestDto("charlie", sentAt), Assert.Single(requests.Incoming));
+        Assert.Equal(new FriendRequestDto("dana", sentAt), Assert.Single(requests.Outgoing));
+        Assert.Equal(newName, Assert.Single((await store.ListFriendRequestsAsync("charlie", default)).Outgoing).Handle);
+        Assert.Equal(newName, Assert.Single((await store.ListFriendRequestsAsync("dana", default)).Incoming).Handle);
+
+        var history = (await renamed.GetDirectMessages("bob", null, 50)).Messages;
+        Assert.Collection(history,
+            message => Assert.Equal((incoming.MessageId, "bob", newName, "two"), ((long?)message.MessageId, message.From, message.To, message.Text)),
+            message => Assert.Equal((outgoing.MessageId, newName, "bob", "one"), ((long?)message.MessageId, message.From, message.To, message.Text)));
+        Assert.Equal(outgoing, await renamed.SendDirectMessage("bob", "outgoing", "retry"));
+        Assert.Equal(incoming, await bob.SendDirectMessage(newName, "incoming", "retry"));
+        Assert.Empty(await store.ListFriendsAsync(oldName, default));
+        Assert.Empty((await store.GetDirectMessagesAsync("bob", oldName, null, 50, default)).Messages);
+
+        GameHub Connect(string handle) => CreateHub(new RecordingHubClients(), new RecordingGroupManager(), handle, registry,
+            configuration: config, playerIdentity: identity, playerIdentityStore: identityStore, playerConnections: connections,
+            socialLobby: lobby, socialStore: store);
+    }
+
+    [Fact]
     public async Task AdminReportDetailContainsOnlyTheReportersLiveMulliganPrompt()
     {
         const string roomId = "report-mulligan";

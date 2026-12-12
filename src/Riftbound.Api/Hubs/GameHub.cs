@@ -184,6 +184,8 @@ public sealed partial class GameHub(
                 await ladderStore.RenamePlayerAsync(oldName, newName, CancellationToken.None);
             if (issueReports is not null)
                 await issueReports.RenameReporterAsync(oldName, newName, CancellationToken.None);
+            if (socialStore is not null)
+                await socialStore.RenamePlayerAsync(oldName, newName, CancellationToken.None);
             await DisconnectPlayerAsync(oldName, "账号已改名，请用新名字重新登录。");
             if (matchmakingQueue is not null) await matchmakingQueue.CancelAsync(oldName, CancellationToken.None);
             if (rankedQueue is not null) await rankedQueue.CancelAsync(oldName, CancellationToken.None);
@@ -590,8 +592,9 @@ public sealed partial class GameHub(
         string? playerId;
         using (await EnterSocialLobbyAsync(CancellationToken.None))
         {
+            var account = AccountHandle;
             playerId = playerConnections?.Disconnect(Context.ConnectionId);
-            if (socialLobby is not null && AccountHandle is { } account)
+            if (socialLobby is not null && account is not null)
                 await socialLobby.DisconnectAsync(account, Context.ConnectionId, Clients);
         }
         if (playerId is not null && matchmakingQueue is not null)

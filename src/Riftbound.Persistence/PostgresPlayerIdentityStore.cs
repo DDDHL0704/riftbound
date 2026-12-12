@@ -108,6 +108,25 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
                 "update player_avatars set player_id=@new where player_id=@old",
                 "update issue_reports set reporter=@new where reporter=@old",
                 "update issue_reports set resolved_by=@new where resolved_by=@old",
+                // Friendships have one key per unordered pair. A rename can move either end.
+                """
+                update friends
+                set player_id=least(@new collate "C", handle collate "C"),
+                    handle=greatest(@new collate "C", handle collate "C")
+                where player_id=@old
+                """,
+                """
+                update friends
+                set player_id=least(@new collate "C", player_id collate "C"),
+                    handle=greatest(@new collate "C", player_id collate "C")
+                where handle=@old
+                """,
+                "update friend_requests set player_id=@new where player_id=@old",
+                "update friend_requests set handle=@new where handle=@old",
+                "update direct_messages set player_id=@new where player_id=@old",
+                "update direct_messages set handle=@new where handle=@old",
+                "update direct_message_receipts set player_id=@new where player_id=@old",
+                "update direct_message_receipts set handle=@new where handle=@old",
                 "update match_result_players set rating_change=jsonb_set(rating_change, '{playerId}', to_jsonb(@new::text)) where player_id=@new and rating_change is not null"
             ];
             foreach (var sql in updates)
