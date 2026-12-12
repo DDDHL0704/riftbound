@@ -16,6 +16,10 @@ public interface IMatchPlayerStore
     ValueTask CommitRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
         IMatchJournal journal, CancellationToken cancellationToken);
 
+    ValueTask CommitRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, IMatchJournal journal,
+        CancellationToken cancellationToken) =>
+        ValueTask.FromException(new InvalidOperationException("The player store cannot commit paired seats atomically."));
+
     ValueTask<bool> HasReconnectTokenHashAsync(
         string roomId,
         string playerId,
@@ -34,6 +38,14 @@ public sealed class NoopMatchPlayerStore : IMatchPlayerStore
     public ValueTask CommitRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
         IMatchJournal journal, CancellationToken cancellationToken)
         => journal.RecordAsync(entry, cancellationToken);
+
+    public ValueTask CommitRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, IMatchJournal journal,
+        CancellationToken cancellationToken) => journal switch
+        {
+            IMatchRoomSeatJournal atomic => atomic.RecordRoomSeatsAsync(seats, cancellationToken),
+            NoopMatchJournal => ValueTask.CompletedTask,
+            _ => ValueTask.FromException(new InvalidOperationException("The journal cannot commit paired seats atomically."))
+        };
 
     public ValueTask SavePlayerSessionAsync(
         string roomId,

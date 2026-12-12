@@ -833,8 +833,16 @@ public interface IMatchSessionRegistry
     ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateAsync(roomId, cancellationToken);
 
-    ValueTask<IMatchSession> GetOrCreateQuickRoomAsync(string roomId, CancellationToken cancellationToken) =>
-        GetOrCreateAsync(roomId, cancellationToken);
+    ValueTask<PairedRoom> CreateQuickPairAsync(string roomId, string firstPlayer, string secondPlayer,
+        IReadOnlyDictionary<string, MatchmakingDeckDto>? decks, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("This registry does not support paired room creation.");
+
+    ValueTask<PairedRoom> CreatePairAsync(string roomId, MatchSessionOptions options, string firstPlayer,
+        string secondPlayer, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("This registry does not support paired room creation.");
+
+    ValueTask<IDisposable?> EnterPlayerOperationAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IDisposable?>(null);
 
     ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken);
 
@@ -852,6 +860,11 @@ public interface IMatchSessionRegistry
         CancellationToken cancellationToken) =>
         throw new NotSupportedException("This registry does not support development match resumes.");
 }
+
+public sealed record PairedRoom(IMatchSession Session, PlayerSessionDto First, PlayerSessionDto Second);
+
+public sealed class PairedSeatWriteException(Exception innerException)
+    : Exception("双人房间入座失败。", innerException);
 
 public enum DevelopmentMatchRemoval
 {
@@ -880,6 +893,10 @@ public sealed record MatchSessionOptions(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? PrivatePlayerIds { get; init; }
+
+    // Both seat registration and replay install these same private lists.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, MatchmakingDeckDto>? MatchmakingDecks { get; init; }
 
     public static MatchSessionOptions ForRanked(string firstPlayer, string secondPlayer) =>
         ForOpeningRule(OpeningRules.Standard) with
@@ -962,6 +979,8 @@ public sealed record MatchSessionOptions(
         && Mode == other.Mode
         && (RankedPlayerIds ?? []).SequenceEqual(other.RankedPlayerIds ?? [], StringComparer.Ordinal)
         && (PrivatePlayerIds ?? []).SequenceEqual(other.PrivatePlayerIds ?? [], StringComparer.Ordinal)
+        && (ReferenceEquals(MatchmakingDecks, other.MatchmakingDecks)
+            || MatchStateHasher.HashValue(MatchmakingDecks) == MatchStateHasher.HashValue(other.MatchmakingDecks))
         && SealedSetCode == other.SealedSetCode
         && SealedBestOf == other.SealedBestOf
         && ConstructedBestOf == other.ConstructedBestOf
@@ -980,6 +999,7 @@ public sealed record MatchSessionOptions(
         hash.Add(Mode, StringComparer.Ordinal);
         foreach (var player in RankedPlayerIds ?? []) hash.Add(player, StringComparer.Ordinal);
         foreach (var player in PrivatePlayerIds ?? []) hash.Add(player, StringComparer.Ordinal);
+        if (MatchmakingDecks is not null) hash.Add(MatchStateHasher.HashValue(MatchmakingDecks), StringComparer.Ordinal);
         hash.Add(SealedSetCode, StringComparer.Ordinal);
         hash.Add(SealedBestOf);
         hash.Add(ConstructedBestOf);
@@ -1000,6 +1020,20 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private readonly Action<string, long, string>? logRecoveryFailure;
     private readonly Dictionary<string, IMatchSession> sessions = new();
     private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly SemaphoreSlim playerOperations = new(1, 1);
+
+    // Seat admission and queue changes share this gate through presence publication.
+    public async ValueTask<IDisposable?> EnterPlayerOperationAsync(CancellationToken cancellationToken)
+    {
+        await playerOperations.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return new PlayerOperation(playerOperations);
+    }
+
+    private sealed class PlayerOperation(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
+    }
+
 
     public InMemoryMatchSessionRegistry(IRuleEngine ruleEngine, IMatchJournal journal)
         : this(ruleEngine, journal, NoopMatchRecoveryStore.Instance, NoopMatchPlayerStore.Instance)
@@ -1051,8 +1085,36 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateCoreAsync(roomId, sessionOptions with { RewindAllowed = true }, false, cancellationToken);
 
-    public ValueTask<IMatchSession> GetOrCreateQuickRoomAsync(string roomId, CancellationToken cancellationToken) =>
-        GetOrCreateCoreAsync(roomId, sessionOptions with { Mode = MatchModes.Quick }, true, cancellationToken);
+    public ValueTask<PairedRoom> CreateQuickPairAsync(string roomId, string firstPlayer, string secondPlayer,
+        IReadOnlyDictionary<string, MatchmakingDeckDto>? decks, CancellationToken cancellationToken)
+    {
+        RequireRoomOptions(sessionOptions);
+        if ((sessionOptions.OpeningRule ?? OpeningRules.Standard) != OpeningRules.Standard || sessionOptions.RewindAllowed)
+            throw new InvalidOperationException("快速匹配只支持关闭回退的标准开局房间。");
+        return CreatePairAsync(roomId, sessionOptions with
+        {
+            Mode = MatchModes.Quick, PrivatePlayerIds = [firstPlayer, secondPlayer], MatchmakingDecks = decks
+        }, firstPlayer, secondPlayer, cancellationToken);
+    }
+
+    public async ValueTask<PairedRoom> CreatePairAsync(string roomId, MatchSessionOptions options, string firstPlayer,
+        string secondPlayer, CancellationToken cancellationToken)
+    {
+        RequireRoomOptions(options);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (sessions.ContainsKey(roomId) || await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false) is not null)
+                throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
+
+            // A failed seat write leaves neither a persisted room nor a joinable in-memory session.
+            var session = new MatchSession(roomId, ruleEngine, journal, playerStore, options, timeProvider);
+            var (first, second) = await session.SeatNewPairAsync(firstPlayer, secondPlayer, cancellationToken).ConfigureAwait(false);
+            sessions.Add(roomId, session);
+            return new(session, first, second);
+        }
+        finally { gate.Release(); }
+    }
 
     public ValueTask<IMatchSession> GetOrCreateAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateCoreAsync(roomId, sessionOptions, false, cancellationToken);
@@ -1117,12 +1179,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private async ValueTask<IMatchSession> GetOrCreateCoreAsync(string roomId, MatchSessionOptions creationOptions,
         bool explicitCreation, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(creationOptions);
-        if (!Enum.IsDefined(creationOptions.DeckFormat))
-            throw new ArgumentOutOfRangeException(paramName: null, message: "房间的卡组格式无效。");
-        SealedRoomPools.RequireOptions(creationOptions);
-        CityOpeningRules.RequireOptions(creationOptions);
-        ConstructedSeriesDecks.RequireOptions(creationOptions);
+        RequireRoomOptions(creationOptions);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -1141,6 +1198,16 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         {
             gate.Release();
         }
+    }
+
+    private static void RequireRoomOptions(MatchSessionOptions creationOptions)
+    {
+        ArgumentNullException.ThrowIfNull(creationOptions);
+        if (!Enum.IsDefined(creationOptions.DeckFormat))
+            throw new ArgumentOutOfRangeException(paramName: null, message: "房间的卡组格式无效。");
+        SealedRoomPools.RequireOptions(creationOptions);
+        CityOpeningRules.RequireOptions(creationOptions);
+        ConstructedSeriesDecks.RequireOptions(creationOptions);
     }
 
     private static void CheckExplicitRoomRules(IMatchSession session, MatchSessionOptions creationOptions, bool explicitCreation)

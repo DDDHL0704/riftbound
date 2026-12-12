@@ -130,7 +130,7 @@ public sealed partial class GameHubJoinTests
             playerIdentity: identity, matchmakingQueue: queue);
         Assert.True((await hub.Authenticate("Bob", "bob-room-rejection-key")).Authenticated);
 
-        var result = await hub.EnqueueMatchmaking("Bob");
+        var result = await hub.EnqueueMatchmaking("Bob", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Rejected, result.State);
         Assert.Equal(ErrorCodes.UnsupportedCommand, result.ErrorCode);

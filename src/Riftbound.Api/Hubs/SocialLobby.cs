@@ -8,17 +8,16 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 {
     internal const string AllAccounts = "accounts:authenticated";
     internal const string Lobby = "LOBBY";
+    internal const string InMatch = "IN_MATCH";
     private const string Offline = "OFFLINE";
     private const string Matchmaking = "MATCHMAKING";
-    private const string InMatch = "IN_MATCH";
     private static readonly TimeSpan InviteLifetime = TimeSpan.FromSeconds(30);
 
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Dictionary<string, Account> accounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PendingInvite> invites = new(StringComparer.Ordinal);
 
-    // Serialize lobby changes across tabs and background matchmaking. This also
-    // keeps an invitation open until room creation commits or returns an error.
+    // The lobby lock protects in-memory presence and invitations.
     internal async ValueTask<IDisposable> EnterAsync(CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken);
@@ -63,34 +62,34 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     {
         if (!accounts.TryGetValue(handle, out var account) || !account.Rooms.ContainsKey(connection)) return;
         account.Rooms[connection] = session;
-        if (session is not null) account.AssignedRoom = null;
+        if (session is not null)
+        {
+            account.AssignedRoom = null;
+            account.Quick = account.Ranked = false;
+        }
     }
 
-    internal async Task MatchmakingAsync(MatchmakingQueueResult result, bool ranked,
-        IMatchSessionRegistry sessions, IHubClients<IGameClient> clients)
+    internal async Task MatchmakingAsync(MatchmakingQueueResult result, bool ranked, IHubClients<IGameClient> clients)
     {
-        SetQueue(result.PlayerId, ranked, result.State == MatchmakingStates.Queued);
-        if (result is { State: MatchmakingStates.Matched, OpponentPlayerId: { } opponent, RoomId: { } roomId })
+        if (result.OpponentPlayerId is { } opponent)
         {
-            var session = await sessions.FindAsync(roomId, CancellationToken.None);
-            SetQueue(opponent, ranked, false);
-            AssignRoom(result.PlayerId, session);
-            AssignRoom(opponent, session);
+            AssignRoom(result.PlayerId, result.Room);
+            AssignRoom(opponent, result.Room);
             await RefreshAsync(opponent, clients);
+        }
+        else if (accounts.TryGetValue(result.PlayerId, out var account))
+        {
+            if (ranked) account.Ranked = result.State == MatchmakingStates.Queued;
+            else account.Quick = result.State == MatchmakingStates.Queued;
         }
         await RefreshAsync(result.PlayerId, clients);
     }
 
-    private void SetQueue(string handle, bool ranked, bool queued)
-    {
-        if (!accounts.TryGetValue(handle, out var account)) return;
-        if (ranked) account.Ranked = queued;
-        else account.Quick = queued;
-    }
-
     internal void AssignRoom(string handle, IMatchSession? session)
     {
-        if (accounts.TryGetValue(handle, out var account)) account.AssignedRoom = session;
+        if (!accounts.TryGetValue(handle, out var account)) return;
+        account.AssignedRoom = session;
+        account.Quick = account.Ranked = false;
     }
 
     internal async Task RefreshAsync(string handle, IHubClients<IGameClient> clients)
@@ -118,14 +117,14 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     internal async Task ExpireInvitesAsync(IHubClients<IGameClient> clients)
     {
         var now = clock.GetUtcNow();
-        foreach (var invite in invites.Values.Where(invite => invite.Message.ExpiresAtUtc <= now).ToArray())
+        foreach (var invite in invites.Values.Where(invite => !invite.Accepting && invite.Message.ExpiresAtUtc <= now).ToArray())
             await FinishInviteAsync(invite, "EXPIRED", clients);
     }
 
     private async Task EndInvitesAsync(string handle, string outcome, IHubClients<IGameClient> clients)
     {
         var now = clock.GetUtcNow();
-        foreach (var invite in invites.Values.Where(invite => invite.Message.From == handle || invite.To == handle).ToArray())
+        foreach (var invite in invites.Values.Where(invite => !invite.Accepting && (invite.Message.From == handle || invite.To == handle)).ToArray())
             await FinishInviteAsync(invite, invite.Message.ExpiresAtUtc <= now ? "EXPIRED" : outcome, clients);
     }
 
@@ -140,7 +139,10 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         return result;
     }
 
-    internal sealed record PendingInvite(InviteDto Message, string To);
+    internal sealed record PendingInvite(InviteDto Message, string To)
+    {
+        public bool Accepting { get; set; }
+    }
 
     private sealed class Account
     {

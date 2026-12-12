@@ -17429,7 +17429,7 @@ public sealed partial class GameHubJoinTests
         var groups = new RecordingGroupManager();
         var hub = CreateHub(clients, groups, "connection-1", registry, matchmakingQueue: queue);
 
-        var result = await hub.EnqueueMatchmaking("Alice");
+        var result = await hub.EnqueueMatchmaking("Alice", null);
 
         Assert.Equal(MatchmakingStates.Rejected, result.State);
         Assert.Equal(ErrorCodes.AuthenticationRequired, result.ErrorCode);
@@ -17456,7 +17456,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: queue);
 
         await hub.Authenticate("Alice", "alice-secret-key-1234");
-        var result = await hub.EnqueueMatchmaking("Bob");
+        var result = await hub.EnqueueMatchmaking("Bob", null);
 
         Assert.Equal(MatchmakingStates.Rejected, result.State);
         Assert.Equal(ErrorCodes.IdentityMismatch, result.ErrorCode);
@@ -17484,7 +17484,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: queue);
 
         await aliceHub.Authenticate("Alice", "alice-secret-key-1234");
-        var queued = await aliceHub.EnqueueMatchmaking("Alice");
+        var queued = await aliceHub.EnqueueMatchmaking("Alice", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Queued, queued.State);
         Assert.Equal("alice", queued.PlayerId);
@@ -17505,7 +17505,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: queue);
 
         await bobHub.Authenticate("Bob", "bob-secret-key-1234");
-        var matched = await bobHub.EnqueueMatchmaking("Bob");
+        var matched = await bobHub.EnqueueMatchmaking("Bob", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Matched, matched.State);
         Assert.Equal("RB-MATCH1", matched.RoomId);
@@ -17557,7 +17557,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: queue);
 
         await aliceHub.Authenticate("Alice", "alice-secret-key-1234");
-        await aliceHub.EnqueueMatchmaking("Alice");
+        await aliceHub.EnqueueMatchmaking("Alice", await QueueDeckAsync());
         var cancelled = await aliceHub.CancelMatchmaking("Alice");
 
         Assert.Equal(MatchmakingStates.Cancelled, cancelled.State);
@@ -17577,7 +17577,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: queue);
 
         await bobHub.Authenticate("Bob", "bob-secret-key-1234");
-        var bobQueued = await bobHub.EnqueueMatchmaking("Bob");
+        var bobQueued = await bobHub.EnqueueMatchmaking("Bob", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Queued, bobQueued.State);
         Assert.Null(bobQueued.RoomId);
@@ -17744,13 +17744,13 @@ public sealed partial class GameHubJoinTests
         var alice = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice", registry,
             playerIdentity: identity, matchmakingQueue: queue, playerConnections: presence);
         await alice.Authenticate("alice", "alice-secret-key-1234");
-        await alice.EnqueueMatchmaking("alice");
+        await alice.EnqueueMatchmaking("alice", await QueueDeckAsync());
         await alice.OnDisconnectedAsync(null);
         Assert.False(presence.IsConnected("alice"));
         var bob = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "bob", registry,
             playerIdentity: identity, matchmakingQueue: queue, playerConnections: presence);
         await bob.Authenticate("bob", "bob-secret-key-1234");
-        Assert.Equal(MatchmakingStates.Queued, (await bob.EnqueueMatchmaking("bob")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
     }
 
     private static GameHub CreateHub(
@@ -18011,6 +18011,8 @@ public sealed partial class GameHubJoinTests
 
         public List<WsServerMessage> MatchmakingMessages { get; } = [];
 
+        public Func<WsServerMessage, Task>? BeforeMatchmakingReturns { get; set; }
+
         public List<RatingChangeDto> Ratings { get; } = [];
 
         public Task Rating(RatingChangeDto message)
@@ -18090,7 +18092,7 @@ public sealed partial class GameHubJoinTests
         public Task Matchmaking(WsServerMessage message)
         {
             MatchmakingMessages.Add(message);
-            return Task.CompletedTask;
+            return BeforeMatchmakingReturns?.Invoke(message) ?? Task.CompletedTask;
         }
     }
 

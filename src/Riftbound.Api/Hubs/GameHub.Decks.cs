@@ -55,6 +55,8 @@ public sealed partial class GameHub
             return new(false, id?.Trim() ?? string.Empty, ErrorCodes.DeckLocked, "匹配排队中不能修改卡组，请先取消排队。");
         if (string.IsNullOrWhiteSpace(id) || id.Trim().Length > DeckLimits.MaximumIdLength)
             return new(false, id?.Trim() ?? string.Empty, ErrorCodes.DeckIdInvalid, "卡组 id 必须为 1-64 个字符。");
-        return await accountDeckStore.DeleteAsync(account, id ?? string.Empty, Context.ConnectionAborted).ConfigureAwait(false);
+        var result = await accountDeckStore.DeleteAsync(account, id, Context.ConnectionAborted).ConfigureAwait(false);
+        if (result.Accepted) logger?.LogInformation("Deck deleted for {PlayerId}: {DeckId}", account, result.Id);
+        return result;
     }
 }

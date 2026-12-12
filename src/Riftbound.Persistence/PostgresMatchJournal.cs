@@ -35,19 +35,30 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async ValueTask RecordRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
-        CancellationToken cancellationToken)
+    public ValueTask RecordRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
+        CancellationToken cancellationToken) => RecordRoomSeatsAsync([new(entry, reconnectTokenHash)], cancellationToken);
+
+    public async ValueTask RecordRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, CancellationToken cancellationToken)
     {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var write in seats)
+            await RecordSeatInTransactionAsync(connection, transaction, write, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static async Task RecordSeatInTransactionAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        RoomSeatWrite write, CancellationToken cancellationToken)
+    {
+        var (entry, reconnectTokenHash) = write;
         entry.ValidateRuleInputs();
         if (entry.CommandType != MatchSession.RoomSeatCommandType || !entry.Accepted || entry.ErrorMessage is not null
             || !entry.AuthoritativeState.Seats.TryGetValue(entry.PlayerId, out var seat) || seat is not ("P1" or "P2"))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "invalid original room seat commit");
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await PostgresMatchPlayerStore.SavePlayerSessionInTransactionAsync(connection, transaction,
             entry.RoomId, entry.PlayerId, seat, reconnectTokenHash, cancellationToken, entry.OpeningSeed).ConfigureAwait(false);
         await RecordInTransactionAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task RecordInTransactionAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,

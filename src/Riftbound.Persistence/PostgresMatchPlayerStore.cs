@@ -35,6 +35,15 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         return atomic.RecordRoomSeatAsync(entry, reconnectTokenHash, cancellationToken);
     }
 
+    public ValueTask CommitRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, IMatchJournal journal,
+        CancellationToken cancellationToken)
+    {
+        if (journal is not IMatchRoomSeatJournal atomic)
+            throw new MatchSessionException(ErrorCodes.RecoveryInconsistent,
+                "durable room seats require an atomic player-session and journal commit");
+        return atomic.RecordRoomSeatsAsync(seats, cancellationToken);
+    }
+
     internal static async Task SavePlayerSessionInTransactionAsync(NpgsqlConnection connection,
         NpgsqlTransaction transaction, string roomId, string playerId, string seat,
         string reconnectTokenHash, CancellationToken cancellationToken, long openingSeed)
