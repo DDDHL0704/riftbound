@@ -18,6 +18,7 @@
 }
 .db__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   max-width: 1400px;
@@ -50,12 +51,16 @@
 }
 .db__tabs {
   display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
   gap: 6px;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
 .db__tab {
   display: flex;
+  flex: none;
+  white-space: nowrap;
   align-items: baseline;
   gap: 6px;
   padding: 8px 14px;
@@ -315,6 +320,26 @@
   background: rgba(60, 24, 20, 0.5);
   color: #f3c3b4;
   font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.db__problems button {
+  margin: 4px 0;
+}
+/* Keep a usable picker when the fixed 320px deck list no longer fits beside it. */
+@media (max-width: 760px) {
+  .db { padding: 12px 14px; }
+  .db__head { gap: 8px; margin-bottom: 12px; }
+  .db__name { flex: 1; min-width: 0; }
+  .db__status { flex-basis: 100%; }
+  .db__body { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .db__tab { padding: 10px; }
+  .db__filters .input { width: 100%; }
+  .db__grid { max-height: 55dvh; gap: 8px; }
+  .db__grid--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .db__side { position: static; max-height: none; padding: 12px; }
+  .db__minus, .db__step { width: 34px; height: 34px; }
+  .db__list li { grid-template-columns: 20px minmax(0, 1fr) 34px 20px 34px; }
+  .db > .db__peek { display: none; }
 }
 .db__peek {
   position: fixed;
