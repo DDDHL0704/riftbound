@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { PlayRecord, Plays } from "../../game/plays";
 import { Card, type HoverHandler } from "../Card";
-import { pressed, SHORTCUTS, typing } from "./shortcuts";
+import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./shortcuts";
 
 type Turn = { turn: number; turnPlayerId: string; records: PlayRecord[] };
 
@@ -44,19 +44,16 @@ export function PlayHistory({
   const turns = turnsOf(records);
   const atEnd = useRef(true);
 
-  // H opens the opponent's plays and closes the list (the last plays in the gutter give way to the chain while
-  // anything waits on it); Escape closes it. Neither inside text fields.
+  useShortcutLayer(!!side, onClose, SHORTCUTS.plays);
+  // H opens the opponent's plays. While open, only the top layer can close itself.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
-      if (pressed(e, SHORTCUTS.plays)) {
-        if (side) onClose();
-        else onSide("opp");
-      } else if (pressed(e, SHORTCUTS.cancel) && side) onClose();
+      if (pressed(e, SHORTCUTS.plays)) onSide("opp");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [side, onClose, onSide]);
+  }, [onSide]);
 
   // Opens on the newest plays, and follows new ones while the list is read at its end.
   useLayoutEffect(() => {

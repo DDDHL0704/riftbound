@@ -11,7 +11,7 @@
   gap: 4px;
   margin-left: auto;
 }
-.lobby__nav button {
+:is(.lobby__nav, .lobby__settings) > button {
   min-height: 36px;
   padding: 0 14px;
   border: 1px solid transparent;
@@ -26,13 +26,13 @@
     border-color 0.2s,
     background-color 0.2s;
 }
-.lobby__nav button:hover,
-.lobby__nav button[aria-expanded="true"] {
+:is(.lobby__nav, .lobby__settings) > button:hover,
+:is(.lobby__nav, .lobby__settings) > button[aria-expanded="true"] {
   color: var(--text);
   border-color: var(--line);
   background: rgba(255, 255, 255, 0.04);
 }
-.lobby__nav button:focus-visible {
+:is(.lobby__nav, .lobby__settings) > button:focus-visible {
   outline: 2px solid var(--glacier);
   outline-offset: 2px;
 }
@@ -61,10 +61,6 @@
   margin-top: 18px;
   padding-top: 18px;
   border-top: 1px solid var(--line);
-}
-/* Hidden panels leave the deck list as the tray's only child in no mode; this keeps a lone list flush. */
-.tray__panel[hidden] + .tray__decks:first-child {
-  margin-top: 0;
 }
 .tray__tools {
   display: flex;
@@ -528,6 +524,13 @@
     order: 3;
     width: 100%;
     margin-left: -14px;
+  }
+  .lobby__settings .settings {
+    position: fixed;
+    inset: 12px 0 auto;
+    width: min(340px, calc(100vw - 24px));
+    margin-inline: auto;
+    max-height: calc(100dvh - 24px);
   }
   .standing,
   .daily {

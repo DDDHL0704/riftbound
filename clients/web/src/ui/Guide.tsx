@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useState } from "react";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
 import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
-import { SHORTCUTS } from "./table/shortcuts";
+import { SHORTCUTS, useShortcutLayer } from "./table/shortcuts";
 import { TableLook } from "./TableLook";
 
 // A first-visit tour of the table: each region is outlined where it actually is on screen, with a
@@ -62,6 +62,7 @@ export function TableGuide({ onClose }: { onClose: () => void }) {
     }
     onClose();
   };
+  useShortcutLayer(true, close);
   const last = step === STEPS.length - 1;
   // The note sits below the outlined region when there is room, otherwise above it.
   const below = box ? box.bottom + 170 < window.innerHeight : true;
@@ -97,6 +98,7 @@ export function TableGuide({ onClose }: { onClose: () => void }) {
 
 /** Small popover in the rail footer (and the lobby's bar): sound, volume and the keyboard shortcuts. The tour button needs a table. */
 export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGuide?: () => void }) {
+  useShortcutLayer(true, onClose);
   const on = useSoundEnabled();
   const volume = useSoundVolume();
   const ambience = useAmbienceEnabled();
