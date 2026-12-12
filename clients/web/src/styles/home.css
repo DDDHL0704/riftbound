@@ -168,17 +168,31 @@
   font-size: 14px;
 }
 
-/* ---------- season: days left, the player's tier and its progress, the month's ranked record ---------- */
+/* ---------- below the deck shelf: standings and the daily card ---------- */
 
-/* The season, the ladder and the player's last matches share one panel: the season heads it, the two lists sit
-   side by side below. */
-.standing {
+.lobby__info {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+  gap: 16px;
   margin-top: 12px;
+}
+.lobby__info:empty {
+  display: none;
+}
+/* The public catalog and the player's records arrive independently. */
+.lobby__info > :only-child {
+  grid-column: 1 / -1;
+}
+.standing,
+.daily {
   padding: 18px 24px 20px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: rgba(30, 24, 48, 0.72);
   box-shadow: 0 24px 50px rgba(0, 0, 0, 0.25);
+}
+.standing {
+  container-type: inline-size;
 }
 .standing > .records:first-child {
   margin-top: 0;
@@ -251,6 +265,80 @@
 .season + .records {
   margin-top: 18px;
   padding-top: 18px;
+}
+@container (max-width: 630px) {
+  .season {
+    column-gap: 16px;
+  }
+  .records {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .records > div:not(:only-child) > :is(ol, ul) {
+    max-height: 150px;
+  }
+}
+
+/* Top-aligned, so the heading sits level with the season row in the panel beside it. */
+.daily {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+}
+.daily button {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+}
+.daily__face {
+  flex: none;
+  /* At 1280 the panel is about 400 wide: a smaller card leaves the effect text room for whole lines. */
+  width: clamp(112px, 34%, 224px);
+  cursor: zoom-in;
+}
+.daily__face:hover {
+  box-shadow: 0 0 0 1px var(--brass-hi);
+}
+.daily__face:has(.img--broken) {
+  display: none;
+}
+.daily .cardsearch__art {
+  display: block;
+  width: 100%;
+  object-fit: contain;
+}
+.daily__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.daily h3 {
+  margin: 0 0 12px;
+  font: 900 clamp(20px, 1.5vw, 24px)/1.4 var(--font-display);
+  letter-spacing: 0.06em;
+  color: var(--brass-hi);
+  text-wrap: balance;
+}
+.daily .cardtext {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.daily__zoom {
+  width: min(460px, 88vw, 62dvh);
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+}
+.daily__zoom::backdrop {
+  background: rgba(8, 6, 14, 0.8);
+}
+.daily__zoom button {
+  width: 100%;
+  cursor: zoom-out;
 }
 
 /* ---------- pages opened from the bar: the card gallery and the deck library ---------- */
@@ -426,6 +514,11 @@
   margin: 0;
 }
 
+@media (max-width: 959px) {
+  .lobby__info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 760px) {
   .lobby__nav {
     order: 3;
@@ -439,7 +532,8 @@
     margin-inline: auto;
     max-height: calc(100dvh - 24px);
   }
-  .standing {
+  .standing,
+  .daily {
     padding: 16px;
   }
   .season {
@@ -484,5 +578,16 @@
   }
   .library__side {
     position: static;
+  }
+}
+@media (max-width: 480px) {
+  .daily {
+    flex-direction: column;
+  }
+  .daily__face {
+    width: min(200px, 100%);
+  }
+  .daily__text {
+    width: 100%;
   }
 }

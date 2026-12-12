@@ -17,6 +17,7 @@ import { sameAsSubmitted } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 import { chosenDeckId, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
 import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords } from "./Profile";
+import { DailyCard } from "./DailyCard";
 import { Gallery } from "./Gallery";
 import { DeckLibrary } from "./DeckLibrary";
 import { resetGuide, SettingsPanel } from "./Guide";
@@ -378,12 +379,15 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           )}
         </div>
         {records.profile && <FirstSteps profile={records.profile} disabled={matching || blocked} />}
-        {(records.ladder || records.matches.length > 0) && (
-          <div className="standing">
-            {records.ladder && records.profile && <SeasonBar ladder={records.ladder} profile={records.profile} />}
-            <Records matches={records.matches} ladder={records.ladder} handle={state.handle} onOpen={setViewing} />
-          </div>
-        )}
+        <div className="lobby__info">
+          {(records.ladder || records.matches.length > 0) && (
+            <div className="standing">
+              {records.ladder && records.profile && <SeasonBar ladder={records.ladder} profile={records.profile} />}
+              <Records matches={records.matches} ladder={records.ladder} handle={state.handle} onOpen={setViewing} />
+            </div>
+          )}
+          <DailyCard />
+        </div>
       </div>
       <SocialPanel state={state} onOpen={setViewing} />
       </div>
