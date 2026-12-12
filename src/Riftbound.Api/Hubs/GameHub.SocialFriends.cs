@@ -8,18 +8,30 @@ public sealed partial class GameHub
 {
     private static readonly DirectMessageChat DefaultDirectMessageChat = new(TimeProvider.System);
 
-    // Social writes share the rename gate so a request already in flight
-    // cannot put the old handle back after the account and its records move.
+    // Reserve both accounts for writes so a rename cannot leave behind an old endpoint.
     public async Task<FriendReceiptDto> RequestFriend(string handle)
     {
-        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);
         if (target == owner) return new(false, target, ErrorCodes.CannotInviteSelf, "不能添加自己。");
-        if (playerIdentity is null || !await playerIdentity.IsRegisteredAsync(target, Context.ConnectionAborted))
-            return new(false, target, ErrorCodes.UnknownHandle, "找不到该账号。");
-        var result = await socialStore.RequestFriendAsync(owner, target, (clock ?? TimeProvider.System).GetUtcNow(), Context.ConnectionAborted);
+        IDisposable? operation = null;
+        if (socialStore is InMemorySocialStore)
+            operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, owner, target);
+        FriendRequestResult result;
+        try
+        {
+            if (!IsCurrentAccount(owner))
+                return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
+            if (playerIdentity is null || !await playerIdentity.IsRegisteredAsync(target, Context.ConnectionAborted))
+                return new(false, target, ErrorCodes.UnknownHandle, "找不到该账号。");
+            result = await socialStore.RequestFriendAsync(owner, target,
+                (clock ?? TimeProvider.System).GetUtcNow(), Context.ConnectionAborted);
+        }
+        finally
+        {
+            operation?.Dispose();
+        }
         if (result == FriendRequestResult.UnknownHandle) return new(false, target, ErrorCodes.UnknownHandle, "找不到该账号。");
         if (result == FriendRequestResult.BecameFriends)
         {
@@ -36,11 +48,23 @@ public sealed partial class GameHub
 
     public async Task<FriendReceiptDto> RespondFriend(string handle, bool accept)
     {
-        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);
-        var changed = await socialStore.RespondFriendAsync(owner, target, accept, Context.ConnectionAborted);
+        IDisposable? operation = null;
+        if (socialStore is InMemorySocialStore)
+            operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, owner, target);
+        FriendResponseResult changed;
+        try
+        {
+            if (!IsCurrentAccount(owner))
+                return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
+            changed = await socialStore.RespondFriendAsync(owner, target, accept, Context.ConnectionAborted);
+        }
+        finally
+        {
+            operation?.Dispose();
+        }
         if (accept && changed == FriendResponseResult.NotFound) return new(false, target, ErrorCodes.UnknownHandle, "找不到该申请。");
         if (changed == FriendResponseResult.Accepted)
         {
@@ -53,11 +77,24 @@ public sealed partial class GameHub
 
     public async Task<FriendReceiptDto> RemoveFriend(string handle)
     {
-        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);
-        if (await socialStore.RemoveFriendAsync(owner, target, Context.ConnectionAborted))
+        IDisposable? operation = null;
+        if (socialStore is InMemorySocialStore)
+            operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, owner, target);
+        bool removed;
+        try
+        {
+            if (!IsCurrentAccount(owner))
+                return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
+            removed = await socialStore.RemoveFriendAsync(owner, target, Context.ConnectionAborted);
+        }
+        finally
+        {
+            operation?.Dispose();
+        }
+        if (removed)
         {
             logger?.LogInformation("Friendship removed {PlayerId} {FriendHandle}", owner, target);
             await Clients.Group(SocialLobby.AccountGroup(owner)).FriendRemoved(new(target));
@@ -99,12 +136,25 @@ public sealed partial class GameHub
 
     public async Task<DirectMessageReceiptDto> SendDirectMessage(string toHandle, string clientMessageId, string text)
     {
-        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(toHandle);
-        var (receipt, message) = await (directMessageChat ?? DefaultDirectMessageChat)
-            .SendAsync(socialStore, owner, target, clientMessageId, text, Context.ConnectionAborted);
+        IDisposable? operation = null;
+        if (socialStore is InMemorySocialStore)
+            operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, owner, target);
+        DirectMessageReceiptDto receipt;
+        DirectMessageDto? message;
+        try
+        {
+            if (!IsCurrentAccount(owner))
+                return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
+            (receipt, message) = await (directMessageChat ?? DefaultDirectMessageChat)
+                .SendAsync(socialStore, owner, target, clientMessageId, text, Context.ConnectionAborted);
+        }
+        finally
+        {
+            operation?.Dispose();
+        }
         if (message is not null)
             await Clients.Groups([SocialLobby.AccountGroup(owner), SocialLobby.AccountGroup(target)]).DirectMessage(message);
         return receipt;
@@ -122,13 +172,27 @@ public sealed partial class GameHub
 
     public async Task<FriendReceiptDto> MarkDirectMessagesRead(string handle)
     {
-        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         if (AccountHandle is not { } owner || socialStore is null)
             return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
         var target = PlayerIdentityService.NormalizeHandle(handle);
-        if (!await socialStore.AreFriendsAsync(owner, target, Context.ConnectionAborted))
-            return new(false, target, ErrorCodes.NotFriends, "只能读取好友私聊。");
-        await socialStore.MarkDirectMessagesReadAsync(owner, target, Context.ConnectionAborted);
+        IDisposable? operation = null;
+        if (socialStore is InMemorySocialStore)
+            operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, owner, target);
+        try
+        {
+            if (!IsCurrentAccount(owner))
+                return new(false, null, ErrorCodes.AccountRequired, "需要注册账号。");
+            if (!await socialStore.AreFriendsAsync(owner, target, Context.ConnectionAborted))
+                return new(false, target, ErrorCodes.NotFriends, "只能读取好友私聊。");
+            await socialStore.MarkDirectMessagesReadAsync(owner, target, Context.ConnectionAborted);
+        }
+        finally
+        {
+            operation?.Dispose();
+        }
         return new(true, target, null, null);
     }
+
+    private bool IsCurrentAccount(string expectedHandle) =>
+        IsCurrentConnectionAuthenticated(out var currentHandle) && currentHandle == expectedHandle;
 }

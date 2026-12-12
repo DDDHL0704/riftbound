@@ -796,6 +796,8 @@ public interface IMatchSession
     SnapshotDto SnapshotFor(string playerId);
 
     long? TickForSeatedPlayer(string playerId);
+    ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
+        ValueTask.CompletedTask;
     ValueTask<(long EventSequence, ActionPromptDto Prompt)?> CaptureIssuePromptAsync(
         string playerId, CancellationToken cancellationToken) =>
         ValueTask.FromResult<(long, ActionPromptDto)?>(TickForSeatedPlayer(playerId) is null
@@ -843,6 +845,8 @@ public interface IMatchSessionRegistry
     int ActiveCount => 0;
     ValueTask<IReadOnlyList<AdminMatchState>> ListAdminMatchesAsync(CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
     ValueTask<string?> FindActiveRoomForPlayerAsync(string playerId, CancellationToken cancellationToken) => ValueTask.FromResult<string?>(null);
+    ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
+        ValueTask.CompletedTask;
     ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateAsync(roomId, cancellationToken);
 
@@ -850,8 +854,7 @@ public interface IMatchSessionRegistry
         GetOrCreateAsync(roomId, cancellationToken);
 
     ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken);
-    ValueTask<IDisposable?> EnterPlayerOperationAsync(CancellationToken cancellationToken) =>
-        ValueTask.FromResult<IDisposable?>(null);
+    AccountOperations AccountOperations { get; }
 
     async ValueTask<IMatchSession> RequirePlayerRoomAsync(string roomId, string playerId, CancellationToken cancellationToken) =>
         await FindAsync(roomId, cancellationToken).ConfigureAwait(false)
@@ -1040,22 +1043,16 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private readonly ConcurrentDictionary<string, IMatchSession> sessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> removedRooms = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim gate = new(1, 1);
-    private readonly SemaphoreSlim playerOperations = new(1, 1);
-
-    // Account renames and seat admission share this gate. The lobby has its own
-    // lock so presence and chat stay available while an operation awaits storage.
-    public async ValueTask<IDisposable?> EnterPlayerOperationAsync(CancellationToken cancellationToken)
-    {
-        await playerOperations.WaitAsync(cancellationToken).ConfigureAwait(false);
-        return new PlayerOperation(playerOperations);
-    }
-
-    private sealed class PlayerOperation(SemaphoreSlim gate) : IDisposable
-    {
-        public void Dispose() => gate.Release();
-    }
+    public AccountOperations AccountOperations { get; } = new();
 
     public int ActiveCount => sessions.Values.Count(session => session.Status != MatchStatuses.Finished);
+
+    public async ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken)
+    {
+        foreach (var session in sessions.Values.Where(session =>
+            session.Status == MatchStatuses.Finished && session.Players.Contains(oldPlayerId, StringComparer.Ordinal)))
+            await session.RenamePlayerAsync(oldPlayerId, newPlayerId, cancellationToken).ConfigureAwait(false);
+    }
 
     public async ValueTask<string?> FindActiveRoomForPlayerAsync(string playerId, CancellationToken cancellationToken)
     {

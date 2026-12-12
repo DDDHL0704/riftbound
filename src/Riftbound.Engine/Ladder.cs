@@ -80,5 +80,11 @@ public interface ILadderStore
         string season, IReadOnlyList<string> playerIds, CancellationToken cancellationToken);
     ValueTask<LadderDto> GetLadderAsync(LadderSeasonDto season, int limit, string? playerId, CancellationToken cancellationToken);
     ValueTask SetAvatarAsync(string playerId, string? cardNo, CancellationToken cancellationToken);
+
+    async ValueTask<bool> TrySetAvatarAsync(string playerId, string? cardNo, CancellationToken cancellationToken)
+    {
+        await SetAvatarAsync(playerId, cardNo, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 }

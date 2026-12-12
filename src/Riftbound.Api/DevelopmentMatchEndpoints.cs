@@ -45,7 +45,7 @@ public static class DevelopmentMatchEndpoints
         if (!environment.IsDevelopment()) return Results.NotFound();
         var playerId = PlayerIdentityService.NormalizeHandle(request.PlayerId);
         if (playerId.Length == 0) return Error(400, "PLAYER_ID_REQUIRED", "请提供玩家名称。");
-        using var operation = await sessions.EnterPlayerOperationAsync(cancellationToken).ConfigureAwait(false);
+        using var operation = await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
         if (!await HasVerifiedIdentityAsync(identity, playerId, httpRequest, cancellationToken).ConfigureAwait(false))
             return Error(401, ErrorCodes.AuthenticationRequired, "请使用已注册的玩家凭证。");
         var store = services.GetService<IDevelopmentMatchStore>();

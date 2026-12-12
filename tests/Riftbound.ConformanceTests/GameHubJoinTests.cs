@@ -2454,11 +2454,13 @@ public sealed partial class GameHubJoinTests
         Assert.False(surrenderEntry.RawCommand.Value.TryGetProperty("clientNote", out _));
 
         var replayClients = new RecordingHubClients();
-        await CreateHub(replayClients, new RecordingGroupManager(), nextConnectionId, registry, authenticatedHandle: $" {nextPlayerId} ")
-            .SubmitIntent(roomId, $" {nextPlayerId} ", "surrender-same", surrender);
+        var retryHub = CreateHub(replayClients, new RecordingGroupManager(), nextConnectionId, registry, authenticatedHandle: $" {nextPlayerId} ");
+        var retryReceipt = await retryHub.SubmitIntent(roomId, $" {nextPlayerId} ", "surrender-same", surrender);
 
         Assert.Empty(replayClients.CallerClient.Errors);
-        var replayMessage = Assert.Single(replayClients.GroupClient.EventMessages);
+        var replayMessages = replayClients.GroupClient.EventMessages;
+        Assert.Single(replayMessages);
+        var replayMessage = replayMessages[0];
         Assert.Equal(MessageType.EVENTS, replayMessage.Type);
         Assert.Equal(nextPlayerId, replayMessage.PlayerId);
         Assert.Equal(acceptedMessage.ServerTick, replayMessage.ServerTick);
@@ -18189,6 +18191,8 @@ public sealed partial class GameHubJoinTests
 
     private sealed class FixedMatchSessionRegistry(IMatchSession session) : IMatchSessionRegistry
     {
+        public AccountOperations AccountOperations { get; } = new();
+
         public ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken)
             => ValueTask.FromResult<IMatchSession?>(session.RoomId == roomId ? session : null);
 

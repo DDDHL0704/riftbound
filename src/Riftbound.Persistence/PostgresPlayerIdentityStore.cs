@@ -1,5 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
+using System.Text;
 using Riftbound.Engine;
 
 namespace Riftbound.Persistence;
@@ -32,14 +33,20 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
     public async ValueTask<PlayerIdentityStatus> SignInAsync(string handle, string keyHash, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var status = await CheckAsync(connection, handle, keyHash, cancellationToken, accountSignIn: true);
-        if (status != PlayerIdentityStatus.Verified) return status;
-
-        // An explicit sign-in classifies older identities whose registration type was unknown.
-        await using var promote = new NpgsqlCommand(
-            "update player_identity set is_registered = true where handle = @handle and is_registered is null", connection);
-        promote.Parameters.AddWithValue("handle", handle);
-        await promote.ExecuteNonQueryAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var status = await CheckAsync(connection, handle, keyHash, cancellationToken,
+            accountSignIn: true, transaction: transaction, lockIdentity: true);
+        if (status == PlayerIdentityStatus.Verified)
+        {
+            // Keep the row lock through binding's identity check so a rename cannot
+            // complete between credential verification and this account update.
+            await using var promote = new NpgsqlCommand(
+                "update player_identity set is_registered = true where handle = @handle and is_registered is null",
+                connection, transaction);
+            promote.Parameters.AddWithValue("handle", handle);
+            await promote.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
         return status;
     }
 
@@ -70,10 +77,25 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
 
     public async ValueTask<PlayerIdentityStatus> RenameAsync(string handle, string newHandle, CancellationToken cancellationToken)
     {
+        if (handle == newHandle)
+            return await FindAsync(handle, cancellationToken) is null
+                ? PlayerIdentityStatus.UnknownHandle : PlayerIdentityStatus.Verified;
+
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         try
         {
+            var related = await LoadSocialRenameParticipantsAsync(connection, transaction, handle, cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var participant in related.Append(handle).Distinct(StringComparer.Ordinal)
+                .OrderBy(name => Encoding.UTF8.GetBytes(name), Utf8Comparer.Instance))
+            {
+                await using var accountLock = new NpgsqlCommand(
+                    "select handle from player_identity where handle=@handle for update", connection, transaction);
+                accountLock.Parameters.AddWithValue("handle", participant);
+                await accountLock.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             await using (var account = new NpgsqlCommand("update player_identity set handle=@new, key_salt_handle=coalesce(key_salt_handle, handle) where handle=@old", connection, transaction))
             {
                 account.Parameters.AddWithValue("old", handle);
@@ -178,6 +200,36 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
         return await reader.ReadAsync(cancellationToken) ? ReadAccount(reader) : null;
     }
 
+    private static async Task<string[]> LoadSocialRenameParticipantsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string handle, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            select player_id from friends where handle=@handle
+            union select handle from friends where player_id=@handle
+            union select player_id from friend_requests where handle=@handle
+            union select handle from friend_requests where player_id=@handle
+            union select player_id from direct_messages where handle=@handle
+            union select handle from direct_messages where player_id=@handle
+            union select player_id from direct_message_receipts where handle=@handle
+            union select handle from direct_message_receipts where player_id=@handle
+            """;
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("handle", handle);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var handles = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            handles.Add(reader.GetString(0));
+        return handles.ToArray();
+    }
+
+    private sealed class Utf8Comparer : IComparer<byte[]>
+    {
+        public static Utf8Comparer Instance { get; } = new();
+
+        public int Compare(byte[]? left, byte[]? right) =>
+            (left ?? []).AsSpan().SequenceCompareTo(right ?? []);
+    }
+
     private static async Task<bool> InsertAsync(NpgsqlConnection connection, string handle, string keyHash, bool isRegistered, CancellationToken cancellationToken)
     {
         const string sql = "insert into player_identity(handle,key_hash,key_salt_handle,is_registered) values(@handle,@key,@handle,@registered) on conflict(handle) do nothing";
@@ -188,10 +240,13 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
-    private static async Task<PlayerIdentityStatus> CheckAsync(NpgsqlConnection connection, string handle, string keyHash, CancellationToken cancellationToken, bool accountSignIn = false)
+    private static async Task<PlayerIdentityStatus> CheckAsync(NpgsqlConnection connection, string handle, string keyHash,
+        CancellationToken cancellationToken, bool accountSignIn = false, NpgsqlTransaction? transaction = null,
+        bool lockIdentity = false)
     {
         await using var command = new NpgsqlCommand(
-            "select key_hash, banned, is_registered from player_identity where handle=@handle", connection);
+            "select key_hash, banned, is_registered from player_identity where handle=@handle"
+                + (lockIdentity ? " for key share" : string.Empty), connection, transaction);
         command.Parameters.AddWithValue("handle", handle);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return PlayerIdentityStatus.UnknownHandle;

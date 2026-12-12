@@ -7,6 +7,50 @@ namespace Riftbound.ConformanceTests;
 public sealed class PlatformFeatureStoreTests
 {
     [Fact]
+    public async Task AccountOperationsShareOrdinaryReservationsButWaitForRenameOnlyOnAffectedHandles()
+    {
+        var operations = new AccountOperations();
+        var aliceFirst = await operations.BeginAsync(default, "alice");
+        var aliceSecond = await operations.BeginAsync(default, "ALICE");
+        var bob = await operations.BeginAsync(default, "bob");
+
+        var rename = operations.BeginRenameAsync("alice", "alice-new", default).AsTask();
+        Assert.False(rename.IsCompleted);
+        aliceFirst.Dispose();
+        Assert.False(rename.IsCompleted);
+        aliceSecond.Dispose();
+        using var aliceRename = await rename.WaitAsync(TimeSpan.FromSeconds(5));
+
+        using var unrelatedBobOperation = await operations.BeginAsync(default, "bob").AsTask()
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        var aliceWaiter = operations.BeginAsync(default, "alice-new").AsTask();
+        Assert.False(aliceWaiter.IsCompleted);
+        aliceRename.Dispose();
+        using var afterRename = await aliceWaiter.WaitAsync(TimeSpan.FromSeconds(5));
+        bob.Dispose();
+    }
+
+    [Fact]
+    public async Task CancelledRenameWaitReleasesItsAccountReservations()
+    {
+        var operations = new AccountOperations();
+        var inFlight = await operations.BeginAsync(default, "alice");
+        using var cancellation = new CancellationTokenSource();
+        var rename = operations.BeginRenameAsync("alice", "alice-new", cancellation.Token).AsTask();
+        Assert.False(rename.IsCompleted);
+
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await rename);
+
+        var afterCancellation = await operations.BeginAsync(default, "alice").AsTask()
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        afterCancellation.Dispose();
+        inFlight.Dispose();
+        using var retryRename = await operations.BeginRenameAsync("alice", "alice-new", default).AsTask()
+            .WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
     public async Task PasswordChangeAndBanUseTheNormalizedAccountAndKeepRenameSalt()
     {
         var store = new InMemoryPlayerIdentityStore();
@@ -16,6 +60,8 @@ public sealed class PlatformFeatureStoreTests
         Assert.Equal(PlayerIdentityStatus.Registered, (await service.RegisterAsync("Alice", oldKey, default)).Status);
         Assert.Equal(PlayerIdentityStatus.Verified, await service.ChangeKeyAsync("alice", oldKey, newKey, default));
         Assert.Equal(PlayerIdentityStatus.WrongKey, await service.ChangeKeyAsync("alice", oldKey, newKey, default));
+        Assert.True(await service.VerifyAsync("alice", newKey, default));
+        Assert.Equal(PlayerIdentityStatus.Verified, await store.RenameAsync("alice", "alice", default));
         Assert.True(await service.VerifyAsync("alice", newKey, default));
         Assert.Equal(PlayerIdentityStatus.Verified, await store.RenameAsync("alice", "alice-new", default));
         var account = await store.FindAsync("alice-new", default);

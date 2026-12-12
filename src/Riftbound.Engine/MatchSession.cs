@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -1678,6 +1679,7 @@ public sealed partial record ResolutionResult(
     internal long? TimelineTick { get; init; }
     public long ServerTick => TimelineTick ?? State.Tick;
     public bool IsDuplicate { get; init; }
+    public bool SuppressDuplicateReplay { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<WsServerMessage> EventMessages { get; init; } = [];
@@ -6389,6 +6391,21 @@ public sealed partial class MatchSession : IMatchSession
         return current.Seats.ContainsKey(NormalizePlayerId(playerId)) ? frame?.Tick ?? current.Tick : null;
     }
 
+    private readonly ConcurrentDictionary<string, string> renamedHandles = new(StringComparer.Ordinal);
+
+    public ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken)
+    {
+        if (oldPlayerId != newPlayerId) renamedHandles[oldPlayerId] = newPlayerId;
+        return ValueTask.CompletedTask;
+    }
+
+    private bool CacheContainsRenamedPlayer(ResolutionResult result)
+    {
+        var current = result.State;
+        return current.Status == MatchStatuses.Finished
+            && current.Seats.Keys.Any(renamedHandles.ContainsKey);
+    }
+
     public async ValueTask<(long EventSequence, ActionPromptDto Prompt)?> CaptureIssuePromptAsync(
         string playerId, CancellationToken cancellationToken)
     {
@@ -6910,7 +6927,13 @@ public sealed partial class MatchSession : IMatchSession
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
                 return RewindAllowed || MatchMode == MatchModes.Ranked || command is UnreadyCommand
-                    ? cached.Result with { IsDuplicate = true } : cached.Result;
+                    || CacheContainsRenamedPlayer(cached.Result)
+                    ? cached.Result with
+                    {
+                        IsDuplicate = true,
+                        SuppressDuplicateReplay = CacheContainsRenamedPlayer(cached.Result)
+                    }
+                    : cached.Result;
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))

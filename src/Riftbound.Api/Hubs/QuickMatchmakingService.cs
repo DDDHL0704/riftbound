@@ -16,7 +16,6 @@ internal sealed class QuickMatchmakingService(
             {
                 while (!stoppingToken.IsCancellationRequested)
                 {
-                    using var operation = await sessions.EnterPlayerOperationAsync(stoppingToken);
                     if (await queue.MatchWaitingAsync(stoppingToken) is not
                         { RoomId: { } roomId, OpponentPlayerId: { } opponent } match) break;
                     var room = await sessions.FindAsync(roomId, stoppingToken);

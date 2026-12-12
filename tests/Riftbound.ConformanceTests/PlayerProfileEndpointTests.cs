@@ -97,6 +97,7 @@ public sealed class PlayerProfileEndpointTests
         Assert.True((await identity.AuthenticateAsync("alice", key, default)).Authenticated);
         var store = new InMemoryMatchResultStore();
         var request = new DefaultHttpContext().Request;
+        var sessions = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
         var legend = catalog.Cards.First(card => card.CardCategoryName == "传奇").CardNo;
         var unit = catalog.Cards.First(card => card.CardCategoryName == "单位").CardNo;
@@ -112,7 +113,7 @@ public sealed class PlayerProfileEndpointTests
         Assert.Null((await store.GetStandingAsync("2026-12", "alice", default)).AvatarCardNo);
 
         async Task<int?> Update(string? cardNo) =>
-            (await PlayerProfileEndpoints.SetPlayerAvatarAsync("Alice", new(cardNo), request, identity, store, default)
+            (await PlayerProfileEndpoints.SetPlayerAvatarAsync("Alice", new(cardNo), request, identity, store, sessions.AccountOperations, default)
                 as IStatusCodeHttpResult)?.StatusCode;
     }
 

@@ -39,6 +39,7 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         NpgsqlTransaction transaction, string roomId, string playerId, string seat,
         string reconnectTokenHash, CancellationToken cancellationToken, long openingSeed)
     {
+        await LockRegisteredIdentityAsync(connection, transaction, playerId, cancellationToken).ConfigureAwait(false);
         await AcquireMatchPlayerSeatLockAsync(connection, transaction, roomId, cancellationToken).ConfigureAwait(false);
         await EnsureMatchAsync(connection, transaction, roomId, openingSeed, cancellationToken).ConfigureAwait(false);
         try
@@ -109,6 +110,15 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent,
                 "stored room rule input identity or opening seed differs from running inputs");
+    }
+
+    private static async Task LockRegisteredIdentityAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        string playerId, CancellationToken cancellationToken)
+    {
+        const string sql = "select handle from player_identity where handle=@handle for key share";
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("handle", playerId);
+        await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task AcquireMatchPlayerSeatLockAsync(

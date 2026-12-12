@@ -66,6 +66,35 @@ public sealed partial class PostgresMatchResultStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async ValueTask<bool> TrySetAvatarAsync(string playerId, string? cardNo, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await using (var owner = new NpgsqlCommand(
+            "select handle from player_identity where handle=@player and is_registered is true for key share",
+            connection, transaction))
+        {
+            owner.Parameters.AddWithValue("player", playerId);
+            if (await owner.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return false;
+            }
+        }
+
+        const string upsert = """
+            insert into player_avatars (player_id, card_no) values (@player, @card)
+            on conflict (player_id) do update set card_no = excluded.card_no;
+            """;
+        await using var command = new NpgsqlCommand(cardNo is null ?
+            "delete from player_avatars where player_id = @player" : upsert, connection, transaction);
+        command.Parameters.AddWithValue("player", playerId);
+        if (cardNo is not null) command.Parameters.AddWithValue("card", cardNo);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     private static async Task<LadderStanding> FindStandingAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
         string season, string playerId, CancellationToken cancellationToken) =>
         (await FindStandingsAsync(connection, transaction, season, [playerId], cancellationToken).ConfigureAwait(false))[playerId];
