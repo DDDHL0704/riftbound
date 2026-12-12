@@ -118,6 +118,11 @@ public static class ErrorCodes
     public const string InvalidPayload = "INVALID_PAYLOAD";
     public const string ChatRateLimited = "CHAT_RATE_LIMITED";
     public const string AccountRequired = "ACCOUNT_REQUIRED";
+    public const string DeckLimit = "DECK_LIMIT";
+    public const string DeckBatchLimit = "DECK_BATCH_LIMIT";
+    public const string DeckInvalid = "DECK_INVALID";
+    public const string DeckLocked = "DECK_LOCKED";
+    public const string DeckIdInvalid = "DECK_ID_INVALID";
     public const string PlayerOffline = "PLAYER_OFFLINE";
     public const string PlayerBusy = "PLAYER_BUSY";
     public const string InvitePending = "INVITE_PENDING";

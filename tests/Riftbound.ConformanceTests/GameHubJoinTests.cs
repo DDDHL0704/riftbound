@@ -17771,7 +17771,9 @@ public sealed partial class GameHubJoinTests
         TimeProvider? clock = null,
         SocialLobby? socialLobby = null,
         ISocialStore? socialStore = null,
-        DirectMessageChat? directMessageChat = null)
+        DirectMessageChat? directMessageChat = null,
+        IAccountDeckStore? accountDeckStore = null,
+        IDeckQueueLock? deckQueueLock = null)
     {
         clients.EventViewer = authenticatedHandle?.Trim();
         return new GameHub(registry ?? new InMemoryMatchSessionRegistry(
@@ -17785,7 +17787,8 @@ public sealed partial class GameHubJoinTests
             matchResultStore,
             playerConnections,
             developmentMatchStore, rankedQueue: rankedQueue, clock: clock, socialLobby: socialLobby,
-            socialStore: socialStore, directMessageChat: directMessageChat)
+            socialStore: socialStore, directMessageChat: directMessageChat, accountDeckStore: accountDeckStore,
+            deckQueueLock: deckQueueLock)
         {
             Clients = clients,
             Groups = groups,

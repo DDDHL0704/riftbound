@@ -4,7 +4,7 @@ namespace Riftbound.Engine;
 
 public sealed class RankedMatchmakingQueue(
     IMatchSessionRegistry sessions, ILadderStore ladder, TimeProvider clock,
-    PlayerConnections? connections = null, Func<string>? roomIdFactory = null) : IMatchmakingQueue
+    PlayerConnections? connections = null, Func<string>? roomIdFactory = null, IDeckQueueLock? deckQueueLock = null) : IMatchmakingQueue
 {
     private sealed record Entry(string PlayerId, DateTimeOffset QueuedAt, string Season, int Rating);
 
@@ -25,6 +25,7 @@ public sealed class RankedMatchmakingQueue(
             var season = LadderRules.SeasonAt(now).Id;
             var standing = await ladder.GetStandingAsync(season, playerId, cancellationToken).ConfigureAwait(false);
             waiting.Add(new(playerId, now, season, standing.Rating));
+            deckQueueLock?.Lock(playerId);
             try
             {
                 return await TryMatchAsync(waiting.Count - 1, now, cancellationToken).ConfigureAwait(false)
@@ -33,6 +34,7 @@ public sealed class RankedMatchmakingQueue(
             catch
             {
                 waiting.RemoveAt(waiting.Count - 1);
+                deckQueueLock?.Unlock(playerId);
                 throw;
             }
         }
@@ -63,6 +65,7 @@ public sealed class RankedMatchmakingQueue(
         {
             var normalized = PlayerIdentityService.NormalizeHandle(playerId);
             var removed = waiting.RemoveAll(entry => entry.PlayerId == normalized);
+            if (removed > 0) deckQueueLock?.Unlock(normalized);
             return new(removed == 0 ? MatchmakingStates.Idle : MatchmakingStates.Cancelled, playerId);
         }
         finally { gate.Release(); }
@@ -74,7 +77,7 @@ public sealed class RankedMatchmakingQueue(
         try
         {
             if (connections?.IsConnected(playerId) == false)
-                waiting.RemoveAll(entry => entry.PlayerId == playerId);
+                if (waiting.RemoveAll(entry => entry.PlayerId == playerId) > 0) deckQueueLock?.Unlock(playerId);
         }
         finally { gate.Release(); }
     }
@@ -109,6 +112,8 @@ public sealed class RankedMatchmakingQueue(
         var playerSession = await session.EnsurePlayerAsync(player.PlayerId, cancellationToken).ConfigureAwait(false);
         waiting.Remove(player);
         waiting.Remove(opponent);
+        deckQueueLock?.Unlock(player.PlayerId);
+        deckQueueLock?.Unlock(opponent.PlayerId);
         return new(MatchmakingStates.Matched, player.PlayerId, roomId, opponent.PlayerId, playerSession, opponentSession);
     }
 
