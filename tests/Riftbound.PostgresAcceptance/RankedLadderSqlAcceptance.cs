@@ -92,6 +92,14 @@ internal static class RankedLadderSqlAcceptance
             Check(renamedResult?.WinnerPlayerId == renamed
                 && renamedResult.Players.Any(player => player.PlayerId == renamed && player.RatingChange?.PlayerId == renamed),
                 "result and rating entry did not follow the account rename");
+            var oldHandleRetry = await session.SubmitAsync(bob, "resign", new SurrenderCommand(), null, default);
+            Check(oldHandleRetry is { Accepted: true, IsDuplicate: true },
+                "finished ranked session did not return its saved terminal retry");
+            await MatchResultRecords.RecordRankedFinishAsync(results, oldHandleRetry, clock);
+            var afterRetry = await results.GetMatchResultAsync(room, default);
+            Check(afterRetry?.WinnerPlayerId == renamed
+                && afterRetry.Players.Any(player => player.PlayerId == renamed && player.RatingChange?.PlayerId == renamed),
+                "a stale cached ranked retry replaced renamed result attribution");
             var replay = await Registry().GetOrCreateAsync(room, default);
             Check(replay.SnapshotFor(alice).Ranked, "historical replay inputs changed during rename");
 

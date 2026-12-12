@@ -49,7 +49,7 @@ public static class PlayerProfileEndpoints
             .ConfigureAwait(false);
 
     public static async Task<IResult> SetPlayerAvatarAsync(string handle, PlayerAvatarDto avatar, HttpRequest request,
-        PlayerIdentityService identity, ILadderStore ladder, CancellationToken cancellationToken)
+        PlayerIdentityService identity, ILadderStore ladder, AccountOperations accountOperations, CancellationToken cancellationToken)
     {
         var playerId = PlayerIdentityService.NormalizeHandle(handle);
         if (playerId.Length == 0
@@ -67,8 +67,23 @@ public static class PlayerProfileEndpoints
             if (card is null) return Results.BadRequest(new ErrorDto(ErrorCodes.InvalidPayload, "头像必须选用传奇牌。"));
             cardNo = card.CardNo;
         }
-        await ladder.SetAvatarAsync(playerId, cardNo, cancellationToken).ConfigureAwait(false);
-        return Results.NoContent();
+        IDisposable? operation = null;
+        try
+        {
+            if (ladder is InMemoryMatchResultStore)
+            {
+                operation = await accountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
+                if (!await identity.VerifyAsync(playerId, authorization.Parameter, cancellationToken).ConfigureAwait(false))
+                    return Results.Unauthorized();
+            }
+
+            return await ladder.TrySetAvatarAsync(playerId, cardNo, cancellationToken).ConfigureAwait(false)
+                ? Results.NoContent() : Results.Unauthorized();
+        }
+        finally
+        {
+            operation?.Dispose();
+        }
     }
 
     public static async Task<IReadOnlyList<LeaderboardEntryDto>> GetLeaderboardAsync(

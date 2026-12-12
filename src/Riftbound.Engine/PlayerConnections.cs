@@ -80,6 +80,17 @@ public sealed class PlayerConnections
         }
     }
 
+    public string[] Revoke(string playerId, string? exceptConnectionId = null)
+    {
+        lock (gate)
+        {
+            var ids = connections.Where(pair => pair.Value.PlayerId == playerId && pair.Key != exceptConnectionId)
+                .Select(pair => pair.Key).ToArray();
+            foreach (var id in ids) connections.Remove(id);
+            return ids;
+        }
+    }
+
     public void Abort(string connectionId)
     {
         Action? abort;

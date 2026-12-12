@@ -115,6 +115,7 @@ builder.Services.AddSingleton<RankedMatchmakingQueue>(services => new RankedMatc
 builder.Services.AddHostedService<RankedMatchmakingService>();
 builder.Services.AddSingleton<IPublicMatchDirectory>(services => new InMemoryPublicMatchDirectory(
     () => DateTimeOffset.UtcNow, services.GetRequiredService<PlayerConnections>()));
+builder.Services.AddSingleton<AccountOperations>(services => services.GetRequiredService<IMatchSessionRegistry>().AccountOperations);
 
 if (builder.Environment.IsDevelopment()
     && builder.Services.Any(service => service.ServiceType == typeof(IDevelopmentMatchStore)))

@@ -23,6 +23,28 @@ public static class MatchResultRecords
 {
     private static readonly ConditionalWeakTable<IMatchResultStore, SemaphoreSlim> FinalWriteGates = new();
 
+    public static bool IsFinishedResultRetry(ResolutionResult result) =>
+        result is { Accepted: true, IsDuplicate: true, State.Status: MatchStatuses.Finished }
+        && (result.State.SeriesState is not null || HasMatchOutcome(result.Events));
+
+    private static bool HasMatchOutcome(IReadOnlyList<GameEvent> events) =>
+        events.Any(gameEvent => gameEvent.Kind is "MATCH_WON" or "MATCH_DRAWN");
+
+    // A saved result may have newer account handles than the replay state. Preserve
+    // the saved attribution and ratings, and allow a retry to repair a missing write.
+    public static async ValueTask RecordFinishedRetryAsync(
+        IMatchResultStore results, ResolutionResult result, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        if (await results.GetMatchResultAsync(result.State.RoomId, cancellationToken).ConfigureAwait(false) is not null)
+            return;
+        var finishedAt = result.Snapshots.Values.FirstOrDefault()?.Clock?.AsOfUtc ?? clock.GetUtcNow();
+        var record = FromFinishedState(result.State, finishedAt);
+        if (result.State.SessionOptions?.RewindAllowed == true)
+            await results.RecordMatchResultAsync(record, cancellationToken).ConfigureAwait(false);
+        else
+            await results.RecordFinalMatchResultAsync(record, cancellationToken).ConfigureAwait(false);
+    }
+
     public static async ValueTask RecordFinishedSeriesAsync(
         IMatchResultStore results, ResolutionResult result, CancellationToken cancellationToken)
     {
@@ -48,22 +70,45 @@ public static class MatchResultRecords
             var existing = await results.GetMatchResultAsync(record.RoomId, cancellationToken).ConfigureAwait(false);
             if (existing is null)
                 await results.RecordMatchResultAsync(record, cancellationToken).ConfigureAwait(false);
-            else RequireSameFinalResult(existing, record);
+            else RequireSameFinalResult(existing, PreserveSavedPlayerNames(existing, record));
         }
         finally { gate.Release(); }
     }
 
     public static void RequireSameFinalResult(MatchResultRecord existing, MatchResultRecord record)
     {
-        // The original finish time belongs to the first committed result.
-        if (existing.RoomId != record.RoomId || existing.WinnerPlayerId != record.WinnerPlayerId
-            || !FinalScores(existing).SequenceEqual(FinalScores(record)))
+        // Seat is the stable identity for one room. A player handle can change after
+        // a match ends, while a retry still carries the handle from its saved receipt.
+        if (existing.RoomId != record.RoomId || WinnerSeat(existing) != WinnerSeat(record)
+            || FinalScores(existing).SequenceEqual(FinalScores(record)) is false)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "已保存的比赛战绩与最终比赛小分不一致。");
     }
 
-    private static IEnumerable<(string PlayerId, string Seat, int Score, bool Won)> FinalScores(MatchResultRecord result) =>
-        result.Players.OrderBy(player => player.PlayerId, StringComparer.Ordinal)
-            .Select(player => (player.PlayerId, player.Seat, player.Score, player.Won));
+    public static MatchResultRecord PreserveSavedPlayerNames(MatchResultRecord existing, MatchResultRecord record)
+    {
+        var namesBySeat = existing.Players.ToDictionary(player => player.Seat, player => player.PlayerId, StringComparer.Ordinal);
+        if (record.Players.Any(player => !namesBySeat.ContainsKey(player.Seat))) return record;
+        var incomingWinner = record.Players.FirstOrDefault(player => player.PlayerId == record.WinnerPlayerId);
+        var winner = incomingWinner is null ? null : namesBySeat[incomingWinner.Seat];
+        return record with
+        {
+            WinnerPlayerId = winner,
+            Players = record.Players.Select(player => player with
+            {
+                PlayerId = namesBySeat[player.Seat],
+                RatingChange = player.RatingChange is { } change
+                    ? change with { PlayerId = namesBySeat[player.Seat] }
+                    : null
+            }).ToArray()
+        };
+    }
+
+    private static string? WinnerSeat(MatchResultRecord result) =>
+        result.WinnerPlayerId is null ? null : result.Players.FirstOrDefault(player => player.PlayerId == result.WinnerPlayerId)?.Seat;
+
+    private static IEnumerable<(string Seat, int Score, bool Won)> FinalScores(MatchResultRecord result) =>
+        result.Players.OrderBy(player => player.Seat, StringComparer.Ordinal)
+            .Select(player => (player.Seat, player.Score, player.Won));
 
     public static void RequireRankedPlayers(MatchResultRecord result)
     {
@@ -84,7 +129,7 @@ public static class MatchResultRecords
 
     public static bool IsRankedFinish(MatchState state, IReadOnlyList<GameEvent> events) =>
         state.SessionOptions?.Mode == MatchModes.Ranked && state.Status == MatchStatuses.Finished
-        && events.Any(gameEvent => gameEvent.Kind is "MATCH_WON" or "MATCH_DRAWN");
+        && HasMatchOutcome(events);
 
     public static MatchResultRecord FromFinishedState(MatchState state, DateTimeOffset finishedAtUtc)
     {
@@ -156,7 +201,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
         lock (ladderGate)
         {
             if (resultsByRoom.TryGetValue(normalized.RoomId, out var existing))
-                MatchResultRecords.RequireSameFinalResult(existing, normalized);
+                MatchResultRecords.RequireSameFinalResult(existing, MatchResultRecords.PreserveSavedPlayerNames(existing, normalized));
             else
                 resultsByRoom[normalized.RoomId] = normalized.Mode == MatchModes.Ranked ? SettleRanked(normalized) : normalized;
         }
@@ -169,10 +214,13 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
         var normalized = NormalizeResult(result);
         lock (ladderGate)
         {
-            if (resultsByRoom.TryGetValue(normalized.RoomId, out var existing) && existing.Mode == MatchModes.Ranked)
-                MatchResultRecords.RequireSameFinalResult(existing, normalized);
-            else
-                resultsByRoom[normalized.RoomId] = normalized;
+            if (resultsByRoom.TryGetValue(normalized.RoomId, out var existing))
+            {
+                normalized = MatchResultRecords.PreserveSavedPlayerNames(existing, normalized);
+                if (existing.Mode == MatchModes.Ranked)
+                    MatchResultRecords.RequireSameFinalResult(existing, normalized);
+            }
+            resultsByRoom[normalized.RoomId] = normalized;
         }
         return ValueTask.CompletedTask;
     }

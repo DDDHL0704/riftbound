@@ -67,9 +67,9 @@ public sealed partial class GameHub
     private async Task<InviteResultDto> ResolveInviteAsync(string inviteId, bool respond, bool accept)
     {
         if (AccountHandle is null) return new(inviteId, null, ErrorCode: ErrorCodes.AccountRequired);
-        using var operation = accept ? await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted) : null;
         var lobby = socialLobby!;
         SocialLobby.PendingInvite invite;
+        IDisposable? operation;
         string handle;
         using (await EnterSocialLobbyAsync())
         {
@@ -84,6 +84,13 @@ public sealed partial class GameHub
                 return await lobby.FinishInviteAsync(pending, respond ? "DECLINED" : "CANCELLED", Clients);
 
             // Reserve the invite while the seats are persisted outside the lobby lock.
+            operation = PlayerOperations.TryBegin(pending.Message.From, pending.To);
+            if (operation is null || playerConnections?.IsConnected(pending.Message.From) == false
+                || !IsCurrentConnectionAuthenticated(out _))
+            {
+                operation?.Dispose();
+                return new(inviteId, null, ErrorCode: ErrorCodes.PlayerBusy);
+            }
             invite = pending;
             invite.Accepting = true;
         }
@@ -117,6 +124,7 @@ public sealed partial class GameHub
         }
         finally
         {
+            operation.Dispose();
             if (session is null)
             {
                 using var entry = await EnterSocialLobbyAsync(CancellationToken.None);

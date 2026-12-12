@@ -128,6 +128,8 @@ public sealed class InMemoryPlayerIdentityStore : IPlayerIdentityStore
         {
             if (!entries.TryGetValue(handle, out var entry))
                 return ValueTask.FromResult(PlayerIdentityStatus.UnknownHandle);
+            if (handle == newHandle)
+                return ValueTask.FromResult(PlayerIdentityStatus.Verified);
             if (entries.ContainsKey(newHandle))
                 return ValueTask.FromResult(PlayerIdentityStatus.HandleClaimed);
             entries.Remove(handle);

@@ -12,6 +12,114 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class GameHubJoinTests
 {
     [Fact]
+    public async Task RenamedFinishedMatchRetryKeepsCanonicalResultAndDoesNotRepublishOldNames()
+    {
+        const string roomId = "renamed-final-room";
+        const string key = "rename-finished-retry-account-key";
+        var accounts = new InMemoryPlayerIdentityStore();
+        var identity = new PlayerIdentityService(accounts);
+        foreach (var handle in new[] { "admin", "alice", "bob" })
+            await identity.RegisterAsync(handle, key, default);
+        var results = new InMemoryMatchResultStore();
+        var journal = new RecordingMatchJournal();
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        var connections = new PlayerConnections();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Riftbound:Admin:Handles:0"] = "admin" }).Build();
+        GameHub Connect(string handle, RecordingHubClients? clients = null) => CreateHub(
+            clients ?? new RecordingHubClients(), new RecordingGroupManager(), handle, registry,
+            configuration: config, playerIdentity: identity, playerIdentityStore: accounts,
+            playerConnections: connections, matchResultStore: results);
+
+        var admin = Connect("admin");
+        var aliceClients = new RecordingHubClients();
+        var alice = Connect("alice", aliceClients);
+        var bobClients = new RecordingHubClients();
+        var bob = Connect("bob", bobClients);
+        Assert.True((await admin.SignIn("admin", key)).Authenticated);
+        Assert.True((await alice.SignIn("alice", key)).Authenticated);
+        Assert.True((await bob.SignIn("bob", key)).Authenticated);
+        await alice.JoinRoom(roomId, "alice");
+        await bob.JoinRoom(roomId, "bob");
+
+        var catalog = await OfficialCardCatalog.LoadDefaultAsync(default);
+        var deck = SubmitDeckJson(BuildValidDeck(catalog));
+        Assert.True((await alice.SubmitIntent(roomId, "alice", "deck-alice", deck)).Accepted);
+        Assert.True((await bob.SubmitIntent(roomId, "bob", "deck-bob", deck)).Accepted);
+        Assert.True((await alice.Ready(roomId, "alice", "ready-alice")).Accepted);
+        Assert.True((await bob.Ready(roomId, "bob", "ready-bob")).Accepted);
+
+        var session = Assert.IsAssignableFrom<IMatchSession>(await registry.FindAsync(roomId, default));
+        var first = session.SnapshotFor("alice").ActivePlayerId;
+        var second = first == "alice" ? "bob" : "alice";
+        var firstHub = first == "alice" ? alice : bob;
+        var secondHub = second == "alice" ? alice : bob;
+        Assert.True((await firstHub.SubmitIntent(roomId, first, "mulligan-first", MulliganJson([]))).Accepted);
+        Assert.True((await secondHub.SubmitIntent(roomId, second, "mulligan-second", MulliganJson([]))).Accepted);
+
+        var terminalPlayer = session.SnapshotFor("alice").ActivePlayerId;
+        var terminalHub = terminalPlayer == "alice" ? alice : bob;
+        var terminalClients = terminalPlayer == "alice" ? aliceClients : bobClients;
+        terminalClients.GroupClient.AllEventMessages.Clear();
+        var terminal = JsonDocument.Parse("""{"cmdType":"SURRENDER"}""").RootElement.Clone();
+        var firstReceipt = await terminalHub.SubmitIntent(roomId, terminalPlayer, "terminal-retry", terminal);
+        Assert.True(firstReceipt.Accepted, firstReceipt.Message);
+        var beforeRename = await results.GetMatchResultAsync(roomId, default);
+        Assert.NotNull(beforeRename);
+        var winner = beforeRename.WinnerPlayerId!;
+        var oldWinnerKey = winner == "alice" ? "alice" : "bob";
+        var newWinnerName = winner == "alice" ? "alice-new" : "bob-new";
+
+        Assert.True((await admin.AdminRename(oldWinnerKey, newWinnerName)).Accepted);
+        terminalClients.GroupClient.AllEventMessages.Clear();
+        var retryClients = new RecordingHubClients();
+        var retryHub = CreateHub(retryClients, new RecordingGroupManager(),
+            terminalPlayer == "alice" ? "alice" : "bob", registry,
+            configuration: config, playerIdentity: identity, playerIdentityStore: accounts,
+            playerConnections: connections, matchResultStore: results);
+        Assert.True((await retryHub.SignIn(terminalPlayer, key)).Authenticated);
+        var retry = await retryHub.SubmitIntent(roomId, terminalPlayer, "terminal-retry", terminal);
+        Assert.True(retry.Accepted, retry.Message);
+        Assert.Equal(0, retry.Followup!.EventCount);
+        Assert.Empty(retryClients.GroupClient.AllEventMessages);
+        Assert.Empty(terminalClients.GroupClient.AllEventMessages);
+
+        var final = await results.GetMatchResultAsync(roomId, default);
+        Assert.Equal(newWinnerName, final!.WinnerPlayerId);
+        Assert.Contains(final.Players, player => player.PlayerId == newWinnerName && player.Won);
+        Assert.DoesNotContain(final.Players, player => player.PlayerId == oldWinnerKey);
+        Assert.Equal(1, (await results.GetPlayerMatchStatsAsync(newWinnerName, default)).Wins);
+        Assert.Equal(0, (await results.GetPlayerMatchStatsAsync(oldWinnerKey, default)).TotalMatches);
+    }
+
+    [Fact]
+    public async Task AdminRenameToTheSameNormalizedHandleKeepsTheConnection()
+    {
+        const string key = "same-normalized-name-account-key";
+        var accounts = new InMemoryPlayerIdentityStore();
+        var identity = new PlayerIdentityService(accounts);
+        await identity.RegisterAsync("admin", key, default);
+        await identity.RegisterAsync("alice", key, default);
+        var connections = new PlayerConnections();
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Riftbound:Admin:Handles:0"] = "admin" }).Build();
+        var admin = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "admin", registry,
+            configuration: configuration, playerIdentity: identity, playerIdentityStore: accounts);
+        var playerClients = new RecordingHubClients();
+        var player = CreateHub(playerClients, new RecordingGroupManager(), "alice", registry,
+            playerIdentity: identity, playerConnections: connections);
+        Assert.True((await admin.SignIn("admin", key)).Authenticated);
+        Assert.True((await player.SignIn("alice", key)).Authenticated);
+
+        Assert.True((await admin.AdminRename("Alice", " alice ")).Accepted);
+        Assert.True(connections.IsRegisteredConnection("alice"));
+        Assert.False(((TestHubCallerContext)player.Context).Aborted);
+        Assert.True(connections.IsRegisteredConnection("alice"));
+        Assert.True((await identity.SignInAsync("alice", key, default)).Authenticated);
+    }
+
+    [Fact]
     public async Task RegisteredConnectionCanCreateRoomAndSignedInConnectionCanJoin()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);

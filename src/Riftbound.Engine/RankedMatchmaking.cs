@@ -6,6 +6,7 @@ public sealed class RankedMatchmakingQueue(
     IMatchSessionRegistry sessions, ILadderStore ladder, TimeProvider clock,
     PlayerConnections? connections = null, Func<string>? roomIdFactory = null, Func<bool>? canCreateSession = null) : IMatchmakingQueue
 {
+    private readonly AccountOperations accountOperations = sessions.AccountOperations;
     private sealed record Entry(string PlayerId, DateTimeOffset QueuedAt, string Season, int Rating);
 
     private readonly List<Entry> waiting = [];
@@ -15,6 +16,7 @@ public sealed class RankedMatchmakingQueue(
     {
         playerId = PlayerIdentityService.NormalizeHandle(playerId);
         if (playerId.Length == 0) throw new ArgumentException("请提供玩家名称。", nameof(playerId));
+        using var accountOperation = await accountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -26,6 +28,7 @@ public sealed class RankedMatchmakingQueue(
             var season = LadderRules.SeasonAt(now).Id;
             var standing = await ladder.GetStandingAsync(season, playerId, cancellationToken).ConfigureAwait(false);
             waiting.Add(new(playerId, now, season, standing.Rating));
+            accountOperation.Dispose();
             try
             {
                 return await TryMatchAsync(waiting.Count - 1, now, cancellationToken).ConfigureAwait(false)
@@ -101,6 +104,10 @@ public sealed class RankedMatchmakingQueue(
                 && CanPair(player.Rating, entry.Rating, now - (player.QueuedAt < entry.QueuedAt ? player.QueuedAt : entry.QueuedAt)))
             .MinBy(entry => Math.Abs((long)player.Rating - entry.Rating));
         if (opponent is null) return null;
+
+        using var operation = accountOperations.TryBegin(player.PlayerId, opponent.PlayerId);
+        if (operation is null || connections?.IsConnected(player.PlayerId) == false
+            || connections?.IsConnected(opponent.PlayerId) == false) return null;
 
         var roomId = (roomIdFactory?.Invoke() ?? RoomCodeGenerator.NewRoomId()).Trim().ToUpperInvariant();
         // The roster survives a partial seat write. Only these two authenticated

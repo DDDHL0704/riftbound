@@ -37,6 +37,7 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
     private readonly Func<string> roomIdFactory;
     private readonly PlayerConnections? connections;
     private readonly Func<bool>? canCreateSession;
+    private readonly AccountOperations accountOperations;
     private readonly List<string> waiting = [];
     private readonly SemaphoreSlim gate = new(1, 1);
 
@@ -51,6 +52,7 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
         this.roomIdFactory = roomIdFactory;
         this.connections = connections;
         this.canCreateSession = canCreateSession;
+        accountOperations = sessions.AccountOperations;
     }
 
     public async ValueTask<MatchmakingQueueResult> EnqueueAsync(
@@ -58,6 +60,7 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
         CancellationToken cancellationToken)
     {
         var normalizedPlayerId = NormalizeQueuedPlayer(playerId);
+        using var accountOperation = await accountOperations.BeginAsync(cancellationToken, normalizedPlayerId).ConfigureAwait(false);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -73,6 +76,7 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
                     Message: RoomCapacity.BusyMessage);
 
             waiting.Add(normalizedPlayerId);
+            accountOperation.Dispose();
             try
             {
                 return await TryMatchAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false)
@@ -105,6 +109,10 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
         if (!waiting.Contains(playerId, StringComparer.Ordinal)) return new(MatchmakingStates.Idle, playerId);
         var opponent = waiting.FirstOrDefault(candidate => candidate != playerId);
         if (opponent is null) return null;
+
+        using var operation = accountOperations.TryBegin(playerId, opponent);
+        if (operation is null || connections?.IsConnected(playerId) == false
+            || connections?.IsConnected(opponent) == false) return null;
 
         var roomId = NormalizeRoomId(roomIdFactory());
         IMatchSession session;
