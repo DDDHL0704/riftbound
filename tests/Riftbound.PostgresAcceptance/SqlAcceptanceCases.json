@@ -362,6 +362,11 @@
       "id": "player-accounts",
       "sourceType": "PlayerAccountsSqlAcceptance",
       "defaultPartition": 3
+    },
+    {
+      "id": "social-friends-messages",
+      "sourceType": "SocialStoreSqlAcceptance",
+      "defaultPartition": 0
     }
   ]
 }

@@ -16,7 +16,8 @@
 
 ## 大厅社交服务端（S 线）
 
-- [ ] 在线玩家、邀请对战和大厅聊天。Hub 接口与验收见 [#1083](https://github.com/DDDHL0704/riftbound/pull/1083)。好友和私聊在该 PR 合入后单独开发。
+- [x] 在线玩家、邀请对战和大厅聊天（[#1083](https://github.com/DDDHL0704/riftbound/pull/1083)，已合入）。
+- [ ] 好友与私聊（Hub 接口和验收见 [#1091](https://github.com/DDDHL0704/riftbound/pull/1091)）。
 
 ## 卡组对战三局两胜（D 线）
 

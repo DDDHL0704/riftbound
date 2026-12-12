@@ -30,6 +30,10 @@ internal sealed class RawEnvelopeTestClient : IGameClient
         public Task LobbyChat(LobbyChatMessageDto message) => Task.CompletedTask;
         public Task Invite(InviteDto message) => Task.CompletedTask;
         public Task InviteResult(InviteResultDto message) => Task.CompletedTask;
+        public Task FriendRequest(FriendRequestEventDto message) => Task.CompletedTask;
+        public Task FriendAdded(FriendHandleDto message) => Task.CompletedTask;
+        public Task FriendRemoved(FriendHandleDto message) => Task.CompletedTask;
+        public Task DirectMessage(DirectMessageDto message) => Task.CompletedTask;
         public Task Matchmaking(WsServerMessage message) { OtherMessages.Add(message); return Task.CompletedTask; }
     }
 internal sealed class RawEnvelopeTestHubClients : IHubCallerClients<IGameClient>
