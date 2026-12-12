@@ -1,0 +1,60 @@
+using Riftbound.CardCatalog;
+using Riftbound.Contracts;
+using Riftbound.Engine;
+
+namespace Riftbound.Api.Hubs;
+
+public sealed partial class GameHub
+{
+    private string? DeckAccountHandle => Context.Items.TryGetValue(DeckAccountItemKey, out var handle)
+        ? handle as string : AccountHandle;
+
+    public async Task<MyDecksDto> ListMyDecks()
+    {
+        if (DeckAccountHandle is not { } account || accountDeckStore is null)
+            return new([], ErrorCodes.AccountRequired, "需要注册账号。");
+        return new(await accountDeckStore.ListAsync(account, Context.ConnectionAborted).ConfigureAwait(false));
+    }
+
+    public async Task<SaveDecksResultDto> SaveDecks(IReadOnlyList<DeckDto> decks)
+    {
+        if (DeckAccountHandle is not { } account || accountDeckStore is null)
+            return new(false, [], ErrorCodes.AccountRequired, "需要注册账号。");
+        using var editLease = deckQueueLock is null
+            ? null
+            : await deckQueueLock.TryEnterEditAsync(account, Context.ConnectionAborted).ConfigureAwait(false);
+        if (deckQueueLock is not null && editLease is null)
+            return new(false, [], ErrorCodes.DeckLocked, "匹配排队中不能修改卡组，请先取消排队。");
+        if (decks is null || decks.Count > DeckLimits.MaximumBatchSize)
+            return new(false, [], ErrorCodes.DeckBatchLimit, "一次最多保存 100 套卡组。");
+
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync(Context.ConnectionAborted).ConfigureAwait(false);
+        var cardNumbers = catalog.Cards.Select(card => card.CardNo).Where(cardNo => !string.IsNullOrWhiteSpace(cardNo))
+            .ToHashSet(StringComparer.Ordinal);
+        var updatedAtUtc = (clock ?? TimeProvider.System).GetUtcNow();
+        var normalized = new List<DeckDto>(decks.Count);
+        foreach (var deck in decks)
+        {
+            var validation = AccountDeckValidation.Validate(deck, cardNumbers);
+            if (!validation.IsValid)
+                return new(false, [], ErrorCodes.DeckInvalid, string.Join(" ", validation.Errors));
+            normalized.Add(AccountDeckValidation.Normalize(deck, updatedAtUtc));
+        }
+        return await accountDeckStore.SaveAsync(account, normalized, updatedAtUtc, Context.ConnectionAborted)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<DeleteDeckResultDto> DeleteDeck(string id)
+    {
+        if (DeckAccountHandle is not { } account || accountDeckStore is null)
+            return new(false, id ?? string.Empty, ErrorCodes.AccountRequired, "需要注册账号。");
+        using var editLease = deckQueueLock is null
+            ? null
+            : await deckQueueLock.TryEnterEditAsync(account, Context.ConnectionAborted).ConfigureAwait(false);
+        if (deckQueueLock is not null && editLease is null)
+            return new(false, id?.Trim() ?? string.Empty, ErrorCodes.DeckLocked, "匹配排队中不能修改卡组，请先取消排队。");
+        if (string.IsNullOrWhiteSpace(id) || id.Trim().Length > DeckLimits.MaximumIdLength)
+            return new(false, id?.Trim() ?? string.Empty, ErrorCodes.DeckIdInvalid, "卡组 id 必须为 1-64 个字符。");
+        return await accountDeckStore.DeleteAsync(account, id ?? string.Empty, Context.ConnectionAborted).ConfigureAwait(false);
+    }
+}

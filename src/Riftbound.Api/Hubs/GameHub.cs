@@ -67,11 +67,14 @@ public sealed partial class GameHub(
     ILadderStore? ladder = null,
     SocialLobby? socialLobby = null,
     ISocialStore? socialStore = null,
-    DirectMessageChat? directMessageChat = null) : Hub<IGameClient>
+    DirectMessageChat? directMessageChat = null,
+    IAccountDeckStore? accountDeckStore = null,
+    IDeckQueueLock? deckQueueLock = null) : Hub<IGameClient>
 {
     private const string AuthenticatedHandleItemKey = "riftbound:authenticatedHandle";
     private const string JoinedRoomItemKey = "riftbound:joinedRoom";
     private const string RegisteredAccountItemKey = "riftbound:registeredAccount";
+    private const string DeckAccountItemKey = "riftbound:deckAccount";
     private static readonly RoomChat DefaultRoomChat = new(TimeProvider.System);
     private static readonly RoomPing DefaultRoomPing = new(TimeProvider.System);
     private sealed record RoomMembership(string RoomId, string PlayerId);
@@ -119,15 +122,20 @@ public sealed partial class GameHub(
         var result = await authenticate(playerIdentity, Context.ConnectionAborted);
         if (result.Authenticated)
         {
-            var registered = socialLobby is not null
-                && await playerIdentity.IsRegisteredAsync(result.NormalizedHandle, Context.ConnectionAborted);
+            var registered = await playerIdentity.IsRegisteredAsync(result.NormalizedHandle, Context.ConnectionAborted);
             using var entry = await EnterSocialLobbyAsync();
+            if (registered)
+                Context.Items[DeckAccountItemKey] = result.NormalizedHandle;
             if (registered && AccountHandle is null)
             {
-                await Groups.AddToGroupAsync(Context.ConnectionId, SocialLobby.AllAccounts, Context.ConnectionAborted);
-                await Groups.AddToGroupAsync(Context.ConnectionId, SocialLobby.AccountGroup(result.NormalizedHandle), Context.ConnectionAborted);
-                Context.Items[RegisteredAccountItemKey] = result.NormalizedHandle;
-                await socialLobby!.ConnectAsync(result.NormalizedHandle, Context.ConnectionId, Clients);
+                if (socialLobby is not null)
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, SocialLobby.AllAccounts, Context.ConnectionAborted);
+                    await Groups.AddToGroupAsync(Context.ConnectionId, SocialLobby.AccountGroup(result.NormalizedHandle), Context.ConnectionAborted);
+                    Context.Items[RegisteredAccountItemKey] = result.NormalizedHandle;
+                }
+                if (socialLobby is not null)
+                    await socialLobby.ConnectAsync(result.NormalizedHandle, Context.ConnectionId, Clients);
             }
             Context.Items[AuthenticatedHandleItemKey] = result.NormalizedHandle;
             playerConnections?.Register(Context.ConnectionId, result.NormalizedHandle);
@@ -245,7 +253,6 @@ public sealed partial class GameHub(
             MatchmakingPlayerGroup(normalizedPlayerId, ranked),
             Context.ConnectionAborted);
 
-        using var lobbyEntry = await EnterSocialLobbyAsync();
         MatchmakingQueueResult queueResult;
         try
         {
@@ -263,7 +270,10 @@ public sealed partial class GameHub(
 
         await Clients.Caller.Matchmaking(MatchmakingMessage(queueResult, normalizedPlayerId));
         if (socialLobby is not null)
+        {
+            using var lobbyEntry = await EnterSocialLobbyAsync();
             await socialLobby.MatchmakingAsync(queueResult, ranked, sessions, Clients);
+        }
         if (queueResult is { State: MatchmakingStates.Matched, OpponentPlayerId: { } opponent })
         {
             await Clients.Group(MatchmakingPlayerGroup(opponent, ranked))

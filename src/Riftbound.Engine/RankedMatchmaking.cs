@@ -4,11 +4,12 @@ namespace Riftbound.Engine;
 
 public sealed class RankedMatchmakingQueue(
     IMatchSessionRegistry sessions, ILadderStore ladder, TimeProvider clock,
-    PlayerConnections? connections = null, Func<string>? roomIdFactory = null) : IMatchmakingQueue
+    PlayerConnections? connections = null, Func<string>? roomIdFactory = null, IDeckQueueLock? deckQueueLock = null) : IMatchmakingQueue
 {
     private sealed record Entry(string PlayerId, DateTimeOffset QueuedAt, string Season, int Rating);
 
     private readonly List<Entry> waiting = [];
+    private readonly Dictionary<string, IDisposable> queueLeases = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim gate = new(1, 1);
 
     public async ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken)
@@ -24,17 +25,27 @@ public sealed class RankedMatchmakingQueue(
             var now = clock.GetUtcNow();
             var season = LadderRules.SeasonAt(now).Id;
             var standing = await ladder.GetStandingAsync(season, playerId, cancellationToken).ConfigureAwait(false);
+            IDisposable? currentLease = deckQueueLock is null
+                ? null
+                : await deckQueueLock.EnterQueueAsync(playerId, cancellationToken).ConfigureAwait(false);
             waiting.Add(new(playerId, now, season, standing.Rating));
             try
             {
-                return await TryMatchAsync(waiting.Count - 1, now, cancellationToken).ConfigureAwait(false)
-                    ?? new(MatchmakingStates.Queued, playerId);
+                var match = await TryMatchAsync(waiting.Count - 1, now, cancellationToken).ConfigureAwait(false);
+                if (match is not null) return match;
+                if (currentLease is not null)
+                {
+                    queueLeases[playerId] = currentLease;
+                    currentLease = null;
+                }
+                return new(MatchmakingStates.Queued, playerId);
             }
             catch
             {
                 waiting.RemoveAt(waiting.Count - 1);
                 throw;
             }
+            finally { currentLease?.Dispose(); }
         }
         finally { gate.Release(); }
     }
@@ -44,7 +55,14 @@ public sealed class RankedMatchmakingQueue(
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (connections is not null) waiting.RemoveAll(entry => !connections.IsConnected(entry.PlayerId));
+            if (connections is not null)
+            {
+                foreach (var entry in waiting.Where(entry => !connections.IsConnected(entry.PlayerId)).ToArray())
+                {
+                    waiting.Remove(entry);
+                    ReleaseQueueLease(entry.PlayerId);
+                }
+            }
             var now = clock.GetUtcNow();
             for (var i = 0; i < waiting.Count - 1; i++)
             {
@@ -63,6 +81,7 @@ public sealed class RankedMatchmakingQueue(
         {
             var normalized = PlayerIdentityService.NormalizeHandle(playerId);
             var removed = waiting.RemoveAll(entry => entry.PlayerId == normalized);
+            if (removed > 0) ReleaseQueueLease(normalized);
             return new(removed == 0 ? MatchmakingStates.Idle : MatchmakingStates.Cancelled, playerId);
         }
         finally { gate.Release(); }
@@ -74,7 +93,7 @@ public sealed class RankedMatchmakingQueue(
         try
         {
             if (connections?.IsConnected(playerId) == false)
-                waiting.RemoveAll(entry => entry.PlayerId == playerId);
+                if (waiting.RemoveAll(entry => entry.PlayerId == playerId) > 0) ReleaseQueueLease(playerId);
         }
         finally { gate.Release(); }
     }
@@ -109,7 +128,14 @@ public sealed class RankedMatchmakingQueue(
         var playerSession = await session.EnsurePlayerAsync(player.PlayerId, cancellationToken).ConfigureAwait(false);
         waiting.Remove(player);
         waiting.Remove(opponent);
+        ReleaseQueueLease(player.PlayerId);
+        ReleaseQueueLease(opponent.PlayerId);
         return new(MatchmakingStates.Matched, player.PlayerId, roomId, opponent.PlayerId, playerSession, opponentSession);
+    }
+
+    private void ReleaseQueueLease(string playerId)
+    {
+        if (queueLeases.Remove(playerId, out var lease)) lease.Dispose();
     }
 
     private static bool CanPair(int rating, int opponentRating, TimeSpan wait)

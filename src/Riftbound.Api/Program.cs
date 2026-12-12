@@ -81,6 +81,7 @@ builder.Services.AddRiftboundPersistence(builder.Configuration);
 builder.Services.TryAddSingleton<IPlayerIdentityStore, InMemoryPlayerIdentityStore>();
 builder.Services.AddSingleton<PlayerIdentityService>();
 builder.Services.AddSingleton<PlayerConnections>();
+builder.Services.AddSingleton<IDeckQueueLock, InMemoryDeckQueueLock>();
 builder.Services.AddSingleton<LobbyChat>();
 builder.Services.AddSingleton<DirectMessageChat>();
 builder.Services.AddSingleton<SocialLobby>();
@@ -105,8 +106,11 @@ builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMat
     services.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), RoomCodeGenerator.NewRoomId,
-    services.GetRequiredService<PlayerConnections>()));
-builder.Services.AddSingleton<RankedMatchmakingQueue>();
+    services.GetRequiredService<PlayerConnections>(), services.GetRequiredService<IDeckQueueLock>()));
+builder.Services.AddSingleton<RankedMatchmakingQueue>(services => new RankedMatchmakingQueue(
+    services.GetRequiredService<IMatchSessionRegistry>(), services.GetRequiredService<ILadderStore>(),
+    services.GetRequiredService<TimeProvider>(), services.GetRequiredService<PlayerConnections>(), null,
+    services.GetRequiredService<IDeckQueueLock>()));
 builder.Services.AddHostedService<RankedMatchmakingService>();
 builder.Services.AddSingleton<IPublicMatchDirectory>(services => new InMemoryPublicMatchDirectory(
     () => DateTimeOffset.UtcNow, services.GetRequiredService<PlayerConnections>()));
