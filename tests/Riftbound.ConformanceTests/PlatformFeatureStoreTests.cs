@@ -40,7 +40,26 @@ public sealed class PlatformFeatureStoreTests
         Assert.Equal(1, retry.Report!.Id);
         var overLimit = await store.AddAsync("R1", "alice", 11, "{}", "too many", "v1", "id-10", DateTimeOffset.UtcNow.AddHours(-1), default);
         Assert.True(overLimit.RateLimited);
-        Assert.Equal(10, (await store.ListAsync(false, default)).Count);
+        Assert.Equal(10, (await store.ListAsync(false, 0, 50, default)).Count);
+    }
+
+    [Fact]
+    public async Task ReportPagesOrderAndFilterSummariesWithoutExposingPrompts()
+    {
+        var store = new InMemoryIssueReportStore();
+        for (var i = 1; i <= 4; i++)
+            await store.AddAsync("R1", "alice", i, """{"phase":"MULLIGAN"}""", $"issue {i}", "v1", $"id-{i}",
+                DateTimeOffset.UtcNow.AddHours(-1), default);
+        Assert.True(await store.ResolveAsync(3, "admin", "reviewed", default));
+
+        var firstPage = await store.ListAsync(false, 0, 2, default);
+        Assert.Equal([4L, 3L], firstPage.Select(report => report.Id));
+        Assert.All(firstPage, report => Assert.Null(report.PromptJson));
+        Assert.Equal([2L, 1L], (await store.ListAsync(false, 1, 2, default)).Select(report => report.Id));
+        Assert.Equal([4L, 2L], (await store.ListAsync(true, 0, 2, default)).Select(report => report.Id));
+        Assert.Equal(1L, Assert.Single(await store.ListAsync(true, 1, 2, default)).Id);
+        Assert.Empty(await store.ListAsync(false, int.MaxValue, 100, default));
+        Assert.Equal("""{"phase":"MULLIGAN"}""", (await store.GetAsync(3, default))!.PromptJson);
     }
 
     [Fact]

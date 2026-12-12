@@ -1,3 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Riftbound.Api.Hubs;
+using Riftbound.CardCatalog;
 using Microsoft.Extensions.Configuration;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -175,7 +179,7 @@ public sealed partial class GameHubJoinTests
         var retry = await alice.ReportIssue("report-room", "report-1", "duplicate text", "web-2");
         Assert.True(first.Accepted);
         Assert.Equal(first.ReportId, retry.ReportId);
-        var report = Assert.Single(await reports.ListAsync(false, default));
+        var report = Assert.Single(await reports.ListAsync(false, 0, 50, default));
         Assert.Equal("unexpected state", report.Text);
         Assert.False((await alice.AdminListReports(false)).Success);
     }
@@ -219,31 +223,208 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task AdminReportDetailIncludesPromptWhileListAndPlayersCannotSeeIt()
+    public async Task AdminReportDetailContainsOnlyTheReportersLiveMulliganPrompt()
     {
+        const string roomId = "report-mulligan";
+        const string accountKey = "mulligan-report-account-key";
         var identityStore = new InMemoryPlayerIdentityStore();
         var identities = new PlayerIdentityService(identityStore);
-        const string adminKey = "admin-account-key-1234";
-        await identities.RegisterAsync("admin", adminKey, default);
+        foreach (var handle in new[] { "admin", "alice", "bob" })
+            await identities.RegisterAsync(handle, accountKey, default);
+
+        var journal = new RecordingMatchJournal();
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var reports = new InMemoryIssueReportStore();
-        await reports.AddAsync("room", "alice", 7, "{\"phase\":\"MAIN\"}", "issue", "v1", "client-id",
-            DateTimeOffset.UtcNow.AddHours(-1), default);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Riftbound:Admin:Handles:0"] = "admin"
         }).Build();
-        var admin = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "admin", configuration: configuration,
-            playerIdentity: identities, playerIdentityStore: identityStore, issueReports: reports);
-        await admin.SignIn("admin", adminKey);
+        var admin = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "admin", registry,
+            configuration: configuration, playerIdentity: identities, playerIdentityStore: identityStore, issueReports: reports);
+        var alice = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice", registry,
+            playerIdentity: identities, issueReports: reports);
+        var bobClients = new RecordingHubClients();
+        var bob = CreateHub(bobClients, new RecordingGroupManager(), "bob", registry,
+            playerIdentity: identities, issueReports: reports);
+        await admin.SignIn("admin", accountKey);
+        await alice.SignIn("alice", accountKey);
+        await bob.SignIn("bob", accountKey);
+        await alice.JoinRoom(roomId, "alice");
+        await bob.JoinRoom(roomId, "bob");
 
-        var list = await admin.AdminListReports(true);
-        var summary = Assert.Single(list.Value!);
+        var deck = SubmitDeckJson(BuildValidDeck(await OfficialCardCatalog.LoadDefaultAsync(default)));
+        Assert.True((await alice.SubmitIntent(roomId, "alice", "deck-alice", deck)).Accepted);
+        Assert.True((await bob.SubmitIntent(roomId, "bob", "deck-bob", deck)).Accepted);
+        Assert.True((await alice.Ready(roomId, "alice", "ready-alice")).Accepted);
+        bobClients.GroupClient.Snapshots.Clear();
+        bobClients.GroupClient.Prompts.Clear();
+        Assert.True((await bob.Ready(roomId, "bob", "ready-bob")).Accepted);
+
+        var active = SnapshotFor(bobClients, "alice").ActivePlayerId;
+        var opponent = active == "alice" ? "bob" : "alice";
+        var reporter = active == "alice" ? alice : bob;
+        var otherPlayer = active == "alice" ? bob : alice;
+        var ownSnapshot = SnapshotFor(bobClients, active);
+        Assert.Equal(MatchPhases.Mulligan, ownSnapshot.Timing["phase"]);
+        var ownHand = StringList(ZoneView(PlayerView(ownSnapshot, active))["hand"]);
+        var state = journal.Entries[^1].AuthoritativeState;
+
+        var submitted = await reporter.ReportIssue(roomId, "client-report", "unexpected mulligan", "v1");
+        Assert.True(submitted.Accepted);
+        var id = Assert.IsType<long>(submitted.ReportId);
+        var summary = Assert.Single((await admin.AdminListReports(true)).Value!);
+        Assert.Equal(id, summary.Id);
+        Assert.Equal(journal.Entries[^1].CompletedEventSequence, summary.EventSequence);
         Assert.Null(summary.Prompt);
-        var detail = await admin.AdminGetReport(summary.Id);
-        Assert.Equal("MAIN", detail.Value!.Prompt!.Value.GetProperty("phase").GetString());
-        Assert.True((await admin.AdminResolveReport(summary.Id, "reviewed")).Accepted);
+        Assert.Equal(ErrorCodes.AdminOnly, (await reporter.AdminGetReport(id)).ErrorCode);
+        Assert.Equal(ErrorCodes.AdminOnly, (await otherPlayer.AdminGetReport(id)).ErrorCode);
+        Assert.Equal(ErrorCodes.AdminOnly, (await otherPlayer.AdminListReportsPage(true, 0, 1)).ErrorCode);
+
+        var detail = (await admin.AdminGetReport(id)).Value!.Prompt!.Value;
+        var wireOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        wireOptions.Converters.Add(new JsonStringEnumConverter());
+        PromptWireProjection.Configure(wireOptions);
+        var expected = JsonSerializer.SerializeToElement(PromptFor(bobClients, active), wireOptions);
+        Assert.True(JsonElement.DeepEquals(expected, detail));
+
+        // The candidates reuse the reporter's visible hand IDs. No hidden zone enters the report.
+        var mulligan = Assert.Single(detail.GetProperty("candidates").EnumerateArray(),
+            candidate => candidate.GetProperty("action").GetString() == "MULLIGAN");
+        Assert.NotEmpty(ownHand);
+        Assert.Equal(ownHand, mulligan.GetProperty("sources").EnumerateArray().Select(source => source.GetProperty("id").GetString()));
+        var json = detail.GetRawText();
+        foreach (var hidden in state.PlayerZones[opponent].Hand.Concat(state.PlayerZones.Values
+            .SelectMany(zones => zones.MainDeck.Concat(zones.RuneDeck))))
+            Assert.DoesNotContain(JsonSerializer.Serialize(hidden), json, StringComparison.Ordinal);
+
+        Assert.True((await admin.AdminResolveReport(id, "reviewed")).Accepted);
         Assert.Empty((await admin.AdminListReports(true)).Value!);
         Assert.True(Assert.Single((await admin.AdminListReports(false)).Value!).Resolved);
+    }
+
+    [Fact]
+    public async Task FailedSnapshotAndReconnectDoNotTakeTheOnlyRoomSlot()
+    {
+        InMemoryMatchSessionRegistry registry = null!;
+        registry = new(new PlaceholderRuleEngine(), NoopMatchJournal.Instance, NoopMatchRecoveryStore.Instance,
+            NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, canCreateSession: () => registry.ActiveCount == 0);
+        var clients = new RecordingHubClients();
+        var groups = new RecordingGroupManager();
+        var hub = CreateHub(clients, groups, "alice", registry, authenticatedHandle: "alice");
+
+        await hub.RequestSnapshot("missing-snapshot", "alice");
+        await hub.Reconnect("missing-reconnect", "alice", "some-token");
+        Assert.Equal(2, clients.CallerClient.Errors.Count);
+        Assert.All(clients.CallerClient.Errors, message =>
+            Assert.Equal(ErrorCodes.MatchNotFound, Assert.IsType<ErrorDto>(message.Payload).Code));
+        Assert.Empty(groups.Added);
+        Assert.Empty(await registry.ListAdminMatchesAsync(default));
+
+        await hub.JoinRoom("real-room", "alice");
+        var seat = Assert.IsType<PlayerSessionDto>(Assert.Single(clients.CallerClient.JoinedMessages).Payload);
+        await hub.Reconnect("real-room", "alice", seat.ReconnectToken);
+        Assert.Equal(2, clients.CallerClient.JoinedMessages.Count);
+        Assert.Equal(1, registry.ActiveCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AdminRenameAndSeatAdmissionSerialize(bool renameFirst)
+    {
+        const string accountKey = "rename-race-account-key";
+        var identityStore = new InMemoryPlayerIdentityStore();
+        var identities = new PlayerIdentityService(identityStore);
+        await identities.RegisterAsync("admin", accountKey, default);
+        await identities.RegisterAsync("alice", accountKey, default);
+        var pause = new PausedStoreOperation();
+        IMatchJournal journal = renameFirst ? NoopMatchJournal.Instance : new PausedSeatJournal(pause);
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        var connections = new PlayerConnections();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Riftbound:Admin:Handles:0"] = "admin" }).Build();
+        var admin = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "admin", registry,
+            configuration: config, playerIdentity: identities, playerIdentityStore: identityStore, playerConnections: connections,
+            matchResultStore: renameFirst ? new PausedResultRename(pause) : null);
+        var aliceClients = new RecordingHubClients();
+        var alice = CreateHub(aliceClients, new RecordingGroupManager(), "alice", registry,
+            playerIdentity: identities, playerConnections: connections);
+        await admin.SignIn("admin", accountKey);
+        await alice.SignIn("alice", accountKey);
+
+        Task<PasswordChangeResult> rename;
+        Task join;
+        try
+        {
+            if (renameFirst)
+            {
+                rename = admin.AdminRename("alice", "renamed");
+                await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                join = alice.JoinRoom("rename-race", "alice");
+                Assert.False(join.IsCompleted);
+            }
+            else
+            {
+                join = alice.JoinRoom("rename-race", "alice");
+                await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                rename = admin.AdminRename("alice", "renamed");
+                Assert.False(rename.IsCompleted);
+            }
+        }
+        finally { pause.Continue.TrySetResult(); }
+
+        var result = await rename;
+        await join;
+        if (renameFirst)
+        {
+            Assert.True(result.Accepted);
+            Assert.Equal(ErrorCodes.AuthenticationRequired, Assert.IsType<ErrorDto>(Assert.Single(aliceClients.CallerClient.Errors).Payload).Code);
+            Assert.Null(await registry.FindAsync("rename-race", default));
+        }
+        else
+        {
+            Assert.Equal(ErrorCodes.PlayerInMatch, result.Status);
+            Assert.Single(aliceClients.CallerClient.JoinedMessages);
+            Assert.NotNull(await identityStore.FindAsync("alice", default));
+        }
+    }
+
+    private sealed class PausedStoreOperation
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Continue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask WaitAsync(CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            await Continue.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    private sealed class PausedSeatJournal(PausedStoreOperation pause) : IMatchJournal
+    {
+        public ValueTask RecordAsync(MatchJournalEntry entry, CancellationToken cancellationToken) => pause.WaitAsync(cancellationToken);
+    }
+
+    private sealed class PausedResultRename(PausedStoreOperation pause) : IMatchResultStore
+    {
+        public ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
+            pause.WaitAsync(cancellationToken);
+
+        public ValueTask RecordMatchResultAsync(MatchResultRecord result, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask<MatchResultRecord?> GetMatchResultAsync(string roomId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask<PlayerMatchStatsRecord> GetPlayerMatchStatsAsync(string playerId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask<IReadOnlyList<PlayerLeaderboardEntryRecord>> ListLeaderboardAsync(int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask<IReadOnlyList<MatchResultRecord>> ListMatchResultsForPlayerAsync(string playerId, int limit,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     [Fact]

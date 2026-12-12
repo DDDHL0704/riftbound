@@ -8,6 +8,8 @@ public sealed class PostgresIssueReportStore(NpgsqlDataSource dataSource) : IIss
 {
     private const string ReportColumns = "id, room_id, reporter, event_sequence, prompt_json::text, text, "
         + "client_version, created_at, resolved, resolved_by, resolution";
+    private const string ReportSummaryColumns = "id, room_id, reporter, event_sequence, text, "
+        + "client_version, created_at, resolved, resolved_by, resolution";
 
     public async ValueTask<IssueReportSubmission> AddAsync(
         string roomId,
@@ -74,15 +76,21 @@ public sealed class PostgresIssueReportStore(NpgsqlDataSource dataSource) : IIss
         return new(report, false);
     }
 
-    public async ValueTask<IReadOnlyList<IssueReportRecord>> ListAsync(bool onlyOpen, CancellationToken cancellationToken)
+    public async ValueTask<IReadOnlyList<IssueReportRecord>> ListAsync(bool onlyOpen, int page, int pageSize, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var sql = $"select {ReportColumns} from issue_reports where not @only_open or not resolved order by created_at desc";
+        var safePageSize = Math.Clamp(pageSize, 1, 100);
+        var filter = onlyOpen ? "where not resolved" : "";
+        var sql = $"""
+            select {ReportSummaryColumns} from issue_reports {filter}
+            order by created_at desc, id desc limit @limit offset @offset
+            """;
         await using var command = new NpgsqlCommand(sql, connection);
-        command.Parameters.AddWithValue("only_open", onlyOpen);
+        command.Parameters.AddWithValue("limit", safePageSize);
+        command.Parameters.AddWithValue("offset", (long)Math.Max(0, page) * safePageSize);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var reports = new List<IssueReportRecord>();
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) reports.Add(Read(reader));
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) reports.Add(ReadSummary(reader));
         return reports;
     }
 
@@ -144,6 +152,11 @@ public sealed class PostgresIssueReportStore(NpgsqlDataSource dataSource) : IIss
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? Read(reader) : null;
     }
+
+    private static IssueReportRecord ReadSummary(NpgsqlDataReader reader) => new(
+        reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3), null,
+        reader.GetString(4), reader.GetString(5), reader.GetFieldValue<DateTimeOffset>(6), reader.GetBoolean(7),
+        reader.IsDBNull(8) ? null : reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetString(9));
 
     private static IssueReportRecord Read(NpgsqlDataReader reader) => new(
         reader.GetInt64(0),

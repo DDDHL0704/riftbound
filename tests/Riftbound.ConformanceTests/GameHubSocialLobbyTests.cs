@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Logging.Abstractions;
 using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -206,6 +208,53 @@ public sealed partial class GameHubJoinTests
         var expected = new LobbyChatMessageDto(sent.MessageId!, "alice", "你好", fixture.Clock.GetUtcNow());
         Assert.Equal(expected, Assert.Single(fixture.Events.LobbyMessages));
         Assert.Equal(expected, Assert.Single(bob.GetLobbyChat().Messages));
+    }
+
+    [Fact]
+    public async Task BackgroundQuickMatchingLeavesLobbyAvailableWhileQueueWaitsForStorage()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (_, clients, groups) = fixture.Connect("background");
+        var pause = new PausedStoreOperation();
+        using var service = new QuickMatchmakingService(new PausedQuickQueue(pause), new LobbyHubContext(clients, groups),
+            TimeProvider.System, NullLogger<QuickMatchmakingService>.Instance, fixture.Lobby, fixture.Sessions);
+        await service.StartAsync(default);
+        try
+        {
+            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var receipt = await alice.SendLobbyChat("during-matching", "still here").WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(receipt.Accepted);
+        }
+        finally
+        {
+            pause.Continue.TrySetResult();
+            await service.StopAsync(default);
+        }
+    }
+
+    private sealed class LobbyHubContext(RecordingHubClients clients, RecordingGroupManager groups) : IHubContext<GameHub, IGameClient>
+    {
+        public IHubClients<IGameClient> Clients => clients;
+        public IGroupManager Groups => groups;
+    }
+
+    private sealed class PausedQuickQueue(PausedStoreOperation pause) : IMatchmakingQueue
+    {
+        public async ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(CancellationToken cancellationToken)
+        {
+            await pause.WaitAsync(cancellationToken);
+            return null;
+        }
+
+        public ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask<MatchmakingQueueResult> CancelAsync(string playerId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask RemoveDisconnectedAsync(string playerId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class SocialLobbyFixture
