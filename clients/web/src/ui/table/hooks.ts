@@ -4,7 +4,7 @@ import { enabledCandidate } from "../../game/actions";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
 import type { HoverHandler } from "../Card";
-import { pressed, SHORTCUTS } from "./shortcuts";
+import { activating, pressed, SHORTCUTS, typing } from "./shortcuts";
 
 export const TABLE_MIN_WIDTH = 1100;
 
@@ -37,17 +37,15 @@ export function useTableHotkeys(onEscape: () => void) {
   escape.current = onEscape;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (pressed(e, SHORTCUTS.cancel)) escape.current();
-      // Space presses the dock's main button (pass / pass focus / end turn), outside text fields
-      // and never while a selection is half built.
-      if (e.target instanceof HTMLInputElement || e.repeat) return;
+      if (e.defaultPrevented || e.isComposing || e.repeat || typing(e) || activating(e)) return;
+      if (pressed(e, SHORTCUTS.cancel)) return escape.current();
       // Enter confirms a half-built selection once it is complete; otherwise it starts a bullet comment.
       if (pressed(e, SHORTCUTS.confirm)) {
         const confirm = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) button")].find((b) => b.textContent?.startsWith("确认") && !b.disabled);
         const chat = document.querySelector<HTMLInputElement>(".chatbox input");
         const chatTab = document.querySelector<HTMLButtonElement>('[data-rail-tab="chat"]');
-        // A focused button keeps its own Enter, so a dialog's button still answers to it.
-        const pressing = e.target instanceof HTMLElement && e.target.closest("button, a, select, textarea");
+        // After a mouse click on a card or button, Enter still confirms but does not jump to the chat line.
+        const pressing = e.target instanceof Element && e.target.closest("button, a, select");
         if (confirm) {
           e.preventDefault();
           confirm.click();
@@ -62,7 +60,7 @@ export function useTableHotkeys(onEscape: () => void) {
         }
       }
       // Backspace takes back the last answered step of a half-built selection.
-      if (pressed(e, SHORTCUTS.back) && !(e.target instanceof HTMLTextAreaElement)) {
+      if (pressed(e, SHORTCUTS.back)) {
         const back = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) [data-back]")].pop();
         if (back) {
           e.preventDefault();
@@ -251,7 +249,11 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
   }, []);
 }
 
-/** A hovered card can move or vanish without a mouseleave; drop the preview once nothing is under the pointer. */
+/**
+ * A hovered card can move or vanish without a mouseleave; drop the preview once nothing is under the pointer. Every
+ * element that opens a preview on hover belongs in this list, or its preview closes on the first pointer move
+ * (attached gear's tags were missing, so equipped gear could not be read).
+ */
 export function useHoverAutoClear(hovering: boolean, clear: () => void) {
   const clearRef = useRef(clear);
   clearRef.current = clear;
@@ -262,7 +264,7 @@ export function useHoverAutoClear(hovering: boolean, clear: () => void) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const el = document.elementFromPoint(e.clientX, e.clientY);
-        if (!el?.closest(".card, .field__card, .chain__item, .dmgmark__hit, [data-card-no]")) clearRef.current();
+        if (!el?.closest(".card, .gear-tag, .field__card, .chain__item, .dmgmark__hit, [data-card-no]")) clearRef.current();
       });
     };
     window.addEventListener("pointermove", check);

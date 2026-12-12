@@ -38,8 +38,19 @@ public interface IGameClient
     Task Invite(InviteDto message);
 
     Task InviteResult(InviteResultDto message);
+
     Task Kicked(KickedDto message);
+
     Task RoomClosed(RoomClosedDto message);
+
+    Task FriendRequest(FriendRequestEventDto message);
+
+    Task FriendAdded(FriendHandleDto message);
+
+    Task FriendRemoved(FriendHandleDto message);
+
+    Task DirectMessage(DirectMessageDto message);
+
 }
 
 public sealed partial class GameHub(
@@ -62,7 +73,9 @@ public sealed partial class GameHub(
     TimeProvider? clock = null,
     LobbyChat? lobbyChat = null,
     ILadderStore? ladder = null,
-    SocialLobby? socialLobby = null) : Hub<IGameClient>
+    SocialLobby? socialLobby = null,
+    ISocialStore? socialStore = null,
+    DirectMessageChat? directMessageChat = null) : Hub<IGameClient>
 {
     private const string AuthenticatedHandleItemKey = "riftbound:authenticatedHandle";
     private const string SignedInItemKey = "riftbound:signedIn";
