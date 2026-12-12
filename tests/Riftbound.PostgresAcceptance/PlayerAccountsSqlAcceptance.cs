@@ -19,6 +19,8 @@ internal static class PlayerAccountsSqlAcceptance
             await CheckRegistrationAsync(dataSource, registrationHandle);
             await CheckSignInAsync(dataSource, signInHandle);
             await CheckSocialEligibilityAsync(dataSource, signInHandle, practiceHandle, preMigrationHandle);
+            await CheckRenameTransactionAsync(dataSource);
+            await CheckIssueReportsAsync(dataSource);
         }
         finally
         {
@@ -95,6 +97,216 @@ internal static class PlayerAccountsSqlAcceptance
             && !await identity.IsRegisteredAsync(preMigration, default), "An invalid sign-in activated an old account.");
         Check((await identity.SignInAsync(preMigration, AccountKey, default)).Authenticated
             && await identity.IsRegisteredAsync(preMigration, default), "Explicit sign-in did not activate the old account.");
+    }
+
+    private static async Task CheckIssueReportsAsync(NpgsqlDataSource dataSource)
+    {
+        var reporter = $"report-{Guid.NewGuid():N}";
+        var store = new PostgresIssueReportStore(dataSource);
+        try
+        {
+            var first = await store.AddAsync("report-room", reporter, 4, "{}", "reported issue", "v1", "client-report-1", DateTimeOffset.UtcNow.AddHours(-1), default);
+            var retry = await store.AddAsync("report-room", reporter, 99, "{}", "changed retry", "v2", "client-report-1", DateTimeOffset.UtcNow.AddHours(-1), default);
+            Check(!first.RateLimited && !retry.RateLimited && first.Report!.Id == retry.Report!.Id,
+                "PostgreSQL report retry did not return its original report.");
+            Check(await store.CountRecentAsync(reporter, DateTimeOffset.UtcNow.AddHours(-1), default) == 1,
+                "PostgreSQL report retry inserted a duplicate row.");
+            var reportId = first.Report!.Id;
+            var second = await store.AddAsync("report-room", reporter, 5, "{}", "another issue", "v1", "client-report-2",
+                DateTimeOffset.UtcNow.AddHours(-1), default);
+            await using (var tie = dataSource.CreateCommand(
+                "update issue_reports set created_at = now() + interval '1 minute' where reporter = @reporter"))
+            {
+                tie.Parameters.AddWithValue("reporter", reporter);
+                await tie.ExecuteNonQueryAsync();
+            }
+
+            var firstPage = await store.ListAsync(false, 0, 1, default);
+            var secondPage = await store.ListAsync(false, 1, 1, default);
+            Check(firstPage.Single().Id == second.Report!.Id && secondPage.Single().Id == reportId,
+                "PostgreSQL report pages did not break timestamp ties by descending ID.");
+            Check(firstPage.Single().PromptJson is null && secondPage.Single().PromptJson is null,
+                "PostgreSQL report summaries loaded the prompt.");
+            Check(await store.ResolveAsync(second.Report!.Id, "admin", "handled", default),
+                "PostgreSQL report could not be resolved.");
+            Check((await store.ListAsync(true, 0, 1, default)).Single().Id == reportId,
+                "PostgreSQL report pages did not filter resolved reports before paging.");
+            var resolved = await store.GetAsync(second.Report!.Id, default);
+            Check(resolved is { Resolved: true, ResolvedBy: "admin", Resolution: "handled", PromptJson: "{}" },
+                "PostgreSQL report resolution was not persisted.");
+        }
+        finally
+        {
+            await using var connection = await dataSource.OpenConnectionAsync();
+            await using var command = new NpgsqlCommand("delete from issue_reports where reporter=@reporter", connection);
+            command.Parameters.AddWithValue("reporter", reporter);
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task CheckRenameTransactionAsync(NpgsqlDataSource dataSource)
+    {
+        var prefix = $"rename-{Guid.NewGuid():N}";
+        var oldHandle = prefix + "-m";
+        var newHandle = prefix + "-z";
+        var earlyFriend = prefix + "-a";
+        var lateFriend = prefix + "-y";
+        var requester = prefix + "-requester";
+        var recipient = prefix + "-recipient";
+        var roomId = prefix + "-room";
+        var store = new PostgresPlayerIdentityStore(dataSource);
+        var identity = new PlayerIdentityService(store);
+        var social = new PostgresSocialStore(dataSource);
+        try
+        {
+            foreach (var handle in new[] { oldHandle, earlyFriend, lateFriend, requester, recipient })
+                Check((await identity.RegisterAsync(handle, AccountKey, default)).Authenticated, "Could not register rename test account.");
+            var sentAt = DateTimeOffset.UnixEpoch;
+            foreach (var friend in new[] { earlyFriend, lateFriend })
+            {
+                await social.RequestFriendAsync(oldHandle, friend, sentAt, default);
+                await social.RespondFriendAsync(friend, oldHandle, true, default);
+            }
+            await social.RequestFriendAsync(requester, oldHandle, sentAt, default);
+            await social.RequestFriendAsync(oldHandle, recipient, sentAt, default);
+            var outgoing = await social.SendDirectMessageAsync(oldHandle, lateFriend, "outgoing", () => "one", sentAt, default);
+            await social.MarkDirectMessagesReadAsync(lateFriend, oldHandle, default);
+            var incoming = await social.SendDirectMessageAsync(lateFriend, oldHandle, "incoming", () => "two", sentAt.AddSeconds(1), default);
+            Check(outgoing.MessageId is not null && incoming.MessageId is not null, "Could not seed rename test messages.");
+
+            await using (var connection = await dataSource.OpenConnectionAsync())
+            await using (var transaction = await connection.BeginTransactionAsync())
+            {
+                await using (var command = new NpgsqlCommand("insert into matches(match_id,status) values(@room,'SEATING')", connection, transaction))
+                {
+                    command.Parameters.AddWithValue("room", roomId);
+                    await command.ExecuteNonQueryAsync();
+                }
+                await using (var command = new NpgsqlCommand("insert into match_players(match_id,player_id,seat) values(@room,@player,'P1')", connection, transaction))
+                {
+                    command.Parameters.AddWithValue("room", roomId);
+                    command.Parameters.AddWithValue("player", oldHandle);
+                    await command.ExecuteNonQueryAsync();
+                }
+                await using (var command = new NpgsqlCommand("insert into match_results(match_id,winner_player_id,finished_at) values(@room,@player,now())", connection, transaction))
+                {
+                    command.Parameters.AddWithValue("room", roomId);
+                    command.Parameters.AddWithValue("player", oldHandle);
+                    await command.ExecuteNonQueryAsync();
+                }
+                await using (var command = new NpgsqlCommand("insert into match_result_players(match_id,player_id,seat,score,won) values(@room,@player,'P1',1,true)", connection, transaction))
+                {
+                    command.Parameters.AddWithValue("room", roomId);
+                    command.Parameters.AddWithValue("player", oldHandle);
+                    await command.ExecuteNonQueryAsync();
+                }
+                await using (var command = new NpgsqlCommand("insert into ladder_standings(season_id,player_id,rating,games,wins,losses,reached_order) values('2099-12',@player,1000,1,1,0,1)", connection, transaction))
+                {
+                    command.Parameters.AddWithValue("player", oldHandle);
+                    await command.ExecuteNonQueryAsync();
+                }
+                await using (var command = new NpgsqlCommand("insert into player_avatars(player_id,card_no) values(@player,'TST·001/001')", connection, transaction))
+                {
+                    command.Parameters.AddWithValue("player", oldHandle);
+                    await command.ExecuteNonQueryAsync();
+                }
+                await transaction.CommitAsync();
+            }
+
+            Check(await store.RenameAsync(oldHandle, newHandle, default) == PlayerIdentityStatus.PlayerInMatch
+                && (await identity.SignInAsync(oldHandle, AccountKey, default)).Authenticated
+                && await store.FindAsync(newHandle, default) is null,
+                "An unfinished durable room must reject rename without changing the account.");
+            Check(await social.AreFriendsAsync(oldHandle, lateFriend, default)
+                && !await social.AreFriendsAsync(newHandle, lateFriend, default),
+                "A rejected rename changed friendship keys.");
+            await using (var finish = dataSource.CreateCommand("update matches set status='FINISHED' where match_id=@room"))
+            {
+                finish.Parameters.AddWithValue("room", roomId);
+                await finish.ExecuteNonQueryAsync();
+            }
+
+            // A collision in the last social table must roll back earlier updates too.
+            await using (var collision = dataSource.CreateCommand("""
+                insert into direct_message_receipts(player_id, handle, client_message_id, message_id)
+                values(@new, @friend, 'outgoing', @id)
+                """))
+            {
+                collision.Parameters.AddWithValue("new", newHandle);
+                collision.Parameters.AddWithValue("friend", lateFriend);
+                collision.Parameters.AddWithValue("id", outgoing.MessageId!.Value);
+                await collision.ExecuteNonQueryAsync();
+            }
+            Check(await store.RenameAsync(oldHandle, newHandle, default) == PlayerIdentityStatus.HandleClaimed
+                && (await identity.SignInAsync(oldHandle, AccountKey, default)).Authenticated
+                && await social.AreFriendsAsync(oldHandle, lateFriend, default)
+                && (await social.GetDirectMessagesAsync(oldHandle, lateFriend, null, 50, default)).Messages.Count == 2,
+                "A social receipt collision left a partially renamed account.");
+            await using (var clear = dataSource.CreateCommand("delete from direct_message_receipts where player_id=@new"))
+            {
+                clear.Parameters.AddWithValue("new", newHandle);
+                await clear.ExecuteNonQueryAsync();
+            }
+
+            var renamed = await store.RenameAsync(oldHandle, newHandle, default);
+            Check(renamed == PlayerIdentityStatus.Verified, "PostgreSQL account rename did not succeed.");
+            Check(await social.AreFriendsAsync(newHandle, earlyFriend, default)
+                && await social.AreFriendsAsync(newHandle, lateFriend, default)
+                && (await social.ListFriendsAsync(oldHandle, default)).Count == 0,
+                "Friendship keys did not follow the rename in both directions.");
+            Check((await social.ListFriendsAsync(lateFriend, default)).Single().Unread == 0
+                && (await social.ListFriendsAsync(newHandle, default)).Single(row => row.Handle == lateFriend).Unread == 1,
+                "Rename changed direct-message read markers.");
+            var requests = await social.ListFriendRequestsAsync(newHandle, default);
+            Check(requests.Incoming.Single().Handle == requester && requests.Outgoing.Single().Handle == recipient
+                && (await social.ListFriendRequestsAsync(requester, default)).Outgoing.Single().Handle == newHandle
+                && (await social.ListFriendRequestsAsync(recipient, default)).Incoming.Single().Handle == newHandle,
+                "Friend requests did not follow the rename in both directions.");
+            var messages = (await social.GetDirectMessagesAsync(newHandle, lateFriend, null, 50, default)).Messages;
+            Check(messages.Count == 2
+                && messages[0] == (incoming.Message! with { To = newHandle })
+                && messages[1] == (outgoing.Message! with { From = newHandle })
+                && (await social.GetDirectMessagesAsync(oldHandle, lateFriend, null, 50, default)).Messages.Count == 0,
+                "Direct message history did not follow the rename.");
+            var sentRetry = await social.SendDirectMessageAsync(newHandle, lateFriend, "outgoing",
+                () => throw new InvalidOperationException("A retry must reuse its send receipt."), sentAt, default);
+            var receivedRetry = await social.SendDirectMessageAsync(lateFriend, newHandle, "incoming",
+                () => throw new InvalidOperationException("A retry must reuse its send receipt."), sentAt, default);
+            Check(sentRetry.MessageId == outgoing.MessageId && receivedRetry.MessageId == incoming.MessageId,
+                "Direct message receipts did not follow the rename.");
+
+            await using var verify = await dataSource.OpenConnectionAsync();
+            foreach (var (table, column) in new[]
+            {
+                ("player_identity", "handle"), ("match_players", "player_id"),
+                ("match_results", "winner_player_id"), ("match_result_players", "player_id"),
+                ("ladder_standings", "player_id"), ("player_avatars", "player_id")
+            })
+            {
+                await using var command = new NpgsqlCommand($"select count(*) from {table} where {column}=@player", verify);
+                command.Parameters.AddWithValue("player", newHandle);
+                Check(Convert.ToInt32(await command.ExecuteScalarAsync()) == 1, $"Rename did not update {table}.{column}.");
+            }
+        }
+        finally
+        {
+            await using var cleanup = await dataSource.OpenConnectionAsync();
+            await using var command = new NpgsqlCommand("""
+                delete from matches where match_id=@room;
+                delete from player_avatars where player_id in (@old, @new);
+                delete from ladder_standings where player_id in (@old, @new);
+                delete from direct_message_receipts where player_id=any(@handles) or handle=any(@handles);
+                delete from direct_messages where player_id=any(@handles) or handle=any(@handles);
+                delete from friend_requests where player_id=any(@handles) or handle=any(@handles);
+                delete from friends where player_id=any(@handles) or handle=any(@handles);
+                delete from player_identity where handle=any(@handles);
+                """, cleanup);
+            command.Parameters.AddWithValue("room", roomId);
+            command.Parameters.AddWithValue("old", oldHandle);
+            command.Parameters.AddWithValue("new", newHandle);
+            command.Parameters.AddWithValue("handles", new[] { oldHandle, newHandle, earlyFriend, lateFriend, requester, recipient });
+            await command.ExecuteNonQueryAsync();
+        }
     }
 
     private static void Check(bool condition, string message)

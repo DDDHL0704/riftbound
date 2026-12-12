@@ -103,18 +103,18 @@ public sealed partial class MatchSession
         return new PlayerSessionDto(playerId, seats[playerId], reconnectToken);
     }
 
-    private async ValueTask<PlayerSessionDto> RotateReconnectTokenAsync(
+    // A cold room verifies the persisted token before restoring the session.
+    internal async ValueTask<PlayerSessionDto> RotateVerifiedReconnectTokenAsync(
         string playerId,
         CancellationToken cancellationToken)
     {
         PlayerSessionDto playerSession;
         lock (seatGate)
-        {
-            reconnectTokens[playerId] = NewReconnectToken();
-            playerSession = PlayerSessionFor(playerId);
-        }
+            playerSession = new(playerId, seats[playerId], NewReconnectToken());
 
         await PersistPlayerSessionAsync(playerSession, cancellationToken).ConfigureAwait(false);
+        lock (seatGate)
+            reconnectTokens[playerId] = playerSession.ReconnectToken;
         return playerSession;
     }
 

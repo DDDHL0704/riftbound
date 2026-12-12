@@ -1,10 +1,12 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Riftbound.Api;
+using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Riftbound.Persistence;
@@ -14,6 +16,54 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class GameHubJoinTests
 {
+    [Fact]
+    public async Task AdminCloseLeavesLobbyAvailableWhileDeletionWaitsForStorage()
+    {
+        const string key = "admin-close-account-key";
+        const string roomId = "CLOSE-WITH-STORAGE";
+        var setup = new CleanupFixture();
+        var accounts = new InMemoryPlayerIdentityStore();
+        var identity = new PlayerIdentityService(accounts);
+        var lobby = new SocialLobby(TimeProvider.System);
+        var chat = new LobbyChat(TimeProvider.System);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Riftbound:Admin:Handles:0"] = "admin" }).Build();
+        var admin = Connect("admin");
+        var alice = Connect("alice");
+        await identity.RegisterAsync("admin", key, default);
+        await identity.RegisterAsync("alice", key, default);
+        await admin.SignIn("admin", key);
+        await alice.SignIn("alice", key);
+        await alice.JoinRoom(roomId, "alice");
+        setup.Store.Matches.Add(roomId, Candidate(roomId, DateTimeOffset.UtcNow));
+
+        var pause = new PausedStoreOperation();
+        setup.Store.BeforeDelete = pause.WaitAsync;
+        var closing = admin.AdminEndMatch(roomId);
+        try
+        {
+            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var receipt = await alice.SendLobbyChat("while-closing", "still here").WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(receipt.Accepted);
+        }
+        finally { pause.Continue.TrySetResult(); }
+        Assert.True((await closing).Accepted);
+
+        // A room left over from a failed join may exist only in memory.
+        await setup.Registry.GetOrCreateAsync("EMPTY-LEGACY-ROOM", default);
+        Assert.True((await admin.AdminEndMatch("EMPTY-LEGACY-ROOM")).Accepted);
+        Assert.Equal(0, setup.Registry.ActiveCount);
+
+        GameHub Connect(string handle) =>
+            new(setup.Registry, configuration: config, playerIdentity: identity, playerIdentityStore: accounts,
+                playerConnections: setup.Connections, developmentMatchStore: setup.Store, socialLobby: lobby, lobbyChat: chat)
+            {
+                Context = new TestHubCallerContext(handle, null),
+                Clients = new RecordingHubClients(),
+                Groups = new RecordingGroupManager()
+            };
+    }
+
     [Fact]
     public async Task DevelopmentCleanupRemovesOnlyEligibleRooms()
     {
@@ -95,6 +145,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(2, setup.Store.Matches.Count);
 
         var clients = new RecordingHubClients();
+        setup.Connections.Register("late-join", "bob");
         var hub = CreateHub(clients, new RecordingGroupManager(), "late-join", setup.Registry,
             playerConnections: setup.Connections, authenticatedHandle: "bob");
         await hub.JoinRoom("TARGET", "bob");
@@ -264,6 +315,7 @@ public sealed partial class GameHubJoinTests
         internal readonly HashSet<string> ResultRooms = new(StringComparer.OrdinalIgnoreCase);
         internal readonly HashSet<string> Removed = new(StringComparer.OrdinalIgnoreCase);
         internal bool FailDelete;
+        internal Func<CancellationToken, ValueTask>? BeforeDelete;
 
         private bool Removable(DevelopmentMatchCandidate match) =>
             match.Status != MatchStatuses.Finished && !ResultRooms.Contains(match.RoomId);
@@ -285,15 +337,16 @@ public sealed partial class GameHubJoinTests
             DateTimeOffset staleBefore, CancellationToken cancellationToken) =>
             ValueTask.FromResult<IReadOnlyList<DevelopmentMatchCandidate>>(Matches.Values.ToArray());
 
-        public ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt,
+        public async ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt,
             CancellationToken cancellationToken)
         {
+            if (BeforeDelete is not null) await BeforeDelete(cancellationToken);
             if (FailDelete) throw new InvalidOperationException("Simulated database failure.");
             if (!Matches.TryGetValue(roomId, out var match) || !Removable(match)
-                || expectedUpdatedAt is { } expected && match.UpdatedAt != expected) return ValueTask.FromResult(false);
+                || expectedUpdatedAt is { } expected && match.UpdatedAt != expected) return false;
             Matches.Remove(roomId);
             Removed.Add(roomId);
-            return ValueTask.FromResult(true);
+            return true;
         }
 
         public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken)

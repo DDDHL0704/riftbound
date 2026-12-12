@@ -62,6 +62,8 @@ public interface IPublicMatchDirectory
         string roomId,
         string playerId,
         CancellationToken cancellationToken);
+
+    ValueTask RemoveAsync(string roomId, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 }
 
 public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
@@ -151,6 +153,13 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         {
             gate.Release();
         }
+    }
+
+    public async ValueTask RemoveAsync(string roomId, CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { matches.Remove(NormalizeRoomId(roomId)); }
+        finally { gate.Release(); }
     }
 
     private static string NormalizeRoomId(string roomId)

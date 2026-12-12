@@ -45,6 +45,10 @@ public interface ISocialStore
         Func<string?> prepareText, DateTimeOffset sentAtUtc, CancellationToken cancellationToken);
     ValueTask<DirectMessagesPageDto> GetDirectMessagesAsync(string owner, string other, long? beforeMessageId, int limit, CancellationToken cancellationToken);
     ValueTask MarkDirectMessagesReadAsync(string owner, string other, CancellationToken cancellationToken);
+
+    // The PostgreSQL identity store renames these rows in its account transaction.
+    ValueTask RenamePlayerAsync(string oldHandle, string newHandle, CancellationToken cancellationToken) =>
+        ValueTask.CompletedTask;
 }
 
 public sealed class InMemorySocialStore : ISocialStore
@@ -176,12 +180,52 @@ public sealed class InMemorySocialStore : ISocialStore
         return ValueTask.CompletedTask;
     }
 
+    public ValueTask RenamePlayerAsync(string oldHandle, string newHandle, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            foreach (var pair in friends.Where(pair => IncludesPlayer(pair)).ToArray())
+            {
+                friends.Remove(pair);
+                friends.Add(Pair(Rename(pair.First), Rename(pair.Second)));
+            }
+
+            foreach (var (pair, createdAt) in requests.Where(entry => IncludesPlayer(entry.Key)).ToArray())
+            {
+                requests.Remove(pair);
+                requests.Add((Rename(pair.From), Rename(pair.To)), createdAt);
+            }
+
+            foreach (var (pair, messages) in conversations.Where(entry => IncludesPlayer(entry.Key)).ToArray())
+            {
+                conversations.Remove(pair);
+                foreach (var stored in messages)
+                {
+                    var message = stored.Message;
+                    stored.Message = message with { From = Rename(message.From), To = Rename(message.To) };
+                }
+                conversations.Add(Pair(Rename(pair.First), Rename(pair.Second)), messages);
+            }
+
+            // Keep receipts even when older message bodies have been trimmed.
+            foreach (var (key, id) in receiptIds.Where(entry => IncludesPlayer((entry.Key.From, entry.Key.To))).ToArray())
+            {
+                receiptIds.Remove(key);
+                receiptIds.Add((Rename(key.From), Rename(key.To), key.ClientId), id);
+            }
+        }
+        return ValueTask.CompletedTask;
+
+        bool IncludesPlayer((string First, string Second) pair) => pair.First == oldHandle || pair.Second == oldHandle;
+        string Rename(string handle) => handle == oldHandle ? newHandle : handle;
+    }
+
     private static string Normalize(string handle) => PlayerIdentityService.NormalizeHandle(handle);
     private static (string First, string Second) Pair(string first, string second) => SocialPair.Ordered(first, second);
 
     private sealed class StoredMessage(DirectMessageDto message)
     {
-        public DirectMessageDto Message { get; } = message;
+        public DirectMessageDto Message { get; set; } = message;
         public bool Read { get; set; }
     }
 }

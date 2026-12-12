@@ -17767,6 +17767,8 @@ public sealed partial class GameHubJoinTests
         PlayerConnections? playerConnections = null,
         string? authenticatedHandle = null,
         IDevelopmentMatchStore? developmentMatchStore = null,
+        IPlayerIdentityStore? playerIdentityStore = null,
+        IIssueReportStore? issueReports = null,
         RankedMatchmakingQueue? rankedQueue = null,
         TimeProvider? clock = null,
         SocialLobby? socialLobby = null,
@@ -17782,10 +17784,17 @@ public sealed partial class GameHubJoinTests
             playerIdentity,
             matchmakingQueue,
             publicMatches,
-            matchResultStore,
-            playerConnections,
-            developmentMatchStore, rankedQueue: rankedQueue, clock: clock, socialLobby: socialLobby,
-            socialStore: socialStore, directMessageChat: directMessageChat)
+            matchResultStore: matchResultStore,
+            ladderStore: matchResultStore as ILadderStore,
+            playerConnections: playerConnections,
+            developmentMatchStore: developmentMatchStore,
+            playerIdentityStore: playerIdentityStore,
+            issueReports: issueReports,
+            rankedQueue: rankedQueue,
+            clock: clock,
+            socialLobby: socialLobby,
+            socialStore: socialStore,
+            directMessageChat: directMessageChat)
         {
             Clients = clients,
             Groups = groups,
@@ -18007,6 +18016,11 @@ public sealed partial class GameHubJoinTests
         public List<WsServerMessage> Errors { get; } = [];
 
         public List<WsServerMessage> MatchmakingMessages { get; } = [];
+        public List<KickedDto> KickedMessages { get; } = [];
+        public List<RoomClosedDto> RoomClosedMessages { get; } = [];
+
+        public Task Kicked(KickedDto message) { KickedMessages.Add(message); return Task.CompletedTask; }
+        public Task RoomClosed(RoomClosedDto message) { RoomClosedMessages.Add(message); return Task.CompletedTask; }
 
         public List<RatingChangeDto> Ratings { get; } = [];
 
@@ -18168,9 +18182,9 @@ public sealed partial class GameHubJoinTests
 
         public override CancellationToken ConnectionAborted => CancellationToken.None;
 
-        public override void Abort()
-        {
-        }
+        public bool Aborted { get; private set; }
+
+        public override void Abort() => Aborted = true;
     }
 
     private sealed class FixedMatchSessionRegistry(IMatchSession session) : IMatchSessionRegistry

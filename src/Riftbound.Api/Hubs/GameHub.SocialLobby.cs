@@ -66,16 +66,27 @@ public sealed partial class GameHub
 
     private async Task<InviteResultDto> ResolveInviteAsync(string inviteId, bool respond, bool accept)
     {
-        if (AccountHandle is not { } handle) return new(inviteId, null, ErrorCode: ErrorCodes.AccountRequired);
-        using var entry = await EnterSocialLobbyAsync();
+        if (AccountHandle is null) return new(inviteId, null, ErrorCode: ErrorCodes.AccountRequired);
+        using var operation = accept ? await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted) : null;
         var lobby = socialLobby!;
-        await lobby.ExpireInvitesAsync(Clients);
-        var invite = lobby.FindInvite(inviteId);
-        if (invite is null || handle != (respond ? invite.To : invite.Message.From))
-            return new(inviteId, null, ErrorCode: ErrorCodes.InviteNotFound);
+        SocialLobby.PendingInvite invite;
+        string handle;
+        using (await EnterSocialLobbyAsync())
+        {
+            if (!IsCurrentConnectionAuthenticated(out handle))
+                return new(inviteId, null, ErrorCode: ErrorCodes.AccountRequired);
+            await lobby.ExpireInvitesAsync(Clients);
+            if (lobby.FindInvite(inviteId) is not { Accepting: false } pending
+                || handle != (respond ? pending.To : pending.Message.From))
+                return new(inviteId, null, ErrorCode: ErrorCodes.InviteNotFound);
 
-        if (!accept)
-            return await lobby.FinishInviteAsync(invite, respond ? "DECLINED" : "CANCELLED", Clients);
+            if (!accept)
+                return await lobby.FinishInviteAsync(pending, respond ? "DECLINED" : "CANCELLED", Clients);
+
+            // Reserve the invite while the seats are persisted outside the lobby lock.
+            invite = pending;
+            invite.Accepting = true;
+        }
 
         var roomId = RoomCodeGenerator.NewRoomId();
         var requested = invite.Message.Options;
@@ -87,19 +98,35 @@ public sealed partial class GameHub
             RewindAllowed = true,
             PrivatePlayerIds = [invite.Message.From, invite.To]
         };
-        IMatchSession session;
+        IMatchSession? session = null;
         try
         {
             // Once accepted, both seats must commit even if this tab disconnects.
-            session = await sessions.GetOrCreateAsync(roomId, options, CancellationToken.None);
-            await session.EnsurePlayerAsync(invite.Message.From, CancellationToken.None);
-            await session.EnsurePlayerAsync(invite.To, CancellationToken.None);
+            var room = await sessions.GetOrCreateAsync(roomId, options, CancellationToken.None);
+            await room.EnsurePlayerAsync(invite.Message.From, CancellationToken.None);
+            await room.EnsurePlayerAsync(invite.To, CancellationToken.None);
+            session = room;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or MatchSessionException)
         {
-            return new(inviteId, null, ErrorCode: ErrorCodeFor(exception), ErrorMessage: "好友房创建失败。");
+            var code = ErrorCodeFor(exception);
+            if (code == ErrorCodes.ServerBusy)
+                logger?.LogWarning("Rejected new room {RoomId} for {PlayerId} with {ErrorCode}", roomId, handle, code);
+            return new(inviteId, null, ErrorCode: code,
+                ErrorMessage: code == ErrorCodes.ServerBusy ? RoomCapacity.BusyMessage : "好友房创建失败。");
+        }
+        finally
+        {
+            if (session is null)
+            {
+                using var entry = await EnterSocialLobbyAsync(CancellationToken.None);
+                invite.Accepting = false;
+                if (lobby.Status(invite.Message.From) != SocialLobby.Lobby || lobby.Status(invite.To) != SocialLobby.Lobby)
+                    await lobby.FinishInviteAsync(invite, "CANCELLED", Clients);
+            }
         }
 
+        using var acceptedEntry = await EnterSocialLobbyAsync(CancellationToken.None);
         var result = await lobby.FinishInviteAsync(invite, "ACCEPTED", Clients, roomId);
         foreach (var participant in options.PrivatePlayerIds)
         {
@@ -109,8 +136,8 @@ public sealed partial class GameHub
         return result;
     }
 
-    private string? AccountHandle => Context.Items.TryGetValue(RegisteredAccountItemKey, out var handle)
-        ? handle as string : null;
+    private string? AccountHandle => IsCurrentConnectionAuthenticated(out var handle)
+        && Context.Items.ContainsKey(RegisteredAccountItemKey) ? handle : null;
 
     private async ValueTask<IDisposable?> EnterSocialLobbyAsync(CancellationToken? cancellationToken = null) =>
         socialLobby is null ? null : await socialLobby.EnterAsync(cancellationToken ?? Context.ConnectionAborted);

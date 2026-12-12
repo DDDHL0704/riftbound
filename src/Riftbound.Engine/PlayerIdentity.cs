@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -35,9 +34,16 @@ public interface IPlayerIdentityStore
         CancellationToken cancellationToken);
 
     ValueTask<bool> VerifyAsync(string normalizedHandle, string keyHash, CancellationToken cancellationToken);
-
     ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken);
+    ValueTask<PlayerIdentityStatus> ResetKeyAsync(string handle, string keyHash, CancellationToken cancellationToken);
+    ValueTask<PlayerIdentityStatus> ChangeKeyAsync(string handle, string oldHash, string newHash, CancellationToken cancellationToken);
+    ValueTask<PlayerIdentityStatus> RenameAsync(string handle, string newHandle, CancellationToken cancellationToken);
+    ValueTask<PlayerIdentityStatus> SetBannedAsync(string handle, bool banned, string? reason, CancellationToken cancellationToken);
+    ValueTask<IReadOnlyList<PlayerIdentityRecord>> ListAsync(string[] onlineHandles, CancellationToken cancellationToken);
+    ValueTask<PlayerIdentityRecord?> FindAsync(string handle, CancellationToken cancellationToken);
 }
+
+public sealed record PlayerIdentityRecord(string Handle, DateTimeOffset RegisteredAtUtc, bool Banned, string? BanReason, string KeySaltHandle);
 
 public enum PlayerIdentityStatus
 {
@@ -47,62 +53,122 @@ public enum PlayerIdentityStatus
     InvalidHandle,
     WeakKey,
     UnknownHandle,
-    WrongKey
+    WrongKey,
+    Banned,
+    PlayerInMatch
 }
 
 public sealed record PlayerIdentityResult(bool Authenticated, PlayerIdentityStatus Status, string NormalizedHandle);
 
 public sealed class InMemoryPlayerIdentityStore : IPlayerIdentityStore
 {
-    private sealed record Identity(string KeyHash, bool IsRegistered);
-    private readonly ConcurrentDictionary<string, Identity> _identityByHandle = new(StringComparer.Ordinal);
+    private sealed record Entry(string KeyHash, bool IsRegistered, PlayerIdentityRecord Account);
+    private readonly Dictionary<string, Entry> entries = new(StringComparer.Ordinal);
+    private readonly object gate = new();
 
-    public ValueTask<PlayerIdentityStatus> ClaimOrVerifyAsync(
-        string normalizedHandle,
-        string keyHash,
-        CancellationToken cancellationToken)
+    public ValueTask<PlayerIdentityStatus> ClaimOrVerifyAsync(string handle, string keyHash, CancellationToken cancellationToken)
     {
-        // Handles are write-once, so a failed add can safely check the winning key.
-        if (_identityByHandle.TryAdd(normalizedHandle, new Identity(keyHash, false)))
+        lock (gate)
         {
-            return ValueTask.FromResult(PlayerIdentityStatus.Registered);
+            if (TryRegister(handle, keyHash, isRegistered: false))
+                return ValueTask.FromResult(PlayerIdentityStatus.Registered);
+            var status = CheckKey(handle, keyHash);
+            return ValueTask.FromResult(status is PlayerIdentityStatus.Verified or PlayerIdentityStatus.Banned
+                ? status : PlayerIdentityStatus.HandleClaimed);
         }
-
-        return ValueTask.FromResult(CheckKey(normalizedHandle, keyHash) == PlayerIdentityStatus.Verified
-            ? PlayerIdentityStatus.Verified
-            : PlayerIdentityStatus.HandleClaimed);
     }
 
-    public ValueTask<PlayerIdentityStatus> RegisterAsync(
-        string normalizedHandle, string keyHash, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(_identityByHandle.TryAdd(normalizedHandle, new Identity(keyHash, true))
-            ? PlayerIdentityStatus.Registered
-            : PlayerIdentityStatus.HandleClaimed);
+    public ValueTask<PlayerIdentityStatus> RegisterAsync(string handle, string keyHash, CancellationToken cancellationToken)
+    {
+        lock (gate)
+            return ValueTask.FromResult(TryRegister(handle, keyHash, isRegistered: true)
+                ? PlayerIdentityStatus.Registered : PlayerIdentityStatus.HandleClaimed);
+    }
 
-    public ValueTask<PlayerIdentityStatus> SignInAsync(
-        string normalizedHandle, string keyHash, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(IsRegistered(normalizedHandle)
-            ? CheckKey(normalizedHandle, keyHash) : PlayerIdentityStatus.UnknownHandle);
+    public ValueTask<PlayerIdentityStatus> SignInAsync(string handle, string keyHash, CancellationToken cancellationToken)
+    {
+        lock (gate) return ValueTask.FromResult(entries.GetValueOrDefault(handle)?.IsRegistered == true
+            ? CheckKey(handle, keyHash) : PlayerIdentityStatus.UnknownHandle);
+    }
 
-    public ValueTask<bool> VerifyAsync(string normalizedHandle, string keyHash, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(CheckKey(normalizedHandle, keyHash) == PlayerIdentityStatus.Verified);
+    public ValueTask<bool> VerifyAsync(string handle, string keyHash, CancellationToken cancellationToken)
+    {
+        lock (gate) return ValueTask.FromResult(CheckKey(handle, keyHash) == PlayerIdentityStatus.Verified);
+    }
 
-    public ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(IsRegistered(normalizedHandle));
+    public ValueTask<bool> IsRegisteredAsync(string handle, CancellationToken cancellationToken)
+    {
+        lock (gate) return ValueTask.FromResult(entries.GetValueOrDefault(handle)?.IsRegistered == true);
+    }
 
-    private bool IsRegistered(string handle) =>
-        _identityByHandle.TryGetValue(handle, out var identity) && identity.IsRegistered;
+    public ValueTask<PlayerIdentityStatus> ResetKeyAsync(string handle, string keyHash, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            if (!entries.TryGetValue(handle, out var entry))
+                return ValueTask.FromResult(PlayerIdentityStatus.UnknownHandle);
+            entries[handle] = entry with { KeyHash = keyHash };
+            return ValueTask.FromResult(PlayerIdentityStatus.Verified);
+        }
+    }
+
+    public ValueTask<PlayerIdentityStatus> ChangeKeyAsync(string handle, string oldHash, string newHash, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            if (CheckKey(handle, oldHash) != PlayerIdentityStatus.Verified)
+                return ValueTask.FromResult(PlayerIdentityStatus.WrongKey);
+            return ResetKeyAsync(handle, newHash, cancellationToken);
+        }
+    }
+
+    public ValueTask<PlayerIdentityStatus> RenameAsync(string handle, string newHandle, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            if (!entries.TryGetValue(handle, out var entry))
+                return ValueTask.FromResult(PlayerIdentityStatus.UnknownHandle);
+            if (entries.ContainsKey(newHandle))
+                return ValueTask.FromResult(PlayerIdentityStatus.HandleClaimed);
+            entries.Remove(handle);
+            entries.Add(newHandle, entry with { Account = entry.Account with { Handle = newHandle } });
+            return ValueTask.FromResult(PlayerIdentityStatus.Verified);
+        }
+    }
+
+    public ValueTask<PlayerIdentityStatus> SetBannedAsync(string handle, bool banned, string? reason, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            if (!entries.TryGetValue(handle, out var entry))
+                return ValueTask.FromResult(PlayerIdentityStatus.UnknownHandle);
+            entries[handle] = entry with { Account = entry.Account with { Banned = banned, BanReason = banned ? reason : null } };
+            return ValueTask.FromResult(PlayerIdentityStatus.Verified);
+        }
+    }
+
+    public ValueTask<IReadOnlyList<PlayerIdentityRecord>> ListAsync(string[] onlineHandles, CancellationToken cancellationToken)
+    {
+        var online = onlineHandles.ToHashSet(StringComparer.Ordinal);
+        lock (gate)
+            return ValueTask.FromResult<IReadOnlyList<PlayerIdentityRecord>>(entries.Values.Where(entry => entry.IsRegistered).Select(entry => entry.Account)
+                .OrderByDescending(account => online.Contains(account.Handle))
+                .ThenBy(account => account.Handle, StringComparer.Ordinal).ToArray());
+    }
+
+    public ValueTask<PlayerIdentityRecord?> FindAsync(string handle, CancellationToken cancellationToken)
+    {
+        lock (gate) return ValueTask.FromResult(entries.GetValueOrDefault(handle)?.Account);
+    }
+
+    private bool TryRegister(string handle, string keyHash, bool isRegistered) =>
+        entries.TryAdd(handle, new Entry(keyHash, isRegistered, new PlayerIdentityRecord(handle, DateTimeOffset.UtcNow, false, null, handle)));
 
     private PlayerIdentityStatus CheckKey(string handle, string keyHash)
     {
-        if (!_identityByHandle.TryGetValue(handle, out var identity))
-        {
-            return PlayerIdentityStatus.UnknownHandle;
-        }
-
-        return string.Equals(identity.KeyHash, keyHash, StringComparison.Ordinal)
-            ? PlayerIdentityStatus.Verified
-            : PlayerIdentityStatus.WrongKey;
+        if (!entries.TryGetValue(handle, out var entry)) return PlayerIdentityStatus.UnknownHandle;
+        if (entry.Account.Banned) return PlayerIdentityStatus.Banned;
+        return entry.KeyHash == keyHash ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.WrongKey;
     }
 }
 
@@ -118,9 +184,10 @@ public static class PlayerKeyHasher
 
 public sealed class PlayerIdentityService(IPlayerIdentityStore store)
 {
+    public const int MinimumKeyLength = 16;
+
     public ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken) =>
         store.IsRegisteredAsync(normalizedHandle, cancellationToken);
-    public const int MinimumKeyLength = 16;
 
     public ValueTask<PlayerIdentityResult> AuthenticateAsync(
         string? handle, string? playerKey, CancellationToken cancellationToken) =>
@@ -133,6 +200,18 @@ public sealed class PlayerIdentityService(IPlayerIdentityStore store)
     public ValueTask<PlayerIdentityResult> SignInAsync(
         string? handle, string? accountKey, CancellationToken cancellationToken) =>
         ValidateAndAuthenticateAsync(handle, accountKey, store.SignInAsync, cancellationToken);
+
+    public async ValueTask<PlayerIdentityStatus> ChangeKeyAsync(string handle, string? oldKey, string? newKey,
+        CancellationToken cancellationToken)
+    {
+        if (!HasValidKey(oldKey)) return PlayerIdentityStatus.WrongKey;
+        if (!HasValidKey(newKey))
+            return await store.VerifyAsync(handle, PlayerKeyHasher.Hash(oldKey!), cancellationToken)
+                ? PlayerIdentityStatus.WeakKey : PlayerIdentityStatus.WrongKey;
+        return await store.ChangeKeyAsync(handle, PlayerKeyHasher.Hash(oldKey!), PlayerKeyHasher.Hash(newKey!), cancellationToken);
+    }
+
+    public static bool HasValidKey(string? key) => key?.Trim().Length >= MinimumKeyLength;
 
     private static async ValueTask<PlayerIdentityResult> ValidateAndAuthenticateAsync(
         string? handle,
