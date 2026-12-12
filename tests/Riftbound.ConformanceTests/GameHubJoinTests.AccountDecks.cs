@@ -38,12 +38,13 @@ public sealed partial class GameHubJoinTests
         var replaced = await hub.SaveDecks([Deck("first", "Before"), Deck("first", "After")]);
         Assert.True(replaced.Accepted);
         Assert.Equal("After", Assert.Single(replaced.Decks).Name);
+        var originalUpdatedAt = Assert.Single((await hub.ListMyDecks()).Decks).UpdatedAtUtc;
         Assert.True((await hub.SaveDecks([Deck("first", "After")])).Accepted);
-        Assert.Single((await hub.ListMyDecks()).Decks);
+        Assert.Equal(originalUpdatedAt, Assert.Single((await hub.ListMyDecks()).Decks).UpdatedAtUtc);
     }
 
     [Fact]
-    public async Task AccountDeckLimitRejectsWholeBatchAndQueueLockRejectsEdits()
+    public async Task AccountDeckLimitRejectsWholeBatchAndQueueLifecycleLocksEdits()
     {
         var store = new InMemoryAccountDeckStore();
         var initial = Enumerable.Range(0, DeckLimits.MaximumDecksPerAccount).Select(index => Deck($"deck-{index}")).ToArray();
@@ -55,12 +56,70 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("Name", Assert.Single(await store.ListAsync("alice", default), deck => deck.Id == "deck-0").Name);
 
         var lockState = new InMemoryDeckQueueLock();
-        lockState.Lock("alice");
-        var hub = DeckHub("alice", store, lockState);
-        Assert.Equal(ErrorCodes.DeckLocked, (await hub.SaveDecks([Deck("deck-0", "blocked")])).ErrorCode);
-        Assert.Equal(ErrorCodes.DeckLocked, (await hub.DeleteDeck("deck-0")).ErrorCode);
-        lockState.Unlock("alice");
-        Assert.True((await hub.DeleteDeck("missing")).Accepted);
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var quick = new InMemoryMatchmakingQueue(registry, () => "DECK-QUEUE", deckQueueLock: lockState);
+        var alice = DeckHub("alice", store, lockState, quick);
+        var bob = DeckHub("bob", store, lockState, quick);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice")).State);
+        Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("deck-0", "blocked")])).ErrorCode);
+        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueMatchmaking("bob")).State);
+        Assert.True((await alice.SaveDecks([Deck("deck-0", "after-match")])).Accepted);
+
+        var carol = DeckHub("carol", store, lockState, quick);
+        Assert.Equal(MatchmakingStates.Queued, (await carol.EnqueueMatchmaking("carol")).State);
+        Assert.Equal(ErrorCodes.DeckLocked, (await carol.DeleteDeck("deck-0")).ErrorCode);
+        Assert.Equal(MatchmakingStates.Cancelled, (await carol.CancelMatchmaking("carol")).State);
+        Assert.True((await carol.DeleteDeck("missing")).Accepted);
+
+        var rankedStore = new InMemoryMatchResultStore();
+        var ranked = new RankedMatchmakingQueue(registry, rankedStore, TimeProvider.System,
+            roomIdFactory: () => "RANKED-DECK-QUEUE", deckQueueLock: lockState);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelMatchmaking("alice")).State);
+        alice = DeckHub("alice", store, lockState, quick, ranked);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await bob.EnqueueMatchmaking("bob")).State);
+        Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("deck-0", "while-queued")])).ErrorCode);
+        Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelRankedMatchmaking("alice")).State);
+        Assert.True((await alice.SaveDecks([Deck("deck-0", "unlocked")])).Accepted);
+    }
+
+    [Fact]
+    public async Task AccountDeckWriteAndQueueEntryAreMutuallyExclusive()
+    {
+        var store = new BlockingAccountDeckStore(new InMemoryAccountDeckStore());
+        var lockState = new InMemoryDeckQueueLock();
+        var quick = new InMemoryMatchmakingQueue(
+            new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance),
+            () => "DECK-EDIT-RACE", deckQueueLock: lockState);
+        var hub = DeckHub("alice", store, lockState, quick);
+
+        var save = hub.SaveDecks([Deck("race")]);
+        await store.SaveStarted.Task;
+        var enqueue = hub.EnqueueMatchmaking("alice");
+        await Task.Yield();
+        Assert.False(enqueue.IsCompleted);
+
+        store.AllowSave.SetResult();
+        Assert.True((await save).Accepted);
+        Assert.Equal(MatchmakingStates.Queued, (await enqueue).State);
+    }
+
+    [Fact]
+    public async Task QuickMatchCreationFailureLeavesOpponentQueuedAndCancellable()
+    {
+        var store = new InMemoryAccountDeckStore();
+        var lockState = new InMemoryDeckQueueLock();
+        var queue = new InMemoryMatchmakingQueue(new FailingQuickMatchRegistry(),
+            () => "FAILED-ROOM", deckQueueLock: lockState);
+        var alice = DeckHub("alice", store, lockState, queue);
+        var bob = DeckHub("bob", store, lockState, queue);
+
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Rejected, (await bob.EnqueueMatchmaking("bob")).State);
+        Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("one", "locked")])).ErrorCode);
+        Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelMatchmaking("alice")).State);
+        Assert.True((await alice.SaveDecks([Deck("one", "unlocked")])).Accepted);
     }
 
     [Fact]
@@ -75,10 +134,13 @@ public sealed partial class GameHubJoinTests
         Assert.Empty((await hub.ListMyDecks()).Decks);
     }
 
-    private static GameHub DeckHub(string handle, IAccountDeckStore store, IDeckQueueLock? queueLock = null)
+    private static GameHub DeckHub(string handle, IAccountDeckStore store, IDeckQueueLock? queueLock = null,
+        IMatchmakingQueue? matchmakingQueue = null, RankedMatchmakingQueue? rankedQueue = null)
     {
         var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), handle,
-            accountDeckStore: store, deckQueueLock: queueLock);
+            accountDeckStore: store, deckQueueLock: queueLock, matchmakingQueue: matchmakingQueue,
+            rankedQueue: rankedQueue,
+            authenticatedHandle: handle);
         if (handle != "guest")
         {
             hub.Context.Items["riftbound:registeredAccount"] = handle;
@@ -88,5 +150,37 @@ public sealed partial class GameHubJoinTests
     }
 
     private static DeckDto Deck(string id, string name = "Name", string legend = "") => new(
-        id, name, legend, string.Empty, [], [], [], [], []);
+        id, name, legend, string.Empty, [], [], [], []);
+
+    private sealed class BlockingAccountDeckStore(IAccountDeckStore inner) : IAccountDeckStore
+    {
+        public TaskCompletionSource SaveStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource AllowSave { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ValueTask<IReadOnlyList<DeckDto>> ListAsync(string accountHandle, CancellationToken cancellationToken) =>
+            inner.ListAsync(accountHandle, cancellationToken);
+
+        public async ValueTask<SaveDecksResultDto> SaveAsync(string accountHandle, IReadOnlyList<DeckDto> decks,
+            DateTimeOffset updatedAtUtc, CancellationToken cancellationToken)
+        {
+            SaveStarted.SetResult();
+            await AllowSave.Task.WaitAsync(cancellationToken);
+            return await inner.SaveAsync(accountHandle, decks, updatedAtUtc, cancellationToken);
+        }
+
+        public ValueTask<DeleteDeckResultDto> DeleteAsync(string accountHandle, string deckId, CancellationToken cancellationToken) =>
+            inner.DeleteAsync(accountHandle, deckId, cancellationToken);
+    }
+
+    private sealed class FailingQuickMatchRegistry : IMatchSessionRegistry
+    {
+        public ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IMatchSession?>(null);
+
+        public ValueTask<IMatchSession> GetOrCreateQuickRoomAsync(string roomId, CancellationToken cancellationToken) =>
+            ValueTask.FromException<IMatchSession>(new InvalidOperationException("Test room creation failure."));
+
+        public ValueTask<IMatchSession> GetOrCreateAsync(string roomId, CancellationToken cancellationToken) =>
+            ValueTask.FromException<IMatchSession>(new InvalidOperationException("Unexpected room creation."));
+    }
 }

@@ -253,7 +253,6 @@ public sealed partial class GameHub(
             MatchmakingPlayerGroup(normalizedPlayerId, ranked),
             Context.ConnectionAborted);
 
-        using var lobbyEntry = await EnterSocialLobbyAsync();
         MatchmakingQueueResult queueResult;
         try
         {
@@ -271,7 +270,10 @@ public sealed partial class GameHub(
 
         await Clients.Caller.Matchmaking(MatchmakingMessage(queueResult, normalizedPlayerId));
         if (socialLobby is not null)
+        {
+            using var lobbyEntry = await EnterSocialLobbyAsync();
             await socialLobby.MatchmakingAsync(queueResult, ranked, sessions, Clients);
+        }
         if (queueResult is { State: MatchmakingStates.Matched, OpponentPlayerId: { } opponent })
         {
             await Clients.Group(MatchmakingPlayerGroup(opponent, ranked))

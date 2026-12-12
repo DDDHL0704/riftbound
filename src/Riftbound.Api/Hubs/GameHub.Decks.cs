@@ -20,7 +20,10 @@ public sealed partial class GameHub
     {
         if (DeckAccountHandle is not { } account || accountDeckStore is null)
             return new(false, [], ErrorCodes.AccountRequired, "需要注册账号。");
-        if (deckQueueLock?.IsLocked(account) == true)
+        using var editLease = deckQueueLock is null
+            ? null
+            : await deckQueueLock.TryEnterEditAsync(account, Context.ConnectionAborted).ConfigureAwait(false);
+        if (deckQueueLock is not null && editLease is null)
             return new(false, [], ErrorCodes.DeckLocked, "匹配排队中不能修改卡组，请先取消排队。");
         if (decks is null || decks.Count > DeckLimits.MaximumBatchSize)
             return new(false, [], ErrorCodes.DeckBatchLimit, "一次最多保存 100 套卡组。");
@@ -45,7 +48,10 @@ public sealed partial class GameHub
     {
         if (DeckAccountHandle is not { } account || accountDeckStore is null)
             return new(false, id ?? string.Empty, ErrorCodes.AccountRequired, "需要注册账号。");
-        if (deckQueueLock?.IsLocked(account) == true)
+        using var editLease = deckQueueLock is null
+            ? null
+            : await deckQueueLock.TryEnterEditAsync(account, Context.ConnectionAborted).ConfigureAwait(false);
+        if (deckQueueLock is not null && editLease is null)
             return new(false, id?.Trim() ?? string.Empty, ErrorCodes.DeckLocked, "匹配排队中不能修改卡组，请先取消排队。");
         if (string.IsNullOrWhiteSpace(id) || id.Trim().Length > DeckLimits.MaximumIdLength)
             return new(false, id?.Trim() ?? string.Empty, ErrorCodes.DeckIdInvalid, "卡组 id 必须为 1-64 个字符。");
