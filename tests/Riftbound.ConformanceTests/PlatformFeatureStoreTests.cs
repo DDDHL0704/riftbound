@@ -68,7 +68,9 @@ public sealed class PlatformFeatureStoreTests
         var root = FindRepositoryRoot();
         var sqlDirectory = Path.Combine(root, "src", "Riftbound.Persistence", "Sql");
         var migrations = Directory.GetFiles(sqlDirectory, "*.sql");
-        // key_salt_handle intentionally retains the original PBKDF2 salt across rename.
+        // Current names use player_id, handle, winner_player_id, reporter or resolved_by.
+        // replay_player_id and key_salt_handle preserve the original replay input and PBKDF2 salt.
+        const string playerColumn = @"(player_id|handle|winner_player_id|reporter|resolved_by)";
         var playerNameColumns = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in migrations)
         {
@@ -77,28 +79,42 @@ public sealed class PlatformFeatureStoreTests
                 @"(?is)create\s+table\s+if\s+not\s+exists\s+(\w+)\s*\((.*?)\n\);"))
             {
                 var tableName = table.Groups[1].Value.ToLowerInvariant();
-                foreach (Match column in Regex.Matches(table.Groups[2].Value,
-                    @"(?im)^\s*(player_id|handle|winner_player_id|reporter|resolved_by)\s+\w+"))
+                foreach (Match column in Regex.Matches(table.Groups[2].Value, $@"(?im)^\s*{playerColumn}\s+\w+"))
                     playerNameColumns.Add($"{tableName}.{column.Groups[1].Value.ToLowerInvariant()}");
             }
+
+            foreach (Match table in Regex.Matches(sql, @"(?is)alter\s+table\s+(?:if\s+exists\s+)?(\w+)\s+(.*?);"))
+                foreach (Match column in Regex.Matches(table.Groups[2].Value,
+                    $@"(?i)\badd\s+column\s+(?:if\s+not\s+exists\s+)?{playerColumn}\s+\w+"))
+                    playerNameColumns.Add($"{table.Groups[1].Value.ToLowerInvariant()}.{column.Groups[1].Value.ToLowerInvariant()}");
         }
 
         var expectedColumns = new HashSet<string>(StringComparer.Ordinal)
         {
-            "action_prompts.player_id", "command_log.player_id", "issue_reports.reporter", "issue_reports.resolved_by", "ladder_standings.player_id",
+            "action_prompts.player_id", "command_log.player_id",
+            "direct_message_receipts.player_id", "direct_message_receipts.handle",
+            "direct_messages.player_id", "direct_messages.handle",
+            "friend_requests.player_id", "friend_requests.handle",
+            "friends.player_id", "friends.handle",
+            "issue_reports.reporter", "issue_reports.resolved_by", "ladder_standings.player_id",
             "match_players.player_id", "match_result_players.player_id", "match_results.winner_player_id",
             "matches.winner_player_id", "player_avatars.player_id", "player_identity.handle", "snapshots.player_id"
         };
         Assert.Equal(expectedColumns.Order(StringComparer.Ordinal), playerNameColumns.Order(StringComparer.Ordinal));
 
         var renameStore = File.ReadAllText(Path.Combine(root, "src", "Riftbound.Persistence", "PostgresPlayerIdentityStore.cs"));
-        foreach (var tableColumn in expectedColumns)
+        var renameMethod = renameStore[renameStore.IndexOf("public async ValueTask<PlayerIdentityStatus> RenameAsync", StringComparison.Ordinal)..
+            renameStore.IndexOf("public async ValueTask<PlayerIdentityStatus> SetBannedAsync", StringComparison.Ordinal)];
+        var updatedColumns = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Match update in Regex.Matches(renameMethod, @"(?is)update\s+(\w+)\s+set\s+(.*?)\s+where\b"))
         {
-            var separator = tableColumn.IndexOf('.');
-            var table = tableColumn[..separator];
-            var column = tableColumn[(separator + 1)..];
-            Assert.Contains($"update {table} set {column}=@new", renameStore, StringComparison.OrdinalIgnoreCase);
+            var table = update.Groups[1].Value;
+            // Friend pairs use LEAST and GREATEST to keep both endpoints in key order.
+            foreach (Match assignment in Regex.Matches(update.Groups[2].Value,
+                @"(?i)\b(\w+)\s*=\s*(?:(?:least|greatest)\(\s*)?@new\b(?!\s*::)"))
+                updatedColumns.Add($"{table}.{assignment.Groups[1].Value}");
         }
+        Assert.Equal(expectedColumns.Order(StringComparer.Ordinal), updatedColumns.Order(StringComparer.Ordinal));
     }
 
     private static string FindRepositoryRoot()

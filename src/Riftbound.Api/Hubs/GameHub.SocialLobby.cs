@@ -136,8 +136,8 @@ public sealed partial class GameHub
         return result;
     }
 
-    private string? AccountHandle => Context.Items.TryGetValue(RegisteredAccountItemKey, out var handle)
-        ? handle as string : null;
+    private string? AccountHandle => IsCurrentConnectionAuthenticated(out var handle)
+        && Context.Items.ContainsKey(RegisteredAccountItemKey) ? handle : null;
 
     private async ValueTask<IDisposable?> EnterSocialLobbyAsync(CancellationToken? cancellationToken = null) =>
         socialLobby is null ? null : await socialLobby.EnterAsync(cancellationToken ?? Context.ConnectionAborted);
