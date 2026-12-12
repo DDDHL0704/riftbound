@@ -816,7 +816,11 @@ export class GameClient {
     this.set({ phase: "lobby", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, plays: null, chat: [] });
     // Tell the server this connection is back in the lobby, otherwise the room still counts as in use and
     // removing it from 未完成的对局 is refused (ADR 0008). The seat and its reconnect token are kept.
-    void this.connection?.invoke("LeaveRoom").catch(() => undefined);
+    const connection = this.connection;
+    void connection?.invoke("LeaveRoom").then(() => {
+      // Presence only carries status. A finished match may also have changed both players' tiers.
+      if (connection === this.connection && this.state.phase === "lobby") return this.refreshLobby();
+    }).catch(() => undefined);
   }
 
   /**

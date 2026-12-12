@@ -59,20 +59,12 @@ const subscribe = (fn: () => void) => {
   return () => listeners.delete(fn);
 };
 
-export function soundEnabled() {
-  return enabled;
-}
-
 export function setSoundEnabled(on: boolean) {
   enabled = on;
   write(KEY, on ? "on" : "off");
   if (!on) stopAmbience();
   else if (ambienceWanted) startAmbience();
   notify();
-}
-
-export function soundVolume() {
-  return volume;
 }
 
 export function setSoundVolume(v: number) {

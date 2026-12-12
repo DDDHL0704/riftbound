@@ -55,6 +55,7 @@ import { RuneBar } from "./table/RuneBar";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
 import { DeckViewer } from "./table/DeckViewer";
+import { useShortcutLayer } from "./table/shortcuts";
 import { ChainChip, ChainViewer } from "./table/ChainViewer";
 import { PlayHistory } from "./table/PlayHistory";
 import { TablePings } from "./table/Pings";
@@ -210,12 +211,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
 
   useViewportFit();
+  useShortcutLayer(!!menuFor, () => setMenuFor(null));
+  useShortcutLayer(!!zoneView, () => setZoneView(null));
+  useShortcutLayer(deckOpen && !!matchDeck, () => setDeckOpen(false));
   useTableHotkeys(() => {
     setPick(null);
-    setMenuFor(null);
-    setZoneView(null);
     setRuneSel([]);
-    setChainOpen(false);
     endTurn.disarm();
   });
 

@@ -45,7 +45,7 @@
 .btn--danger {
   background: var(--ember);
   border-color: var(--ember);
-  color: #fff;
+  color: #2a1a02;
 }
 .btn--small {
   min-height: 30px;

@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from "react";
+
 /**
  * Every table shortcut in one place. The key handlers match `keys` (and `withMod`, held with ⌘ or Ctrl); the dock's
  * key hints, the settings list and the cheat sheet show `label`. A new shortcut is added here, and its handler checks
@@ -33,3 +35,52 @@ export const pressed = (e: { key: string; metaKey?: boolean; ctrlKey?: boolean }
 
 /** A key typed into a text field belongs to the field, not to the table. */
 export const typing = (e: { target: EventTarget | null }) => Boolean((e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable]"));
+
+// Whether focus last moved with Tab. Chrome leaves focus on a card or button after a mouse click, and turns
+// :focus-visible on for it as soon as any key is pressed, so that cannot tell the two apart.
+let tabbing = false;
+addEventListener("pointerdown", () => (tabbing = false), true);
+addEventListener("keydown", (e) => e.key === "Tab" && (tabbing = true), true);
+
+/** Space and Enter belong to a control reached with Tab; after a mouse click they still pass and confirm. */
+export const activating = (e: KeyboardEvent) =>
+  tabbing &&
+  (pressed(e, SHORTCUTS.pass) || pressed(e, SHORTCUTS.confirm)) &&
+  e.target instanceof Element && Boolean(e.target.closest("button, a, select, [role=button]"));
+
+const layers: (() => void)[] = [];
+export const hasShortcutLayer = () => layers.length > 0;
+
+/** Let controls handle their own keys, then stop them at document before the window's table shortcuts. */
+export function useShortcutLayer(open: boolean, onClose: () => void, toggle?: Shortcut) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useLayoutEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    const dismiss = () => close.current();
+    layers.push(dismiss);
+    const onKey = (e: KeyboardEvent) => {
+      if (layers.at(-1) !== dismiss) return;
+      e.stopPropagation();
+      if (e.defaultPrevented || e.isComposing || e.repeat) return;
+      const toggled = toggle && !typing(e) && !e.metaKey && !e.ctrlKey && !e.altKey && pressed(e, toggle);
+      if (pressed(e, SHORTCUTS.cancel) || toggled) {
+        e.preventDefault();
+        dismiss();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      const wasTop = layers.at(-1) === dismiss;
+      layers.splice(layers.indexOf(dismiss), 1);
+      if (!wasTop || !(opener instanceof HTMLElement)) return;
+      // React can restore the previous focus during commit. Wait for it, unless another layer has opened.
+      const below = layers.at(-1);
+      queueMicrotask(() => {
+        if (opener.isConnected && layers.at(-1) === below) opener.focus({ preventScroll: true });
+      });
+    };
+  }, [open, toggle]);
+}

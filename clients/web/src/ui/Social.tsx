@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { client, type ClientState, type IncomingInvite, type OnlinePlayer } from "../net/client";
 import { openingTag, type OpeningRule } from "../game/opening";
 import { cue } from "../game/sound";
 import { Avatar, tierClass } from "./Profile";
+import { useChatDraft } from "./useChatDraft";
+import { useFollow } from "./useFollow";
 import { BestOfPicker, RulePicker } from "./Pickers";
 
 // Players who can be invited come first, then those searching, then those in a match.
@@ -117,35 +119,14 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString("zh-CN", { hour:
 
 /** The lobby's shared chat. It follows the newest line unless the player has scrolled up to read. */
 function LobbyChat({ state, onOpen }: { state: ClientState; onOpen: (handle: string) => void }) {
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const list = useRef<HTMLOListElement>(null);
-  const atEnd = useRef(true);
+  const { text, setText, sending, submit } = useChatDraft((line) => client.sendLobbyChat(line));
   const lines = state.lobbyChat;
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (el && atEnd.current) el.scrollTop = el.scrollHeight;
-  }, [lines.length]);
-  const send = async () => {
-    const line = text.trim();
-    if (!line || sending) return;
-    setSending(true);
-    atEnd.current = true;
-    if (await client.sendLobbyChat(line)) setText("");
-    setSending(false);
-  };
+  // The list stays at 100 lines as the oldest one drops off.
+  const { box, onScroll } = useFollow<HTMLOListElement>(lines.at(-1)?.messageId);
   return (
     <section className="lobbychat">
       <h2>大厅聊天</h2>
-      <ol
-        className="lobbychat__lines"
-        ref={list}
-        role="log"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-        }}
-      >
+      <ol className="lobbychat__lines" ref={box} role="log" onScroll={onScroll}>
         {lines.map((l) => (
           <li key={l.messageId} className={l.playerId === state.handle ? "is-me" : undefined} title={clock(l.sentAtUtc)}>
             <button className="lobbychat__who" onClick={() => onOpen(l.playerId)}>
@@ -156,13 +137,7 @@ function LobbyChat({ state, onOpen }: { state: ClientState; onOpen: (handle: str
         ))}
         {!lines.length && <li className="lobbychat__empty">还没有人说话。</li>}
       </ol>
-      <form
-        className="lobbychat__send"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
+      <form className="lobbychat__send" onSubmit={submit}>
         <input className="input" value={text} maxLength={40} placeholder="说点什么" aria-label="大厅聊天" onChange={(e) => setText(e.target.value)} />
         <button className="btn btn--small" type="submit" disabled={sending || !text.trim()}>
           发送
@@ -186,7 +161,8 @@ export function InviteNotice({ state }: { state: ClientState }) {
 }
 
 function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: OnlinePlayer }) {
-  // Read once: the bar animates from here to empty by itself.
+  // The bar draws itself. The alternative text ticks against the real deadline, even without animations.
+  const seconds = useSecondsLeft(invite.deadline);
   const [left] = useState(() => Math.max(0, invite.deadline - Date.now()));
   const [answering, setAnswering] = useState(false);
   const answer = (accept: boolean) => {
@@ -199,7 +175,10 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
       <Avatar cardNo={sender?.avatarCardNo} name={invite.from} size={44} />
       <div className="invite__text">
         <strong id="invite-title">{invite.from} 邀请你对战</strong>
-        <span id="invite-rules">{rules}</span>
+        <span id="invite-rules">
+          {rules}
+          <span className="invite__seconds">剩 {seconds} 秒</span>
+        </span>
       </div>
       <div className="invite__actions">
         <button className="btn btn--primary" disabled={answering} onClick={() => answer(true)}>

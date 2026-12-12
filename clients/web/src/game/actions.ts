@@ -506,20 +506,6 @@ export function buildCommand(action: ObjectAction, sel: Selection): Record<strin
   return cmd;
 }
 
-/** Fill the remaining steps automatically when every one has exactly one legal choice. */
-export function autoSelection(action: ObjectAction): Selection | null {
-  const sel: Selection = { targets: [], optionalCosts: [] };
-  for (const step of action.steps) {
-    if (!step.required) continue;
-    if (step.choices.length !== 1) return null;
-    if (step.role === "destination") sel.destination = step.choices[0].id;
-    else if (step.role === "cost") sel.optionalCosts.push(step.choices[0].id);
-    else if (step.mode) (sel.modeTargets ??= {})[step.mode] = [...(sel.modeTargets?.[step.mode] ?? []), step.choices[0].id];
-    else sel.targets.push(step.choices[0].id);
-  }
-  return action.steps.every((s) => s.required) ? sel : null;
-}
-
 export function enabledCandidate(prompt: Prompt | null, action: string) {
   return prompt?.candidates?.find((c) => c.action === action && c.enabled);
 }

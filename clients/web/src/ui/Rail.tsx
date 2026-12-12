@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
@@ -17,12 +17,13 @@ import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
 import { Cheatsheet } from "./Cheatsheet";
 import { useFullscreen } from "./table/hooks";
-import { pressed, SHORTCUTS, typing } from "./table/shortcuts";
+import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./table/shortcuts";
 import { CardSearch, PinnedCard } from "./table/CardSearch";
 import { canRequestRewind, RewindPicker, RewindRequestBar } from "./Rewind";
 import { practiceHandle, usePractice } from "../ai/practice";
 import type { CardChoice } from "./table/cardChoice";
 import type { PointedLink } from "./table/hooks";
+import { useFollow } from "./useFollow";
 import { ChatBox } from "./Danmaku";
 import { RoomCode } from "./RoomCode";
 import { useRailFold } from "./table/railFold";
@@ -118,18 +119,27 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
     ? objects[ruleTop.sourceObjectId] ?? (ruleTop.cardNo ? ({ objectId: ruleTop.sourceObjectId, cardNo: ruleTop.cardNo } as GameObject) : undefined)
     : undefined;
   const [confirmSurrender, setConfirmSurrender] = useState(false);
+  const surrender = useRef<HTMLButtonElement>(null);
+  const cancelSurrender = () => {
+    setConfirmSurrender(false);
+    // Confirmation replaces the opener, so focus it once React has put it back.
+    requestAnimationFrame(() => surrender.current?.focus({ preventScroll: true }));
+  };
+  useShortcutLayer(confirmSurrender && snapshot.timing.roomStatus === "IN_PROGRESS", cancelSurrender);
   // The tour opens once per browser on the first table; both can be reopened from the footer.
   // It waits until the opening hands are settled, so it never covers the mulligan.
-  const [panel, setPanel] = useState<"settings" | "guide" | "rewind" | "help" | "search" | null>(null);
+  const [panel, setPanel] = useState<"settings" | "guide" | "settings-guide" | "rewind" | "help" | "search" | null>(null);
+  const settingsOpen = panel === "settings" || panel === "settings-guide";
+  const canRewind = canRequestRewind(snapshot, prompt);
+  useShortcutLayer(panel === "rewind" && canRewind, () => setPanel(null));
   const [pinned, setPinned] = useState<string | null>(null);
   const toured = useRef(guideSeen());
   useEffect(() => {
-    if (toured.current || type === "MULLIGAN" || snapshot.timing.phase === "MULLIGAN" || snapshot.timing.roomStatus !== "IN_PROGRESS") return;
+    if (toured.current || panel || type === "MULLIGAN" || snapshot.timing.phase === "MULLIGAN" || snapshot.timing.roomStatus !== "IN_PROGRESS") return;
     toured.current = true;
     setPanel("guide");
-  }, [type, snapshot.timing.phase, snapshot.timing.roomStatus]);
-  // "?" opens the cheat sheet and ⌘K / Ctrl+K or "/" the card search (each closes itself); never over the tour,
-  // so the two never show together.
+  }, [panel, type, snapshot.timing.phase, snapshot.timing.roomStatus]);
+  // "?" opens the cheat sheet and ⌘K / Ctrl+K or "/" the card search. Each closes itself.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.altKey || typing(e)) return;
@@ -137,7 +147,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
       if (!open) return;
       // Ctrl+K and "/" also reach the browser's own search otherwise.
       e.preventDefault();
-      setPanel((cur) => (cur === "guide" ? cur : open));
+      setPanel(open);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -256,17 +266,19 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
           <RoomCode code={state.roomId} />
           {snapshot.series && snapshot.series.bestOf > 1 && ` · 第 ${snapshot.series.gameNumber} 局 ${snapshot.series.wins[meId] ?? 0}:${Object.entries(snapshot.series.wins).find(([id]) => id !== meId)?.[1] ?? 0}`}
         </span>
-        <button className="btn btn--ghost btn--small" onClick={() => setPanel(panel === "settings" ? null : "settings")} aria-expanded={panel === "settings"}>
+        <button className="btn btn--ghost btn--small" onClick={() => setPanel(settingsOpen ? null : "settings")} aria-expanded={settingsOpen}>
           设置
         </button>
-        {canRequestRewind(snapshot, prompt) && (
+        {canRewind && (
           <button className="btn btn--ghost btn--small" onClick={() => setPanel(panel === "rewind" ? null : "rewind")} aria-expanded={panel === "rewind"}>
             回退
           </button>
         )}
-        {panel === "settings" && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("guide")} />}
-        {panel === "rewind" && canRequestRewind(snapshot, prompt) && <RewindPicker snapshot={snapshot} meId={meId} onClose={() => setPanel(null)} />}
-        {panel === "guide" && <TableGuide onClose={() => setPanel(null)} />}
+        {settingsOpen && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("settings-guide")} />}
+        {panel === "rewind" && canRewind && <RewindPicker snapshot={snapshot} meId={meId} onClose={() => setPanel(null)} />}
+        {(panel === "guide" || panel === "settings-guide") && (
+          <TableGuide onClose={() => setPanel(panel === "settings-guide" ? "settings" : null)} />
+        )}
         {panel === "help" && <Cheatsheet onClose={() => setPanel(null)} />}
         {panel === "search" && (
           <CardSearch
@@ -285,12 +297,12 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
               <button className="btn btn--danger btn--small" onClick={() => void client.submit({ cmdType: "SURRENDER" })}>
                 认输
               </button>
-              <button className="btn btn--ghost btn--small" onClick={() => setConfirmSurrender(false)}>
+              <button className="btn btn--ghost btn--small" onClick={cancelSurrender}>
                 继续对战
               </button>
             </span>
           ) : (
-            <button className="btn btn--ghost btn--small" onClick={() => setConfirmSurrender(true)}>
+            <button ref={surrender} className="btn btn--ghost btn--small" onClick={() => setConfirmSurrender(true)}>
               认输
             </button>
           ))}
@@ -1262,46 +1274,14 @@ function Records({ state, snapshot, objects }: { state: ClientState; snapshot: S
   );
 }
 
-/**
- * Keeps a scrolling list on its newest line while the reader is at the bottom. New lines, a line that grows (a
- * repeat count, revealed cards loading) and the box shrinking under a new panel all bring the bottom back; after
- * scrolling up to read, the list holds still and `away` puts up a button back to the newest line.
- */
-function useFollow(change: unknown) {
-  const box = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
-  const [away, setAway] = useState(false);
-  const toBottom = () => {
-    const el = box.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  };
-  useLayoutEffect(() => {
-    if (atBottom.current) toBottom();
-  }, [change]);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const keep = new ResizeObserver(() => atBottom.current && toBottom());
-    keep.observe(el);
-    if (el.firstElementChild) keep.observe(el.firstElementChild);
-    return () => keep.disconnect();
-  }, []);
-  const onScroll = () => {
-    const el = box.current;
-    if (!el) return;
-    atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
-    setAway(!atBottom.current);
-  };
+function useLogFollow(change: unknown, tolerance = 1) {
+  const { box, onScroll, away, jumpToEnd } = useFollow<HTMLDivElement>(change, tolerance);
   const jump = (
     <button
       className="log__jump"
       aria-label="回到最新"
       title="回到最新"
-      onClick={() => {
-        atBottom.current = true;
-        setAway(false);
-        toBottom();
-      }}
+      onClick={jumpToEnd}
     >
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
         <path d="M8 3v9M4 8.5L8 12.5l4-4" />
@@ -1312,7 +1292,7 @@ function useFollow(change: unknown) {
 }
 
 function Chat({ lines, snapshot, meId }: { lines: ClientState["chat"]; snapshot: Snapshot; meId: string }) {
-  const { box, onScroll, jump } = useFollow(lines[lines.length - 1]?.id);
+  const { box, onScroll, jump } = useLogFollow(lines.at(-1)?.id);
   // As in the record, the computer's generated handle reads as "电脑" in practice.
   const bot = usePractice() ? practiceHandle() : null;
   const who = (id: string) => (id === meId ? "你" : id === bot ? "电脑" : snapshot.players[id]?.name || id);
@@ -1378,7 +1358,7 @@ function Log({ entries, objects, meId, full }: { entries: ClientState["log"]; ob
     }
     return out;
   }, [shown, full, opened]);
-  const { box, onScroll, jump } = useFollow(`${rows.length}:${entries[entries.length - 1]?.id}:${full}`);
+  const { box, onScroll, jump } = useLogFollow(`${rows.length}:${entries[entries.length - 1]?.id}:${full}`, 24);
   return (
     <div className="log__pane">
       <div className="log__scroll" ref={box} onScroll={onScroll}>
