@@ -58,7 +58,15 @@ public sealed class PostgresAccountDeckStore(NpgsqlDataSource dataSource) : IAcc
                     legend_card_no=excluded.legend_card_no, champion_card_no=excluded.champion_card_no,
                     battlefields=excluded.battlefields, rune_deck=excluded.rune_deck,
                     main_deck=excluded.main_deck, sideboard=excluded.sideboard,
-                    additional_legend_card_nos=excluded.additional_legend_card_nos, updated_at=excluded.updated_at;
+                    additional_legend_card_nos=excluded.additional_legend_card_nos, updated_at=excluded.updated_at
+                where account_decks.name is distinct from excluded.name
+                   or account_decks.legend_card_no is distinct from excluded.legend_card_no
+                   or account_decks.champion_card_no is distinct from excluded.champion_card_no
+                   or account_decks.battlefields is distinct from excluded.battlefields
+                   or account_decks.rune_deck is distinct from excluded.rune_deck
+                   or account_decks.main_deck is distinct from excluded.main_deck
+                   or account_decks.sideboard is distinct from excluded.sideboard
+                   or account_decks.additional_legend_card_nos is distinct from excluded.additional_legend_card_nos;
                 """, connection, transaction);
             command.Parameters.AddWithValue("account", account);
             command.Parameters.AddWithValue("id", deck.Id);
@@ -73,8 +81,9 @@ public sealed class PostgresAccountDeckStore(NpgsqlDataSource dataSource) : IAcc
             command.Parameters.AddWithValue("updated", deck.UpdatedAtUtc == default ? updatedAtUtc : deck.UpdatedAtUtc);
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+        var result = await ListAsync(connection, transaction, account, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new(true, await ListAsync(account, cancellationToken).ConfigureAwait(false));
+        return new(true, result);
     }
 
     public async ValueTask<DeleteDeckResultDto> DeleteAsync(string accountHandle, string deckId, CancellationToken cancellationToken)
@@ -93,6 +102,22 @@ public sealed class PostgresAccountDeckStore(NpgsqlDataSource dataSource) : IAcc
         reader.GetFieldValue<string[]>(4), reader.GetFieldValue<string[]>(5), reader.GetFieldValue<string[]>(6),
         reader.GetFieldValue<string[]>(7), reader.IsDBNull(8) ? null : reader.GetFieldValue<string[]>(8),
         reader.GetFieldValue<DateTimeOffset>(9));
+
+    private static async Task<IReadOnlyList<DeckDto>> ListAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string account, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            select deck_id, name, legend_card_no, champion_card_no, battlefields, rune_deck,
+                   main_deck, sideboard, additional_legend_card_nos, updated_at
+            from account_decks where account_handle=@account
+            order by updated_at desc, deck_id;
+            """, connection, transaction);
+        command.Parameters.AddWithValue("account", account);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var result = new List<DeckDto>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) result.Add(ReadDeck(reader));
+        return result;
+    }
 
     private static void AddTextArray(NpgsqlCommand command, string name, IReadOnlyList<string>? values)
     {

@@ -1,6 +1,3 @@
-using System.Collections.Concurrent;
-using System.Globalization;
-using System.Text;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
@@ -33,18 +30,115 @@ public interface IAccountDeckStore
 
 public interface IDeckQueueLock
 {
-    bool IsLocked(string accountHandle);
-    void Lock(string accountHandle);
-    void Unlock(string accountHandle);
+    ValueTask<IDisposable?> TryEnterEditAsync(string accountHandle, CancellationToken cancellationToken);
+    ValueTask<IDisposable> EnterQueueAsync(string accountHandle, CancellationToken cancellationToken);
 }
 
 public sealed class InMemoryDeckQueueLock : IDeckQueueLock
 {
-    private readonly object gate = new();
-    private readonly HashSet<string> handles = new(StringComparer.Ordinal);
-    public bool IsLocked(string accountHandle) { lock (gate) return handles.Contains(PlayerIdentityService.NormalizeHandle(accountHandle)); }
-    public void Lock(string accountHandle) { lock (gate) handles.Add(PlayerIdentityService.NormalizeHandle(accountHandle)); }
-    public void Unlock(string accountHandle) { lock (gate) handles.Remove(PlayerIdentityService.NormalizeHandle(accountHandle)); }
+    private sealed class State
+    {
+        public int QueueCount;
+        public bool Editing;
+        public TaskCompletionSource EditCompleted { get; set; } = CompletedSource();
+    }
+
+    private sealed class Lease(Action release) : IDisposable
+    {
+        private Action? releaseAction = release;
+        public void Dispose() => Interlocked.Exchange(ref releaseAction, null)?.Invoke();
+    }
+
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly Dictionary<string, State> states = new(StringComparer.Ordinal);
+
+    public async ValueTask<IDisposable?> TryEnterEditAsync(string accountHandle, CancellationToken cancellationToken)
+    {
+        var account = Normalize(accountHandle);
+        while (true)
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            Task waitForEdit;
+            try
+            {
+                var state = GetState(account);
+                if (state.QueueCount > 0) return null;
+                if (!state.Editing)
+                {
+                    state.Editing = true;
+                    state.EditCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    return new Lease(() => EndEdit(account));
+                }
+                waitForEdit = state.EditCompleted.Task;
+            }
+            finally { gate.Release(); }
+            await waitForEdit.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public async ValueTask<IDisposable> EnterQueueAsync(string accountHandle, CancellationToken cancellationToken)
+    {
+        var account = Normalize(accountHandle);
+        while (true)
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            Task waitForEdit;
+            try
+            {
+                var state = GetState(account);
+                if (!state.Editing)
+                {
+                    state.QueueCount++;
+                    return new Lease(() => EndQueue(account));
+                }
+                waitForEdit = state.EditCompleted.Task;
+            }
+            finally { gate.Release(); }
+            await waitForEdit.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private State GetState(string account) => states.TryGetValue(account, out var state)
+        ? state : states[account] = new State();
+
+    private void EndEdit(string account)
+    {
+        gate.Wait();
+        try
+        {
+            if (!states.TryGetValue(account, out var state) || !state.Editing) return;
+            state.Editing = false;
+            state.EditCompleted.TrySetResult();
+            RemoveIfUnused(account, state);
+        }
+        finally { gate.Release(); }
+    }
+
+    private void EndQueue(string account)
+    {
+        gate.Wait();
+        try
+        {
+            if (!states.TryGetValue(account, out var state) || state.QueueCount == 0) return;
+            state.QueueCount--;
+            RemoveIfUnused(account, state);
+        }
+        finally { gate.Release(); }
+    }
+
+    private void RemoveIfUnused(string account, State state)
+    {
+        if (state.QueueCount == 0 && !state.Editing) states.Remove(account);
+    }
+
+    private static TaskCompletionSource CompletedSource()
+    {
+        var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.SetResult();
+        return source;
+    }
+
+    private static string Normalize(string handle) => PlayerIdentityService.NormalizeHandle(handle);
 }
 
 public static class AccountDeckValidation
@@ -71,7 +165,8 @@ public static class AccountDeckValidation
         CheckList(deck.RuneDeck, "runeDeck", DeckLimits.MaximumRuneDeckCount, cardNumbers, errors);
         CheckList(deck.MainDeck, "mainDeck", DeckLimits.MaximumMainDeckCount, cardNumbers, errors);
         CheckList(deck.Sideboard, "sideboard", DeckLimits.MaximumSideboardCount, cardNumbers, errors);
-        CheckList(deck.AdditionalLegendCardNos, "additionalLegendCardNos", DeckLimits.MaximumAdditionalLegendCount, cardNumbers, errors);
+        if (deck.AdditionalLegendCardNos is not null)
+            CheckList(deck.AdditionalLegendCardNos, "additionalLegendCardNos", DeckLimits.MaximumAdditionalLegendCount, cardNumbers, errors);
         return errors.Count == 0 ? DeckValidationResult.Valid : new(false, errors);
     }
 
@@ -85,7 +180,7 @@ public static class AccountDeckValidation
         RuneDeck = NormalizeList(deck.RuneDeck),
         MainDeck = NormalizeList(deck.MainDeck),
         Sideboard = NormalizeList(deck.Sideboard),
-        AdditionalLegendCardNos = NormalizeList(deck.AdditionalLegendCardNos),
+        AdditionalLegendCardNos = deck.AdditionalLegendCardNos is null ? null : NormalizeList(deck.AdditionalLegendCardNos),
         UpdatedAtUtc = updatedAtUtc
     };
 
@@ -115,6 +210,19 @@ public static class AccountDeckValidation
         values?.Select(value => value?.Trim() ?? string.Empty).ToArray() ?? [];
 
     private static int CharacterCount(string value) => value.EnumerateRunes().Count();
+
+    public static bool ContentEquals(DeckDto left, DeckDto right) =>
+        string.Equals(left.Name, right.Name, StringComparison.Ordinal)
+        && string.Equals(left.LegendCardNo, right.LegendCardNo, StringComparison.Ordinal)
+        && string.Equals(left.ChampionCardNo, right.ChampionCardNo, StringComparison.Ordinal)
+        && SequenceEqual(left.Battlefields, right.Battlefields)
+        && SequenceEqual(left.RuneDeck, right.RuneDeck)
+        && SequenceEqual(left.MainDeck, right.MainDeck)
+        && SequenceEqual(left.Sideboard, right.Sideboard)
+        && SequenceEqual(left.AdditionalLegendCardNos, right.AdditionalLegendCardNos);
+
+    private static bool SequenceEqual(IReadOnlyList<string>? left, IReadOnlyList<string>? right) =>
+        left is null ? right is null : right is not null && left.SequenceEqual(right, StringComparer.Ordinal);
 }
 
 public sealed class InMemoryAccountDeckStore : IAccountDeckStore
@@ -153,7 +261,12 @@ public sealed class InMemoryAccountDeckStore : IAccountDeckStore
             if (newCount > DeckLimits.MaximumDecksPerAccount)
                 return ValueTask.FromResult(new SaveDecksResultDto(false, [], ErrorCodes.DeckLimit, "卡组数量已达到上限。"));
             if (owner is null) decks[normalizedAccount] = owner = new(StringComparer.Ordinal);
-            foreach (var entry in unique) owner[entry.Key] = entry.Value;
+            foreach (var entry in unique)
+            {
+                if (owner.TryGetValue(entry.Key, out var existing) && AccountDeckValidation.ContentEquals(existing, entry.Value))
+                    continue;
+                owner[entry.Key] = entry.Value;
+            }
             return ValueTask.FromResult(new SaveDecksResultDto(true, owner.Values.OrderByDescending(deck => deck.UpdatedAtUtc)
                 .ThenBy(deck => deck.Id, StringComparer.Ordinal).ToArray()));
         }
