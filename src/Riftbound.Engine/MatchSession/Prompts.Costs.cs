@@ -10,6 +10,41 @@ using Riftbound.Contracts;
 namespace Riftbound.Engine;
 internal static partial class ActionPromptBuilder
 {
+    // Prompt projection is synchronous. Each build owns its cache, and nested
+    // projections can only use entries for the exact state and viewing player.
+    [ThreadStatic]
+    private static PromptBuildCache? currentPromptBuildCache;
+
+    private readonly record struct PromptSourceKey(string PlayerId, string SourceObjectId);
+    private readonly record struct PromptPlayCostKey(
+        string PlayerId, string SourceObjectId, CardBehaviorDefinition Behavior);
+
+    private sealed class PromptBuildCache(MatchState state)
+    {
+        internal MatchState State { get; } = state;
+        internal readonly Dictionary<PromptPlayCostKey, bool> PlayCosts = [];
+        internal readonly Dictionary<PromptSourceKey, IReadOnlyList<CardBehaviorDefinition>> PlayBehaviors = [];
+        internal readonly Dictionary<string, IReadOnlyList<ActivateAbilityPromptRequirement>> ActivateAbilitySources = new(StringComparer.Ordinal);
+        internal readonly Dictionary<string, IReadOnlyList<(string SourceObjectId, CardBehaviorDefinition Behavior)>> PlayablePlayCardSources = new(StringComparer.Ordinal);
+    }
+
+    internal readonly struct PromptBuildCacheScope : IDisposable
+    {
+        private readonly PromptBuildCache? previous;
+
+        internal PromptBuildCacheScope(MatchState state)
+        {
+            previous = currentPromptBuildCache;
+            currentPromptBuildCache = CoreRuleEngine.IsRuleChoiceResolutionActive
+                ? null
+                : new PromptBuildCache(state);
+        }
+
+        public void Dispose() => currentPromptBuildCache = previous;
+    }
+
+    private static PromptBuildCache? BuildCacheFor(MatchState state)
+        => ReferenceEquals(currentPromptBuildCache?.State, state) ? currentPromptBuildCache : null;
 
     private static bool PromptHasRequiredDestinationChoices(
         MatchState state,
@@ -183,11 +218,13 @@ internal static partial class ActionPromptBuilder
         var runePool = state.RunePools.GetValueOrDefault(playerId) ?? RunePool.Empty;
         return PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId, (targets, ward) =>
         {
-            var mana = CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior, targets: targets).Total;
+            var mana = CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior,
+                targets: targets, sourceObjectId: sourceObjectId).Total;
             mana = Math.Max(0, mana - CoreRuleEngine.AvailableOptionalPlayManaReduction(state, playerId, behavior));
             return CanPayPlayPowerCosts(state, playerId, runePool,
-                PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior), behavior, ward, "",
-                targets: targets, manaCost: mana, availableMana: PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, null));
+                PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, sourceObjectId), behavior, ward, "",
+                targets: targets, manaCost: mana,
+                availableMana: PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId));
         });
     }
 
@@ -1443,15 +1480,22 @@ internal static partial class ActionPromptBuilder
         MatchState state,
         string playerId)
     {
-        if (!state.PlayerZones.TryGetValue(playerId, out var zones))
-        {
+        var cache = BuildCacheFor(state)?.PlayablePlayCardSources;
+        if (cache is not null && cache.TryGetValue(playerId, out var cached))
+            return cached;
+        if (!state.PlayerZones.ContainsKey(playerId))
             return [];
-        }
 
-        return CoreRuleEngine.EffectPlaySources(state, playerId)
+        var sources = CoreRuleEngine.EffectPlaySources(state, playerId)
             .Where(objectId => IsImplementedPlayableHandSource(state, playerId, objectId))
             .SelectMany(objectId => PlayCardPromptBehaviorsForSource(state, playerId, objectId)
                 .Select(behavior => (SourceObjectId: objectId, Behavior: behavior)));
+        if (cache is null)
+            return sources;
+
+        var result = sources.ToArray();
+        cache.Add(playerId, result);
+        return result;
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> PlayCardDiscardHandManaReductionOptionalCostChoices(
@@ -1522,6 +1566,19 @@ internal static partial class ActionPromptBuilder
     }
 
     private static bool PromptCanPayPlayCosts(
+        MatchState state, string playerId, CardBehaviorDefinition behavior, string sourceObjectId)
+    {
+        var cache = BuildCacheFor(state)?.PlayCosts;
+        var key = new PromptPlayCostKey(playerId, sourceObjectId, behavior);
+        if (cache is not null && cache.TryGetValue(key, out var cached))
+            return cached;
+
+        var canPay = EvaluatePromptPlayCosts(state, playerId, behavior, sourceObjectId);
+        cache?.Add(key, canPay);
+        return canPay;
+    }
+
+    private static bool EvaluatePromptPlayCosts(
         MatchState state, string playerId, CardBehaviorDefinition behavior, string sourceObjectId)
     {
         if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))

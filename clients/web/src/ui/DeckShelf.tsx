@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { client } from "../net/client";
 import { cardInfo } from "../game/cards";
-import { deckProblems, parseDeck, saveDeck, useCustomDecks, type CustomDeck } from "../game/decks";
+import { deckProblems, exportDeck, parseDeck, saveDeck, useCustomDecks, type CustomDeck } from "../game/decks";
+import { copyText } from "./RoomCode";
 import type { PreconstructedDeck } from "../game/types";
 
 // Fetched once per server address and shared by the lobby, the practice tray and the room setup.
@@ -91,18 +92,51 @@ export function DeckGrid({
   );
 }
 
+export function CopyDeckButton({ deck }: { deck: PreconstructedDeck }) {
+  const [result, setResult] = useState<{ deck: PreconstructedDeck; manual?: string } | null>(null);
+  useEffect(() => {
+    if (!result || result.manual) return;
+    const timer = window.setTimeout(() => setResult(null), 1400);
+    return () => window.clearTimeout(timer);
+  }, [result]);
+  const copy = async () => {
+    const text = exportDeck(deck);
+    setResult((await copyText(text)) ? { deck } : { deck, manual: text });
+  };
+  const current = result?.deck === deck ? result : null;
+  return (
+    <>
+      <button className="btn btn--ghost" onClick={copy}>{current && !current.manual ? "已复制" : "复制牌表"}</button>
+      {current?.manual && (
+        <label className="deck-copy">
+          自动复制失败，请手动复制牌表。
+          <textarea className="input import__text" readOnly autoFocus rows={8} onFocus={(e) => e.currentTarget.select()} value={current.manual} />
+        </label>
+      )}
+    </>
+  );
+}
+
 /** Paste a deck list; a parsed one is saved and handed back to open in the editor. */
 export function ImportDeck({ onImported, onCancel }: { onImported: (deck: CustomDeck) => void; onCancel: () => void }) {
   const [text, setText] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   return (
     <div className="import">
-      <textarea className="input import__text" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={"# 卡组名\n传奇 UNL-181/219 戏命师\n主牌 3 …"} />
+      <textarea
+        className="input import__text" rows={8} aria-label="卡组牌表" value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (errors.length) setErrors([]);
+        }}
+        placeholder={"# 卡组名\n传奇 UNL-181/219 戏命师\n主牌 3 …"}
+      />
       {errors.length > 0 && (
-        <ul className="db__problems">
+        <ul className="db__problems" role="alert">
           {errors.slice(0, 5).map((e) => (
             <li key={e}>{e}</li>
           ))}
+          {errors.length > 5 && <li>还有 {errors.length - 5} 条错误。</li>}
         </ul>
       )}
       <div className="lobby__row">

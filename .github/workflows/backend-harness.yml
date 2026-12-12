@@ -13,6 +13,8 @@ on:
       - 'tests/Riftbound.NativeNetworkSmoke/Program.cs'
       - 'tests/Riftbound.NativeNetworkSmoke/Riftbound.NativeNetworkSmoke.csproj'
       - 'tests/Riftbound.PostgresAcceptance/**'
+      - 'src/Riftbound.Persistence/PostgresSocialStore.cs'
+      - 'src/Riftbound.Persistence/Sql/020_social_friends_messages.sql'
       - 'tests/Riftbound.PaymentResourceSurplusAcceptance/Program.cs'
       - 'tests/Riftbound.PaymentResourceSurplusAcceptance/Riftbound.PaymentResourceSurplusAcceptance.csproj'
       - 'tests/Riftbound.InstructionPaymentAcceptance/Program.cs'
@@ -76,6 +78,8 @@ jobs:
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --player-accounts-only
       - name: Ranked ladder settlement and recovery in PostgreSQL
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --ranked-ladder-only
+      - name: Friends and direct messages in PostgreSQL
+        run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --social-friends-messages-only
       - name: Real PostgreSQL and two-player SignalR with actual API process restart
         run: python3 scripts/run-process-restart-ci.py --expected "${{ github.sha }}" --output var/qa/ci-process-restart
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

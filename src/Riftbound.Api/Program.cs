@@ -82,6 +82,7 @@ builder.Services.TryAddSingleton<IPlayerIdentityStore, InMemoryPlayerIdentitySto
 builder.Services.AddSingleton<PlayerIdentityService>();
 builder.Services.AddSingleton<PlayerConnections>();
 builder.Services.AddSingleton<LobbyChat>();
+builder.Services.AddSingleton<DirectMessageChat>();
 builder.Services.AddSingleton<SocialLobby>();
 builder.Services.AddHostedService<InviteExpiryService>();
 builder.Services.AddSingleton<IRuleEngine, CoreRuleEngine>();

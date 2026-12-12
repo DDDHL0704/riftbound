@@ -12,15 +12,18 @@ import { enabledCandidate } from "../game/actions";
 import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
 import type { Level } from "../ai/policy";
 import { CitySetup } from "./CitySetup";
-import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, OPENING_LABEL, OPENING_RULES, openingTag, type OpeningRule } from "../game/opening";
+import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { sameAsSubmitted } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 import { chosenDeckId, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
 import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords } from "./Profile";
+import { DailyCard } from "./DailyCard";
 import { Gallery } from "./Gallery";
 import { DeckLibrary } from "./DeckLibrary";
 import { resetGuide, SettingsPanel } from "./Guide";
 import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile } from "../game/types";
+import { BestOfPicker, RulePicker, Seg } from "./Pickers";
+import { SocialPanel } from "./Social";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
@@ -140,13 +143,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   useEffect(() => {
     if (!settings) return;
     const close = () => setSettings(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("click", close);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("click", close);
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("click", close);
   }, [settings]);
 
   if (editing)
@@ -178,6 +176,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     <main className="gate gate--lobby">
       {/* The open card's art, blurred far out, tints the page behind everything. */}
       {glow && <img key={glow} className="lobby__glow" src={glow} alt="" aria-hidden draggable={false} />}
+      <div className={`lobby-shell${state.online ? " lobby-shell--social" : ""}`}>
       <div className="lobby">
         <header className="lobby__bar">
           <h1 className="gate__title lobby__title">符文战场</h1>
@@ -380,8 +379,17 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           )}
         </div>
         {records.profile && <FirstSteps profile={records.profile} disabled={matching || blocked} />}
-        {records.ladder && records.profile && <SeasonBar ladder={records.ladder} profile={records.profile} />}
-        <Records matches={records.matches} ladder={records.ladder} handle={state.handle} onOpen={setViewing} />
+        <div className="lobby__info">
+          {(records.ladder || records.matches.length > 0) && (
+            <div className="standing">
+              {records.ladder && records.profile && <SeasonBar ladder={records.ladder} profile={records.profile} />}
+              <Records matches={records.matches} ladder={records.ladder} handle={state.handle} onOpen={setViewing} />
+            </div>
+          )}
+          <DailyCard />
+        </div>
+      </div>
+      <SocialPanel state={state} onOpen={setViewing} />
       </div>
       {viewing && (
         <ProfileSheet
@@ -917,47 +925,4 @@ function PracticeTray({ server, disabled, hidden }: { server: string; disabled: 
       </button>
     </div>
   );
-}
-
-/** A row of mutually exclusive options read as one control; the third entry of an option is its hover hint. */
-function Seg<T extends string | number>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly (readonly [T, string, string?])[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="seg" role="radiogroup" aria-label={label}>
-      {options.map(([v, text, hint]) => (
-        <button key={String(v)} type="button" role="radio" aria-checked={v === value} className="seg__opt" title={hint} onClick={() => onChange(v)}>
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function BestOfPicker({ value, onChange }: { value: 1 | 3; onChange: (bestOf: 1 | 3) => void }) {
-  return (
-    <Seg<1 | 3>
-      label="赛制"
-      value={value}
-      options={[
-        [1, "单局"],
-        [3, "三局两胜"],
-      ]}
-      onChange={onChange}
-    />
-  );
-}
-
-/** The opening a new constructed room uses; the three test modes say what they change on hover. */
-function RulePicker({ value, onChange }: { value: OpeningRule; onChange: (rule: OpeningRule) => void }) {
-  // Beside the three city variants, "standard opening" reads better here than the shared label.
-  return <Seg label="开局规则" value={value} options={OPENING_RULES.map((r) => [r, r === "STANDARD" ? "标准开局" : OPENING_LABEL[r], OPENING_HINT[r]] as const)} onChange={onChange} />;
 }

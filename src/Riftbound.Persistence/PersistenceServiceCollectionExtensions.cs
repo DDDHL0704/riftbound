@@ -22,6 +22,7 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<ILadderStore>(provider =>
                 (InMemoryMatchResultStore)provider.GetRequiredService<IMatchResultStore>());
             services.AddSingleton<IIssueReportStore, InMemoryIssueReportStore>();
+            services.AddSingleton<ISocialStore, InMemorySocialStore>();
             return services;
         }
 
@@ -35,6 +36,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<IIssueReportStore, PostgresIssueReportStore>();
         services.AddSingleton<IDevelopmentMatchStore, PostgresDevelopmentMatchStore>();
         services.AddSingleton<IPlayerIdentityStore, PostgresPlayerIdentityStore>();
+        services.AddSingleton<ISocialStore, PostgresSocialStore>();
         services.AddHostedService<PostgresSchemaInitializer>();
         return services;
     }

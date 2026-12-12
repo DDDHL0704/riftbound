@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cardInfo, cardName, useCards } from "../game/cards";
 import { PeekImage } from "./Card";
 import { DomainFilter, fitsDomains, legendDomains } from "./DomainFilter";
-import { copyLimit, deckProblems, deleteDeck, exportDeck, extraLegendAllowance, isBanned, FIELDS, fitsLegend, MAIN_CATEGORIES, MAIN_MIN, RUNES, saveDeck, type CustomDeck } from "../game/decks";
+import {
+  checkDeck, copyLimit, deleteDeck, extraLegendAllowance, FIELDS, fitsLegend, fitsSection, isBanned,
+  MAIN_CATEGORIES, MAIN_MIN, removeMisplaced, RUNES, saveDeck, versionKey, versionOf, withChampion, type CustomDeck,
+} from "../game/decks";
+import { CopyDeckButton } from "./DeckShelf";
 import { SIDEBOARD_MAX } from "../game/opening";
 import type { CardInfo } from "../game/types";
 import { PowerTable } from "./PowerTable";
@@ -22,18 +26,6 @@ const KINDS: [string, (c: CardInfo) => boolean][] = [
   ["法术", (c) => c.category.includes("法术")],
   ["装备", (c) => c.category.includes("装备")],
 ];
-
-// Token printings (VEN·T02 金币, VEN·T03 机器人 …) carry ordinary categories in the catalog, but the server
-// never accepts them in a deck.
-const TOKEN_NO = /[·-]T\d+$/;
-
-// A card is its name plus subtitle: 薇古丝·冷眼旁观 and 薇古丝·郁郁 are different cards that share one copy
-// limit, while alternate arts (UNL-150 and UNL-150a) are the same card.
-const versionKey = (c: CardInfo) => `${c.name}|${c.sub ?? ""}`;
-const versionOf = (no: string) => {
-  const c = cardInfo(no);
-  return c ? versionKey(c) : no;
-};
 
 /** One printing per card: alternate arts share a name and subtitle. */
 function printings(cards: Record<string, CardInfo>, keep: (c: CardInfo) => boolean, key: (c: CardInfo) => string) {
@@ -57,7 +49,14 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
   const [domains, setDomains] = useState<string[]>([]);
   const [peek, setPeek] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // Moving to the next step can select a tab outside the visible strip on a phone.
+    const strip = tabs.current;
+    if (strip && strip.scrollWidth > strip.clientWidth) {
+      strip.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [tab]);
 
   // A copied deck is kept as soon as it opens, so closing without edits still leaves it in the list.
   useEffect(() => {
@@ -69,20 +68,21 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     saveDeck(next);
   };
   const legend = cardInfo(deck.legendCardNo);
-  const problems = deckProblems(deck);
+  const { misplaced, problems } = useMemo(() => checkDeck(deck), [deck, cards]);
+  const problemCount = misplaced.length + problems.length;
 
   const legends = useMemo(() => printings(cards, (c) => c.category === "传奇", (c) => `${c.name}|${c.hero}`), [cards]);
   const champions = useMemo(
     () => printings(cards, (c) => c.category === "英雄单位" && Boolean(legend) && c.hero === legend!.hero, versionKey),
     [cards, legend],
   );
-  const fields = useMemo(() => printings(cards, (c) => c.category === "战场", (c) => c.name).filter((no) => fitsLegend(no, deck.legendCardNo)), [cards, deck.legendCardNo]);
+  const fields = useMemo(() => printings(cards, (c) => c.category === "战场", (c) => c.name).filter((no) => fitsSection("战场", no) && fitsLegend(no, deck.legendCardNo)), [cards, deck.legendCardNo]);
   const runes = useMemo(() => printings(cards, (c) => c.category === "符文", (c) => c.name).filter((no) => fitsLegend(no, deck.legendCardNo)), [cards, deck.legendCardNo]);
   const pool = useMemo(
     () =>
       printings(cards, (c) => MAIN_CATEGORIES.has(c.category), versionKey).filter((no) => {
         const c = cards[no];
-        if (TOKEN_NO.test(no)) return false;
+        if (!fitsSection("主牌", no, c)) return false;
         if (!fitsLegend(no, deck.legendCardNo)) return false;
         if (c.category.startsWith("专属") && c.hero !== legend?.hero) return false;
         if (!KINDS[kind][1](c)) return false;
@@ -106,11 +106,11 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
   const full = (no: string) => (byName.get(cardName(no)) ?? 0) >= copyLimit(no);
 
   const addMain = (no: string) => {
-    if (full(no)) return;
+    if (full(no) || !fitsSection("主牌", no)) return;
     update({ ...deck, mainDeck: [...deck.mainDeck, no] });
   };
   const addSide = (no: string) => {
-    if (full(no) || side.length >= SIDEBOARD_MAX) return;
+    if (full(no) || side.length >= SIDEBOARD_MAX || !fitsSection("备牌", no)) return;
     update({ ...deck, sideboard: [...side, no] });
   };
   const removeFrom = (field: "mainDeck" | "runeDeck" | "sideboard", no: string) => {
@@ -127,13 +127,14 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
   };
   const chooseLegend = (no: string) => {
     const same = cardInfo(no)?.hero === legend?.hero;
+    const old = same ? -1 : deck.mainDeck.indexOf(deck.championCardNo);
     // A different legend brings different colours: keep only what still fits.
     const keep = (x: string) => fitsLegend(x, no);
     update({
       ...deck,
       legendCardNo: no,
       championCardNo: same ? deck.championCardNo : "",
-      mainDeck: deck.mainDeck.filter((x) => keep(x) && (same || x !== deck.championCardNo)),
+      mainDeck: deck.mainDeck.filter((x, i) => keep(x) && i !== old),
       sideboard: side.filter(keep),
       runeDeck: deck.runeDeck.filter(keep),
       battlefields: deck.battlefields.filter(keep),
@@ -141,8 +142,8 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     setTab(same ? "main" : "champion");
   };
   const chooseChampion = (no: string) => {
-    const main = deck.mainDeck.filter((x) => x !== deck.championCardNo);
-    update({ ...deck, championCardNo: no, mainDeck: [no, ...main] });
+    const next = withChampion(deck, no);
+    if (next !== deck) update(next);
     setTab(deck.battlefields.length < FIELDS ? "fields" : "main");
   };
   const extraLegends = deck.additionalLegendCardNos ?? [];
@@ -196,14 +197,8 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
           完成
         </button>
         <input className="input db__name" value={deck.name} maxLength={30} onChange={(e) => update({ ...deck, name: e.target.value })} aria-label="卡组名称" />
-        <span className={`db__status${problems.length ? "" : " is-ok"}`}>{problems.length ? `还有 ${problems.length} 处未完成` : "卡组合法，可以使用"}</span>
-        <button
-          className="btn btn--ghost"
-          title="把卡组列表复制为文本，可以发给别人后在「导入卡组」里粘贴"
-          onClick={() => void navigator.clipboard?.writeText(exportDeck(deck)).then(() => setCopied(true))}
-        >
-          {copied ? "已复制" : "导出"}
-        </button>
+        <span className={`db__status${problemCount ? "" : " is-ok"}`}>{problemCount ? `还有 ${problemCount} 处未完成` : "卡组合法，可以使用"}</span>
+        <CopyDeckButton deck={deck} />
         <button
           className={`btn btn--ghost db__delete${deleting ? " is-armed" : ""}`}
           onBlur={() => setDeleting(false)}
@@ -220,7 +215,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
 
       <div className="db__body">
         <section className="db__pick">
-          <nav className="db__tabs" role="tablist">
+          <nav ref={tabs} className="db__tabs" role="tablist">
             {TABS.map(([id, label]) => (
               <button
                 key={id}
@@ -268,7 +263,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
           )}
           {tab === "champion" && (
             <div className="db__grid db__grid--wide">
-              {champions.length ? champions.map((no) => tile(no, { on: no === deck.championCardNo, onClick: () => chooseChampion(no) })) : <p className="muted">先选择传奇。</p>}
+              {champions.length ? champions.map((no) => tile(no, { on: versionOf(no) === versionOf(deck.championCardNo), onClick: () => chooseChampion(no) })) : <p className="muted">先选择传奇。</p>}
             </div>
           )}
           {tab === "fields" && (
@@ -318,6 +313,16 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
         </section>
 
         <aside className="db__side">
+          {misplaced.length > 0 && (
+            <ul className="db__problems">
+              {misplaced.map((issue) => (
+                <li key={issue.field + issue.no}>
+                  {issue.message}
+                  <button className="btn btn--small" onClick={() => update(removeMisplaced(deck, issue))}>移除一张</button>
+                </li>
+              ))}
+            </ul>
+          )}
           <DeckList
             deck={deck}
             onPeek={setPeek}
@@ -368,7 +373,7 @@ function DeckList({ deck, onPeek, main, side }: { deck: CustomDeck; onPeek: (no:
             <span className="dp__name">
               {cardName(no)}
               {twice.has(cardName(no)) && cardInfo(no)?.sub && <span className="muted"> · {cardInfo(no)!.sub}</span>}
-              {steps === main && no === deck.championCardNo && <em className="muted"> 英雄</em>}
+              {steps === main && versionOf(no) === versionOf(deck.championCardNo) && <em className="muted"> 英雄</em>}
             </span>
             <button className="db__step" onClick={() => steps.onRemove(no)} aria-label="减少">
               −

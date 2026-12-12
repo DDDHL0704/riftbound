@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { cardInfo, isNeutralColor } from "./cards";
+import { BLANK_BATTLEFIELD, cardInfo, isNeutralColor } from "./cards";
 import { SIDEBOARD_MAX } from "./opening";
 import type { CardInfo, PreconstructedDeck } from "./types";
 
@@ -89,6 +89,74 @@ const isExclusive = (c?: CardInfo) => Boolean(c?.category?.startsWith("专属"))
 const isUnique = (c?: CardInfo) => c?.limit === 1 || Boolean(c?.effect?.includes("{{唯我}}"));
 export const MAIN_CATEGORIES = new Set(["单位", "英雄单位", "装备", "法术", "专属单位", "专属装备", "专属法术", "单位 / 装备"]);
 
+// A card is its name plus subtitle: 薇古丝·冷眼旁观 and 薇古丝·郁郁 are different cards that share one copy
+// limit, while alternate arts (UNL-150 and UNL-150a) are the same card.
+export const versionKey = (c: CardInfo) => `${c.name}|${c.sub ?? ""}`;
+export const versionOf = (no: string, lookup = cardInfo) => {
+  const c = lookup(no);
+  return c ? versionKey(c) : no;
+};
+
+// Alternate arts share a version, but the server needs the exact printing in the main deck.
+export function withChampion(deck: CustomDeck, no: string, lookup = cardInfo): CustomDeck {
+  const version = versionOf(no, lookup);
+  if (versionOf(deck.championCardNo, lookup) === version) return deck;
+  const existing = deck.mainDeck.find((x) => versionOf(x, lookup) === version);
+  if (existing) return { ...deck, championCardNo: existing };
+
+  const mainDeck = [...deck.mainDeck];
+  const old = mainDeck.indexOf(deck.championCardNo);
+  if (old < 0) mainDeck.unshift(no);
+  else mainDeck[old] = no;
+  return { ...deck, championCardNo: no, mainDeck };
+}
+
+const SECTIONS = {
+  传奇: "legendCardNo", 英雄: "championCardNo", 战场: "battlefields", 符文: "runeDeck",
+  主牌: "mainDeck", 备牌: "sideboard", 额外传奇: "additionalLegendCardNos",
+} as const;
+type Section = keyof typeof SECTIONS;
+type DeckField = (typeof SECTIONS)[Section];
+
+// Some tokens (e.g. VEN·T02) have a normal category. The blank field belongs to sealed only.
+export function fitsSection(section: Section, no: string, card = cardInfo(no)) {
+  if (!card || /[·-]T\d+$/.test(no) || no === BLANK_BATTLEFIELD) return false;
+  switch (section) {
+    case "传奇":
+    case "额外传奇": return card.category === "传奇";
+    case "英雄": return card.category === "英雄单位";
+    case "战场": return card.category === "战场";
+    case "符文": return card.category === "符文";
+    case "主牌":
+    case "备牌": return MAIN_CATEGORIES.has(card.category);
+  }
+}
+
+type Misplaced = { field: DeckField; no: string; message: string };
+
+// Older imports may contain cards that never appear among the legal choices for their slot.
+export function misplacedCards(deck: PreconstructedDeck, lookup = cardInfo) {
+  const issues: Misplaced[] = [];
+  for (const section of Object.keys(SECTIONS) as Section[]) {
+    const field = SECTIONS[section];
+    const value = deck[field];
+    if (!value) continue;
+    for (const no of new Set(typeof value === "string" ? [value] : value)) {
+      const card = lookup(no);
+      if (!fitsSection(section, no, card)) issues.push({ field, no, message: `《${card?.name ?? no}》不能放在${section}区。` });
+    }
+  }
+  return issues;
+}
+
+export function removeMisplaced(deck: CustomDeck, { field, no }: Misplaced): CustomDeck {
+  if (field === "legendCardNo" || field === "championCardNo") return { ...deck, [field]: "" };
+  const list = [...(deck[field] ?? [])];
+  const index = list.indexOf(no);
+  if (index >= 0) list.splice(index, 1);
+  return { ...deck, [field]: list };
+}
+
 /** How many copies of this card's name the main deck may hold. */
 export function copyLimit(cardNo: string) {
   return isUnique(cardInfo(cardNo)) ? 1 : MAX_COPIES;
@@ -106,19 +174,21 @@ export function fitsLegend(cardNo: string, legendNo: string) {
 const EXTRA_LEGENDS = /如果你的卡组中包含([^，。\r\n]+)，则在起始传奇之外，选择(?:最多)?([0-9]+|[一二三四五六七八九])名不同的传奇/;
 
 /** How many legends this deck may register besides its starting legend. */
-export function extraLegendAllowance(deck: PreconstructedDeck) {
-  const names = new Set(deck.mainDeck.map((no) => cardInfo(no)?.name));
+export function extraLegendAllowance(deck: PreconstructedDeck, lookup = cardInfo) {
+  const names = new Set(deck.mainDeck.map((no) => lookup(no)?.name));
   let max = 0;
   for (const no of new Set(deck.mainDeck)) {
-    const m = EXTRA_LEGENDS.exec(cardInfo(no)?.effect ?? "");
+    const m = EXTRA_LEGENDS.exec(lookup(no)?.effect ?? "");
     if (!m || !names.has(m[1])) continue;
     max = Math.max(max, /^\d+$/.test(m[2]) ? Number(m[2]) : "一二三四五六七八九".indexOf(m[2]) + 1);
   }
   return max;
 }
 
-/** Problems that would make the server reject this deck; empty when it is ready to submit. */
-export function deckProblems(deck: PreconstructedDeck): string[] {
+/** The editor offers a removal button for misplaced cards. Other checks only need a message. */
+export function checkDeck(deck: PreconstructedDeck) {
+  // The catalog loads together with the blank field. Until then no card can be classified.
+  const misplaced = cardInfo(BLANK_BATTLEFIELD) ? misplacedCards(deck) : [];
   const out: string[] = [];
   const legend = cardInfo(deck.legendCardNo);
   const champion = cardInfo(deck.championCardNo);
@@ -165,7 +235,12 @@ export function deckProblems(deck: PreconstructedDeck): string[] {
   if (legend && extraNames.includes(legend.name)) out.push("额外传奇不能与起始传奇同名。");
   const fieldNames = deck.battlefields.map((no) => cardInfo(no)?.name);
   if (new Set(fieldNames).size !== fieldNames.length) out.push("战场不能重名。");
-  return out;
+  return { misplaced, problems: out };
+}
+
+export function deckProblems(deck: PreconstructedDeck): string[] {
+  const { misplaced, problems } = checkDeck(deck);
+  return [...misplaced.map((issue) => issue.message), ...problems];
 }
 
 // Plain-text deck lists, one line per entry, so a deck can be pasted into chat and back:
@@ -175,8 +250,6 @@ export function deckProblems(deck: PreconstructedDeck): string[] {
 //   主牌 3 UNL-001/219 某张牌
 //   备牌 2 UNL-002/219 另一张牌
 // The card number decides; the trailing name is only for people reading the list.
-const SECTIONS = { 传奇: "legend", 英雄: "champion", 战场: "battlefields", 符文: "runeDeck", 主牌: "mainDeck", 备牌: "sideboard", 额外传奇: "additionalLegendCardNos" } as const;
-
 export function exportDeck(deck: PreconstructedDeck): string {
   const counted = (list: string[]) => {
     const m = new Map<string, number>();
@@ -197,9 +270,13 @@ export function exportDeck(deck: PreconstructedDeck): string {
 }
 
 /** Reads a list written by exportDeck; lines it cannot use come back as errors. */
-export function parseDeck(text: string): { deck: CustomDeck; errors: string[] } {
+export function parseDeck(text: string, lookup = cardInfo): { deck: CustomDeck; errors: string[] } {
   const deck = newDeckFrom();
   const errors: string[] = [];
+  const copies = new Map<string, number>();
+  const fields = new Set<string>();
+  const extraLines: number[] = [];
+  let exclusive = 0;
   for (const [i, raw] of text.split(/\r?\n/).entries()) {
     const line = raw.trim();
     if (!line) continue;
@@ -212,17 +289,72 @@ export function parseDeck(text: string): { deck: CustomDeck; errors: string[] } 
       errors.push(`第 ${i + 1} 行看不懂：${line.slice(0, 30)}`);
       continue;
     }
-    const [, section, count, no] = m;
-    if (!cardInfo(no)) {
+    const [, label, count, no] = m;
+    const section = label as Section;
+    const card = lookup(no);
+    if (!card) {
       errors.push(`第 ${i + 1} 行的牌号 ${no} 不存在。`);
       continue;
     }
-    const field = SECTIONS[section as keyof typeof SECTIONS];
-    const n = Math.min(Number(count ?? 1), 60);
-    if (field === "legend") deck.legendCardNo = no;
-    else if (field === "champion") deck.championCardNo = no;
-    else if (field === "additionalLegendCardNos") deck.additionalLegendCardNos = [...(deck.additionalLegendCardNos ?? []), no];
-    else for (let k = 0; k < n; k++) (deck[field] ??= []).push(no);
+    const field = SECTIONS[section];
+    const n = Number(count ?? 1);
+    const fail = (why: string) => errors.push(`第 ${i + 1} 行，${why}`);
+    if (!fitsSection(section, no, card)) {
+      fail(`《${card.name}》不能放在${section}区。`);
+      continue;
+    }
+    if (!Number.isSafeInteger(n) || n < 1) {
+      fail("数量必须是正整数。");
+      continue;
+    }
+    if (field === "legendCardNo" || field === "championCardNo") {
+      if (n !== 1 || deck[field]) fail(`${section}只能指定一张。`);
+      else deck[field] = no;
+      continue;
+    }
+    if (field === "additionalLegendCardNos") {
+      if (n !== 1) fail("每名额外传奇只能登记一次。");
+      else if (deck.additionalLegendCardNos?.some((x) => lookup(x)?.name === card.name)) fail("额外传奇不能重名。");
+      else {
+        (deck.additionalLegendCardNos ??= []).push(no);
+        extraLines.push(i + 1);
+      }
+      continue;
+    }
+    const list = (deck[field] ??= []);
+    const limit = field === "runeDeck" ? RUNES : field === "battlefields" ? FIELDS : field === "sideboard" ? SIDEBOARD_MAX : null;
+    if (limit !== null && list.length + n > limit) {
+      fail(`${section}最多 ${limit} 张。`);
+      continue;
+    }
+    if (field === "battlefields") {
+      if (n > 1 || fields.has(card.name)) {
+        fail("战场不能重名。");
+        continue;
+      }
+      fields.add(card.name);
+    }
+    if (field === "mainDeck" || field === "sideboard") {
+      // Count across lines, printings and both piles before expanding an untrusted quantity.
+      const total = (copies.get(card.name) ?? 0) + n;
+      const max = isUnique(card) ? 1 : MAX_COPIES;
+      if (total > max) {
+        fail(`《${card.name}》主牌和备牌合计最多 ${max} 张。`);
+        continue;
+      }
+      if (isExclusive(card)) {
+        if (exclusive + n > MAX_EXCLUSIVE) {
+          fail(`专属牌合计最多 ${MAX_EXCLUSIVE} 张。`);
+          continue;
+        }
+        exclusive += n;
+      }
+      copies.set(card.name, total);
+    }
+    for (let k = 0; k < n; k++) list.push(no);
   }
+  // The main deck grants extra legends and may follow them in the pasted list.
+  const allowed = extraLegendAllowance(deck, lookup);
+  for (const line of extraLines.slice(allowed)) errors.push(`第 ${line} 行，本卡组最多登记 ${allowed} 名额外传奇。`);
   return { deck, errors };
 }

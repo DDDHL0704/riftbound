@@ -134,13 +134,13 @@ public sealed class SqlAcceptancePartitionSelectionTests : IDisposable
     }
 
     [Fact]
-    public void CommittedPlanKeepsAllSeventyTwoIdentitiesAcrossFourNonemptyPartitions()
+    public void CommittedPlanKeepsAllSeventyThreeIdentitiesAcrossFourNonemptyPartitions()
     {
         using var plan = JsonDocument.Parse(SqlAcceptancePartition.PlanJson());
         var rows = plan.RootElement.GetProperty("cases").EnumerateArray().ToArray();
         var ids = rows.Select(row => row.GetProperty("id").GetString()!).ToArray();
-        Assert.Equal(72, ids.Length);
-        Assert.Equal(72, ids.Distinct().Count());
+        Assert.Equal(73, ids.Length);
+        Assert.Equal(73, ids.Distinct().Count());
         Assert.Equal("sealed-series-recovery", ids[69]);
         Assert.Equal(4, plan.RootElement.GetProperty("defaultPartitionCount").GetInt32());
         var all = new List<string>();
@@ -149,7 +149,7 @@ public sealed class SqlAcceptancePartitionSelectionTests : IDisposable
             var selected = SqlAcceptancePartition.Parse(["--ci-partition", index.ToString(), "4"]).Expected();
             Assert.Equal(rows.Where(row => row.GetProperty("defaultPartition").GetInt32() == index)
                 .Select(row => row.GetProperty("id").GetString()!), selected);
-            Assert.InRange(selected.Length, 17, 18);
+            Assert.InRange(selected.Length, 18, 19);
             all.AddRange(selected);
         }
         Assert.Equal(ids.Order(), all.Order());
