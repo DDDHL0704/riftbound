@@ -6271,7 +6271,8 @@ public sealed partial class MatchSession : IMatchSession
 
     public PlayerSessionDto EnsurePlayer(string playerId)
     {
-        if (RewindAllowed || options.DeckFormat == OfficialDeckFormat.Sealed || MatchMode == MatchModes.Ranked)
+        if (RewindAllowed || options.DeckFormat == OfficialDeckFormat.Sealed || MatchMode == MatchModes.Ranked
+            || options.PrivatePlayerIds is not null)
             return EnsurePlayerAsync(playerId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         var normalizedPlayerId = NormalizePlayerId(playerId);
         lock (seatGate)
@@ -6554,6 +6555,10 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "对局已经结束，不能提交卡组。",
                     ErrorCodes.MatchFinished);
+            }
+            else if (options.MatchmakingDecks?.ContainsKey(normalizedPlayerId) == true)
+            {
+                result = Rejected(state, "本局使用入队时的卡组。", ErrorCodes.DeckLocked);
             }
             else if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
             {

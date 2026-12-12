@@ -133,6 +133,7 @@ public static class ErrorCodes
     public const string PingRateLimited = "PING_RATE_LIMITED";
     public const string CardNotInHand = "CARD_NOT_IN_HAND";
     public const string InvalidDeck = "INVALID_DECK";
+    public const string MatchmakingFailed = "MATCHMAKING_FAILED";
     public const string UnsupportedCardBehavior = "UNSUPPORTED_CARD_BEHAVIOR";
     public const string RecoveryInconsistent = "RECOVERY_INCONSISTENT";
     public const string PromptExpired = "PROMPT_EXPIRED";
@@ -540,6 +541,9 @@ public sealed record SnapshotDto(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Ranked { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MatchmakingDeckDto? QueuedDeck { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IEnumerable<RewindTargetDto>? RewindTargets { get; init; }

@@ -2,6 +2,15 @@ using System.Text.Json.Serialization;
 
 namespace Riftbound.Contracts;
 
+public sealed record MatchmakingDeckDto(
+    string LegendCardNo,
+    string ChampionCardNo,
+    IReadOnlyList<string> MainDeck,
+    IReadOnlyList<string> RuneDeck,
+    IReadOnlyList<string> Battlefields,
+    IReadOnlyList<string>? AdditionalLegendCardNos = null,
+    IReadOnlyList<string>? Sideboard = null);
+
 public sealed record DeckDto(
     string Id,
     string Name,

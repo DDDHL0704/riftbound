@@ -123,6 +123,7 @@ public sealed partial class GameHub(
         if (result.Authenticated)
         {
             var registered = await playerIdentity.IsRegisteredAsync(result.NormalizedHandle, Context.ConnectionAborted);
+            using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
             using var entry = await EnterSocialLobbyAsync();
             if (registered)
                 Context.Items[DeckAccountItemKey] = result.NormalizedHandle;
@@ -146,19 +147,21 @@ public sealed partial class GameHub(
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        using var entry = await EnterSocialLobbyAsync(CancellationToken.None);
+        using var operation = await sessions.EnterPlayerOperationAsync(CancellationToken.None);
         var playerId = playerConnections?.Disconnect(Context.ConnectionId);
-        if (socialLobby is not null && AccountHandle is { } account)
-            await socialLobby.DisconnectAsync(account, Context.ConnectionId, Clients);
         if (playerId is not null && matchmakingQueue is not null)
             await matchmakingQueue.RemoveDisconnectedAsync(playerId, CancellationToken.None);
         if (playerId is not null && rankedQueue is not null)
             await rankedQueue.RemoveDisconnectedAsync(playerId, CancellationToken.None);
+        using var entry = await EnterSocialLobbyAsync(CancellationToken.None);
+        if (socialLobby is not null && AccountHandle is { } account)
+            await socialLobby.DisconnectAsync(account, Context.ConnectionId, Clients);
         await base.OnDisconnectedAsync(exception);
     }
 
     public async Task LeaveRoom()
     {
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         using var entry = await EnterSocialLobbyAsync();
         await RemoveRoomGroups();
         playerConnections?.LeaveRoom(Context.ConnectionId);
@@ -220,65 +223,60 @@ public sealed partial class GameHub(
         return receipt;
     }
 
-    public Task<MatchmakingStatusDto> EnqueueMatchmaking(string playerId) =>
-        EnqueueMatchmakingAsync(playerId, matchmakingQueue, ranked: false);
+    public Task<MatchmakingStatusDto> EnqueueMatchmaking(string playerId, MatchmakingDeckDto? deck) =>
+        EnqueueMatchmakingAsync(playerId, deck, matchmakingQueue, ranked: false);
 
-    public Task<MatchmakingStatusDto> EnqueueRankedMatchmaking(string playerId) =>
-        EnqueueMatchmakingAsync(playerId, rankedQueue, ranked: true);
+    public Task<MatchmakingStatusDto> EnqueueRankedMatchmaking(string playerId, MatchmakingDeckDto? deck) =>
+        EnqueueMatchmakingAsync(playerId, deck, rankedQueue, ranked: true);
 
-    private async Task<MatchmakingStatusDto> EnqueueMatchmakingAsync(string playerId, IMatchmakingQueue? queue, bool ranked)
+    private async Task<MatchmakingStatusDto> EnqueueMatchmakingAsync(string playerId, MatchmakingDeckDto? deck,
+        IMatchmakingQueue? queue, bool ranked)
     {
         var normalizedPlayerId = PlayerIdentityService.NormalizeHandle(playerId);
-        if (TryRejectUnauthenticatedOrMismatchedIdentity(
-                normalizedPlayerId,
-                out var rejected,
-                out var rejection))
+        if (TryRejectUnauthenticatedOrMismatchedIdentity(normalizedPlayerId, out var rejected, out var rejection))
         {
             await rejection;
             return rejected;
         }
 
-        if (queue is null)
+        async Task<MatchmakingStatusDto> Reject(string code, string message)
         {
-            var result = RejectedMatchmakingStatus(
-                normalizedPlayerId,
-                ErrorCodes.UnsupportedCommand,
-                "匹配队列未配置。");
+            var result = RejectedMatchmakingStatus(normalizedPlayerId, code, message);
             await SendMatchmakingError(normalizedPlayerId, result);
             return result;
         }
 
-        await Groups.AddToGroupAsync(
-            Context.ConnectionId,
-            MatchmakingPlayerGroup(normalizedPlayerId, ranked),
+        if (queue is null)
+            return await Reject(ErrorCodes.UnsupportedCommand, "匹配队列未配置。");
+
+        var (snapshot, error) = await ValidateQueuedDeckAsync(deck, Context.ConnectionAborted);
+        if (snapshot is null)
+            return await Reject(ErrorCodes.InvalidDeck, error!);
+
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
+        bool inRoom;
+        using (await EnterSocialLobbyAsync())
+            inRoom = socialLobby?.Status(normalizedPlayerId) == SocialLobby.InMatch;
+        if (inRoom) return await Reject(ErrorCodes.PlayerBusy, "请先离开当前房间。");
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, MatchmakingPlayerGroup(normalizedPlayerId, ranked),
             Context.ConnectionAborted);
 
         MatchmakingQueueResult queueResult;
         try
         {
-            queueResult = await queue.EnqueueAsync(normalizedPlayerId, Context.ConnectionAborted);
+            queueResult = await queue.EnqueueAsync(normalizedPlayerId, snapshot, Context.ConnectionAborted);
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or MatchSessionException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            var result = RejectedMatchmakingStatus(
-                normalizedPlayerId,
-                ErrorCodeFor(ex),
-                ex.Message);
-            await SendMatchmakingError(normalizedPlayerId, result);
-            return result;
+            return await Reject(ErrorCodeFor(ex), ex.Message);
         }
 
+        await ApplyMatchmakingResultAsync(queueResult, ranked, matchmakingQueue, rankedQueue, socialLobby, Clients, logger);
         await Clients.Caller.Matchmaking(MatchmakingMessage(queueResult, normalizedPlayerId));
-        if (socialLobby is not null)
-        {
-            using var lobbyEntry = await EnterSocialLobbyAsync();
-            await socialLobby.MatchmakingAsync(queueResult, ranked, sessions, Clients);
-        }
-        if (queueResult is { State: MatchmakingStates.Matched, OpponentPlayerId: { } opponent })
-        {
+        if (queueResult.OpponentPlayerId is { } opponent)
             await Clients.Group(MatchmakingPlayerGroup(opponent, ranked))
                 .Matchmaking(MatchmakingMessage(queueResult, opponent));
-        }
         return MatchmakingStatusFor(queueResult, normalizedPlayerId);
     }
 
@@ -310,7 +308,7 @@ public sealed partial class GameHub(
             return result;
         }
 
-        using var lobbyEntry = await EnterSocialLobbyAsync();
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         MatchmakingQueueResult queueResult;
         try
         {
@@ -326,12 +324,9 @@ public sealed partial class GameHub(
             return result;
         }
 
-        await Groups.RemoveFromGroupAsync(
-            Context.ConnectionId,
-            MatchmakingPlayerGroup(normalizedPlayerId, ranked),
-            Context.ConnectionAborted);
-        if (socialLobby is not null)
-            await socialLobby.MatchmakingAsync(queueResult, ranked, sessions, Clients);
+        await ApplyMatchmakingResultAsync(queueResult, ranked, matchmakingQueue, rankedQueue, socialLobby, Clients, logger);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, MatchmakingPlayerGroup(normalizedPlayerId, ranked),
+            CancellationToken.None);
 
         var callerStatus = MatchmakingStatusFor(queueResult, normalizedPlayerId);
         await Clients.Caller.Matchmaking(new WsServerMessage(
@@ -430,7 +425,7 @@ public sealed partial class GameHub(
             poolOverrides = sourcePools;
         }
 
-        using var lobbyEntry = await EnterSocialLobbyAsync();
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         var roomId = RoomCodeGenerator.NewRoomId();
         IMatchSession session;
         PlayerSessionDto playerSession;
@@ -454,11 +449,11 @@ public sealed partial class GameHub(
                             Context.ConnectionAborted)
                         : await sessions.GetOrCreatePlayerRoomAsync(roomId, Context.ConnectionAborted);
             playerSession = await session.EnsurePlayerAsync(normalizedPlayerId, Context.ConnectionAborted);
+            await CompleteRoomEntryAsync(normalizedPlayerId, session);
             match = normalizedOptions.Format == MatchFormats.Sealed || normalizedOptions.OpeningRule != OpeningRules.Standard
                 || normalizedOptions.BestOf == 3
                 ? await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions, Context.ConnectionAborted)
                 : await publicMatches.CreateAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
-            playerConnections?.EnterRoom(Context.ConnectionId, normalizedPlayerId, roomId);
             if (normalizedOptions.ReuseSealedPoolsFromRoomId is { } reusedRoom)
                 logger?.LogInformation("Created sealed room {RoomId} from pools of room {SourceRoomId} for {PlayerId}",
                     roomId, reusedRoom, normalizedPlayerId);
@@ -470,12 +465,6 @@ public sealed partial class GameHub(
         }
 
         await JoinRoomGroups(roomId, normalizedPlayerId);
-        if (AccountHandle is { } handle)
-        {
-            socialLobby!.SetRoom(handle, Context.ConnectionId, session);
-            await socialLobby.RefreshAsync(handle, Clients);
-        }
-
         await Clients.Caller.Joined(new WsServerMessage(
             MessageType.JOIN,
             roomId,
@@ -503,7 +492,7 @@ public sealed partial class GameHub(
             return;
         }
 
-        using var lobbyEntry = await EnterSocialLobbyAsync();
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         IMatchSession session;
         PlayerSessionDto playerSession;
         try
@@ -511,7 +500,7 @@ public sealed partial class GameHub(
             using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
             session = await sessions.GetOrCreatePlayerRoomAsync(roomId, Context.ConnectionAborted);
             playerSession = await session.EnsurePlayerAsync(normalizedPlayerId, Context.ConnectionAborted);
-            playerConnections?.EnterRoom(Context.ConnectionId, normalizedPlayerId, roomId);
+            await CompleteRoomEntryAsync(normalizedPlayerId, session);
             if (publicMatches is not null)
             {
                 await publicMatches.NotifyPlayerJoinedAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
@@ -524,12 +513,6 @@ public sealed partial class GameHub(
         }
 
         await JoinRoomGroups(roomId, normalizedPlayerId);
-        if (AccountHandle is { } handle)
-        {
-            socialLobby!.SetRoom(handle, Context.ConnectionId, session);
-            await socialLobby.RefreshAsync(handle, Clients);
-        }
-
         await Clients.Caller.Joined(new WsServerMessage(
             MessageType.JOIN,
             roomId,
@@ -549,7 +532,7 @@ public sealed partial class GameHub(
             return;
         }
 
-        using var lobbyEntry = await EnterSocialLobbyAsync();
+        using var operation = await sessions.EnterPlayerOperationAsync(Context.ConnectionAborted);
         IMatchSession session;
         PlayerSessionDto playerSession;
         try
@@ -560,7 +543,7 @@ public sealed partial class GameHub(
                 normalizedPlayerId,
                 reconnectToken,
                 Context.ConnectionAborted);
-            playerConnections?.EnterRoom(Context.ConnectionId, normalizedPlayerId, roomId);
+            await CompleteRoomEntryAsync(normalizedPlayerId, session);
         }
         catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException)
         {
@@ -569,12 +552,6 @@ public sealed partial class GameHub(
         }
 
         await JoinRoomGroups(roomId, normalizedPlayerId);
-        if (AccountHandle is { } handle)
-        {
-            socialLobby!.SetRoom(handle, Context.ConnectionId, session);
-            await socialLobby.RefreshAsync(handle, Clients);
-        }
-
         await Clients.Caller.Joined(new WsServerMessage(
             MessageType.RECONNECT,
             roomId,
@@ -1174,7 +1151,9 @@ public sealed partial class GameHub(
             string.Equals(result.State, MatchmakingStates.Matched, StringComparison.Ordinal)
                 ? opponentPlayerId
                 : null,
-            playerSession);
+            playerSession,
+            ErrorCode: result.SeatFailure is null ? null : ErrorCodes.MatchmakingFailed,
+            Message: result.SeatFailure is null ? null : "匹配房间入座失败，请重新排队。");
     }
 
     private Task SendError(string roomId, string playerId, long serverTick, Exception ex)

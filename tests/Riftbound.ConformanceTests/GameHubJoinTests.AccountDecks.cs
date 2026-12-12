@@ -1,3 +1,4 @@
+using Riftbound.CardCatalog;
 using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -60,13 +61,13 @@ public sealed partial class GameHubJoinTests
         var quick = new InMemoryMatchmakingQueue(registry, () => "DECK-QUEUE", deckQueueLock: lockState);
         var alice = DeckHub("alice", store, lockState, quick);
         var bob = DeckHub("bob", store, lockState, quick);
-        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
         Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("deck-0", "blocked")])).ErrorCode);
-        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueMatchmaking("bob")).State);
+        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
         Assert.True((await alice.SaveDecks([Deck("deck-0", "after-match")])).Accepted);
 
         var carol = DeckHub("carol", store, lockState, quick);
-        Assert.Equal(MatchmakingStates.Queued, (await carol.EnqueueMatchmaking("carol")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await carol.EnqueueMatchmaking("carol", await QueueDeckAsync())).State);
         Assert.Equal(ErrorCodes.DeckLocked, (await carol.DeleteDeck("deck-0")).ErrorCode);
         Assert.Equal(MatchmakingStates.Cancelled, (await carol.CancelMatchmaking("carol")).State);
         Assert.True((await carol.DeleteDeck("missing")).Accepted);
@@ -74,11 +75,11 @@ public sealed partial class GameHubJoinTests
         var rankedStore = new InMemoryMatchResultStore();
         var ranked = new RankedMatchmakingQueue(registry, rankedStore, TimeProvider.System,
             roomIdFactory: () => "RANKED-DECK-QUEUE", deckQueueLock: lockState);
-        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
         Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelMatchmaking("alice")).State);
         alice = DeckHub("alice", store, lockState, quick, ranked);
-        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice")).State);
-        Assert.Equal(MatchmakingStates.Queued, (await bob.EnqueueMatchmaking("bob")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Queued, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
         Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("deck-0", "while-queued")])).ErrorCode);
         Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelRankedMatchmaking("alice")).State);
         Assert.True((await alice.SaveDecks([Deck("deck-0", "unlocked")])).Accepted);
@@ -96,7 +97,7 @@ public sealed partial class GameHubJoinTests
 
         var save = hub.SaveDecks([Deck("race")]);
         await store.SaveStarted.Task;
-        var enqueue = hub.EnqueueMatchmaking("alice");
+        var enqueue = hub.EnqueueMatchmaking("alice", await QueueDeckAsync());
         await Task.Yield();
         Assert.False(enqueue.IsCompleted);
 
@@ -115,8 +116,8 @@ public sealed partial class GameHubJoinTests
         var alice = DeckHub("alice", store, lockState, queue);
         var bob = DeckHub("bob", store, lockState, queue);
 
-        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice")).State);
-        Assert.Equal(MatchmakingStates.Rejected, (await bob.EnqueueMatchmaking("bob")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Rejected, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
         Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("one", "locked")])).ErrorCode);
         Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelMatchmaking("alice")).State);
         Assert.True((await alice.SaveDecks([Deck("one", "unlocked")])).Accepted);
@@ -149,6 +150,15 @@ public sealed partial class GameHubJoinTests
         return hub;
     }
 
+    private static async Task<MatchmakingDeckDto> QueueDeckAsync(string id = "lillia-lowcurve")
+    {
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var deck = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)
+            .Single(candidate => candidate.Id == id).Decklist;
+        return new(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields,
+            deck.AdditionalLegendCardNos);
+    }
+
     private static DeckDto Deck(string id, string name = "Name", string legend = "") => new(
         id, name, legend, string.Empty, [], [], [], []);
 
@@ -177,8 +187,9 @@ public sealed partial class GameHubJoinTests
         public ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken) =>
             ValueTask.FromResult<IMatchSession?>(null);
 
-        public ValueTask<IMatchSession> GetOrCreateQuickRoomAsync(string roomId, CancellationToken cancellationToken) =>
-            ValueTask.FromException<IMatchSession>(new InvalidOperationException("Test room creation failure."));
+        public ValueTask<PairedRoom> CreateQuickPairAsync(string roomId, string firstPlayer, string secondPlayer,
+            IReadOnlyDictionary<string, MatchmakingDeckDto>? decks, CancellationToken cancellationToken) =>
+            ValueTask.FromException<PairedRoom>(new InvalidOperationException("Test room creation failure."));
 
         public ValueTask<IMatchSession> GetOrCreateAsync(string roomId, CancellationToken cancellationToken) =>
             ValueTask.FromException<IMatchSession>(new InvalidOperationException("Unexpected room creation."));
