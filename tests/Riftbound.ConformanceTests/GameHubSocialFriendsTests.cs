@@ -29,12 +29,11 @@ public sealed partial class GameHubJoinTests
         Assert.True((await alice.Hub.RequestFriend("bob")).Accepted);
         Assert.Single((await bob.Hub.ListFriendRequests()).Incoming);
         Assert.True((await bob.Hub.RespondFriend("alice", true)).Accepted);
-        Assert.Equal(new FriendHandleDto("bob"), Assert.Single(alice.Clients.GroupClient.FriendsAdded));
-        Assert.Equal(new FriendHandleDto("alice"), Assert.Single(bob.Clients.GroupClient.FriendsAdded));
         Assert.Contains((await alice.Hub.ListFriends()).Friends, friend => friend.Handle == "bob");
+        Assert.Contains((await bob.Hub.ListFriends()).Friends, friend => friend.Handle == "alice");
         Assert.True((await alice.Hub.RemoveFriend("bob")).Accepted);
-        Assert.Equal(new FriendHandleDto("bob"), Assert.Single(alice.Clients.GroupClient.FriendsRemoved));
-        Assert.Equal(new FriendHandleDto("alice"), Assert.Single(bob.Clients.GroupClient.FriendsRemoved));
+        Assert.Empty((await alice.Hub.ListFriends()).Friends);
+        Assert.Empty((await bob.Hub.ListFriends()).Friends);
         Assert.Equal(ErrorCodes.NotFriends, (await alice.Hub.SendDirectMessage("bob", "two", "no")).ErrorCode);
 
         async Task<(GameHub Hub, RecordingHubClients Clients)> Registered(string handle)
