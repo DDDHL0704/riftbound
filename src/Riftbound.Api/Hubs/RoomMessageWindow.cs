@@ -14,11 +14,15 @@ internal sealed class RoomMessageWindow<TReceipt>(TimeProvider timeProvider)
 
     internal (TReceipt Receipt, TMessage? Message) Prepare<TMessage>(
         string roomId, string playerId, string clientId, Func<bool, (TReceipt Receipt, TMessage? Message)> prepare)
-        where TMessage : class => Prepare(roomId, playerId, string.Empty, clientId, prepare);
+        where TMessage : class
+    {
+        var (receipt, message, _) = Reserve(roomId, playerId, clientId, prepare, rememberAccepted: true);
+        return (receipt, message);
+    }
 
-    internal (TReceipt Receipt, TMessage? Message) Prepare<TMessage>(
-        string roomId, string playerId, string deduplicationId, string clientId,
-        Func<bool, (TReceipt Receipt, TMessage? Message)> prepare)
+    internal (TReceipt Receipt, TMessage? Message, Action? Release) Reserve<TMessage>(
+        string roomId, string playerId, string clientId, Func<bool, (TReceipt Receipt, TMessage? Message)> prepare,
+        bool rememberAccepted)
         where TMessage : class
     {
         // De-duplicate and reserve the send slot together, even across different connections.
@@ -35,7 +39,7 @@ internal sealed class RoomMessageWindow<TReceipt>(TimeProvider timeProvider)
                 lastSweep = now;
             }
 
-            var key = (deduplicationId.Length == 0 ? roomId : $"{roomId}:{deduplicationId}", playerId);
+            var key = (roomId, playerId);
             if (!senders.TryGetValue(key, out var sender))
                 senders.Add(key, sender = new Sender());
             sender.LastActivity = now;
@@ -45,27 +49,40 @@ internal sealed class RoomMessageWindow<TReceipt>(TimeProvider timeProvider)
                    && timeProvider.GetElapsedTime(oldest.Timestamp, now) >= RetryWindow)
                 sender.Receipts.Remove(sender.ReceiptOrder.Dequeue().Id);
             if (sender.Receipts.TryGetValue(clientId, out var previous))
-                return (previous, null);
+                return (previous, null, null);
 
-            while (sender.Sends.TryPeek(out var sent) && timeProvider.GetElapsedTime(sent, now) >= SendWindow)
-                sender.Sends.Dequeue();
+            while (sender.Sends.First is { } sent && timeProvider.GetElapsedTime(sent.Value, now) >= SendWindow)
+                sender.Sends.RemoveFirst();
 
             var (receipt, message) = prepare(sender.Sends.Count >= MaxSendsPerWindow);
             if (message is not null)
-                sender.Sends.Enqueue(now);
+            {
+                var slot = sender.Sends.AddLast(now);
+                // The store records the successful DM receipt when its write commits.
+                // Release the rate-limit slot if that write fails.
+                if (!rememberAccepted) return (receipt, message, () => Release(sender, slot));
+            }
 
             if (sender.Receipts.Count >= MaxReceiptsPerPlayerRoom)
                 sender.Receipts.Remove(sender.ReceiptOrder.Dequeue().Id);
             sender.Receipts.Add(clientId, receipt);
             sender.ReceiptOrder.Enqueue((clientId, now));
-            return (receipt, message);
+            return (receipt, message, null);
+        }
+    }
+
+    private void Release(Sender sender, LinkedListNode<long> slot)
+    {
+        lock (gate)
+        {
+            if (slot.List is not null) sender.Sends.Remove(slot);
         }
     }
 
     private sealed class Sender
     {
         public long LastActivity { get; set; }
-        public Queue<long> Sends { get; } = new();
+        public LinkedList<long> Sends { get; } = new();
         public Dictionary<string, TReceipt> Receipts { get; } = new(StringComparer.Ordinal);
         public Queue<(string Id, long Timestamp)> ReceiptOrder { get; } = new();
     }
