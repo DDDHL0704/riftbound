@@ -154,5 +154,5 @@ internal sealed class RawEnvelopeFrameStore(MatchRecoveryFrame frame) : IMatchRe
     {
         public int Loads { get; private set; }
         public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken)
-        { Assert.Equal(frame.RoomId, roomId); Loads++; return ValueTask.FromResult<MatchRecoveryFrame?>(frame); }
+        { Assert.Equal(frame.RoomId.Trim().ToUpperInvariant(), roomId.Trim().ToUpperInvariant()); Loads++; return ValueTask.FromResult<MatchRecoveryFrame?>(frame); }
     }

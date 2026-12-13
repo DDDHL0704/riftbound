@@ -1311,6 +1311,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private async ValueTask<IMatchSession> GetOrCreateCoreAsync(string roomId, MatchSessionOptions creationOptions,
         bool explicitCreation, CancellationToken cancellationToken)
     {
+        var requestedRoomId = roomId;
         roomId = NormalizeRoomId(roomId);
         RequireRoomOptions(creationOptions);
 
@@ -1320,6 +1321,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             if (removedRooms.ContainsKey(roomId))
                 throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
             var recovery = await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false);
+            if (recovery is null && !string.Equals(requestedRoomId, roomId, StringComparison.Ordinal))
+                recovery = await recoveryStore.LoadAsync(requestedRoomId, cancellationToken).ConfigureAwait(false);
             session = await CreateSessionAsync(roomId, creationOptions, recovery, cancellationToken).ConfigureAwait(false);
             CheckExplicitRoomRules(session, creationOptions, explicitCreation);
             lock (capacityGate)
@@ -1366,7 +1369,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             return new MatchSession(roomId, ruleEngine, journal, playerStore, creationOptions, timeProvider);
         }
 
-        if (!string.Equals(recovery.RoomId, roomId, StringComparison.Ordinal))
+        if (!string.Equals(NormalizeRoomId(recovery.RoomId), roomId, StringComparison.Ordinal))
         {
             logRecoveryFailure?.Invoke(roomId, recovery.LastEventSequence, "stored room ID differs from requested room ID");
             throw new MatchSessionException(

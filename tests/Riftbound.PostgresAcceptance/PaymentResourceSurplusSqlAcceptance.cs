@@ -148,7 +148,7 @@ internal static class PaymentResourceSurplusSqlAcceptance
         var entries = fixture.RootElement.GetProperty("acceptedCommands").EnumerateArray().ToArray();
         Check(entries.Length == 9 && fixture.RootElement.GetProperty("openingSeed").GetInt64() == 0,
             "The original nine-command seed0 fixture must remain intact.");
-        var room = "payment-surplus-api-" + Guid.NewGuid().ToString("N");
+        var room = "PAYMENT-SURPLUS-API-" + Guid.NewGuid().ToString("N");
         var seats = fixture.RootElement.GetProperty("seats").Deserialize<Dictionary<string, string>>()!;
         var initial = MatchReplayInitialStateBuilder.FromSeats(room, seats);
         var players = new PostgresMatchPlayerStore(source);

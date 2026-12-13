@@ -9,7 +9,7 @@ internal static class RankedLadderSqlAcceptance
 {
     internal static async Task RunAsync(NpgsqlDataSource dataSource, string output)
     {
-        var suffix = Guid.NewGuid().ToString("N");
+        var suffix = Guid.NewGuid().ToString("N").ToUpperInvariant();
         var room = "SQL-RANKED-" + suffix;
         var rewindRoom = "SQL-REWIND-RENAME-" + suffix;
         var legacyRoom = "SQL-LEGACY-" + suffix;
