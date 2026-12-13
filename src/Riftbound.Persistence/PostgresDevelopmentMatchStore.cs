@@ -37,11 +37,11 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
     public async ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId,
         CancellationToken cancellationToken)
-        => (await LoadAsync(null, roomId, unfinishedOnly: true, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+        => (await LoadAsync(null, NormalizeRoomId(roomId), unfinishedOnly: true, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
 
     public async ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId,
         CancellationToken cancellationToken)
-        => (await LoadAsync(null, roomId, unfinishedOnly: false, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+        => (await LoadAsync(null, NormalizeRoomId(roomId), unfinishedOnly: false, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
 
     public async ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken)
     {
@@ -71,7 +71,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
     public async ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId,
         CancellationToken cancellationToken)
-        => (await LoadAsync(null, roomId, unfinishedOnly: true, cancellationToken, loadSnapshot: false)
+        => (await LoadAsync(null, NormalizeRoomId(roomId), unfinishedOnly: true, cancellationToken, loadSnapshot: false)
             .ConfigureAwait(false)).SingleOrDefault();
 
     public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(
@@ -175,6 +175,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
     public async ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt,
         CancellationToken cancellationToken)
     {
+        roomId = NormalizeRoomId(roomId);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
@@ -206,6 +207,9 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }
+
+    private static string NormalizeRoomId(string? roomId) =>
+        (roomId ?? string.Empty).Trim().ToUpperInvariant();
 
     public async ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken)
     {

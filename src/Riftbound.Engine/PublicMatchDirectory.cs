@@ -14,7 +14,7 @@ public static class PublicMatchCreation
         var openingRule = options is null ? OpeningRules.Standard : options.OpeningRule;
         if (!OpeningRules.IsValid(openingRule)) throw new ArgumentException("未知的开局规则。");
         var format = (options?.Format ?? MatchFormats.Constructed).Trim().ToLowerInvariant();
-        var reusePoolsFrom = options?.ReuseSealedPoolsFromRoomId?.Trim();
+        var reusePoolsFrom = options?.ReuseSealedPoolsFromRoomId?.Trim().ToUpperInvariant();
         if (string.IsNullOrEmpty(reusePoolsFrom)) reusePoolsFrom = null;
         if (reusePoolsFrom is not null && format != MatchFormats.Sealed)
             throw new ArgumentException("只有现开房间可以复用旧卡池。");
