@@ -33,11 +33,20 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         MatchResultRecord result, bool firstOnly, CancellationToken cancellationToken)
     {
         var existing = await LoadResultAsync(connection, result.RoomId, cancellationToken, transaction).ConfigureAwait(false);
-        if (existing is not null && (firstOnly || result.Mode == MatchModes.Ranked || existing.Mode == MatchModes.Ranked))
+        if (existing is null)
+            result = await PreserveCurrentSeatNamesAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
+        if (existing is not null)
         {
-            existing = existing with { Players = await LoadPlayersAsync(connection, result.RoomId, cancellationToken, transaction).ConfigureAwait(false) };
-            MatchResultRecords.RequireSameFinalResult(existing, result);
-            return;
+            existing = existing with
+            {
+                Players = await LoadPlayersAsync(connection, result.RoomId, cancellationToken, transaction).ConfigureAwait(false)
+            };
+            result = MatchResultRecords.PreserveSavedPlayerNames(existing, result);
+            if (firstOnly || result.Mode == MatchModes.Ranked || existing.Mode == MatchModes.Ranked)
+            {
+                MatchResultRecords.RequireSameFinalResult(existing, result);
+                return;
+            }
         }
 
         if (result.Mode == MatchModes.Ranked)
@@ -46,6 +55,33 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         await UpsertResultAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
         await ReplaceResultPlayersAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
         await UpsertMatchAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<MatchResultRecord> PreserveCurrentSeatNamesAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, MatchResultRecord result,
+        CancellationToken cancellationToken)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using (var command = new NpgsqlCommand("""
+            select seat, player_id from match_players where match_id=@room_id
+            """, connection, transaction))
+        {
+            command.Parameters.AddWithValue("room_id", result.RoomId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                names[reader.GetString(0)] = reader.GetString(1);
+        }
+        if (result.Players.Any(player => !names.ContainsKey(player.Seat))) return result;
+        var winner = result.Players.FirstOrDefault(player => player.PlayerId == result.WinnerPlayerId);
+        return result with
+        {
+            WinnerPlayerId = winner is null ? null : names[winner.Seat],
+            Players = result.Players.Select(player => player with
+            {
+                PlayerId = names[player.Seat],
+                RatingChange = player.RatingChange is { } change ? change with { PlayerId = names[player.Seat] } : null
+            }).ToArray()
+        };
     }
 
     public async ValueTask<MatchResultRecord?> GetMatchResultAsync(

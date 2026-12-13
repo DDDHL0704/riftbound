@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -1678,6 +1679,7 @@ public sealed partial record ResolutionResult(
     internal long? TimelineTick { get; init; }
     public long ServerTick => TimelineTick ?? State.Tick;
     public bool IsDuplicate { get; init; }
+    public bool SuppressDuplicateReplay { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<WsServerMessage> EventMessages { get; init; } = [];
@@ -6177,6 +6179,11 @@ public sealed partial class MatchSession : IMatchSession
     }
 
     public string RoomId { get; }
+    public string Status => Volatile.Read(ref state).Status;
+    public string Mode => options.Mode ?? (options.DeckFormat == OfficialDeckFormat.Sealed ? MatchModes.Sealed : MatchModes.Friend);
+    public long EventSequence => Volatile.Read(ref lastEventSequence);
+    public DateTimeOffset CreatedAtUtc { get; } = DateTimeOffset.UtcNow;
+    public IReadOnlyList<string> Players => Volatile.Read(ref state).Seats.Keys.Order(StringComparer.Ordinal).ToArray();
 
     public static MatchSession Restore(
         MatchRecoveryFrame recovery,
@@ -6260,6 +6267,9 @@ public sealed partial class MatchSession : IMatchSession
             recovery.IsDevelopmentResume,
             timeProvider,
             recovery.Commands.LastOrDefault(command => command.Accepted)?.Clock);
+        if (recovery.CurrentPlayerHandles is { } currentHandles)
+            foreach (var (replayHandle, currentHandle) in currentHandles)
+                restored.renamedHandles[replayHandle] = currentHandle;
         if (replayed is not null)
         {
             restored.eventHistory = replayed.eventHistory;
@@ -6355,7 +6365,7 @@ public sealed partial class MatchSession : IMatchSession
             throw new MatchSessionException(ErrorCodes.InvalidReconnectToken, "重连令牌无效。");
         }
 
-        return await RotateReconnectTokenAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false);
+        return await RotateVerifiedReconnectTokenAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false);
     }
 
     public SnapshotDto SnapshotFor(string playerId)
@@ -6376,13 +6386,45 @@ public sealed partial class MatchSession : IMatchSession
             normalizedPlayerId, frame, includeTargets: true);
     }
 
-    public bool IsUnfinished => Volatile.Read(ref state).Status != MatchStatuses.Finished;
+    public bool IsUnfinished => !Volatile.Read(ref removed) && Volatile.Read(ref state).Status != MatchStatuses.Finished;
 
     public long? TickForSeatedPlayer(string playerId)
     {
         var frame = Volatile.Read(ref rewindFrame);
         var current = frame?.State ?? Volatile.Read(ref state);
         return current.Seats.ContainsKey(NormalizePlayerId(playerId)) ? frame?.Tick ?? current.Tick : null;
+    }
+
+    private readonly ConcurrentDictionary<string, string> renamedHandles = new(StringComparer.Ordinal);
+
+    public ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken)
+    {
+        foreach (var replayHandle in state.Seats.Keys)
+        {
+            if (renamedHandles.GetValueOrDefault(replayHandle, replayHandle) != oldPlayerId) continue;
+            if (replayHandle == newPlayerId) renamedHandles.TryRemove(replayHandle, out _);
+            else renamedHandles[replayHandle] = newPlayerId;
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    private bool CacheContainsRenamedPlayer(ResolutionResult result)
+    {
+        var current = result.State;
+        return current.Status == MatchStatuses.Finished
+            && current.Seats.Keys.Any(renamedHandles.ContainsKey);
+    }
+
+    public async ValueTask<(long EventSequence, ActionPromptDto Prompt)?> CaptureIssuePromptAsync(
+        string playerId, CancellationToken cancellationToken)
+    {
+        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (removed || !state.Seats.ContainsKey(NormalizePlayerId(playerId))) return null;
+            return (lastEventSequence, PromptFor(playerId));
+        }
+        finally { serialGate.Release(); }
     }
 
     public ActionPromptDto PromptFor(string playerId)
@@ -6897,8 +6939,14 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, command.CmdType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed || MatchMode == MatchModes.Ranked || command is UnreadyCommand
-                    ? cached.Result with { IsDuplicate = true } : cached.Result;
+                var renamed = CacheContainsRenamedPlayer(cached.Result);
+                return RewindAllowed || MatchMode == MatchModes.Ranked || command is UnreadyCommand || renamed
+                    ? cached.Result with
+                    {
+                        IsDuplicate = true,
+                        SuppressDuplicateReplay = renamed
+                    }
+                    : cached.Result;
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))

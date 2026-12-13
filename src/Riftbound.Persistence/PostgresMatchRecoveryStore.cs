@@ -106,7 +106,28 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             validationErrors,
             authoritativeState,
             replayInitialState,
-            spectatorReplayFrame) { OpeningSeed = openingSeed ?? 0, IsDevelopmentResume = metadata.DevelopmentResumeState is not null };
+            spectatorReplayFrame)
+        {
+            OpeningSeed = openingSeed ?? 0,
+            IsDevelopmentResume = metadata.DevelopmentResumeState is not null,
+            CurrentPlayerHandles = authoritativeState?.Status == MatchStatuses.Finished
+                ? await LoadCurrentPlayerHandlesAsync(connection, roomId, cancellationToken).ConfigureAwait(false) : null
+        };
+    }
+
+    private static async Task<IReadOnlyDictionary<string, string>> LoadCurrentPlayerHandlesAsync(
+        NpgsqlConnection connection, string roomId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            select replay_player_id, player_id from match_players
+            where match_id=@room and replay_player_id <> player_id
+            """, connection);
+        command.Parameters.AddWithValue("room", roomId);
+        var handles = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            handles.Add(reader.GetString(0), reader.GetString(1));
+        return handles;
     }
 
     private static async Task<MatchRecoveryMetadata?> LoadMetadataAsync(
@@ -150,7 +171,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select player_id, client_intent_id, command_type,
+            select coalesce(replay_player_id, player_id), client_intent_id, command_type,
                    started_tick, completed_tick,
                    started_event_sequence, completed_event_sequence,
                    accepted, error_message, payload::text, rule_inputs::text, payload->>'clock' as clock
@@ -224,11 +245,11 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
     {
         var prompts = await LoadLatestPromptsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
         const string sql = """
-            select distinct on (player_id)
-                   player_id, snapshot_tick, last_event_sequence, payload::text
+            select distinct on (coalesce(replay_player_id, player_id))
+                   coalesce(replay_player_id, player_id), snapshot_tick, last_event_sequence, payload::text
             from snapshots
             where match_id = @match_id
-            order by player_id, last_event_sequence desc, snapshot_tick desc, id desc;
+            order by coalesce(replay_player_id, player_id), last_event_sequence desc, snapshot_tick desc, id desc;
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("match_id", roomId);
@@ -339,7 +360,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             return MatchState.Create(roomId) with { Seed = openingSeed };
 
         const string sql = """
-            select player_id, seat
+            select coalesce(replay_player_id, player_id), seat
             from match_players
             where match_id = @match_id
             order by
@@ -423,11 +444,11 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select distinct on (player_id)
-                   player_id, prompt_tick, last_event_sequence, payload::text
+            select distinct on (coalesce(replay_player_id, player_id))
+                   coalesce(replay_player_id, player_id), prompt_tick, last_event_sequence, payload::text
             from action_prompts
             where match_id = @match_id
-            order by player_id, last_event_sequence desc, prompt_tick desc, id desc;
+            order by coalesce(replay_player_id, player_id), last_event_sequence desc, prompt_tick desc, id desc;
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("match_id", roomId);

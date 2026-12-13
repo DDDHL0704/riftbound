@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.SignalR;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -36,41 +35,35 @@ public sealed partial class GameHub
             deck.AdditionalLegendCardNos, sideboard), null);
     }
 
-    private async Task CompleteRoomEntryAsync(string playerId, IMatchSession session)
+    // The caller owns the account while forgetting the queues and updating room presence.
+    private async ValueTask ApplyRoomEntryAsync(string playerId, IMatchSession session)
     {
-        await ClearQueuesAsync(playerId, matchmakingQueue, rankedQueue);
+        ForgetQueues(playerId, matchmakingQueue, rankedQueue);
         playerConnections?.EnterRoom(Context.ConnectionId, playerId, session.RoomId);
         if (socialLobby is not null && AccountHandle is { } handle)
         {
             using var entry = await EnterSocialLobbyAsync(CancellationToken.None);
+            socialLobby.ClearMatchmaking(handle);
             socialLobby.SetRoom(handle, Context.ConnectionId, session);
-            await socialLobby.RefreshAsync(handle, Clients);
         }
     }
 
-    private static async Task ClearQueuesAsync(string playerId, IMatchmakingQueue? quick, RankedMatchmakingQueue? ranked)
+    private static void ForgetQueues(string playerId, IMatchmakingQueue? quick, RankedMatchmakingQueue? ranked)
     {
-        if (quick is not null) await quick.CancelAsync(playerId, CancellationToken.None);
-        if (ranked is not null) await ranked.CancelAsync(playerId, CancellationToken.None);
+        quick?.ForgetWaiting(playerId);
+        ranked?.ForgetWaiting(playerId);
     }
 
-    // The operation gate is still held. Finish both queues before publishing the new presence.
-    internal static async Task ApplyMatchmakingResultAsync(MatchmakingQueueResult result, bool ranked,
-        IMatchmakingQueue? quick, RankedMatchmakingQueue? rankedQueue, SocialLobby? lobby, IHubClients<IGameClient> clients,
-        ILogger? logger)
+    internal static async ValueTask ApplyQueueChangeAsync(MatchmakingQueueResult result, IMatchSession? room,
+        bool ranked, IMatchmakingQueue? quick, RankedMatchmakingQueue? rankedQueue, SocialLobby? lobby)
     {
+        // The queue still owns both accounts. Removing an entry here also updates its pending receipt.
         if (result.OpponentPlayerId is { } opponent)
         {
-            await ClearQueuesAsync(result.PlayerId, quick, rankedQueue);
-            await ClearQueuesAsync(opponent, quick, rankedQueue);
-            if (result.SeatFailure is not null)
-                logger?.LogWarning("Paired seat write failed for {PlayerId} and {OpponentPlayerId} ({ErrorType}).",
-                    result.PlayerId, opponent, result.SeatFailure.InnerException?.GetType().Name);
+            ForgetQueues(result.PlayerId, quick, rankedQueue);
+            ForgetQueues(opponent, quick, rankedQueue);
         }
         if (lobby is not null)
-        {
-            using var entry = await lobby.EnterAsync(CancellationToken.None);
-            await lobby.MatchmakingAsync(result, ranked, clients);
-        }
+            await lobby.ApplyMatchmakingAsync(result, ranked, room);
     }
 }

@@ -4,148 +4,205 @@ namespace Riftbound.Engine;
 
 public sealed class RankedMatchmakingQueue(
     IMatchSessionRegistry sessions, ILadderStore ladder, TimeProvider clock,
-    PlayerConnections? connections = null, Func<string>? roomIdFactory = null, IDeckQueueLock? deckQueueLock = null) : IMatchmakingQueue
+    PlayerConnections? connections = null, Func<string>? roomIdFactory = null, Func<bool>? canCreateSession = null) : IMatchmakingQueue
 {
-    private sealed record Entry(string PlayerId, DateTimeOffset QueuedAt, string Season, int Rating, MatchmakingDeckDto? Deck, IDisposable? Lease);
+    private sealed class Entry(string playerId, DateTimeOffset queuedAt, string season, int rating, MatchmakingDeckDto? deck) : MatchmakingQueueEntry(playerId, deck)
+    {
+        public DateTimeOffset QueuedAt { get; } = queuedAt;
+        public string Season { get; } = season;
+        public int Rating { get; } = rating;
+    }
 
     private readonly List<Entry> waiting = [];
-    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly object gate = new();
 
-    public ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken) =>
-        EnqueueAsync(playerId, null, cancellationToken);
-
-    public async ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, MatchmakingDeckDto? deck,
-        CancellationToken cancellationToken)
+    public async ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken,
+        Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null,
+        MatchmakingDeckDto? deck = null)
     {
         playerId = PlayerIdentityService.NormalizeHandle(playerId);
         if (playerId.Length == 0) throw new ArgumentException("请提供玩家名称。", nameof(playerId));
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        Entry? entry = null;
         try
         {
-            if (connections?.IsConnected(playerId) == false) return new(MatchmakingStates.Idle, playerId);
-            if (waiting.Any(entry => entry.PlayerId == playerId)) return new(MatchmakingStates.Queued, playerId);
+            using (await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false))
+            {
+                if (isCurrentConnection?.Invoke() == false)
+                    return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.AuthenticationRequired, Message: "匹配需要先完成身份认证。");
+                if (connections?.IsConnected(playerId) == false) return new(MatchmakingStates.Idle, playerId);
+                lock (gate)
+                    if (waiting.Find(item => item.PlayerId == playerId) is { } existing) return existing.Current;
 
-            var now = clock.GetUtcNow();
-            var season = LadderRules.SeasonAt(now).Id;
-            var standing = await ladder.GetStandingAsync(season, playerId, cancellationToken).ConfigureAwait(false);
-            var lease = deckQueueLock is null ? null
-                : await deckQueueLock.EnterQueueAsync(playerId, cancellationToken).ConfigureAwait(false);
-            waiting.Add(new(playerId, now, season, standing.Rating, deck, lease));
-            var playerIndex = waiting.Count - 1;
-            try
-            {
-                return await TryMatchAsync(playerIndex, now, cancellationToken).ConfigureAwait(false)
-                    ?? new(MatchmakingStates.Queued, playerId);
+                if (canCreateSession?.Invoke() == false)
+                    return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.ServerBusy, Message: RoomCapacity.BusyMessage);
+                var now = clock.GetUtcNow();
+                var season = LadderRules.SeasonAt(now).Id;
+                var standing = await ladder.GetStandingAsync(season, playerId, cancellationToken).ConfigureAwait(false);
+                entry = new Entry(playerId, now, season, standing.Rating, deck);
+                lock (gate) waiting.Add(entry);
+                if (apply is not null) await apply(entry.Current, null).ConfigureAwait(false);
             }
-            catch
-            {
-                Remove(waiting[playerIndex]);
-                throw;
-            }
+
+            return await TryMatchAsync(entry, cancellationToken, apply, rollbackOnFailure: true).ConfigureAwait(false)
+                ?? entry.Current;
         }
-        finally { gate.Release(); }
+        catch when (entry is not null)
+        {
+            using var account = await sessions.AccountOperations.BeginAsync(CancellationToken.None, playerId).ConfigureAwait(false);
+            await RollBackAsync(entry, apply).ConfigureAwait(false);
+            if (entry.Current.State == MatchmakingStates.Matched) return entry.Current;
+            throw;
+        }
     }
 
-    public async ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(CancellationToken cancellationToken)
+    public async ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(CancellationToken cancellationToken,
+        Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null)
     {
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (connections is not null)
-            {
-                foreach (var entry in waiting.Where(entry => !connections.IsConnected(entry.PlayerId)).ToArray())
-                    Remove(entry);
-            }
-            var now = clock.GetUtcNow();
-            for (var i = 0; i < waiting.Count - 1; i++)
-            {
-                var match = await TryMatchAsync(i, now, cancellationToken).ConfigureAwait(false);
-                if (match is not null) return match;
-            }
-            return null;
-        }
-        finally { gate.Release(); }
+        Entry[] candidates;
+        lock (gate) candidates = waiting.ToArray();
+        foreach (var candidate in candidates)
+            if (await TryMatchAsync(candidate, cancellationToken, apply).ConfigureAwait(false) is { } match) return match;
+        return null;
     }
 
-    public async ValueTask<MatchmakingQueueResult> CancelAsync(string playerId, CancellationToken cancellationToken)
+    public async ValueTask<MatchmakingQueueResult> CancelAsync(string playerId, CancellationToken cancellationToken,
+        Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null)
     {
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var normalized = PlayerIdentityService.NormalizeHandle(playerId);
-            var entry = waiting.Find(candidate => candidate.PlayerId == normalized);
-            if (entry is null) return new(MatchmakingStates.Idle, normalized);
-            Remove(entry);
-            return new(MatchmakingStates.Cancelled, normalized);
-        }
-        finally { gate.Release(); }
+        playerId = PlayerIdentityService.NormalizeHandle(playerId);
+        using var account = await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
+        if (isCurrentConnection?.Invoke() == false)
+            return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.AuthenticationRequired, Message: "匹配需要先完成身份认证。");
+        var result = RemoveWaiting(playerId, MatchmakingStates.Cancelled) ?? new(MatchmakingStates.Idle, playerId);
+        if (apply is not null) await apply(result, null).ConfigureAwait(false);
+        return result;
     }
 
     public async ValueTask RemoveDisconnectedAsync(string playerId, CancellationToken cancellationToken)
     {
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            playerId = PlayerIdentityService.NormalizeHandle(playerId);
-            if (connections?.IsConnected(playerId) == false
-                && waiting.Find(candidate => candidate.PlayerId == playerId) is { } entry)
-                Remove(entry);
-        }
-        finally { gate.Release(); }
+        playerId = PlayerIdentityService.NormalizeHandle(playerId);
+        using var account = await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
+        if (connections?.IsConnected(playerId) == false) ForgetWaiting(playerId);
     }
 
-    private async ValueTask<MatchmakingQueueResult?> TryMatchAsync(int playerIndex, DateTimeOffset now,
-        CancellationToken cancellationToken)
+    public void ForgetWaiting(string playerId) => RemoveWaiting(playerId, MatchmakingStates.Idle);
+
+    public bool IsWaiting(string playerId)
     {
-        if (waiting.Count < 2) return null;
+        lock (gate) return waiting.Any(entry => entry.PlayerId == playerId);
+    }
+
+    private MatchmakingQueueResult? RemoveWaiting(string playerId, string state)
+    {
+        lock (gate)
+        {
+            if (waiting.Find(entry => entry.PlayerId == playerId) is not { } entry) return null;
+            waiting.Remove(entry);
+            var result = new MatchmakingQueueResult(state, playerId);
+            entry.Complete(result);
+            return result;
+        }
+    }
+
+    private async ValueTask RollBackAsync(Entry entry, Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply)
+    {
+        var result = new MatchmakingQueueResult(MatchmakingStates.Idle, entry.PlayerId);
+        lock (gate)
+        {
+            // An earlier request can fail after this account has cancelled and rejoined.
+            if (!waiting.Remove(entry)) return;
+            entry.Complete(result);
+        }
+        if (apply is not null) await apply(result, null).ConfigureAwait(false);
+    }
+
+    private async ValueTask<MatchmakingQueueResult?> TryMatchAsync(Entry player, CancellationToken cancellationToken,
+        Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply, bool rollbackOnFailure = false)
+    {
+        if (canCreateSession?.Invoke() == false || connections?.IsConnected(player.PlayerId) == false) return null;
+        Entry[] opponents;
+        lock (gate) opponents = waiting.Where(entry => entry.PlayerId != player.PlayerId).ToArray();
+        if (opponents.Length == 0) return null;
+
+        var now = clock.GetUtcNow();
         var season = LadderRules.SeasonAt(now).Id;
-        for (var i = 0; i < waiting.Count; i++)
+        var playerRating = await RatingAsync(player).ConfigureAwait(false);
+        var candidates = new List<(Entry Entry, long Difference)>();
+        foreach (var opponent in opponents)
         {
-            var entry = waiting[i];
-            if (entry.Season == season) continue;
-            var standing = await ladder.GetStandingAsync(season, entry.PlayerId, cancellationToken).ConfigureAwait(false);
-            waiting[i] = entry with { Season = season, Rating = standing.Rating };
+            if (connections?.IsConnected(opponent.PlayerId) == false) continue;
+            var opponentRating = await RatingAsync(opponent).ConfigureAwait(false);
+            var firstQueued = player.QueuedAt < opponent.QueuedAt ? player.QueuedAt : opponent.QueuedAt;
+            if (CanPair(playerRating, opponentRating, now - firstQueued))
+                candidates.Add((opponent, Math.Abs((long)playerRating - opponentRating)));
         }
 
-        var player = waiting[playerIndex];
-        // A new entrant can pair with someone whose waiting time already widened the range.
-        var opponent = waiting.Where(entry => entry.PlayerId != player.PlayerId
-                && connections?.IsConnected(entry.PlayerId) != false
-                && CanPair(player.Rating, entry.Rating, now - (player.QueuedAt < entry.QueuedAt ? player.QueuedAt : entry.QueuedAt)))
-            .MinBy(entry => Math.Abs((long)player.Rating - entry.Rating));
-        if (opponent is null) return null;
+        foreach (var (opponent, _) in candidates.OrderBy(candidate => candidate.Difference))
+        {
+            using var accounts = sessions.AccountOperations.TryBegin(player.PlayerId, opponent.PlayerId);
+            if (accounts is null || connections?.IsConnected(player.PlayerId) == false
+                || connections?.IsConnected(opponent.PlayerId) == false) continue;
+            lock (gate)
+                if (!waiting.Contains(player) || !waiting.Contains(opponent)) continue;
 
-        var roomId = (roomIdFactory?.Invoke() ?? RoomCodeGenerator.NewRoomId()).Trim().ToUpperInvariant();
-        var options = MatchSessionOptions.ForRanked(opponent.PlayerId, player.PlayerId) with
-        {
-            MatchmakingDecks = MatchmakingQueueResult.Decks(opponent.PlayerId, opponent.Deck, player.PlayerId, player.Deck)
-        };
-        try
-        {
-            var room = await sessions.CreatePairAsync(roomId, options, opponent.PlayerId, player.PlayerId, cancellationToken)
-                .ConfigureAwait(false);
-            Remove(player);
-            Remove(opponent);
-            return new(MatchmakingStates.Matched, player.PlayerId, roomId, opponent.PlayerId, room.Second, room.First)
+            try
             {
-                Room = room.Session
-            };
-        }
-        catch (PairedSeatWriteException exception)
-        {
-            Remove(player);
-            Remove(opponent);
-            return new(MatchmakingStates.Rejected, player.PlayerId, OpponentPlayerId: opponent.PlayerId)
+                var roomId = (roomIdFactory?.Invoke() ?? RoomCodeGenerator.NewRoomId()).Trim().ToUpperInvariant();
+                using var room = await sessions.RoomOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
+                var options = MatchSessionOptions.ForRanked(opponent.PlayerId, player.PlayerId) with
+                {
+                    MatchmakingDecks = player.DecksWith(opponent)
+                };
+                PairedRoom paired;
+                try
+                {
+                    paired = await sessions.CreatePairAsync(roomId, options, opponent.PlayerId, player.PlayerId,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch (MatchSessionException exception) when (exception.Code == ErrorCodes.ServerBusy)
+                {
+                    return null;
+                }
+                var (session, opponentSession, playerSession) = paired;
+                var match = new MatchmakingQueueResult(MatchmakingStates.Matched, player.PlayerId, roomId,
+                    opponent.PlayerId, playerSession, opponentSession);
+                lock (gate)
+                {
+                    waiting.Remove(player);
+                    waiting.Remove(opponent);
+                    player.Complete(match);
+                    opponent.Complete(new(MatchmakingStates.Matched, opponent.PlayerId, roomId,
+                        player.PlayerId, opponentSession, playerSession));
+                }
+                if (apply is not null) await apply(match, session).ConfigureAwait(false);
+                return match with { CreatedMatch = true };
+            }
+            catch (PairedSeatWriteException)
             {
-                SeatFailure = exception
-            };
+                var rejected = new MatchmakingQueueResult(MatchmakingStates.Rejected, player.PlayerId,
+                    OpponentPlayerId: opponent.PlayerId, ErrorCode: ErrorCodes.MatchmakingFailed,
+                    Message: "双人房间入座失败，请重新排队。");
+                lock (gate)
+                {
+                    waiting.Remove(player);
+                    waiting.Remove(opponent);
+                    player.Complete(rejected);
+                    opponent.Complete(rejected with { PlayerId = opponent.PlayerId, OpponentPlayerId = player.PlayerId });
+                }
+                if (apply is not null) await apply(rejected, null).ConfigureAwait(false);
+                return rejected;
+            }
+            catch when (rollbackOnFailure)
+            {
+                // Remove the rejected admission before the background worker can pair it again.
+                await RollBackAsync(player, apply).ConfigureAwait(false);
+                throw;
+            }
         }
-    }
+        return null;
 
-    private void Remove(Entry entry)
-    {
-        waiting.Remove(entry);
-        entry.Lease?.Dispose();
+        async ValueTask<int> RatingAsync(Entry entry) => entry.Season == season ? entry.Rating
+            : (await ladder.GetStandingAsync(season, entry.PlayerId, cancellationToken).ConfigureAwait(false)).Rating;
     }
 
     private static bool CanPair(int rating, int opponentRating, TimeSpan wait)

@@ -56,17 +56,16 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.DeckLimit, result.ErrorCode);
         Assert.Equal("Name", Assert.Single(await store.ListAsync("alice", default), deck => deck.Id == "deck-0").Name);
 
-        var lockState = new InMemoryDeckQueueLock();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
-        var quick = new InMemoryMatchmakingQueue(registry, () => "DECK-QUEUE", deckQueueLock: lockState);
-        var alice = DeckHub("alice", store, lockState, quick);
-        var bob = DeckHub("bob", store, lockState, quick);
+        var quick = new InMemoryMatchmakingQueue(registry, () => "DECK-QUEUE");
+        var alice = DeckHub("alice", store, registry, quick);
+        var bob = DeckHub("bob", store, registry, quick);
         Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
         Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("deck-0", "blocked")])).ErrorCode);
         Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
         Assert.True((await alice.SaveDecks([Deck("deck-0", "after-match")])).Accepted);
 
-        var carol = DeckHub("carol", store, lockState, quick);
+        var carol = DeckHub("carol", store, registry, quick);
         Assert.Equal(MatchmakingStates.Queued, (await carol.EnqueueMatchmaking("carol", await QueueDeckAsync())).State);
         Assert.Equal(ErrorCodes.DeckLocked, (await carol.DeleteDeck("deck-0")).ErrorCode);
         Assert.Equal(MatchmakingStates.Cancelled, (await carol.CancelMatchmaking("carol")).State);
@@ -74,10 +73,10 @@ public sealed partial class GameHubJoinTests
 
         var rankedStore = new InMemoryMatchResultStore();
         var ranked = new RankedMatchmakingQueue(registry, rankedStore, TimeProvider.System,
-            roomIdFactory: () => "RANKED-DECK-QUEUE", deckQueueLock: lockState);
+            roomIdFactory: () => "RANKED-DECK-QUEUE");
         Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
         Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelMatchmaking("alice")).State);
-        alice = DeckHub("alice", store, lockState, quick, ranked);
+        alice = DeckHub("alice", store, registry, quick, ranked);
         Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
         Assert.Equal(MatchmakingStates.Queued, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
         Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("deck-0", "while-queued")])).ErrorCode);
@@ -89,11 +88,9 @@ public sealed partial class GameHubJoinTests
     public async Task AccountDeckWriteAndQueueEntryAreMutuallyExclusive()
     {
         var store = new BlockingAccountDeckStore(new InMemoryAccountDeckStore());
-        var lockState = new InMemoryDeckQueueLock();
-        var quick = new InMemoryMatchmakingQueue(
-            new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance),
-            () => "DECK-EDIT-RACE", deckQueueLock: lockState);
-        var hub = DeckHub("alice", store, lockState, quick);
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var quick = new InMemoryMatchmakingQueue(registry, () => "DECK-EDIT-RACE");
+        var hub = DeckHub("alice", store, registry, quick);
 
         var save = hub.SaveDecks([Deck("race")]);
         await store.SaveStarted.Task;
@@ -110,11 +107,10 @@ public sealed partial class GameHubJoinTests
     public async Task QuickMatchCreationFailureLeavesOpponentQueuedAndCancellable()
     {
         var store = new InMemoryAccountDeckStore();
-        var lockState = new InMemoryDeckQueueLock();
-        var queue = new InMemoryMatchmakingQueue(new FailingQuickMatchRegistry(),
-            () => "FAILED-ROOM", deckQueueLock: lockState);
-        var alice = DeckHub("alice", store, lockState, queue);
-        var bob = DeckHub("bob", store, lockState, queue);
+        var registry = new FailingQuickMatchRegistry();
+        var queue = new InMemoryMatchmakingQueue(registry, () => "FAILED-ROOM");
+        var alice = DeckHub("alice", store, registry, queue);
+        var bob = DeckHub("bob", store, registry, queue);
 
         Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
         Assert.Equal(MatchmakingStates.Rejected, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
@@ -135,11 +131,11 @@ public sealed partial class GameHubJoinTests
         Assert.Empty((await hub.ListMyDecks()).Decks);
     }
 
-    private static GameHub DeckHub(string handle, IAccountDeckStore store, IDeckQueueLock? queueLock = null,
+    private static GameHub DeckHub(string handle, IAccountDeckStore store, IMatchSessionRegistry? registry = null,
         IMatchmakingQueue? matchmakingQueue = null, RankedMatchmakingQueue? rankedQueue = null)
     {
         var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), handle,
-            accountDeckStore: store, deckQueueLock: queueLock, matchmakingQueue: matchmakingQueue,
+            registry, accountDeckStore: store, matchmakingQueue: matchmakingQueue,
             rankedQueue: rankedQueue,
             authenticatedHandle: handle);
         if (handle != "guest")
@@ -184,6 +180,9 @@ public sealed partial class GameHubJoinTests
 
     private sealed class FailingQuickMatchRegistry : IMatchSessionRegistry
     {
+        public AccountOperations AccountOperations { get; } = new();
+        public RoomOperations RoomOperations { get; } = new();
+
         public ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken) =>
             ValueTask.FromResult<IMatchSession?>(null);
 

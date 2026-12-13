@@ -28,119 +28,6 @@ public interface IAccountDeckStore
     ValueTask<DeleteDeckResultDto> DeleteAsync(string accountHandle, string deckId, CancellationToken cancellationToken);
 }
 
-public interface IDeckQueueLock
-{
-    ValueTask<IDisposable?> TryEnterEditAsync(string accountHandle, CancellationToken cancellationToken);
-    ValueTask<IDisposable> EnterQueueAsync(string accountHandle, CancellationToken cancellationToken);
-}
-
-public sealed class InMemoryDeckQueueLock : IDeckQueueLock
-{
-    private sealed class State
-    {
-        public int QueueCount;
-        public bool Editing;
-        public TaskCompletionSource EditCompleted { get; set; } = CompletedSource();
-    }
-
-    private sealed class Lease(Action release) : IDisposable
-    {
-        private Action? releaseAction = release;
-        public void Dispose() => Interlocked.Exchange(ref releaseAction, null)?.Invoke();
-    }
-
-    private readonly SemaphoreSlim gate = new(1, 1);
-    private readonly Dictionary<string, State> states = new(StringComparer.Ordinal);
-
-    public async ValueTask<IDisposable?> TryEnterEditAsync(string accountHandle, CancellationToken cancellationToken)
-    {
-        var account = Normalize(accountHandle);
-        while (true)
-        {
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            Task waitForEdit;
-            try
-            {
-                var state = GetState(account);
-                if (state.QueueCount > 0) return null;
-                if (!state.Editing)
-                {
-                    state.Editing = true;
-                    state.EditCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                    return new Lease(() => EndEdit(account));
-                }
-                waitForEdit = state.EditCompleted.Task;
-            }
-            finally { gate.Release(); }
-            await waitForEdit.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    public async ValueTask<IDisposable> EnterQueueAsync(string accountHandle, CancellationToken cancellationToken)
-    {
-        var account = Normalize(accountHandle);
-        while (true)
-        {
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            Task waitForEdit;
-            try
-            {
-                var state = GetState(account);
-                if (!state.Editing)
-                {
-                    state.QueueCount++;
-                    return new Lease(() => EndQueue(account));
-                }
-                waitForEdit = state.EditCompleted.Task;
-            }
-            finally { gate.Release(); }
-            await waitForEdit.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private State GetState(string account) => states.TryGetValue(account, out var state)
-        ? state : states[account] = new State();
-
-    private void EndEdit(string account)
-    {
-        gate.Wait();
-        try
-        {
-            if (!states.TryGetValue(account, out var state) || !state.Editing) return;
-            state.Editing = false;
-            state.EditCompleted.TrySetResult();
-            RemoveIfUnused(account, state);
-        }
-        finally { gate.Release(); }
-    }
-
-    private void EndQueue(string account)
-    {
-        gate.Wait();
-        try
-        {
-            if (!states.TryGetValue(account, out var state) || state.QueueCount == 0) return;
-            state.QueueCount--;
-            RemoveIfUnused(account, state);
-        }
-        finally { gate.Release(); }
-    }
-
-    private void RemoveIfUnused(string account, State state)
-    {
-        if (state.QueueCount == 0 && !state.Editing) states.Remove(account);
-    }
-
-    private static TaskCompletionSource CompletedSource()
-    {
-        var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        source.SetResult();
-        return source;
-    }
-
-    private static string Normalize(string handle) => PlayerIdentityService.NormalizeHandle(handle);
-}
-
 public static class AccountDeckValidation
 {
     public static DeckValidationResult Validate(DeckDto deck, IReadOnlySet<string> cardNumbers)
@@ -279,6 +166,14 @@ public sealed class InMemoryAccountDeckStore : IAccountDeckStore
         {
             if (decks.TryGetValue(Normalize(accountHandle), out var owner)) owner.Remove(id);
             return ValueTask.FromResult(new DeleteDeckResultDto(true, id));
+        }
+    }
+
+    public void RenameAccount(string oldHandle, string newHandle)
+    {
+        lock (gate)
+        {
+            if (decks.Remove(oldHandle, out var owner)) decks[newHandle] = owner;
         }
     }
 

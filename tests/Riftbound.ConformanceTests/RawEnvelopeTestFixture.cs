@@ -19,6 +19,8 @@ internal sealed class RawEnvelopeTestClient : IGameClient
         public List<WsServerMessage> Errors { get; } = [];
         public List<WsServerMessage> OtherMessages { get; } = [];
         public Task Error(WsServerMessage message) { Errors.Add(message); return Task.CompletedTask; }
+        public Task Kicked(KickedDto message) => Task.CompletedTask;
+        public Task RoomClosed(RoomClosedDto message) => Task.CompletedTask;
         public Task Joined(WsServerMessage message) { OtherMessages.Add(message); return Task.CompletedTask; }
         public Task Snapshot(WsServerMessage message) { OtherMessages.Add(message); return Task.CompletedTask; }
         public Task Prompt(WsServerMessage message) { OtherMessages.Add(message); return Task.CompletedTask; }
