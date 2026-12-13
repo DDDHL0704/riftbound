@@ -76,7 +76,8 @@ public sealed partial class GameHub(
     SocialLobby? socialLobby = null,
     AccountOperations? accountOperations = null,
     ISocialStore? socialStore = null,
-    DirectMessageChat? directMessageChat = null) : Hub<IGameClient>
+    DirectMessageChat? directMessageChat = null,
+    IAnnouncementStore? announcements = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
 

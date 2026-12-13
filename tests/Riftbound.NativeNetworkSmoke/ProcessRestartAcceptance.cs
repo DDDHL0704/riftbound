@@ -137,6 +137,7 @@ internal static class ProcessRestartAcceptance
             using var result = new FileStream(Path.Combine(folder, args[0] + ".json"), FileMode.CreateNew);
             await JsonSerializer.SerializeAsync(result, receipt, Json, ct);
             Console.WriteLine(JsonSerializer.Serialize(receipt, Json));
+            await VerifyAnnouncementAsync(url, folder, recover, ct);
             await SealedSeriesNetworkAcceptance.RunAsync(url, Path.Combine(folder, "sealed"), recover ? "recover" : "prepare");
         }
         finally
@@ -144,6 +145,36 @@ internal static class ProcessRestartAcceptance
             foreach (var client in clients) await client.DisposeAsync();
         }
     }
+
+    private static async Task VerifyAnnouncementAsync(string url, string folder, bool recover, CancellationToken ct)
+    {
+        var path = Path.Combine(folder, "announcement.json");
+        using var http = new HttpClient { BaseAddress = new Uri(url) };
+        if (recover)
+        {
+            var original = JsonSerializer.Deserialize<AnnouncementDto>(await File.ReadAllTextAsync(path, ct), Json);
+            var visible = await http.GetFromJsonAsync<AnnouncementDto[]>("/announcements", ct);
+            if (original is null || visible?.Contains(original) != true)
+                throw new InvalidOperationException("The public announcement changed or disappeared after the API restart.");
+            return;
+        }
+
+        const string admin = "restart-announcement-admin";
+        var key = "restart-announcement-key-" + Guid.NewGuid().ToString("N");
+        await using var client = new HubConnectionBuilder().WithUrl(url + "/hubs/game").Build();
+        await client.StartAsync(ct);
+        if (!(await client.InvokeAsync<AuthResultDto>("Register", admin, key, ct)).Authenticated
+            || !(await client.InvokeAsync<AuthResultDto>("SignIn", admin, key, ct)).Authenticated)
+            throw new InvalidOperationException("The announcement test administrator could not sign in.");
+        var posted = await client.InvokeAsync<AdminResultDto<AnnouncementDto>>(
+            "AdminPostAnnouncement", Guid.NewGuid().ToString("N"), "  重启验收公告  ", (DateTimeOffset?)null, ct);
+        var active = await http.GetFromJsonAsync<AnnouncementDto[]>("/announcements", ct);
+        if (!posted.Success || posted.Value is not { Text: "重启验收公告", ExpiresAtUtc: null } announcement
+            || active?.Contains(announcement) != true)
+            throw new InvalidOperationException("The posted announcement was missing from the anonymous response.");
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(announcement, Json), ct);
+    }
+
 }
 
 internal static class SealedSeriesNetworkAcceptance
