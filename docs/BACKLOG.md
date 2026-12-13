@@ -28,6 +28,12 @@
 - [x] 在线玩家、邀请对战和大厅聊天（[#1083](https://github.com/DDDHL0704/riftbound/pull/1083)，已合入）。
 - [ ] 好友与私聊（Hub 接口和验收见 [#1091](https://github.com/DDDHL0704/riftbound/pull/1091)）。
 
+## 排位防作弊（Z 线）
+
+- [ ] 排位限时、掉线判负和双方掉线作废（[#1099](https://github.com/DDDHL0704/riftbound/pull/1099)，分支 `z/ranked-clock`）。
+- [ ] 排位防刷分、管理员作废和封号（[#1100](https://github.com/DDDHL0704/riftbound/pull/1100)，分支 `z/anti-boost`）。
+- [ ] 登录、注册、Hub 和公开 HTTP 频率限制（分支 `z/rate-limits`，待开 PR）。
+
 ## 卡组对战三局两胜（D 线）
 
 - [x] 标准构筑三局两胜（[#1047](https://github.com/DDDHL0704/riftbound/pull/1047)，L2 全绿并已合入）。待确认：正式标准赛先后手与选战场的相对顺序。暂用官方开局测试说明的先确定先后手，再暗选战场流程。

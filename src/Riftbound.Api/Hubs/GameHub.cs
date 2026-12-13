@@ -77,7 +77,8 @@ public sealed partial class GameHub(
     AccountOperations? accountOperations = null,
     ISocialStore? socialStore = null,
     DirectMessageChat? directMessageChat = null,
-    IAnnouncementStore? announcements = null) : Hub<IGameClient>
+    IAnnouncementStore? announcements = null,
+    InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
 
@@ -589,10 +590,55 @@ public sealed partial class GameHub(
         string handle, string operation, Func<PlayerIdentityService, CancellationToken, ValueTask<PlayerIdentityResult>> authenticate)
     {
         var status = "Error";
+        var retryAfterSeconds = 0;
+        var normalizedHandle = PlayerIdentityService.NormalizeHandle(handle);
+        var ip = AntiCheatHubFilter.ClientIp(Context.GetHttpContext()?.Connection.RemoteIpAddress);
+        InMemoryAntiCheatRateLimiter.RegistrationReservation? registration = null;
         try
         {
+            if (operation == nameof(Register) && antiCheatRateLimiter is not null)
+            {
+                registration = antiCheatRateLimiter.ReserveRegistration(ip, out retryAfterSeconds);
+                if (registration is null)
+                {
+                    status = ErrorCodes.RateLimited;
+                    return new AuthResultDto(false, status, normalizedHandle)
+                    {
+                        RetryAfterSeconds = retryAfterSeconds
+                    };
+                }
+            }
+
+            if (operation == nameof(SignIn) && antiCheatRateLimiter is not null)
+            {
+                retryAfterSeconds = antiCheatRateLimiter.LoginRetryAfterSeconds(normalizedHandle, ip);
+                if (retryAfterSeconds > 0)
+                {
+                    status = ErrorCodes.RateLimited;
+                    return new AuthResultDto(false, status, normalizedHandle)
+                    {
+                        RetryAfterSeconds = retryAfterSeconds
+                    };
+                }
+            }
+
             var result = await AuthenticateConnectionAsync(handle, authenticate);
             status = result.Status;
+            if (operation == nameof(Register)) registration?.Complete(result.Authenticated);
+            if (operation == nameof(SignIn) && antiCheatRateLimiter is not null
+                && result.Status is (nameof(PlayerIdentityStatus.WrongKey) or nameof(PlayerIdentityStatus.UnknownHandle)))
+            {
+                retryAfterSeconds = antiCheatRateLimiter.RecordLoginFailure(normalizedHandle, ip);
+                if (retryAfterSeconds > 0)
+                {
+                    status = ErrorCodes.RateLimited;
+                    return new AuthResultDto(false, status, normalizedHandle)
+                    {
+                        RetryAfterSeconds = retryAfterSeconds
+                    };
+                }
+            }
+
             if (operation == nameof(SignIn) && result.Authenticated)
                 Context.Items[SignedInItemKey] = true;
             return result;
@@ -601,6 +647,7 @@ public sealed partial class GameHub(
         {
             logger?.LogInformation("Account {Operation} for {PlayerId}: {Status}",
                 operation, PlayerIdentityService.NormalizeHandle(handle), status);
+            registration?.Dispose();
         }
     }
 

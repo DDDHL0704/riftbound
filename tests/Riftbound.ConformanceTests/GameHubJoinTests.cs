@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Riftbound.Api;
 using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -17775,7 +17776,8 @@ public sealed partial class GameHubJoinTests
         TimeProvider? clock = null,
         SocialLobby? socialLobby = null,
         ISocialStore? socialStore = null,
-        DirectMessageChat? directMessageChat = null)
+        DirectMessageChat? directMessageChat = null,
+        InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null)
     {
         clients.EventViewer = authenticatedHandle?.Trim();
         return new GameHub(registry ?? new InMemoryMatchSessionRegistry(
@@ -17796,7 +17798,8 @@ public sealed partial class GameHubJoinTests
             clock: clock,
             socialLobby: socialLobby,
             socialStore: socialStore,
-            directMessageChat: directMessageChat)
+            directMessageChat: directMessageChat,
+            antiCheatRateLimiter: antiCheatRateLimiter)
         {
             Clients = clients,
             Groups = groups,
