@@ -20,7 +20,7 @@ public sealed class DevelopmentResumeTests
 
         var journal = new TestJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
-        var resumedState = seeded.State with { RoomId = "new-room", RuleInputs = RuleInputIdentity.Current };
+        var resumedState = seeded.State with { RoomId = "NEW-ROOM", RuleInputs = RuleInputIdentity.Current };
         var resumed = await registry.CreateDevelopmentResumeAsync("new-room", resumedState, default);
         var firstSeat = await resumed.EnsurePlayerAsync("dhl", default);
         var secondSeat = await resumed.EnsurePlayerAsync("zzy", default);
