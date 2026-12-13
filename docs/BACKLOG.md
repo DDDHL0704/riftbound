@@ -19,6 +19,10 @@
 
 - [ ] 排位匹配、月度天梯和个人资料。接口和前端对接示例见 [#1076](https://github.com/DDDHL0704/riftbound/pull/1076)，分支 `y/ladder-profile`。
 
+## 首页服务端（H 线）
+
+- [ ] 公开首页概况、月度排位传奇和公告。接口见 [#1098](https://github.com/DDDHL0704/riftbound/pull/1098)，待统筹审阅。
+
 ## 大厅社交服务端（S 线）
 
 - [x] 在线玩家、邀请对战和大厅聊天（[#1083](https://github.com/DDDHL0704/riftbound/pull/1083)，已合入）。
