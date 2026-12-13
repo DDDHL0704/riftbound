@@ -6,4 +6,4 @@ public sealed record LegendStatsDto(string Season, int TotalMatches, IReadOnlyLi
 public sealed record LegendMatchDto(string RoomId, DateTimeOffset FinishedAtUtc, IReadOnlyList<LegendMatchPlayerDto> Players);
 public sealed record LegendMatchPlayerDto(string PlayerId, string? LegendCardNo, bool Won, int? RatingDelta);
 
-public sealed record AnnouncementDto(long Id, string Text, DateTimeOffset CreatedAtUtc, DateTimeOffset? ExpiresAtUtc);
+public sealed record AnnouncementDto(long Id, string Text, long CreatedAtUtc, long? ExpiresAtUtc);

@@ -76,6 +76,6 @@ public sealed class PostgresAnnouncementStore(NpgsqlDataSource dataSource) : IAn
     }
 
     private static AnnouncementDto ReadAnnouncement(NpgsqlDataReader reader) =>
-        new(reader.GetInt64(0), reader.GetString(1), reader.GetFieldValue<DateTimeOffset>(2),
-            reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3));
+        new(reader.GetInt64(0), reader.GetString(1), reader.GetFieldValue<DateTimeOffset>(2).ToUnixTimeMilliseconds(),
+            reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3).ToUnixTimeMilliseconds());
 }
