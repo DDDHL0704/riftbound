@@ -77,6 +77,7 @@ public sealed partial class GameHub(
     AccountOperations? accountOperations = null,
     ISocialStore? socialStore = null,
     DirectMessageChat? directMessageChat = null,
+    IAnnouncementStore? announcements = null,
     RankedMatchClock? rankedClock = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
@@ -1511,6 +1512,13 @@ public sealed partial class GameHub(
                 await rankedClock.PublishCheckAsync(rankedClockCheck).ConfigureAwait(false);
             await SendError(roomId, normalizedPlayerId, 0, ex);
             return FailureReceipt("服务端未能接收命令，已返回错误。", ErrorCodeFor(ex), "FAILED");
+        }
+        catch (OperationCanceledException)
+        {
+            matchParticipants.Dispose();
+            if (rankedClockCheck is not null && rankedClock is not null)
+                await rankedClock.PublishCheckAsync(rankedClockCheck).ConfigureAwait(false);
+            throw;
         }
 
         if (!result.Accepted)

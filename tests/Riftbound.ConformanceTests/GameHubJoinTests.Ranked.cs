@@ -34,6 +34,55 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task RankedTimeoutPushesTerminalAndRatingAfterSubmittingConnectionCancels()
+    {
+        const string roomId = "RANKED-DISCONNECT-BEFORE-PUSH";
+        using var disconnected = new CancellationTokenSource();
+        var journal = new MatchClockTests.Journal((entry, _) =>
+        {
+            if (entry.RoomId == roomId && entry.Events.Any(gameEvent => gameEvent.Kind == "MATCH_WON"))
+                disconnected.Cancel();
+            return Task.CompletedTask;
+        });
+        var clock = new LadderTests.TestClock(DateTimeOffset.Parse("2026-12-11T00:00:00Z"));
+        var engine = new CoreRuleEngine();
+        var store = new InMemoryMatchResultStore();
+        var registry = new InMemoryMatchSessionRegistry(engine, journal, NoopMatchRecoveryStore.Instance,
+            NoopMatchPlayerStore.Instance, MatchSessionOptions.ForRanked("alice", "bob"), timeProvider: clock);
+        var session = (MatchSession)await registry.GetOrCreateAsync(roomId,
+            MatchSessionOptions.ForRanked("alice", "bob"), default);
+        var opening = await MatchClockTests.OpenAsync(engine, clock, journal, session,
+            OfficialDeckFormat.ChinaStandard20260724, firstPlayer: "alice", secondPlayer: "bob");
+        var loser = opening.Started.State.ActivePlayerId;
+        var winner = loser == "alice" ? "bob" : "alice";
+        var connections = new PlayerConnections(clock);
+        connections.Register("winner-connection", winner, () => disconnected.Cancel());
+        var clockClients = new RecordingHubClients();
+        var adjudication = new MatchTournamentAdjudicationService(store, clock,
+            result => GameHub.PublishRankedResultAsync(clockClients, null, result));
+        var rankedClock = new RankedMatchClock(registry, connections, clock,
+            new(TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(2)),
+            adjudication, clockClients, NullLogger<RankedMatchClock>.Instance);
+        var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "winner-connection", registry,
+            matchResultStore: store, playerConnections: connections, authenticatedHandle: winner,
+            clock: clock, rankedClock: rankedClock, connectionAborted: disconnected.Token);
+
+        await hub.JoinRoom(roomId, winner);
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await hub.SubmitIntent(roomId, winner, "after-timeout", CityRaw(new MulliganCommand([]))));
+        Assert.True(disconnected.IsCancellationRequested);
+        var saved = (await store.GetMatchResultAsync(roomId, default))!;
+        Assert.Equal(winner, saved.WinnerPlayerId);
+        Assert.Equal(RankedFinishReasons.Idle, saved.FinishReason);
+        Assert.Contains(clockClients.GroupClient.EventMessages, message =>
+            message.Payload is IReadOnlyList<GameEvent> events
+            && events.Any(gameEvent => gameEvent.Kind == "MATCH_WON"
+                && Equals(gameEvent.Payload.GetValueOrDefault("winnerPlayerId"), winner)));
+        Assert.Equal(2, clockClients.GroupClient.Ratings.Count);
+    }
+
+    [Fact]
     public async Task RankedHubSettlesBothPlayersOnceAndQuickMatchDoesNotChangeRating()
     {
         var clock = new LadderTests.TestClock(DateTimeOffset.Parse("2026-12-11T00:00:00Z"));

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Riftbound.Api;
 using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
@@ -117,6 +118,25 @@ public sealed partial class MatchClockTests
             Assert.False(fixture.Connections.IsInRoom(player, fixture.Session.RoomId)));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EarlierDisconnectDeadlineWinsWhetherBothExpireInOneCheck(bool sameCheck)
+    {
+        var fixture = await RankedFixture.OpenAsync(idle: 300);
+        fixture.Connections.Disconnect("alice");
+        fixture.Time.Advance(30_000);
+        fixture.Connections.Disconnect("bob");
+        fixture.Time.Advance(sameCheck ? 120_000 : 90_000);
+
+        await fixture.Service.CheckAsync(default);
+
+        var result = (await fixture.Results.GetMatchResultAsync(fixture.Session.RoomId, default))!;
+        Assert.Equal("bob", result.WinnerPlayerId);
+        Assert.Equal(RankedFinishReasons.Abandoned, result.FinishReason);
+        Assert.Empty(fixture.Clients.GroupClient.RoomClosedMessages);
+    }
+
     [Fact]
     public async Task FirstDisconnectLossStillAppliesWhenTheOtherPlayerDropsAtTheDeadline()
     {
@@ -192,6 +212,106 @@ public sealed partial class MatchClockTests
         Assert.Null(await fixture.Results.GetMatchResultAsync(frame.RoomId, default));
         Assert.Equal(RankedFinishReasons.BothDisconnected,
             Assert.Single(fixture.Clients.GroupClient.RoomClosedMessages).ReasonCode);
+    }
+
+    [Fact]
+    public async Task StartupQueryFailureDoesNotBlockInMemoryRankedDeadlineChecks()
+    {
+        var fixture = await RankedFixture.OpenAsync(total: 1800, idle: 20);
+        var store = new RankedRoomsStore("unused", failListOnce: true);
+        var service = fixture.NewClockService(fixture.Registry, fixture.Connections, store);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.InitializeAsync(default));
+        fixture.Time.Advance(20_000);
+        await service.CheckAsync(default);
+
+        var result = (await fixture.Results.GetMatchResultAsync(fixture.Session.RoomId, default))!;
+        Assert.Equal(RankedFinishReasons.Idle, result.FinishReason);
+        Assert.Equal(1, store.ListCalls);
+    }
+
+    [Fact]
+    public async Task BrokenSavedRankedRoomIsLoggedOnceAndSkippedAfterTheStartupScan()
+    {
+        var clock = new TestClock();
+        var engine = new CoreRuleEngine();
+        var recovery = new ThrowingRecoveryStore();
+        var registry = new InMemoryMatchSessionRegistry(engine, NoopMatchJournal.Instance, recovery,
+            NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: clock);
+        var connections = new PlayerConnections(clock);
+        var logger = new RecordingRankedClockLogger();
+        var store = new RankedRoomsStore("BROKEN-RANKED-ROOM");
+        var clients = new GameHubJoinTests.RecordingHubClients();
+        var service = new RankedMatchClock(registry, connections, clock,
+            new(TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(2)),
+            new MatchTournamentAdjudicationService(new InMemoryMatchResultStore(), clock), clients,
+            logger, store: store);
+
+        await service.InitializeAsync(default);
+        await service.InitializeAsync(default);
+
+        Assert.Equal(1, store.ListCalls);
+        Assert.Single(logger.Messages, message => message.Contains("BROKEN-RANKED-ROOM", StringComparison.Ordinal));
+        Assert.Null(await registry.FindAsync("BROKEN-RANKED-ROOM", default));
+    }
+
+    [Fact]
+    public async Task SlowRoomJournalDoesNotDelayAnotherExpiredRankedRoom()
+    {
+        const string slowRoomId = "SLOW-RANKED-ROOM";
+        const string fastRoomId = "FAST-RANKED-ROOM";
+        var time = new TestClock();
+        var engine = new CoreRuleEngine();
+        var slowWriteStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var continueSlowWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var journal = new MatchClockTests.Journal(async (entry, cancellationToken) =>
+        {
+            if (entry.RoomId == slowRoomId && entry.Events.Any(gameEvent => gameEvent.Kind == "MATCH_WON"))
+            {
+                slowWriteStarted.TrySetResult();
+                await continueSlowWrite.Task.WaitAsync(cancellationToken);
+            }
+        });
+        var registry = new InMemoryMatchSessionRegistry(engine, journal, NoopMatchRecoveryStore.Instance,
+            NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: time);
+        var slowSession = (MatchSession)await registry.GetOrCreateAsync(slowRoomId,
+            MatchSessionOptions.ForRanked("alice", "bob"), default);
+        var fastSession = (MatchSession)await registry.GetOrCreateAsync(fastRoomId,
+            MatchSessionOptions.ForRanked("carol", "dave"), default);
+        await OpenAsync(engine, time, journal, slowSession, OfficialDeckFormat.ChinaStandard20260724,
+            firstPlayer: "alice", secondPlayer: "bob");
+        await OpenAsync(engine, time, journal, fastSession, OfficialDeckFormat.ChinaStandard20260724,
+            firstPlayer: "carol", secondPlayer: "dave");
+
+        var connections = new PlayerConnections(time);
+        connections.EnterRoom("alice", "alice", slowRoomId);
+        connections.EnterRoom("bob", "bob", slowRoomId);
+        connections.EnterRoom("carol", "carol", fastRoomId);
+        connections.EnterRoom("dave", "dave", fastRoomId);
+        var results = new InMemoryMatchResultStore();
+        var clients = new GameHubJoinTests.RecordingHubClients();
+        var service = new RankedMatchClock(registry, connections, time,
+            new(TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(20), TimeSpan.FromMinutes(2)),
+            new MatchTournamentAdjudicationService(results, time), clients, NullLogger<RankedMatchClock>.Instance);
+
+        time.Advance(20_000);
+        try
+        {
+            await service.CheckAsync(default, awaitNotifications: false);
+            await slowWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var fastResult = await WaitForResultAsync(results, fastRoomId);
+
+            Assert.Equal(MatchStatuses.Finished, fastSession.Status);
+            Assert.Null(await results.GetMatchResultAsync(slowRoomId, default));
+            Assert.NotNull(fastResult.WinnerPlayerId);
+        }
+        finally
+        {
+            continueSlowWrite.TrySetResult();
+        }
+
+        var slowResult = await WaitForResultAsync(results, slowRoomId);
+        Assert.NotNull(slowResult.WinnerPlayerId);
     }
 
     [Fact]
@@ -295,10 +415,20 @@ public sealed partial class MatchClockTests
                 store: store);
     }
 
-    private sealed class RankedRoomsStore(string roomId) : IDevelopmentMatchStore
+    private sealed class RankedRoomsStore(string roomId, bool failListOnce = false) : IDevelopmentMatchStore
     {
+        public int ListCalls { get; private set; }
+
         public ValueTask<IReadOnlyList<string>> ListUnfinishedRankedRoomIdsAsync(CancellationToken cancellationToken) =>
-            ValueTask.FromResult<IReadOnlyList<string>>([roomId]);
+            ListRoomsAsync();
+
+        private ValueTask<IReadOnlyList<string>> ListRoomsAsync()
+        {
+            ListCalls++;
+            if (failListOnce && ListCalls == 1)
+                throw new InvalidOperationException("Ranked room index is temporarily unavailable.");
+            return ValueTask.FromResult<IReadOnlyList<string>>([roomId]);
+        }
 
         public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListUnfinishedForPlayerAsync(string playerId,
             CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<DevelopmentMatchCandidate>>([]);
@@ -324,5 +454,41 @@ public sealed partial class MatchClockTests
 
         public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
             ValueTask.CompletedTask;
+    }
+
+    private static async Task<MatchResultRecord> WaitForResultAsync(InMemoryMatchResultStore results, string roomId)
+    {
+        for (var attempt = 0; attempt < 500; attempt++)
+        {
+            if (await results.GetMatchResultAsync(roomId, default) is { } result) return result;
+            await Task.Delay(TimeSpan.FromMilliseconds(10));
+        }
+        throw new TimeoutException($"Ranked result for {roomId} was not recorded.");
+    }
+
+    private sealed class ThrowingRecoveryStore : IMatchRecoveryStore
+    {
+        public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken) =>
+            ValueTask.FromException<MatchRecoveryFrame?>(new InvalidDataException("Saved room is malformed."));
+    }
+
+    private sealed class RecordingRankedClockLogger : ILogger<RankedMatchClock>
+    {
+        private readonly object gate = new();
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => new Scope();
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            lock (gate) Messages.Add(formatter(state, exception));
+        }
+
+        private sealed class Scope : IDisposable
+        {
+            public void Dispose() { }
+        }
     }
 }

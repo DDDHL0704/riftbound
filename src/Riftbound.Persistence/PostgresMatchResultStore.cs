@@ -6,7 +6,7 @@ using Riftbound.Engine;
 
 namespace Riftbound.Persistence;
 
-public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMatchResultStore, ILadderStore
+public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMatchResultStore, ILadderStore, ILegendStatsStore
 {
     private static readonly JsonSerializerOptions RatingJson = new(JsonSerializerDefaults.Web);
 
