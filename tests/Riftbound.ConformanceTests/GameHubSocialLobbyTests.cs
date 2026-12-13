@@ -201,6 +201,45 @@ public sealed partial class GameHubJoinTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MatchedOpponentCanEnterRoomWhenEnqueuingConnectionCancelsDuringLobbyPush(bool ranked)
+    {
+        var fixture = new SocialLobbyFixture();
+        var (opponent, opponentClients) = await fixture.Register("alice");
+        var queued = await (ranked ? opponent.EnqueueRankedMatchmaking("alice") : opponent.EnqueueMatchmaking("alice"));
+        Assert.Equal(MatchmakingStates.Queued, queued.State);
+        opponentClients.CallerClient.MatchmakingMessages.Clear();
+
+        using var cancellation = new CancellationTokenSource();
+        var cancelDuringLobbyPush = false;
+        var opponentGroup = GameHub.MatchmakingPlayerGroup("alice", ranked);
+        var (entrant, entrantClients, _) = fixture.Connect("bob", connectionAborted: cancellation.Token,
+            routeGroup: group =>
+            {
+                if (cancelDuringLobbyPush && group == SocialLobby.AllAccounts) cancellation.Cancel();
+                return group == opponentGroup ? opponentClients.CallerClient : null;
+            });
+        Assert.True((await entrant.Register("bob", SocialLobbyFixture.Key)).Authenticated);
+        cancelDuringLobbyPush = true;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ranked
+            ? entrant.EnqueueRankedMatchmaking("bob") : entrant.EnqueueMatchmaking("bob"));
+        Assert.Empty(entrantClients.CallerClient.MatchmakingMessages);
+        var matched = Assert.IsType<MatchmakingStatusDto>(Assert.Single(opponentClients.CallerClient.MatchmakingMessages).Payload);
+        Assert.Equal(MatchmakingStates.Matched, matched.State);
+        Assert.Equal("bob", matched.OpponentPlayerId);
+        var roomId = Assert.IsType<string>(matched.RoomId);
+        var seat = Assert.IsType<PlayerSessionDto>(matched.PlayerSession);
+        Assert.Equal("alice", seat.PlayerId);
+
+        await opponent.Reconnect(roomId, "alice", seat.ReconnectToken);
+        var joined = Assert.Single(opponentClients.CallerClient.JoinedMessages);
+        Assert.Equal(roomId, joined.RoomId);
+        Assert.Equal("alice", Assert.IsType<PlayerSessionDto>(joined.Payload).PlayerId);
+    }
+
     [Fact]
     public async Task SocialLobbyReportsBothMatchedPlayersBeforeTheyJoin()
     {
@@ -433,13 +472,15 @@ public sealed partial class GameHubJoinTests
             return queue.MatchWaitingAsync(default, (result, room) => Lobby.ApplyMatchmakingAsync(result, isRanked, room));
         }
 
-        public (GameHub Hub, RecordingHubClients Clients, RecordingGroupManager Groups) Connect(string id, Func<WsServerMessage, Task>? forwardMatchmaking = null)
+        public (GameHub Hub, RecordingHubClients Clients, RecordingGroupManager Groups) Connect(
+            string id, Func<WsServerMessage, Task>? forwardMatchmaking = null,
+            CancellationToken connectionAborted = default, Func<string, IGameClient?>? routeGroup = null)
         {
             var groups = new RecordingGroupManager();
             var clients = new RecordingHubClients(group =>
             {
                 if (group.StartsWith("account:", StringComparison.Ordinal)) InviteGroups.Add(group);
-                return Events;
+                return routeGroup?.Invoke(group) ?? Events;
             }, targets =>
             {
                 ResultGroups.Add(targets);
@@ -450,7 +491,7 @@ public sealed partial class GameHubJoinTests
                 matchmakingQueue: quick, rankedQueue: ranked, publicMatches: publicMatches, matchResultStore: Ladder,
                 socialLobby: Lobby, lobbyChat: chat, ladder: Ladder, clock: Clock)
             {
-                Clients = clients, Groups = groups, Context = new TestHubCallerContext(id, null)
+                Clients = clients, Groups = groups, Context = new TestHubCallerContext(id, null, connectionAborted)
             };
             return (hub, clients, groups);
         }
