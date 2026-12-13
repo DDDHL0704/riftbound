@@ -104,9 +104,20 @@ public sealed partial class GameHub(
         if (!IsSignedInConnection(out var handle) || playerIdentity is null)
             return new(false, ErrorCodes.WrongKey);
 
+        using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, handle);
+        if (!IsSignedInConnection(out _)) return new(false, ErrorCodes.WrongKey);
         var status = await playerIdentity.ChangeKeyAsync(handle, oldAccountKey, newAccountKey, Context.ConnectionAborted);
         if (status == PlayerIdentityStatus.Verified)
-            await DisconnectPlayerAsync(handle, "密码已修改，请重新登录。", Context.ConnectionId);
+        {
+            var disconnected = await ClearQueuesAndRevokeAsync(handle, Context.ConnectionId);
+            operation.Dispose();
+            await KickConnectionsAsync(handle, "密码已修改，请重新登录。", disconnected);
+            if (socialLobby is not null)
+            {
+                using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
+                await socialLobby.RefreshAsync(handle, Clients);
+            }
+        }
         return new(status == PlayerIdentityStatus.Verified, status.ToString());
     }
 
@@ -191,14 +202,7 @@ public sealed partial class GameHub(
                 await issueReports.RenameReporterAsync(oldName, newName, CancellationToken.None);
             if (socialStore is not null)
                 await socialStore.RenamePlayerAsync(oldName, newName, CancellationToken.None);
-            matchmakingQueue?.ForgetWaiting(oldName);
-            rankedQueue?.ForgetWaiting(oldName);
-            if (socialLobby is not null)
-            {
-                using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
-                socialLobby.ClearMatchmaking(oldName);
-            }
-            disconnected = playerConnections?.Revoke(oldName) ?? [];
+            disconnected = await ClearQueuesAndRevokeAsync(oldName);
         }
 
         operation.Dispose();
@@ -230,10 +234,21 @@ public sealed partial class GameHub(
             return new(false, PlayerIdentityStatus.UnknownHandle.ToString());
         }
 
+        using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, normalizedHandle);
+        if (!IsAdmin())
+        {
+            LogAdmin(action, normalizedHandle, ErrorCodes.AdminOnly);
+            return new(false, ErrorCodes.AdminOnly);
+        }
+
         var status = await playerIdentityStore.SetBannedAsync(
             normalizedHandle, banned, banned ? reason : null, Context.ConnectionAborted);
         if (status == PlayerIdentityStatus.Verified && banned)
-            await DisconnectPlayerAsync(normalizedHandle, reason ?? "账号已被封禁。");
+        {
+            var disconnected = await ClearQueuesAndRevokeAsync(normalizedHandle);
+            operation.Dispose();
+            await KickConnectionsAsync(normalizedHandle, reason ?? "账号已被封禁。", disconnected);
+        }
         LogAdmin(action, normalizedHandle, status.ToString());
         return new(status == PlayerIdentityStatus.Verified, status.ToString());
     }
@@ -259,10 +274,21 @@ public sealed partial class GameHub(
             return new(false, PlayerIdentityStatus.UnknownHandle.ToString());
         }
 
+        using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, normalizedHandle);
+        if (!IsAdmin())
+        {
+            LogAdmin("reset-password", normalizedHandle, ErrorCodes.AdminOnly);
+            return new(false, ErrorCodes.AdminOnly);
+        }
+
         var status = await playerIdentityStore.ResetKeyAsync(
             normalizedHandle, PlayerKeyHasher.Hash(key ?? string.Empty), Context.ConnectionAborted);
         if (status == PlayerIdentityStatus.Verified)
-            await DisconnectPlayerAsync(normalizedHandle, "管理员重置了账号密钥，请重新登录。");
+        {
+            var disconnected = await ClearQueuesAndRevokeAsync(normalizedHandle);
+            operation.Dispose();
+            await KickConnectionsAsync(normalizedHandle, "管理员重置了账号密钥，请重新登录。", disconnected);
+        }
         LogAdmin("reset-password", normalizedHandle, status.ToString());
         return new(status == PlayerIdentityStatus.Verified, status.ToString());
     }
@@ -458,8 +484,19 @@ public sealed partial class GameHub(
         return new(true, new(sessions.ActiveCount, max, playerConnections?.ConnectedPlayers().Length ?? 0));
     }
 
-    private Task DisconnectPlayerAsync(string handle, string reason, string? exceptConnectionId = null) =>
-        KickConnectionsAsync(handle, reason, playerConnections?.Revoke(handle, exceptConnectionId) ?? []);
+    // The caller holds the account lock through credential changes and queue cleanup.
+    // OnDisconnected cannot recover the handle after Revoke removes the connection.
+    private async ValueTask<string[]> ClearQueuesAndRevokeAsync(string handle, string? exceptConnectionId = null)
+    {
+        matchmakingQueue?.ForgetWaiting(handle);
+        rankedQueue?.ForgetWaiting(handle);
+        if (socialLobby is not null)
+        {
+            using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
+            socialLobby.ClearMatchmaking(handle);
+        }
+        return playerConnections?.Revoke(handle, exceptConnectionId) ?? [];
+    }
 
     private async Task KickConnectionsAsync(string handle, string reason, string[] connectionIds)
     {
@@ -729,21 +766,20 @@ public sealed partial class GameHub(
         try
         {
             queueResult = await queue.EnqueueAsync(normalizedPlayerId, Context.ConnectionAborted,
-                socialLobby is null ? null : (result, room) => socialLobby.ApplyMatchmakingAsync(result, ranked, room));
+                socialLobby is null ? null : (result, room) => socialLobby.ApplyMatchmakingAsync(result, ranked, room),
+                () => IsCurrentConnectionAuthenticated(out var handle) && handle == normalizedPlayerId);
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or MatchSessionException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Data.Common.DbException)
         {
-            var result = RejectedMatchmakingStatus(
-                normalizedPlayerId,
-                ErrorCodeFor(ex),
-                ex.Message);
-            await SendMatchmakingError(normalizedPlayerId, result);
-            return result;
+            queueResult = new(MatchmakingStates.Rejected, normalizedPlayerId, ErrorCode: ErrorCodeFor(ex),
+                Message: ex is System.Data.Common.DbException ? "服务端暂时无法处理匹配。" : ex.Message);
         }
 
         if (!IsCurrentConnectionAuthenticated(out _))
             return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
 
+        if (socialLobby is not null)
+            await socialLobby.PublishMatchmakingAsync(queueResult, Clients);
         if (queueResult.State == MatchmakingStates.Rejected)
         {
             logger?.LogWarning("Rejected {Mode} matchmaking for {PlayerId} in {RoomId} with {ErrorCode}",
@@ -753,15 +789,24 @@ public sealed partial class GameHub(
             await SendMatchmakingError(normalizedPlayerId, result);
             return result;
         }
-        if (socialLobby is not null)
-            await socialLobby.PublishMatchmakingAsync(queueResult, Clients);
-        await Clients.Caller.Matchmaking(MatchmakingMessage(queueResult, normalizedPlayerId));
-        if (queueResult is { State: MatchmakingStates.Matched, OpponentPlayerId: { } opponent })
+
+        Task callerPush;
+        using (await PlayerOperations.BeginAsync(Context.ConnectionAborted, normalizedPlayerId))
+        {
+            if (!IsCurrentConnectionAuthenticated(out _))
+                return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
+            // Start the send while this result is current. Wait for transport outside the account lock.
+            callerPush = Clients.Caller.Matchmaking(MatchmakingMessage(queueResult.ReadCurrent(), normalizedPlayerId));
+        }
+        await callerPush;
+        if (queueResult is { CreatedMatch: true, OpponentPlayerId: { } opponent })
         {
             await Clients.Group(MatchmakingPlayerGroup(opponent, ranked))
                 .Matchmaking(MatchmakingMessage(queueResult, opponent));
         }
-        return MatchmakingStatusFor(queueResult, normalizedPlayerId);
+        if (!IsCurrentConnectionAuthenticated(out _))
+            return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
+        return MatchmakingStatusFor(queueResult.ReadCurrent(), normalizedPlayerId);
     }
 
     public Task<MatchmakingStatusDto> CancelMatchmaking(string playerId) =>
@@ -796,7 +841,8 @@ public sealed partial class GameHub(
         try
         {
             queueResult = await queue.CancelAsync(normalizedPlayerId, Context.ConnectionAborted,
-                socialLobby is null ? null : (result, room) => socialLobby.ApplyMatchmakingAsync(result, ranked, room));
+                socialLobby is null ? null : (result, room) => socialLobby.ApplyMatchmakingAsync(result, ranked, room),
+                () => IsCurrentConnectionAuthenticated(out var handle) && handle == normalizedPlayerId);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -807,6 +853,9 @@ public sealed partial class GameHub(
             await SendMatchmakingError(normalizedPlayerId, result);
             return result;
         }
+
+        if (queueResult.State == MatchmakingStates.Rejected)
+            return RejectedMatchmakingStatus(normalizedPlayerId, queueResult.ErrorCode!, queueResult.Message!);
 
         await Groups.RemoveFromGroupAsync(
             Context.ConnectionId,
