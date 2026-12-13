@@ -775,6 +775,13 @@ public sealed partial class GameHub(
                 Message: ex is System.Data.Common.DbException ? "服务端暂时无法处理匹配。" : ex.Message);
         }
 
+        // Both seats are committed. Notify the opponent even if this caller has disconnected.
+        if (queueResult is { CreatedMatch: true, OpponentPlayerId: { } opponent })
+        {
+            await Clients.Group(MatchmakingPlayerGroup(opponent, ranked))
+                .Matchmaking(MatchmakingMessage(queueResult, opponent));
+        }
+
         if (!IsCurrentConnectionAuthenticated(out _))
             return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
 
@@ -799,11 +806,6 @@ public sealed partial class GameHub(
             callerPush = Clients.Caller.Matchmaking(MatchmakingMessage(queueResult.ReadCurrent(), normalizedPlayerId));
         }
         await callerPush;
-        if (queueResult is { CreatedMatch: true, OpponentPlayerId: { } opponent })
-        {
-            await Clients.Group(MatchmakingPlayerGroup(opponent, ranked))
-                .Matchmaking(MatchmakingMessage(queueResult, opponent));
-        }
         if (!IsCurrentConnectionAuthenticated(out _))
             return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
         return MatchmakingStatusFor(queueResult.ReadCurrent(), normalizedPlayerId);
