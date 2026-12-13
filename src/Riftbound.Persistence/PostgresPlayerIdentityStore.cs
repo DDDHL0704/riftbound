@@ -87,8 +87,7 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
         {
             var related = await LoadSocialRenameParticipantsAsync(connection, transaction, handle, cancellationToken)
                 .ConfigureAwait(false);
-            foreach (var participant in related.Append(handle).Distinct(StringComparer.Ordinal)
-                .OrderBy(name => Encoding.UTF8.GetBytes(name), Utf8Comparer.Instance))
+            foreach (var participant in SocialPair.OrderForLocks(related.Append(handle)))
             {
                 await using var accountLock = new NpgsqlCommand(
                     "select handle from player_identity where handle=@handle for update", connection, transaction);
@@ -221,14 +220,6 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             handles.Add(reader.GetString(0));
         return handles.ToArray();
-    }
-
-    private sealed class Utf8Comparer : IComparer<byte[]>
-    {
-        public static Utf8Comparer Instance { get; } = new();
-
-        public int Compare(byte[]? left, byte[]? right) =>
-            (left ?? []).AsSpan().SequenceCompareTo(right ?? []);
     }
 
     private static async Task<bool> InsertAsync(NpgsqlConnection connection, string handle, string keyHash, bool isRegistered, CancellationToken cancellationToken)

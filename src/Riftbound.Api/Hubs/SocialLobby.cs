@@ -69,8 +69,6 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     {
         // The queue calls this before releasing either account. A delayed push cannot change these flags.
         using var entry = await EnterAsync(CancellationToken.None);
-        if (result.State == MatchmakingStates.Queued && Status(result.PlayerId) == InMatch)
-            throw new MatchSessionException(ErrorCodes.PlayerBusy, "请先离开当前房间。");
         if (result.OpponentPlayerId is { } opponent)
         {
             ClearMatchmaking(result.PlayerId);

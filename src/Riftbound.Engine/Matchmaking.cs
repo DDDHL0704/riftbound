@@ -107,6 +107,8 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
                 if (isCurrentConnection?.Invoke() == false)
                     return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.AuthenticationRequired, Message: "匹配需要先完成身份认证。");
                 if (connections?.IsConnected(playerId) == false) return new(MatchmakingStates.Idle, playerId);
+                if (await sessions.FindActiveRoomForPlayerAsync(playerId, cancellationToken).ConfigureAwait(false) is not null)
+                    return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.PlayerBusy, Message: "请先离开当前房间。");
                 lock (gate)
                     if (waiting.Find(item => item.PlayerId == playerId) is { } existing) return existing.Current;
 

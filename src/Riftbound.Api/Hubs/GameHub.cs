@@ -789,6 +789,17 @@ public sealed partial class GameHub(
                 Message: ex is System.Data.Common.DbException ? "服务端暂时无法处理匹配。" : ex.Message);
         }
 
+        if (queueResult is { CreatedMatch: true, OpponentPlayerId: { } matchedOpponent })
+        {
+            await Clients.Group(MatchmakingPlayerGroup(matchedOpponent, ranked))
+                .Matchmaking(MatchmakingMessage(queueResult, matchedOpponent));
+        }
+        else if (queueResult is { State: MatchmakingStates.Rejected, OpponentPlayerId: { } affectedOpponent })
+        {
+            await Clients.Group(MatchmakingPlayerGroup(affectedOpponent, ranked))
+                .Matchmaking(MatchmakingMessage(queueResult, affectedOpponent));
+        }
+
         if (!IsCurrentConnectionAuthenticated(out _))
             return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
 
@@ -801,9 +812,6 @@ public sealed partial class GameHub(
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, MatchmakingPlayerGroup(normalizedPlayerId, ranked), Context.ConnectionAborted);
             var result = RejectedMatchmakingStatus(normalizedPlayerId, queueResult.ErrorCode ?? ErrorCodes.ServerBusy, queueResult.Message ?? RoomCapacity.BusyMessage);
             await SendMatchmakingError(normalizedPlayerId, result);
-            if (queueResult.OpponentPlayerId is { } affectedOpponent)
-                await Clients.Group(MatchmakingPlayerGroup(affectedOpponent, ranked))
-                    .Matchmaking(MatchmakingMessage(queueResult, affectedOpponent));
             return result;
         }
 
@@ -816,11 +824,6 @@ public sealed partial class GameHub(
             callerPush = Clients.Caller.Matchmaking(MatchmakingMessage(queueResult.ReadCurrent(), normalizedPlayerId));
         }
         await callerPush;
-        if (queueResult is { CreatedMatch: true, OpponentPlayerId: { } opponent })
-        {
-            await Clients.Group(MatchmakingPlayerGroup(opponent, ranked))
-                .Matchmaking(MatchmakingMessage(queueResult, opponent));
-        }
         if (!IsCurrentConnectionAuthenticated(out _))
             return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
         return MatchmakingStatusFor(queueResult.ReadCurrent(), normalizedPlayerId);

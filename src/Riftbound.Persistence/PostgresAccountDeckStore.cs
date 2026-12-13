@@ -48,38 +48,40 @@ public sealed class PostgresAccountDeckStore(NpgsqlDataSource dataSource) : IAcc
             if (existingOtherCount + unique.Length > DeckLimits.MaximumDecksPerAccount)
                 return new(false, [], ErrorCodes.DeckLimit, "卡组数量已达到上限。");
         }
-        foreach (var deck in unique)
+        var rows = unique.Select(deck => deck with
         {
-            await using var command = new NpgsqlCommand("""
-                insert into account_decks(account_handle, deck_id, name, legend_card_no, champion_card_no,
-                    battlefields, rune_deck, main_deck, sideboard, additional_legend_card_nos, updated_at)
-                values(@account,@id,@name,@legend,@champion,@battlefields,@runes,@main,@sideboard,@additional,@updated)
-                on conflict(account_handle,deck_id) do update set name=excluded.name,
-                    legend_card_no=excluded.legend_card_no, champion_card_no=excluded.champion_card_no,
-                    battlefields=excluded.battlefields, rune_deck=excluded.rune_deck,
-                    main_deck=excluded.main_deck, sideboard=excluded.sideboard,
-                    additional_legend_card_nos=excluded.additional_legend_card_nos, updated_at=excluded.updated_at
-                where account_decks.name is distinct from excluded.name
-                   or account_decks.legend_card_no is distinct from excluded.legend_card_no
-                   or account_decks.champion_card_no is distinct from excluded.champion_card_no
-                   or account_decks.battlefields is distinct from excluded.battlefields
-                   or account_decks.rune_deck is distinct from excluded.rune_deck
-                   or account_decks.main_deck is distinct from excluded.main_deck
-                   or account_decks.sideboard is distinct from excluded.sideboard
-                   or account_decks.additional_legend_card_nos is distinct from excluded.additional_legend_card_nos;
-                """, connection, transaction);
-            command.Parameters.AddWithValue("account", account);
-            command.Parameters.AddWithValue("id", deck.Id);
-            command.Parameters.AddWithValue("name", deck.Name);
-            command.Parameters.AddWithValue("legend", deck.LegendCardNo);
-            command.Parameters.AddWithValue("champion", deck.ChampionCardNo);
-            AddTextArray(command, "battlefields", deck.Battlefields);
-            AddTextArray(command, "runes", deck.RuneDeck);
-            AddTextArray(command, "main", deck.MainDeck);
-            AddTextArray(command, "sideboard", deck.Sideboard);
-            AddTextArray(command, "additional", deck.AdditionalLegendCardNos);
-            command.Parameters.AddWithValue("updated", deck.UpdatedAtUtc == default ? updatedAtUtc : deck.UpdatedAtUtc);
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            UpdatedAtUtc = deck.UpdatedAtUtc == default ? updatedAtUtc : deck.UpdatedAtUtc
+        }).ToArray();
+        await using (var saveCommand = new NpgsqlCommand("""
+            with incoming as (
+                select * from jsonb_to_recordset(@decks) as row_data(
+                    "Id" text, "Name" text, "LegendCardNo" text, "ChampionCardNo" text,
+                    "Battlefields" text[], "RuneDeck" text[], "MainDeck" text[], "Sideboard" text[],
+                    "AdditionalLegendCardNos" text[], "UpdatedAtUtc" timestamptz)
+            )
+            insert into account_decks(account_handle, deck_id, name, legend_card_no, champion_card_no,
+                battlefields, rune_deck, main_deck, sideboard, additional_legend_card_nos, updated_at)
+            select @account, "Id", "Name", "LegendCardNo", "ChampionCardNo", "Battlefields", "RuneDeck",
+                "MainDeck", "Sideboard", "AdditionalLegendCardNos", "UpdatedAtUtc"
+            from incoming
+            on conflict(account_handle,deck_id) do update set name=excluded.name,
+                legend_card_no=excluded.legend_card_no, champion_card_no=excluded.champion_card_no,
+                battlefields=excluded.battlefields, rune_deck=excluded.rune_deck,
+                main_deck=excluded.main_deck, sideboard=excluded.sideboard,
+                additional_legend_card_nos=excluded.additional_legend_card_nos, updated_at=excluded.updated_at
+            where account_decks.name is distinct from excluded.name
+               or account_decks.legend_card_no is distinct from excluded.legend_card_no
+               or account_decks.champion_card_no is distinct from excluded.champion_card_no
+               or account_decks.battlefields is distinct from excluded.battlefields
+               or account_decks.rune_deck is distinct from excluded.rune_deck
+               or account_decks.main_deck is distinct from excluded.main_deck
+               or account_decks.sideboard is distinct from excluded.sideboard
+               or account_decks.additional_legend_card_nos is distinct from excluded.additional_legend_card_nos;
+            """, connection, transaction))
+        {
+            saveCommand.Parameters.AddWithValue("account", account);
+            saveCommand.Parameters.Add("decks", NpgsqlDbType.Jsonb).Value = System.Text.Json.JsonSerializer.Serialize(rows);
+            await saveCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         var result = await ListAsync(connection, transaction, account, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -117,11 +119,6 @@ public sealed class PostgresAccountDeckStore(NpgsqlDataSource dataSource) : IAcc
         var result = new List<DeckDto>();
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) result.Add(ReadDeck(reader));
         return result;
-    }
-
-    private static void AddTextArray(NpgsqlCommand command, string name, IReadOnlyList<string>? values)
-    {
-        command.Parameters.Add(name, NpgsqlDbType.Array | NpgsqlDbType.Text).Value = values?.ToArray() ?? (object)DBNull.Value;
     }
 
     private static string Normalize(string handle) => PlayerIdentityService.NormalizeHandle(handle);

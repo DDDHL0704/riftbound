@@ -44,6 +44,7 @@ internal static class AccountDecksSqlAcceptance
                 throw new InvalidOperationException("Deck limit rejection changed stored rows.");
 
             await CheckConcurrentWritesAsync(dataSource, decks, handle);
+            await CheckConcurrentPairAndRenameAsync(dataSource);
             var deleted = await decks.DeleteAsync(handle, "missing", default);
             if (!deleted.Accepted) throw new InvalidOperationException("Deck delete idempotency failed.");
         }
@@ -98,6 +99,92 @@ internal static class AccountDecksSqlAcceptance
 
         Task<SaveDecksResultDto> Write(string name) =>
             decks.SaveAsync(handle, [new DeckDto("one", name, "", "", [], [], [], [])], DateTimeOffset.UtcNow, token).AsTask();
+    }
+
+    private static async Task CheckConcurrentPairAndRenameAsync(NpgsqlDataSource dataSource)
+    {
+        var prefix = $"pair-rename-{Guid.NewGuid():N}";
+        var firstSeat = prefix + "-b";
+        var secondSeat = prefix + "-a";
+        var renameOwner = prefix + "-c";
+        var renamedOwner = prefix + "-z";
+        var roomId = $"PAIR-{Guid.NewGuid():N}".ToUpperInvariant();
+        var pairApplication = $"pair-{Guid.NewGuid():N}";
+        var renameApplication = $"rename-{Guid.NewGuid():N}";
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var token = deadline.Token;
+        var identity = new PlayerIdentityService(new PostgresPlayerIdentityStore(dataSource));
+        var social = new PostgresSocialStore(dataSource);
+        try
+        {
+            foreach (var handle in new[] { firstSeat, secondSeat, renameOwner })
+                if (!(await identity.RegisterAsync(handle, "pair-rename-account-key", token)).Authenticated)
+                    throw new InvalidOperationException("Could not register the paired-seat and rename race accounts.");
+            await social.RequestFriendAsync(renameOwner, firstSeat, DateTimeOffset.UtcNow, token);
+            await social.RespondFriendAsync(firstSeat, renameOwner, true, token);
+            await social.RequestFriendAsync(renameOwner, secondSeat, DateTimeOffset.UtcNow, token);
+            await social.RespondFriendAsync(secondSeat, renameOwner, true, token);
+
+            await using var pairDataSource = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(dataSource.ConnectionString)
+            {
+                ApplicationName = pairApplication
+            }.ConnectionString);
+            await using var renameDataSource = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(dataSource.ConnectionString)
+            {
+                ApplicationName = renameApplication
+            }.ConnectionString);
+            await using var blocker = await dataSource.OpenConnectionAsync(token);
+            await using var blockerTransaction = await blocker.BeginTransactionAsync(token);
+            await using (var holdSecondSeat = new NpgsqlCommand(
+                "select handle from player_identity where handle=@handle for update", blocker, blockerTransaction))
+            {
+                holdSecondSeat.Parameters.AddWithValue("handle", firstSeat);
+                await holdSecondSeat.ExecuteScalarAsync(token);
+            }
+
+            var sessions = new InMemoryMatchSessionRegistry(new CoreRuleEngine(),
+                new PostgresMatchJournal(pairDataSource), new PostgresMatchRecoveryStore(pairDataSource),
+                new PostgresMatchPlayerStore(pairDataSource));
+            var queue = new InMemoryMatchmakingQueue(sessions, () => roomId);
+            if ((await queue.EnqueueAsync(firstSeat, token)).State != MatchmakingStates.Queued)
+                throw new InvalidOperationException("The first matchmaking account did not enter the queue.");
+            var pairing = queue.EnqueueAsync(secondSeat, token).AsTask();
+            await WaitForLockWaitAsync(dataSource, pairApplication, token);
+
+            var rename = new PostgresPlayerIdentityStore(renameDataSource)
+                .RenameAsync(renameOwner, renamedOwner, token).AsTask();
+            await WaitForLockWaitAsync(dataSource, renameApplication, token);
+            await blockerTransaction.CommitAsync(token);
+
+            var paired = await pairing;
+            var renamed = await rename;
+            if (paired.State != MatchmakingStates.Matched || renamed != PlayerIdentityStatus.Verified)
+                throw new InvalidOperationException("Concurrent paired-seat persistence and account rename must both succeed.");
+        }
+        finally
+        {
+            await using var cleanup = await dataSource.OpenConnectionAsync();
+            await using var command = new NpgsqlCommand("""
+                delete from matches where match_id=@room;
+                delete from player_identity where handle=any(@handles);
+                """, cleanup);
+            command.Parameters.AddWithValue("room", roomId);
+            command.Parameters.AddWithValue("handles", new[] { firstSeat, secondSeat, renameOwner, renamedOwner });
+            await command.ExecuteNonQueryAsync();
+        }
+
+        static async Task WaitForLockWaitAsync(NpgsqlDataSource observer, string application, CancellationToken cancellationToken)
+        {
+            await using var command = observer.CreateCommand("""
+                select exists (
+                    select 1 from pg_stat_activity
+                    where application_name=@application and state='active' and wait_event_type='Lock'
+                )
+                """);
+            command.Parameters.AddWithValue("application", application);
+            while (await command.ExecuteScalarAsync(cancellationToken) is not true)
+                await Task.Delay(TimeSpan.FromMilliseconds(25), cancellationToken);
+        }
     }
 
     private static async Task CheckPairedSeatRollbackAsync(NpgsqlDataSource dataSource)
