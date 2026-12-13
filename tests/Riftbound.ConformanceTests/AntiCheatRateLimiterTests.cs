@@ -67,6 +67,21 @@ public sealed class AntiCheatRateLimiterTests
         using var afterHour = limits.ReserveRegistration("192.0.2.1", out var afterHourWait);
         Assert.NotNull(afterHour);
         Assert.Equal(0, afterHourWait);
+
+        var dailyLimits = CreateLimiter(clock, registrationsPerHour: 5, registrationsPerDay: 2);
+        for (var registrationIndex = 0; registrationIndex < 2; registrationIndex++)
+        {
+            using var reservation = dailyLimits.ReserveRegistration("192.0.2.3", out var wait);
+            Assert.NotNull(reservation);
+            Assert.Equal(0, wait);
+            reservation!.Complete(registered: true);
+        }
+        Assert.Null(dailyLimits.ReserveRegistration("192.0.2.3", out var dailyWait));
+        Assert.InRange(dailyWait, 1, 86400);
+        clock.Advance(TimeSpan.FromDays(1));
+        using var afterDay = dailyLimits.ReserveRegistration("192.0.2.3", out var afterDayWait);
+        Assert.NotNull(afterDay);
+        Assert.Equal(0, afterDayWait);
     }
 
     [Fact]
@@ -81,17 +96,20 @@ public sealed class AntiCheatRateLimiterTests
         Assert.False(limits.TryHubMethod("connection-a", "192.0.2.1", "InvitePlayer").Allowed);
         Assert.True(limits.TryHubMethod("connection-b", "192.0.2.1", "JoinRoom").Allowed);
 
+        var tenSecondLimits = CreateLimiter(clock, hubMethodsPerSecond: 10, hubMethodsPerTenSeconds: 3);
+        Assert.True(tenSecondLimits.TryHubMethod("window", "192.0.2.3", "JoinRoom").Allowed);
+        Assert.True(tenSecondLimits.TryHubMethod("window", "192.0.2.3", "SendChat").Allowed);
+        Assert.True(tenSecondLimits.TryHubMethod("window", "192.0.2.3", "InvitePlayer").Allowed);
+        Assert.False(tenSecondLimits.TryHubMethod("window", "192.0.2.3", "InvitePlayer").Allowed);
+
         var sustained = CreateLimiter(clock, hubMethodsPerSecond: 1, hubMethodsPerTenSeconds: 10,
             disconnectAfter: TimeSpan.FromSeconds(2));
         Assert.True(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Allowed);
         Assert.False(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Disconnect);
-        clock.Advance(TimeSpan.FromMilliseconds(500));
+        clock.Advance(TimeSpan.FromMilliseconds(1100));
+        Assert.True(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Allowed);
         Assert.False(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Disconnect);
-        clock.Advance(TimeSpan.FromMilliseconds(500));
-        Assert.False(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Disconnect);
-        clock.Advance(TimeSpan.FromMilliseconds(500));
-        Assert.False(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Disconnect);
-        clock.Advance(TimeSpan.FromMilliseconds(500));
+        clock.Advance(TimeSpan.FromMilliseconds(900));
         Assert.True(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Disconnect);
     }
 
@@ -157,6 +175,30 @@ public sealed class AntiCheatRateLimiterTests
         var snapshot = new HubInvocationContext(context, services, hub,
             typeof(GameHub).GetMethod(nameof(GameHub.RequestSnapshot))!, []);
         await filter.InvokeMethodAsync(snapshot, Next);
+        Assert.Equal(2, nextCalls);
+    }
+
+    [Fact]
+    public async Task HubConnectionFilterLimitsEachIpAndAllowsOtherIps()
+    {
+        var limits = CreateLimiter(new RateLimitClock(), hubConnectionsPerMinute: 1);
+        var filter = new AntiCheatHubFilter(limits);
+        var hub = new GameHub(new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance));
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var sameIp = new HubLifetimeContext(
+            new RateLimitHubCallerContext("first", IPAddress.Parse("192.0.2.1")), services, hub);
+        var anotherConnection = new HubLifetimeContext(
+            new RateLimitHubCallerContext("second", IPAddress.Parse("192.0.2.1")), services, hub);
+        var anotherIp = new HubLifetimeContext(
+            new RateLimitHubCallerContext("third", IPAddress.Parse("192.0.2.2")), services, hub);
+        var nextCalls = 0;
+        Task Next(HubLifetimeContext _) { nextCalls++; return Task.CompletedTask; }
+
+        await filter.OnConnectedAsync(sameIp, Next);
+        var rejected = await Assert.ThrowsAsync<HubException>(async () =>
+            await filter.OnConnectedAsync(anotherConnection, Next));
+        Assert.Equal(ErrorCodes.RateLimited, rejected.Message);
+        await filter.OnConnectedAsync(anotherIp, Next);
         Assert.Equal(2, nextCalls);
     }
 
