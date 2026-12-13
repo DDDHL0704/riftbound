@@ -82,6 +82,26 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task MovingFromSoloWaitingRoomToAnotherRoomClosesTheOldRoom()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var first = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice"));
+
+        var second = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice"));
+
+        Assert.Null(await fixture.Sessions.FindAsync(first.Match.RoomId, default));
+        Assert.Equal(1, fixture.Sessions.ActiveCount);
+        Assert.Equal(second.Match.RoomId, Assert.Single(await fixture.PublicMatches.ListOpenAsync(default)).RoomId);
+        await alice.LeaveRoom();
+        Assert.Equal(0, fixture.Sessions.ActiveCount);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelRankedMatchmaking("alice")).State);
+    }
+
+    [Fact]
     public async Task SocialLobbyTracksPresenceAcrossTabsQueuesAndRooms()
     {
         var fixture = new SocialLobbyFixture();
