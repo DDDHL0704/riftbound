@@ -11,6 +11,9 @@
 - **旧来源**：旧卡牌父链、共享流程草稿及测试优化分支已逐主题核对并归档；独有行为由上述 M 批次提取。旧战斗伤害换算、支付可达性、甘普朗与有限抵挡三组共享规则已按当前 main 核对并补齐，合入结论与验证证据见 P1；旧引用继续只读归档，来源恢复方式见下方。
 
 - [ ] **平台功能二期（P 线）**。管理后台、对局反馈、房间上限和修改密码的服务端待统筹审阅。网页接口见 [#1086](https://github.com/DDDHL0704/riftbound/pull/1086)。
+  - [ ] 合入后跟进冷恢复与对手改名的竞态。`PostgresMatchRecoveryStore.LoadAsync` 读取席位名后、`GameHub.SubmitCommand` 获得账号预约前，如果对手改名，冷恢复后的终局重试仍可能广播旧名。
+  - [ ] 合入后缩短推送持锁范围。`GameHub.JoinRoom`、`Reconnect`、`AdminEndMatch` 的房间锁覆盖入座、快照或关房推送，`SocialLobby.RefreshAsync` 的大厅锁覆盖全员广播。慢连接会拖住同一房间或大厅的后续操作。
+  - [ ] 合入后更新跨赛季排位积分缓存。`RankedMatchmakingQueue.TryMatchAsync` 读到新赛季积分后未更新队列项，玩家持续配不上对时每轮扫描都会重复查库。
 
 ## 大厅服务端（Y 线）
 
