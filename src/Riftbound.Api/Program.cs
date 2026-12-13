@@ -4,6 +4,7 @@ using Riftbound.CardCatalog;
 using Riftbound.Engine;
 using Riftbound.Persistence;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
@@ -50,6 +51,12 @@ builder.Services.AddCors(options =>
 });
 
 var signalR = builder.Services.AddSignalR();
+var antiCheatRateLimitSettings = AntiCheatRateLimitSettings.From(builder.Configuration);
+builder.Services.AddSingleton(antiCheatRateLimitSettings);
+builder.Services.AddSingleton<InMemoryAntiCheatRateLimiter>();
+builder.Services.AddHostedService<AntiCheatRateLimitCleanupService>();
+builder.Services.AddRateLimiter(options => AntiCheatHttpRateLimiting.Configure(options, antiCheatRateLimitSettings));
+signalR.AddHubOptions<GameHub>(options => options.AddFilter<AntiCheatHubFilter>());
 var redisBackplaneConnectionString = RiftboundOperationalStatus.ResolveRedisBackplaneConnectionString(builder.Configuration);
 var redisBackplaneEnabled = !string.IsNullOrWhiteSpace(redisBackplaneConnectionString);
 if (!string.IsNullOrWhiteSpace(redisBackplaneConnectionString))
@@ -142,6 +149,7 @@ if (devUiDistProvider is not null)
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseRateLimiter();
 
 app.MapGet("/health", (IConfiguration configuration, IHostEnvironment environment, IMatchSessionRegistry sessions) => Results.Ok(
     RiftboundOperationalStatus.Build(configuration, environment, sessions.ActiveCount)));

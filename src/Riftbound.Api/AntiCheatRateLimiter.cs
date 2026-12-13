@@ -1,0 +1,402 @@
+using System.Collections.Generic;
+using System.Net;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.SignalR;
+using Riftbound.Contracts;
+using System.Threading.RateLimiting;
+
+namespace Riftbound.Api;
+
+public sealed record AntiCheatRateLimitSettings(
+    int LoginAccountFailures,
+    int LoginIpFailures,
+    TimeSpan LoginWindow,
+    TimeSpan LoginLock,
+    int RegistrationsPerHour,
+    int RegistrationsPerDay,
+    TimeSpan RegistrationHour,
+    TimeSpan RegistrationDay,
+    int HubConnectionsPerMinute,
+    TimeSpan HubConnectionWindow,
+    int HubMethodsPerSecond,
+    TimeSpan HubMethodSecond,
+    int HubMethodsPerTenSeconds,
+    TimeSpan HubMethodTenSeconds,
+    TimeSpan HubDisconnectAfterExcess,
+    int PublicRequestsPerMinute,
+    TimeSpan PublicRequestWindow)
+{
+    public static AntiCheatRateLimitSettings From(IConfiguration configuration)
+    {
+        var section = configuration.GetSection("Riftbound:AntiCheat");
+        static int Number(IConfigurationSection section, string key, int fallback) => Math.Max(1, section.GetValue(key, fallback));
+        static TimeSpan Duration(IConfigurationSection section, string key, int fallbackSeconds) =>
+            TimeSpan.FromSeconds(Number(section, key, fallbackSeconds));
+        return new(
+            Number(section, "LoginAccountFailures", 5), Number(section, "LoginIpFailures", 20),
+            Duration(section, "LoginWindowSeconds", 900), Duration(section, "LoginLockSeconds", 900),
+            Number(section, "RegistrationsPerHour", 3), Number(section, "RegistrationsPerDay", 10),
+            Duration(section, "RegistrationHourSeconds", 3600), Duration(section, "RegistrationDaySeconds", 86400),
+            Number(section, "HubConnectionsPerMinute", 30), Duration(section, "HubConnectionWindowSeconds", 60),
+            Number(section, "HubMethodsPerSecond", 10), Duration(section, "HubMethodSecondSeconds", 1),
+            Number(section, "HubMethodsPerTenSeconds", 50), Duration(section, "HubMethodTenSeconds", 10),
+            Duration(section, "HubDisconnectAfterExcessSeconds", 60),
+            Number(section, "PublicRequestsPerMinute", 120), Duration(section, "PublicRequestWindowSeconds", 60));
+    }
+}
+
+internal readonly record struct HubRateLimitDecision(bool Allowed, int RetryAfterSeconds, bool Disconnect);
+
+public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRateLimitSettings settings,
+    ILogger<InMemoryAntiCheatRateLimiter>? logger = null)
+{
+    private sealed class FailureBucket
+    {
+        public Queue<long> Failures { get; } = new();
+        public long LockedUntil { get; set; }
+    }
+
+    private sealed class RegistrationBucket
+    {
+        public Queue<long> Hourly { get; } = new();
+        public Queue<long> Daily { get; } = new();
+        public int Pending { get; set; }
+    }
+
+    private sealed class HubConnectionBucket
+    {
+        public Queue<long> Calls { get; } = new();
+        public long? ExcessSince { get; set; }
+    }
+
+    private readonly object gate = new();
+    private readonly Dictionary<string, FailureBucket> loginByAccount = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FailureBucket> loginByIp = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegistrationBucket> registrationsByIp = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Queue<long>> connectionsByIp = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HubConnectionBucket> methodsByConnection = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> lastLogByKey = new(StringComparer.Ordinal);
+    private long lastCleanup;
+
+    public int LoginRetryAfterSeconds(string account, string ip)
+    {
+        lock (gate)
+        {
+            var now = clock.GetTimestamp();
+            CleanupIfDue(now);
+            var accountWait = LockRemaining(loginByAccount.GetValueOrDefault(account), now);
+            var ipWait = LockRemaining(loginByIp.GetValueOrDefault(ip), now);
+            if (accountWait > 0) LogLimited("login", account, "账号");
+            if (ipWait > 0) LogLimited("login", ip, "IP");
+            return Math.Max(accountWait, ipWait);
+        }
+    }
+
+    public int RecordLoginFailure(string account, string ip)
+    {
+        lock (gate)
+        {
+            var now = clock.GetTimestamp();
+            CleanupIfDue(now);
+            var accountWait = AddFailure(loginByAccount, account, settings.LoginAccountFailures, now);
+            var ipWait = AddFailure(loginByIp, ip, settings.LoginIpFailures, now);
+            if (accountWait > 0) LogLimited("login", account, "账号");
+            if (ipWait > 0) LogLimited("login", ip, "IP");
+            return Math.Max(accountWait, ipWait);
+        }
+    }
+
+    private int AddFailure(Dictionary<string, FailureBucket> counters, string key, int limit, long now)
+    {
+        if (!counters.TryGetValue(key, out var bucket)) counters.Add(key, bucket = new());
+        Prune(bucket.Failures, settings.LoginWindow, now);
+        bucket.Failures.Enqueue(now);
+        if (bucket.Failures.Count >= limit)
+            bucket.LockedUntil = Math.Max(bucket.LockedUntil, Add(now, settings.LoginLock));
+        return LockRemaining(bucket, now);
+    }
+
+    private int LockRemaining(FailureBucket? bucket, long now)
+    {
+        if (bucket is null || bucket.LockedUntil <= now) return 0;
+        return SecondsRemaining(bucket.LockedUntil, now);
+    }
+
+    internal RegistrationReservation? ReserveRegistration(string ip, out int retryAfterSeconds)
+    {
+        lock (gate)
+        {
+            var now = clock.GetTimestamp();
+            CleanupIfDue(now);
+            if (!registrationsByIp.TryGetValue(ip, out var bucket)) registrationsByIp.Add(ip, bucket = new());
+            Prune(bucket.Hourly, settings.RegistrationHour, now);
+            Prune(bucket.Daily, settings.RegistrationDay, now);
+            var hourlyWait = bucket.Hourly.Count + bucket.Pending >= settings.RegistrationsPerHour
+                ? ExpiryWait(bucket.Hourly, settings.RegistrationHour, now) : 0;
+            var dailyWait = bucket.Daily.Count + bucket.Pending >= settings.RegistrationsPerDay
+                ? ExpiryWait(bucket.Daily, settings.RegistrationDay, now) : 0;
+            retryAfterSeconds = Math.Max(hourlyWait, dailyWait);
+            if (retryAfterSeconds > 0)
+            {
+                LogLimited("registration", ip, "IP");
+                return null;
+            }
+            // Count in-flight registrations while holding the same lock so parallel requests cannot pass together.
+            bucket.Pending++;
+            return new RegistrationReservation(this, ip);
+        }
+    }
+
+    public bool AllowHubConnection(string ip, out int retryAfterSeconds)
+    {
+        lock (gate)
+        {
+            var now = clock.GetTimestamp();
+            CleanupIfDue(now);
+            if (!connectionsByIp.TryGetValue(ip, out var calls)) connectionsByIp.Add(ip, calls = new());
+            Prune(calls, settings.HubConnectionWindow, now);
+            retryAfterSeconds = calls.Count >= settings.HubConnectionsPerMinute
+                ? ExpiryWait(calls, settings.HubConnectionWindow, now) : 0;
+            if (retryAfterSeconds > 0)
+            {
+                LogLimited("hub-connect", ip, "IP");
+                return false;
+            }
+            calls.Enqueue(now);
+            return true;
+        }
+    }
+
+    internal HubRateLimitDecision TryHubMethod(string connectionId, string ip, string methodName)
+    {
+        lock (gate)
+        {
+            var now = clock.GetTimestamp();
+            CleanupIfDue(now);
+            if (!methodsByConnection.TryGetValue(connectionId, out var bucket)) methodsByConnection.Add(connectionId, bucket = new());
+            Prune(bucket.Calls, settings.HubMethodTenSeconds, now);
+            var recentSecond = bucket.Calls.Count(call => clock.GetElapsedTime(call, now) < settings.HubMethodSecond);
+            var allowed = recentSecond < settings.HubMethodsPerSecond
+                && bucket.Calls.Count < settings.HubMethodsPerTenSeconds;
+            bucket.Calls.Enqueue(now);
+            while (bucket.Calls.Count > settings.HubMethodsPerTenSeconds + 1) bucket.Calls.Dequeue();
+            if (allowed)
+            {
+                bucket.ExcessSince = null;
+                return new(true, 0, false);
+            }
+
+            bucket.ExcessSince ??= now;
+            LogLimited("hub-method", ip, $"连接 {connectionId} 方法 {methodName}");
+            var retryAfter = recentSecond >= settings.HubMethodsPerSecond
+                ? ExpiryWait(bucket.Calls, settings.HubMethodSecond, now)
+                : ExpiryWait(bucket.Calls, settings.HubMethodTenSeconds, now);
+            var disconnect = clock.GetElapsedTime(bucket.ExcessSince.Value, now) >= settings.HubDisconnectAfterExcess;
+            return new(false, Math.Max(1, retryAfter), disconnect);
+        }
+    }
+
+    internal void RemoveConnection(string connectionId)
+    {
+        lock (gate) methodsByConnection.Remove(connectionId);
+    }
+
+    public void LogLimited(string type, string key, string objectType)
+    {
+        lock (gate)
+        {
+            var now = clock.GetTimestamp();
+            CleanupIfDue(now);
+            var logKey = $"{type}:{key}";
+            if (lastLogByKey.TryGetValue(logKey, out var last)
+                && clock.GetElapsedTime(last, now) < TimeSpan.FromMinutes(1)) return;
+            lastLogByKey[logKey] = now;
+            logger?.LogWarning("Rate limit {RateLimitType} for {ObjectType} {Key}", type, objectType, key);
+        }
+    }
+
+    private void CompleteRegistration(string ip, bool registered)
+    {
+        lock (gate)
+        {
+            var now = clock.GetTimestamp();
+            if (!registrationsByIp.TryGetValue(ip, out var bucket)) return;
+            bucket.Pending = Math.Max(0, bucket.Pending - 1);
+            if (registered)
+            {
+                bucket.Hourly.Enqueue(now);
+                bucket.Daily.Enqueue(now);
+            }
+        }
+    }
+
+    private int ExpiryWait(Queue<long> calls, TimeSpan window, long now)
+    {
+        if (calls.Count == 0) return Math.Max(1, (int)Math.Ceiling(window.TotalSeconds));
+        var remaining = window - clock.GetElapsedTime(calls.Peek(), now);
+        return Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+    }
+
+    private void Prune(Queue<long> calls, TimeSpan window, long now)
+    {
+        while (calls.Count > 0 && clock.GetElapsedTime(calls.Peek(), now) >= window) calls.Dequeue();
+    }
+
+    private long Add(long timestamp, TimeSpan duration) =>
+        timestamp + (long)(duration.TotalSeconds * clock.TimestampFrequency);
+
+    private int SecondsRemaining(long deadline, long now) =>
+        Math.Max(1, (int)Math.Ceiling(clock.GetElapsedTime(now, deadline).TotalSeconds));
+
+    private void CleanupIfDue(long now)
+    {
+        if (lastCleanup != 0 && clock.GetElapsedTime(lastCleanup, now) < TimeSpan.FromMinutes(1)) return;
+        lastCleanup = now;
+        // Expired counters are swept periodically so one-off IPs and disconnected connections do not accumulate.
+        CleanupFailures(loginByAccount, settings.LoginWindow, now);
+        CleanupFailures(loginByIp, settings.LoginWindow, now);
+        foreach (var pair in registrationsByIp.ToArray())
+        {
+            Prune(pair.Value.Hourly, settings.RegistrationHour, now);
+            Prune(pair.Value.Daily, settings.RegistrationDay, now);
+            if (pair.Value.Hourly.Count == 0 && pair.Value.Daily.Count == 0 && pair.Value.Pending == 0)
+                registrationsByIp.Remove(pair.Key);
+        }
+        foreach (var pair in connectionsByIp.ToArray())
+        {
+            Prune(pair.Value, settings.HubConnectionWindow, now);
+            if (pair.Value.Count == 0) connectionsByIp.Remove(pair.Key);
+        }
+        foreach (var pair in methodsByConnection.ToArray())
+        {
+            Prune(pair.Value.Calls, settings.HubMethodTenSeconds, now);
+            if (pair.Value.Calls.Count == 0)
+            {
+                pair.Value.ExcessSince = null;
+                methodsByConnection.Remove(pair.Key);
+            }
+        }
+        foreach (var key in lastLogByKey.Where(pair => clock.GetElapsedTime(pair.Value, now) >= TimeSpan.FromMinutes(1))
+                     .Select(pair => pair.Key).ToArray()) lastLogByKey.Remove(key);
+    }
+
+    internal void SweepExpiredCounters()
+    {
+        lock (gate) CleanupIfDue(clock.GetTimestamp());
+    }
+
+    private void CleanupFailures(Dictionary<string, FailureBucket> counters, TimeSpan window, long now)
+    {
+        foreach (var pair in counters.ToArray())
+        {
+            Prune(pair.Value.Failures, window, now);
+            if (pair.Value.Failures.Count == 0 && pair.Value.LockedUntil <= now) counters.Remove(pair.Key);
+        }
+    }
+
+    internal sealed class RegistrationReservation(InMemoryAntiCheatRateLimiter owner, string ip) : IDisposable
+    {
+        private bool completed;
+        public void Complete(bool registered)
+        {
+            if (completed) return;
+            completed = true;
+            owner.CompleteRegistration(ip, registered);
+        }
+        public void Dispose()
+        {
+            if (!completed) Complete(false);
+        }
+    }
+}
+
+internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : IHubFilter
+{
+    public async ValueTask<object?> InvokeMethodAsync(HubInvocationContext invocation,
+        Func<HubInvocationContext, ValueTask<object?>> next)
+    {
+        if (invocation.HubMethodName is not ("Reconnect" or "RequestSnapshot"))
+        {
+            var ip = ClientIp(invocation.Context.GetHttpContext()?.Connection.RemoteIpAddress);
+            var decision = limits.TryHubMethod(invocation.Context.ConnectionId, ip, invocation.HubMethodName);
+            if (!decision.Allowed)
+            {
+                // The filter runs before the Hub method body, leaving application state untouched on rejection.
+                if (decision.Disconnect)
+                {
+                    limits.LogLimited("hub-disconnect", ip,
+                        $"连接 {invocation.Context.ConnectionId} 方法 {invocation.HubMethodName}");
+                    invocation.Context.Abort();
+                }
+                throw new HubException(ErrorCodes.RateLimited);
+            }
+        }
+        return await next(invocation).ConfigureAwait(false);
+    }
+
+    public async Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
+    {
+        var ip = ClientIp(context.Context.GetHttpContext()?.Connection.RemoteIpAddress);
+        if (!limits.AllowHubConnection(ip, out _)) throw new HubException(ErrorCodes.RateLimited);
+        await next(context).ConfigureAwait(false);
+    }
+
+    public async Task OnDisconnectedAsync(HubLifetimeContext context, Exception? exception,
+        Func<HubLifetimeContext, Exception?, Task> next)
+    {
+        try
+        {
+            await next(context, exception).ConfigureAwait(false);
+        }
+        finally
+        {
+            limits.RemoveConnection(context.Context.ConnectionId);
+        }
+    }
+
+    internal static string ClientIp(IPAddress? address) => address?.ToString() ?? "unknown";
+}
+
+public sealed class AntiCheatRateLimitCleanupService(InMemoryAntiCheatRateLimiter limits, TimeProvider clock)
+    : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), clock);
+        while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+            limits.SweepExpiredCounters();
+    }
+}
+
+public static class AntiCheatHttpRateLimiting
+{
+    public static void Configure(RateLimiterOptions options, AntiCheatRateLimitSettings settings)
+    {
+        options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        {
+            // SignalR has separate per-IP connection and per-connection invocation limits.
+            if (context.Request.Path.StartsWithSegments("/hubs/game"))
+                return RateLimitPartition.GetNoLimiter("signalr");
+
+            var ip = AntiCheatHubFilter.ClientIp(context.Connection.RemoteIpAddress);
+            return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = settings.PublicRequestsPerMinute,
+                Window = settings.PublicRequestWindow,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+        });
+        options.OnRejected = (context, _) =>
+        {
+            var ip = AntiCheatHubFilter.ClientIp(context.HttpContext.Connection.RemoteIpAddress);
+            context.HttpContext.RequestServices.GetRequiredService<InMemoryAntiCheatRateLimiter>()
+                .LogLimited("http-public", ip, "IP");
+            context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            context.HttpContext.Response.Headers.RetryAfter =
+                Math.Max(1, (int)Math.Ceiling(settings.PublicRequestWindow.TotalSeconds)).ToString();
+            return ValueTask.CompletedTask;
+        };
+    }
+}
