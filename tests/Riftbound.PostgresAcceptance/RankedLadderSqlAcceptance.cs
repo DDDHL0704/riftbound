@@ -11,6 +11,7 @@ internal static class RankedLadderSqlAcceptance
     {
         var suffix = Guid.NewGuid().ToString("N");
         var room = "SQL-RANKED-" + suffix;
+        var rewindRoom = "SQL-REWIND-RENAME-" + suffix;
         var legacyRoom = "SQL-LEGACY-" + suffix;
         var alice = "alice-" + suffix;
         var bob = "bob-" + suffix;
@@ -82,9 +83,41 @@ internal static class RankedLadderSqlAcceptance
             await results.SetAvatarAsync(alice, null, default);
             Check((await results.GetStandingAsync(december.Id, alice, default)).AvatarCardNo is null, "avatar was not cleared");
 
+            // A rewind-enabled room restores the original result and its event messages into the retry cache.
+            var rewind = await registry.GetOrCreatePlayerRoomAsync(rewindRoom, default);
+            foreach (var player in new[] { alice, bob }) await rewind.EnsurePlayerAsync(player, default);
+            foreach (var player in new[] { alice, bob })
+                Check((await rewind.SubmitDeckAsync(player, "deck", submit, null, default)).Accepted, "rewind deck rejected");
+            foreach (var player in new[] { alice, bob })
+                Check((await rewind.ReadyAsync(player, "ready", null, default)).Accepted, "rewind readiness rejected");
+            var rewindState = rewind.SnapshotFor(bob);
+            var first = rewindState.ActivePlayerId;
+            Check((await rewind.SubmitAsync(first, "mulligan", new MulliganCommand([]), null, default)).Accepted,
+                "rewind first mulligan rejected");
+            var second = first == alice ? bob : alice;
+            Check((await rewind.SubmitAsync(second, "mulligan", new MulliganCommand([]), null, default)).Accepted,
+                "rewind second mulligan rejected");
+            var rewindFinish = await rewind.SubmitAsync(bob, "resign", new SurrenderCommand(), null, default);
+            Check(rewindFinish.Accepted, rewindFinish.ErrorMessage ?? "rewind surrender rejected");
+            await results.RecordMatchResultAsync(MatchResultRecords.FromFinishedState(rewindFinish.State, clock.GetUtcNow()), default);
+
             var identities = new PostgresPlayerIdentityStore(dataSource);
-            Check(await identities.RegisterAsync(alice, PlayerKeyHasher.Hash("ranked-test-account"), default)
-                == PlayerIdentityStatus.Registered, "could not register the account for the rename");
+            const string originalKey = "ranked-test-account";
+            const string replacementKey = "replacement-account-key";
+            var identity = new PlayerIdentityService(identities);
+            Check((await identity.AuthenticateAsync(alice, originalKey, default)).Authenticated, "practice identity claim failed");
+            Check(!await results.TrySetAccountAvatarAsync(alice, deck.LegendCardNo, originalKey, identity, default),
+                "practice identity updated an avatar");
+            // Promote a separate fresh identity through registration before the rename.
+            await using (var clearPractice = dataSource.CreateCommand("delete from player_identity where handle=@handle"))
+            {
+                clearPractice.Parameters.AddWithValue("handle", alice);
+                await clearPractice.ExecuteNonQueryAsync();
+            }
+            Check((await identity.RegisterAsync(alice, originalKey, default)).Authenticated,
+                "could not register the account for the rename");
+            Check(await results.TrySetAccountAvatarAsync(alice, deck.LegendCardNo, originalKey, identity, default),
+                "registered account could not update its avatar");
             var renamed = alice + "-renamed";
             Check(await identities.RenameAsync(alice, renamed, default) == PlayerIdentityStatus.Verified,
                 "could not rename after the match finished");
@@ -103,18 +136,35 @@ internal static class RankedLadderSqlAcceptance
             var replay = await Registry().GetOrCreateAsync(room, default);
             Check(replay.SnapshotFor(alice).Ranked, "historical replay inputs changed during rename");
 
+            Check((await identity.RegisterAsync(alice, replacementKey, default)).Authenticated, "could not reclaim the old handle");
+            Check(!await results.TrySetAccountAvatarAsync(alice, deck.LegendCardNo, originalKey, identity, default)
+                && (await results.GetStandingAsync(december.Id, alice, default)).AvatarCardNo is null
+                && (await results.GetStandingAsync(december.Id, renamed, default)).AvatarCardNo == deck.LegendCardNo,
+                "stale avatar credentials wrote to a different account after rename");
+
+            var coldRewind = await Registry().GetOrCreateAsync(rewindRoom, default);
+            var rewindRetry = await coldRewind.SubmitAsync(bob, "resign", new SurrenderCommand(), null, default);
+            Check(rewindRetry is { Accepted: true, IsDuplicate: true, SuppressDuplicateReplay: true },
+                "cold rewind recovery would broadcast a terminal command with retired handles");
+            var rankedRetry = await replay.SubmitAsync(bob, "resign", new SurrenderCommand(), null, default);
+            Check(rankedRetry is { Accepted: true, IsDuplicate: true, SuppressDuplicateReplay: true },
+                "cold ranked recovery would broadcast a terminal command with retired handles");
+            Check((await results.GetMatchResultAsync(rewindRoom, default))?.WinnerPlayerId == renamed,
+                "cold rewind retry changed the canonical result");
+
             Directory.CreateDirectory(output);
             await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { page, january, archived, legends }));
         }
         finally
         {
             await using var cleanup = dataSource.CreateCommand("""
-                delete from matches where match_id = @room or match_id = @legacy;
+                delete from matches where match_id in (@room, @legacy, @rewind);
                 delete from ladder_standings where player_id in (@alice, @bob, @renamed);
                 delete from player_avatars where player_id in (@alice, @renamed);
                 delete from player_identity where handle in (@alice, @renamed);
                 """);
             cleanup.Parameters.AddWithValue("room", room);
+            cleanup.Parameters.AddWithValue("rewind", rewindRoom);
             cleanup.Parameters.AddWithValue("legacy", legacyRoom);
             cleanup.Parameters.AddWithValue("alice", alice);
             cleanup.Parameters.AddWithValue("bob", bob);

@@ -17999,7 +17999,9 @@ public sealed partial class GameHubJoinTests
     private sealed class RecordingGameClient(
         Action<WsServerMessage>? forwardChat = null,
         Action<WsServerMessage>? forwardPing = null,
-        Func<DirectMessageDto, Task>? forwardDirectMessage = null) : IGameClient
+        Func<DirectMessageDto, Task>? forwardDirectMessage = null,
+        Func<WsServerMessage, Task>? forwardMatchmaking = null,
+        Func<RatingChangeDto, Task>? forwardRating = null) : IGameClient
     {
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
@@ -18029,7 +18031,7 @@ public sealed partial class GameHubJoinTests
         public Task Rating(RatingChangeDto message)
         {
             Ratings.Add(message);
-            return Task.CompletedTask;
+            return forwardRating?.Invoke(message) ?? Task.CompletedTask;
         }
 
         public List<PresenceDto> PresenceMessages { get; } = [];
@@ -18103,14 +18105,15 @@ public sealed partial class GameHubJoinTests
         public Task Matchmaking(WsServerMessage message)
         {
             MatchmakingMessages.Add(message);
-            return Task.CompletedTask;
+            return forwardMatchmaking?.Invoke(message) ?? Task.CompletedTask;
         }
     }
 
     private sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null,
-        Func<IReadOnlyList<string>, IGameClient>? routeGroups = null) : IHubCallerClients<IGameClient>
+        Func<IReadOnlyList<string>, IGameClient>? routeGroups = null,
+        Func<WsServerMessage, Task>? forwardMatchmaking = null) : IHubCallerClients<IGameClient>
     {
-        public RecordingGameClient CallerClient { get; } = new();
+        public RecordingGameClient CallerClient { get; } = new(forwardMatchmaking: forwardMatchmaking);
 
         public RecordingGameClient GroupClient { get; } = new();
 
@@ -18141,19 +18144,19 @@ public sealed partial class GameHubJoinTests
         public IGameClient Users(IReadOnlyList<string> userIds) => GroupClient;
     }
 
-    private sealed class RecordingGroupManager : IGroupManager
+    private sealed class RecordingGroupManager(Func<string, CancellationToken, Task>? beforeAdd = null) : IGroupManager
     {
         public List<(string ConnectionId, string GroupName)> Added { get; } = [];
 
         public List<(string ConnectionId, string GroupName)> Removed { get; } = [];
 
-        public Task AddToGroupAsync(
+        public async Task AddToGroupAsync(
             string connectionId,
             string groupName,
             CancellationToken cancellationToken = default)
         {
+            if (beforeAdd is not null) await beforeAdd(groupName, cancellationToken);
             Added.Add((connectionId, groupName));
-            return Task.CompletedTask;
         }
 
         public Task RemoveFromGroupAsync(
@@ -18192,6 +18195,7 @@ public sealed partial class GameHubJoinTests
     private sealed class FixedMatchSessionRegistry(IMatchSession session) : IMatchSessionRegistry
     {
         public AccountOperations AccountOperations { get; } = new();
+        public RoomOperations RoomOperations { get; } = new();
 
         public ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken)
             => ValueTask.FromResult<IMatchSession?>(session.RoomId == roomId ? session : null);

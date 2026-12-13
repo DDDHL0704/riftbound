@@ -7,46 +7,34 @@ namespace Riftbound.ConformanceTests;
 public sealed class PlatformFeatureStoreTests
 {
     [Fact]
-    public async Task AccountOperationsShareOrdinaryReservationsButWaitForRenameOnlyOnAffectedHandles()
+    public async Task AccountOperationsSerializeNormalizedHandlesAndLeaveOtherAccountsAvailable()
     {
         var operations = new AccountOperations();
-        var aliceFirst = await operations.BeginAsync(default, "alice");
-        var aliceSecond = await operations.BeginAsync(default, "ALICE");
-        var bob = await operations.BeginAsync(default, "bob");
-
-        var rename = operations.BeginRenameAsync("alice", "alice-new", default).AsTask();
-        Assert.False(rename.IsCompleted);
-        aliceFirst.Dispose();
-        Assert.False(rename.IsCompleted);
-        aliceSecond.Dispose();
-        using var aliceRename = await rename.WaitAsync(TimeSpan.FromSeconds(5));
-
-        using var unrelatedBobOperation = await operations.BeginAsync(default, "bob").AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5));
-        var aliceWaiter = operations.BeginAsync(default, "alice-new").AsTask();
-        Assert.False(aliceWaiter.IsCompleted);
-        aliceRename.Dispose();
-        using var afterRename = await aliceWaiter.WaitAsync(TimeSpan.FromSeconds(5));
-        bob.Dispose();
+        using var first = await operations.BeginAsync(default, " Alice ");
+        var second = operations.BeginAsync(default, "alice").AsTask();
+        Assert.False(second.IsCompleted);
+        using var unrelated = await operations.BeginAsync(default, "bob").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        first.Dispose();
+        using var next = await second.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
     public async Task CancelledRenameWaitReleasesItsAccountReservations()
     {
         var operations = new AccountOperations();
-        var inFlight = await operations.BeginAsync(default, "alice");
+        using var inFlight = await operations.BeginAsync(default, "zara");
         using var cancellation = new CancellationTokenSource();
-        var rename = operations.BeginRenameAsync("alice", "alice-new", cancellation.Token).AsTask();
+        var rename = operations.BeginRenameAsync("alice", "zara", cancellation.Token).AsTask();
         Assert.False(rename.IsCompleted);
+        Assert.Null(operations.TryBegin("alice"));
 
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await rename);
-
-        var afterCancellation = await operations.BeginAsync(default, "alice").AsTask()
+        using var afterCancellation = await operations.BeginAsync(default, "alice").AsTask()
             .WaitAsync(TimeSpan.FromSeconds(5));
         afterCancellation.Dispose();
         inFlight.Dispose();
-        using var retryRename = await operations.BeginRenameAsync("alice", "alice-new", default).AsTask()
+        using var retryRename = await operations.BeginRenameAsync("alice", "zara", default).AsTask()
             .WaitAsync(TimeSpan.FromSeconds(5));
     }
 

@@ -55,33 +55,35 @@ public sealed partial class PostgresMatchResultStore
 
     public async ValueTask SetAvatarAsync(string playerId, string? cardNo, CancellationToken cancellationToken)
     {
-        const string upsert = """
-            insert into player_avatars (player_id, card_no) values (@player, @card)
-            on conflict (player_id) do update set card_no = excluded.card_no;
-            """;
-        await using var command = dataSource.CreateCommand(cardNo is null ?
-            "delete from player_avatars where player_id = @player" : upsert);
-        command.Parameters.AddWithValue("player", playerId);
-        if (cardNo is not null) command.Parameters.AddWithValue("card", cardNo);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await WriteAvatarAsync(connection, null, playerId, cardNo, cancellationToken).ConfigureAwait(false);
     }
 
-    public async ValueTask<bool> TrySetAvatarAsync(string playerId, string? cardNo, CancellationToken cancellationToken)
+    public async ValueTask<bool> TrySetAccountAvatarAsync(string playerId, string? cardNo, string accountKey,
+        PlayerIdentityService identity, CancellationToken cancellationToken)
     {
+        if (!PlayerIdentityService.HasValidKey(accountKey)) return false;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await using (var owner = new NpgsqlCommand(
-            "select handle from player_identity where handle=@player and is_registered is true for key share",
-            connection, transaction))
+        // Read the current credential under the row lock. Rename and credential changes must wait for the write.
+        await using (var owner = new NpgsqlCommand("""
+            select key_hash from player_identity
+            where handle=@player and is_registered is true and not banned
+            for share
+            """, connection, transaction))
         {
             owner.Parameters.AddWithValue("player", playerId);
-            if (await owner.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
-            {
-                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                return false;
-            }
+            var currentKeyHash = await owner.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string;
+            if (currentKeyHash != PlayerKeyHasher.Hash(accountKey.Trim())) return false;
         }
+        await WriteAvatarAsync(connection, transaction, playerId, cardNo, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
 
+    private static async Task WriteAvatarAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
+        string playerId, string? cardNo, CancellationToken cancellationToken)
+    {
         const string upsert = """
             insert into player_avatars (player_id, card_no) values (@player, @card)
             on conflict (player_id) do update set card_no = excluded.card_no;
@@ -91,8 +93,6 @@ public sealed partial class PostgresMatchResultStore
         command.Parameters.AddWithValue("player", playerId);
         if (cardNo is not null) command.Parameters.AddWithValue("card", cardNo);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return true;
     }
 
     private static async Task<LadderStanding> FindStandingAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,

@@ -106,7 +106,28 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             validationErrors,
             authoritativeState,
             replayInitialState,
-            spectatorReplayFrame) { OpeningSeed = openingSeed ?? 0, IsDevelopmentResume = metadata.DevelopmentResumeState is not null };
+            spectatorReplayFrame)
+        {
+            OpeningSeed = openingSeed ?? 0,
+            IsDevelopmentResume = metadata.DevelopmentResumeState is not null,
+            CurrentPlayerHandles = authoritativeState?.Status == MatchStatuses.Finished
+                ? await LoadCurrentPlayerHandlesAsync(connection, roomId, cancellationToken).ConfigureAwait(false) : null
+        };
+    }
+
+    private static async Task<IReadOnlyDictionary<string, string>> LoadCurrentPlayerHandlesAsync(
+        NpgsqlConnection connection, string roomId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            select replay_player_id, player_id from match_players
+            where match_id=@room and replay_player_id <> player_id
+            """, connection);
+        command.Parameters.AddWithValue("room", roomId);
+        var handles = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            handles.Add(reader.GetString(0), reader.GetString(1));
+        return handles;
     }
 
     private static async Task<MatchRecoveryMetadata?> LoadMetadataAsync(

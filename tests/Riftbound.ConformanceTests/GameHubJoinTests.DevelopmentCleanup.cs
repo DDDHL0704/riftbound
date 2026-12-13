@@ -157,7 +157,7 @@ public sealed partial class GameHubJoinTests
         Task<IResult> Remove(string roomId, string player = "alice", string key = CleanupFixture.AliceKey,
             string environment = "Development") =>
             DevelopmentMatchEndpoints.RemoveAsync(roomId, new(player), Request(key),
-                new CleanupEnvironment(environment), setup.Identity, services, default);
+                new CleanupEnvironment(environment), setup.Identity, services, setup.Registry, default);
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(bobClients.CallerClient.Errors);
 
         Task<IResult> Remove() => DevelopmentMatchEndpoints.RemoveAsync(roomId, new("alice"),
-            Request(CleanupFixture.AliceKey), environment, setup.Identity, services, default);
+            Request(CleanupFixture.AliceKey), environment, setup.Identity, services, setup.Registry, default);
     }
 
     [Fact]

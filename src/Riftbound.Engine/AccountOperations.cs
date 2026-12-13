@@ -1,147 +1,110 @@
 namespace Riftbound.Engine;
 
-/// <summary>Tracks in-flight work by handle so a rename can move its records together.</summary>
-public sealed class AccountOperations
+/// <summary>Serializes work by key. Operations taking several keys acquire them in ordinal order.</summary>
+public class KeyedOperations(Func<string, string> normalize)
 {
     private readonly object gate = new();
     private readonly Dictionary<string, Entry> entries = new(StringComparer.Ordinal);
 
-    public ValueTask<IDisposable> BeginAsync(CancellationToken cancellationToken, params string[] handles) =>
-        BeginAsync(null, handles, cancellationToken);
-
-    public ValueTask<IDisposable> BeginRenameAsync(string oldHandle, string newHandle, CancellationToken cancellationToken) =>
-        BeginAsync(new object(), [oldHandle, newHandle], cancellationToken);
-
-    // Queue workers skip a pair whose accounts are being renamed and retry on a later tick.
-    public IDisposable? TryBegin(string first, string second) =>
-        TryBegin(null, [first, second], out _);
-
-    private async ValueTask<IDisposable> BeginAsync(object? renameOwner, string[] handles,
-        CancellationToken cancellationToken)
+    public async ValueTask<IDisposable> BeginAsync(CancellationToken cancellationToken, params string[] keys)
     {
-        var keys = handles.Select(PlayerIdentityService.NormalizeHandle).Distinct(StringComparer.Ordinal).ToArray();
-        while (true)
+        cancellationToken.ThrowIfCancellationRequested();
+        var lease = Reserve(keys);
+        var acquired = false;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var operation = TryBegin(renameOwner, keys, out var changed);
-            if (operation is not null) return operation;
-            try
+            foreach (var entry in lease.Entries)
             {
-                await changed!.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await entry.Semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+                lease.Acquired++;
             }
-            catch
-            {
-                if (renameOwner is not null) CancelRename(keys, renameOwner);
-                throw;
-            }
+            acquired = true;
+            return lease;
+        }
+        finally
+        {
+            if (!acquired) lease.Dispose();
         }
     }
 
-    private IDisposable? TryBegin(object? renameOwner, string[] keys, out Task? changed)
+    public IDisposable? TryBegin(params string[] keys)
     {
+        var lease = Reserve(keys);
+        var acquired = false;
+        try
+        {
+            foreach (var entry in lease.Entries)
+            {
+                if (!entry.Semaphore.Wait(0)) return null;
+                lease.Acquired++;
+            }
+            acquired = true;
+            return lease;
+        }
+        finally
+        {
+            if (!acquired) lease.Dispose();
+        }
+    }
+
+    private Lease Reserve(string[] keys)
+    {
+        var ordered = keys.Select(normalize).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var reserved = new Entry[ordered.Length];
+        // This monitor protects only entry lifetimes. No I/O or semaphore wait runs here.
         lock (gate)
         {
-            var existing = keys.Where(entries.ContainsKey).Select(handle => entries[handle]).ToArray();
-            if (existing.Any(entry => entry.RenameOwner is not null && entry.RenameOwner != renameOwner))
+            for (var index = 0; index < ordered.Length; index++)
             {
-                changed = Task.WhenAll(existing.Where(entry => entry.RenameOwner is not null)
-                    .Select(entry => entry.Changed.Task));
-                return null;
+                var key = ordered[index];
+                if (!entries.TryGetValue(key, out var entry)) entries.Add(key, entry = new Entry(key));
+                entry.References++;
+                reserved[index] = entry;
             }
-
-            var accounts = keys.Select(GetOrCreate).ToArray();
-            if (renameOwner is not null && accounts.Any(entry => entry.Count > 0))
-            {
-                var draining = accounts.Where(entry => entry.Count > 0).ToArray();
-                foreach (var entry in accounts)
-                {
-                    entry.RenameOwner = renameOwner;
-                    entry.SignalChange();
-                }
-                changed = Task.WhenAll(draining.Select(entry => entry.Changed.Task));
-                return null;
-            }
-
-            foreach (var entry in accounts)
-            {
-                entry.RenameOwner = renameOwner;
-                entry.Count++;
-            }
-            changed = null;
-            return new Operation(this, keys, renameOwner);
         }
+        return new Lease(this, reserved);
     }
 
-    private Entry GetOrCreate(string handle)
+    private void Release(Entry[] reserved, int acquired)
     {
-        if (!entries.TryGetValue(handle, out var entry)) entries.Add(handle, entry = new Entry());
-        return entry;
-    }
-
-    private void CancelRename(string[] handles, object renameOwner)
-    {
+        for (var index = acquired - 1; index >= 0; index--) reserved[index].Semaphore.Release();
         lock (gate)
         {
-            foreach (var handle in handles)
+            foreach (var entry in reserved)
             {
-                if (!entries.TryGetValue(handle, out var entry) || entry.RenameOwner != renameOwner) continue;
-                entry.RenameOwner = null;
-                if (entry.Count == 0) entries.Remove(handle);
-                entry.SignalChange();
+                if (--entry.References != 0) continue;
+                entries.Remove(entry.Key);
+                entry.Semaphore.Dispose();
             }
         }
     }
 
-    private void End(string[] handles, object? renameOwner)
+    private sealed class Entry(string key)
     {
-        lock (gate)
-        {
-            foreach (var handle in handles)
-            {
-                var entry = entries[handle];
-                entry.Count--;
-                if (renameOwner is not null && entry.RenameOwner == renameOwner)
-                    entry.RenameOwner = null;
-                if (entry.Count == 0)
-                {
-                    if (entry.RenameOwner is null) entries.Remove(handle);
-                    entry.SignalChange();
-                }
-                else if (renameOwner is not null)
-                {
-                    entry.SignalChange();
-                }
-            }
-        }
+        public string Key { get; } = key;
+        public SemaphoreSlim Semaphore { get; } = new(1, 1);
+        public int References { get; set; }
     }
 
-    // The monitor protects this bookkeeping only. Ordinary operations may share a
-    // reservation, and only a rename waits for the affected handles to drain.
-    private sealed class Entry
-    {
-        public int Count;
-        public object? RenameOwner;
-        public TaskCompletionSource Changed { get; private set; } = NewSignal();
-
-        public void SignalChange()
-        {
-            var previous = Changed;
-            Changed = NewSignal();
-            previous.TrySetResult();
-        }
-
-        private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
-
-    private sealed class Operation(AccountOperations owner, string[] handles, object? renameOwner) : IDisposable
+    private sealed class Lease(KeyedOperations owner, Entry[] entries) : IDisposable
     {
         private bool disposed;
+        public Entry[] Entries { get; } = entries;
+        public int Acquired { get; set; }
 
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
-            owner.End(handles, renameOwner);
+            owner.Release(Entries, Acquired);
         }
     }
 }
+
+public sealed class AccountOperations() : KeyedOperations(PlayerIdentityService.NormalizeHandle)
+{
+    public ValueTask<IDisposable> BeginRenameAsync(string oldHandle, string newHandle, CancellationToken cancellationToken) =>
+        BeginAsync(cancellationToken, oldHandle, newHandle);
+}
+
+public sealed class RoomOperations() : KeyedOperations(value => (value ?? string.Empty).Trim().ToUpperInvariant());

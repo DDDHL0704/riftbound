@@ -66,6 +66,32 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(1, (await bob.ListOnlinePlayers()).Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LobbyKeepsCancellationWhenAnEnqueuePushIsDelayed(bool ranked)
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var pause = new PausedStoreOperation();
+        var otherTab = fixture.Connect("alice-second", _ => pause.WaitAsync(default).AsTask()).Hub;
+        Assert.True((await otherTab.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+
+        var enqueue = ranked ? otherTab.EnqueueRankedMatchmaking("alice") : otherTab.EnqueueMatchmaking("alice");
+        try
+        {
+            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal("MATCHMAKING", (await bob.ListOnlinePlayers()).Players.Single(player => player.Handle == "alice").Status);
+            var cancel = ranked ? alice.CancelRankedMatchmaking("alice") : alice.CancelMatchmaking("alice");
+            Assert.Equal(MatchmakingStates.Cancelled, (await cancel.WaitAsync(TimeSpan.FromSeconds(5))).State);
+        }
+        finally { pause.Continue.TrySetResult(); }
+
+        await enqueue.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("LOBBY", (await bob.ListOnlinePlayers()).Players.Single(player => player.Handle == "alice").Status);
+    }
+
     [Fact]
     public async Task SocialLobbyReportsBothMatchedPlayersBeforeTheyJoin()
     {
@@ -218,7 +244,7 @@ public sealed partial class GameHubJoinTests
         var (_, clients, groups) = fixture.Connect("background");
         var pause = new PausedStoreOperation();
         using var service = new QuickMatchmakingService(new PausedQuickQueue(pause), new LobbyHubContext(clients, groups),
-            TimeProvider.System, NullLogger<QuickMatchmakingService>.Instance, fixture.Lobby, fixture.Sessions);
+            TimeProvider.System, NullLogger<QuickMatchmakingService>.Instance, fixture.Lobby);
         await service.StartAsync(default);
         try
         {
@@ -241,17 +267,22 @@ public sealed partial class GameHubJoinTests
 
     private sealed class PausedQuickQueue(PausedStoreOperation pause) : IMatchmakingQueue
     {
-        public async ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(CancellationToken cancellationToken)
+        public async ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(CancellationToken cancellationToken,
+            Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null)
         {
             await pause.WaitAsync(cancellationToken);
             return null;
         }
 
-        public ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken) =>
+        public ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken,
+            Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null) =>
             throw new NotSupportedException();
 
-        public ValueTask<MatchmakingQueueResult> CancelAsync(string playerId, CancellationToken cancellationToken) =>
+        public ValueTask<MatchmakingQueueResult> CancelAsync(string playerId, CancellationToken cancellationToken,
+            Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null) =>
             throw new NotSupportedException();
+
+        public void ForgetWaiting(string playerId) => throw new NotSupportedException();
 
         public ValueTask RemoveDisconnectedAsync(string playerId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
@@ -282,7 +313,7 @@ public sealed partial class GameHubJoinTests
             ranked = new(Sessions, Ladder, Clock, connections);
         }
 
-        public (GameHub Hub, RecordingHubClients Clients, RecordingGroupManager Groups) Connect(string id)
+        public (GameHub Hub, RecordingHubClients Clients, RecordingGroupManager Groups) Connect(string id, Func<WsServerMessage, Task>? forwardMatchmaking = null)
         {
             var groups = new RecordingGroupManager();
             var clients = new RecordingHubClients(group =>
@@ -293,7 +324,7 @@ public sealed partial class GameHubJoinTests
             {
                 ResultGroups.Add(targets);
                 return Events;
-            });
+            }, forwardMatchmaking);
             var hub = new GameHub(Sessions, playerIdentity: identity, playerConnections: connections,
                 matchmakingQueue: quick, rankedQueue: ranked, publicMatches: publicMatches, matchResultStore: Ladder,
                 socialLobby: Lobby, lobbyChat: chat, ladder: Ladder, clock: Clock)
