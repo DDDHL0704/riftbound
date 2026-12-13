@@ -253,7 +253,7 @@ public sealed partial class GameHubJoinTests
             playerIdentity: new PlayerIdentityService(identityStore), playerConnections: connections);
         await player.SignIn("alice", key);
         Assert.True((await admin.AdminBan("alice", "support review")).Accepted);
-        Assert.Equal("support review", Assert.Single(adminEvents.GroupClient.KickedMessages).Reason);
+        Assert.Equal("账号已被封禁。", Assert.Single(adminEvents.GroupClient.KickedMessages).Reason);
         Assert.True(Assert.IsType<TestHubCallerContext>(player.Context).Aborted);
         Assert.False(connections.IsRegisteredConnection("alice-connection"));
         Assert.Equal(PlayerIdentityStatus.Banned, (await new PlayerIdentityService(identityStore).SignInAsync("alice", key, default)).Status);

@@ -6,11 +6,12 @@ public sealed class RankedMatchmakingQueue(
     IMatchSessionRegistry sessions, ILadderStore ladder, TimeProvider clock,
     PlayerConnections? connections = null, Func<string>? roomIdFactory = null, Func<bool>? canCreateSession = null) : IMatchmakingQueue
 {
-    private sealed class Entry(string playerId, DateTimeOffset queuedAt, string season, int rating) : MatchmakingQueueEntry(playerId)
+    private sealed class Entry(string playerId, DateTimeOffset queuedAt, string season, int rating, string? latestOpponent) : MatchmakingQueueEntry(playerId)
     {
         public DateTimeOffset QueuedAt { get; } = queuedAt;
         public string Season { get; } = season;
         public int Rating { get; } = rating;
+        public string? LatestOpponent { get; } = latestOpponent;
     }
 
     private readonly List<Entry> waiting = [];
@@ -38,7 +39,8 @@ public sealed class RankedMatchmakingQueue(
                 var now = clock.GetUtcNow();
                 var season = LadderRules.SeasonAt(now).Id;
                 var standing = await ladder.GetStandingAsync(season, playerId, cancellationToken).ConfigureAwait(false);
-                entry = new Entry(playerId, now, season, standing.Rating);
+                var latestOpponent = await ladder.GetLatestRankedOpponentAsync(playerId, cancellationToken).ConfigureAwait(false);
+                entry = new Entry(playerId, now, season, standing.Rating, latestOpponent);
                 lock (gate) waiting.Add(entry);
                 if (apply is not null) await apply(entry.Current, null).ConfigureAwait(false);
             }
@@ -131,7 +133,10 @@ public sealed class RankedMatchmakingQueue(
                 candidates.Add((opponent, Math.Abs((long)playerRating - opponentRating)));
         }
 
-        foreach (var (opponent, _) in candidates.OrderBy(candidate => candidate.Difference))
+        var alternatives = candidates.Where(candidate =>
+            player.LatestOpponent != candidate.Entry.PlayerId && candidate.Entry.LatestOpponent != player.PlayerId).ToArray();
+        var preferred = alternatives.Length == 0 ? candidates : alternatives.ToList();
+        foreach (var (opponent, _) in preferred.OrderBy(candidate => candidate.Difference))
         {
             using var accounts = sessions.AccountOperations.TryBegin(player.PlayerId, opponent.PlayerId);
             if (accounts is null || connections?.IsConnected(player.PlayerId) == false

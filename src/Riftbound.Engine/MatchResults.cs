@@ -17,7 +17,12 @@ public sealed record MatchResultRecord(
     IReadOnlyList<MatchResultPlayerRecord> Players,
     string? WinnerPlayerId,
     DateTimeOffset FinishedAtUtc,
-    string? Mode = null);
+    string? Mode = null,
+    string? RatingSuppressedReason = null,
+    bool Voided = false,
+    string? VoidReason = null,
+    string? VoidedBy = null,
+    DateTimeOffset? VoidedAtUtc = null);
 
 public static class MatchResultRecords
 {
@@ -188,6 +193,9 @@ public interface IMatchResultStore
         CancellationToken cancellationToken);
 
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+    ValueTask<bool> VoidMatchAsync(string roomId, string reason, string actor, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(false);
 }
 
 public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadderStore
@@ -270,7 +278,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
         CancellationToken cancellationToken)
     {
         var safeLimit = Math.Clamp(limit, 1, 100);
-        var entries = resultsByRoom.Values
+        var entries = resultsByRoom.Values.Where(result => !result.Voided)
             .SelectMany(result => result.Players)
             .GroupBy(player => player.PlayerId, StringComparer.Ordinal)
             .Select(group =>
@@ -343,6 +351,41 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
         return ValueTask.CompletedTask;
     }
 
+    public ValueTask<bool> VoidMatchAsync(string roomId, string reason, string actor, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (ladderGate)
+        {
+            roomId = NormalizeRequired(roomId, nameof(roomId));
+            if (!resultsByRoom.TryGetValue(roomId, out var result) || result.Mode != MatchModes.Ranked)
+                return ValueTask.FromResult(false);
+            if (result.Voided) return ValueTask.FromResult(true);
+            foreach (var player in result.Players)
+            {
+                if (player.RatingChange is not { } change) continue;
+                var season = change.Season;
+                var standing = FindStanding(season, player.PlayerId);
+                standings[(season, player.PlayerId)] = standing with
+                {
+                    Rating = standing.Rating - change.Delta,
+                    Games = Math.Max(0, standing.Games - 1),
+                    Wins = Math.Max(0, standing.Wins - (player.Won ? 1 : 0)),
+                    Losses = Math.Max(0, standing.Losses - (player.Won ? 0 : 1)),
+                    ReachedOrder = ++reachedOrder
+                };
+            }
+            resultsByRoom[roomId] = result with
+            {
+                Voided = true,
+                VoidReason = reason,
+                VoidedBy = actor,
+                VoidedAtUtc = DateTimeOffset.UtcNow,
+                RatingSuppressedReason = "MATCH_VOIDED",
+            };
+            return ValueTask.FromResult(true);
+        }
+    }
+
     private static MatchResultRecord NormalizeResult(MatchResultRecord result)
     {
         var roomId = NormalizeRequired(result.RoomId, nameof(result.RoomId));
@@ -368,7 +411,8 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
             roomId,
             players,
             winnerPlayerId,
-            result.FinishedAtUtc == default ? DateTimeOffset.UtcNow : result.FinishedAtUtc.ToUniversalTime(), result.Mode);
+            result.FinishedAtUtc == default ? DateTimeOffset.UtcNow : result.FinishedAtUtc.ToUniversalTime(), result.Mode,
+            result.RatingSuppressedReason, result.Voided, result.VoidReason, result.VoidedBy, result.VoidedAtUtc);
     }
 
     private static string NormalizeRequired(string? value, string name)
