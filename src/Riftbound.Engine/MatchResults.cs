@@ -198,7 +198,7 @@ public interface IMatchResultStore
         ValueTask.FromResult(false);
 }
 
-public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadderStore
+public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadderStore, ILegendStatsStore
 {
     private readonly ConcurrentDictionary<string, MatchResultRecord> resultsByRoom = new(StringComparer.Ordinal);
 
@@ -211,7 +211,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
             if (resultsByRoom.TryGetValue(normalized.RoomId, out var existing))
                 MatchResultRecords.RequireSameFinalResult(existing, MatchResultRecords.PreserveSavedPlayerNames(existing, normalized));
             else
-                resultsByRoom[normalized.RoomId] = normalized.Mode == MatchModes.Ranked ? SettleRanked(normalized) : normalized;
+                SaveResult(normalized.Mode == MatchModes.Ranked ? SettleRanked(normalized) : normalized);
         }
         return ValueTask.CompletedTask;
     }
@@ -228,7 +228,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
                 if (existing.Mode == MatchModes.Ranked)
                     MatchResultRecords.RequireSameFinalResult(existing, normalized);
             }
-            resultsByRoom[normalized.RoomId] = normalized;
+            SaveResult(normalized);
         }
         return ValueTask.CompletedTask;
     }

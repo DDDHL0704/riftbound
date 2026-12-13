@@ -264,6 +264,11 @@ app.MapGet("/players/{handle}", PlayerProfileEndpoints.GetPlayerProfileAsync);
 app.MapGet("/players/{handle}/matches", PlayerProfileEndpoints.GetPlayerMatchesAsync);
 app.MapGet("/players/{handle}/legends", PlayerProfileEndpoints.GetPlayerLegendsAsync);
 app.MapPut("/players/{handle}/avatar", PlayerProfileEndpoints.SetPlayerAvatarAsync);
+app.MapGet("/lobby/summary", HomeEndpoints.GetSummaryAsync);
+app.MapGet("/stats/legends", HomeEndpoints.GetLegendsAsync);
+app.MapGet("/stats/legend-matches", HomeEndpoints.GetLegendMatchesAsync);
+app.MapGet("/announcements", HomeEndpoints.GetAnnouncementsAsync);
+
 app.MapGet("/ladder", PlayerProfileEndpoints.GetLadderAsync);
 app.MapGet("/leaderboard", PlayerProfileEndpoints.GetLeaderboardAsync);
 
