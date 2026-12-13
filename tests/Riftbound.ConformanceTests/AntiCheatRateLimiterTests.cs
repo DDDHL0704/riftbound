@@ -155,8 +155,9 @@ public sealed class AntiCheatRateLimiterTests
     public void PublicHttpLimiterReturnsLeasesAtTheConfiguredPerIpThreshold()
     {
         var settings = Settings(publicRequestsPerMinute: 2);
+        var windows = new PublicHttpRateLimitWindowTracker(new RateLimitClock());
         var options = new RateLimiterOptions();
-        AntiCheatHttpRateLimiting.Configure(options, settings);
+        AntiCheatHttpRateLimiting.Configure(options, settings, windows);
         using var limiter = options.GlobalLimiter!;
         var firstIp = new DefaultHttpContext();
         firstIp.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.1");
@@ -172,6 +173,24 @@ public sealed class AntiCheatRateLimiterTests
 
         firstIp.Request.Path = "/hubs/game/negotiate";
         Assert.True(limiter.AttemptAcquire(firstIp).IsAcquired);
+    }
+
+    [Fact]
+    public async Task PublicHttpLimiterReplenishesAtTheConfiguredWindowBoundary()
+    {
+        var settings = Settings(publicRequestsPerMinute: 1, publicRequestWindow: TimeSpan.FromMilliseconds(100));
+        var windows = new PublicHttpRateLimitWindowTracker(TimeProvider.System);
+        var options = new RateLimiterOptions();
+        AntiCheatHttpRateLimiting.Configure(options, settings, windows);
+        using var limiter = options.GlobalLimiter!;
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.3");
+        context.Request.Path = "/ladder";
+
+        Assert.True(limiter.AttemptAcquire(context).IsAcquired);
+        Assert.False(limiter.AttemptAcquire(context).IsAcquired);
+        await Task.Delay(TimeSpan.FromMilliseconds(250));
+        Assert.True(limiter.AttemptAcquire(context).IsAcquired);
     }
 
     [Fact]
@@ -231,17 +250,26 @@ public sealed class AntiCheatRateLimiterTests
     [Fact]
     public async Task Http429ReturnsTheWindowRemainderInTheHeaderAndBody()
     {
-        var limiter = CreateLimiter(new RateLimitClock());
+        var clock = new RateLimitClock();
+        var limiter = CreateLimiter(clock);
         using var services = new ServiceCollection().AddSingleton(limiter).BuildServiceProvider();
+        var windows = new PublicHttpRateLimitWindowTracker(clock);
         var context = new DefaultHttpContext { RequestServices = services };
         context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.10");
+        context.Request.Path = "/ladder";
         context.Response.Body = new MemoryStream();
         var options = new RateLimiterOptions();
-        AntiCheatHttpRateLimiting.Configure(options, Settings());
+        AntiCheatHttpRateLimiting.Configure(options, Settings(publicRequestsPerMinute: 2), windows);
+        using var partitionedLimiter = options.GlobalLimiter!;
+        Assert.True(partitionedLimiter.AttemptAcquire(context).IsAcquired);
+        Assert.True(partitionedLimiter.AttemptAcquire(context).IsAcquired);
+        using var failedLease = partitionedLimiter.AttemptAcquire(context);
+        Assert.False(failedLease.IsAcquired);
+        clock.Advance(TimeSpan.FromMilliseconds(49_500));
         var rejection = new OnRejectedContext
         {
             HttpContext = context,
-            Lease = new RetryLease(TimeSpan.FromMilliseconds(10_500))
+            Lease = failedLease
         };
 
         await options.OnRejected!(rejection, default);
@@ -279,12 +307,13 @@ public sealed class AntiCheatRateLimiterTests
     private static AntiCheatRateLimitSettings Settings(int accountFailures = 5, int ipFailures = 20,
         int registrationsPerHour = 3, int registrationsPerDay = 10, int hubConnectionsPerMinute = 30,
         int hubMethodsPerSecond = 10, int hubMethodsPerTenSeconds = 50, TimeSpan? disconnectAfter = null,
-        int publicRequestsPerMinute = 120, TimeSpan? hubMethodWindow = null) => new(
+        int publicRequestsPerMinute = 120, TimeSpan? hubMethodWindow = null,
+        TimeSpan? publicRequestWindow = null) => new(
         accountFailures, ipFailures, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15),
         registrationsPerHour, registrationsPerDay, TimeSpan.FromHours(1), TimeSpan.FromDays(1),
         hubConnectionsPerMinute, TimeSpan.FromMinutes(1), hubMethodsPerSecond, TimeSpan.FromSeconds(1),
         hubMethodsPerTenSeconds, hubMethodWindow ?? TimeSpan.FromSeconds(10), disconnectAfter ?? TimeSpan.FromMinutes(1),
-        publicRequestsPerMinute, TimeSpan.FromMinutes(1));
+        publicRequestsPerMinute, publicRequestWindow ?? TimeSpan.FromMinutes(1));
 
     private sealed class RateLimitClock : TimeProvider
     {
@@ -326,18 +355,6 @@ public sealed class AntiCheatRateLimiterTests
         private sealed class TestHttpContextFeature(HttpContext httpContext) : IHttpContextFeature
         {
             public HttpContext? HttpContext { get; set; } = httpContext;
-        }
-    }
-
-    private sealed class RetryLease(TimeSpan retryAfter) : RateLimitLease
-    {
-        public override bool IsAcquired => false;
-        public override IEnumerable<string> MetadataNames => [MetadataName.RetryAfter.Name];
-
-        public override bool TryGetMetadata(string metadataName, out object? metadata)
-        {
-            metadata = metadataName == MetadataName.RetryAfter.Name ? retryAfter : null;
-            return metadata is not null;
         }
     }
 
