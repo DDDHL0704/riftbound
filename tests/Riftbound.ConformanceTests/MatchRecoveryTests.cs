@@ -28585,7 +28585,7 @@ public sealed class MatchRecoveryTests
             await registry.GetOrCreateAsync("room-b", CancellationToken.None));
 
         Assert.Equal(ErrorCodes.RecoveryInconsistent, error.Code);
-        Assert.Contains("requested room room-b", error.Message, StringComparison.Ordinal);
+        Assert.Contains("requested room ROOM-B", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
