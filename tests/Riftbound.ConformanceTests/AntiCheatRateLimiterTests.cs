@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using System.Threading.RateLimiting;
 using Riftbound.Api;
 using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
@@ -102,15 +103,36 @@ public sealed class AntiCheatRateLimiterTests
         Assert.True(tenSecondLimits.TryHubMethod("window", "192.0.2.3", "InvitePlayer").Allowed);
         Assert.False(tenSecondLimits.TryHubMethod("window", "192.0.2.3", "InvitePlayer").Allowed);
 
-        var sustained = CreateLimiter(clock, hubMethodsPerSecond: 1, hubMethodsPerTenSeconds: 10,
-            disconnectAfter: TimeSpan.FromSeconds(2));
+        var intermittent = CreateLimiter(clock, hubMethodsPerSecond: 1, hubMethodsPerTenSeconds: 50,
+            disconnectAfter: TimeSpan.FromSeconds(60));
+        for (var interval = 0; interval < 7; interval++)
+        {
+            Assert.True(intermittent.TryHubMethod("intermittent", "192.0.2.8", "JoinRoom").Allowed);
+            var rejected = intermittent.TryHubMethod("intermittent", "192.0.2.8", "JoinRoom");
+            Assert.False(rejected.Allowed);
+            Assert.False(rejected.Disconnect);
+            clock.Advance(TimeSpan.FromSeconds(9));
+        }
+
+        var sustained = CreateLimiter(clock, hubMethodsPerSecond: 10, hubMethodsPerTenSeconds: 1,
+            hubMethodWindow: TimeSpan.FromMinutes(2), disconnectAfter: TimeSpan.FromSeconds(2));
         Assert.True(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Allowed);
         Assert.False(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Disconnect);
-        clock.Advance(TimeSpan.FromMilliseconds(1100));
-        Assert.True(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Allowed);
+        clock.Advance(TimeSpan.FromSeconds(1));
         Assert.False(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Disconnect);
-        clock.Advance(TimeSpan.FromMilliseconds(900));
+        clock.Advance(TimeSpan.FromSeconds(1));
         Assert.True(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Disconnect);
+
+        var minuteLong = CreateLimiter(clock, hubMethodsPerSecond: 10, hubMethodsPerTenSeconds: 1,
+            disconnectAfter: TimeSpan.FromMinutes(1), hubMethodWindow: TimeSpan.FromMinutes(2));
+        Assert.True(minuteLong.TryHubMethod("minute", "192.0.2.10", "JoinRoom").Allowed);
+        for (var second = 1; second <= 61; second++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            var decision = minuteLong.TryHubMethod("minute", "192.0.2.10", "JoinRoom");
+            Assert.False(decision.Allowed);
+            Assert.Equal(second == 61, decision.Disconnect);
+        }
     }
 
     [Fact]
@@ -169,7 +191,9 @@ public sealed class AntiCheatRateLimiterTests
         await filter.InvokeMethodAsync(sendChat, Next);
         var rejected = await Assert.ThrowsAsync<HubException>(async () =>
             await filter.InvokeMethodAsync(sendChat, Next));
-        Assert.Equal(ErrorCodes.RateLimited, rejected.Message);
+        using var error = System.Text.Json.JsonDocument.Parse(rejected.Message);
+        Assert.Equal(ErrorCodes.RateLimited, error.RootElement.GetProperty("code").GetString());
+        Assert.True(error.RootElement.GetProperty("retryAfterSeconds").GetInt32() > 0);
         Assert.Equal(1, nextCalls);
 
         var snapshot = new HubInvocationContext(context, services, hub,
@@ -197,9 +221,48 @@ public sealed class AntiCheatRateLimiterTests
         await filter.OnConnectedAsync(sameIp, Next);
         var rejected = await Assert.ThrowsAsync<HubException>(async () =>
             await filter.OnConnectedAsync(anotherConnection, Next));
-        Assert.Equal(ErrorCodes.RateLimited, rejected.Message);
+        using var error = System.Text.Json.JsonDocument.Parse(rejected.Message);
+        Assert.Equal(ErrorCodes.RateLimited, error.RootElement.GetProperty("code").GetString());
+        Assert.True(error.RootElement.GetProperty("retryAfterSeconds").GetInt32() > 0);
         await filter.OnConnectedAsync(anotherIp, Next);
         Assert.Equal(2, nextCalls);
+    }
+
+    [Fact]
+    public async Task Http429ReturnsTheWindowRemainderInTheHeaderAndBody()
+    {
+        var limiter = CreateLimiter(new RateLimitClock());
+        using var services = new ServiceCollection().AddSingleton(limiter).BuildServiceProvider();
+        var context = new DefaultHttpContext { RequestServices = services };
+        context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.10");
+        context.Response.Body = new MemoryStream();
+        var options = new RateLimiterOptions();
+        AntiCheatHttpRateLimiting.Configure(options, Settings());
+        var rejection = new OnRejectedContext
+        {
+            HttpContext = context,
+            Lease = new RetryLease(TimeSpan.FromMilliseconds(10_500))
+        };
+
+        await options.OnRejected!(rejection, default);
+
+        Assert.Equal("11", context.Response.Headers.RetryAfter);
+        context.Response.Body.Position = 0;
+        using var body = await System.Text.Json.JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal(ErrorCodes.RateLimited, body.RootElement.GetProperty("code").GetString());
+        Assert.Equal(11, body.RootElement.GetProperty("retryAfterSeconds").GetInt32());
+    }
+
+    [Fact]
+    public void ExitAndRecoveryHubMethodsShareOneExemptionList()
+    {
+        Assert.True(AntiCheatHubFilter.IsExemptHubMethod("Reconnect"));
+        Assert.True(AntiCheatHubFilter.IsExemptHubMethod("RequestSnapshot"));
+        Assert.True(AntiCheatHubFilter.IsExemptHubMethod("LeaveRoom"));
+        Assert.True(AntiCheatHubFilter.IsExemptHubMethod("CancelMatchmaking"));
+        Assert.True(AntiCheatHubFilter.IsExemptHubMethod("CancelRankedMatchmaking"));
+        Assert.True(AntiCheatHubFilter.IsExemptHubMethod("SignOut"));
+        Assert.False(AntiCheatHubFilter.IsExemptHubMethod("SubmitIntent"));
     }
 
     private static InMemoryAntiCheatRateLimiter CreateLimiter(RateLimitClock clock,
@@ -207,19 +270,20 @@ public sealed class AntiCheatRateLimiterTests
         int registrationsPerHour = 3, int registrationsPerDay = 10,
         int hubConnectionsPerMinute = 30,
         int hubMethodsPerSecond = 10, int hubMethodsPerTenSeconds = 50,
-        TimeSpan? disconnectAfter = null) => new(clock,
+        TimeSpan? disconnectAfter = null, TimeSpan? hubMethodWindow = null) => new(clock,
         Settings(accountFailures, ipFailures, registrationsPerHour, registrationsPerDay,
-            hubConnectionsPerMinute, hubMethodsPerSecond, hubMethodsPerTenSeconds, disconnectAfter),
+            hubConnectionsPerMinute, hubMethodsPerSecond, hubMethodsPerTenSeconds, disconnectAfter,
+            hubMethodWindow: hubMethodWindow),
         NullLogger<InMemoryAntiCheatRateLimiter>.Instance);
 
     private static AntiCheatRateLimitSettings Settings(int accountFailures = 5, int ipFailures = 20,
         int registrationsPerHour = 3, int registrationsPerDay = 10, int hubConnectionsPerMinute = 30,
         int hubMethodsPerSecond = 10, int hubMethodsPerTenSeconds = 50, TimeSpan? disconnectAfter = null,
-        int publicRequestsPerMinute = 120) => new(
+        int publicRequestsPerMinute = 120, TimeSpan? hubMethodWindow = null) => new(
         accountFailures, ipFailures, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15),
         registrationsPerHour, registrationsPerDay, TimeSpan.FromHours(1), TimeSpan.FromDays(1),
         hubConnectionsPerMinute, TimeSpan.FromMinutes(1), hubMethodsPerSecond, TimeSpan.FromSeconds(1),
-        hubMethodsPerTenSeconds, TimeSpan.FromSeconds(10), disconnectAfter ?? TimeSpan.FromMinutes(1),
+        hubMethodsPerTenSeconds, hubMethodWindow ?? TimeSpan.FromSeconds(10), disconnectAfter ?? TimeSpan.FromMinutes(1),
         publicRequestsPerMinute, TimeSpan.FromMinutes(1));
 
     private sealed class RateLimitClock : TimeProvider
@@ -264,4 +328,17 @@ public sealed class AntiCheatRateLimiterTests
             public HttpContext? HttpContext { get; set; } = httpContext;
         }
     }
+
+    private sealed class RetryLease(TimeSpan retryAfter) : RateLimitLease
+    {
+        public override bool IsAcquired => false;
+        public override IEnumerable<string> MetadataNames => [MetadataName.RetryAfter.Name];
+
+        public override bool TryGetMetadata(string metadataName, out object? metadata)
+        {
+            metadata = metadataName == MetadataName.RetryAfter.Name ? retryAfter : null;
+            return metadata is not null;
+        }
+    }
+
 }

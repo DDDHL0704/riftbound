@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Net;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
@@ -68,7 +69,6 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
     {
         public Queue<long> Calls { get; } = new();
         public long? ExcessSince { get; set; }
-        public long LastExcess { get; set; }
     }
 
     private readonly object gate = new();
@@ -184,14 +184,12 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
             while (bucket.Calls.Count > settings.HubMethodsPerTenSeconds + 1) bucket.Calls.Dequeue();
             if (allowed)
             {
-                if (bucket.ExcessSince is not null
-                    && clock.GetElapsedTime(bucket.LastExcess, now) > settings.HubMethodTenSeconds)
-                    bucket.ExcessSince = null;
+                // One accepted call means this connection is no longer continuously over its limit.
+                bucket.ExcessSince = null;
                 return new(true, 0, false);
             }
 
             bucket.ExcessSince ??= now;
-            bucket.LastExcess = now;
             LogLimited("hub-method", ip, $"连接 {connectionId} 方法 {methodName}");
             var retryAfter = recentSecond >= settings.HubMethodsPerSecond
                 ? ExpiryWait(bucket.Calls, settings.HubMethodSecond, now)
@@ -317,10 +315,22 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
 
 internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : IHubFilter
 {
+    private static readonly HashSet<string> ExemptMethods = new(StringComparer.Ordinal)
+    {
+        "Reconnect",
+        "RequestSnapshot",
+        "LeaveRoom",
+        "CancelMatchmaking",
+        "CancelRankedMatchmaking",
+        "SignOut"
+    };
+
+    internal static bool IsExemptHubMethod(string methodName) => ExemptMethods.Contains(methodName);
+
     public async ValueTask<object?> InvokeMethodAsync(HubInvocationContext invocation,
         Func<HubInvocationContext, ValueTask<object?>> next)
     {
-        if (invocation.HubMethodName is not ("Reconnect" or "RequestSnapshot"))
+        if (!IsExemptHubMethod(invocation.HubMethodName))
         {
             var ip = ClientIp(invocation.Context.GetHttpContext()?.Connection.RemoteIpAddress);
             var decision = limits.TryHubMethod(invocation.Context.ConnectionId, ip, invocation.HubMethodName);
@@ -333,7 +343,7 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
                         $"连接 {invocation.Context.ConnectionId} 方法 {invocation.HubMethodName}");
                     invocation.Context.Abort();
                 }
-                throw new HubException(ErrorCodes.RateLimited);
+                throw RateLimited(decision.RetryAfterSeconds);
             }
         }
         return await next(invocation).ConfigureAwait(false);
@@ -342,7 +352,8 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
     public async Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
     {
         var ip = ClientIp(context.Context.GetHttpContext()?.Connection.RemoteIpAddress);
-        if (!limits.AllowHubConnection(ip, out _)) throw new HubException(ErrorCodes.RateLimited);
+        if (!limits.AllowHubConnection(ip, out var retryAfterSeconds))
+            throw RateLimited(retryAfterSeconds);
         await next(context).ConfigureAwait(false);
     }
 
@@ -360,6 +371,12 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
     }
 
     internal static string ClientIp(IPAddress? address) => address?.ToString() ?? "unknown";
+
+    private static HubException RateLimited(int retryAfterSeconds) => new(JsonSerializer.Serialize(new
+    {
+        code = ErrorCodes.RateLimited,
+        retryAfterSeconds = Math.Max(1, retryAfterSeconds)
+    }));
 }
 
 public sealed class AntiCheatRateLimitCleanupService(InMemoryAntiCheatRateLimiter limits, TimeProvider clock)
@@ -392,15 +409,21 @@ public static class AntiCheatHttpRateLimiting
                 AutoReplenishment = true
             });
         });
-        options.OnRejected = (context, _) =>
+        options.OnRejected = async (context, cancellationToken) =>
         {
             var ip = AntiCheatHubFilter.ClientIp(context.HttpContext.Connection.RemoteIpAddress);
             context.HttpContext.RequestServices.GetRequiredService<InMemoryAntiCheatRateLimiter>()
                 .LogLimited("http-public", ip, "IP");
             context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-            context.HttpContext.Response.Headers.RetryAfter =
-                Math.Max(1, (int)Math.Ceiling(settings.PublicRequestWindow.TotalSeconds)).ToString();
-            return ValueTask.CompletedTask;
+            var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan remaining)
+                ? remaining : settings.PublicRequestWindow;
+            var retryAfterSeconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
+            await context.HttpContext.Response.WriteAsJsonAsync(new
+            {
+                code = ErrorCodes.RateLimited,
+                retryAfterSeconds
+            }, cancellationToken).ConfigureAwait(false);
         };
     }
 }

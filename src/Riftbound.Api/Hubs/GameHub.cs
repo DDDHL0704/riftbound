@@ -622,9 +622,11 @@ public sealed partial class GameHub(
                 }
             }
 
-            var result = await AuthenticateConnectionAsync(handle, authenticate);
+            var result = await AuthenticateConnectionAsync(handle, authenticate,
+                operation == nameof(Register) && antiCheatRateLimiter is not null
+                    ? identityResult => registration?.Complete(identityResult.Authenticated)
+                    : null);
             status = result.Status;
-            if (operation == nameof(Register)) registration?.Complete(result.Authenticated);
             if (operation == nameof(SignIn) && antiCheatRateLimiter is not null
                 && result.Status is (nameof(PlayerIdentityStatus.WrongKey) or nameof(PlayerIdentityStatus.UnknownHandle)))
             {
@@ -652,7 +654,8 @@ public sealed partial class GameHub(
     }
 
     private async Task<AuthResultDto> AuthenticateConnectionAsync(
-        string handle, Func<PlayerIdentityService, CancellationToken, ValueTask<PlayerIdentityResult>> authenticate)
+        string handle, Func<PlayerIdentityService, CancellationToken, ValueTask<PlayerIdentityResult>> authenticate,
+        Action<PlayerIdentityResult>? identityResultCompleted = null)
     {
         if (Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var currentHandle)
             && currentHandle is string current
@@ -667,6 +670,8 @@ public sealed partial class GameHub(
 
         using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, handle);
         var result = await authenticate(playerIdentity, Context.ConnectionAborted);
+        // A registration slot is committed as soon as the identity store confirms its write.
+        identityResultCompleted?.Invoke(result);
         var registered = result.Authenticated && socialLobby is not null
             && await playerIdentity.IsRegisteredAsync(result.NormalizedHandle, Context.ConnectionAborted);
         var reason = result.Status == PlayerIdentityStatus.Banned && playerIdentityStore is not null
@@ -723,6 +728,51 @@ public sealed partial class GameHub(
         {
             socialLobby!.SetRoom(handle, Context.ConnectionId, null);
             await socialLobby.RefreshAsync(handle, Clients);
+        }
+    }
+
+    public async Task SignOut()
+    {
+        if (!IsCurrentConnectionAuthenticated(out var handle)) return;
+
+        var registeredHandle = AccountHandle;
+        var disconnectedPlayer = (string?)null;
+        using (await PlayerOperations.BeginAsync(CancellationToken.None, handle))
+        {
+            if (!IsCurrentConnectionAuthenticated(out _)) return;
+            matchmakingQueue?.ForgetWaiting(handle);
+            rankedQueue?.ForgetWaiting(handle);
+            if (registeredHandle is not null && socialLobby is not null)
+            {
+                using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
+                socialLobby.ClearMatchmaking(handle);
+            }
+
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, MatchmakingPlayerGroup(handle, ranked: false),
+                CancellationToken.None);
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, MatchmakingPlayerGroup(handle, ranked: true),
+                CancellationToken.None);
+            await RemoveRoomGroups();
+            disconnectedPlayer = playerConnections?.Disconnect(Context.ConnectionId);
+
+            Context.Items.Remove(AuthenticatedHandleItemKey);
+            Context.Items.Remove(SignedInItemKey);
+            Context.Items.Remove(RegisteredAccountItemKey);
+        }
+
+        if (registeredHandle is not null && socialLobby is not null)
+        {
+            using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, SocialLobby.AllAccounts, CancellationToken.None);
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, SocialLobby.AccountGroup(registeredHandle), CancellationToken.None);
+            await socialLobby.DisconnectAsync(registeredHandle, Context.ConnectionId, Clients);
+        }
+        if (disconnectedPlayer is not null)
+        {
+            if (matchmakingQueue is not null)
+                await matchmakingQueue.RemoveDisconnectedAsync(disconnectedPlayer, CancellationToken.None);
+            if (rankedQueue is not null)
+                await rankedQueue.RemoveDisconnectedAsync(disconnectedPlayer, CancellationToken.None);
         }
     }
 
