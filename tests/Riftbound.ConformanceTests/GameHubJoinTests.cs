@@ -17776,7 +17776,9 @@ public sealed partial class GameHubJoinTests
         SocialLobby? socialLobby = null,
         ISocialStore? socialStore = null,
         DirectMessageChat? directMessageChat = null,
-        RankedMatchClock? rankedClock = null)
+        IAnnouncementStore? announcements = null,
+        RankedMatchClock? rankedClock = null,
+        CancellationToken connectionAborted = default)
     {
         clients.EventViewer = authenticatedHandle?.Trim();
         return new GameHub(registry ?? new InMemoryMatchSessionRegistry(
@@ -17798,11 +17800,12 @@ public sealed partial class GameHubJoinTests
             socialLobby: socialLobby,
             socialStore: socialStore,
             directMessageChat: directMessageChat,
+            announcements: announcements,
             rankedClock: rankedClock)
         {
             Clients = clients,
             Groups = groups,
-            Context = new TestHubCallerContext(connectionId, authenticatedHandle)
+            Context = new TestHubCallerContext(connectionId, authenticatedHandle, connectionAborted)
         };
     }
 
@@ -18171,7 +18174,8 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class TestHubCallerContext(string connectionId, string? authenticatedHandle) : HubCallerContext
+    private sealed class TestHubCallerContext(string connectionId, string? authenticatedHandle,
+        CancellationToken connectionAborted = default) : HubCallerContext
     {
         private readonly Dictionary<object, object?> items = authenticatedHandle is null
             ? new()
@@ -18187,7 +18191,7 @@ public sealed partial class GameHubJoinTests
 
         public override IFeatureCollection Features { get; } = new FeatureCollection();
 
-        public override CancellationToken ConnectionAborted => CancellationToken.None;
+        public override CancellationToken ConnectionAborted => connectionAborted;
 
         public bool Aborted { get; private set; }
 
