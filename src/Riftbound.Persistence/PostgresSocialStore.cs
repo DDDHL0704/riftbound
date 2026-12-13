@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text;
 using Npgsql;
 using NpgsqlTypes;
 using Riftbound.Contracts;
@@ -13,6 +14,8 @@ public sealed class PostgresSocialStore(NpgsqlDataSource dataSource) : ISocialSt
         from = Normalize(from); to = Normalize(to);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (!await LockRegisteredAccountsAsync(connection, transaction, cancellationToken, from, to).ConfigureAwait(false))
+            return FriendRequestResult.UnknownHandle;
         await LockPairAsync(connection, transaction, from, to, cancellationToken);
         if (!await ExistsAsync(connection, "select exists(select 1 from player_identity where handle=@handle and is_registered is true)", to, cancellationToken, transaction))
             return FriendRequestResult.UnknownHandle;
@@ -39,6 +42,8 @@ public sealed class PostgresSocialStore(NpgsqlDataSource dataSource) : ISocialSt
         owner = Normalize(owner); requester = Normalize(requester);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (!await LockRegisteredAccountsAsync(connection, transaction, cancellationToken, owner, requester).ConfigureAwait(false))
+            return FriendResponseResult.NotFound;
         await LockPairAsync(connection, transaction, owner, requester, cancellationToken);
         await using var remove = new NpgsqlCommand("delete from friend_requests where player_id=@from and handle=@to", connection, transaction);
         remove.Parameters.AddWithValue("from", requester); remove.Parameters.AddWithValue("to", owner);
@@ -60,6 +65,8 @@ public sealed class PostgresSocialStore(NpgsqlDataSource dataSource) : ISocialSt
         owner = Normalize(owner); other = Normalize(other);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (!await LockRegisteredAccountsAsync(connection, transaction, cancellationToken, owner, other).ConfigureAwait(false))
+            return false;
         await LockPairAsync(connection, transaction, owner, other, cancellationToken);
         await using var command = new NpgsqlCommand("delete from friends where player_id=@a and handle=@b", connection, transaction);
         AddPair(command, owner, other);
@@ -106,6 +113,8 @@ public sealed class PostgresSocialStore(NpgsqlDataSource dataSource) : ISocialSt
         to = Normalize(to);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (!await LockRegisteredAccountsAsync(connection, transaction, cancellationToken, from, to).ConfigureAwait(false))
+            return new(NotFriends: true);
         await LockPairAsync(connection, transaction, from, to, cancellationToken);
 
         await using var existing = new NpgsqlCommand("""
@@ -179,10 +188,42 @@ public sealed class PostgresSocialStore(NpgsqlDataSource dataSource) : ISocialSt
 
     public async ValueTask MarkDirectMessagesReadAsync(string owner, string other, CancellationToken cancellationToken)
     {
+        owner = Normalize(owner);
+        other = Normalize(other);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand("update direct_messages set read_at=now() where player_id=@other and handle=@owner and read_at is null", connection);
-        command.Parameters.AddWithValue("owner", Normalize(owner)); command.Parameters.AddWithValue("other", Normalize(other));
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (!await LockRegisteredAccountsAsync(connection, transaction, cancellationToken, owner, other).ConfigureAwait(false))
+            return;
+        await LockPairAsync(connection, transaction, owner, other, cancellationToken);
+        await using var command = new NpgsqlCommand("update direct_messages set read_at=now() where player_id=@other and handle=@owner and read_at is null", connection, transaction);
+        command.Parameters.AddWithValue("owner", owner); command.Parameters.AddWithValue("other", other);
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task<bool> LockRegisteredAccountsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken,
+        params string[] handles)
+    {
+        foreach (var handle in handles.Distinct(StringComparer.Ordinal)
+            .OrderBy(handle => Encoding.UTF8.GetBytes(handle), Utf8Comparer.Instance))
+        {
+            await using var command = new NpgsqlCommand(
+                "select handle from player_identity where handle=@handle and is_registered is true for key share",
+                connection, transaction);
+            command.Parameters.AddWithValue("handle", handle);
+            if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
+                return false;
+        }
+        return true;
+    }
+
+    private sealed class Utf8Comparer : IComparer<byte[]>
+    {
+        public static Utf8Comparer Instance { get; } = new();
+
+        public int Compare(byte[]? left, byte[]? right) =>
+            (left ?? []).AsSpan().SequenceCompareTo(right ?? []);
     }
 
     private static async Task<bool> ExistsAsync(NpgsqlConnection connection, string sql, string handle,

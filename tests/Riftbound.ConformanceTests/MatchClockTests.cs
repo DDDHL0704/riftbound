@@ -155,6 +155,40 @@ public sealed class MatchClockTests
         }
     }
 
+    [Fact]
+    public async Task RejectedColdRoomAccessDoesNotCountAsAnActiveRoom()
+    {
+        var time = new TestClock();
+        var engine = new CoreRuleEngine();
+        var opening = await OpenAsync(engine, time);
+        var frame = Frame(opening.Journal, opening.Started.State);
+        var store = new RecoveryStore(frame);
+        var seat = await opening.Session.EnsurePlayerAsync("alice", default);
+        var credentials = new RecoveryCredentials(ReconnectTokenHasher.Hash(seat.ReconnectToken));
+        var registry = new InMemoryMatchSessionRegistry(engine, opening.Journal, store, credentials,
+            MatchSessionOptions.Default, timeProvider: time, canCreateSession: () => false);
+
+        var denied = await Assert.ThrowsAsync<MatchSessionException>(
+            () => registry.RequirePlayerRoomAsync(frame.RoomId, "outsider", default).AsTask());
+        Assert.Equal(ErrorCodes.PlayerNotInRoom, denied.Code);
+        Assert.Null(await registry.FindAsync(frame.RoomId, default));
+
+        var invalid = await Assert.ThrowsAsync<MatchSessionException>(
+            () => registry.ReconnectAsync(frame.RoomId, "alice", "invalid-token", default).AsTask());
+        Assert.Equal(ErrorCodes.InvalidReconnectToken, invalid.Code);
+        Assert.Equal(0, registry.ActiveCount);
+        Assert.Equal(2, store.Loads);
+
+        var (restored, reconnected) = await registry.ReconnectAsync(frame.RoomId, "alice", seat.ReconnectToken, default);
+        Assert.Equal(frame.CurrentTick, restored.SnapshotFor("alice").Tick);
+        Assert.NotEqual(seat.ReconnectToken, reconnected.ReconnectToken);
+        Assert.Equal(ReconnectTokenHasher.Hash(reconnected.ReconnectToken), credentials.TokenHash);
+        Assert.Equal(1, registry.ActiveCount);
+        Assert.Equal(3, store.Loads);
+        Assert.Same(restored, await registry.RequirePlayerRoomAsync(frame.RoomId, "bob", default));
+        Assert.Equal(3, store.Loads);
+    }
+
     private static async Task<(MatchSession Session, ResolutionResult Started, Journal Journal)> OpenAsync(
         IRuleEngine engine, TestClock time)
     {
@@ -222,8 +256,31 @@ public sealed class MatchClockTests
 
     private sealed class RecoveryStore(MatchRecoveryFrame frame) : IMatchRecoveryStore
     {
+        public int Loads { get; private set; }
+
         public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken)
-            => ValueTask.FromResult<MatchRecoveryFrame?>(frame);
+        {
+            Loads++;
+            return ValueTask.FromResult<MatchRecoveryFrame?>(frame.RoomId == roomId ? frame : null);
+        }
+    }
+
+    private sealed class RecoveryCredentials(string initialTokenHash) : IMatchPlayerStore
+    {
+        public string TokenHash { get; private set; } = initialTokenHash;
+
+        public ValueTask<bool> HasReconnectTokenHashAsync(string roomId, string playerId, string reconnectTokenHash,
+            CancellationToken cancellationToken) => ValueTask.FromResult(playerId == "alice" && TokenHash == reconnectTokenHash);
+
+        public ValueTask SavePlayerSessionAsync(string roomId, string playerId, string seat, string reconnectTokenHash,
+            CancellationToken cancellationToken, long openingSeed = 0)
+        {
+            TokenHash = reconnectTokenHash;
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask CommitRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
+            IMatchJournal journal, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class TestClock : TimeProvider
