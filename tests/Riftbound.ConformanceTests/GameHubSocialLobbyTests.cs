@@ -42,6 +42,7 @@ public sealed partial class GameHubJoinTests
         var fixture = new SocialLobbyFixture();
         var (alice, _) = await fixture.Register("alice");
         var (bob, _) = await fixture.Register("bob");
+        await fixture.CompleteRecordedMatchesAsync("alice", "bob");
         var secondTab = fixture.Connect("alice-second").Hub;
         Assert.True((await secondTab.Authenticate("alice", SocialLobbyFixture.Key)).Authenticated);
         await fixture.Ladder.SetAvatarAsync("alice", "OGN-001", default);
@@ -75,6 +76,7 @@ public sealed partial class GameHubJoinTests
         var fixture = new SocialLobbyFixture();
         var (alice, _) = await fixture.Register("alice");
         var (bob, _) = await fixture.Register("bob");
+        await fixture.CompleteRecordedMatchesAsync("alice", "bob");
         var pause = new PausedStoreOperation();
         var otherTab = fixture.Connect("alice-second", _ => pause.WaitAsync(default).AsTask()).Hub;
         Assert.True((await otherTab.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
@@ -101,6 +103,7 @@ public sealed partial class GameHubJoinTests
         var fixture = new SocialLobbyFixture();
         await fixture.Register("alice");
         var (bob, _) = await fixture.Register("bob");
+        await fixture.CompleteRecordedMatchesAsync("alice", "bob");
         var pause = new PausedStoreOperation();
         var otherTab = fixture.Connect("alice-second", _ => pause.WaitAsync(default).AsTask()).Hub;
         Assert.True((await otherTab.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
@@ -136,6 +139,7 @@ public sealed partial class GameHubJoinTests
         var fixture = new SocialLobbyFixture(new FailingPairSeatJournal());
         var (alice, _) = await fixture.Register("alice");
         var (bob, _) = await fixture.Register("bob");
+        await fixture.CompleteRecordedMatchesAsync("alice", "bob");
         Assert.Equal(MatchmakingStates.Queued, (await (ranked ? bob.EnqueueRankedMatchmaking("bob") : bob.EnqueueMatchmaking("bob"))).State);
 
         var rejected = await (ranked ? alice.EnqueueRankedMatchmaking("alice") : alice.EnqueueMatchmaking("alice"));
@@ -158,6 +162,7 @@ public sealed partial class GameHubJoinTests
         var fixture = new SocialLobbyFixture();
         var (alice, _) = await fixture.Register("alice");
         var (admin, _) = await fixture.Register("admin");
+        await fixture.CompleteRecordedMatchesAsync("alice", "bob");
         Assert.True((await admin.SignIn("admin", SocialLobbyFixture.Key)).Authenticated);
         var previousTab = fixture.Connect("alice-previous").Hub;
         Assert.True((await previousTab.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
@@ -460,6 +465,21 @@ public sealed partial class GameHubJoinTests
             var (hub, clients, _) = Connect(handle);
             Assert.True((await hub.Register(handle, Key)).Authenticated);
             return (hub, clients);
+        }
+
+        public async Task CompleteRecordedMatchesAsync(params string[] players)
+        {
+            // These social tests exercise ranked queue behavior after the new-account eligibility gate.
+            foreach (var player in players)
+            for (var matchNumber = 1; matchNumber <= 3; matchNumber++)
+            {
+                await Ladder.RecordMatchResultAsync(new MatchResultRecord(
+                    $"eligibility-{player}-{matchNumber}",
+                    [new(player, "P1", 1, true), new($"opponent-{player}-{matchNumber}", "P2", 0, false)],
+                    player,
+                    Clock.GetUtcNow().AddMinutes(-matchNumber),
+                    MatchModes.Quick), default);
+            }
         }
     }
 }
