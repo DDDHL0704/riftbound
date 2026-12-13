@@ -17,8 +17,7 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     private readonly Dictionary<string, Account> accounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PendingInvite> invites = new(StringComparer.Ordinal);
 
-    // Serialize lobby changes across tabs and background matchmaking. This also
-    // keeps an invitation open until room creation commits or returns an error.
+    // Serialize in-memory presence and invite changes across tabs and background matchmaking.
     internal async ValueTask<IDisposable> EnterAsync(CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken);
@@ -66,19 +65,30 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         if (session is not null) account.AssignedRoom = null;
     }
 
-    internal async Task MatchmakingAsync(MatchmakingQueueResult result, bool ranked,
-        IMatchSessionRegistry sessions, IHubClients<IGameClient> clients)
+    internal async ValueTask ApplyMatchmakingAsync(MatchmakingQueueResult result, bool ranked, IMatchSession? session)
     {
+        // The queue calls this before releasing either account. A delayed push cannot change these flags.
+        using var entry = await EnterAsync(CancellationToken.None);
         SetQueue(result.PlayerId, ranked, result.State == MatchmakingStates.Queued);
-        if (result is { State: MatchmakingStates.Matched, OpponentPlayerId: { } opponent, RoomId: { } roomId })
+        if (result is { State: MatchmakingStates.Matched, OpponentPlayerId: { } opponent })
         {
-            var session = await sessions.FindAsync(roomId, CancellationToken.None);
             SetQueue(opponent, ranked, false);
             AssignRoom(result.PlayerId, session);
             AssignRoom(opponent, session);
-            await RefreshAsync(opponent, clients);
         }
+    }
+
+    internal async Task PublishMatchmakingAsync(MatchmakingQueueResult result, IHubClients<IGameClient> clients)
+    {
+        using var entry = await EnterAsync(CancellationToken.None);
+        if (result.OpponentPlayerId is { } opponent) await RefreshAsync(opponent, clients);
         await RefreshAsync(result.PlayerId, clients);
+    }
+
+    internal void ClearMatchmaking(string handle)
+    {
+        SetQueue(handle, ranked: false, queued: false);
+        SetQueue(handle, ranked: true, queued: false);
     }
 
     private void SetQueue(string handle, bool ranked, bool queued)
@@ -118,14 +128,14 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     internal async Task ExpireInvitesAsync(IHubClients<IGameClient> clients)
     {
         var now = clock.GetUtcNow();
-        foreach (var invite in invites.Values.Where(invite => invite.Message.ExpiresAtUtc <= now).ToArray())
+        foreach (var invite in invites.Values.Where(invite => !invite.Accepting && invite.Message.ExpiresAtUtc <= now).ToArray())
             await FinishInviteAsync(invite, "EXPIRED", clients);
     }
 
     private async Task EndInvitesAsync(string handle, string outcome, IHubClients<IGameClient> clients)
     {
         var now = clock.GetUtcNow();
-        foreach (var invite in invites.Values.Where(invite => invite.Message.From == handle || invite.To == handle).ToArray())
+        foreach (var invite in invites.Values.Where(invite => !invite.Accepting && (invite.Message.From == handle || invite.To == handle)).ToArray())
             await FinishInviteAsync(invite, invite.Message.ExpiresAtUtc <= now ? "EXPIRED" : outcome, clients);
     }
 
@@ -140,7 +150,10 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         return result;
     }
 
-    internal sealed record PendingInvite(InviteDto Message, string To);
+    internal sealed record PendingInvite(InviteDto Message, string To)
+    {
+        public bool Accepting { get; set; }
+    }
 
     private sealed class Account
     {

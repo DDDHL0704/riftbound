@@ -135,6 +135,11 @@ public static class ErrorCodes
     public const string SealedPoolReuseNotAllowed = "SEALED_POOL_REUSE_NOT_ALLOWED";
     public const string SealedPoolReuseDevelopmentOnly = "SEALED_POOL_REUSE_DEVELOPMENT_ONLY";
     public const string SealedPoolSourceUnavailable = "SEALED_POOL_SOURCE_UNAVAILABLE";
+    public const string AdminOnly = "ADMIN_ONLY";
+    public const string WrongKey = "WrongKey";
+    public const string RateLimited = "RATE_LIMITED";
+    public const string ServerBusy = "SERVER_BUSY";
+    public const string PlayerInMatch = "PLAYER_IN_MATCH";
 }
 
 public static class CommandTypes
@@ -185,7 +190,24 @@ public sealed record PlayerSessionDto(
 public sealed record AuthResultDto(
     bool Authenticated,
     string Status,
-    string Handle);
+    string Handle)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BanReason { get; init; }
+}
+
+public sealed record KickedDto(string Reason);
+public sealed record RoomClosedDto(string RoomId, string Reason);
+
+public sealed record AdminPlayerDto(string Handle, DateTimeOffset RegisteredAtUtc, bool Online, bool Banned, string? BanReason, string? InMatchRoomId);
+public sealed record AdminMatchDto(string RoomId, string Mode, IReadOnlyList<string> Players, string Status, DateTimeOffset CreatedAtUtc, long EventSequence);
+public sealed record AdminStatsDto(int ActiveMatches, int MaxActiveMatches, int OnlinePlayers);
+public sealed record AdminResultDto<T>(bool Success, T? Value, string? ErrorCode = null);
+public sealed record PasswordChangeResult(bool Accepted, string Status);
+public sealed record ReportReceiptDto(bool Accepted, long? ReportId, string? ErrorCode = null, string? Message = null);
+public sealed record IssueReportDto(long Id, string RoomId, string Reporter, long EventSequence, string Text,
+    string ClientVersion, DateTimeOffset CreatedAtUtc, bool Resolved, string? ResolvedBy, string? Resolution,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Prompt = null);
 
 public sealed record MatchmakingStatusDto(
     string State,

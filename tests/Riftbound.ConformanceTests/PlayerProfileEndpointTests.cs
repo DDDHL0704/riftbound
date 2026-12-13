@@ -94,9 +94,10 @@ public sealed class PlayerProfileEndpointTests
     {
         const string key = "player-avatar-alice-key";
         var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
-        Assert.True((await identity.AuthenticateAsync("alice", key, default)).Authenticated);
+        Assert.Equal(PlayerIdentityStatus.Registered, (await identity.RegisterAsync("alice", key, default)).Status);
         var store = new InMemoryMatchResultStore();
         var request = new DefaultHttpContext().Request;
+        var sessions = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
         var legend = catalog.Cards.First(card => card.CardCategoryName == "传奇").CardNo;
         var unit = catalog.Cards.First(card => card.CardCategoryName == "单位").CardNo;
@@ -112,8 +113,27 @@ public sealed class PlayerProfileEndpointTests
         Assert.Null((await store.GetStandingAsync("2026-12", "alice", default)).AvatarCardNo);
 
         async Task<int?> Update(string? cardNo) =>
-            (await PlayerProfileEndpoints.SetPlayerAvatarAsync("Alice", new(cardNo), request, identity, store, default)
+            (await PlayerProfileEndpoints.SetPlayerAvatarAsync("Alice", new(cardNo), request, identity, store, sessions.AccountOperations, default)
                 as IStatusCodeHttpResult)?.StatusCode;
+    }
+
+    [Fact]
+    public async Task AvatarRejectsPracticeIdentityWithTheRightKey()
+    {
+        const string key = "practice-avatar-account-key";
+        var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        Assert.True((await identity.AuthenticateAsync("practice", key, default)).Authenticated);
+        var ladder = new InMemoryMatchResultStore();
+        var request = new DefaultHttpContext().Request;
+        request.Headers.Authorization = "Bearer " + key;
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var legend = catalog.Cards.First(card => card.CardCategoryName == "传奇").CardNo;
+
+        var denied = await PlayerProfileEndpoints.SetPlayerAvatarAsync("practice", new(legend), request,
+            identity, ladder, new AccountOperations(), default);
+
+        Assert.Equal(401, Assert.IsAssignableFrom<IStatusCodeHttpResult>(denied).StatusCode);
+        Assert.Null((await ladder.GetStandingAsync("2026-12", "practice", default)).AvatarCardNo);
     }
 
     private static MatchResultRecord Result(

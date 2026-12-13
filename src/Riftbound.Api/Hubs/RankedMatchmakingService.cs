@@ -5,7 +5,7 @@ namespace Riftbound.Api.Hubs;
 
 internal sealed class RankedMatchmakingService(
     RankedMatchmakingQueue queue, IHubContext<GameHub, IGameClient> hub, TimeProvider clock,
-    ILogger<RankedMatchmakingService> logger, SocialLobby lobby, IMatchSessionRegistry sessions) : BackgroundService
+    ILogger<RankedMatchmakingService> logger, SocialLobby lobby) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -16,13 +16,14 @@ internal sealed class RankedMatchmakingService(
             {
                 while (!stoppingToken.IsCancellationRequested)
                 {
-                    using var entry = await lobby.EnterAsync(stoppingToken);
-                    if (await queue.MatchWaitingAsync(stoppingToken) is not { } match) break;
-                    await lobby.MatchmakingAsync(match, ranked: true, sessions, hub.Clients);
+                    if (await queue.MatchWaitingAsync(stoppingToken,
+                            (status, room) => lobby.ApplyMatchmakingAsync(status, ranked: true, room)) is not
+                        { OpponentPlayerId: { } opponent } match) break;
+                    await lobby.PublishMatchmakingAsync(match, hub.Clients);
                     await hub.Clients.Group(GameHub.MatchmakingPlayerGroup(match.PlayerId, ranked: true))
                         .Matchmaking(GameHub.MatchmakingMessage(match, match.PlayerId));
-                    await hub.Clients.Group(GameHub.MatchmakingPlayerGroup(match.OpponentPlayerId!, ranked: true))
-                        .Matchmaking(GameHub.MatchmakingMessage(match, match.OpponentPlayerId!));
+                    await hub.Clients.Group(GameHub.MatchmakingPlayerGroup(opponent, ranked: true))
+                        .Matchmaking(GameHub.MatchmakingMessage(match, opponent));
                 }
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)

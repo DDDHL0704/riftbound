@@ -49,13 +49,13 @@ public static class PlayerProfileEndpoints
             .ConfigureAwait(false);
 
     public static async Task<IResult> SetPlayerAvatarAsync(string handle, PlayerAvatarDto avatar, HttpRequest request,
-        PlayerIdentityService identity, ILadderStore ladder, CancellationToken cancellationToken)
+        PlayerIdentityService identity, ILadderStore ladder, AccountOperations accountOperations, CancellationToken cancellationToken)
     {
         var playerId = PlayerIdentityService.NormalizeHandle(handle);
         if (playerId.Length == 0
             || !AuthenticationHeaderValue.TryParse(request.Headers.Authorization.ToString(), out var authorization)
             || !string.Equals(authorization.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase)
-            || !await identity.VerifyAsync(playerId, authorization.Parameter, cancellationToken).ConfigureAwait(false))
+            || !PlayerIdentityService.HasValidKey(authorization.Parameter))
             return Results.Unauthorized();
 
         string? cardNo = null;
@@ -67,8 +67,9 @@ public static class PlayerProfileEndpoints
             if (card is null) return Results.BadRequest(new ErrorDto(ErrorCodes.InvalidPayload, "头像必须选用传奇牌。"));
             cardNo = card.CardNo;
         }
-        await ladder.SetAvatarAsync(playerId, cardNo, cancellationToken).ConfigureAwait(false);
-        return Results.NoContent();
+        using var operation = await accountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
+        return await ladder.TrySetAccountAvatarAsync(playerId, cardNo, authorization.Parameter!, identity, cancellationToken)
+            .ConfigureAwait(false) ? Results.NoContent() : Results.Unauthorized();
     }
 
     public static async Task<IReadOnlyList<LeaderboardEntryDto>> GetLeaderboardAsync(
