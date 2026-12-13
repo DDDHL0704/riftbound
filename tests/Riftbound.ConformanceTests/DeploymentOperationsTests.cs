@@ -18,13 +18,16 @@ public sealed class DeploymentOperationsTests
                 ["ConnectionStrings:Riftbound"] = "Host=db;Database=riftbound;Username=riftbound;Password=postgres-secret",
                 ["Riftbound:SignalR:Redis:ConnectionString"] = "redis:6379,password=redis-secret",
                 ["Riftbound:DevUiOrigins:0"] = "https://play.example.test",
-                ["Riftbound:Metrics:Enabled"] = "true"
+                ["Riftbound:Metrics:Enabled"] = "true",
+                ["Riftbound:Rooms:MaxActive"] = "3"
             })
             .Build();
 
-        var status = RiftboundOperationalStatus.Build(configuration, new TestHostEnvironment("Production"));
+        var status = RiftboundOperationalStatus.Build(configuration, new TestHostEnvironment("Production"), activeMatches: 2);
         var serialized = JsonSerializer.Serialize(status);
 
+        Assert.Equal(2, status.ActiveMatches);
+        Assert.Equal(3, status.MaxActiveMatches);
         Assert.Equal("riftbound-dotnet", status.Service);
         Assert.Equal("postgres", status.PersistenceMode);
         Assert.Equal("redis-backplane", status.SignalRScaleMode);
@@ -44,13 +47,16 @@ public sealed class DeploymentOperationsTests
             {
                 ["ConnectionStrings:Riftbound"] = "",
                 ["ConnectionStrings:SignalRRedis"] = "redis:6379,password=redis-secret",
-                ["Riftbound:Metrics:Enabled"] = "true"
+                ["Riftbound:Metrics:Enabled"] = "true",
+                ["Riftbound:Rooms:MaxActive"] = "3"
             })
             .Build();
 
-        var status = RiftboundOperationalStatus.Build(configuration, new TestHostEnvironment("Production"));
+        var status = RiftboundOperationalStatus.Build(configuration, new TestHostEnvironment("Production"), activeMatches: 2);
         var metrics = RiftboundOperationalStatus.ToPrometheus(status);
 
+        Assert.Contains("riftbound_active_matches 2", metrics, StringComparison.Ordinal);
+        Assert.Contains("riftbound_max_active_matches 3", metrics, StringComparison.Ordinal);
         Assert.Contains("riftbound_health_status", metrics, StringComparison.Ordinal);
         Assert.Contains("persistence=\"memory\"", metrics, StringComparison.Ordinal);
         Assert.Contains("signalr_scale=\"redis-backplane\"", metrics, StringComparison.Ordinal);

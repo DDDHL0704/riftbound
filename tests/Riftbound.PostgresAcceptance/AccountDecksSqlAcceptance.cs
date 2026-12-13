@@ -110,25 +110,24 @@ internal static class AccountDecksSqlAcceptance
         var recovery = new PostgresMatchRecoveryStore(dataSource);
         var players = new PostgresMatchPlayerStore(dataSource);
         var registry = new InMemoryMatchSessionRegistry(engine, journal, recovery, players);
-        var queueLock = new InMemoryDeckQueueLock();
         var queue = new RankedMatchmakingQueue(registry, new InMemoryMatchResultStore(), TimeProvider.System,
-            roomIdFactory: () => roomId, deckQueueLock: queueLock);
+            roomIdFactory: () => roomId);
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
         var legal = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)
             .Single(candidate => candidate.Id == "lillia-lowcurve").Decklist;
         var deck = new MatchmakingDeckDto(legal.LegendCardNo, legal.ChampionCardNo, legal.MainDeck,
             legal.RuneDeck, legal.Battlefields, legal.AdditionalLegendCardNos, []);
 
-        if ((await queue.EnqueueAsync(first, deck, default)).State != MatchmakingStates.Queued)
+        if ((await queue.EnqueueAsync(first, default, deck: deck)).State != MatchmakingStates.Queued)
             throw new InvalidOperationException("The first player should wait.");
 
         var constraint = $"qa_deck_pair_{Guid.NewGuid():N}";
         await Execute($"alter table command_log add constraint {constraint} check (match_id <> '{roomId}' or player_id <> '{second}') not valid");
         try
         {
-            var failed = await queue.EnqueueAsync(second, deck, default);
+            var failed = await queue.EnqueueAsync(second, default, deck: deck);
             if (failed.State != MatchmakingStates.Rejected
-                || failed.SeatFailure?.InnerException is not PostgresException { SqlState: PostgresErrorCodes.CheckViolation })
+                || failed.ErrorCode != ErrorCodes.MatchmakingFailed)
                 throw new InvalidOperationException("The second seat must fail at the journal SQL write.");
             if (await registry.FindAsync(roomId, default) is not null || await recovery.LoadAsync(roomId, default) is not null)
                 throw new InvalidOperationException("The failed pair left a room in memory or PostgreSQL.");
@@ -140,16 +139,14 @@ internal static class AccountDecksSqlAcceptance
                     throw new InvalidOperationException($"Failed pair left rows in {table}.");
             }
 
-            using var firstEdit = await queueLock.TryEnterEditAsync(first, default);
-            using var secondEdit = await queueLock.TryEnterEditAsync(second, default);
-            if (firstEdit is null || secondEdit is null)
+            if (queue.IsWaiting(first) || queue.IsWaiting(second))
                 throw new InvalidOperationException("Failed pair left at least one player locked.");
         }
         finally { await Execute($"alter table command_log drop constraint {constraint}"); }
 
-        if ((await queue.EnqueueAsync(first, deck, default)).State != MatchmakingStates.Queued)
+        if ((await queue.EnqueueAsync(first, default, deck: deck)).State != MatchmakingStates.Queued)
             throw new InvalidOperationException("The first player could not requeue after failure.");
-        var match = await queue.EnqueueAsync(second, deck, default);
+        var match = await queue.EnqueueAsync(second, default, deck: deck);
         if (match.State != MatchmakingStates.Matched || match.PlayerSession is null || match.OpponentSession is null)
             throw new InvalidOperationException("The pair could not retry after the failed transaction.");
         var frame = await recovery.LoadAsync(roomId, default);

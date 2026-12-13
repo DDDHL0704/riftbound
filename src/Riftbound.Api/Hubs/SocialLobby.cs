@@ -8,16 +8,16 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 {
     internal const string AllAccounts = "accounts:authenticated";
     internal const string Lobby = "LOBBY";
-    internal const string InMatch = "IN_MATCH";
     private const string Offline = "OFFLINE";
     private const string Matchmaking = "MATCHMAKING";
+    private const string InMatch = "IN_MATCH";
     private static readonly TimeSpan InviteLifetime = TimeSpan.FromSeconds(30);
 
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Dictionary<string, Account> accounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PendingInvite> invites = new(StringComparer.Ordinal);
 
-    // The lobby lock protects in-memory presence and invitations.
+    // Serialize in-memory presence and invite changes across tabs and background matchmaking.
     internal async ValueTask<IDisposable> EnterAsync(CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken);
@@ -62,34 +62,54 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     {
         if (!accounts.TryGetValue(handle, out var account) || !account.Rooms.ContainsKey(connection)) return;
         account.Rooms[connection] = session;
-        if (session is not null)
+        if (session is not null) account.AssignedRoom = null;
+    }
+
+    internal async ValueTask ApplyMatchmakingAsync(MatchmakingQueueResult result, bool ranked, IMatchSession? session)
+    {
+        // The queue calls this before releasing either account. A delayed push cannot change these flags.
+        using var entry = await EnterAsync(CancellationToken.None);
+        if (result.State == MatchmakingStates.Queued && Status(result.PlayerId) == InMatch)
+            throw new MatchSessionException(ErrorCodes.PlayerBusy, "请先离开当前房间。");
+        if (result.OpponentPlayerId is { } opponent)
         {
-            account.AssignedRoom = null;
-            account.Quick = account.Ranked = false;
+            ClearMatchmaking(result.PlayerId);
+            ClearMatchmaking(opponent);
+            if (session is not null)
+            {
+                AssignRoom(result.PlayerId, session);
+                AssignRoom(opponent, session);
+            }
+        }
+        else
+        {
+            SetQueue(result.PlayerId, ranked, result.State == MatchmakingStates.Queued);
         }
     }
 
-    internal async Task MatchmakingAsync(MatchmakingQueueResult result, bool ranked, IHubClients<IGameClient> clients)
+    internal async Task PublishMatchmakingAsync(MatchmakingQueueResult result, IHubClients<IGameClient> clients)
     {
-        if (result.OpponentPlayerId is { } opponent)
-        {
-            AssignRoom(result.PlayerId, result.Room);
-            AssignRoom(opponent, result.Room);
-            await RefreshAsync(opponent, clients);
-        }
-        else if (accounts.TryGetValue(result.PlayerId, out var account))
-        {
-            if (ranked) account.Ranked = result.State == MatchmakingStates.Queued;
-            else account.Quick = result.State == MatchmakingStates.Queued;
-        }
+        using var entry = await EnterAsync(CancellationToken.None);
+        if (result.OpponentPlayerId is { } opponent) await RefreshAsync(opponent, clients);
         await RefreshAsync(result.PlayerId, clients);
+    }
+
+    internal void ClearMatchmaking(string handle)
+    {
+        SetQueue(handle, ranked: false, queued: false);
+        SetQueue(handle, ranked: true, queued: false);
+    }
+
+    private void SetQueue(string handle, bool ranked, bool queued)
+    {
+        if (!accounts.TryGetValue(handle, out var account)) return;
+        if (ranked) account.Ranked = queued;
+        else account.Quick = queued;
     }
 
     internal void AssignRoom(string handle, IMatchSession? session)
     {
-        if (!accounts.TryGetValue(handle, out var account)) return;
-        account.AssignedRoom = session;
-        account.Quick = account.Ranked = false;
+        if (accounts.TryGetValue(handle, out var account)) account.AssignedRoom = session;
     }
 
     internal async Task RefreshAsync(string handle, IHubClients<IGameClient> clients)
