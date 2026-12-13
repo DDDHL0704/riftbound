@@ -31,6 +31,8 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal static string AccountGroup(string handle) => $"account:{Uri.EscapeDataString(handle)}";
 
+    internal int OnlineCount => accounts.Count;
+
     internal IReadOnlyList<PresenceDto> OnlinePlayers() =>
         accounts.OrderBy(entry => entry.Key, StringComparer.Ordinal)
             .Select(entry => new PresenceDto(entry.Key, entry.Value.Status)).ToArray();
