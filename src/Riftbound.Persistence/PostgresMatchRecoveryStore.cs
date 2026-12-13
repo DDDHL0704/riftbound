@@ -137,11 +137,11 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
     {
         const string sql = """
             select m.match_id, m.current_tick, m.last_event_sequence, m.rule_inputs::text,
-                   m.ruleset_version, m.faq_version, m.seed, m.development_resume_state::text
+                   m.ruleset_version, m.faq_version, m.seed, m.development_resume_state::text, removed.room_id
             from (values (@match_id)) requested(room_id)
             left join matches m on m.match_id = requested.room_id
             left join development_removed_rooms removed
-                   on m.match_id is null and removed.room_id = upper(requested.room_id)
+                   on removed.room_id = upper(requested.room_id)
             where m.match_id is not null or removed.room_id is not null;
             """;
         await using var command = new NpgsqlCommand(sql, connection);
@@ -152,8 +152,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             return null;
         }
 
-        // A row without match metadata is a removed code; no row is a previously unused code.
-        if (reader.IsDBNull(0))
+        // A closed code stays closed even when the journal is retained.
+        if (!reader.IsDBNull(8))
             throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
 
         return new MatchRecoveryMetadata(

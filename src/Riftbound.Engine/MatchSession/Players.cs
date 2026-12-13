@@ -27,7 +27,7 @@ public sealed partial class MatchSession
         return $"rt_{Guid.NewGuid():N}";
     }
 
-    private static string NormalizeClientIntentId(string clientIntentId)
+    private string NormalizeClientIntentId(string clientIntentId, bool trustedDecision = false)
     {
         if (string.IsNullOrWhiteSpace(clientIntentId))
         {
@@ -37,7 +37,10 @@ public sealed partial class MatchSession
         }
 
         var normalized = clientIntentId.Trim();
-        if (normalized.StartsWith("room-seat:", StringComparison.Ordinal))
+        // The command journal also stores server adjudications under the loser's seat.
+        if (normalized.StartsWith("room-seat:", StringComparison.Ordinal)
+            || !trustedDecision && Mode == MatchModes.Ranked
+                && normalized.StartsWith(TournamentGameLossDecision.RankedClockIdPrefix, StringComparison.Ordinal))
             throw new MatchSessionException(ErrorCodes.ClientIntentConflict, ClientIntentConflictMessage);
         return normalized;
     }

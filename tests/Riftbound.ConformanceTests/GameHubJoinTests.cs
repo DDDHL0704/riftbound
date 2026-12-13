@@ -17775,7 +17775,8 @@ public sealed partial class GameHubJoinTests
         TimeProvider? clock = null,
         SocialLobby? socialLobby = null,
         ISocialStore? socialStore = null,
-        DirectMessageChat? directMessageChat = null)
+        DirectMessageChat? directMessageChat = null,
+        RankedMatchClock? rankedClock = null)
     {
         clients.EventViewer = authenticatedHandle?.Trim();
         return new GameHub(registry ?? new InMemoryMatchSessionRegistry(
@@ -17796,7 +17797,8 @@ public sealed partial class GameHubJoinTests
             clock: clock,
             socialLobby: socialLobby,
             socialStore: socialStore,
-            directMessageChat: directMessageChat)
+            directMessageChat: directMessageChat,
+            rankedClock: rankedClock)
         {
             Clients = clients,
             Groups = groups,
@@ -17996,7 +17998,7 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingGameClient(
+    internal sealed class RecordingGameClient(
         Action<WsServerMessage>? forwardChat = null,
         Action<WsServerMessage>? forwardPing = null,
         Func<DirectMessageDto, Task>? forwardDirectMessage = null,
@@ -18109,7 +18111,7 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null,
+    internal sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null,
         Func<IReadOnlyList<string>, IGameClient>? routeGroups = null,
         Func<WsServerMessage, Task>? forwardMatchmaking = null) : IHubCallerClients<IGameClient>
     {

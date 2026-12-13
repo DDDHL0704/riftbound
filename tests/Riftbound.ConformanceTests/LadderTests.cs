@@ -9,6 +9,8 @@ public sealed class LadderTests
     {
         private DateTimeOffset now = start;
         public override DateTimeOffset GetUtcNow() => now;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => now.UtcTicks;
         public void Advance(TimeSpan elapsed) => now += elapsed;
     }
 

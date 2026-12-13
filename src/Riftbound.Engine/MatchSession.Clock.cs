@@ -13,6 +13,7 @@ public sealed partial class MatchSession
     // The snapshot reads this position together with the published rules state under seatGate.
     private ClockPosition? matchClock;
     private long? clockCommandStartedAt;
+    private readonly Dictionary<string, long> idleStartedAtPlayerMs = new(StringComparer.Ordinal);
     private bool replayingClock;
     private MatchClockDto? replayClock;
 
@@ -42,10 +43,22 @@ public sealed partial class MatchSession
         // A process-local timestamp starts a fresh interval at the last durable totals.
         var now = JournalTime.GetTimestamp();
         matchClock = new(checkpoint, now, now);
+        // A recovery keeps the total clock but grants a fresh wait for each pending action.
+        foreach (var player in checkpoint.RunningPlayerIds)
+            idleStartedAtPlayerMs[player] = checkpoint.PlayerElapsedMs[player];
     }
 
-    private void PublishClock(MatchClockDto? checkpoint, long completedAt)
+    private void PublishClock(MatchClockDto? checkpoint, long completedAt, string actor)
     {
+        if (checkpoint is not null && Mode == MatchModes.Ranked)
+        {
+            foreach (var player in checkpoint.RunningPlayerIds)
+            {
+                // One player's command cannot reset the other's simultaneous wait.
+                if (player == actor || matchClock?.Checkpoint.RunningPlayerIds.Contains(player) != true)
+                    idleStartedAtPlayerMs[player] = checkpoint.PlayerElapsedMs[player];
+            }
+        }
         // A player can respond to the new position once the command has committed.
         matchClock = checkpoint is null ? null : new(checkpoint, completedAt, JournalTime.GetTimestamp());
         clockCommandStartedAt = null;
@@ -70,6 +83,18 @@ public sealed partial class MatchSession
             RunningPlayerIds = running ? ClockPlayers(result.Prompts) : [],
             MatchRunning = running
         };
+    }
+
+    public (MatchClockDto Clock, IReadOnlyDictionary<string, long> IdleElapsedMs)? ReadRankedClock()
+    {
+        lock (seatGate)
+        {
+            if (Mode != MatchModes.Ranked || !IsUnfinished || ReadMatchClock() is not { MatchRunning: true } clock)
+                return null;
+            return (clock, clock.RunningPlayerIds.ToDictionary(player => player,
+                player => clock.PlayerElapsedMs[player] - idleStartedAtPlayerMs.GetValueOrDefault(player),
+                StringComparer.Ordinal));
+        }
     }
 
     private MatchClockDto? ReadMatchClock()

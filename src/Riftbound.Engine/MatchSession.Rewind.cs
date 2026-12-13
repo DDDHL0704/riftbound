@@ -169,7 +169,7 @@ public sealed partial class MatchSession
             RecordEventMessages(eventMessages, result.State);
             lock (seatGate)
             {
-                PublishClock(clock, completedAt);
+                PublishClock(clock, completedAt, playerId);
                 state = result.State;
                 Volatile.Write(ref rewindFrame, next);
             }
