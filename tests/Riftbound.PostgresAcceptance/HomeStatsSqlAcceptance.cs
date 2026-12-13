@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Npgsql;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Riftbound.Persistence;
@@ -9,6 +10,7 @@ internal static class HomeStatsSqlAcceptance
     internal static async Task RunAsync(NpgsqlDataSource dataSource)
     {
         await VerifyLegendStatsAsync(dataSource);
+        await VerifyTimedOutRankedResultAsync(dataSource);
         await VerifyAnnouncementsAsync(dataSource);
     }
 
@@ -62,6 +64,49 @@ internal static class HomeStatsSqlAcceptance
             command.Parameters.AddWithValue("rooms", games.Select(game => game.Room + suffix).ToArray());
             command.Parameters.AddWithValue("players", new[] { "alice-" + suffix, "bob-" + suffix });
             await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task VerifyTimedOutRankedResultAsync(NpgsqlDataSource dataSource)
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        var room = "HOME-TIMEOUT-" + suffix;
+        var alice = "timeout-a-" + suffix;
+        var bob = "timeout-b-" + suffix;
+        var results = new PostgresMatchResultStore(dataSource);
+        try
+        {
+            var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+            var deck = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)
+                .Single(item => item.Id == "lillia-lowcurve").Decklist;
+            var session = new MatchSession(MatchState.Create(room), new CoreRuleEngine(), NoopMatchJournal.Instance,
+                NoopMatchPlayerStore.Instance, MatchSessionOptions.ForRanked(alice, bob));
+            await session.EnsurePlayerAsync(alice, default);
+            await session.EnsurePlayerAsync(bob, default);
+            var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
+                deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+            Check((await session.SubmitDeckAsync(alice, "deck-a", submit, null, default)).Accepted, "Ranked timeout deck A was rejected.");
+            Check((await session.SubmitDeckAsync(bob, "deck-b", submit, null, default)).Accepted, "Ranked timeout deck B was rejected.");
+            Check((await session.ReadyAsync(alice, "ready-a", null, default)).Accepted, "Ranked timeout ready A was rejected.");
+            Check((await session.ReadyAsync(bob, "ready-b", null, default)).Accepted, "Ranked timeout ready B was rejected.");
+            var timeout = await new MatchTournamentAdjudicationService(results)
+                .ApplyGameLossAsync(session,
+                    "player-clock-timeout", new TournamentGameLossDecision(1, bob), default);
+            Check(timeout.Accepted, "Ranked timeout adjudication was rejected.");
+            var season = LadderRules.SeasonAt(DateTimeOffset.UtcNow);
+            var matches = await results.ListLegendMatchesAsync(LadderRules.GetSeasonWindow(season.Id)!,
+                [deck.LegendCardNo], 50, default);
+            Check(matches.Any(match => match.RoomId == room),
+                "A timed-out ranked finish was not counted in monthly legend matches.");
+        }
+        finally
+        {
+            await using var command = dataSource.CreateCommand("delete from matches where match_id = @room;");
+            command.Parameters.AddWithValue("room", room);
+            await command.ExecuteNonQueryAsync();
+            await using var players = dataSource.CreateCommand("delete from ladder_standings where player_id = any(@players);");
+            players.Parameters.AddWithValue("players", new[] { alice, bob });
+            await players.ExecuteNonQueryAsync();
         }
     }
 

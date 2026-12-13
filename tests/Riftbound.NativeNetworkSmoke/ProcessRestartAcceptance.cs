@@ -161,18 +161,27 @@ internal static class ProcessRestartAcceptance
 
         const string admin = "restart-announcement-admin";
         var key = "restart-announcement-key-" + Guid.NewGuid().ToString("N");
-        await using var client = new HubConnectionBuilder().WithUrl(url + "/hubs/game").Build();
+        await using var client = new HubConnectionBuilder().WithUrl(url + "/hubs/game").AddMessagePackProtocol().Build();
         await client.StartAsync(ct);
         if (!(await client.InvokeAsync<AuthResultDto>("Register", admin, key, ct)).Authenticated
             || !(await client.InvokeAsync<AuthResultDto>("SignIn", admin, key, ct)).Authenticated)
             throw new InvalidOperationException("The announcement test administrator could not sign in.");
-        var posted = await client.InvokeAsync<AdminResultDto<AnnouncementDto>>(
-            "AdminPostAnnouncement", Guid.NewGuid().ToString("N"), "  重启验收公告  ", (DateTimeOffset?)null, ct);
+        var durable = await client.InvokeAsync<AdminResultDto<AnnouncementDto>>(
+            "AdminPostAnnouncement", Guid.NewGuid().ToString("N"), "重启验收公告", (long?)null, ct);
+        var expiresAt = DateTimeOffset.UtcNow.AddSeconds(3).ToUnixTimeMilliseconds();
+        var expiring = await client.InvokeAsync<AdminResultDto<AnnouncementDto>>(
+            "AdminPostAnnouncement", Guid.NewGuid().ToString("N"), "到期验收公告", (long?)expiresAt, ct);
         var active = await http.GetFromJsonAsync<AnnouncementDto[]>("/announcements", ct);
-        if (!posted.Success || posted.Value is not { Text: "重启验收公告", ExpiresAtUtc: null } announcement
-            || active?.Contains(announcement) != true)
-            throw new InvalidOperationException("The posted announcement was missing from the anonymous response.");
+        if (!durable.Success || durable.Value is not { Text: "重启验收公告", ExpiresAtUtc: null } announcement
+            || !expiring.Success || expiring.Value is not { Text: "到期验收公告" } expiringAnnouncement
+            || expiringAnnouncement.ExpiresAtUtc != expiresAt || active?.Contains(announcement) != true
+            || active.Contains(expiringAnnouncement) is false)
+            throw new InvalidOperationException("MessagePack announcements or their Unix-millisecond expiry were missing from the anonymous response.");
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(announcement, Json), ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(3200), ct);
+        var expired = await http.GetFromJsonAsync<AnnouncementDto[]>("/announcements", ct);
+        if (expired?.Contains(expiringAnnouncement) == true || expired?.Contains(announcement) != true)
+            throw new InvalidOperationException("A MessagePack announcement remained public after expiry or the persistent announcement disappeared.");
     }
 
 }

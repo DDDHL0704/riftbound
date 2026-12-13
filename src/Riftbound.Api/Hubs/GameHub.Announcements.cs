@@ -7,7 +7,7 @@ namespace Riftbound.Api.Hubs;
 public sealed partial class GameHub
 {
     public async Task<AdminResultDto<AnnouncementDto>> AdminPostAnnouncement(
-        string? clientId, string? text, DateTimeOffset? expiresAtUtc)
+        string? clientId, string? text, long? expiresAtUtcUnixMilliseconds)
     {
         if (!IsAdmin()) return new(false, null, ErrorCodes.AdminOnly);
         if (announcements is null) return new(false, null, ErrorCodes.UnsupportedCommand);
@@ -20,12 +20,18 @@ public sealed partial class GameHub
         if (announcement is null)
         {
             var now = (clock ?? TimeProvider.System).GetUtcNow();
+            DateTimeOffset? expiresAtUtc = null;
+            if (expiresAtUtcUnixMilliseconds is { } expires)
+            {
+                try { expiresAtUtc = DateTimeOffset.FromUnixTimeMilliseconds(expires); }
+                catch (ArgumentOutOfRangeException) { return new(false, null, ErrorCodes.InvalidPayload); }
+            }
             var trimmed = text?.Trim();
             if (string.IsNullOrEmpty(trimmed) || trimmed.Contains('\0')
-                || trimmed.EnumerateRunes().Count() > 300 || expiresAtUtc <= now)
+                || trimmed.EnumerateRunes().Count() > 300 || expiresAtUtc is { } expiry && expiry <= now)
                 return new(false, null, ErrorCodes.InvalidPayload);
 
-            announcement = await announcements.PostAsync(clientId, trimmed, now, expiresAtUtc?.ToUniversalTime(), token);
+            announcement = await announcements.PostAsync(clientId, trimmed, now, expiresAtUtc, token);
         }
         LogAdmin("post-announcement", announcement.Id.ToString(CultureInfo.InvariantCulture), "ok");
         return new(true, announcement);

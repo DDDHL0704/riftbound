@@ -26,11 +26,12 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.InvalidPayload, (await admin.AdminPostAnnouncement(" ", "有效", null)).ErrorCode);
         Assert.Equal(ErrorCodes.InvalidPayload, (await admin.AdminPostAnnouncement("post", "  ", null)).ErrorCode);
         Assert.Equal(ErrorCodes.InvalidPayload, (await admin.AdminPostAnnouncement("post", new string('字', 301), null)).ErrorCode);
-        Assert.Equal(ErrorCodes.InvalidPayload, (await admin.AdminPostAnnouncement("post", "已过期", now)).ErrorCode);
+        Assert.Equal(ErrorCodes.InvalidPayload, (await admin.AdminPostAnnouncement("post", "已过期", now.ToUnixTimeMilliseconds())).ErrorCode);
+        Assert.Equal(ErrorCodes.InvalidPayload, (await admin.AdminPostAnnouncement("overflow", "时间越界", long.MaxValue)).ErrorCode);
 
-        var posted = (await admin.AdminPostAnnouncement("post", "  大厅公告  ", now.AddSeconds(1))).Value!;
+        var posted = (await admin.AdminPostAnnouncement("post", "  大厅公告  ", now.AddSeconds(1).ToUnixTimeMilliseconds())).Value!;
         Assert.Equal("大厅公告", posted.Text);
-        Assert.Equal(now, posted.CreatedAtUtc);
+        Assert.Equal(now.ToUnixTimeMilliseconds(), posted.CreatedAtUtc);
         Assert.Equal(posted, Assert.Single(await HomeEndpoints.GetAnnouncementsAsync(fixture.Announcements, fixture.Clock, default)));
         Assert.Equal(ErrorCodes.AdminOnly, (await alice.AdminDeleteAnnouncement(posted.Id)).ErrorCode);
 
@@ -53,7 +54,7 @@ public sealed partial class GameHubJoinTests
         Assert.True((await admin.SignIn("admin", SocialLobbyFixture.Key)).Authenticated);
         for (var index = 1; index <= 4; index++)
             Assert.True((await admin.AdminPostAnnouncement($"post-{index}", $"公告 {index}", null)).Success);
-        var expiring = await admin.AdminPostAnnouncement("expiring", "到期公告", fixture.Clock.GetUtcNow().AddSeconds(1));
+        var expiring = await admin.AdminPostAnnouncement("expiring", "到期公告", fixture.Clock.GetUtcNow().AddSeconds(1).ToUnixTimeMilliseconds());
         Assert.True(expiring.Success);
         fixture.Clock.Advance(TimeSpan.FromSeconds(1));
 

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Riftbound.Api;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -61,6 +62,44 @@ public sealed class HomeLegendStatsTests
             await HomeEndpoints.GetLegendMatchesAsync(null, cards, "51", store, clock, default)).Count);
         Assert.Equal(400, ((IStatusCodeHttpResult)await HomeEndpoints.GetLegendMatchesAsync(null, [], null, store, clock, default)).StatusCode);
         Assert.Equal(400, ((IStatusCodeHttpResult)await HomeEndpoints.GetLegendMatchesAsync(null, cards, "0", store, clock, default)).StatusCode);
+    }
+
+    [Fact]
+    public async Task TimedOutRankedGameLossIsIncludedInHomeLegendStats()
+    {
+        var finishedAt = DecemberStart.AddDays(12);
+        var clock = new FixedClock(finishedAt);
+        var store = new InMemoryMatchResultStore();
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var deck = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)
+            .Single(item => item.Id == "lillia-lowcurve").Decklist;
+        const string room = "ranked-timeout-home-stats";
+        var session = new MatchSession(MatchState.Create(room),
+            new CoreRuleEngine(), NoopMatchJournal.Instance, NoopMatchPlayerStore.Instance,
+            MatchSessionOptions.ForRanked("alice", "bob"), clock);
+        await session.EnsurePlayerAsync("alice", default);
+        await session.EnsurePlayerAsync("bob", default);
+        var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
+            deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+        Assert.True((await session.SubmitDeckAsync("alice", "deck-a", submit, null, default)).Accepted);
+        Assert.True((await session.SubmitDeckAsync("bob", "deck-b", submit, null, default)).Accepted);
+        Assert.True((await session.ReadyAsync("alice", "ready-a", null, default)).Accepted);
+        Assert.True((await session.ReadyAsync("bob", "ready-b", null, default)).Accepted);
+        Assert.Equal(MatchStatuses.InProgress, session.Status);
+
+        // The server's time-limit adjudicator records the same ranked game-loss path as tournament penalties.
+        var timeout = await new MatchTournamentAdjudicationService(store, clock)
+            .ApplyGameLossAsync(Assert.IsAssignableFrom<IMatchTournamentAdjudicator>(session),
+                "player-clock-timeout", new TournamentGameLossDecision(1, "bob"), default);
+        Assert.True(timeout.Accepted, timeout.ErrorMessage);
+        var result = Assert.IsType<MatchResultRecord>(await store.GetMatchResultAsync(room, default));
+        Assert.Equal(MatchModes.Ranked, result.Mode);
+        Assert.Equal(finishedAt, result.FinishedAtUtc);
+        Assert.All(result.Players, player => Assert.Equal(deck.LegendCardNo, player.LegendCardNo));
+
+        var monthly = await store.GetLegendStatsAsync(LadderRules.GetSeasonWindow("2026-12")!, default);
+        Assert.Equal(1, monthly.TotalMatches);
+        Assert.Equal(new PlayerLegendDto(deck.LegendCardNo, 2, 1, 0.5), Assert.Single(monthly.Legends));
     }
 
     private static T Payload<T>(IResult result) =>

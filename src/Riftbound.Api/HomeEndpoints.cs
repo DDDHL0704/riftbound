@@ -11,8 +11,10 @@ public static class HomeEndpoints
     public static async Task<LobbySummaryDto> GetSummaryAsync(
         SocialLobby lobby, IMatchSessionRegistry sessions, CancellationToken cancellationToken)
     {
+        // Read the registry count before taking the lobby lock. ActiveCount already excludes finished rooms.
+        var activeMatches = sessions.ActiveCount;
         using var entry = await lobby.EnterAsync(cancellationToken);
-        return new(lobby.OnlineCount, sessions.ActiveCount);
+        return new(lobby.OnlineCount, activeMatches);
     }
 
     public static async Task<IResult> GetLegendsAsync(
