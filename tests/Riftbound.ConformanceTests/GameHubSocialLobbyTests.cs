@@ -261,6 +261,91 @@ public sealed partial class GameHubJoinTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task NewLobbyTabDoesNotReceiveMatchForASeatAlreadyEntered(bool ranked)
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, aliceClients) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        await (ranked ? bob.EnqueueRankedMatchmaking("bob") : bob.EnqueueMatchmaking("bob"));
+        var match = await (ranked ? alice.EnqueueRankedMatchmaking("alice") : alice.EnqueueMatchmaking("alice"));
+        var roomId = Assert.IsType<string>(match.RoomId);
+        await alice.JoinRoom(roomId, "alice");
+        Assert.Equal(roomId, Assert.Single(aliceClients.CallerClient.JoinedMessages).RoomId);
+
+        var secondTab = fixture.Connect("alice-second");
+        Assert.True((await secondTab.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        Assert.Empty(secondTab.Clients.CallerClient.MatchmakingMessages);
+
+        await alice.OnDisconnectedAsync(null);
+        var thirdTab = fixture.Connect("alice-third");
+        Assert.True((await thirdTab.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        Assert.Empty(thirdTab.Clients.CallerClient.MatchmakingMessages);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResumedPlayerCanEnqueueAgainAfterLeavingTheRoom(bool ranked)
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        await (ranked ? bob.EnqueueRankedMatchmaking("bob") : bob.EnqueueMatchmaking("bob"));
+        var match = await (ranked ? alice.EnqueueRankedMatchmaking("alice") : alice.EnqueueMatchmaking("alice"));
+        var roomId = Assert.IsType<string>(match.RoomId);
+        await alice.OnDisconnectedAsync(null);
+
+        var resumed = fixture.Connect("alice-new");
+        Assert.True((await resumed.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        var replay = Assert.IsType<MatchmakingStatusDto>(Assert.Single(resumed.Clients.CallerClient.MatchmakingMessages).Payload);
+        Assert.Equal(MatchmakingStates.Matched, replay.State);
+        Assert.Equal(roomId, replay.RoomId);
+        await resumed.Hub.Reconnect(roomId, "alice", Assert.IsType<PlayerSessionDto>(replay.PlayerSession).ReconnectToken);
+        Assert.Equal(roomId, Assert.Single(resumed.Clients.CallerClient.JoinedMessages).RoomId);
+        await resumed.Hub.LeaveRoom();
+        Assert.True((await fixture.Sessions.FindAsync(roomId, default))?.IsUnfinished);
+
+        var result = await (ranked ? resumed.Hub.EnqueueRankedMatchmaking("alice") : resumed.Hub.EnqueueMatchmaking("alice"));
+        Assert.Equal(MatchmakingStates.Queued, result.State);
+        Assert.Null(result.RoomId);
+        Assert.Contains(("alice-new", GameHub.MatchmakingPlayerGroup("alice", ranked)), resumed.Groups.Added);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LobbySignInSkipsMatchmakingNotificationWhenRoomIsClosing(bool ranked)
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        await (ranked ? bob.EnqueueRankedMatchmaking("bob") : bob.EnqueueMatchmaking("bob"));
+        var match = await (ranked ? alice.EnqueueRankedMatchmaking("alice") : alice.EnqueueMatchmaking("alice"));
+        var roomId = Assert.IsType<string>(match.RoomId);
+
+        var pause = new PausedStoreOperation();
+        var close = fixture.Sessions.CloseUnfinishedRoomAsync(roomId, async token =>
+        {
+            await pause.WaitAsync(token);
+            return true;
+        }, default).AsTask();
+        var resumed = fixture.Connect("alice-new");
+        Task<AuthResultDto> signIn;
+        try
+        {
+            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            signIn = resumed.Hub.SignIn("alice", SocialLobbyFixture.Key);
+        }
+        finally { pause.Continue.TrySetResult(); }
+
+        Assert.Equal(DevelopmentMatchRemoval.Removed, await close.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True((await signIn.WaitAsync(TimeSpan.FromSeconds(5))).Authenticated);
+        Assert.Empty(resumed.Clients.CallerClient.MatchmakingMessages);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task CancellingAfterPairSeatsCommitReturnsMatchBeforeNotificationArrives(bool ranked)
     {
         var fixture = new SocialLobbyFixture();
