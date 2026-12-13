@@ -74,14 +74,15 @@ public sealed partial class GameHubJoinTests
         var rankedStore = new InMemoryMatchResultStore();
         var ranked = new RankedMatchmakingQueue(registry, rankedStore, TimeProvider.System,
             roomIdFactory: () => "RANKED-DECK-QUEUE");
-        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
-        Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelMatchmaking("alice")).State);
-        alice = DeckHub("alice", store, registry, quick, ranked);
-        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
-        Assert.Equal(MatchmakingStates.Queued, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
-        Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("deck-0", "while-queued")])).ErrorCode);
-        Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelRankedMatchmaking("alice")).State);
-        Assert.True((await alice.SaveDecks([Deck("deck-0", "unlocked")])).Accepted);
+        Assert.Equal(MatchmakingStates.Queued, (await carol.EnqueueMatchmaking("carol", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Cancelled, (await carol.CancelMatchmaking("carol")).State);
+        carol = DeckHub("carol", store, registry, quick, ranked);
+        Assert.Equal(MatchmakingStates.Queued, (await carol.EnqueueRankedMatchmaking("carol", await QueueDeckAsync())).State);
+        var dave = DeckHub("dave", store, registry, quick);
+        Assert.Equal(MatchmakingStates.Queued, (await dave.EnqueueMatchmaking("dave", await QueueDeckAsync())).State);
+        Assert.Equal(ErrorCodes.DeckLocked, (await carol.SaveDecks([Deck("deck-0", "while-queued")])).ErrorCode);
+        Assert.Equal(MatchmakingStates.Cancelled, (await carol.CancelRankedMatchmaking("carol")).State);
+        Assert.True((await carol.SaveDecks([Deck("deck-0", "unlocked")])).Accepted);
     }
 
     [Fact]
