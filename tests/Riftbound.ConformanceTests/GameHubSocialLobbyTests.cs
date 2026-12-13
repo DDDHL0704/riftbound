@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Riftbound.Api;
 using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
+using Riftbound.Persistence;
 using Xunit;
 
 namespace Riftbound.ConformanceTests;
@@ -58,16 +60,41 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task LeavingSoloWaitingRoomClosesItAndAllowsBothQueues()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var created = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice"));
+        var roomId = created.Match.RoomId;
+        Assert.Equal(1, fixture.Sessions.ActiveCount);
+        Assert.Single(await fixture.PublicMatches.ListOpenAsync(default));
+
+        await alice.LeaveRoom();
+
+        Assert.Null(await fixture.Sessions.FindAsync(roomId, default));
+        Assert.Empty(await fixture.PublicMatches.ListOpenAsync(default));
+        Assert.Equal(new LobbySummaryDto(1, 0), await HomeEndpoints.GetSummaryAsync(fixture.Lobby, fixture.Sessions, default));
+        Assert.Null(await fixture.Ladder.GetMatchResultAsync(roomId, default));
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Cancelled, (await alice.CancelRankedMatchmaking("alice")).State);
+    }
+
+    [Fact]
     public async Task SocialLobbyTracksPresenceAcrossTabsQueuesAndRooms()
     {
         var fixture = new SocialLobbyFixture();
+        Assert.Equal(new LobbySummaryDto(0, 0), await HomeEndpoints.GetSummaryAsync(fixture.Lobby, fixture.Sessions, default));
         var (alice, _) = await fixture.Register("alice");
         var (bob, _) = await fixture.Register("bob");
         var secondTab = fixture.Connect("alice-second").Hub;
         Assert.True((await secondTab.Authenticate("alice", SocialLobbyFixture.Key)).Authenticated);
         await fixture.Ladder.SetAvatarAsync("alice", "OGN-001", default);
 
-        Assert.Equal(2, (await bob.ListOnlinePlayers()).Count);
+        var online = await bob.ListOnlinePlayers();
+        Assert.Equal(2, online.Count);
+        Assert.Equal(new LobbySummaryDto(online.Count, 0), await HomeEndpoints.GetSummaryAsync(fixture.Lobby, fixture.Sessions, default));
         Assert.Equal(new PresenceDto("alice", "LOBBY"), Assert.Single(fixture.Events.PresenceMessages, entry => entry.Handle == "alice"));
         Assert.Equal(MatchmakingStates.Queued, (await secondTab.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
         Assert.Equal("MATCHMAKING", (await bob.ListOnlinePlayers()).Players[0].Status);
@@ -78,6 +105,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(MatchmakingStates.Queued, (await secondTab.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
         await secondTab.CancelRankedMatchmaking("alice");
         await secondTab.JoinRoom("RB-LOBBY", "alice");
+        await bob.JoinRoom("RB-LOBBY", "bob");
+        Assert.Equal(new LobbySummaryDto(2, 1), await HomeEndpoints.GetSummaryAsync(fixture.Lobby, fixture.Sessions, default));
         var player = (await bob.ListOnlinePlayers()).Players[0];
         Assert.Equal(new OnlinePlayerDto("alice", "IN_MATCH", "OGN-001", "白银", 1000), player);
         await secondTab.LeaveRoom();
@@ -86,6 +115,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(new[] { "LOBBY", "MATCHMAKING", "LOBBY", "MATCHMAKING", "LOBBY", "IN_MATCH", "LOBBY", "OFFLINE" },
             fixture.Events.PresenceMessages.Where(entry => entry.Handle == "alice").Select(entry => entry.Status));
         Assert.Equal(1, (await bob.ListOnlinePlayers()).Count);
+        Assert.Equal(new LobbySummaryDto(1, 1), await HomeEndpoints.GetSummaryAsync(fixture.Lobby, fixture.Sessions, default));
     }
 
     [Theory]
@@ -381,11 +411,14 @@ public sealed partial class GameHubJoinTests
         var submit = CityRaw(new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
             deck.MainDeck, deck.RuneDeck, deck.Battlefields));
         Assert.True((await alice.SubmitIntent(room, "alice", "deck", submit)).Accepted);
+        Assert.Equal(new LobbySummaryDto(2, 1), await HomeEndpoints.GetSummaryAsync(fixture.Lobby, fixture.Sessions, default));
         Assert.True((await bob.SubmitIntent(room, "bob", "deck", submit)).Accepted);
         Assert.True((await alice.Ready(room, "alice", "ready")).Accepted);
         Assert.True((await bob.Ready(room, "bob", "ready")).Accepted);
+        Assert.Equal(new LobbySummaryDto(2, 1), await HomeEndpoints.GetSummaryAsync(fixture.Lobby, fixture.Sessions, default));
         Assert.True((await bob.SubmitIntent(room, "bob", "surrender", CityRaw(new SurrenderCommand()))).Accepted);
 
+        Assert.Equal(new LobbySummaryDto(2, 0), await HomeEndpoints.GetSummaryAsync(fixture.Lobby, fixture.Sessions, default));
         Assert.All((await alice.ListOnlinePlayers()).Players, entry => Assert.Equal("LOBBY", entry.Status));
         Assert.Equal(2, fixture.Events.PresenceMessages.TakeLast(2).Count(entry => entry.Status == "LOBBY"));
         var match = await fixture.Ladder.GetMatchResultAsync(room, default);
@@ -563,9 +596,12 @@ public sealed partial class GameHubJoinTests
         private readonly RankedMatchmakingQueue ranked;
         private readonly InMemoryAccountDeckStore accountDecks = new();
         public RankedMatchmakingQueue RankedQueue => ranked;
+        public InMemoryAnnouncementStore Announcements { get; } = new();
         public RoomMessageClock Clock { get; } = new();
         public SocialLobby Lobby { get; }
         public InMemoryMatchSessionRegistry Sessions { get; }
+        public InMemoryPublicMatchDirectory PublicMatches => publicMatches;
+        public PlayerConnections Connections => connections;
         public InMemoryMatchResultStore Ladder { get; } = new();
         public RecordingGameClient Events { get; } = new();
         public List<string> InviteGroups { get; } = [];
@@ -602,7 +638,8 @@ public sealed partial class GameHubJoinTests
             var hub = new GameHub(Sessions, configuration: configuration, playerIdentity: identity,
                 playerIdentityStore: identityStore, playerConnections: connections,
                 matchmakingQueue: quick, rankedQueue: ranked, publicMatches: publicMatches, matchResultStore: Ladder,
-                socialLobby: Lobby, lobbyChat: chat, ladder: Ladder, clock: Clock, accountDeckStore: accountDecks)
+                socialLobby: Lobby, lobbyChat: chat, ladder: Ladder, clock: Clock, accountDeckStore: accountDecks,
+                announcements: Announcements)
             {
                 Clients = clients, Groups = groups, Context = new TestHubCallerContext(id, null)
             };

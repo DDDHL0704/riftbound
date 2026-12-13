@@ -77,7 +77,8 @@ public sealed partial class GameHub(
     AccountOperations? accountOperations = null,
     ISocialStore? socialStore = null,
     DirectMessageChat? directMessageChat = null,
-    IAccountDeckStore? accountDeckStore = null) : Hub<IGameClient>
+    IAccountDeckStore? accountDeckStore = null,
+    IAnnouncementStore? announcements = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
 
@@ -672,15 +673,53 @@ public sealed partial class GameHub(
 
     public async Task LeaveRoom()
     {
-        using var entry = await EnterSocialLobbyAsync();
+        if (Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+            && joined is RoomMembership room
+            && IsCurrentConnectionAuthenticated(out var playerId)
+            && playerId == room.PlayerId)
+        {
+            using var roomOperation = await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, room.RoomId);
+            if (await sessions.FindAsync(room.RoomId, Context.ConnectionAborted) is { } session
+                && CanAbandonWaitingRoom(session, playerId))
+            {
+                var roomConnections = playerConnections?.ConnectionIdsInRoom(room.RoomId) ?? [];
+                var result = await sessions.CloseUnfinishedRoomAsync(room.RoomId, async token =>
+                {
+                    if (!CanAbandonWaitingRoom(session, playerId)) return false;
+                    return developmentMatchStore is null
+                        || await developmentMatchStore.DeleteUnfinishedAsync(room.RoomId, null, token);
+                }, Context.ConnectionAborted);
+                if (result == DevelopmentMatchRemoval.Removed)
+                {
+                    await Clients.Group(RoomGroup(room.RoomId))
+                        .RoomClosed(new RoomClosedDto(room.RoomId, "房主放弃了等待中的房间"));
+                    if (publicMatches is not null)
+                        await publicMatches.RemoveAsync(room.RoomId, CancellationToken.None);
+                    foreach (var connectionId in roomConnections)
+                    {
+                        playerConnections?.LeaveRoom(connectionId);
+                        await Groups.RemoveFromGroupAsync(connectionId, RoomGroup(room.RoomId));
+                        await Groups.RemoveFromGroupAsync(connectionId, PlayerGroup(room.RoomId, playerId));
+                    }
+                }
+            }
+        }
+
         await RemoveRoomGroups();
         playerConnections?.LeaveRoom(Context.ConnectionId);
         if (AccountHandle is { } handle)
         {
+            using var entry = await EnterSocialLobbyAsync();
             socialLobby!.SetRoom(handle, Context.ConnectionId, null);
             await socialLobby.RefreshAsync(handle, Clients);
         }
     }
+
+    private static bool CanAbandonWaitingRoom(IMatchSession session, string playerId) =>
+        session.IsUnfinished
+        && session.Status == MatchStatuses.Seating
+        && session.Players.Count == 1
+        && session.Players[0] == playerId;
 
     public async Task<ChatReceiptDto> SendChat(string roomId, string playerId, string clientMessageId, string text)
     {
@@ -800,11 +839,11 @@ public sealed partial class GameHub(
                 .Matchmaking(MatchmakingMessage(queueResult, affectedOpponent));
         }
 
-        if (!IsCurrentConnectionAuthenticated(out _))
-            return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
-
         if (socialLobby is not null)
             await socialLobby.PublishMatchmakingAsync(queueResult, Clients);
+
+        if (!IsCurrentConnectionAuthenticated(out _))
+            return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
         if (queueResult.State == MatchmakingStates.Rejected)
         {
             logger?.LogWarning("Rejected {Mode} matchmaking for {PlayerId} in {RoomId} with {ErrorCode}",
