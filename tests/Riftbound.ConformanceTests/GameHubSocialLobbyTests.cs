@@ -36,6 +36,27 @@ public sealed partial class GameHubJoinTests
         Assert.Single(fixture.Events.PresenceMessages);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AuthenticatedPracticePlayerInRoomCannotQueueAgain(bool ranked)
+    {
+        var fixture = new SocialLobbyFixture();
+        var practice = fixture.Connect("practice").Hub;
+        Assert.True((await practice.Authenticate("practice", "local-practice-key-1234")).Authenticated);
+        await practice.JoinRoom("RB-PRACTICE-BUSY", "practice");
+
+        var result = ranked
+            ? await practice.EnqueueRankedMatchmaking("practice", await QueueDeckAsync())
+            : await practice.EnqueueMatchmaking("practice", await QueueDeckAsync());
+
+        Assert.Equal(MatchmakingStates.Rejected, result.State);
+        Assert.Equal(ErrorCodes.PlayerBusy, result.ErrorCode);
+        Assert.Equal(MatchmakingStates.Idle, (ranked
+            ? await practice.CancelRankedMatchmaking("practice")
+            : await practice.CancelMatchmaking("practice")).State);
+    }
+
     [Fact]
     public async Task SocialLobbyTracksPresenceAcrossTabsQueuesAndRooms()
     {
@@ -192,15 +213,15 @@ public sealed partial class GameHubJoinTests
         Assert.True((await secondTab.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
         const string roomId = "RB-DIRECT";
         PlayerSessionDto? existing = null;
+        var deck = await QueueDeckAsync();
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", deck)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await secondTab.EnqueueRankedMatchmaking("alice", deck)).State);
+        Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("one")])).ErrorCode);
         if (route == "reconnect")
         {
             var room = await fixture.Sessions.GetOrCreatePlayerRoomAsync(roomId, default);
             existing = await room.EnsurePlayerAsync("alice", default);
         }
-        var deck = await QueueDeckAsync();
-        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", deck)).State);
-        Assert.Equal(MatchmakingStates.Queued, (await secondTab.EnqueueRankedMatchmaking("alice", deck)).State);
-        Assert.Equal(ErrorCodes.DeckLocked, (await alice.SaveDecks([Deck("one")])).ErrorCode);
 
         switch (route)
         {

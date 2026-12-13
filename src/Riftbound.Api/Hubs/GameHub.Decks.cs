@@ -27,12 +27,13 @@ public sealed partial class GameHub
     {
         if (DeckAccountHandle is not { } account || accountDeckStore is null)
             return new(false, [], ErrorCodes.AccountRequired, "需要注册账号。");
-        using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, account);
-        if (DeckAccountHandle != account)
-            return new(false, [], ErrorCodes.AccountRequired, "需要注册账号。");
-        // Queue membership and the storage write share the same account operation.
-        if (IsDeckEditLocked(account))
-            return new(false, [], ErrorCodes.DeckLocked, "匹配排队中不能修改卡组，请先取消排队。");
+        using (await PlayerOperations.BeginAsync(Context.ConnectionAborted, account))
+        {
+            if (DeckAccountHandle != account)
+                return new(false, [], ErrorCodes.AccountRequired, "需要注册账号。");
+            if (IsDeckEditLocked(account))
+                return new(false, [], ErrorCodes.DeckLocked, "匹配排队中不能修改卡组，请先取消排队。");
+        }
         if (decks is null || decks.Count > DeckLimits.MaximumBatchSize)
             return new(false, [], ErrorCodes.DeckBatchLimit, "一次最多保存 100 套卡组。");
 
@@ -48,6 +49,12 @@ public sealed partial class GameHub
                 return new(false, [], ErrorCodes.DeckInvalid, string.Join(" ", validation.Errors));
             normalized.Add(AccountDeckValidation.Normalize(deck, updatedAtUtc));
         }
+        using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, account);
+        if (DeckAccountHandle != account)
+            return new(false, [], ErrorCodes.AccountRequired, "需要注册账号。");
+        // Queue membership and the storage write share the same account operation.
+        if (IsDeckEditLocked(account))
+            return new(false, [], ErrorCodes.DeckLocked, "匹配排队中不能修改卡组，请先取消排队。");
         return await accountDeckStore.SaveAsync(account, normalized, updatedAtUtc, Context.ConnectionAborted)
             .ConfigureAwait(false);
     }

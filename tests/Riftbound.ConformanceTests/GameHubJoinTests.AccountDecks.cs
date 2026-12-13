@@ -120,6 +120,29 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task PairedSeatFailureNotifiesOpponentWhenEnqueueingPlayerIsRevoked()
+    {
+        var connections = new PlayerConnections();
+        connections.Register("bob-connection", "bob");
+        var clients = new RecordingHubClients();
+        var queue = new RevokingRejectedQueue(connections, new MatchmakingQueueResult(
+            MatchmakingStates.Rejected, "bob", OpponentPlayerId: "alice",
+            ErrorCode: ErrorCodes.MatchmakingFailed, Message: "双人房间入座失败，请重新排队。"));
+        var hub = CreateHub(clients, new RecordingGroupManager(), "bob-connection", matchmakingQueue: queue,
+            playerConnections: connections, authenticatedHandle: "bob");
+
+        var result = await hub.EnqueueMatchmaking("bob", await QueueDeckAsync());
+
+        Assert.Equal(ErrorCodes.AuthenticationRequired, result.ErrorCode);
+        var notice = Assert.IsType<MatchmakingStatusDto>(
+            Assert.Single(clients.GroupClient.MatchmakingMessages).Payload);
+        Assert.Equal(MatchmakingStates.Rejected, notice.State);
+        Assert.Equal(ErrorCodes.MatchmakingFailed, notice.ErrorCode);
+        Assert.Equal("alice", notice.PlayerId);
+        Assert.Empty(clients.CallerClient.MatchmakingMessages);
+    }
+
+    [Fact]
     public async Task AccountDeckValidationRejectsUnknownCardsWithoutWriting()
     {
         var store = new InMemoryAccountDeckStore();
@@ -192,5 +215,25 @@ public sealed partial class GameHubJoinTests
 
         public ValueTask<IMatchSession> GetOrCreateAsync(string roomId, CancellationToken cancellationToken) =>
             ValueTask.FromException<IMatchSession>(new InvalidOperationException("Unexpected room creation."));
+    }
+
+    private sealed class RevokingRejectedQueue(PlayerConnections connections, MatchmakingQueueResult rejection)
+        : IMatchmakingQueue
+    {
+        public ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken,
+            Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null,
+            MatchmakingDeckDto? deck = null)
+        {
+            connections.Revoke(playerId);
+            return ValueTask.FromResult(rejection);
+        }
+
+        public ValueTask<MatchmakingQueueResult> CancelAsync(string playerId, CancellationToken cancellationToken,
+            Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null) =>
+            ValueTask.FromResult(new MatchmakingQueueResult(MatchmakingStates.Idle, playerId));
+
+        public void ForgetWaiting(string playerId) { }
+        public bool IsWaiting(string playerId) => false;
+        public ValueTask RemoveDisconnectedAsync(string playerId, CancellationToken cancellationToken) => ValueTask.CompletedTask;
     }
 }
