@@ -11,6 +11,10 @@ internal static class RankedLadderSqlAcceptance
     {
         var suffix = Guid.NewGuid().ToString("N");
         var room = "SQL-RANKED-" + suffix;
+        var timeoutRoom = "SQL-RANKED-TIMEOUT-" + suffix;
+        var voidRoom = "SQL-RANKED-VOID-" + suffix;
+        var timeoutWinner = "winner-" + suffix;
+        var timeoutLoser = "loser-" + suffix;
         var rewindRoom = "SQL-REWIND-RENAME-" + suffix;
         var legacyRoom = "SQL-LEGACY-" + suffix;
         var alice = "alice-" + suffix;
@@ -152,19 +156,76 @@ internal static class RankedLadderSqlAcceptance
             Check((await results.GetMatchResultAsync(rewindRoom, default))?.WinnerPlayerId == renamed,
                 "cold rewind retry changed the canonical result");
 
+            var timeout = await OpenRankedAsync(timeoutRoom);
+            var decision = new TournamentGameLossDecision(1, timeoutLoser, RankedFinishReasons.Timeout);
+            var timeoutId = $"timeout:{timeoutRoom}:{timeoutLoser}:{RankedFinishReasons.Timeout}";
+            var loss = await ((MatchSession)timeout).ApplyGameLossAsync(timeoutId, decision, default);
+            Check(loss.Accepted && loss.State.WinnerPlayerId == timeoutWinner,
+                "ranked timeout decision did not finish the room");
+            // Verify the journal transaction itself recorded the reason and settled the ladder.
+            var timeoutResult = await secondStore.GetMatchResultAsync(timeoutRoom, default);
+            Check(timeoutResult?.FinishReason == RankedFinishReasons.Timeout
+                && timeoutResult.Players.Single(player => player.PlayerId == timeoutWinner).RatingChange?.Delta == 16,
+                "ranked timeout result or rating was not stored");
+            var restoredTimeout = (MatchSession)await Registry().GetOrCreateAsync(timeoutRoom, default);
+            var retriedLoss = await new MatchTournamentAdjudicationService(secondStore, clock)
+                .ApplyGameLossAsync(restoredTimeout, timeoutId, decision, default);
+            Check(retriedLoss.IsDuplicate && retriedLoss.Events.Single().Payload["reason"] is RankedFinishReasons.Timeout,
+                "ranked timeout replay did not return the original reason");
+
+            var voided = await OpenRankedAsync(voidRoom);
+            var storage = new PostgresDevelopmentMatchStore(dataSource);
+            var voidOutcome = await registry.CloseUnfinishedRoomAsync(voidRoom,
+                token => storage.VoidUnfinishedRankedAsync(voidRoom, token), default);
+            Check(voidOutcome == DevelopmentMatchRemoval.Removed && !voided.IsUnfinished
+                && await results.GetMatchResultAsync(voidRoom, default) is null,
+                "double disconnect did not close the room without settlement");
+            try
+            {
+                await Registry().GetOrCreateAsync(voidRoom, default);
+                throw new InvalidOperationException("voided ranked match reopened after restart");
+            }
+            catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
+            await using (var kept = dataSource.CreateCommand("""
+                select count(*) from command_log where match_id = @room;
+                """))
+            {
+                kept.Parameters.AddWithValue("room", voidRoom);
+                Check((long)(await kept.ExecuteScalarAsync())! > 0, "voiding removed accepted history");
+            }
+
+            async Task<IMatchSession> OpenRankedAsync(string id)
+            {
+                var match = await registry.GetOrCreateAsync(id,
+                    MatchSessionOptions.ForRanked(timeoutWinner, timeoutLoser), default);
+                var players = new[] { timeoutWinner, timeoutLoser };
+                foreach (var player in players) await match.EnsurePlayerAsync(player, default);
+                foreach (var player in players)
+                    Check((await match.SubmitDeckAsync(player, "deck", submit, null, default)).Accepted,
+                        "ranked test deck rejected");
+                foreach (var player in players)
+                    Check((await match.ReadyAsync(player, "ready", null, default)).Accepted, "ranked readiness rejected");
+                return match;
+            }
+
             Directory.CreateDirectory(output);
             await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { page, january, archived, legends }));
         }
         finally
         {
             await using var cleanup = dataSource.CreateCommand("""
-                delete from matches where match_id in (@room, @legacy, @rewind);
-                delete from ladder_standings where player_id in (@alice, @bob, @renamed);
+                delete from development_removed_rooms where room_id = @void;
+                delete from matches where match_id in (@room, @legacy, @rewind, @timeout, @void);
+                delete from ladder_standings where player_id in (@alice, @bob, @renamed, @timeout_winner, @timeout_loser);
                 delete from player_avatars where player_id in (@alice, @renamed);
                 delete from player_identity where handle in (@alice, @renamed);
                 """);
             cleanup.Parameters.AddWithValue("room", room);
             cleanup.Parameters.AddWithValue("rewind", rewindRoom);
+            cleanup.Parameters.AddWithValue("timeout", timeoutRoom);
+            cleanup.Parameters.AddWithValue("void", voidRoom);
+            cleanup.Parameters.AddWithValue("timeout_winner", timeoutWinner);
+            cleanup.Parameters.AddWithValue("timeout_loser", timeoutLoser);
             cleanup.Parameters.AddWithValue("legacy", legacyRoom);
             cleanup.Parameters.AddWithValue("alice", alice);
             cleanup.Parameters.AddWithValue("bob", bob);

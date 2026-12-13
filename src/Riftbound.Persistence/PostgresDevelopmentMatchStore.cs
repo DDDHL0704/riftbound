@@ -21,6 +21,8 @@ public interface IDevelopmentMatchStore
     ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(DateTimeOffset emptyBefore,
         DateTimeOffset staleBefore, CancellationToken cancellationToken);
     ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt, CancellationToken cancellationToken);
+    ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
     ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken);
 }
 
@@ -203,6 +205,31 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         command.Parameters.AddWithValue("room_id", roomId);
         command.Parameters.AddWithValue("updated_at", NpgsqlDbType.TimestampTz, (object?)expectedUpdatedAt ?? DBNull.Value);
         if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0) return false;
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    public async ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // Close the room through the same tombstone used by AdminEndMatch. Keep its accepted journal.
+        await using var close = new NpgsqlCommand("""
+            update matches set status = 'FINISHED', updated_at = now()
+            where match_id = @room_id and status = 'IN_PROGRESS';
+            """, connection, transaction);
+        close.Parameters.AddWithValue("room_id", roomId);
+        if (await close.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0) return false;
+
+        await using var record = new NpgsqlCommand("""
+            insert into development_removed_rooms (room_id, reason)
+            values (upper(@room_id), @reason)
+            on conflict (room_id) do nothing;
+            """, connection, transaction);
+        record.Parameters.AddWithValue("room_id", roomId);
+        record.Parameters.AddWithValue("reason", RankedFinishReasons.BothDisconnected);
+        await record.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }

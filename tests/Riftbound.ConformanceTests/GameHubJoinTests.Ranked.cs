@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Riftbound.Api;
+using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -24,12 +26,20 @@ public sealed partial class GameHubJoinTests
         var bobFeed = new RecordingGameClient();
         var aliceClients = new RecordingHubClients(Route);
         var bobClients = new RecordingHubClients(Route);
+        var connections = new PlayerConnections(clock);
+        connections.Register("alice", "alice");
+        connections.Register("bob", "bob");
+        var clockService = new RankedMatchClock(registry, connections, clock,
+            new(TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(2)),
+            new MatchTournamentAdjudicationService(store, clock), aliceClients, NullLogger<RankedMatchClock>.Instance);
         var alice = CreateHub(aliceClients, new RecordingGroupManager(), "alice", registry,
             matchmakingQueue: quick, publicMatches: directory, matchResultStore: store,
-            authenticatedHandle: "alice", rankedQueue: ranked, clock: clock);
+            authenticatedHandle: "alice", playerConnections: connections, rankedQueue: ranked, clock: clock,
+            rankedClock: clockService);
         var bob = CreateHub(bobClients, new RecordingGroupManager(), "bob", registry,
             matchmakingQueue: quick, publicMatches: directory, matchResultStore: store,
-            authenticatedHandle: "bob", rankedQueue: ranked, clock: clock);
+            authenticatedHandle: "bob", playerConnections: connections, rankedQueue: ranked, clock: clock,
+            rankedClock: clockService);
         var outsiderClients = new RecordingHubClients();
         var outsider = CreateHub(outsiderClients, new RecordingGroupManager(), "outsider", registry,
             authenticatedHandle: "outsider", rankedQueue: ranked);
@@ -50,6 +60,12 @@ public sealed partial class GameHubJoinTests
         var ready = CityRaw(new ReadyCommand());
         var surrender = CityRaw(new SurrenderCommand());
         await Start("LADDER");
+        var rankedView = Assert.IsType<SnapshotDto>(aliceFeed.Snapshots.Last().Payload);
+        Assert.NotNull(rankedView.RankedClock);
+        Assert.Equal(1_800_000, rankedView.RankedClock.TotalRemainingMs["alice"]);
+        Assert.Equal(1_800_000, rankedView.RankedClock.TotalRemainingMs["bob"]);
+        Assert.Equal(180_000, Assert.Single(rankedView.RankedClock.IdleRemainingMs).Value);
+        Assert.Empty(rankedView.RankedClock.DisconnectedSinceUtc);
         Assert.True(((await registry.FindAsync("LADDER", default))!.SnapshotFor("alice")).Ranked);
         Assert.Empty(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default));
         var finishing = bob.SubmitIntent("LADDER", "bob", "resign", surrender);
@@ -78,6 +94,7 @@ public sealed partial class GameHubJoinTests
         await alice.EnqueueMatchmaking("alice");
         Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueMatchmaking("bob")).State);
         await Start("QUICK");
+        Assert.Null(Assert.IsType<SnapshotDto>(aliceFeed.Snapshots.Last().Payload).RankedClock);
         clock.Advance(TimeSpan.FromSeconds(1));
         Assert.True((await alice.SubmitIntent("QUICK", "alice", "resign", surrender)).Accepted);
         Assert.Single(aliceFeed.Ratings);

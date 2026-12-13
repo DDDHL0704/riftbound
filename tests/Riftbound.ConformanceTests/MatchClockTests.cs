@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Riftbound.ConformanceTests;
 
-public sealed class MatchClockTests
+public sealed partial class MatchClockTests
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -190,16 +190,19 @@ public sealed class MatchClockTests
     }
 
     private static async Task<(MatchSession Session, ResolutionResult Started, Journal Journal)> OpenAsync(
-        IRuleEngine engine, TestClock time)
+        IRuleEngine engine, TestClock time, Journal? journal = null, MatchSession? session = null,
+        OfficialDeckFormat format = OfficialDeckFormat.CoreRules)
     {
-        var journal = new Journal();
-        var session = new MatchSession("match-clock", engine, journal, NoopMatchPlayerStore.Instance,
+        journal ??= new Journal();
+        session ??= new MatchSession("match-clock", engine, journal, NoopMatchPlayerStore.Instance,
             MatchSessionOptions.Default, time);
         await session.EnsurePlayerAsync("alice", default);
         await session.EnsurePlayerAsync("bob", default);
 
         var catalog = await OfficialCardCatalog.LoadDefaultAsync();
-        var deck = PreconstructedDeckCatalog.Build(catalog).First().Decklist;
+        var decks = PreconstructedDeckCatalog.Build(catalog, format);
+        var deck = format == OfficialDeckFormat.ChinaStandard20260724
+            ? decks.Single(item => item.Id == "lillia-lowcurve").Decklist : decks.First().Decklist;
         var submission = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
             deck.MainDeck, deck.RuneDeck, deck.Battlefields);
         foreach (var player in new[] { "alice", "bob" })
@@ -239,7 +242,11 @@ public sealed class MatchClockTests
             last.CompletedTick, last.CompletedEventSequence, pair.Value,
             last.CompletedTick, last.CompletedEventSequence, last.Prompts[pair.Key]));
         return new MatchRecoveryFrame(state.RoomId, last.CompletedTick, last.CompletedEventSequence,
-            commands, events, views, [], state, MatchState.Create(state.RoomId) with { Seed = last.OpeningSeed },
+            commands, events, views, [], state, MatchState.Create(state.RoomId) with
+            {
+                Seed = last.OpeningSeed,
+                SessionOptions = state.SessionOptions
+            },
             MatchReplayRedactor.BuildSpectatorFrame(last)) { OpeningSeed = last.OpeningSeed };
     }
 

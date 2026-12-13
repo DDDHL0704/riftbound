@@ -843,6 +843,7 @@ public interface IMatchSession
 public interface IMatchSessionRegistry
 {
     int ActiveCount => 0;
+    IEnumerable<MatchSession> LiveRankedMatches() => [];
     ValueTask<IReadOnlyList<AdminMatchState>> ListAdminMatchesAsync(CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
     ValueTask<string?> FindActiveRoomForPlayerAsync(string playerId, CancellationToken cancellationToken) => ValueTask.FromResult<string?>(null);
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
@@ -1042,6 +1043,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private readonly Action<string, long, string>? logRecoveryFailure;
     private readonly Func<bool>? canCreateSession;
     private readonly ConcurrentDictionary<string, IMatchSession> sessions = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, MatchSession> rankedSessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> removedRooms = new(StringComparer.Ordinal);
     // Registry callers can operate directly. Serialize storage for each room and keep
     // the capacity check and publication of a new room atomic across rooms.
@@ -1051,6 +1053,23 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public RoomOperations RoomOperations { get; } = new();
 
     public int ActiveCount => sessions.Values.Count(session => session.Status != MatchStatuses.Finished);
+
+    // Finished rooms remain cached for reads and retries. Keep them out of the worker's index.
+    public IEnumerable<MatchSession> LiveRankedMatches()
+    {
+        foreach (var (roomId, session) in rankedSessions)
+        {
+            if (!session.IsUnfinished) rankedSessions.TryRemove(roomId, out _);
+            else if (session.Status == MatchStatuses.InProgress) yield return session;
+        }
+    }
+
+    private void PublishSession(string roomId, IMatchSession session)
+    {
+        sessions[roomId] = session;
+        if (session is MatchSession ranked && ranked.Mode == MatchModes.Ranked && ranked.IsUnfinished)
+            rankedSessions[roomId] = ranked;
+    }
 
     public async ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken)
     {
@@ -1138,7 +1157,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
         var recovery = await LoadPlayerRecoveryAsync(roomId, playerId, cancellationToken).ConfigureAwait(false);
         session = await CreateSessionAsync(roomId, sessionOptions, recovery, cancellationToken).ConfigureAwait(false);
-        lock (capacityGate) sessions[roomId] = session;
+        lock (capacityGate) PublishSession(roomId, session);
         return session;
     }
 
@@ -1158,7 +1177,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         // Verify the seat and token before replay. Publish the room once the new token is saved.
         var session = await CreateSessionAsync(roomId, sessionOptions, recovery, cancellationToken).ConfigureAwait(false);
         var seat = await session.RotateVerifiedReconnectTokenAsync(playerId, cancellationToken).ConfigureAwait(false);
-        lock (capacityGate) sessions[roomId] = session;
+        lock (capacityGate) PublishSession(roomId, session);
         return (session, seat);
     }
 
@@ -1208,6 +1227,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             if (live?.Status == MatchStatuses.Finished || !await delete(token).ConfigureAwait(false)) return false;
             removedRooms.TryAdd(roomId, 0);
             sessions.TryRemove(roomId, out _);
+            rankedSessions.TryRemove(roomId, out _);
             return true;
         }
 
@@ -1229,7 +1249,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (sessions.ContainsKey(roomId) || removedRooms.ContainsKey(roomId))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
         var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore, timeProvider);
-        lock (capacityGate) sessions[roomId] = session;
+        lock (capacityGate) PublishSession(roomId, session);
         return session;
     }
 
@@ -1255,7 +1275,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             {
                 if (recovery is null && canCreateSession?.Invoke() == false)
                     throw new MatchSessionException(ErrorCodes.ServerBusy, RoomCapacity.BusyMessage);
-                sessions[roomId] = session;
+                PublishSession(roomId, session);
             }
         }
 

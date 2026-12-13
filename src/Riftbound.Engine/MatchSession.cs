@@ -6160,11 +6160,15 @@ public sealed partial class MatchSession : IMatchSession
 
         foreach (var command in restoredCommands)
         {
+            var events = command.Accepted && restoredState.SessionOptions?.Mode == MatchModes.Ranked
+                && restoredState.WinnerPlayerId is { } winner && command.TypedCommand is { } input
+                && input.TryGameLoss(out var decision)
+                ? new[] { RankedLossEvent(winner, decision.LoserPlayerId, decision.Reason) } : [];
             var result = new ResolutionResult(
                 command.Accepted,
                 command.ErrorMessage,
                 restoredState,
-                [],
+                events,
                 WithClock(ResolutionResult.BuildSnapshots(restoredState), restoredClock),
                 ResolutionResult.BuildPrompts(restoredState),
                 command.ErrorCode);

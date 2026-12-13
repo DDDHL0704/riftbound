@@ -90,6 +90,9 @@ public static class PlayerProfileEndpoints
         var player = result.Players.First(entry => entry.PlayerId == playerId);
         var opponent = result.Players.FirstOrDefault(entry => entry.PlayerId != playerId);
         return new(result.RoomId, result.FinishedAtUtc, result.Mode, opponent?.PlayerId,
-            player.LegendCardNo, opponent?.LegendCardNo, player.Won, player.RatingChange?.Delta);
+            player.LegendCardNo, opponent?.LegendCardNo, player.Won, player.RatingChange?.Delta)
+        {
+            FinishReason = result.FinishReason
+        };
     }
 }
