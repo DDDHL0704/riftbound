@@ -97,10 +97,11 @@ public static class DevelopmentMatchEndpoints
 
     internal static async Task<IResult> RemoveAsync(string roomId, RemoveDevelopmentMatchRequest request,
         HttpRequest httpRequest, IHostEnvironment environment, PlayerIdentityService identity,
-        IServiceProvider services, CancellationToken cancellationToken)
+        IServiceProvider services, IMatchSessionRegistry sessions, CancellationToken cancellationToken)
     {
         if (!environment.IsDevelopment()) return Results.NotFound();
         var playerId = PlayerIdentityService.NormalizeHandle(request.PlayerId);
+        using var roomOperation = await sessions.RoomOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (!await HasVerifiedIdentityAsync(identity, playerId, httpRequest, cancellationToken).ConfigureAwait(false))
             return Error(401, ErrorCodes.AuthenticationRequired, "请使用已注册的玩家凭证。");
         var store = services.GetService<IDevelopmentMatchStore>();

@@ -596,6 +596,49 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task AdminCloseWaitsForRoomGroupMembershipAndRejectsLaterJoins()
+    {
+        const string key = "close-after-room-group-key";
+        const string roomId = "CLOSE-ORDER";
+        var accounts = new InMemoryPlayerIdentityStore();
+        var identity = new PlayerIdentityService(accounts);
+        await identity.RegisterAsync("admin", key, default);
+        await identity.RegisterAsync("alice", key, default);
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Riftbound:Admin:Handles:0"] = "admin" }).Build();
+        var pause = new PausedStoreOperation();
+        var groups = new RecordingGroupManager((group, token) =>
+            group == "room:" + roomId ? pause.WaitAsync(token).AsTask() : Task.CompletedTask);
+        var aliceClients = new RecordingHubClients();
+        var alice = CreateHub(aliceClients, groups, "alice", registry, playerIdentity: identity);
+        var adminClients = new RecordingHubClients(group =>
+            groups.Added.Contains(("alice", group)) ? aliceClients.CallerClient : new RecordingGameClient());
+        var admin = CreateHub(adminClients, new RecordingGroupManager(), "admin", registry,
+            configuration: configuration, playerIdentity: identity, playerIdentityStore: accounts);
+        await alice.SignIn("alice", key);
+        await admin.SignIn("admin", key);
+
+        var join = alice.JoinRoom(roomId, "alice");
+        Task<PasswordChangeResult> close;
+        try
+        {
+            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            close = admin.AdminEndMatch(roomId);
+            Assert.False(close.IsCompleted);
+        }
+        finally { pause.Continue.TrySetResult(); }
+
+        await join.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True((await close.WaitAsync(TimeSpan.FromSeconds(5))).Accepted);
+        Assert.Single(aliceClients.CallerClient.JoinedMessages);
+        Assert.Equal(roomId, Assert.Single(aliceClients.CallerClient.RoomClosedMessages).RoomId);
+        await alice.JoinRoom(roomId, "alice");
+        Assert.Single(aliceClients.CallerClient.JoinedMessages);
+        Assert.Equal(ErrorCodes.MatchNotFound, Assert.IsType<ErrorDto>(Assert.Single(aliceClients.CallerClient.Errors).Payload).Code);
+    }
+
+    [Fact]
     public async Task AdminClosesOccupiedRoomWithoutRecordingAResult()
     {
         const string key = "account-key-for-close-test";

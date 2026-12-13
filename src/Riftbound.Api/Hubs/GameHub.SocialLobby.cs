@@ -108,6 +108,7 @@ public sealed partial class GameHub
         IMatchSession? session = null;
         try
         {
+            using var roomOperation = await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId);
             // Once accepted, both seats must commit even if this tab disconnects.
             var room = await sessions.GetOrCreateAsync(roomId, options, CancellationToken.None);
             await room.EnsurePlayerAsync(invite.Message.From, CancellationToken.None);

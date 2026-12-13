@@ -49,17 +49,6 @@ public sealed partial class InMemoryMatchResultStore
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask<bool> TrySetAvatarAsync(string playerId, string? cardNo, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (ladderGate)
-        {
-            if (cardNo is null) avatars.Remove(playerId);
-            else avatars[playerId] = cardNo;
-        }
-        return ValueTask.FromResult(true);
-    }
-
     private IEnumerable<LadderStanding> RankedStandings(string season) =>
         standings.Values.Where(standing => standing.Season == season)
             .OrderByDescending(standing => standing.Rating).ThenBy(standing => standing.ReachedOrder)

@@ -6267,6 +6267,9 @@ public sealed partial class MatchSession : IMatchSession
             recovery.IsDevelopmentResume,
             timeProvider,
             recovery.Commands.LastOrDefault(command => command.Accepted)?.Clock);
+        if (recovery.CurrentPlayerHandles is { } currentHandles)
+            foreach (var (replayHandle, currentHandle) in currentHandles)
+                restored.renamedHandles[replayHandle] = currentHandle;
         if (replayed is not null)
         {
             restored.eventHistory = replayed.eventHistory;
@@ -6395,7 +6398,12 @@ public sealed partial class MatchSession : IMatchSession
 
     public ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken)
     {
-        if (oldPlayerId != newPlayerId) renamedHandles[oldPlayerId] = newPlayerId;
+        foreach (var replayHandle in state.Seats.Keys)
+        {
+            if (renamedHandles.GetValueOrDefault(replayHandle, replayHandle) != oldPlayerId) continue;
+            if (replayHandle == newPlayerId) renamedHandles.TryRemove(replayHandle, out _);
+            else renamedHandles[replayHandle] = newPlayerId;
+        }
         return ValueTask.CompletedTask;
     }
 
@@ -6926,12 +6934,12 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, command.CmdType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed || MatchMode == MatchModes.Ranked || command is UnreadyCommand
-                    || CacheContainsRenamedPlayer(cached.Result)
+                var renamed = CacheContainsRenamedPlayer(cached.Result);
+                return RewindAllowed || MatchMode == MatchModes.Ranked || command is UnreadyCommand || renamed
                     ? cached.Result with
                     {
                         IsDuplicate = true,
-                        SuppressDuplicateReplay = CacheContainsRenamedPlayer(cached.Result)
+                        SuppressDuplicateReplay = renamed
                     }
                     : cached.Result;
             }

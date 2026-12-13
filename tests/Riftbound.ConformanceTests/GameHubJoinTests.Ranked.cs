@@ -19,7 +19,8 @@ public sealed partial class GameHubJoinTests
         var ranked = new RankedMatchmakingQueue(registry, store, clock, roomIdFactory: () => "LADDER");
         var quick = new InMemoryMatchmakingQueue(registry, () => "QUICK");
         var directory = new InMemoryPublicMatchDirectory();
-        var aliceFeed = new RecordingGameClient();
+        var ratingPush = new PausedStoreOperation();
+        var aliceFeed = new RecordingGameClient(forwardRating: _ => ratingPush.WaitAsync(default).AsTask());
         var bobFeed = new RecordingGameClient();
         var aliceClients = new RecordingHubClients(Route);
         var bobClients = new RecordingHubClients(Route);
@@ -51,7 +52,16 @@ public sealed partial class GameHubJoinTests
         await Start("LADDER");
         Assert.True(((await registry.FindAsync("LADDER", default))!.SnapshotFor("alice")).Ranked);
         Assert.Empty(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default));
-        Assert.True((await bob.SubmitIntent("LADDER", "bob", "resign", surrender)).Accepted);
+        var finishing = bob.SubmitIntent("LADDER", "bob", "resign", surrender);
+        try
+        {
+            await ratingPush.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            using var accounts = await registry.AccountOperations.BeginAsync(default, "alice", "bob").AsTask()
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.NotNull(await store.GetMatchResultAsync("LADDER", default));
+        }
+        finally { ratingPush.Continue.TrySetResult(); }
+        Assert.True((await finishing).Accepted);
         Assert.True((await bob.SubmitIntent("LADDER", "bob", "resign", surrender)).Accepted);
         Assert.Equal(new RatingChangeDto("LADDER", "alice", 1000, 1016, 16, "白银", "白银", "2026-12"), Assert.Single(aliceFeed.Ratings));
         Assert.Equal(new RatingChangeDto("LADDER", "bob", 1000, 984, -16, "白银", "青铜", "2026-12"), Assert.Single(bobFeed.Ratings));
