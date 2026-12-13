@@ -13,6 +13,11 @@ public sealed partial class GameHubJoinTests
     {
         var clock = new LadderTests.TestClock(DateTimeOffset.Parse("2026-12-11T00:00:00Z"));
         var store = new InMemoryMatchResultStore();
+        foreach (var player in new[] { "alice", "bob" })
+            for (var index = 0; index < 3; index++)
+                await store.RecordMatchResultAsync(new($"practice-{player}-{index}",
+                    [new(player, "P1", 8, true), new($"opponent-{player}-{index}", "P2", 0, false)],
+                    player, clock.GetUtcNow().AddMinutes(-index - 1), MatchModes.Quick), default);
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance,
             NoopMatchRecoveryStore.Instance, NoopMatchPlayerStore.Instance,
             MatchSessionOptions.ForOpeningRule(OpeningRules.Standard), timeProvider: clock);
@@ -51,7 +56,8 @@ public sealed partial class GameHubJoinTests
         var surrender = CityRaw(new SurrenderCommand());
         await Start("LADDER");
         Assert.True(((await registry.FindAsync("LADDER", default))!.SnapshotFor("alice")).Ranked);
-        Assert.Empty(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default));
+        Assert.DoesNotContain(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default),
+            entry => entry.RoomId == "LADDER");
         var finishing = bob.SubmitIntent("LADDER", "bob", "resign", surrender);
         try
         {
@@ -71,7 +77,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(2, ladder.Me!.Rank);
         var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("Alice", store, store, clock, default);
         Assert.Equal((1016, 1, 1, 0), (profile.Rating, profile.Rank!.Value, profile.Season.Wins, profile.Season.Losses));
-        var history = Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default));
+        var history = Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default),
+            entry => entry.RoomId == "LADDER");
         Assert.Equal(new PlayerMatchDto("LADDER", clock.GetUtcNow(), "ranked", "bob", deck.LegendCardNo,
             deck.LegendCardNo, true, 16), history);
 
@@ -83,7 +90,8 @@ public sealed partial class GameHubJoinTests
         Assert.Single(aliceFeed.Ratings);
         Assert.Single(bobFeed.Ratings);
         Assert.Equal(ladder.Entries, (await PlayerProfileEndpoints.GetLadderAsync(1, "Bob", store, clock, default)).Entries);
-        var quickMatch = (await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default))[0];
+        var quickMatch = (await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default))
+            .Single(entry => entry.RoomId == "QUICK");
         Assert.Equal("quick", quickMatch.Mode);
         Assert.Null(quickMatch.RatingDelta);
         Assert.Equal(new PlayerLegendDto(deck.LegendCardNo, 2, 1, 0.5),

@@ -49,6 +49,15 @@ public sealed partial class InMemoryMatchResultStore
         return ValueTask.CompletedTask;
     }
 
+    public ValueTask<string?> GetLatestRankedOpponentAsync(string playerId, CancellationToken cancellationToken)
+    {
+        var result = resultsByRoom.Values.Where(result => result.Mode == MatchModes.Ranked && !result.Voided
+                && result.Players.Any(player => player.PlayerId == playerId))
+            .OrderByDescending(result => result.FinishedAtUtc).ThenByDescending(result => result.RoomId, StringComparer.Ordinal)
+            .FirstOrDefault();
+        return ValueTask.FromResult(result?.Players.FirstOrDefault(player => player.PlayerId != playerId)?.PlayerId);
+    }
+
     private IEnumerable<LadderStanding> RankedStandings(string season) =>
         standings.Values.Where(standing => standing.Season == season)
             .OrderByDescending(standing => standing.Rating).ThenBy(standing => standing.ReachedOrder)
@@ -79,15 +88,23 @@ public sealed partial class InMemoryMatchResultStore
         var first = FindStanding(season, players[0].PlayerId);
         var second = FindStanding(season, players[1].PlayerId);
         var won = result.WinnerPlayerId is null ? (bool?)null : result.WinnerPlayerId == first.PlayerId;
-        var delta = LadderRules.EloDelta(first.Rating, second.Rating, won is null ? 0.5 : won.Value ? 1 : 0);
+        var sameDayMatches = resultsByRoom.Values.Count(existing =>
+            existing.Mode == MatchModes.Ranked && !existing.Voided
+            && existing.FinishedAtUtc.ToOffset(TimeSpan.FromHours(8)).Date == result.FinishedAtUtc.ToOffset(TimeSpan.FromHours(8)).Date
+            && existing.Players.Any(player => player.PlayerId == first.PlayerId)
+            && existing.Players.Any(player => player.PlayerId == second.PlayerId));
+        var suppressed = sameDayMatches >= 3;
+        var delta = suppressed ? 0 : LadderRules.EloDelta(first.Rating, second.Rating, won is null ? 0.5 : won.Value ? 1 : 0);
         standings[(season, first.PlayerId)] = first.Apply(delta, won, ++reachedOrder);
         standings[(season, second.PlayerId)] = second.Apply(-delta, !won, ++reachedOrder);
         return result with
         {
+            RatingSuppressedReason = suppressed ? "DAILY_OPPONENT_LIMIT" : null,
             Players = result.Players.Select(player =>
             {
                 var before = player.PlayerId == first.PlayerId ? first : second;
-                return player with { RatingChange = LadderRules.Change(result, before, FindStanding(season, player.PlayerId)) };
+                var change = LadderRules.Change(result, before, FindStanding(season, player.PlayerId));
+                return player with { RatingChange = suppressed ? change with { Delta = 0, SuppressedReason = "DAILY_OPPONENT_LIMIT" } : change };
             }).ToArray()
         };
     }

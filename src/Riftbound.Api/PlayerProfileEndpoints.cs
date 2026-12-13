@@ -90,6 +90,12 @@ public static class PlayerProfileEndpoints
         var player = result.Players.First(entry => entry.PlayerId == playerId);
         var opponent = result.Players.FirstOrDefault(entry => entry.PlayerId != playerId);
         return new(result.RoomId, result.FinishedAtUtc, result.Mode, opponent?.PlayerId,
-            player.LegendCardNo, opponent?.LegendCardNo, player.Won, player.RatingChange?.Delta);
+            player.LegendCardNo, opponent?.LegendCardNo, player.Won, player.RatingChange?.Delta)
+        {
+            RatingSuppressedReason = result.Voided ? "MATCH_VOIDED"
+                : player.RatingChange?.SuppressedReason ?? result.RatingSuppressedReason,
+            RatingDelta = result.Voided ? 0 : player.RatingChange?.Delta,
+            Voided = result.Voided
+        };
     }
 }

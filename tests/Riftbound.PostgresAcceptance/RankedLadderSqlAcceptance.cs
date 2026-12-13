@@ -13,6 +13,12 @@ internal static class RankedLadderSqlAcceptance
         var room = "SQL-RANKED-" + suffix;
         var rewindRoom = "SQL-REWIND-RENAME-" + suffix;
         var legacyRoom = "SQL-LEGACY-" + suffix;
+        var voidRoom = "SQL-VOID-" + suffix;
+        var boostRooms = Enumerable.Range(1, 5).Select(index => $"SQL-BOOST-{index}-" + suffix).ToArray();
+        var voidAlice = "void-alice-" + suffix;
+        var voidBob = "void-bob-" + suffix;
+        var boostAlice = "boost-alice-" + suffix;
+        var boostBob = "boost-bob-" + suffix;
         var alice = "alice-" + suffix;
         var bob = "bob-" + suffix;
         var clock = new TestClock(DateTimeOffset.Parse("2026-12-31T15:59:59Z"));
@@ -152,16 +158,54 @@ internal static class RankedLadderSqlAcceptance
             Check((await results.GetMatchResultAsync(rewindRoom, default))?.WinnerPlayerId == renamed,
                 "cold rewind retry changed the canonical result");
 
+            var boostStart = DateTimeOffset.Parse("2026-12-13T15:59:50Z");
+            MatchResultRecord? fourth = null;
+            for (var index = 0; index < boostRooms.Length; index++)
+            {
+                await results.RecordFinalMatchResultAsync(new(boostRooms[index],
+                    [new(boostAlice, "P1", 8, true), new(boostBob, "P2", 0, false)], boostAlice,
+                    boostStart.AddSeconds(index < 4 ? index : 10), MatchModes.Ranked), default);
+                if (index == 3) fourth = await results.GetMatchResultAsync(boostRooms[index], default);
+            }
+            Check(fourth?.RatingSuppressedReason == "DAILY_OPPONENT_LIMIT"
+                && fourth.Players.All(player => player.RatingChange is { Delta: 0, SuppressedReason: "DAILY_OPPONENT_LIMIT" }),
+                "the fourth same-day ranked result did not suppress both ratings");
+            var fifth = await results.GetMatchResultAsync(boostRooms[4], default);
+            Check(fifth is { RatingSuppressedReason: null }
+                && fifth.Players.Single(player => player.PlayerId == boostAlice).RatingChange?.Delta != 0,
+                "Beijing midnight did not reset the daily ranked opponent count");
+
+            await results.RecordFinalMatchResultAsync(new(voidRoom,
+                [new(voidAlice, "P1", 8, true), new(voidBob, "P2", 0, false)], voidAlice,
+                DateTimeOffset.Parse("2026-12-13T12:00:00Z"), MatchModes.Ranked), default);
+            var audit = new PostgresAdminAuditStore(dataSource);
+            Check(await results.VoidMatchAsync(voidRoom, "verified report", "admin-" + suffix, default),
+                "PostgreSQL did not void the ranked match");
+            Check(await results.VoidMatchAsync(voidRoom, "retry", "other-admin", default),
+                "PostgreSQL repeated void request was not idempotent");
+            var voided = await results.GetMatchResultAsync(voidRoom, default);
+            Check(voided is { Voided: true, VoidReason: "verified report", VoidedBy: var voidActor }
+                && voidActor == "admin-" + suffix
+                && (await results.GetStandingAsync("2026-12", voidAlice, default)) is { Rating: LadderRules.StartingRating, Games: 0 }
+                && (await results.GetStandingAsync("2026-12", voidBob, default)) is { Rating: LadderRules.StartingRating, Games: 0 },
+                "PostgreSQL void did not restore both standings or preserve its audit fields");
+            await audit.RecordAsync("void-match", "admin-" + suffix, voidRoom, "verified report", default);
+            Check((await audit.ListAsync(10, default)).Any(entry => entry.Action == "void-match"
+                    && entry.Target == voidRoom && entry.Reason == "verified report"),
+                "PostgreSQL admin audit did not survive a fresh store read");
+
             Directory.CreateDirectory(output);
             await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { page, january, archived, legends }));
         }
         finally
         {
             await using var cleanup = dataSource.CreateCommand("""
-                delete from matches where match_id in (@room, @legacy, @rewind);
-                delete from ladder_standings where player_id in (@alice, @bob, @renamed);
+                delete from matches where match_id in (@room, @legacy, @rewind, @void) or match_id = any(@boost_rooms);
+                delete from ladder_standings where player_id in (@alice, @bob, @renamed, @void_alice, @void_bob,
+                    @boost_alice, @boost_bob);
                 delete from player_avatars where player_id in (@alice, @renamed);
                 delete from player_identity where handle in (@alice, @renamed);
+                delete from anti_cheat_admin_audit where target=@void;
                 """);
             cleanup.Parameters.AddWithValue("room", room);
             cleanup.Parameters.AddWithValue("rewind", rewindRoom);
@@ -169,6 +213,12 @@ internal static class RankedLadderSqlAcceptance
             cleanup.Parameters.AddWithValue("alice", alice);
             cleanup.Parameters.AddWithValue("bob", bob);
             cleanup.Parameters.AddWithValue("renamed", alice + "-renamed");
+            cleanup.Parameters.AddWithValue("void", voidRoom);
+            cleanup.Parameters.AddWithValue("boost_rooms", boostRooms);
+            cleanup.Parameters.AddWithValue("void_alice", voidAlice);
+            cleanup.Parameters.AddWithValue("void_bob", voidBob);
+            cleanup.Parameters.AddWithValue("boost_alice", boostAlice);
+            cleanup.Parameters.AddWithValue("boost_bob", boostBob);
             await cleanup.ExecuteNonQueryAsync();
         }
 
