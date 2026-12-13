@@ -9,6 +9,19 @@ public sealed partial class MatchSession
 
     private static string RoomSeatIntentId(string seat) => "room-seat:" + seat;
 
+    public MatchmakingQueueResult? MatchmakingResultFor(string playerId)
+    {
+        lock (seatGate)
+        {
+            if (!IsUnfinished || seats.Count != 2 || !seats.TryGetValue(playerId, out var seat)
+                || !reconnectTokens.TryGetValue(playerId, out var token) || token is null)
+                return null;
+
+            var opponent = seats.Keys.First(id => id != playerId);
+            return new(MatchmakingStates.Matched, playerId, RoomId, opponent, new(playerId, seat, token));
+        }
+    }
+
     private async ValueTask<(PlayerSessionDto Player, ResolutionResult? Transition)> RegisterPlayerAsync(
         string playerId, CancellationToken cancellationToken)
     {

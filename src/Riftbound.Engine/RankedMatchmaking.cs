@@ -72,7 +72,10 @@ public sealed class RankedMatchmakingQueue(
         using var account = await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
         if (isCurrentConnection?.Invoke() == false)
             return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.AuthenticationRequired, Message: "匹配需要先完成身份认证。");
-        var result = RemoveWaiting(playerId, MatchmakingStates.Cancelled) ?? new(MatchmakingStates.Idle, playerId);
+        var cancelled = RemoveWaiting(playerId, MatchmakingStates.Cancelled);
+        if (cancelled is null && sessions.FindActiveMatchmaking(playerId, MatchModes.Ranked) is { } match)
+            return match;
+        var result = cancelled ?? new(MatchmakingStates.Idle, playerId);
         if (apply is not null) await apply(result, null).ConfigureAwait(false);
         return result;
     }

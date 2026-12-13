@@ -84,6 +84,7 @@ public sealed partial class GameHub(
     private const string SignedInItemKey = "riftbound:signedIn";
     private const string JoinedRoomItemKey = "riftbound:joinedRoom";
     private const string RegisteredAccountItemKey = "riftbound:registeredAccount";
+    private const string ResumedMatchmakingRoomItemKey = "riftbound:resumedMatchmakingRoom";
     private static readonly JsonSerializerOptions ReportPromptJsonOptions = CreateReportPromptJsonOptions();
     private static readonly RoomChat DefaultRoomChat = new(TimeProvider.System);
     private static readonly RoomPing DefaultRoomPing = new(TimeProvider.System);
@@ -631,6 +632,7 @@ public sealed partial class GameHub(
         }
 
         operation.Dispose();
+        var joinedLobby = false;
         if (registered && AccountHandle is null)
         {
             using var entry = await EnterSocialLobbyAsync();
@@ -640,6 +642,21 @@ public sealed partial class GameHub(
                 await Groups.AddToGroupAsync(Context.ConnectionId, SocialLobby.AccountGroup(account), Context.ConnectionAborted);
                 Context.Items[RegisteredAccountItemKey] = account;
                 await socialLobby!.ConnectAsync(account, Context.ConnectionId, Clients);
+                joinedLobby = true;
+            }
+        }
+
+        if (joinedLobby)
+        {
+            MatchmakingQueueResult? match;
+            using (await PlayerOperations.BeginAsync(Context.ConnectionAborted, result.NormalizedHandle))
+                match = sessions.FindActiveMatchmaking(result.NormalizedHandle);
+
+            if (match is not null && IsCurrentConnectionAuthenticated(out var account)
+                && !Context.ConnectionAborted.IsCancellationRequested)
+            {
+                Context.Items[ResumedMatchmakingRoomItemKey] = match.RoomId;
+                await Clients.Caller.Matchmaking(MatchmakingMessage(match, account));
             }
         }
 
@@ -757,6 +774,13 @@ public sealed partial class GameHub(
             return result;
         }
 
+        // A fresh lobby connection already got this room directly at sign-in.
+        // Keep it out of a group push for the same pairing that is still in flight.
+        if (Context.Items.TryGetValue(ResumedMatchmakingRoomItemKey, out var resumedRoom)
+            && sessions.FindActiveMatchmaking(normalizedPlayerId, ranked ? MatchModes.Ranked : MatchModes.Quick) is { } activeMatch
+            && Equals(activeMatch.RoomId, resumedRoom))
+            return MatchmakingStatusFor(activeMatch, normalizedPlayerId);
+
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
             MatchmakingPlayerGroup(normalizedPlayerId, ranked),
@@ -802,8 +826,12 @@ public sealed partial class GameHub(
         {
             if (!IsCurrentConnectionAuthenticated(out _))
                 return RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.AuthenticationRequired, "匹配需要先完成身份认证。");
-            // Start the send while this result is current. Wait for transport outside the account lock.
-            callerPush = Clients.Caller.Matchmaking(MatchmakingMessage(queueResult.ReadCurrent(), normalizedPlayerId));
+            var current = queueResult.ReadCurrent();
+            // The pairing that took this entry already owns its group notification.
+            // Keep the RPC receipt current without sending a second MATCHED event.
+            callerPush = current.State == MatchmakingStates.Matched && !queueResult.CreatedMatch
+                ? Task.CompletedTask
+                : Clients.Caller.Matchmaking(MatchmakingMessage(current, normalizedPlayerId));
         }
         await callerPush;
         if (!IsCurrentConnectionAuthenticated(out _))
@@ -858,6 +886,10 @@ public sealed partial class GameHub(
 
         if (queueResult.State == MatchmakingStates.Rejected)
             return RejectedMatchmakingStatus(normalizedPlayerId, queueResult.ErrorCode!, queueResult.Message!);
+
+        // If pairing won the account lock, its notification still needs this group.
+        if (queueResult.State == MatchmakingStates.Matched)
+            return MatchmakingStatusFor(queueResult, normalizedPlayerId);
 
         await Groups.RemoveFromGroupAsync(
             Context.ConnectionId,
