@@ -7,17 +7,17 @@ public sealed partial class MatchSession
 {
     public const string RoomSeatCommandType = "ROOM_SEAT";
 
-    // A seat stays claimed for this room even when all of the player's connections leave.
-    private HashSet<string>? claimedMatchmakingSeats;
+    // Keep this on the room seat so leaving or changing tabs cannot clear it.
+    private HashSet<string>? enteredMatchmakingSeats;
 
     private static string RoomSeatIntentId(string seat) => "room-seat:" + seat;
 
-    public void ClaimMatchmakingSeat(string playerId)
+    public void MarkMatchmakingSeatEntered(string playerId)
     {
         if (MatchMode is MatchModes.Quick or MatchModes.Ranked)
         {
             lock (seatGate)
-                (claimedMatchmakingSeats ??= new(StringComparer.Ordinal)).Add(playerId);
+                (enteredMatchmakingSeats ??= new(StringComparer.Ordinal)).Add(playerId);
         }
     }
 
@@ -25,7 +25,7 @@ public sealed partial class MatchSession
     {
         lock (seatGate)
         {
-            if (!IsUnfinished || seats.Count != 2 || (unclaimedOnly && claimedMatchmakingSeats?.Contains(playerId) == true)
+            if (!IsUnfinished || seats.Count != 2 || (unclaimedOnly && enteredMatchmakingSeats?.Contains(playerId) == true)
                 || !seats.TryGetValue(playerId, out var seat)
                 || !reconnectTokens.TryGetValue(playerId, out var token) || token is null)
                 return null;

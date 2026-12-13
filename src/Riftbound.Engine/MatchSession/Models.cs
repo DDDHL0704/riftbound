@@ -787,7 +787,7 @@ public interface IMatchSession
     ValueTask<PlayerSessionDto> EnsurePlayerAsync(string playerId, CancellationToken cancellationToken);
 
     MatchmakingQueueResult? MatchmakingResultFor(string playerId, bool unclaimedOnly = false) => null;
-    void ClaimMatchmakingSeat(string playerId) { }
+    void MarkMatchmakingSeatEntered(string playerId) { }
 
     PlayerSessionDto ReconnectPlayer(string playerId, string reconnectToken);
 
