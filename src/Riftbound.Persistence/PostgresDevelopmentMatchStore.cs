@@ -16,6 +16,8 @@ public interface IDevelopmentMatchStore
     ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
+    ValueTask<IReadOnlyList<string>> ListUnfinishedRankedRoomIdsAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<string>>([]);
 
     ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(DateTimeOffset emptyBefore,
@@ -69,6 +71,27 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             rooms.Add(new(reader.GetString(0), reader.GetString(5), reader.GetFieldValue<string[]>(4),
                 reader.GetString(1), reader.GetFieldValue<DateTimeOffset>(2), reader.GetInt64(3)));
         return rooms;
+    }
+
+    public async ValueTask<IReadOnlyList<string>> ListUnfinishedRankedRoomIdsAsync(CancellationToken cancellationToken)
+    {
+        const string sql = """
+            select m.match_id
+            from matches m
+            join lateral (
+                select payload from state_snapshots
+                where match_id=m.match_id
+                order by last_event_sequence desc, state_tick desc limit 1
+            ) s on true
+            where m.status='IN_PROGRESS'
+              and s.payload->'sessionOptions'->>'mode'='ranked'
+            order by m.match_id;
+            """;
+        await using var command = dataSource.CreateCommand(sql);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var roomIds = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) roomIds.Add(reader.GetString(0));
+        return roomIds;
     }
 
     public async ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId,
@@ -217,7 +240,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         // Close the room through the same tombstone used by AdminEndMatch. Keep its accepted journal.
         await using var close = new NpgsqlCommand("""
             update matches set status = 'FINISHED', updated_at = now()
-            where match_id = @room_id and status = 'IN_PROGRESS';
+            where upper(match_id) = upper(@room_id) and status = 'IN_PROGRESS';
             """, connection, transaction);
         close.Parameters.AddWithValue("room_id", roomId);
         if (await close.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0) return false;

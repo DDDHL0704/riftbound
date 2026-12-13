@@ -6372,21 +6372,27 @@ public sealed partial class MatchSession : IMatchSession
     }
 
     public SnapshotDto SnapshotFor(string playerId)
+        => SnapshotForRankedClock(playerId).Snapshot;
+
+    public (SnapshotDto Snapshot, RankedClockSample? RankedClock) SnapshotForRankedClock(string playerId)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         RequirePlayer(normalizedPlayerId);
         RewindFrame? frame;
         MatchState current;
         MatchClockDto? clock;
+        RankedClockSample? rankedClock;
         lock (seatGate)
         {
             frame = rewindFrame;
             current = frame?.State ?? state;
             clock = ReadMatchClock();
+            rankedClock = RankedClockSampleForSnapshot(clock);
         }
 
-        return ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
+        var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
             normalizedPlayerId, frame, includeTargets: true);
+        return (snapshot, rankedClock);
     }
 
     public bool IsUnfinished => !Volatile.Read(ref removed) && Volatile.Read(ref state).Status != MatchStatuses.Finished;

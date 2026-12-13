@@ -214,7 +214,7 @@ internal static class RankedLadderSqlAcceptance
         finally
         {
             await using var cleanup = dataSource.CreateCommand("""
-                delete from development_removed_rooms where room_id = @void;
+                delete from development_removed_rooms where room_id = upper(@void);
                 delete from matches where match_id in (@room, @legacy, @rewind, @timeout, @void);
                 delete from ladder_standings where player_id in (@alice, @bob, @renamed, @timeout_winner, @timeout_loser);
                 delete from player_avatars where player_id in (@alice, @renamed);

@@ -11,6 +11,29 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class GameHubJoinTests
 {
     [Fact]
+    public async Task CommandToVoidedRankedRoomReturnsMatchNotFound()
+    {
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var match = await registry.GetOrCreateAsync("CLOSED-RANKED", MatchSessionOptions.ForRanked("alice", "bob"), default);
+        await match.EnsurePlayerAsync("alice", default);
+        await match.EnsurePlayerAsync("bob", default);
+        Assert.Equal(DevelopmentMatchRemoval.Removed,
+            await registry.CloseUnfinishedRoomAsync(match.RoomId, _ => ValueTask.FromResult(true), default));
+
+        var accounts = new InMemoryPlayerIdentityStore();
+        var identity = new PlayerIdentityService(accounts);
+        const string key = "closed-ranked-room-account-key";
+        await identity.RegisterAsync("alice", key, default);
+        var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice", registry,
+            playerIdentity: identity);
+        Assert.True((await hub.SignIn("alice", key)).Authenticated);
+
+        var result = await hub.Pass("CLOSED-RANKED", "alice", "pass-closed");
+        Assert.False(result.Accepted);
+        Assert.Equal(ErrorCodes.MatchNotFound, result.ErrorCode);
+    }
+
+    [Fact]
     public async Task RankedHubSettlesBothPlayersOnceAndQuickMatchDoesNotChangeRating()
     {
         var clock = new LadderTests.TestClock(DateTimeOffset.Parse("2026-12-11T00:00:00Z"));
