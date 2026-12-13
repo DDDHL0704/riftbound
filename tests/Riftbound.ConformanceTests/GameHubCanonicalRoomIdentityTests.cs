@@ -35,9 +35,9 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("alice", Assert.Single(snapshot.GetProperty("players").EnumerateObject()).Name);
         Assert.All(clients.CallerClient.Snapshots, message => Assert.Equal("alice", message.PlayerId));
         Assert.All(clients.CallerClient.Prompts, message => Assert.Equal("alice", message.PlayerId));
-        Assert.Contains(("canonical-first", "room:canonical-room:player:alice"), groups.Added);
+        Assert.Contains(("canonical-first", "room:CANONICAL-ROOM:player:alice"), groups.Added);
         Assert.All(groups.Added.Where(group => group.GroupName.Contains(":player:", StringComparison.Ordinal)),
-            group => Assert.Equal("room:canonical-room:player:alice", group.GroupName));
+            group => Assert.Equal("room:CANONICAL-ROOM:player:alice", group.GroupName));
     }
 
     [Theory]

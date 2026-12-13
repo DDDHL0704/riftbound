@@ -14,7 +14,7 @@ public sealed partial class GameHubJoinTests
     [Fact]
     public async Task RenamedFinishedMatchRetryKeepsCanonicalResultAndDoesNotRepublishOldNames()
     {
-        const string roomId = "renamed-final-room";
+        const string roomId = "RENAMED-FINAL-ROOM";
         const string key = "rename-finished-retry-account-key";
         var accounts = new InMemoryPlayerIdentityStore();
         var identity = new PlayerIdentityService(accounts);
@@ -632,7 +632,7 @@ public sealed partial class GameHubJoinTests
         await join.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True((await close.WaitAsync(TimeSpan.FromSeconds(5))).Accepted);
         Assert.Single(aliceClients.CallerClient.JoinedMessages);
-        Assert.Equal(roomId, Assert.Single(aliceClients.CallerClient.RoomClosedMessages).RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), Assert.Single(aliceClients.CallerClient.RoomClosedMessages).RoomId);
         await alice.JoinRoom(roomId, "alice");
         Assert.Single(aliceClients.CallerClient.JoinedMessages);
         Assert.Equal(ErrorCodes.MatchNotFound, Assert.IsType<ErrorDto>(Assert.Single(aliceClients.CallerClient.Errors).Payload).Code);

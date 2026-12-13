@@ -1146,6 +1146,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
     public async ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken)
     {
+        roomId = NormalizeRoomId(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         return sessions.GetValueOrDefault(roomId);
     }
@@ -1153,6 +1154,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public async ValueTask<IMatchSession> RequirePlayerRoomAsync(
         string roomId, string playerId, CancellationToken cancellationToken)
     {
+        roomId = NormalizeRoomId(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.TryGetValue(roomId, out var session))
         {
@@ -1170,6 +1172,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> ReconnectAsync(
         string roomId, string playerId, string reconnectToken, CancellationToken cancellationToken)
     {
+        roomId = NormalizeRoomId(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.TryGetValue(roomId, out var live))
             return (live, await live.ReconnectPlayerAsync(playerId, reconnectToken, cancellationToken).ConfigureAwait(false));
@@ -1217,6 +1220,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public async ValueTask<PairedRoom> CreatePairAsync(string roomId, MatchSessionOptions options, string firstPlayer,
         string secondPlayer, CancellationToken cancellationToken)
     {
+        roomId = NormalizeRoomId(roomId);
         RequireRoomOptions(options);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (removedRooms.ContainsKey(roomId) || sessions.ContainsKey(roomId)
@@ -1267,6 +1271,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         PlayerConnections? connections, Func<CancellationToken, ValueTask<bool>> delete,
         CancellationToken cancellationToken)
     {
+        roomId = NormalizeRoomId(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (connections?.IsRoomInUse(roomId) == true) return DevelopmentMatchRemoval.InUse;
 
@@ -1291,8 +1296,10 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (!string.Equals(roomId, state.RoomId, StringComparison.Ordinal))
+        roomId = NormalizeRoomId(roomId);
+        if (!string.Equals(roomId, NormalizeRoomId(state.RoomId), StringComparison.Ordinal))
             throw new ArgumentException("Development resume state must use the new room ID.", nameof(state));
+        state = state with { RoomId = roomId };
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.ContainsKey(roomId) || removedRooms.ContainsKey(roomId))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
@@ -1304,6 +1311,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private async ValueTask<IMatchSession> GetOrCreateCoreAsync(string roomId, MatchSessionOptions creationOptions,
         bool explicitCreation, CancellationToken cancellationToken)
     {
+        roomId = NormalizeRoomId(roomId);
         RequireRoomOptions(creationOptions);
 
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
@@ -1335,6 +1343,9 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         CityOpeningRules.RequireOptions(creationOptions);
         ConstructedSeriesDecks.RequireOptions(creationOptions);
     }
+
+    private static string NormalizeRoomId(string? roomId) =>
+        (roomId ?? string.Empty).Trim().ToUpperInvariant();
 
     private static void CheckExplicitRoomRules(IMatchSession session, MatchSessionOptions creationOptions, bool explicitCreation)
     {
