@@ -256,6 +256,34 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(0, setup.Registry.ActiveCount);
     }
 
+    [Fact]
+    public async Task ClosingRoomDoesNotClearConnectionThatMovedElsewhereDuringDeletion()
+    {
+        const string secondConnection = "alice-second-page";
+        const string nextRoom = "NEXT-PAGE-ROOM";
+        var setup = new CleanupFixture();
+        var publicMatches = new InMemoryPublicMatchDirectory(() => DateTimeOffset.UtcNow, setup.Connections);
+        var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice-first-page", setup.Registry,
+            playerIdentity: setup.Identity, playerConnections: setup.Connections,
+            publicMatches: publicMatches, developmentMatchStore: setup.Store);
+        Assert.True((await hub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        var created = Assert.IsType<CreatePublicMatchResultDto>(await hub.CreatePublicMatch("alice"));
+        var abandonedRoom = created.Match.RoomId;
+        setup.Store.Matches.Add(abandonedRoom, Candidate(abandonedRoom, DateTimeOffset.UtcNow, seating: true, seats: 1));
+        setup.Connections.Register(secondConnection, "alice");
+        setup.Connections.EnterRoom(secondConnection, "alice", abandonedRoom);
+        setup.Store.BeforeDelete = async _ =>
+        {
+            setup.Connections.EnterRoom(secondConnection, "alice", nextRoom);
+            await publicMatches.CreateAsync(nextRoom, "alice", default);
+        };
+
+        await hub.LeaveRoom();
+
+        Assert.True(setup.Connections.IsInRoom("alice", nextRoom));
+        Assert.Equal(nextRoom, Assert.Single(await publicMatches.ListOpenAsync(default)).RoomId);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
