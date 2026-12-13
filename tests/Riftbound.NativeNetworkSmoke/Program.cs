@@ -43,7 +43,7 @@ await using var client = new RiftboundGameHubClient(proxy.Url);
 var suffix = Guid.NewGuid().ToString("N");
 var handle = "NaTiVe" + suffix[..12];
 var key = "native-network-test-" + suffix;
-var room = "NETWORK-" + suffix[..12];
+var room = ("NETWORK-" + suffix[..12]).ToUpperInvariant();
 string? reconnectToken = null;
 var snapshots = 0;
 var joined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -106,7 +106,7 @@ static async Task VerifyRoomSeatPeerPushAsync(string url, string originalActor, 
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
     var ct = timeout.Token;
     var suffix = Guid.NewGuid().ToString("N");
-    var room = "NETWORK-SEAT-" + suffix[..12];
+    var room = ("NETWORK-SEAT-" + suffix[..12]).ToUpperInvariant();
     var peerActor = "seatpeer" + suffix[..12];
     var peerKey = "room-seat-private-key-" + suffix;
     await using var first = new RiftboundGameHubClient(url);
