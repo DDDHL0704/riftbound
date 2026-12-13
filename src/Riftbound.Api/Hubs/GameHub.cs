@@ -1138,7 +1138,6 @@ public sealed partial class GameHub(
             (session, playerSession) = await sessions.ReconnectAsync(
                 roomId, normalizedPlayerId, reconnectToken, Context.ConnectionAborted);
             // A cold room starts its grace periods as it becomes live again.
-            rankedClock?.ViewFor(session);
             playerConnections?.EnterRoom(Context.ConnectionId, normalizedPlayerId, roomId);
         }
         catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException)
@@ -1234,7 +1233,16 @@ public sealed partial class GameHub(
     private async Task SendSnapshotAndPrompt(IMatchSession session, string roomId, string playerId,
         IGameClient? recipient = null)
     {
-        var snapshot = session.SnapshotFor(playerId) with { RankedClock = rankedClock?.ViewFor(session) };
+        SnapshotDto snapshot;
+        if (session is MatchSession match)
+        {
+            var capture = match.SnapshotForRankedClock(playerId);
+            snapshot = capture.Snapshot with
+            {
+                RankedClock = rankedClock?.ViewFor(session, capture.RankedClock)
+            };
+        }
+        else snapshot = session.SnapshotFor(playerId);
         var prompt = session.PromptFor(playerId);
         recipient ??= Clients.Caller;
 
@@ -1395,7 +1403,9 @@ public sealed partial class GameHub(
         }
         catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound)
         {
-            // Commands against an unknown room keep their existing unseated-player error.
+            if (await sessions.IsClosedRoomAsync(roomId, Context.ConnectionAborted).ConfigureAwait(false))
+                throw;
+            // Commands against a never-used room keep their existing unseated-player error.
             throw new MatchSessionException(ErrorCodes.PlayerNotInRoom, "玩家不在房间中。");
         }
     }
@@ -1472,13 +1482,14 @@ public sealed partial class GameHub(
 
         ResolutionResult result;
         RankedClockDto? clockView = null;
+        RankedMatchCheck? rankedClockCheck = null;
         try
         {
             using var rankedRoom = rankedClock is not null && session.Mode == MatchModes.Ranked
                 ? await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId)
                 : null;
             if (rankedRoom is not null && session is MatchSession match)
-                await rankedClock!.CheckRoomAsync(match, CancellationToken.None);
+                rankedClockCheck = await rankedClock!.CheckRoomAsync(match, CancellationToken.None).ConfigureAwait(false);
 
             result = command is ReadyCommand
                 ? await session.ReadyAsync(normalizedPlayerId, clientIntentId, rawCommand, Context.ConnectionAborted)
@@ -1496,6 +1507,8 @@ public sealed partial class GameHub(
         catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException)
         {
             matchParticipants.Dispose();
+            if (rankedClockCheck is not null && rankedClock is not null)
+                await rankedClock.PublishCheckAsync(rankedClockCheck).ConfigureAwait(false);
             await SendError(roomId, normalizedPlayerId, 0, ex);
             return FailureReceipt("服务端未能接收命令，已返回错误。", ErrorCodeFor(ex), "FAILED");
         }
@@ -1503,6 +1516,8 @@ public sealed partial class GameHub(
         if (!result.Accepted)
         {
             matchParticipants.Dispose();
+            if (rankedClockCheck is not null && rankedClock is not null)
+                await rankedClock.PublishCheckAsync(rankedClockCheck).ConfigureAwait(false);
             var errorCode = result.ErrorCode ?? ErrorCodes.UnsupportedCommand;
             var errorMessage = result.ErrorMessage ?? "当前无法执行这项行动。";
             await Clients.Caller.Error(new WsServerMessage(
@@ -1557,6 +1572,8 @@ public sealed partial class GameHub(
         }
 
         matchParticipants.Dispose();
+        if (rankedClockCheck is not null && rankedClock is not null)
+            await rankedClock.PublishCheckAsync(rankedClockCheck).ConfigureAwait(false);
         if (rankedResult is not null) await PublishRankedResultAsync(Clients, logger, rankedResult);
 
         if (socialLobby is not null && !result.IsDuplicate

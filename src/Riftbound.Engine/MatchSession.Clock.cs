@@ -2,6 +2,8 @@ using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
+public sealed record RankedClockSample(MatchClockDto Clock, IReadOnlyDictionary<string, long> IdleElapsedMs);
+
 public sealed partial class MatchSession
 {
     // The live API injects a clock. Rules-only sessions can run with deterministic projections.
@@ -85,17 +87,23 @@ public sealed partial class MatchSession
         };
     }
 
-    public (MatchClockDto Clock, IReadOnlyDictionary<string, long> IdleElapsedMs)? ReadRankedClock()
+    public RankedClockSample? ReadRankedClock()
     {
         lock (seatGate)
         {
-            if (Mode != MatchModes.Ranked || !IsUnfinished || ReadMatchClock() is not { MatchRunning: true } clock)
-                return null;
-            return (clock, clock.RunningPlayerIds.ToDictionary(player => player,
-                player => clock.PlayerElapsedMs[player] - idleStartedAtPlayerMs.GetValueOrDefault(player),
-                StringComparer.Ordinal));
+            return RankedClockSampleFor(ReadMatchClock());
         }
     }
+
+    private RankedClockSample? RankedClockSampleFor(MatchClockDto? clock)
+    {
+        if (Mode != MatchModes.Ranked || !IsUnfinished || clock is not { MatchRunning: true }) return null;
+        return new(clock, clock.RunningPlayerIds.ToDictionary(player => player,
+            player => clock.PlayerElapsedMs[player] - idleStartedAtPlayerMs.GetValueOrDefault(player),
+            StringComparer.Ordinal));
+    }
+
+    internal RankedClockSample? RankedClockSampleForSnapshot(MatchClockDto? clock) => RankedClockSampleFor(clock);
 
     private MatchClockDto? ReadMatchClock()
     {

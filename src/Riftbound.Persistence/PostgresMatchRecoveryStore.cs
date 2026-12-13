@@ -14,6 +14,14 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         PropertyNameCaseInsensitive = true
     };
 
+    public async ValueTask<bool> IsRemovedAsync(string roomId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "select exists(select 1 from development_removed_rooms where room_id=upper(@room_id))");
+        command.Parameters.AddWithValue("room_id", roomId);
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
+    }
+
     public async ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);

@@ -1133,6 +1133,8 @@ public static class MatchStateHasher
 public interface IMatchRecoveryStore
 {
     ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken);
+
+    ValueTask<bool> IsRemovedAsync(string roomId, CancellationToken cancellationToken) => ValueTask.FromResult(false);
 }
 
 public sealed class NoopMatchRecoveryStore : IMatchRecoveryStore
