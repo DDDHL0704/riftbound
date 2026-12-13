@@ -379,20 +379,84 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
     }));
 }
 
-public sealed class AntiCheatRateLimitCleanupService(InMemoryAntiCheatRateLimiter limits, TimeProvider clock)
+public sealed class AntiCheatRateLimitCleanupService(InMemoryAntiCheatRateLimiter limits,
+    PublicHttpRateLimitWindowTracker windows, TimeProvider clock)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), clock);
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+        {
             limits.SweepExpiredCounters();
+            windows.SweepExpired();
+        }
+    }
+}
+
+public sealed class PublicHttpRateLimitWindowTracker(TimeProvider clock)
+{
+    private sealed record Window(long StartedAt, long LastSeen, TimeSpan Length);
+
+    private readonly object gate = new();
+    private readonly Dictionary<string, Window> windowsByIp = new(StringComparer.Ordinal);
+
+    internal void Touch(string ip)
+    {
+        lock (gate)
+        {
+            if (windowsByIp.TryGetValue(ip, out var window))
+                windowsByIp[ip] = window with { LastSeen = clock.GetTimestamp() };
+        }
+    }
+
+    internal void StartWindow(string ip, TimeSpan length)
+    {
+        lock (gate)
+        {
+            var now = clock.GetTimestamp();
+            windowsByIp[ip] = new(now, now, length);
+        }
+    }
+
+    internal int RetryAfterSeconds(string ip, TimeSpan fallback)
+    {
+        lock (gate)
+        {
+            var now = clock.GetTimestamp();
+            if (!windowsByIp.TryGetValue(ip, out var window))
+                return Math.Max(1, (int)Math.Ceiling(fallback.TotalSeconds));
+
+            var elapsed = clock.GetElapsedTime(window.StartedAt, now);
+            if (elapsed >= window.Length)
+            {
+                var elapsedWindows = elapsed.Ticks / window.Length.Ticks;
+                var windowTicks = (long)(window.Length.TotalSeconds * clock.TimestampFrequency);
+                window = window with { StartedAt = window.StartedAt + elapsedWindows * windowTicks };
+            }
+            windowsByIp[ip] = window with { LastSeen = now };
+            var remaining = window.Length - clock.GetElapsedTime(window.StartedAt, now);
+            return Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+        }
+    }
+
+    internal void SweepExpired()
+    {
+        lock (gate)
+        {
+            var now = clock.GetTimestamp();
+            foreach (var ip in windowsByIp.Where(pair =>
+                         clock.GetElapsedTime(pair.Value.LastSeen, now) >= TimeSpan.FromTicks(pair.Value.Length.Ticks * 2))
+                     .Select(pair => pair.Key).ToArray())
+                windowsByIp.Remove(ip);
+        }
     }
 }
 
 public static class AntiCheatHttpRateLimiting
 {
-    public static void Configure(RateLimiterOptions options, AntiCheatRateLimitSettings settings)
+    public static void Configure(RateLimiterOptions options, AntiCheatRateLimitSettings settings,
+        PublicHttpRateLimitWindowTracker windows)
     {
         options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         {
@@ -401,12 +465,18 @@ public static class AntiCheatHttpRateLimiting
                 return RateLimitPartition.GetNoLimiter("signalr");
 
             var ip = AntiCheatHubFilter.ClientIp(context.Connection.RemoteIpAddress);
-            return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+            windows.Touch(ip);
+            return RateLimitPartition.Get(ip, key =>
             {
-                PermitLimit = settings.PublicRequestsPerMinute,
-                Window = settings.PublicRequestWindow,
-                QueueLimit = 0,
-                AutoReplenishment = true
+                var limiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = settings.PublicRequestsPerMinute,
+                    Window = settings.PublicRequestWindow,
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+                windows.StartWindow(key, settings.PublicRequestWindow);
+                return limiter;
             });
         });
         options.OnRejected = async (context, cancellationToken) =>
@@ -415,9 +485,7 @@ public static class AntiCheatHttpRateLimiting
             context.HttpContext.RequestServices.GetRequiredService<InMemoryAntiCheatRateLimiter>()
                 .LogLimited("http-public", ip, "IP");
             context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-            var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan remaining)
-                ? remaining : settings.PublicRequestWindow;
-            var retryAfterSeconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            var retryAfterSeconds = windows.RetryAfterSeconds(ip, settings.PublicRequestWindow);
             context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
             await context.HttpContext.Response.WriteAsJsonAsync(new
             {
