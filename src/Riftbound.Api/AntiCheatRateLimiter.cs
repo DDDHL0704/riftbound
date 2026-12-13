@@ -68,6 +68,7 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
     {
         public Queue<long> Calls { get; } = new();
         public long? ExcessSince { get; set; }
+        public long LastExcess { get; set; }
     }
 
     private readonly object gate = new();
@@ -183,11 +184,14 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
             while (bucket.Calls.Count > settings.HubMethodsPerTenSeconds + 1) bucket.Calls.Dequeue();
             if (allowed)
             {
-                bucket.ExcessSince = null;
+                if (bucket.ExcessSince is not null
+                    && clock.GetElapsedTime(bucket.LastExcess, now) > settings.HubMethodTenSeconds)
+                    bucket.ExcessSince = null;
                 return new(true, 0, false);
             }
 
             bucket.ExcessSince ??= now;
+            bucket.LastExcess = now;
             LogLimited("hub-method", ip, $"连接 {connectionId} 方法 {methodName}");
             var retryAfter = recentSecond >= settings.HubMethodsPerSecond
                 ? ExpiryWait(bucket.Calls, settings.HubMethodSecond, now)

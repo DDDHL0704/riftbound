@@ -36,6 +36,9 @@ public sealed partial class GameHubJoinTests
         Assert.False(locked.Authenticated);
         Assert.Equal(ErrorCodes.RateLimited, locked.Status);
         Assert.False(hub.Context.Items.ContainsKey("riftbound:signedIn"));
+
+        clock.Advance(TimeSpan.FromMinutes(15));
+        Assert.True((await hub.SignIn("alice", key)).Authenticated);
     }
 
     [Fact]
@@ -66,8 +69,17 @@ public sealed partial class GameHubJoinTests
 
     private sealed class RateLimitTestClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.Parse("2026-12-13T00:00:00Z");
-        public override long GetTimestamp() => 0;
+        private DateTimeOffset utcNow = DateTimeOffset.Parse("2026-12-13T00:00:00Z");
+        private long timestamp;
+
+        public override DateTimeOffset GetUtcNow() => utcNow;
+        public override long GetTimestamp() => timestamp;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public void Advance(TimeSpan duration)
+        {
+            utcNow += duration;
+            timestamp += duration.Ticks;
+        }
     }
 }

@@ -141,6 +141,7 @@ var devUiDistProvider = Directory.Exists(devUiDistPath)
     : null;
 
 app.UseCors("DevUi");
+app.UseRateLimiter();
 if (devUiDistProvider is not null)
 {
     app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = devUiDistProvider });
@@ -149,7 +150,6 @@ if (devUiDistProvider is not null)
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.UseRateLimiter();
 
 app.MapGet("/health", (IConfiguration configuration, IHostEnvironment environment, IMatchSessionRegistry sessions) => Results.Ok(
     RiftboundOperationalStatus.Build(configuration, environment, sessions.ActiveCount)));
