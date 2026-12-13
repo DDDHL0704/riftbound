@@ -200,7 +200,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task LeaveRoomKeepsTheSeatAndAllowsReconnectOnTheSameConnection()
+    public async Task DisconnectKeepsTheSeatAndAllowsReconnectFromANewConnection()
     {
         var setup = new CleanupFixture();
         var clients = new RecordingHubClients();
@@ -213,20 +213,47 @@ public sealed partial class GameHubJoinTests
         var session = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync(roomId, default));
         var snapshot = JsonSerializer.Serialize(session.SnapshotFor("alice"));
 
-        await hub.LeaveRoom();
-        Assert.True(setup.Connections.IsConnected("alice"));
+        await hub.OnDisconnectedAsync(null);
+        Assert.False(setup.Connections.IsConnected("alice"));
         Assert.False(setup.Connections.IsRoomInUse(roomId));
         Assert.Equal(snapshot, JsonSerializer.Serialize(session.SnapshotFor("alice")));
 
-        await hub.Reconnect(roomId, "alice", seat.ReconnectToken);
-        var joined = clients.CallerClient.JoinedMessages.Last();
-        Assert.Equal(2, clients.CallerClient.JoinedMessages.Count);
+        var reconnectedClients = new RecordingHubClients();
+        var reconnectedHub = CreateHub(reconnectedClients, new RecordingGroupManager(), "reconnected-alice",
+            setup.Registry, playerIdentity: setup.Identity, playerConnections: setup.Connections);
+        Assert.True((await reconnectedHub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        await reconnectedHub.Reconnect(roomId, "alice", seat.ReconnectToken);
+        var joined = Assert.Single(reconnectedClients.CallerClient.JoinedMessages);
         Assert.Equal(MessageType.RECONNECT, joined.Type);
         Assert.Equal(roomId, joined.RoomId);
         Assert.Equal(seat.Seat, Assert.IsType<PlayerSessionDto>(joined.Payload).Seat);
         Assert.True(setup.Connections.IsRoomInUse(roomId));
         Assert.Same(session, await setup.Registry.FindAsync(roomId, default));
         Assert.Empty(clients.CallerClient.Errors);
+    }
+
+    [Fact]
+    public async Task LeavingSoloWaitingRoomDeletesItsPersistedMatch()
+    {
+        var setup = new CleanupFixture();
+        var connections = setup.Connections;
+        var publicMatches = new InMemoryPublicMatchDirectory(() => DateTimeOffset.UtcNow, connections);
+        var clients = new RecordingHubClients();
+        var hub = CreateHub(clients, new RecordingGroupManager(), "abandon-persisted-room", setup.Registry,
+            playerIdentity: setup.Identity, playerConnections: connections, publicMatches: publicMatches,
+            developmentMatchStore: setup.Store);
+        Assert.True((await hub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        var created = Assert.IsType<CreatePublicMatchResultDto>(await hub.CreatePublicMatch("alice"));
+        var roomId = created.Match.RoomId;
+        setup.Store.Matches.Add(roomId, Candidate(roomId, DateTimeOffset.UtcNow, seating: true, seats: 1));
+
+        await hub.LeaveRoom();
+
+        Assert.Contains(roomId, setup.Store.Removed);
+        Assert.DoesNotContain(roomId, setup.Store.Matches.Keys);
+        Assert.Null(await setup.Registry.FindAsync(roomId, default));
+        Assert.Empty(await publicMatches.ListOpenAsync(default));
+        Assert.Equal(0, setup.Registry.ActiveCount);
     }
 
     [Theory]

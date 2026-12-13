@@ -80,6 +80,8 @@ jobs:
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --account-decks-only
       - name: Ranked ladder settlement and recovery in PostgreSQL
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --ranked-ladder-only
+      - name: Home legend stats and announcements in PostgreSQL
+        run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --home-stats-only
       - name: Friends and direct messages in PostgreSQL
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --social-friends-messages-only
       - name: Real PostgreSQL and two-player SignalR with actual API process restart

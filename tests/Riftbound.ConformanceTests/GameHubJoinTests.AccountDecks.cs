@@ -45,6 +45,22 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task AccountDeckTimestampIsReadWhileTheAccountOperationIsHeld()
+    {
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var clock = new AccountLockObservingTimeProvider(registry.AccountOperations);
+        var store = new InMemoryAccountDeckStore();
+        var hub = DeckHub("alice", store, registry, clock: clock);
+        var expected = new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero);
+
+        var result = await hub.SaveDecks([Deck("timestamp")]);
+
+        Assert.True(result.Accepted);
+        Assert.False(clock.CouldAcquireAccountOperationDuringRead);
+        Assert.Equal(expected, Assert.Single(result.Decks).UpdatedAtUtc);
+    }
+
+    [Fact]
     public async Task AccountDeckLimitRejectsWholeBatchAndQueueLifecycleLocksEdits()
     {
         var store = new InMemoryAccountDeckStore();
@@ -125,12 +141,19 @@ public sealed partial class GameHubJoinTests
     {
         var connections = new PlayerConnections();
         connections.Register("bob-connection", "bob");
+        var lobby = new SocialLobby(TimeProvider.System);
         var clients = new RecordingHubClients();
+        await lobby.ConnectAsync("alice", "alice-connection", clients);
+        await lobby.ConnectAsync("bob", "bob-connection", clients);
+        await lobby.ApplyMatchmakingAsync(new MatchmakingQueueResult(MatchmakingStates.Queued, "bob"),
+            ranked: false, session: null);
+        await lobby.RefreshAsync("bob", clients);
+        clients.GroupClient.PresenceMessages.Clear();
         var queue = new RevokingRejectedQueue(connections, new MatchmakingQueueResult(
             MatchmakingStates.Rejected, "bob", OpponentPlayerId: "alice",
             ErrorCode: ErrorCodes.MatchmakingFailed, Message: "双人房间入座失败，请重新排队。"));
         var hub = CreateHub(clients, new RecordingGroupManager(), "bob-connection", matchmakingQueue: queue,
-            playerConnections: connections, authenticatedHandle: "bob");
+            playerConnections: connections, authenticatedHandle: "bob", socialLobby: lobby);
 
         var result = await hub.EnqueueMatchmaking("bob", await QueueDeckAsync());
 
@@ -141,6 +164,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.MatchmakingFailed, notice.ErrorCode);
         Assert.Equal("alice", notice.PlayerId);
         Assert.Empty(clients.CallerClient.MatchmakingMessages);
+        Assert.Contains(new PresenceDto("bob", "LOBBY"), clients.GroupClient.PresenceMessages);
     }
 
     [Fact]
@@ -156,12 +180,13 @@ public sealed partial class GameHubJoinTests
     }
 
     private static GameHub DeckHub(string handle, IAccountDeckStore store, IMatchSessionRegistry? registry = null,
-        IMatchmakingQueue? matchmakingQueue = null, RankedMatchmakingQueue? rankedQueue = null)
+        IMatchmakingQueue? matchmakingQueue = null, RankedMatchmakingQueue? rankedQueue = null,
+        TimeProvider? clock = null)
     {
         var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), handle,
             registry, accountDeckStore: store, matchmakingQueue: matchmakingQueue,
             rankedQueue: rankedQueue,
-            authenticatedHandle: handle);
+            authenticatedHandle: handle, clock: clock);
         if (handle != "guest")
         {
             hub.Context.Items["riftbound:registeredAccount"] = handle;
@@ -181,6 +206,20 @@ public sealed partial class GameHubJoinTests
 
     private static DeckDto Deck(string id, string name = "Name", string legend = "") => new(
         id, name, legend, string.Empty, [], [], [], []);
+
+    private sealed class AccountLockObservingTimeProvider(AccountOperations operations) : TimeProvider
+    {
+        internal bool CouldAcquireAccountOperationDuringRead { get; private set; }
+        private readonly DateTimeOffset now = new(2026, 12, 13, 8, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            var operation = operations.TryBegin("alice");
+            CouldAcquireAccountOperationDuringRead = operation is not null;
+            operation?.Dispose();
+            return now;
+        }
+    }
 
     private sealed class BlockingAccountDeckStore(IAccountDeckStore inner) : IAccountDeckStore
     {
@@ -221,12 +260,13 @@ public sealed partial class GameHubJoinTests
     private sealed class RevokingRejectedQueue(PlayerConnections connections, MatchmakingQueueResult rejection)
         : IMatchmakingQueue
     {
-        public ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken,
+        public async ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken,
             Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null,
             MatchmakingDeckDto? deck = null)
         {
+            if (apply is not null) await apply(rejection, null);
             connections.Revoke(playerId);
-            return ValueTask.FromResult(rejection);
+            return rejection;
         }
 
         public ValueTask<MatchmakingQueueResult> CancelAsync(string playerId, CancellationToken cancellationToken,

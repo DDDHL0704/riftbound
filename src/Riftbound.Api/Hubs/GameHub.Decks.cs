@@ -40,14 +40,13 @@ public sealed partial class GameHub
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync(Context.ConnectionAborted).ConfigureAwait(false);
         var cardNumbers = catalog.Cards.Select(card => card.CardNo).Where(cardNo => !string.IsNullOrWhiteSpace(cardNo))
             .ToHashSet(StringComparer.Ordinal);
-        var updatedAtUtc = (clock ?? TimeProvider.System).GetUtcNow();
         var normalized = new List<DeckDto>(decks.Count);
         foreach (var deck in decks)
         {
             var validation = AccountDeckValidation.Validate(deck, cardNumbers);
             if (!validation.IsValid)
                 return new(false, [], ErrorCodes.DeckInvalid, string.Join(" ", validation.Errors));
-            normalized.Add(AccountDeckValidation.Normalize(deck, updatedAtUtc));
+            normalized.Add(AccountDeckValidation.Normalize(deck, default));
         }
         using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, account);
         if (DeckAccountHandle != account)
@@ -55,7 +54,9 @@ public sealed partial class GameHub
         // Queue membership and the storage write share the same account operation.
         if (IsDeckEditLocked(account))
             return new(false, [], ErrorCodes.DeckLocked, "匹配排队中不能修改卡组，请先取消排队。");
-        return await accountDeckStore.SaveAsync(account, normalized, updatedAtUtc, Context.ConnectionAborted)
+        var updatedAtUtc = (clock ?? TimeProvider.System).GetUtcNow();
+        var snapshot = normalized.Select(deck => deck with { UpdatedAtUtc = updatedAtUtc }).ToArray();
+        return await accountDeckStore.SaveAsync(account, snapshot, updatedAtUtc, Context.ConnectionAborted)
             .ConfigureAwait(false);
     }
 
