@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useDialogFocus } from "./useDialogFocus";
 import { client } from "../net/client";
 import { useShortcutLayer } from "./table/shortcuts";
 
@@ -64,6 +65,8 @@ export function ReportPanel({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const length = [...text.trim()].length;
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogFocus(panel);
   const send = async () => {
     setBusy(true);
     setError("");
@@ -75,7 +78,7 @@ export function ReportPanel({ onClose }: { onClose: () => void }) {
     } else setError(receipt?.message || "没有发出去，请稍后再试。");
   };
   return (
-    <div className="settings" role="dialog" aria-label="反馈问题" onClick={(e) => e.stopPropagation()}>
+    <div ref={panel} className="settings" role="dialog" aria-label="反馈问题" onClick={(e) => e.stopPropagation()}>
       <h3>反馈问题</h3>
       <textarea
         className="report__text"
