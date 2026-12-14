@@ -139,6 +139,20 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
         }
     }
 
+    public bool TryEnterRoom(string connectionId, string playerId, string roomId)
+    {
+        var normalizedPlayer = PlayerIdentityService.NormalizeHandle(playerId);
+        var normalizedRoom = roomId.Trim().ToUpperInvariant();
+        lock (gate)
+        {
+            // A kicked or disconnected connection cannot be re-added during room entry.
+            if (!connections.TryGetValue(connectionId, out var existing) || existing.PlayerId != normalizedPlayer)
+                return false;
+            SetConnection(connectionId, existing.PlayerId, normalizedRoom);
+            return true;
+        }
+    }
+
     public void EnterRoom(string connectionId, string playerId, string roomId)
     {
         lock (gate)
@@ -147,13 +161,18 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
         }
     }
 
-    public void LeaveRoom(string connectionId)
+    public bool LeaveRoom(string connectionId, string expectedRoomId)
     {
         lock (gate)
         {
             // Keep the connection registered so the player can still use the lobby.
-            if (connections.TryGetValue(connectionId, out var existing) && existing.RoomId is not null)
+            if (connections.TryGetValue(connectionId, out var existing) && existing.RoomId is not null
+                && existing.RoomId == expectedRoomId.Trim().ToUpperInvariant())
+            {
                 SetConnection(connectionId, existing.PlayerId, null);
+                return true;
+            }
+            return false;
         }
     }
 

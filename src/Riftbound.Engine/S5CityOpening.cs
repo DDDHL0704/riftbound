@@ -105,16 +105,23 @@ public static class CityOpeningRules
     private static IReadOnlyList<string> ConfigurationErrors(MatchState state, OfficialDecklist deck,
         IReadOnlyList<string> sideboard, OfficialCardCatalog catalog, CityDeckRegistration? original = null)
     {
-        if (deck.MainDeck.Count != 40 || sideboard.Count > 10) return ["构筑主牌堆须为 40 张，备牌至多 10 张。"];
-        if (!deck.MainDeck.Contains(deck.ChampionCardNo, StringComparer.Ordinal))
-            return ["主牌堆必须包含 1 张所选英雄牌；该牌开局进入英雄区。"];
-        var combined = OfficialDeckValidator.Validate(deck with { MainDeck = deck.MainDeck.Concat(sideboard).ToArray() },
-            catalog, state.SessionOptions!.DeckFormat);
-        if (!combined.IsValid) return combined.Errors;
+        var errors = RegisteredSideboardErrors(deck, sideboard, catalog, state.SessionOptions!.DeckFormat);
+        if (errors.Count > 0) return errors;
         if (original is not null && (!SamePool(original.Deck.MainDeck.Concat(original.Sideboard), deck.MainDeck.Concat(sideboard))
             || !FixedRolesEqual(original.Deck, deck) || sideboard.Count != original.Sideboard.Count))
             return ["备牌只能与已登记主牌堆等量交换，不能改变符文、传奇或战场。"];
         return [];
+    }
+
+    public static IReadOnlyList<string> RegisteredSideboardErrors(OfficialDecklist deck, IReadOnlyList<string> sideboard,
+        OfficialCardCatalog catalog, OfficialDeckFormat format)
+    {
+        if (deck.MainDeck.Count != 40 || sideboard.Count > 10) return ["构筑主牌堆须为 40 张，备牌至多 10 张。"];
+        if (!deck.MainDeck.Contains(deck.ChampionCardNo, StringComparer.Ordinal))
+            return ["主牌堆必须包含 1 张所选英雄牌；该牌开局进入英雄区。"];
+        var combined = OfficialDeckValidator.Validate(deck with { MainDeck = deck.MainDeck.Concat(sideboard).ToArray() },
+            catalog, format);
+        return combined.Errors;
     }
 
     internal static bool FixedRolesEqual(OfficialDecklist original, OfficialDecklist deck)

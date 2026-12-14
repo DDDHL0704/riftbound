@@ -237,7 +237,7 @@ public sealed partial class RejectedCommandCacheRecoveryTests
         public int Loads { get; private set; }
         public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken)
         {
-            Assert.Equal(frame.RoomId, roomId); Loads++;
+            Assert.Equal(frame.RoomId.Trim().ToUpperInvariant(), roomId.Trim().ToUpperInvariant()); Loads++;
             return ValueTask.FromResult<MatchRecoveryFrame?>(frame);
         }
     }

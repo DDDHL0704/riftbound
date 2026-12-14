@@ -39,7 +39,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(message, Assert.Single(opponentClient.ChatMessages));
         Assert.Empty(outsiderClient.ChatMessages);
         Assert.Equal(MessageType.CHAT, message.Type);
-        Assert.Equal(state.RoomId, message.RoomId);
+        Assert.Equal(state.RoomId.ToUpperInvariant(), message.RoomId);
         Assert.Equal("alice", message.PlayerId);
         Assert.Equal(before.Tick, message.ServerTick);
         Assert.Equal(new ChatMessageDto(receipt.MessageId!, "alice", "你好👋", fixture.Clock.GetUtcNow()), message.Payload);

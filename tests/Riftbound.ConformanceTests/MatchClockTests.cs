@@ -264,7 +264,8 @@ public sealed partial class MatchClockTests
             MatchReplayRedactor.BuildSpectatorFrame(last)) { OpeningSeed = last.OpeningSeed };
     }
 
-    internal sealed class Journal(Func<MatchJournalEntry, CancellationToken, Task>? beforeRecord = null) : IMatchJournal
+    internal sealed class Journal(Func<MatchJournalEntry, CancellationToken, Task>? beforeRecord = null)
+        : IMatchRoomSeatJournal
     {
         private readonly object gate = new();
         public List<MatchJournalEntry> Entries { get; } = [];
@@ -274,6 +275,18 @@ public sealed partial class MatchClockTests
             if (beforeRecord is not null)
                 await beforeRecord(entry, cancellationToken).ConfigureAwait(false);
             lock (gate) Entries.Add(entry);
+        }
+
+        public ValueTask RecordRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
+            CancellationToken cancellationToken) => RecordAsync(entry, cancellationToken);
+
+        public async ValueTask RecordRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats,
+            CancellationToken cancellationToken)
+        {
+            if (beforeRecord is not null)
+                foreach (var seat in seats)
+                    await beforeRecord(seat.Entry, cancellationToken).ConfigureAwait(false);
+            lock (gate) Entries.AddRange(seats.Select(seat => seat.Entry));
         }
     }
 

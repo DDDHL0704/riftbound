@@ -47,7 +47,7 @@ public sealed class DevelopmentResumeEndpointTests
         var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
         await identity.AuthenticateAsync("dhl", OwnerKey, default);
         var seats = new Dictionary<string, string> { ["dhl"] = "P1", ["zzy"] = "P2" };
-        var state = new MatchState("current", 5, 1, "dhl", seats);
+        var state = new MatchState("CURRENT", 5, 1, "dhl", seats);
         var store = new CandidateStore(
             Candidate("current", true), Candidate("older-build", false), Candidate("broken-journal", true),
             Candidate("broken-snapshot", false) with { State = null, ResumeError = "SNAPSHOT_INCOMPATIBLE" });

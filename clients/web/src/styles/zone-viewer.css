@@ -11,7 +11,12 @@
 }
 .zoneview__box {
   width: min(760px, 92%);
-  max-height: 80%;
+  /* On a phone the table is taller than the screen and the page scrolls (useViewportFit). The box keeps to the
+     visible height and, sticky at both ends, stays on screen wherever the page is scrolled. */
+  max-height: min(80%, 92dvh);
+  position: sticky;
+  top: 4dvh;
+  bottom: 4dvh;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 12px;
@@ -60,7 +65,7 @@
   --pile-card-w: clamp(150px, min(24.5cqh, (96cqw - var(--pile-frame) - 3 * var(--pile-gap)) / 4), 220px);
   /* --n (the pile's size) columns, at most the table's width. */
   width: min(96%, calc(var(--n, 1) * (var(--pile-card-w) + var(--pile-gap)) - var(--pile-gap) + var(--pile-frame)));
-  max-height: 94%;
+  max-height: min(94%, 92dvh);
   gap: 14px;
   padding: 20px 24px 22px;
 }
@@ -99,7 +104,12 @@
   margin: 0;
 }
 
-/* The viewer's own deck during a game: the setup screen's deck preview, inside the zone viewer box. */
+/* The viewer's own deck during a game: the setup screen's deck preview, inside the zone viewer box. The
+   backdrop is a definite cell, so the box's 80% max-height applies; without it the row grew with the list
+   and its last rows sat below the screen (AUD-063). */
+.zoneview--deck {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
 .deckview {
   width: min(760px, 92%);
 }

@@ -26,6 +26,7 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<IAnnouncementStore, InMemoryAnnouncementStore>();
             services.AddSingleton<IIssueReportStore, InMemoryIssueReportStore>();
             services.AddSingleton<ISocialStore, InMemorySocialStore>();
+            services.AddSingleton<IAccountDeckStore, InMemoryAccountDeckStore>();
             return services;
         }
 
@@ -43,6 +44,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<IDevelopmentMatchStore, PostgresDevelopmentMatchStore>();
         services.AddSingleton<IPlayerIdentityStore, PostgresPlayerIdentityStore>();
         services.AddSingleton<ISocialStore, PostgresSocialStore>();
+        services.AddSingleton<IAccountDeckStore, PostgresAccountDeckStore>();
         services.AddHostedService<PostgresSchemaInitializer>();
         return services;
     }
