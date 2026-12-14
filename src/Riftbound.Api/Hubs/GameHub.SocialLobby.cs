@@ -109,15 +109,20 @@ public sealed partial class GameHub
         try
         {
             using var roomOperation = await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId);
-            // Once accepted, both seats must commit even if this tab disconnects.
-            var room = await sessions.GetOrCreateAsync(roomId, options, CancellationToken.None);
-            await room.EnsurePlayerAsync(invite.Message.From, CancellationToken.None);
-            await room.EnsurePlayerAsync(invite.To, CancellationToken.None);
-            session = room;
+            var room = await sessions.CreatePairAsync(roomId, options, invite.Message.From, invite.To, CancellationToken.None);
+            session = room.Session;
+            foreach (var participant in options.PrivatePlayerIds)
+                ForgetQueues(participant, matchmakingQueue, rankedQueue);
+            using var lobbyEntry = await EnterSocialLobbyAsync(CancellationToken.None);
+            foreach (var participant in options.PrivatePlayerIds)
+            {
+                lobby.ClearMatchmaking(participant);
+                lobby.AssignRoom(participant, session);
+            }
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or MatchSessionException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or PairedSeatWriteException)
         {
-            var code = ErrorCodeFor(exception);
+            var code = exception is PairedSeatWriteException ? ErrorCodes.MatchmakingFailed : ErrorCodeFor(exception);
             if (code == ErrorCodes.ServerBusy)
                 logger?.LogWarning("Rejected new room {RoomId} for {PlayerId} with {ErrorCode}", roomId, handle, code);
             return new(inviteId, null, ErrorCode: code,
@@ -138,10 +143,7 @@ public sealed partial class GameHub
         using var acceptedEntry = await EnterSocialLobbyAsync(CancellationToken.None);
         var result = await lobby.FinishInviteAsync(invite, "ACCEPTED", Clients, roomId);
         foreach (var participant in options.PrivatePlayerIds)
-        {
-            lobby.AssignRoom(participant, session);
             await lobby.RefreshAsync(participant, Clients);
-        }
         return result;
     }
 

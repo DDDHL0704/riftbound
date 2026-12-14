@@ -95,6 +95,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     env = dict(os.environ, SourceRevisionId=a.expected, ASPNETCORE_ENVIRONMENT='Production',
                ASPNETCORE_URLS='http://127.0.0.1:15090', RIFTBOUND_SERVER_URL='http://127.0.0.1:15090')
+    env['Riftbound__Admin__Handles__0'] = 'restart-announcement-admin'
     env.pop('DOTNET_STARTUP_HOOKS', None)
     if not env.get('ConnectionStrings__Riftbound'):
         p.error('A dedicated PostgreSQL service is required.')
@@ -158,7 +159,7 @@ def main():
 
         def capture(pid):
             room = json.loads((output / 'restart-input.json').read_text())['room']
-            if not re.fullmatch(r'restart-[a-f0-9]{32}', room):
+            if not re.fullmatch(r'RESTART-[A-F0-9]{32}', room):
                 raise ValueError('Unexpected dedicated acceptance room.')
             maps = Path('/proc/' + str(pid) + '/maps').read_text()
             if str(api.parent / 'Riftbound.Engine.dll') not in maps:

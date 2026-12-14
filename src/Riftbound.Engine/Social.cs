@@ -25,11 +25,24 @@ public sealed record DirectMessageWriteResult(long? MessageId = null, DirectMess
 
 public static class SocialPair
 {
+    public static string[] OrderForLocks(IEnumerable<string> handles) => handles
+        .Distinct(StringComparer.Ordinal)
+        .OrderBy(handle => Encoding.UTF8.GetBytes(handle), Utf8Comparer.Instance)
+        .ToArray();
+
     // PostgreSQL COLLATE "C" compares UTF-8 bytes. UTF-16 ordinal comparison
     // differs for supplementary characters next to high BMP characters.
     public static (string First, string Second) Ordered(string first, string second) =>
         Encoding.UTF8.GetBytes(first).AsSpan().SequenceCompareTo(Encoding.UTF8.GetBytes(second)) < 0
             ? (first, second) : (second, first);
+
+    private sealed class Utf8Comparer : IComparer<byte[]>
+    {
+        public static Utf8Comparer Instance { get; } = new();
+
+        public int Compare(byte[]? left, byte[]? right) =>
+            (left ?? []).AsSpan().SequenceCompareTo(right ?? []);
+    }
 }
 
 public interface ISocialStore
