@@ -43,11 +43,18 @@ export function App() {
   else screen = <Table state={state} snapshot={state.snapshot} prompt={state.prompt} />;
 
   const atTable = screen.type === Table;
+  // The login page says it in its form; every other page, lobby and setup included, shows the strip (P1-10).
+  const connNote = screen.type !== LoginScreen && state.connectionNote;
   return (
     <>
       {!atTable && <Ambient variant="gate" />}
       {screen}
       {state.phase !== "offline" && state.phase !== "connecting" && <InviteNotice state={state} />}
+      {connNote && (
+        <div className="conn" role="status">
+          {connNote}
+        </div>
+      )}
       {updateReady && (
         <button className="update" onClick={() => location.reload()}>
           网页已更新，点此刷新
