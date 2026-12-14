@@ -17,7 +17,7 @@ import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENI
 import { sameAsSubmitted, sameCards } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 import { chosenDeckId, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
-import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords } from "./Profile";
+import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords, type Friendship } from "./Profile";
 import { DailyCard } from "./DailyCard";
 import { Gallery } from "./Gallery";
 import { DeckLibrary } from "./DeckLibrary";
@@ -71,6 +71,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [version, setVersion] = useState(0);
   const records = useLobbyRecords(state.server, state.handle, version);
   const [viewing, setViewing] = useState<string | null>(null);
+  // The friend whose conversation the social column shows instead of the lobby chat.
+  const [talking, setTalking] = useState<string | null>(null);
   // The deck the player brings to a quick match, a room or practice; rooms start with it (see SetupScreen).
   const { all: decks, loaded } = useAllDecks(state.server);
   const [deckId, setDeckId] = useState(chosenDeckId);
@@ -398,7 +400,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <LegendMeta server={state.server} />
         </div>
       </div>
-      <SocialPanel state={state} onOpen={setViewing} />
+      <SocialPanel state={state} onOpen={setViewing} talking={talking} onTalk={setTalking} />
       </div>
       {viewing && (
         <ProfileSheet
@@ -406,6 +408,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           server={state.server}
           handle={viewing}
           own={viewing === state.handle}
+          friendship={friendship(state, viewing)}
+          onTalk={() => {
+            setTalking(viewing);
+            setViewing(null);
+          }}
           onClose={() => setViewing(null)}
           onChanged={() => setVersion((v) => v + 1)}
         />
@@ -961,4 +968,13 @@ function PracticeTray({ server, disabled, hidden }: { server: string; disabled: 
       </button>
     </div>
   );
+}
+
+/** Where this player stands with another: undefined on a server without friends. */
+function friendship(state: ClientState, handle: string): Friendship | undefined {
+  if (!state.friends) return undefined;
+  if (state.friends.some((f) => f.handle === handle)) return "friend";
+  if (state.friendRequests.incoming.includes(handle)) return "asking";
+  if (state.friendRequests.outgoing.includes(handle)) return "asked";
+  return "none";
 }

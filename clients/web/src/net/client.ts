@@ -53,6 +53,15 @@ export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number };
 /** The invitation this tab sent and is waiting on. */
 export type OutgoingInvite = { inviteId: string; to: string; deadline: number };
+/** A friend (#1091): where they are now (LOBBY, MATCHMAKING, IN_MATCH or OFFLINE) and how many of their messages are unread. */
+export type Friend = { handle: string; status: string; avatarCardNo?: string | null; tier: string; rating: number; unread: number };
+/** Who asked this player to be friends, and whom this player asked; neither has answered yet. */
+export type FriendRequests = { incoming: string[]; outgoing: string[] };
+/** A private message between two friends. Ids rise with time. */
+export type DirectMessage = { messageId: number; from: string; to: string; text: string; sentAtUtc: string };
+/** A conversation as far as it has been read: oldest first; `before` is where the next older page starts, null at the very first message. */
+export type Conversation = { messages: DirectMessage[]; before: number | null };
+type FriendReceipt = { accepted: boolean; handle?: string | null; errorCode?: string | null; errorMessage?: string | null };
 type InviteResult = { inviteId: string; outcome?: string | null; roomId?: string | null; errorCode?: string | null; errorMessage?: string | null };
 
 // The server ends an invitation 30 s after it is sent (SocialLobby.InviteLifetime). Counting from when it arrived
@@ -75,7 +84,8 @@ const OUTCOME_TEXT: Record<string, string> = {
   CANCELLED: "去匹配或进了别的房间，邀请作废。",
 };
 
-const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false };
+const NO_REQUESTS: FriendRequests = { incoming: [], outgoing: [] };
+const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {} };
 
 export type Phase = "offline" | "connecting" | "lobby" | "matchmaking" | "room";
 
@@ -118,6 +128,11 @@ export type ClientState = {
   outgoing: OutgoingInvite | null;
   /** Whether the signed-in account may use the admin page (AmIAdmin, #1086). */
   admin: boolean;
+  /** This account's friends, kept current by Presence and the friend events. Null for a server without friends. */
+  friends: Friend[] | null;
+  friendRequests: FriendRequests;
+  /** Conversations opened since signing in, by friend; a message for one not opened yet is read from the server on opening. */
+  conversations: Record<string, Conversation>;
 };
 
 // The room seat lives in sessionStorage so two tabs can hold two different players;
@@ -265,6 +280,9 @@ export class GameClient {
       invites: [],
       outgoing: null,
       admin: false,
+      friends: null,
+      friendRequests: NO_REQUESTS,
+      conversations: {},
       connectionNote: "",
       eventBatches: [],
       tally: {},
@@ -469,6 +487,17 @@ export class GameClient {
       this.set({ invites: [...this.state.invites, { inviteId: invite.inviteId, from: invite.from, options: invite.options, deadline: Date.now() + INVITE_LIFETIME_MS }] });
     });
     connection.on("InviteResult", (result: InviteResult) => this.inviteEnded(result));
+    connection.on("FriendRequest", (m: { from: string }) => {
+      const requests = this.state.friendRequests;
+      if (m?.from && !requests.incoming.includes(m.from)) this.set({ friendRequests: { ...requests, incoming: [...requests.incoming, m.from] } });
+    });
+    // A new friend's picture, tier and status come with the list.
+    connection.on("FriendAdded", () => void this.refreshFriends());
+    connection.on("FriendRemoved", (m: { handle: string }) => {
+      const { [m.handle]: _gone, ...conversations } = this.state.conversations;
+      this.set({ friends: this.state.friends?.filter((f) => f.handle !== m.handle) ?? null, conversations });
+    });
+    connection.on("DirectMessage", (m: DirectMessage) => this.addDirect(m));
     // Banned, renamed, or its key changed elsewhere: this device's key no longer signs in, so it is forgotten.
     connection.on("Kicked", (m: { reason?: string }) => {
       if (this.connection !== connection) return;
@@ -800,6 +829,103 @@ export class GameClient {
     if (this.connection !== connection) return;
     this.set({ online: list && !list.errorCode ? list.players : null });
     if (chat && !chat.errorCode) this.addLobbyChat(chat.messages);
+    await this.refreshFriends();
+  }
+
+  /** Reads this account's friends and the requests not yet answered (#1091); a server without them leaves `friends` null. */
+  async refreshFriends() {
+    const connection = this.connection;
+    if (!connection || this.ns) return;
+    const [list, requests] = await Promise.all([
+      connection.invoke<{ friends: Friend[]; errorCode?: string | null }>("ListFriends").catch(() => null),
+      connection
+        .invoke<{ incoming: { handle: string }[]; outgoing: { handle: string }[]; errorCode?: string | null }>("ListFriendRequests")
+        .catch(() => null),
+    ]);
+    if (this.connection !== connection) return;
+    this.set({
+      friends: list && !list.errorCode ? list.friends : null,
+      friendRequests:
+        requests && !requests.errorCode ? { incoming: requests.incoming.map((r) => r.handle), outgoing: requests.outgoing.map((r) => r.handle) } : NO_REQUESTS,
+    });
+  }
+
+  /** Asks to be friends; if they had already asked, the two become friends at once. */
+  async requestFriend(handle: string) {
+    const receipt = await this.friendCall("RequestFriend", handle);
+    if (receipt) await this.refreshFriends();
+  }
+
+  async respondFriend(handle: string, accept: boolean) {
+    const requests = this.state.friendRequests;
+    this.set({ friendRequests: { ...requests, incoming: requests.incoming.filter((h) => h !== handle) } });
+    await this.friendCall("RespondFriend", handle, accept);
+  }
+
+  async removeFriend(handle: string) {
+    await this.friendCall("RemoveFriend", handle);
+  }
+
+  private async friendCall(method: string, ...args: unknown[]) {
+    const receipt = await this.connection?.invoke<FriendReceipt>(method, ...args).catch(() => null);
+    if (!receipt?.accepted) this.toast(receipt?.errorMessage || "没有连上服务器。");
+    return receipt?.accepted ? receipt : null;
+  }
+
+  /**
+   * Reads a conversation from the server: the newest 50 messages the first time, then, with `older`, the 50 before
+   * the oldest one read. Messages that arrived meanwhile are kept; each appears once.
+   */
+  async loadDirect(handle: string, older = false) {
+    const connection = this.connection;
+    const current = this.state.conversations[handle];
+    if (!connection || (current && !older) || (older && current?.before == null)) return;
+    const page = await connection
+      .invoke<{ messages: DirectMessage[]; nextBeforeMessageId?: number | null; errorCode?: string | null }>(
+        "GetDirectMessages",
+        handle,
+        older ? current!.before : null,
+        50,
+      )
+      .catch(() => null);
+    if (!page || page.errorCode || this.connection !== connection) return;
+    const latest = this.state.conversations[handle];
+    const byId = new Map<number, DirectMessage>();
+    for (const m of [...(latest?.messages ?? []), ...page.messages]) byId.set(m.messageId, m);
+    const messages = [...byId.values()].sort((a, b) => a.messageId - b.messageId);
+    this.set({ conversations: { ...this.state.conversations, [handle]: { messages, before: page.nextBeforeMessageId ?? null } } });
+  }
+
+  /** A message to or from this player. It joins its conversation if that one is open; one from a friend counts as unread until read. */
+  private addDirect(m: DirectMessage) {
+    if (!m?.text) return;
+    const me = this.state.handle;
+    const other = m.from === me ? m.to : m.from;
+    const patch: Partial<ClientState> = {};
+    const c = this.state.conversations[other];
+    if (c) {
+      if (c.messages.some((x) => x.messageId === m.messageId)) return;
+      patch.conversations = { ...this.state.conversations, [other]: { ...c, messages: [...c.messages, m] } };
+    }
+    if (m.from !== me) patch.friends = this.state.friends?.map((f) => (f.handle === other ? { ...f, unread: f.unread + 1 } : f)) ?? null;
+    this.set(patch);
+  }
+
+  /** The conversation with this friend is on screen: what they sent is read. */
+  async readDirect(handle: string) {
+    const friends = this.state.friends;
+    if (!friends?.some((f) => f.handle === handle && f.unread)) return;
+    this.set({ friends: friends.map((f) => (f.handle === handle ? { ...f, unread: 0 } : f)) });
+    await this.connection?.invoke("MarkDirectMessagesRead", handle).catch(() => undefined);
+  }
+
+  async sendDirect(handle: string, text: string): Promise<boolean> {
+    if (!this.connection) return false;
+    const receipt = await this.connection
+      .invoke<{ accepted: boolean; errorMessage?: string | null }>("SendDirectMessage", handle, `dm-${Date.now().toString(36)}-${++seq}`, text)
+      .catch(() => null);
+    if (!receipt?.accepted) this.toast(receipt?.errorMessage || "消息没有发出去");
+    return Boolean(receipt?.accepted);
   }
 
   private onlineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -808,6 +934,8 @@ export class GameClient {
   private presence(handle: string, status: string) {
     const online = this.state.online;
     if (!online) return;
+    const friends = this.state.friends;
+    if (friends?.some((f) => f.handle === handle)) this.set({ friends: friends.map((f) => (f.handle === handle ? { ...f, status } : f)) });
     if (status === "OFFLINE") this.set({ online: online.filter((p) => p.handle !== handle) });
     else if (online.some((p) => p.handle === handle)) this.set({ online: online.map((p) => (p.handle === handle ? { ...p, status } : p)) });
     else {
