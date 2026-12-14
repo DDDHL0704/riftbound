@@ -666,6 +666,11 @@ export class GameClient {
     }
   }
 
+  /** Takes a published deck off the plaza (#1107); only its author or an admin may. */
+  withdrawDeck(publishedId: string) {
+    return this.connection?.invoke<{ accepted: boolean; message?: string | null }>("WithdrawDeck", publishedId).catch(() => null) ?? Promise.resolve(null);
+  }
+
   async listRooms() {
     return (
       (await this.connection?.invoke<PublicMatch[]>("ListPublicMatches")) ?? []
