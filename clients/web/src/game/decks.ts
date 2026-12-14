@@ -48,13 +48,32 @@ export function useCustomDecks() {
   );
 }
 
+/** Told about every local edit, so the signed-in account can store it too (accountDecks.ts). */
+type DeckWatcher = { saved: (deck: CustomDeck, before: CustomDeck | undefined) => void; deleted: (id: string) => void };
+let watcher: DeckWatcher | null = null;
+export function watchDecks(w: DeckWatcher) {
+  watcher = w;
+}
+
 export function saveDeck(deck: CustomDeck) {
-  const rest = decks.filter((d) => d.id !== deck.id);
-  write([{ ...deck, updatedAt: Date.now() }, ...rest]);
+  const before = decks.find((d) => d.id === deck.id);
+  const saved = { ...deck, updatedAt: Date.now() };
+  write([saved, ...decks.filter((d) => d.id !== deck.id)]);
+  watcher?.saved(saved, before);
 }
 
 export function deleteDeck(id: string) {
   write(decks.filter((d) => d.id !== id));
+  watcher?.deleted(id);
+}
+
+/** Replaces the whole list after it was brought in step with the account; no edit to pass on. */
+export function replaceDecks(next: CustomDeck[]) {
+  write(next);
+}
+
+export function currentDecks() {
+  return decks;
 }
 
 export function newDeckFrom(base?: PreconstructedDeck): CustomDeck {

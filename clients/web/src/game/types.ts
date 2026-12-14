@@ -439,4 +439,20 @@ export type PlayerMatch = {
 };
 export type PlayerLegend = { legendCardNo: string; matches: number; wins: number; winRate: number };
 /** The hub's Rating message: this player's change from the ranked game that just ended. */
+/** A deck stored on the account (#1096, GameHub.Decks): up to 200 per account; half-built decks are allowed. */
+export type AccountDeck = {
+  id: string;
+  name: string;
+  legendCardNo: string;
+  championCardNo: string;
+  battlefields: string[];
+  runeDeck: string[];
+  mainDeck: string[];
+  sideboard: string[];
+  additionalLegendCardNos?: string[] | null;
+  updatedAtUtc?: string;
+};
+export type AccountDecks = { decks: AccountDeck[]; errorCode?: string | null; message?: string | null };
+export type SaveDecksResult = AccountDecks & { accepted: boolean };
+
 export type RatingChange = { roomId: string; playerId: string; before: number; after: number; delta: number; tierBefore: string; tierAfter: string; season: string };
