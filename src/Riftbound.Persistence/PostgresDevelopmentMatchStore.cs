@@ -163,8 +163,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             var views = currentState.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(
                 player, currentState.Tick, 0, snapshots[player], currentState.Tick, 0, prompts[player]), StringComparer.Ordinal);
             var spectator = MatchReplayRedactor.BuildSpectatorFrame(currentState.RoomId, currentState.Tick, 0, [], currentState);
-            return MatchRecoveryValidator.Validate(currentState.RoomId, 0, [], [], views, currentState,
-                currentState.Tick, spectator).Count == 0;
+            return MatchRecoveryValidator.ValidateComponentStateAndViews(currentState, views, spectator).Count == 0;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException)
         {

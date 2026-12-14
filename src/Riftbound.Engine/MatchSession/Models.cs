@@ -904,6 +904,10 @@ public interface IMatchSessionRegistry
     ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,
         CancellationToken cancellationToken) =>
         throw new NotSupportedException("This registry does not support development match resumes.");
+
+    ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,
+        Func<CancellationToken, ValueTask>? beforeCreate, CancellationToken cancellationToken) =>
+        CreateDevelopmentResumeAsync(roomId, state, cancellationToken);
 }
 
 public static class RoomCapacity
@@ -1349,8 +1353,12 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         return removed ? DevelopmentMatchRemoval.Removed : DevelopmentMatchRemoval.NotFound;
     }
 
+    public ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,
+        CancellationToken cancellationToken) =>
+        CreateDevelopmentResumeAsync(roomId, state, null, cancellationToken);
+
     public async ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,
-        CancellationToken cancellationToken)
+        Func<CancellationToken, ValueTask>? beforeCreate, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         roomId = RoomIdentifiers.Canonicalize(roomId);
@@ -1359,9 +1367,24 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.ContainsKey(roomId) || removedRooms.ContainsKey(roomId))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
-        var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore, timeProvider);
-        lock (capacityGate) sessions[roomId] = session;
-        return session;
+        ReserveRoomCapacity();
+        try
+        {
+            if (beforeCreate is not null)
+                await beforeCreate(cancellationToken).ConfigureAwait(false);
+            var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore, timeProvider);
+            lock (capacityGate)
+            {
+                sessions[roomId] = session;
+                pendingRooms--;
+            }
+            return session;
+        }
+        catch
+        {
+            lock (capacityGate) pendingRooms--;
+            throw;
+        }
     }
 
     private async ValueTask<IMatchSession> GetOrCreateCoreAsync(string roomId, MatchSessionOptions creationOptions,
