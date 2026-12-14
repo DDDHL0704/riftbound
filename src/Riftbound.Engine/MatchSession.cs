@@ -2987,7 +2987,8 @@ internal static partial class ActionPromptBuilder
                 [new(destination, destination == StandbyReactionDestination ? "结算链" : "待命原战场")],
                 [new(StandbyRevealOptionalCost, "免基础费用；额外费用请使用完整出牌面板")],
                 targetChoices,
-                PromptMinTargetCount(behavior,condition,CoreRuleEngine.ActiveLevelAdditionalTargetCount(state,playerId,behavior)), count, PromptTargetScopeForBehavior(behavior), [StandbyRevealOptionalCost],
+                PromptMinTargetCount(state, playerId, behavior, condition, source), count,
+                PromptTargetScopeForBehavior(state, playerId, behavior, source), [StandbyRevealOptionalCost],
                 !CoreRuleEngine.UsesDeclaredMovementDestination(behavior), CoreRuleEngine.UsesDeclaredMovementDestination(behavior) ? "请使用完整出牌面板选择移动计划" : null)
             {
                 SharedBattlefieldChoicesByTargetObjectId = behavior.TargetsShareBattlefield
@@ -4086,7 +4087,9 @@ internal static partial class ActionPromptBuilder
         int targetIndex,
         string? sourceObjectId = null)
     {
-        var targetScope = PromptTargetScopeForBehavior(behavior);
+        var targetScope = PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId);
+        if (behavior.TargetScope == CardTargetScopes.FriendlyHandCardThenBattlefieldUnit
+            && targetScope == CardTargetScopes.BattlefieldUnit && targetIndex > 0) return [];
         if (behavior.MainDeckLookCount > 0
             && targetIndex >= behavior.MainDeckLookTargetStartIndex
             && string.Equals(targetScope, CardTargetScopes.FriendlyMainDeckCard, StringComparison.Ordinal))
@@ -4161,7 +4164,7 @@ internal static partial class ActionPromptBuilder
         return (!behavior.DiscardsTargetFromHand
                 || string.IsNullOrWhiteSpace(sourceObjectId)
                 || !string.Equals(sourceObjectId, objectId, StringComparison.Ordinal))
-            && IsPromptTargetObjectInScope(state, playerId, objectId, PromptTargetScopeForBehavior(behavior),
+            && IsPromptTargetObjectInScope(state, playerId, objectId, PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId),
                 targetIndex, behavior.CanCounterAbilities)
             && IsPromptPlayCardTargetAllowed(state, playerId, behavior, objectId, targetIndex)
             && (!behavior.MovesTargetsToChosenLocation || !CoreRuleEngine.IsChosenMovementTargetIndex(behavior, targetIndex)
@@ -4279,7 +4282,7 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.AnyHandCard => IsPromptFriendlyHandCard(state, playerId, objectId),
             CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => targetIndex == 0
                 ? IsPromptFriendlyHandCard(state, playerId, objectId)
-                : IsPromptBattlefieldObject(state, objectId),
+                : IsPromptBattlefieldObject(state, objectId) && IsPromptFieldUnitObject(state, objectId),
             CardTargetScopes.FriendlyMainDeckCard => false,
             CardTargetScopes.FriendlyGraveyardCard => IsPromptFriendlyGraveyardCard(state, playerId, objectId),
             CardTargetScopes.AnyGraveyardCard => state.CardObjects.TryGetValue(objectId, out var graveyardCard)
@@ -5532,9 +5535,9 @@ internal static partial class ActionPromptBuilder
         CardBehaviorDefinition behavior)
     {
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = PromptMinTargetCount(behavior, targetCountConditionApplies, CoreRuleEngine.ActiveLevelAdditionalTargetCount(state, playerId, behavior));
+        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
-        var targetScope = PromptTargetScopeForBehavior(behavior);
+        var targetScope = PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId);
         var targetChoices = Enumerable.Range(0, maxTargetCount)
             .Select(targetIndex => PromptTargetChoicesForIndex(state, playerId, behavior, targetIndex, sourceObjectId))
             .ToArray();
@@ -5699,7 +5702,7 @@ internal static partial class ActionPromptBuilder
                 {
                     ["mode"] = mode.Mode,
                     ["effectKind"] = mode.EffectKind,
-                    ["minTargetCount"] = PromptMinTargetCount(mode, conditionApplies),
+                    ["minTargetCount"] = PromptMinTargetCount(state, playerId, mode, conditionApplies, sourceObjectId),
                     ["maxTargetCount"] = maximum,
                     ["deferredDeckChoice"] = deferred,
                     ["targetChoicesByIndex"] = deferred ? null : Enumerable.Range(0, maximum)
@@ -6123,7 +6126,8 @@ public sealed partial class MatchSession : IMatchSession
         MatchSessionOptions options,
         bool allowFreshReconnectTokens = false,
         TimeProvider? timeProvider = null,
-        MatchClockDto? restoredClock = null)
+        MatchClockDto? restoredClock = null,
+        IReadOnlyList<string>? enteredMatchmakingSeats = null)
     {
         this.timeProvider = timeProvider ?? (restoredClock is null ? null : TimeProvider.System);
         RestoreClock(restoredClock);
@@ -6157,14 +6161,20 @@ public sealed partial class MatchSession : IMatchSession
             seats[playerId] = seat;
             reconnectTokens[playerId] = null;
         }
+        this.enteredMatchmakingSeats = enteredMatchmakingSeats is null
+            ? null : new HashSet<string>(enteredMatchmakingSeats, StringComparer.Ordinal);
 
         foreach (var command in restoredCommands)
         {
+            var events = command.Accepted && restoredState.SessionOptions?.Mode == MatchModes.Ranked
+                && restoredState.WinnerPlayerId is { } winner && command.TypedCommand is { } input
+                && input.TryGameLoss(out var decision)
+                ? new[] { RankedLossEvent(winner, decision.LoserPlayerId, decision.Reason) } : [];
             var result = new ResolutionResult(
                 command.Accepted,
                 command.ErrorMessage,
                 restoredState,
-                [],
+                events,
                 WithClock(ResolutionResult.BuildSnapshots(restoredState), restoredClock),
                 ResolutionResult.BuildPrompts(restoredState),
                 command.ErrorCode);
@@ -6266,7 +6276,8 @@ public sealed partial class MatchSession : IMatchSession
             state.SessionOptions ?? MatchSessionOptions.Default,
             recovery.IsDevelopmentResume,
             timeProvider,
-            recovery.Commands.LastOrDefault(command => command.Accepted)?.Clock);
+            recovery.Commands.LastOrDefault(command => command.Accepted)?.Clock,
+            recovery.MatchmakingSeatsEntered);
         if (recovery.CurrentPlayerHandles is { } currentHandles)
             foreach (var (replayHandle, currentHandle) in currentHandles)
                 restored.renamedHandles[replayHandle] = currentHandle;
@@ -6281,7 +6292,8 @@ public sealed partial class MatchSession : IMatchSession
 
     public PlayerSessionDto EnsurePlayer(string playerId)
     {
-        if (RewindAllowed || options.DeckFormat == OfficialDeckFormat.Sealed || MatchMode == MatchModes.Ranked)
+        if (RewindAllowed || options.DeckFormat == OfficialDeckFormat.Sealed || MatchMode == MatchModes.Ranked
+            || options.PrivatePlayerIds is not null)
             return EnsurePlayerAsync(playerId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         var normalizedPlayerId = NormalizePlayerId(playerId);
         lock (seatGate)
@@ -6368,21 +6380,27 @@ public sealed partial class MatchSession : IMatchSession
     }
 
     public SnapshotDto SnapshotFor(string playerId)
+        => SnapshotForRankedClock(playerId).Snapshot;
+
+    public (SnapshotDto Snapshot, RankedClockSample? RankedClock) SnapshotForRankedClock(string playerId)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         RequirePlayer(normalizedPlayerId);
         RewindFrame? frame;
         MatchState current;
         MatchClockDto? clock;
+        RankedClockSample? rankedClock;
         lock (seatGate)
         {
             frame = rewindFrame;
             current = frame?.State ?? state;
             clock = ReadMatchClock();
+            rankedClock = RankedClockSampleForSnapshot(clock);
         }
 
-        return ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
+        var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
             normalizedPlayerId, frame, includeTargets: true);
+        return (snapshot, rankedClock);
     }
 
     public bool IsUnfinished => !Volatile.Read(ref removed) && Volatile.Read(ref state).Status != MatchStatuses.Finished;
@@ -6596,6 +6614,10 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "对局已经结束，不能提交卡组。",
                     ErrorCodes.MatchFinished);
+            }
+            else if (options.MatchmakingDecks?.ContainsKey(normalizedPlayerId) == true)
+            {
+                result = Rejected(state, "本局使用入队时的卡组。", ErrorCodes.DeckLocked);
             }
             else if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
             {

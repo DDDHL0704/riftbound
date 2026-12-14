@@ -37,8 +37,8 @@ public sealed partial class GameHubJoinTests
             room = created.Match.RoomId;
         }
         else await first.JoinRoom(room, "alice");
-        routes[$"room:{room}:player:alice"] = firstClients.CallerClient;
-        routes[$"room:{room}:player:bob"] = secondClients.CallerClient;
+        routes[$"room:{room.ToUpperInvariant()}:player:alice"] = firstClients.CallerClient;
+        routes[$"room:{room.ToUpperInvariant()}:player:bob"] = secondClients.CallerClient;
         Assert.Single(firstClients.CallerClient.Snapshots);
         Assert.Empty(firstClients.RequestedGroups);
         var deck = BuildValidDeck(await OfficialCardCatalog.LoadDefaultAsync(default));
@@ -59,7 +59,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(previousPrompt.SnapshotTick + 1, currentTick);
         Assert.Equal(previousSnapshotCount + 1, firstClients.CallerClient.Snapshots.Count);
         Assert.Equal(previousPromptCount + 1, firstClients.CallerClient.Prompts.Count);
-        Assert.Equal([ $"room:{room}:player:alice" ], secondClients.RequestedGroups);
+        Assert.Equal([ $"room:{room.ToUpperInvariant()}:player:alice" ], secondClients.RequestedGroups);
         Assert.Single(secondClients.CallerClient.JoinedMessages);
         Assert.Single(secondClients.CallerClient.Snapshots);
         Assert.Single(secondClients.CallerClient.Prompts);
@@ -105,11 +105,11 @@ public sealed partial class GameHubJoinTests
         var firstClients = new RoomSeatRoutingClients(routes);
         var secondClients = new RoomSeatRoutingClients(routes);
         const string room = "room-seat-peer-reverse";
-        routes[$"room:{room}:player:{firstActor}"] = firstClients.CallerClient;
-        routes[$"room:{room}:player:{secondActor}"] = secondClients.CallerClient;
+        routes[$"room:{room.ToUpperInvariant()}:player:{firstActor}"] = firstClients.CallerClient;
+        routes[$"room:{room.ToUpperInvariant()}:player:{secondActor}"] = secondClients.CallerClient;
         await RoomSeatHub(registry, firstClients, "first", actor: firstActor).JoinRoom(room, firstActor);
         await RoomSeatHub(registry, secondClients, "second", actor: secondActor).JoinRoom(room, secondActor);
-        Assert.Equal([ $"room:{room}:player:{firstActor}" ], secondClients.RequestedGroups);
+        Assert.Equal([ $"room:{room.ToUpperInvariant()}:player:{firstActor}" ], secondClients.RequestedGroups);
         Assert.Equal(firstActor, firstClients.CallerClient.Prompts[^1].PlayerId);
         Assert.Equal(2, Assert.IsType<ActionPromptDto>(firstClients.CallerClient.Prompts[^1].Payload).SnapshotTick);
         Assert.Empty(secondClients.Unscoped.Snapshots);
@@ -126,8 +126,8 @@ public sealed partial class GameHubJoinTests
         var peerClients = new RoomSeatRoutingClients(routes);
         var peer = peerClients.CallerClient;
         const string room = "room-seat-peer-original-private-opening";
-        routes[$"room:{room}:player:alice"] = clients.CallerClient;
-        routes[$"room:{room}:player:bob"] = peer;
+        routes[$"room:{room.ToUpperInvariant()}:player:alice"] = clients.CallerClient;
+        routes[$"room:{room.ToUpperInvariant()}:player:bob"] = peer;
         var first = RoomSeatHub(registry, clients, "known-player", actor: "alice");
         var second = RoomSeatHub(registry, peerClients, "peer", actor: "bob");
         await first.JoinRoom(room, "alice");

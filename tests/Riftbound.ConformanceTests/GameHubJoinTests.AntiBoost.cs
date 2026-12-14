@@ -32,7 +32,7 @@ public sealed partial class GameHubJoinTests
         await store.RecordFinalMatchResultAsync(new("ranked-void", [new("alice", "P1", 8, true), new("bob", "P2", 0, false)],
             "alice", clock.GetUtcNow().AddSeconds(2), MatchModes.Ranked), default);
         Assert.True(await store.VoidMatchAsync("ranked-void", "review", "admin", default));
-        var locked = await hub.EnqueueRankedMatchmaking("alice");
+        var locked = await hub.EnqueueRankedMatchmaking("alice", await QueueDeckAsync());
         Assert.Equal(MatchmakingStates.Rejected, locked.State);
         Assert.Equal(ErrorCodes.RankedLocked, locked.ErrorCode);
         Assert.Equal(1, locked.MatchesRemaining);
@@ -42,7 +42,7 @@ public sealed partial class GameHubJoinTests
 
         await store.RecordMatchResultAsync(new("ranked-one", [new("alice", "P1", 8, true), new("bob", "P2", 0, false)],
             "alice", clock.GetUtcNow().AddSeconds(2), MatchModes.Ranked), default);
-        var admitted = await hub.EnqueueRankedMatchmaking("alice");
+        var admitted = await hub.EnqueueRankedMatchmaking("alice", await QueueDeckAsync());
         Assert.Equal(MatchmakingStates.Queued, admitted.State);
         Assert.Null(admitted.ErrorCode);
     }
@@ -136,6 +136,73 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(new[] { "unban", "ban" }, entries.Select(entry => entry.Action));
         Assert.All(entries, entry => Assert.Equal("admin", entry.Actor));
         Assert.Contains(entries, entry => entry.Reason.Contains("review", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BanClosesOnlyUnstartedRankedRoomAndReleasesOpponent(bool started)
+    {
+        var clock = new LadderTests.TestClock(DateTimeOffset.Parse("2026-12-13T00:00:00Z"));
+        var results = new InMemoryMatchResultStore();
+        var accounts = new InMemoryPlayerIdentityStore(clock);
+        var identity = new PlayerIdentityService(accounts);
+        var connections = new PlayerConnections(clock);
+        var sessions = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance,
+            NoopMatchRecoveryStore.Instance, NoopMatchPlayerStore.Instance,
+            MatchSessionOptions.ForOpeningRule(OpeningRules.Standard), timeProvider: clock);
+        var queue = new RankedMatchmakingQueue(sessions, results, clock, roomIdFactory: () => "NEXT-RANKED");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Riftbound:Admin:Handles:0"] = "admin"
+        }).Build();
+        const string key = "ranked-ban-fixture-key";
+        foreach (var player in new[] { "alice", "bob", "admin" })
+            await identity.RegisterAsync(player, key, default);
+        for (var index = 0; index < 3; index++)
+            await results.RecordMatchResultAsync(new($"experience-{index}",
+                [new("alice", "P1", 0, false), new("bob", "P2", 8, true)], "bob", clock.GetUtcNow(), MatchModes.Quick), default);
+
+        var adminClients = new RecordingHubClients();
+        var admin = CreateHub(adminClients, new RecordingGroupManager(), "admin", sessions,
+            configuration: config, playerIdentity: identity, playerIdentityStore: accounts, playerConnections: connections);
+        var bob = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "bob", sessions,
+            playerIdentity: identity, playerIdentityStore: accounts, playerConnections: connections,
+            matchResultStore: results, rankedQueue: queue);
+        Assert.True((await admin.SignIn("admin", key)).Authenticated);
+        Assert.True((await bob.SignIn("bob", key)).Authenticated);
+        const string roomId = "RANKED-BAN";
+        var pair = await sessions.CreatePairAsync(roomId, MatchSessionOptions.ForRanked("alice", "bob"),
+            "alice", "bob", default);
+        await bob.JoinRoom(roomId, "bob");
+        var deck = await QueueDeckAsync();
+        if (started)
+        {
+            var submit = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
+                deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+            foreach (var player in new[] { "alice", "bob" })
+                Assert.True((await pair.Session.SubmitDeckAsync(player, "deck", submit, null, default)).Accepted);
+            foreach (var player in new[] { "alice", "bob" })
+                Assert.True((await pair.Session.ReadyAsync(player, "ready", null, default)).Accepted);
+            Assert.Equal(MatchStatuses.InProgress, pair.Session.Status);
+        }
+
+        Assert.True((await admin.AdminBanPlayer("alice", "private moderation note", null)).Accepted);
+
+        Assert.Null(await results.GetMatchResultAsync(roomId, default));
+        var admission = await bob.EnqueueRankedMatchmaking("bob", deck);
+        if (started)
+        {
+            Assert.Same(pair.Session, await sessions.FindAsync(roomId, default));
+            Assert.Empty(adminClients.GroupClient.RoomClosedMessages);
+            Assert.Equal(ErrorCodes.PlayerBusy, admission.ErrorCode);
+        }
+        else
+        {
+            Assert.Null(await sessions.FindAsync(roomId, default));
+            Assert.Equal("OPPONENT_UNAVAILABLE", Assert.Single(adminClients.GroupClient.RoomClosedMessages).ReasonCode);
+            Assert.Equal(MatchmakingStates.Queued, admission.State);
+        }
     }
 
 }

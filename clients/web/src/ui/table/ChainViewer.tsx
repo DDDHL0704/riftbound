@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cardInfo, cardName } from "../../game/cards";
 import type { GameObject, Snapshot, StackItem } from "../../game/types";
-import { EffectText, type HoverHandler } from "../Card";
+import { EffectText, holdToRead, type HoverHandler } from "../Card";
 import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./shortcuts";
 
 type Entry = {
@@ -120,6 +120,7 @@ export function ChainViewer({
   oppName,
   open,
   onClose,
+  onPlays,
   onHover,
 }: {
   snapshot: Snapshot;
@@ -128,6 +129,8 @@ export function ChainViewer({
   oppName: string;
   open: boolean;
   onClose: () => void;
+  /** Opens this game's plays. On a short screen the chain covers their usual entry (AUD-058). */
+  onPlays?: () => void;
   onHover: HoverHandler;
 }) {
   const list = entries(snapshot, objects, meId, oppName);
@@ -154,9 +157,22 @@ export function ChainViewer({
               <h3>
                 结算链 <span className="muted">从上往下依次结算</span>
               </h3>
-              <button className="btn btn--ghost btn--small" onClick={onClose}>
-                关闭
-              </button>
+              <span className="chainview__tools">
+                {onPlays && (
+                  <button
+                    className="btn btn--ghost btn--small"
+                    onClick={() => {
+                      onClose();
+                      onPlays();
+                    }}
+                  >
+                    本局出牌
+                  </button>
+                )}
+                <button className="btn btn--ghost btn--small" onClick={onClose}>
+                  关闭
+                </button>
+              </span>
             </header>
             <ol className="chainview__list">
               <AnimatePresence initial={false} mode="popLayout">
@@ -178,6 +194,7 @@ export function ChainViewer({
                         alt=""
                         onMouseEnter={(ev) => onHover(e.cardNo ?? null, undefined, ev.currentTarget.getBoundingClientRect())}
                         onMouseLeave={() => onHover(null)}
+                        {...holdToRead(e.cardNo)}
                       />
                     ) : (
                       <span className="chainview__art card__back" />

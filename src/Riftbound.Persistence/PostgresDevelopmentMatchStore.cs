@@ -16,11 +16,17 @@ public interface IDevelopmentMatchStore
     ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
+    ValueTask<IReadOnlyList<string>> ListUnfinishedRankedRoomIdsAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<string>>([]);
 
     ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(DateTimeOffset emptyBefore,
         DateTimeOffset staleBefore, CancellationToken cancellationToken);
     ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt, CancellationToken cancellationToken);
+    ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+    ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
     ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken);
 }
 
@@ -69,6 +75,27 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         return rooms;
     }
 
+    public async ValueTask<IReadOnlyList<string>> ListUnfinishedRankedRoomIdsAsync(CancellationToken cancellationToken)
+    {
+        const string sql = """
+            select m.match_id
+            from matches m
+            join lateral (
+                select payload from state_snapshots
+                where match_id=m.match_id
+                order by last_event_sequence desc, state_tick desc limit 1
+            ) s on true
+            where m.status='IN_PROGRESS'
+              and s.payload->'sessionOptions'->>'mode'='ranked'
+            order by m.match_id;
+            """;
+        await using var command = dataSource.CreateCommand(sql);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var roomIds = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) roomIds.Add(reader.GetString(0));
+        return roomIds;
+    }
+
     public async ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId,
         CancellationToken cancellationToken)
         => (await LoadAsync(null, roomId, unfinishedOnly: true, cancellationToken, loadSnapshot: false)
@@ -84,7 +111,8 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         bool loadSnapshot = true, DateTimeOffset? emptyBefore = null, DateTimeOffset? staleBefore = null)
     {
         const string sql = """
-            select m.match_id, m.status, m.updated_at, s.payload::text, seats.players::text, build.is_current
+            select m.match_id, m.status, m.updated_at, case when @load_snapshot then s.payload::text end,
+                seats.players::text, build.is_current, s.payload->'sessionOptions'->>'mode'
             from matches m
             cross join lateral (
                 select coalesce(jsonb_agg(jsonb_build_object('playerId', p.player_id, 'seat', p.seat)
@@ -96,7 +124,6 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             ) build
             left join lateral (
                 select payload from state_snapshots where match_id = m.match_id
-                  and @load_snapshot
                   and (@stale_before::timestamptz is null or (not build.is_current
                        and m.updated_at >= @stale_before
                        and not (m.status = 'SEATING' and seats.player_count <= 1 and m.updated_at < @empty_before)))
@@ -106,7 +133,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                    and not exists (select 1 from match_results r where r.match_id = m.match_id)))
               and (@player_id::text is null or exists (
                    select 1 from match_players mine where mine.match_id = m.match_id and mine.player_id = @player_id))
-              and (@room_id::text is null or upper(m.match_id) = upper(@room_id))
+              and (@room_id::text is null or m.match_id = @room_id)
               and (@stale_before::timestamptz is null or m.updated_at < @stale_before
                    or (m.status = 'SEATING' and seats.player_count <= 1 and m.updated_at < @empty_before)
                    or not build.is_current)
@@ -149,6 +176,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         return new DevelopmentMatchCandidate(reader.GetString(0), reader.GetString(1),
             reader.GetFieldValue<DateTimeOffset>(2), state, seats, error)
         {
+            StoredMode = reader.IsDBNull(6) ? null : reader.GetString(6),
             UsesCurrentRuleInputs = reader.GetBoolean(5) && (forCleanup || state is not null && RuleInputIdentity.IsCurrentState(state))
         };
     }
@@ -163,8 +191,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             var views = currentState.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(
                 player, currentState.Tick, 0, snapshots[player], currentState.Tick, 0, prompts[player]), StringComparer.Ordinal);
             var spectator = MatchReplayRedactor.BuildSpectatorFrame(currentState.RoomId, currentState.Tick, 0, [], currentState);
-            return MatchRecoveryValidator.Validate(currentState.RoomId, 0, [], [], views, currentState,
-                currentState.Tick, spectator).Count == 0;
+            return MatchRecoveryValidator.ValidateComponentStateAndViews(currentState, views, spectator).Count == 0;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException)
         {
@@ -196,13 +223,48 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 returning m.match_id
             )
             insert into development_removed_rooms (room_id)
-            select upper(match_id) from removed
+            select match_id from removed
             on conflict (room_id) do update set room_id = excluded.room_id;
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("room_id", roomId);
         command.Parameters.AddWithValue("updated_at", NpgsqlDbType.TimestampTz, (object?)expectedUpdatedAt ?? DBNull.Value);
         if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0) return false;
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    public ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, string reasonCode,
+        CancellationToken cancellationToken) =>
+        CloseRankedAsync(roomId, MatchStatuses.InProgress, reasonCode, cancellationToken);
+
+    public ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode,
+        CancellationToken cancellationToken) =>
+        CloseRankedAsync(roomId, MatchStatuses.Seating, reasonCode, cancellationToken);
+
+    private async ValueTask<bool> CloseRankedAsync(string roomId, string expectedStatus, string reasonCode,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // Close the room through the same tombstone used by AdminEndMatch. Keep its accepted journal.
+        await using var close = new NpgsqlCommand("""
+            update matches set status = 'FINISHED', updated_at = now()
+            where match_id = @room_id and status = @expected_status;
+            """, connection, transaction);
+        close.Parameters.AddWithValue("room_id", roomId);
+        close.Parameters.AddWithValue("expected_status", expectedStatus);
+        if (await close.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0) return false;
+
+        await using var record = new NpgsqlCommand("""
+            insert into development_removed_rooms (room_id, reason)
+            values (@room_id, @reason)
+            on conflict (room_id) do nothing;
+            """, connection, transaction);
+        record.Parameters.AddWithValue("room_id", roomId);
+        record.Parameters.AddWithValue("reason", reasonCode);
+        await record.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }
@@ -306,16 +368,18 @@ public sealed record DevelopmentMatchCandidate(string RoomId, string Status, Dat
     MatchState? State, IReadOnlyList<DevelopmentMatchPlayer> Players, string? ResumeError)
 {
     public bool UsesCurrentRuleInputs { get; init; }
+    public string? StoredMode { get; init; }
+    public bool IsRanked => (StoredMode ?? State?.SessionOptions?.Mode) == MatchModes.Ranked;
 
     public bool HasParticipant(string playerId) => Players.Any(player => player.PlayerId == playerId);
 
     public string? ResumeErrorFor(string playerId)
     {
+        if (IsRanked) return "RANKED_ROOM";
         if (ResumeError is not null) return ResumeError;
         if (State is null) return "SNAPSHOT_MISSING";
         if (!HasParticipant(playerId)) return "NOT_A_PARTICIPANT";
         if (!State.Seats.ContainsKey(playerId)) return "PLAYER_NOT_IN_SNAPSHOT";
-        if (State.SessionOptions?.Mode == MatchModes.Ranked) return "RANKED_ROOM";
         if (State.Status == MatchStatuses.Finished) return "MATCH_FINISHED";
         return null;
     }

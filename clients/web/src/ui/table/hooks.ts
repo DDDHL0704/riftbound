@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
-import type { HoverHandler } from "../Card";
-import { activating, pressed, SHORTCUTS, typing } from "./shortcuts";
+import { holdToRead, type HoverHandler } from "../Card";
+import { activating, openChat, pressed, SHORTCUTS, typing } from "./shortcuts";
 
 export const TABLE_MIN_WIDTH = 1100;
 
@@ -42,21 +42,15 @@ export function useTableHotkeys(onEscape: () => void) {
       // Enter confirms a half-built selection once it is complete; otherwise it starts a bullet comment.
       if (pressed(e, SHORTCUTS.confirm)) {
         const confirm = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) button")].find((b) => b.textContent?.startsWith("确认") && !b.disabled);
-        const chat = document.querySelector<HTMLInputElement>(".chatbox input");
-        const chatTab = document.querySelector<HTMLButtonElement>('[data-rail-tab="chat"]');
         // After a mouse click on a card or button, Enter still confirms but does not jump to the chat line.
         const pressing = e.target instanceof Element && e.target.closest("button, a, select");
         if (confirm) {
           e.preventDefault();
           confirm.click();
-        } else if (chat && !pressing) {
+        } else if (!pressing && document.querySelector('[data-rail-tab="chat"]')) {
+          // The chat line lives on the rail's chat tab, which may be folded away or behind the record.
           e.preventDefault();
-          chat.focus();
-        } else if (chatTab && !pressing) {
-          // The chat line lives on the rail's chat tab: open it, then type once it is drawn.
-          e.preventDefault();
-          chatTab.click();
-          requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".chatbox input")?.focus());
+          openChat();
         }
       }
       // Backspace takes back the last answered step of a half-built selection.
@@ -231,6 +225,13 @@ export function useResultSounds(winner: string | undefined | null, meId: string)
   }, [winner, meId]);
 }
 
+// The kind of pointer last used. A tap also sends mouseover and mouseenter, which would open the hover preview
+// and leave it lying over the next decision (AUD-006); on touch a card is read by holding it instead.
+let pointerKind = "mouse";
+for (const type of ["pointerover", "pointerdown", "pointermove"] as const)
+  window.addEventListener(type, (e) => (pointerKind = e.pointerType), { capture: true, passive: true });
+export const touchPointer = () => pointerKind === "touch";
+
 /** Anything that names a card (log lines, choice chips, panels) carries data-card-no and previews it on hover. */
 export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string, GameObject>) {
   const hoverRef = useRef(hoverCard);
@@ -244,8 +245,20 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
       const object = el.dataset.objectId ? objectsRef.current[el.dataset.objectId] : undefined;
       hoverRef.current(el.dataset.cardNo, object, el.getBoundingClientRect());
     };
+    // On touch, holding a named card opens it large, as holding a card does (cards carry their own handler).
+    const down = (e: globalThis.PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      const el = (e.target as Element | null)?.closest?.("[data-card-no]") as HTMLElement | null;
+      if (!el?.dataset.cardNo || el.closest(".card, .gear-tag, .field__card")) return;
+      const object = el.dataset.objectId ? objectsRef.current[el.dataset.objectId] : undefined;
+      holdToRead(el.dataset.cardNo, object).onPointerDown(e);
+    };
     document.addEventListener("mouseover", over);
-    return () => document.removeEventListener("mouseover", over);
+    document.addEventListener("pointerdown", down);
+    return () => {
+      document.removeEventListener("mouseover", over);
+      document.removeEventListener("pointerdown", down);
+    };
   }, []);
 }
 
@@ -321,4 +334,38 @@ export function useFullscreen() {
     else void document.documentElement.requestFullscreen?.().catch(() => {});
   };
   return { supported: Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen), on, toggle };
+}
+
+/**
+ * How far apart the hand's cards sit when the fanned hand would not fit its row; null while it fits.
+ *
+ * The fan needs the cards' own width at the default overlap plus how far the outer cards swing out. When
+ * that is wider than the row, the hand lies flat and the cards close up just enough to fit, keeping 16px
+ * at each end for the lifted card (AUD-053). Measured from the row, which the board keeps to its column.
+ */
+export function useHandFit(ref: RefObject<HTMLElement | null>, count: number): number | null {
+  const [step, setStep] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      const slot = el.querySelector<HTMLElement>(".card-slot--hand");
+      let next: number | null = null;
+      if (slot && count > 1) {
+        const w = slot.offsetWidth;
+        const room = el.clientWidth - 32;
+        const loose = w * 0.84;
+        // The table's fan: the outermost card is turned this far about a point well below the hand.
+        const turn = (((count - 1) / 2) * Math.min(5, 40 / count) * Math.PI) / 180;
+        const fanned = w + (count - 1) * loose + 2 * 1.2 * slot.offsetHeight * Math.sin(turn);
+        if (fanned > room) next = Math.max(0, Math.min(loose, (room - w) / (count - 1)));
+      }
+      setStep((prev) => (prev === next || (prev !== null && next !== null && Math.abs(prev - next) < 0.5) ? prev : next));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, count]);
+  return step;
 }

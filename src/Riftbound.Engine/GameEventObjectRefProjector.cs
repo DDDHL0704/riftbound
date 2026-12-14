@@ -289,7 +289,25 @@ public static class GameEventObjectRefProjector
             return null;
         }
 
+        // Generation maps use the target object ID as the key, including
+        // after JSONB recovery has deserialized the payload as JsonElements.
+        if (key == "targetGenerations")
+        {
+            if (value is IReadOnlyDictionary<string, long> generations)
+                return RedactHiddenObjectKeys(generations, hide, out changed) ?? value;
+            if (value is JsonElement { ValueKind: JsonValueKind.Object } json)
+                return RedactHiddenObjectKeys(JsonObjectRecord(json), hide, out changed) ?? value;
+        }
+
         return RedactNestedHiddenPayloadValue(value, hide, out changed);
+    }
+
+    private static IReadOnlyDictionary<string, T>? RedactHiddenObjectKeys<T>(
+        IReadOnlyDictionary<string, T> map, Func<string, bool> hide, out bool changed)
+    {
+        var visible = map.Where(entry => !hide(entry.Key)).ToDictionary(StringComparer.Ordinal);
+        changed = visible.Count != map.Count;
+        return changed ? visible : null;
     }
 
     private static object? RedactHiddenObjectIdValue(

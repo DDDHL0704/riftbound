@@ -99,12 +99,13 @@
 .login__panel {
   display: grid;
   gap: 28px;
-  animation: login-panel-in 0.8s var(--ease-out) 0.25s backwards;
+  /* Visible from the first frame: the name field has focus at once, so typed letters must show (AUD-070).
+     Only the illustration fades in; the form just settles. */
+  animation: login-panel-in 0.6s var(--ease-out);
 }
 @keyframes login-panel-in {
   from {
-    opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(12px);
   }
 }
 .login__title {
@@ -226,4 +227,20 @@
   .login__confirm {
     animation: none;
   }
+}
+
+/* Under the title: how many are playing now, and the newest announcement. */
+.login__news {
+  display: grid;
+  gap: 6px;
+  margin-top: -14px;
+}
+.login__news p {
+  margin: 0;
+}
+.login__notice {
+  padding-left: 12px;
+  border-left: 2px solid var(--brass);
+  line-height: 1.55;
+  white-space: pre-line;
 }

@@ -122,6 +122,7 @@ public sealed partial class MatchSession
         var startedSequence = lastEventSequence;
         var completedSequence = startedSequence + result.Events.Count;
         var next = rewindFrame;
+        var reuseOrdinaryPromptCache = false;
         if (next is not null && result.Accepted)
         {
             var isControl = IsRewindCommandType(commandType);
@@ -143,6 +144,12 @@ public sealed partial class MatchSession
                 points = points.Add(step, new RewindPoint(target, state,
                     !isControl || commandType == CommandTypes.AcceptRewind, actorDescription));
             }
+            reuseOrdinaryPromptCache = !isControl
+                && gameNumber == CurrentGameNumber(state)
+                && state.ActivePlayerId is { } priorActivePlayer
+                && IsOrdinaryMainOpenPromptState(state, priorActivePlayer)
+                && result.State.ActivePlayerId is { Length: > 0 } activePlayer
+                && IsOrdinaryMainOpenPromptState(result.State, activePlayer);
             next = new RewindFrame(result.State, tickOffset, nextRequest, points);
         }
 
@@ -169,12 +176,12 @@ public sealed partial class MatchSession
             RecordEventMessages(eventMessages, result.State);
             lock (seatGate)
             {
-                PublishClock(clock, completedAt);
+                PublishClock(clock, completedAt, playerId);
                 state = result.State;
                 Volatile.Write(ref rewindFrame, next);
             }
-            if (result.Accepted && next is null)
-                promptFreshnessCache = new PromptFreshnessCache(result.State, null, stored.Prompts);
+            if (result.Accepted && (next is null || reuseOrdinaryPromptCache))
+                promptFreshnessCache = new PromptFreshnessCache(result.State, next, result.Prompts);
         }
         lastEventSequence = completedSequence;
         stored = stored with { EventMessages = eventMessages };

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogFocus } from "./useDialogFocus";
 import { client } from "../net/client";
 import { cardInfo, cardName, useCards } from "../game/cards";
 import type { Ladder, PlayerLegend, PlayerMatch, PlayerProfile } from "../game/types";
@@ -11,7 +12,7 @@ const get = <T,>(server: string, path: string) =>
 const TIERS = ["黑铁", "青铜", "白银", "黄金", "铂金", "钻石", "大师", "王者"];
 export const tierClass = (tier: string) => `tier tier--${Math.max(0, TIERS.indexOf(tier))}`;
 
-export const MODE_NAME: Record<string, string> = { ranked: "排位", quick: "快速", friend: "好友", sealed: "现开" };
+export const MODE_NAME: Record<string, string> = { ranked: "排位", quick: "快速", friend: "好友", sealed: "现开", practice: "人机练习" };
 
 /** "2026-12" → "12 月". */
 export const seasonName = (id: string) => `${Number(id.slice(5)) || id} 月`;
@@ -42,16 +43,11 @@ export function useLobbyRecords(server: string, handle: string, version: number)
   useEffect(() => {
     const who = encodeURIComponent(handle);
     let alive = true;
-    void Promise.allSettled([
-      get<PlayerProfile>(server, `/players/${who}`),
-      get<PlayerMatch[]>(server, `/players/${who}/matches?limit=8`),
-      get<Ladder>(server, `/ladder?limit=50&me=${who}`),
-    ]).then(([p, m, l]) => {
-      if (!alive) return;
-      if (p.status === "fulfilled") setProfile(p.value);
-      if (m.status === "fulfilled") setMatches(m.value);
-      if (l.status === "fulfilled") setLadder(l.value);
-    });
+    // Each read fills its own part as soon as it arrives; a slow ladder does not hold up the record (P1-11).
+    const fill = <T,>(read: Promise<T>, set: (value: T) => void) => void read.then((value) => alive && set(value)).catch(() => undefined);
+    fill(get<PlayerProfile>(server, `/players/${who}`), setProfile);
+    fill(get<PlayerMatch[]>(server, `/players/${who}/matches?limit=8`), setMatches);
+    fill(get<Ladder>(server, `/ladder?limit=50&me=${who}`), setLadder);
     return () => {
       alive = false;
     };
@@ -66,7 +62,7 @@ export function MatchRow({ m }: { m: PlayerMatch }) {
     <li className="match">
       <span className={m.won ? "records__win" : "records__loss"}>{m.won ? "胜" : "负"}</span>
       <span className="match__who">
-        <span className="records__opp">{m.opponent ?? "—"}</span>
+        <span className="records__opp">{m.mode === "practice" ? "电脑" : (m.opponent ?? "—")}</span>
         {legends && <small className="muted">{legends}</small>}
       </span>
       {m.ratingDelta != null ? (
@@ -83,27 +79,40 @@ export function MatchRow({ m }: { m: PlayerMatch }) {
  * A player's card over the lobby: picture, tier, rating and place, this season's ranked record, the legends they
  * play most and their last 20 matches. On their own card the player can change the picture to any legend print.
  */
-export function ProfileSheet({ server, handle, own, onClose, onChanged }: { server: string; handle: string; own: boolean; onClose: () => void; onChanged: () => void }) {
+/** friend; asking: they asked this player; asked: this player asked them; none. */
+export type Friendship = "friend" | "asking" | "asked" | "none";
+
+export function ProfileSheet({
+  server,
+  handle,
+  own,
+  friendship,
+  onTalk,
+  onClose,
+  onChanged,
+}: {
+  server: string;
+  handle: string;
+  own: boolean;
+  friendship?: Friendship;
+  onTalk?: () => void;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
   useCards();
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
-  const [matches, setMatches] = useState<PlayerMatch[]>([]);
+  // null until read; "failed" when the read failed, which is not the same as no matches yet (P1-11).
+  const [matches, setMatches] = useState<PlayerMatch[] | "failed" | null>(null);
   const [legends, setLegends] = useState<PlayerLegend[]>([]);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     const who = encodeURIComponent(handle);
     let alive = true;
-    void Promise.allSettled([
-      get<PlayerProfile>(server, `/players/${who}`),
-      get<PlayerMatch[]>(server, `/players/${who}/matches?limit=20`),
-      get<PlayerLegend[]>(server, `/players/${who}/legends`),
-    ]).then(([p, m, l]) => {
-      if (!alive) return;
-      if (p.status === "fulfilled") setProfile(p.value);
-      else setFailed(true);
-      if (m.status === "fulfilled") setMatches(m.value);
-      if (l.status === "fulfilled") setLegends(l.value);
-    });
+    // The profile, the matches and the legends each show as soon as they arrive (P1-11).
+    get<PlayerProfile>(server, `/players/${who}`).then((p) => alive && setProfile(p), () => alive && setFailed(true));
+    get<PlayerMatch[]>(server, `/players/${who}/matches?limit=20`).then((m) => alive && setMatches(m), () => alive && setMatches("failed"));
+    get<PlayerLegend[]>(server, `/players/${who}/legends`).then((l) => alive && setLegends(l), () => undefined);
     return () => {
       alive = false;
     };
@@ -122,9 +131,11 @@ export function ProfileSheet({ server, handle, own, onClose, onChanged }: { serv
     }
   };
   const s = profile?.season;
+  const sheet = useRef<HTMLDivElement>(null);
+  useDialogFocus(sheet);
 
   return (
-    <div className="profile" role="dialog" aria-modal aria-label={`${handle} 的资料`} onClick={onClose}>
+    <div ref={sheet} className="profile" role="dialog" aria-modal aria-label={`${handle} 的资料`} onClick={onClose}>
       <div className="profile__box" onClick={(e) => e.stopPropagation()}>
         <header className="profile__head">
           {own ? (
@@ -144,6 +155,7 @@ export function ProfileSheet({ server, handle, own, onClose, onChanged }: { serv
               </p>
             )}
           </div>
+          {!own && friendship && <FriendActions handle={handle} friendship={friendship} onTalk={onTalk} />}
           <button className="btn btn--ghost btn--small profile__close" onClick={onClose}>
             关闭
           </button>
@@ -193,14 +205,16 @@ export function ProfileSheet({ server, handle, own, onClose, onChanged }: { serv
               )}
               <section>
                 <h3>最近对局</h3>
-                {matches.length ? (
+                {matches === "failed" ? (
+                  <p className="muted small">战绩没有读到，请稍后再试。</p>
+                ) : matches?.length ? (
                   <ul className="records__list">
                     {matches.map((m) => (
                       <MatchRow key={m.roomId + m.finishedAtUtc} m={m} />
                     ))}
                   </ul>
                 ) : (
-                  <p className="muted small">还没有打完的对局。</p>
+                  matches && <p className="muted small">还没有打完的对局。</p>
                 )}
               </section>
             </div>
@@ -229,6 +243,49 @@ function AvatarPicker({ current, name, onPick }: { current: string | null; name:
           <Avatar cardNo={no} name={legend} size={56} />
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Adding, answering or leaving a friendship from someone's card; a friend can be written to from here. */
+function FriendActions({ handle, friendship, onTalk }: { handle: string; friendship: Friendship; onTalk?: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [arming, setArming] = useState(false);
+  const run = async (action: Promise<void>) => {
+    setBusy(true);
+    await action;
+    setBusy(false);
+  };
+  return (
+    <div className="profile__friend">
+      {friendship === "none" && (
+        <button className="btn btn--primary btn--small" disabled={busy} onClick={() => void run(client.requestFriend(handle))}>
+          加好友
+        </button>
+      )}
+      {friendship === "asked" && <span className="muted small">已申请，等对方同意</span>}
+      {friendship === "asking" && (
+        <button className="btn btn--primary btn--small" disabled={busy} onClick={() => void run(client.respondFriend(handle, true))}>
+          同意加好友
+        </button>
+      )}
+      {friendship === "friend" && (
+        <>
+          {onTalk && (
+            <button className="btn btn--small" onClick={onTalk}>
+              私聊
+            </button>
+          )}
+          <button
+            className={`btn btn--small ${arming ? "btn--danger" : "btn--ghost"}`}
+            disabled={busy}
+            onBlur={() => setArming(false)}
+            onClick={() => (arming ? void run(client.removeFriend(handle)) : setArming(true))}
+          >
+            {arming ? "再按一次删除" : "删除好友"}
+          </button>
+        </>
+      )}
     </div>
   );
 }

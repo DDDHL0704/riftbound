@@ -8,6 +8,7 @@ import { enabledCandidate } from "../game/actions";
 import type { Prompt, Snapshot } from "../game/types";
 import { cue } from "../game/sound";
 import { where } from "./Rewind";
+import { Coach, useFirstTip } from "./Guide";
 
 const TEMPO: { action: string; label: string }[] = [
   { action: "PASS_PRIORITY", label: "让过" },
@@ -32,6 +33,7 @@ type DockProps = {
 
 export function Dock({ prompt, pending, endTurn, respond, waiting }: DockProps) {
   const tempo = TEMPO.filter((t) => enabledCandidate(prompt, t.action));
+  const [tip, dismissTip] = useFirstTip("respond", Boolean(respond) && waiting === undefined);
   const run = (action: string) => (action === "END_TURN" ? endTurn.press() : void client.submit({ cmdType: action }));
   const tap = enabledCandidate(prompt, "TAP_RUNE");
   const runes = (tap?.sources ?? []).map((s) => s.id).slice(0, Number(tap?.metadata?.maxBatchSize ?? 12));
@@ -43,6 +45,7 @@ export function Dock({ prompt, pending, endTurn, respond, waiting }: DockProps) 
     );
   return (
     <div className={`dock${respond ? " dock--respond" : ""}`} onClick={(e) => e.stopPropagation()}>
+      {tip && <Coach text={`可以打出发光的牌或技能来应对，不应对就按「${tempo.at(-1)?.label ?? "让过"}」。`} onClose={dismissTip} />}
       {runes.length >= 2 && (
         <button
           className="btn dock__runes"
@@ -80,6 +83,10 @@ type Arrow = { key: string; d: string; mine: boolean; x2: number; y2: number };
 /**
  * Draws a line from a chain entry in the sidebar to the objects it targets: for the entry that resolves next,
  * and for any entry under the pointer. Lines for every entry at once crossed each other into a tangle.
+ *
+ * While the chain is open the ends are measured every frame and drawn again only when one moved: a scroll, the
+ * sidebar folding, or a card sliding to its new place all move them, and none reliably says when it is done
+ * (AUD-051). An entry that names the same object twice (星落 on one unit) draws one line to it (AUD-052).
  */
 export function ChainArrows({ snapshot, meId }: { snapshot: Snapshot; meId: string }) {
   const [arrows, setArrows] = useState<Arrow[]>([]);
@@ -91,17 +98,22 @@ export function ChainArrows({ snapshot, meId }: { snapshot: Snapshot; meId: stri
   }, []);
 
   useLayoutEffect(() => {
+    const stack = snapshot.stack ?? [];
+    if (!stack.length) {
+      setArrows((cur) => (cur.length ? [] : cur));
+      return;
+    }
     let frame = 0;
+    let drawn = "";
     const measure = () => {
       const next: Arrow[] = [];
-      const stack = snapshot.stack ?? [];
       for (const [i, item] of stack.entries()) {
         const id = String(item.stackItemId ?? "");
         if (i !== stack.length - 1 && id !== hovered) continue;
         const targets = (item.targetObjectIds as string[] | undefined) ?? [];
         const from = document.querySelector(`[data-stack="${CSS.escape(id)}"]`)?.getBoundingClientRect();
         if (!from || !targets.length) continue;
-        for (const t of targets) {
+        for (const t of new Set(targets)) {
           const to = document.querySelector(`[data-oid="${CSS.escape(t)}"]`)?.getBoundingClientRect();
           if (!to) continue;
           const x1 = from.left;
@@ -118,18 +130,15 @@ export function ChainArrows({ snapshot, meId }: { snapshot: Snapshot; meId: stri
           });
         }
       }
-      setArrows(next);
-    };
-    measure();
-    const onResize = () => {
-      cancelAnimationFrame(frame);
+      const shape = next.map((a) => `${a.key} ${a.d}`).join("|");
+      if (shape !== drawn) {
+        drawn = shape;
+        setArrows(next);
+      }
       frame = requestAnimationFrame(measure);
     };
-    window.addEventListener("resize", onResize);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", onResize);
-    };
+    measure();
+    return () => cancelAnimationFrame(frame);
   }, [snapshot, meId, hovered]);
 
   if (!arrows.length) return null;

@@ -35,11 +35,22 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         return atomic.RecordRoomSeatAsync(entry, reconnectTokenHash, cancellationToken);
     }
 
+    public ValueTask CommitRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, IMatchJournal journal,
+        CancellationToken cancellationToken)
+    {
+        if (journal is not IMatchRoomSeatJournal atomic)
+            throw new MatchSessionException(ErrorCodes.RecoveryInconsistent,
+                "durable room seats require an atomic player-session and journal commit");
+        return atomic.RecordRoomSeatsAsync(seats, cancellationToken);
+    }
+
     internal static async Task SavePlayerSessionInTransactionAsync(NpgsqlConnection connection,
         NpgsqlTransaction transaction, string roomId, string playerId, string seat,
-        string reconnectTokenHash, CancellationToken cancellationToken, long openingSeed)
+        string reconnectTokenHash, CancellationToken cancellationToken, long openingSeed,
+        bool identityLockAlreadyHeld = false)
     {
-        await LockRegisteredIdentityAsync(connection, transaction, playerId, cancellationToken).ConfigureAwait(false);
+        if (!identityLockAlreadyHeld)
+            await LockRegisteredIdentityAsync(connection, transaction, playerId, cancellationToken).ConfigureAwait(false);
         await AcquireMatchPlayerSeatLockAsync(connection, transaction, roomId, cancellationToken).ConfigureAwait(false);
         await EnsureMatchAsync(connection, transaction, roomId, openingSeed, cancellationToken).ConfigureAwait(false);
         try
@@ -58,6 +69,13 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         {
             throw PlayerSeatConflict(roomId, playerId, seat, exception);
         }
+    }
+
+    internal static async Task LockRegisteredIdentitiesInOrderAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, IEnumerable<string> playerIds, CancellationToken cancellationToken)
+    {
+        foreach (var playerId in SocialPair.OrderForLocks(playerIds))
+            await LockRegisteredIdentityAsync(connection, transaction, playerId, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<bool> HasReconnectTokenHashAsync(
@@ -81,6 +99,18 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         command.Parameters.AddWithValue("player_id", playerId);
         command.Parameters.AddWithValue("reconnect_token_hash", reconnectTokenHash);
         return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
+    }
+
+    public async ValueTask MarkMatchmakingSeatEnteredAsync(string roomId, string playerId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("""
+            update match_players set connection_state='ENTERED', updated_at=now()
+            where match_id=@room and player_id=@player
+            """, connection);
+        command.Parameters.AddWithValue("room", roomId);
+        command.Parameters.AddWithValue("player", playerId);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task EnsureMatchAsync(
@@ -157,7 +187,8 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
             )
             on conflict (match_id, player_id) do update
             set reconnect_token_hash = excluded.reconnect_token_hash,
-                connection_state = 'CONNECTED',
+                connection_state = case when match_players.connection_state = 'ENTERED'
+                    then match_players.connection_state else excluded.connection_state end,
                 updated_at = now()
             where match_players.seat = excluded.seat;
             """;

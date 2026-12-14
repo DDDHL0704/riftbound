@@ -39,11 +39,18 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal string Status(string handle) => accounts.TryGetValue(handle, out var account) ? account.Status : Offline;
 
-    internal async Task ConnectAsync(string handle, string connection, IHubClients<IGameClient> clients)
+    internal bool Connect(string handle, string connection, IMatchSession? assignedRoom = null)
     {
         if (!accounts.TryGetValue(handle, out var account))
             accounts.Add(handle, account = new Account());
-        if (account.Rooms.TryAdd(connection, null))
+        if (!account.Rooms.TryAdd(connection, null)) return false;
+        if (assignedRoom is not null) account.AssignedRoom = assignedRoom;
+        return true;
+    }
+
+    internal async Task ConnectAsync(string handle, string connection, IHubClients<IGameClient> clients)
+    {
+        if (Connect(handle, connection))
             await RefreshAsync(handle, clients);
     }
 
@@ -60,6 +67,13 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         await EndInvitesAsync(handle, "OFFLINE", clients);
     }
 
+    internal async Task AssignRoomAndRefreshAsync(string handle, IMatchSession session,
+        IHubClients<IGameClient> clients)
+    {
+        AssignRoom(handle, session);
+        await RefreshAsync(handle, clients);
+    }
+
     internal void SetRoom(string handle, string connection, IMatchSession? session)
     {
         if (!accounts.TryGetValue(handle, out var account) || !account.Rooms.ContainsKey(connection)) return;
@@ -67,16 +81,35 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         if (session is not null) account.AssignedRoom = null;
     }
 
+    internal bool ClearRoomIfMatches(string handle, string connection, string roomId)
+    {
+        if (!accounts.TryGetValue(handle, out var account)
+            || !account.Rooms.TryGetValue(connection, out var session)
+            || session is null
+            || !string.Equals(session.RoomId, roomId, StringComparison.Ordinal))
+            return false;
+
+        SetRoom(handle, connection, null);
+        return true;
+    }
+
     internal async ValueTask ApplyMatchmakingAsync(MatchmakingQueueResult result, bool ranked, IMatchSession? session)
     {
         // The queue calls this before releasing either account. A delayed push cannot change these flags.
         using var entry = await EnterAsync(CancellationToken.None);
-        SetQueue(result.PlayerId, ranked, result.State == MatchmakingStates.Queued);
-        if (result is { State: MatchmakingStates.Matched, OpponentPlayerId: { } opponent })
+        if (result.OpponentPlayerId is { } opponent)
         {
-            SetQueue(opponent, ranked, false);
-            AssignRoom(result.PlayerId, session);
-            AssignRoom(opponent, session);
+            ClearMatchmaking(result.PlayerId);
+            ClearMatchmaking(opponent);
+            if (session is not null)
+            {
+                AssignRoom(result.PlayerId, session);
+                AssignRoom(opponent, session);
+            }
+        }
+        else
+        {
+            SetQueue(result.PlayerId, ranked, result.State == MatchmakingStates.Queued);
         }
     }
 

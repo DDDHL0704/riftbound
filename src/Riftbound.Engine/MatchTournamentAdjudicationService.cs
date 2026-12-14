@@ -7,7 +7,7 @@ public sealed class MatchTournamentAdjudicationService(IMatchResultStore results
 {
     public async ValueTask<ResolutionResult> ApplyGameLossAsync(
         IMatchTournamentAdjudicator match, string decisionId, TournamentGameLossDecision decision,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool publishResult = true)
     {
         ArgumentNullException.ThrowIfNull(match);
         var result = await match.ApplyGameLossAsync(decisionId, decision, cancellationToken).ConfigureAwait(false);
@@ -15,11 +15,18 @@ public sealed class MatchTournamentAdjudicationService(IMatchResultStore results
         {
             var ranked = await MatchResultRecords.RecordRankedFinishAsync(results, result, clock ?? TimeProvider.System)
                 .ConfigureAwait(false);
-            if (!result.IsDuplicate && notifyRankedResult is not null)
+            if (publishResult && !result.IsDuplicate && notifyRankedResult is not null)
                 await notifyRankedResult(ranked).ConfigureAwait(false);
         }
         else
             await MatchResultRecords.RecordFinishedSeriesAsync(results, result, cancellationToken).ConfigureAwait(false);
         return result;
+    }
+
+    public async Task PublishRankedResultAsync(string roomId)
+    {
+        if (notifyRankedResult is null) return;
+        if (await results.GetMatchResultAsync(roomId, CancellationToken.None).ConfigureAwait(false) is { } result)
+            await notifyRankedResult(result).ConfigureAwait(false);
     }
 }

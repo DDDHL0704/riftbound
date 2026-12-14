@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { client, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
+import { LoginNews } from "./Notices";
 
 // One of these illustrations fills the portal on each visit. `focus` is where the face sits on the print,
 // so the crop keeps it in the arch.
@@ -48,6 +49,7 @@ export function LoginScreen({ state }: { state: ClientState }) {
       </div>
       <section className="login__panel">
         <h1 className="gate__title login__title">符文战场</h1>
+        <LoginNews server={state.server} />
         <div className="login__tabs" role="tablist" aria-label="账号">
           <button role="tab" aria-selected={!register} data-auth="signin" onClick={() => switchTo(false)}>
             登录

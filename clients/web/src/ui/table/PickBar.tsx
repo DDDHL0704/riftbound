@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
-import { choiceObjectIds, detailAt, manaCostAt, type ActionStep, type ObjectAction } from "../../game/actions";
+import { choiceObjectIds, manaCostAt, type ActionStep, type ObjectAction } from "../../game/actions";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import type { PointedLink } from "./hooks";
-import { boonSteppers, isReductionChoice, neededPower, neededPowerColor, offeredCosts, payingRecycles, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
+import { Coach, useFirstTip } from "../Guide";
+import { boonSteppers, isReductionChoice, neededPower, neededPowerColor, offeredCosts, payingRecycles, pickDetail, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
 
 type PickBarProps = {
   pick: Pick;
@@ -88,7 +89,8 @@ function BoonStepper({ group, chosen, objects, onChange }: { group: BoonCostGrou
 
 /**
  * Every step of the action in a row: answered steps show their answer and take it back on click, the current one
- * says what to pick, later ones what is still to come. A single-step action shows just its step.
+ * says what to pick, later ones what is still to come. A later step that says the same as the one before it is
+ * left out (阿尔法突袭's second and third enemy). A single-step action shows just its step.
  */
 function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, GameObject>; onBack: (k: number) => void }) {
   const steps = pick.action.steps;
@@ -97,7 +99,7 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
     <ol className="pickbar__trail">
       {steps.map((s, i) => {
         if (i > pick.step)
-          return (
+          return s.label === steps[i - 1].label ? null : (
             <li key={s.key} className="pickbar__later">
               {s.label}
             </li>
@@ -134,6 +136,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
   const havePower = providedPower(pick, pick.sel.optionalCosts);
   const powerColor = neededPowerColor(pick);
   const recycles = needPower > 0 ? payingRecycles(pick) : [];
+  const [tip, dismissTip] = useFirstTip("recycle", !step && recycles.length > 0);
   // While it fades out after the prompt changed, its choices belong to a prompt that is gone.
   const leaving = !useIsPresent();
   // The bar sits over the opponent's row; when a card to pick is under it there, it moves down above
@@ -172,7 +175,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
         <p className="pickbar__title">
           <strong>{info?.name ?? cardName(src?.cardNo)}</strong>
           <span>{pick.action.label}</span>
-          {detailAt(pick.action, pick.sel.destination) && <em className="pickbar__detail">{detailAt(pick.action, pick.sel.destination)}</em>}
+          {pickDetail(pick) && <em className="pickbar__detail">{pickDetail(pick)}</em>}
         </p>
         {!moving && (pick.action.steps.length > 1 || pick.step > 0) ? (
           <Trail pick={pick} objects={objects} onBack={onBack} />
@@ -224,9 +227,12 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
               <p className={`pickbar__hint${havePower < needPower ? " pickbar__hint--warn" : ""}`}>
                 {recycles.length === 0
                   ? `还差 ${needPower} 点${powerColor}符能，没有可回收的${powerColor}符文`
-                  : `需回收符文支付 ${needPower} ${powerColor}符能 · 已选 ${havePower}`}
+                  : pick.powerNeed != null && havePower < needPower
+                    ? `还差 ${needPower - havePower} 点${powerColor}符能，勾选要回收的符文`
+                    : `需回收符文支付 ${needPower} ${powerColor}符能 · 已选 ${havePower}`}
               </p>
             ) : null}
+            {tip && <Coach text="这张牌还要符能：勾选下面的符文把它回收，每枚得 1 点它颜色的符能。" onClose={dismissTip} />}
             {pick.action.variablePower && (
               <VariablePower prefix={pick.action.variablePower} chosen={pick.sel.optionalCosts} onChange={onSetCosts} />
             )}

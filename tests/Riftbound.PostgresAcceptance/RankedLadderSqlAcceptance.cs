@@ -10,15 +10,21 @@ internal static class RankedLadderSqlAcceptance
     internal static async Task RunAsync(NpgsqlDataSource dataSource, string output)
     {
         var suffix = Guid.NewGuid().ToString("N");
-        var room = "SQL-RANKED-" + suffix;
-        var rewindRoom = "SQL-REWIND-RENAME-" + suffix;
-        var legacyRoom = "SQL-LEGACY-" + suffix;
-        var voidRoom = "SQL-VOID-" + suffix;
-        var drawVoidRoom = "SQL-DRAW-VOID-" + suffix;
-        var drawKeepRoom = "SQL-DRAW-KEEP-" + suffix;
-        var afterDrawRoom = "SQL-AFTER-DRAW-" + suffix;
-        var renameRaceRoom = "SQL-VOID-RENAME-" + suffix;
-        var boostRooms = Enumerable.Range(1, 5).Select(index => $"SQL-BOOST-{index}-" + suffix).ToArray();
+        var roomSuffix = suffix.ToUpperInvariant();
+        var room = "SQL-RANKED-" + roomSuffix;
+        var timeoutRoom = "SQL-RANKED-TIMEOUT-" + roomSuffix;
+        var deadlineVoidRoom = "SQL-RANKED-VOID-" + roomSuffix;
+        var banRoom = "SQL-RANKED-BAN-" + roomSuffix;
+        var timeoutWinner = "winner-" + suffix;
+        var timeoutLoser = "loser-" + suffix;
+        var rewindRoom = "SQL-REWIND-RENAME-" + roomSuffix;
+        var legacyRoom = "SQL-LEGACY-" + roomSuffix;
+        var voidRoom = "SQL-VOID-" + roomSuffix;
+        var drawVoidRoom = "SQL-DRAW-VOID-" + roomSuffix;
+        var drawKeepRoom = "SQL-DRAW-KEEP-" + roomSuffix;
+        var afterDrawRoom = "SQL-AFTER-DRAW-" + roomSuffix;
+        var renameRaceRoom = "SQL-VOID-RENAME-" + roomSuffix;
+        var boostRooms = Enumerable.Range(1, 5).Select(index => $"SQL-BOOST-{index}-" + roomSuffix).ToArray();
         var voidAlice = "void-alice-" + suffix;
         var voidBob = "void-bob-" + suffix;
         var drawAlice = "draw-alice-" + suffix;
@@ -273,23 +279,109 @@ internal static class RankedLadderSqlAcceptance
                     { Rating: LadderRules.StartingRating, Games: 0, Rank: null },
                 "void and rename left a stale old-name ladder adjustment");
 
+            var timeout = await OpenRankedAsync(timeoutRoom);
+            var decision = new TournamentGameLossDecision(1, timeoutLoser, RankedFinishReasons.Timeout);
+            var timeoutId = $"timeout:{timeoutRoom}:{timeoutLoser}:{RankedFinishReasons.Timeout}";
+            var loss = await ((MatchSession)timeout).ApplyGameLossAsync(timeoutId, decision, default);
+            Check(loss.Accepted && loss.State.WinnerPlayerId == timeoutWinner,
+                "ranked timeout decision did not finish the room");
+            // Verify the journal transaction itself recorded the reason and settled the ladder.
+            var timeoutResult = await secondStore.GetMatchResultAsync(timeoutRoom, default);
+            Check(timeoutResult?.FinishReason == RankedFinishReasons.Timeout
+                && timeoutResult.Players.Single(player => player.PlayerId == timeoutWinner).RatingChange?.Delta == 16,
+                "ranked timeout result or rating was not stored");
+            var restoredTimeout = (MatchSession)await Registry().GetOrCreateAsync(timeoutRoom, default);
+            var retriedLoss = await new MatchTournamentAdjudicationService(secondStore, clock)
+                .ApplyGameLossAsync(restoredTimeout, timeoutId, decision, default);
+            Check(retriedLoss.IsDuplicate && retriedLoss.Events.Single().Payload["reason"] is RankedFinishReasons.Timeout,
+                "ranked timeout replay did not return the original reason");
+
+            var closed = await OpenRankedAsync(deadlineVoidRoom);
+            var storage = new PostgresDevelopmentMatchStore(dataSource);
+            const string banClosure = "OPPONENT_UNAVAILABLE";
+            Check(!await storage.CloseUnstartedRankedAsync(deadlineVoidRoom, banClosure, default),
+                "a ban closed a ranked match after play started");
+            await registry.CreatePairAsync(banRoom, MatchSessionOptions.ForRanked(timeoutWinner, timeoutLoser),
+                timeoutWinner, timeoutLoser, default);
+            var afterRestart = Registry();
+            Check(await afterRestart.CloseUnfinishedRoomAsync(banRoom,
+                    token => storage.CloseUnstartedRankedAsync(banRoom, banClosure, token), default)
+                == DevelopmentMatchRemoval.Removed && await results.GetMatchResultAsync(banRoom, default) is null,
+                "a cold pregame ranked closure did not release the seats without settlement");
+            try
+            {
+                await Registry().GetOrCreateAsync(banRoom, default);
+                throw new InvalidOperationException("the pregame ranked room reopened after restart");
+            }
+            catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
+
+            var removal = await storage.FindRemovalCandidateAsync(deadlineVoidRoom, default);
+            Check(removal is { IsRanked: true, State: null } && removal.HasParticipant(timeoutLoser),
+                "the manual-removal query did not identify the ranked room without loading its full snapshot");
+            var voidOutcome = await registry.CloseUnfinishedRoomAsync(deadlineVoidRoom,
+                token => storage.VoidUnfinishedRankedAsync(deadlineVoidRoom, RankedFinishReasons.SimultaneousDeadline, token),
+                default);
+            Check(voidOutcome == DevelopmentMatchRemoval.Removed && !closed.IsUnfinished
+                && await results.GetMatchResultAsync(deadlineVoidRoom, default) is null,
+                "simultaneous deadlines did not close the room without settlement");
+            await using (var tombstone = dataSource.CreateCommand(
+                "select reason from development_removed_rooms where room_id = @room;"))
+            {
+                tombstone.Parameters.AddWithValue("room", deadlineVoidRoom);
+                Check((await tombstone.ExecuteScalarAsync()) as string == RankedFinishReasons.SimultaneousDeadline,
+                    "the ranked room tombstone did not store the supplied closure reason");
+            }
+            try
+            {
+                await Registry().GetOrCreateAsync(deadlineVoidRoom, default);
+                throw new InvalidOperationException("voided ranked match reopened after restart");
+            }
+            catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
+            await using (var kept = dataSource.CreateCommand("""
+                select count(*) from command_log where match_id = @room;
+                """))
+            {
+                kept.Parameters.AddWithValue("room", deadlineVoidRoom);
+                Check((long)(await kept.ExecuteScalarAsync())! > 0, "voiding removed accepted history");
+            }
+
+            async Task<IMatchSession> OpenRankedAsync(string id)
+            {
+                var match = await registry.GetOrCreateAsync(id,
+                    MatchSessionOptions.ForRanked(timeoutWinner, timeoutLoser), default);
+                var players = new[] { timeoutWinner, timeoutLoser };
+                foreach (var player in players) await match.EnsurePlayerAsync(player, default);
+                foreach (var player in players)
+                    Check((await match.SubmitDeckAsync(player, "deck", submit, null, default)).Accepted,
+                        "ranked test deck rejected");
+                foreach (var player in players)
+                    Check((await match.ReadyAsync(player, "ready", null, default)).Accepted, "ranked readiness rejected");
+                return match;
+            }
+
             Directory.CreateDirectory(output);
             await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new { page, january, archived, legends }));
         }
         finally
         {
             await using var cleanup = dataSource.CreateCommand("""
-                delete from matches where match_id in (@room, @legacy, @rewind, @void, @draw_void, @draw_keep, @after_draw, @rename_race)
+                delete from development_removed_rooms where room_id in (@deadline_void, @ban_room);
+                delete from matches where match_id in (@room, @legacy, @rewind, @timeout, @deadline_void, @ban_room, @void, @draw_void, @draw_keep, @after_draw, @rename_race)
                     or match_id = any(@boost_rooms);
                 delete from ladder_standings where player_id in (@alice, @bob, @renamed, @void_alice, @void_bob,
                     @draw_alice, @draw_bob, @draw_carol, @rename_loser, @rename_loser_after, @rename_winner,
-                    @boost_alice, @boost_bob);
+                    @boost_alice, @boost_bob, @timeout_winner, @timeout_loser);
                 delete from player_avatars where player_id in (@alice, @renamed);
                 delete from player_identity where handle in (@alice, @renamed, @rename_loser, @rename_loser_after, @rename_winner);
                 delete from anti_cheat_admin_audit where target in (@void, @rename_race);
                 """);
             cleanup.Parameters.AddWithValue("room", room);
             cleanup.Parameters.AddWithValue("rewind", rewindRoom);
+            cleanup.Parameters.AddWithValue("timeout", timeoutRoom);
+            cleanup.Parameters.AddWithValue("deadline_void", deadlineVoidRoom);
+            cleanup.Parameters.AddWithValue("ban_room", banRoom);
+            cleanup.Parameters.AddWithValue("timeout_winner", timeoutWinner);
+            cleanup.Parameters.AddWithValue("timeout_loser", timeoutLoser);
             cleanup.Parameters.AddWithValue("legacy", legacyRoom);
             cleanup.Parameters.AddWithValue("alice", alice);
             cleanup.Parameters.AddWithValue("bob", bob);

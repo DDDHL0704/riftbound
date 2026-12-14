@@ -10,6 +10,7 @@ import { CopyDeckButton } from "./DeckShelf";
 import { SIDEBOARD_MAX } from "../game/opening";
 import type { CardInfo } from "../game/types";
 import { PowerTable } from "./PowerTable";
+import { Art } from "./Art";
 
 type Tab = "legend" | "champion" | "fields" | "runes" | "main" | "side";
 const TABS: [Tab, string][] = [
@@ -153,10 +154,13 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     if (!has && (extraLegends.length >= extraAllowance || extraLegends.some((x) => cardName(x) === cardName(no)))) return;
     update({ ...deck, additionalLegendCardNos: has ? extraLegends.filter((x) => x !== no) : [...extraLegends, no] });
   };
+  // The grid shows one printing per battlefield name; the deck may hold another (a preconstructed or imported list
+  // can carry OGN·278/298 where the grid shows 278a), so a tile stands for whichever printing of its name is in.
+  const fieldIn = (no: string) => deck.battlefields.find((x) => x === no || cardName(x) === cardName(no));
   const toggleField = (no: string) => {
-    const has = deck.battlefields.includes(no);
+    const has = fieldIn(no);
     if (!has && deck.battlefields.length >= FIELDS) return;
-    update({ ...deck, battlefields: has ? deck.battlefields.filter((x) => x !== no) : [...deck.battlefields, no] });
+    update({ ...deck, battlefields: has ? deck.battlefields.filter((x) => x !== has) : [...deck.battlefields, no] });
   };
 
   const tile = (no: string, opts: { on?: boolean; count?: number; onClick: () => void; onMinus?: () => void; dim?: boolean }) => {
@@ -165,7 +169,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     return (
       <div key={no} className={`db__tile${opts.on ? " is-on" : ""}${opts.dim || banned ? " is-dim" : ""}`} onMouseEnter={() => setPeek(no)} onMouseLeave={() => setPeek(null)}>
         <button className="db__art" onClick={banned && !opts.on ? undefined : opts.onClick} onContextMenu={(e) => (e.preventDefault(), opts.onMinus?.())} title={c?.name}>
-          {c?.image ? <img src={c.image} alt={c?.name ?? no} loading="lazy" /> : <span>{c?.name ?? no}</span>}
+          {c?.image ? <Art src={c.image} alt={c.name} lazy fallback={<span>{c.name}</span>} /> : <span>{c?.name ?? no}</span>}
           {opts.count ? <b className="db__count">×{opts.count}</b> : null}
           {banned && <em className="db__ban">禁卡</em>}
         </button>
@@ -269,7 +273,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
           {tab === "fields" && (
             <>
               <div className="db__grid db__grid--wide">
-                {fields.map((no) => tile(no, { on: deck.battlefields.includes(no), dim: !deck.battlefields.includes(no) && deck.battlefields.length >= FIELDS, onClick: () => toggleField(no) }))}
+                {fields.map((no) => tile(no, { on: Boolean(fieldIn(no)), dim: !fieldIn(no) && deck.battlefields.length >= FIELDS, onClick: () => toggleField(no) }))}
               </div>
             </>
           )}

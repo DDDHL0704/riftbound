@@ -60,9 +60,16 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, c
   const second = setup.secondPlayerId === me;
   const field = setup.ownBattlefieldCardNo;
 
+  // The chosen champion must stay in the main deck (S5CityOpening checks it), so only spare copies can go out.
+  const canGoOut = (no: string, n: number) => no !== deck.championCardNo || n > 1;
   const swapIn = (no: string) => {
-    if (!out) return;
+    // The card picked to go out must still be in the main deck: 还原 may have moved it back to the sideboard.
+    if (!out || !main.includes(out)) return;
     setSide((cur) => [...without(cur, [no]), out]);
+    setOut(null);
+  };
+  const reset = () => {
+    setSide(registered);
     setOut(null);
   };
 
@@ -83,7 +90,7 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, c
     await client.submit({ cmdType: "READY" });
   };
 
-  const list = (title: string, cards: string[], onPick: (no: string) => void, picked?: string | null, enabled = true) => (
+  const list = (title: string, cards: string[], onPick: (no: string) => void, picked: string | null, enabled: (no: string, n: number) => boolean) => (
     <div className="dp__section city__list">
       <h4>
         {title} <span className="muted">{cards.length}</span>
@@ -91,7 +98,7 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, c
       <ul>
         {grouped(cards).map((r) => (
           <li key={r.no}>
-            <button className={`city__card${picked === r.no ? " city__card--on" : ""}`} disabled={!enabled || ready} onClick={() => onPick(r.no)}>
+            <button className={`city__card${picked === r.no ? " city__card--on" : ""}`} disabled={!enabled(r.no, r.n) || ready} onClick={() => onPick(r.no)}>
               <span className="dp__cost">{r.info?.cost ?? "–"}</span>
               <span className="dp__dots">
                 {(r.info?.colors ?? []).map((c) => (
@@ -119,8 +126,8 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, c
         )}
         {side.length > 0 && (
           <div className="city__swap">
-            {list("主牌堆", main, (no) => setOut(out === no ? null : no), out)}
-            {list("备牌", side, swapIn, null, !!out)}
+            {list("主牌堆", main, (no) => setOut(out === no ? null : no), out, canGoOut)}
+            {list("备牌", side, swapIn, null, () => Boolean(out && main.includes(out)))}
           </div>
         )}
         <div className="setup__actions">
@@ -137,7 +144,7 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, c
             </button>
           )}
           {changed && !ready && (
-            <button className="btn btn--ghost" onClick={() => setSide(registered)}>
+            <button className="btn btn--ghost" onClick={reset}>
               还原
             </button>
           )}

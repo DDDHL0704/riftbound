@@ -176,7 +176,7 @@ public sealed partial class GameHubJoinTests
         Assert.Throws<ArgumentException>(() => PublicMatchCreation.Normalize(new(BestOf: 2, OpeningRule: OpeningRules.S5CityMode2)));
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var queue = new InMemoryMatchmakingQueue(registry, () => "CITY-QUICK-STANDARD");
-        await queue.EnqueueAsync("alice", default); var paired = await queue.EnqueueAsync("bob", default);
+        await queue.EnqueueAsync("alice", "alice", default); var paired = await queue.EnqueueAsync("bob", "bob", default);
         var live = await registry.FindAsync(paired.RoomId!, default);
         Assert.Equal(OpeningRules.Standard, live!.OpeningRule);
         Assert.Equal(OpeningRules.Standard, live.SnapshotFor("alice").OpeningRule);
@@ -373,19 +373,20 @@ public sealed partial class GameHubJoinTests
         public IMatchSession Live { get; private set; } = null!;
         public string Other { get; private set; } = "bob";
         public MatchState State => Journal.Entries[^1].AuthoritativeState;
-        public static async Task<CityRun> Create(string rule, bool practice, bool legacyCreate = false, int bestOf = 1)
+        public static async Task<CityRun> Create(string rule, bool practice, bool legacyCreate = false, int bestOf = 1,
+            string? opponent = null)
         {
-            var run = new CityRun { Other = practice ? "practice_bot" : "bob" };
+            var run = new CityRun { Other = opponent ?? (practice ? "practice_bot" : "bob") };
             run.Registry = new(new CoreRuleEngine(), run.Journal, NoopMatchRecoveryStore.Instance, run.players);
             var directory = new InMemoryPublicMatchDirectory();
             var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "city-host", run.Registry,
                 publicMatches: directory, authenticatedHandle: "alice");
             var created = Assert.IsType<CreatePublicMatchResultDto>(legacyCreate ? await hub.CreatePublicMatch("alice")
-                : await hub.CreatePublicMatchWithOptions("alice", new(OpeningRule: rule, BestOf: bestOf)));
+                : await hub.CreatePublicMatchWithOptions("alice", new(OpeningRule: rule, BestOf: bestOf, Practice: practice)));
             Assert.Equal(rule, created.Match.OpeningRule);
             Assert.Equal(bestOf, created.Match.BestOf);
-            Assert.Equal(bestOf, Assert.Single(await directory.ListOpenAsync(default)).BestOf);
-            Assert.Equal(rule, Assert.Single(await directory.ListOpenAsync(default)).OpeningRule);
+            Assert.Equal(practice ? MatchModes.Practice : null, created.Match.Mode);
+            Assert.Equal(created.Match, Assert.Single(await directory.ListOpenAsync(default)));
             run.tokens["alice"] = created.PlayerSession.ReconnectToken;
             var clients = new RecordingHubClients();
             await CreateHub(clients, new RecordingGroupManager(), "city-opponent", run.Registry, authenticatedHandle: run.Other)

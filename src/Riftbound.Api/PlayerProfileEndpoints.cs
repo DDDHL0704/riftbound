@@ -95,7 +95,8 @@ public static class PlayerProfileEndpoints
             RatingSuppressedReason = result.Voided ? "MATCH_VOIDED"
                 : player.RatingChange?.SuppressedReason ?? result.RatingSuppressedReason,
             RatingDelta = result.Voided ? 0 : player.RatingChange?.Delta,
-            Voided = result.Voided
+            Voided = result.Voided,
+            FinishReason = result.FinishReason
         };
     }
 }

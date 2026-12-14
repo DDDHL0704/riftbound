@@ -20,7 +20,7 @@ internal static class InstructionPowerPaymentSqlAcceptance
             Check(!Directory.Exists(folder), "Instruction payment fixtures require fresh case directories.");
             Directory.CreateDirectory(folder);
             var suffix = Guid.NewGuid().ToString("N");
-            var room = "instruction-payment-" + suffix;
+            var room = ("instruction-payment-" + suffix).ToUpperInvariant();
             var actor = "instruction-" + kind + "-a-" + suffix[..12];
             var peer = "instruction-" + kind + "-b-" + suffix[..12];
             var players = new PostgresMatchPlayerStore(source);
