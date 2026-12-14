@@ -8,6 +8,7 @@ import { enabledCandidate } from "../game/actions";
 import type { Prompt, Snapshot } from "../game/types";
 import { cue } from "../game/sound";
 import { where } from "./Rewind";
+import { Coach, useFirstTip } from "./Guide";
 
 const TEMPO: { action: string; label: string }[] = [
   { action: "PASS_PRIORITY", label: "让过" },
@@ -32,6 +33,7 @@ type DockProps = {
 
 export function Dock({ prompt, pending, endTurn, respond, waiting }: DockProps) {
   const tempo = TEMPO.filter((t) => enabledCandidate(prompt, t.action));
+  const [tip, dismissTip] = useFirstTip("respond", Boolean(respond) && waiting === undefined);
   const run = (action: string) => (action === "END_TURN" ? endTurn.press() : void client.submit({ cmdType: action }));
   const tap = enabledCandidate(prompt, "TAP_RUNE");
   const runes = (tap?.sources ?? []).map((s) => s.id).slice(0, Number(tap?.metadata?.maxBatchSize ?? 12));
@@ -43,6 +45,7 @@ export function Dock({ prompt, pending, endTurn, respond, waiting }: DockProps) 
     );
   return (
     <div className={`dock${respond ? " dock--respond" : ""}`} onClick={(e) => e.stopPropagation()}>
+      {tip && <Coach text={`可以打出发光的牌或技能来应对，不应对就按「${tempo.at(-1)?.label ?? "让过"}」。`} onClose={dismissTip} />}
       {runes.length >= 2 && (
         <button
           className="btn dock__runes"

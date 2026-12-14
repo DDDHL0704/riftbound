@@ -1,8 +1,9 @@
-import { Fragment, useLayoutEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
 import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
 import { SHORTCUTS, useShortcutLayer } from "./table/shortcuts";
 import { TableLook } from "./TableLook";
+import { PasswordForm } from "./Account";
 
 // A first-visit tour of the table: each region is outlined where it actually is on screen, with a
 // short note on what it is for. It opens by itself once per browser and from the settings panel; players who
@@ -20,10 +21,11 @@ const STEPS: { sel: string; title: string; text: string }[] = [
 
 const SEEN_KEY = "riftbound.web.guideSeen";
 
-/** The tour opens again at the next table, for a new player starting their first game. */
+/** The tour (and the first-time tips) open again at the next table, for a new player starting their first game. */
 export function resetGuide() {
   try {
     localStorage.removeItem(SEEN_KEY);
+    localStorage.removeItem(TIPS_KEY);
   } catch {
     /* storage off: the tour shows anyway */
   }
@@ -35,6 +37,56 @@ export function guideSeen() {
   } catch {
     return true;
   }
+}
+
+// After the tour, a note at the moment a new player first meets something the tour could only name: the first
+// response window, the first cost paid by recycling runes. Each shows once per browser.
+const TIPS_KEY = "riftbound.web.tipsSeen";
+export type Tip = "respond" | "recycle";
+
+function tipsSeen(): string[] {
+  try {
+    const seen = JSON.parse(localStorage.getItem(TIPS_KEY) ?? "[]");
+    return Array.isArray(seen) ? seen : [];
+  } catch {
+    return [];
+  }
+}
+
+function markTip(tip: Tip) {
+  try {
+    localStorage.setItem(TIPS_KEY, JSON.stringify([...new Set([...tipsSeen(), tip])]));
+  } catch {
+    /* shown again next time */
+  }
+}
+
+/** Whether to show `tip` now, and how to put it away. It counts as seen once put away or once the moment passes. */
+export function useFirstTip(tip: Tip, active: boolean): [boolean, () => void] {
+  const [showing, setShowing] = useState(false);
+  useEffect(() => {
+    if (active && !showing && guideSeen() && !tipsSeen().includes(tip)) setShowing(true);
+    if (!active && showing) {
+      markTip(tip);
+      setShowing(false);
+    }
+  }, [active, showing, tip]);
+  const dismiss = () => {
+    markTip(tip);
+    setShowing(false);
+  };
+  return [showing && active, dismiss];
+}
+
+export function Coach({ text, onClose }: { text: string; onClose: () => void }) {
+  return (
+    <div className="coach" role="note">
+      <p>{text}</p>
+      <button className="btn btn--small" onClick={onClose}>
+        知道了
+      </button>
+    </div>
+  );
 }
 
 export function TableGuide({ onClose }: { onClose: () => void }) {
@@ -97,13 +149,25 @@ export function TableGuide({ onClose }: { onClose: () => void }) {
 }
 
 /** Small popover in the rail footer (and the lobby's bar): sound, volume and the keyboard shortcuts. The tour button needs a table. */
-export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGuide?: () => void }) {
+/**
+ * `onReport` (in a game) offers a problem report; `account` (in the lobby) offers a password change.
+ */
+export function SettingsPanel({ onClose, onGuide, onReport, account }: { onClose: () => void; onGuide?: () => void; onReport?: () => void; account?: boolean }) {
   useShortcutLayer(true, onClose);
   const on = useSoundEnabled();
   const volume = useSoundVolume();
   const ambience = useAmbienceEnabled();
   const autoPass = useAutoPassPreference();
   const endTurnCheck = useEndTurnCheckPreference();
+  const [password, setPassword] = useState(false);
+  if (password) {
+    return (
+      <div className="settings" role="dialog" aria-label="修改密码" onClick={(e) => e.stopPropagation()}>
+        <h3>修改密码</h3>
+        <PasswordForm onCancel={() => setPassword(false)} onDone={onClose} />
+      </div>
+    );
+  }
   return (
     <div className="settings" role="dialog" aria-label="设置" onClick={(e) => e.stopPropagation()}>
       <h3>设置</h3>
@@ -149,6 +213,16 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
         ))}
       </dl>
       <div className="guide__actions">
+        {account && (
+          <button className="btn btn--small" onClick={() => setPassword(true)}>
+            修改密码
+          </button>
+        )}
+        {onReport && (
+          <button className="btn btn--small" onClick={onReport}>
+            反馈问题
+          </button>
+        )}
         {onGuide && (
           <button className="btn btn--small" onClick={onGuide}>
             桌面导览

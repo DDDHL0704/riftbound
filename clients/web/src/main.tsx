@@ -4,6 +4,8 @@ import { App } from "./App";
 import { loadCards } from "./game/cards";
 import { registerArtCache } from "./game/art";
 import { client } from "./net/client";
+// Keeps the decks in step with the signed-in account.
+import "./net/accountDecks";
 import "./styles.css";
 
 loadCards();

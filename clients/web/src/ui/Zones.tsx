@@ -4,7 +4,7 @@ import { BLANK_BATTLEFIELD, cardInfo, COLOR_HEX } from "../game/cards";
 import { scoredBy as scoredByOf, type Conquest } from "../game/conquest";
 import { fieldMight, type FieldMight } from "../game/fieldMight";
 import type { GameObject, MatchClock, SnapshotPlayer, TableBattlefield } from "../game/types";
-import type { HoverHandler } from "./Card";
+import { holdToRead, type HoverHandler } from "./Card";
 import { Art } from "./Art";
 import { PlayerTime } from "./table/Clock";
 
@@ -435,6 +435,7 @@ export function Battlefield(props: BattlefieldProps) {
               className="field__card"
               onMouseEnter={(e) => hover(bf.cardNo ?? null, undefined, e.currentTarget.getBoundingClientRect())}
               onMouseLeave={() => hover(null)}
+              {...holdToRead(bf.cardNo)}
             >
               {info?.image ? (
                 <Art src={info.image} className="field__art" fallback={<span className="field__fallback">{info?.name ?? bf.cardNo}</span>} />

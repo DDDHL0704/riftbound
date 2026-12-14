@@ -83,7 +83,26 @@ export function MatchRow({ m }: { m: PlayerMatch }) {
  * A player's card over the lobby: picture, tier, rating and place, this season's ranked record, the legends they
  * play most and their last 20 matches. On their own card the player can change the picture to any legend print.
  */
-export function ProfileSheet({ server, handle, own, onClose, onChanged }: { server: string; handle: string; own: boolean; onClose: () => void; onChanged: () => void }) {
+/** friend; asking: they asked this player; asked: this player asked them; none. */
+export type Friendship = "friend" | "asking" | "asked" | "none";
+
+export function ProfileSheet({
+  server,
+  handle,
+  own,
+  friendship,
+  onTalk,
+  onClose,
+  onChanged,
+}: {
+  server: string;
+  handle: string;
+  own: boolean;
+  friendship?: Friendship;
+  onTalk?: () => void;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
   useCards();
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [matches, setMatches] = useState<PlayerMatch[]>([]);
@@ -144,6 +163,7 @@ export function ProfileSheet({ server, handle, own, onClose, onChanged }: { serv
               </p>
             )}
           </div>
+          {!own && friendship && <FriendActions handle={handle} friendship={friendship} onTalk={onTalk} />}
           <button className="btn btn--ghost btn--small profile__close" onClick={onClose}>
             关闭
           </button>
@@ -229,6 +249,49 @@ function AvatarPicker({ current, name, onPick }: { current: string | null; name:
           <Avatar cardNo={no} name={legend} size={56} />
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Adding, answering or leaving a friendship from someone's card; a friend can be written to from here. */
+function FriendActions({ handle, friendship, onTalk }: { handle: string; friendship: Friendship; onTalk?: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [arming, setArming] = useState(false);
+  const run = async (action: Promise<void>) => {
+    setBusy(true);
+    await action;
+    setBusy(false);
+  };
+  return (
+    <div className="profile__friend">
+      {friendship === "none" && (
+        <button className="btn btn--primary btn--small" disabled={busy} onClick={() => void run(client.requestFriend(handle))}>
+          加好友
+        </button>
+      )}
+      {friendship === "asked" && <span className="muted small">已申请，等对方同意</span>}
+      {friendship === "asking" && (
+        <button className="btn btn--primary btn--small" disabled={busy} onClick={() => void run(client.respondFriend(handle, true))}>
+          同意加好友
+        </button>
+      )}
+      {friendship === "friend" && (
+        <>
+          {onTalk && (
+            <button className="btn btn--small" onClick={onTalk}>
+              私聊
+            </button>
+          )}
+          <button
+            className={`btn btn--small ${arming ? "btn--danger" : "btn--ghost"}`}
+            disabled={busy}
+            onBlur={() => setArming(false)}
+            onClick={() => (arming ? void run(client.removeFriend(handle)) : setArming(true))}
+          >
+            {arming ? "再按一次删除" : "删除好友"}
+          </button>
+        </>
+      )}
     </div>
   );
 }
