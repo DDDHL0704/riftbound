@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
@@ -25,18 +26,18 @@ public sealed class DevelopmentResumeEndpointTests
         var store = new CandidateStore();
         using var services = new ServiceCollection().AddSingleton<IDevelopmentMatchStore>(store).BuildServiceProvider();
 
-        CheckError(await DevelopmentMatchEndpoints.ListAsync("dhl", Request(OwnerKey), Development, identity, services,
-            registry, default), 401, ErrorCodes.AuthenticationRequired);
+        CheckError(await DevelopmentMatchEndpoints.ListAsync("dhl", Request(OwnerKey), Development,
+            ResumeConfiguration(), identity, services, registry, default), 401, ErrorCodes.AuthenticationRequired);
         Assert.Equal(PlayerIdentityStatus.Registered, (await identity.AuthenticateAsync("dhl", OwnerKey, default)).Status);
         await identity.AuthenticateAsync("visitor", VisitorKey, default);
 
         var impersonation = await DevelopmentMatchEndpoints.ResumeAsync("old-room", new("dhl"), Request(VisitorKey),
-            Development, identity, services, registry, engine, default);
+            Development, ResumeConfiguration(), identity, services, registry, engine, default);
         CheckError(impersonation, 401, ErrorCodes.AuthenticationRequired);
         Assert.Equal(0, store.Reads);
 
         var outsider = await DevelopmentMatchEndpoints.ResumeAsync("old-room", new("visitor"), Request(VisitorKey),
-            Development, identity, services, registry, engine, default);
+            Development, ResumeConfiguration(), identity, services, registry, engine, default);
         CheckError(outsider, 403, "NOT_A_PARTICIPANT");
         Assert.Equal(1, store.Reads);
     }
@@ -56,8 +57,8 @@ public sealed class DevelopmentResumeEndpointTests
         await registry.CreateDevelopmentResumeAsync("current", state, default);
         using var services = new ServiceCollection().AddSingleton<IDevelopmentMatchStore>(store).BuildServiceProvider();
 
-        var result = await DevelopmentMatchEndpoints.ListAsync("dhl", Request(OwnerKey), Development, identity, services,
-            registry, default);
+        var result = await DevelopmentMatchEndpoints.ListAsync("dhl", Request(OwnerKey), Development,
+            ResumeConfiguration(), identity, services, registry, default);
         var listed = Assert.IsType<List<DevelopmentMatchListItem>>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
         Assert.Collection(listed,
             current => Assert.True(current.CanRecoverDirectly),
@@ -70,12 +71,87 @@ public sealed class DevelopmentResumeEndpointTests
                 [new("dhl", "P1"), new("zzy", "P2")], null) { UsesCurrentRuleInputs = current };
     }
 
+    [Fact]
+    public async Task ResumeEndpointsStayHiddenOutsideDevelopmentWhenDisabled()
+    {
+        var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var production = new TestEnvironment { EnvironmentName = Environments.Production };
+        var disabled = ResumeConfiguration(enabled: false);
+
+        Assert.Equal(404, Assert.IsAssignableFrom<IStatusCodeHttpResult>(await DevelopmentMatchEndpoints.ListAsync(
+            "alice", Request(OwnerKey), production, disabled, identity, services, registry, default)).StatusCode);
+        Assert.Equal(404, Assert.IsAssignableFrom<IStatusCodeHttpResult>(await DevelopmentMatchEndpoints.ResumeAsync(
+            "ROOM", new("alice"), Request(OwnerKey), production, disabled, identity, services, registry,
+            new CoreRuleEngine(), default)).StatusCode);
+        Assert.Equal(404, Assert.IsAssignableFrom<IStatusCodeHttpResult>(await DevelopmentMatchEndpoints.RemoveAsync(
+            "ROOM", new("alice"), Request(OwnerKey), production, disabled, identity, services, registry,
+            default)).StatusCode);
+    }
+
+    [Fact]
+    public async Task RankedMatchesAreListedAsNonResumableAndResumeIsRejectedExplicitly()
+    {
+        var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        await identity.AuthenticateAsync("dhl", OwnerKey, default);
+        var state = new MatchState("RANKED-ROOM", 0, 1, "dhl",
+            new Dictionary<string, string> { ["dhl"] = "P1", ["zzy"] = "P2" })
+        {
+            SessionOptions = MatchSessionOptions.ForRanked("dhl", "zzy")
+        };
+        var candidate = new DevelopmentMatchCandidate("RANKED-ROOM", MatchStatuses.InProgress,
+            DateTimeOffset.UtcNow, state, [new("dhl", "P1"), new("zzy", "P2")], null);
+        var store = new CandidateStore(candidate);
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        using var services = new ServiceCollection().AddSingleton<IDevelopmentMatchStore>(store).BuildServiceProvider();
+        var configuration = ResumeConfiguration();
+
+        var listResult = await DevelopmentMatchEndpoints.ListAsync("dhl", Request(OwnerKey), Development,
+            configuration, identity, services, registry, default);
+        var listed = Assert.Single(Assert.IsType<List<DevelopmentMatchListItem>>(
+            Assert.IsAssignableFrom<IValueHttpResult>(listResult).Value));
+        Assert.False(listed.CanResume);
+        Assert.Equal("RANKED_ROOM", listed.ResumeError);
+
+        var resume = await DevelopmentMatchEndpoints.ResumeAsync("RANKED-ROOM", new("dhl"), Request(OwnerKey),
+            Development, configuration, identity, services, registry, new CoreRuleEngine(), default);
+        CheckError(resume, 409, "RANKED_ROOM");
+    }
+
+    [Fact]
+    public void ResumeCleanupRegistrationUsesTheSwitchAndKeepsTheTimerDevelopmentOnly()
+    {
+        Assert.True(MatchResumeConfiguration.IsEnabled(null, Development));
+        Assert.False(MatchResumeConfiguration.IsEnabled(null, new TestEnvironment { EnvironmentName = Environments.Production }));
+
+        var disabledServices = new ServiceCollection().AddSingleton<IDevelopmentMatchStore>(new CandidateStore());
+        MatchResumeConfiguration.AddCleanupServices(disabledServices, enabled: false, development: false);
+        Assert.DoesNotContain(disabledServices, descriptor => descriptor.ServiceType == typeof(DevelopmentMatchCleanup));
+
+        var productionServices = new ServiceCollection().AddSingleton<IDevelopmentMatchStore>(new CandidateStore());
+        MatchResumeConfiguration.AddCleanupServices(productionServices, enabled: true, development: false);
+        Assert.Contains(productionServices, descriptor => descriptor.ServiceType == typeof(DevelopmentMatchCleanup));
+        Assert.DoesNotContain(productionServices, descriptor => descriptor.ServiceType == typeof(IHostedService)
+            && descriptor.ImplementationType == typeof(DevelopmentMatchCleanupService));
+
+        var developmentServices = new ServiceCollection().AddSingleton<IDevelopmentMatchStore>(new CandidateStore());
+        MatchResumeConfiguration.AddCleanupServices(developmentServices, enabled: true, development: true);
+        Assert.Contains(developmentServices, descriptor => descriptor.ServiceType == typeof(DevelopmentMatchCleanup));
+        Assert.Contains(developmentServices, descriptor => descriptor.ServiceType == typeof(IHostedService)
+            && descriptor.ImplementationType == typeof(DevelopmentMatchCleanupService));
+    }
+
     private static HttpRequest Request(string playerKey)
     {
         var request = new DefaultHttpContext().Request;
         request.Headers.Authorization = "Bearer " + playerKey;
         return request;
     }
+
+    private static IConfiguration ResumeConfiguration(bool enabled = true) => new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["Riftbound:MatchResume:Enabled"] = enabled.ToString() })
+        .Build();
 
     private static void CheckError(IResult response, int status, string errorCode)
     {
@@ -94,8 +170,9 @@ public sealed class DevelopmentResumeEndpointTests
         public ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId, CancellationToken cancellationToken)
         {
             Reads++;
-            return ValueTask.FromResult<DevelopmentMatchCandidate?>(new(roomId, MatchStatuses.InProgress,
-                DateTimeOffset.UnixEpoch, null, [new("dhl", "P1")], null));
+            return ValueTask.FromResult<DevelopmentMatchCandidate?>(candidates.FirstOrDefault(candidate =>
+                candidate.RoomId == roomId) ?? new(roomId, MatchStatuses.InProgress,
+                    DateTimeOffset.UnixEpoch, null, [new("dhl", "P1")], null));
         }
 
         public ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken) =>

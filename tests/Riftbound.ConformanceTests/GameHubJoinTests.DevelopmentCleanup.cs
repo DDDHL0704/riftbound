@@ -125,13 +125,18 @@ public sealed partial class GameHubJoinTests
         var session = await setup.Registry.GetOrCreatePlayerRoomAsync("target", default);
         await session.EnsurePlayerAsync("alice", default);
 
+        var listedInProduction = await DevelopmentMatchEndpoints.ListAsync("alice", Request(CleanupFixture.AliceKey),
+            new CleanupEnvironment(Environments.Production), ResumeConfiguration(), setup.Identity, services,
+            setup.Registry, default);
+        Assert.Equal(200, Assert.IsAssignableFrom<IStatusCodeHttpResult>(listedInProduction).StatusCode);
+
         CheckError(await Remove("target", "alice", CleanupFixture.BobKey), 401, ErrorCodes.AuthenticationRequired);
         CheckError(await Remove("RB-BAD/ROOM"), 400, ErrorCodes.InvalidPayload);
         CheckError(await Remove("target", "visitor", CleanupFixture.VisitorKey), 403, "NOT_A_PARTICIPANT");
         CheckError(await Remove("finished"), 404, ErrorCodes.MatchNotFound);
         CheckError(await Remove("with-result"), 404, ErrorCodes.MatchNotFound);
         Assert.Equal(404, Assert.IsAssignableFrom<IStatusCodeHttpResult>(
-            await Remove("target", environment: Environments.Production)).StatusCode);
+            await Remove("target", environment: Environments.Production, enabled: false)).StatusCode);
 
         setup.Connections.Register("alice-connection", "alice");
         Assert.True(setup.Connections.TryEnterRoom("alice-connection", "alice", "target"));
@@ -139,7 +144,8 @@ public sealed partial class GameHubJoinTests
         Assert.Same(session, await setup.Registry.FindAsync("target", default));
         setup.Connections.Disconnect("alice-connection");
 
-        Assert.Equal(204, Assert.IsAssignableFrom<IStatusCodeHttpResult>(await Remove("target")).StatusCode);
+        Assert.Equal(204, Assert.IsAssignableFrom<IStatusCodeHttpResult>(
+            await Remove("target", environment: Environments.Production)).StatusCode);
         Assert.Null(await setup.Registry.FindAsync("target", default));
         var retired = await Assert.ThrowsAsync<MatchSessionException>(
             () => session.EnsurePlayerAsync("bob", default).AsTask());
@@ -159,9 +165,9 @@ public sealed partial class GameHubJoinTests
         CheckError(await Remove("target"), 404, ErrorCodes.MatchNotFound);
 
         Task<IResult> Remove(string roomId, string player = "alice", string key = CleanupFixture.AliceKey,
-            string environment = "Development") =>
+            string environment = "Development", bool enabled = true) =>
             DevelopmentMatchEndpoints.RemoveAsync(roomId, new(player), Request(key),
-                new CleanupEnvironment(environment), setup.Identity, services, setup.Registry, default);
+                new CleanupEnvironment(environment), ResumeConfiguration(enabled), setup.Identity, services, setup.Registry, default);
     }
 
     [Fact]
@@ -200,7 +206,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(bobClients.CallerClient.Errors);
 
         Task<IResult> Remove() => DevelopmentMatchEndpoints.RemoveAsync(roomId, new("alice"),
-            Request(CleanupFixture.AliceKey), environment, setup.Identity, services, setup.Registry, default);
+            Request(CleanupFixture.AliceKey), environment, ResumeConfiguration(), setup.Identity, services, setup.Registry, default);
     }
 
     [Fact]
@@ -424,8 +430,8 @@ public sealed partial class GameHubJoinTests
         using var services = setup.Services();
 
         var response = await DevelopmentMatchEndpoints.ResumeAsync("source", new("alice"),
-            Request(CleanupFixture.AliceKey), new CleanupEnvironment(Environments.Development),
-            setup.Identity, services, setup.Registry, setup.Engine, default);
+            Request(CleanupFixture.AliceKey), new CleanupEnvironment(Environments.Production),
+            ResumeConfiguration(), setup.Identity, services, setup.Registry, setup.Engine, default);
 
         var resumed = Assert.IsType<ResumeDevelopmentMatchResponse>(Assert.IsAssignableFrom<IValueHttpResult>(response).Value);
         Assert.Equal("source", resumed.SourceRoomId);
@@ -450,6 +456,10 @@ public sealed partial class GameHubJoinTests
         request.Headers.Authorization = "Bearer " + token;
         return request;
     }
+
+    private static IConfiguration ResumeConfiguration(bool enabled = true) => new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["Riftbound:MatchResume:Enabled"] = enabled.ToString() })
+        .Build();
 
     private static void CheckError(IResult result, int status, string code)
     {
