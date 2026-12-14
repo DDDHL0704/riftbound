@@ -70,13 +70,18 @@ export function sameAsSubmitted(
   d: { legendCardNo?: string | null; championCardNo?: string | null; mainDeck: string[]; runeDeck: string[]; battlefields: string[] },
 ): boolean {
   const s = loadMatchDeck(roomId, handle);
-  if (!s) return false;
-  const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("|") === [...b].sort().join("|");
+  return Boolean(s) && s!.legendCardNo === (d.legendCardNo ?? "") && sameCards(s!, d);
+}
+
+type Cards = { championCardNo?: string | null; mainDeck: string[]; runeDeck: string[]; battlefields: string[] };
+
+/** Whether two decks hold the same champion, main deck, runes and battlefields, in any order. */
+export function sameCards(a: Cards, b: Cards): boolean {
+  const same = (x: string[], y: string[]) => x.length === y.length && [...x].sort().join("|") === [...y].sort().join("|");
   return (
-    s.legendCardNo === (d.legendCardNo ?? "") &&
-    s.championCardNo === (d.championCardNo ?? "") &&
-    same(s.mainDeck, d.mainDeck) &&
-    same(s.runeDeck, d.runeDeck) &&
-    same(s.battlefields, d.battlefields)
+    (a.championCardNo ?? "") === (b.championCardNo ?? "") &&
+    same(a.mainDeck, b.mainDeck) &&
+    same(a.runeDeck, b.runeDeck) &&
+    same(a.battlefields, b.battlefields)
   );
 }

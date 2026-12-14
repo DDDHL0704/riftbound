@@ -199,6 +199,8 @@ export type Snapshot = {
   openingRule?: string;
   /** Present in city rooms and constructed best-of-three rooms; deck, battlefield and sideboard are the viewer's own. */
   openingSetup?: OpeningSetup | null;
+  /** In a quick or ranked room, the deck the viewer queued with (#1096); the room is seated with it and only asks to ready. */
+  queuedDeck?: (OpeningDeck & { sideboard?: string[] | null }) | null;
   /** The room lets its players rewind the current game by mutual consent (player-made rooms only). */
   rewindAllowed?: boolean;
   /** Steps of the current game a rewind can go back before, oldest first; public descriptions only. */
