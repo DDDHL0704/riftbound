@@ -16,6 +16,7 @@ internal static class RankedLadderSqlAcceptance
         var voidRoom = "SQL-VOID-" + suffix;
         var drawVoidRoom = "SQL-DRAW-VOID-" + suffix;
         var drawKeepRoom = "SQL-DRAW-KEEP-" + suffix;
+        var afterDrawRoom = "SQL-AFTER-DRAW-" + suffix;
         var renameRaceRoom = "SQL-VOID-RENAME-" + suffix;
         var boostRooms = Enumerable.Range(1, 5).Select(index => $"SQL-BOOST-{index}-" + suffix).ToArray();
         var voidAlice = "void-alice-" + suffix;
@@ -183,10 +184,15 @@ internal static class RankedLadderSqlAcceptance
             Check(fifth is { RatingSuppressedReason: null }
                 && fifth.Players.Single(player => player.PlayerId == boostAlice).RatingChange?.Delta != 0,
                 "Beijing midnight did not reset the daily ranked opponent count");
+            Check(await results.VoidMatchAsync(boostRooms[0], "daily limit report", "admin-" + suffix, default)
+                && (await results.GetMatchResultAsync(boostRooms[3], default)) is { RatingSuppressedReason: "DAILY_OPPONENT_LIMIT" } kept
+                && kept.Players.All(player => player.RatingChange is { Delta: 0 }),
+                "PostgreSQL recalculated a settled daily limit after a void");
 
             await results.RecordFinalMatchResultAsync(new(voidRoom,
                 [new(voidAlice, "P1", 8, true, "LEGEND-VOID-A"), new(voidBob, "P2", 0, false, "LEGEND-VOID-B")], voidAlice,
                 DateTimeOffset.Parse("2026-12-13T12:00:00Z"), MatchModes.Ranked), default);
+            var voidAliceOrder = (await results.GetStandingAsync("2026-12", voidAlice, default)).ReachedOrder;
             var audit = new PostgresAdminAuditStore(dataSource);
             Check(await results.VoidMatchAsync(voidRoom, "verified report", "admin-" + suffix, default),
                 "PostgreSQL did not void the ranked match");
@@ -195,7 +201,9 @@ internal static class RankedLadderSqlAcceptance
             var voided = await results.GetMatchResultAsync(voidRoom, default);
             Check(voided is { Voided: true, VoidReason: "verified report", VoidedBy: var voidActor }
                 && voidActor == "admin-" + suffix
-                && (await results.GetStandingAsync("2026-12", voidAlice, default)) is { Rating: LadderRules.StartingRating, Games: 0, Rank: null }
+                && (await results.GetStandingAsync("2026-12", voidAlice, default)) is
+                    { Rating: LadderRules.StartingRating, Games: 0, Rank: null } rolledBack
+                && rolledBack.ReachedOrder == voidAliceOrder
                 && (await results.GetStandingAsync("2026-12", voidBob, default)) is { Rating: LadderRules.StartingRating, Games: 0, Rank: null },
                 "PostgreSQL void did not restore both standings or preserve its audit fields");
             Check(await results.GetPlayerMatchStatsAsync(voidAlice, default)
@@ -204,6 +212,10 @@ internal static class RankedLadderSqlAcceptance
                 && (await results.ListLeaderboardAsync(100, default)).All(entry => entry.PlayerId != voidAlice && entry.PlayerId != voidBob)
                 && (await results.ListMatchResultsForPlayerAsync(voidAlice, 10, default)) is [{ Voided: true }],
                 "PostgreSQL counted a voided match in player stats or hid its voided history receipt");
+            var decemberWindow = LadderRules.GetSeasonWindow("2026-12")!;
+            Check((await results.GetLegendStatsAsync(decemberWindow, default)).Legends.All(legend => legend.LegendCardNo != "LEGEND-VOID-A")
+                && (await results.ListLegendMatchesAsync(decemberWindow, ["LEGEND-VOID-A"], 10, default)).Count == 0,
+                "PostgreSQL included a voided result in home legend stats");
             Check(!(await results.GetLadderAsync(LadderRules.SeasonAt(DateTimeOffset.Parse("2026-12-13T12:00:00Z")),
                     100, voidAlice, default)).Entries.Any(entry => entry.PlayerId == voidAlice),
                 "PostgreSQL kept players with only voided ranked games on the ladder");
@@ -235,6 +247,12 @@ internal static class RankedLadderSqlAcceptance
                 && drawCarolStanding is { Games: 1, Wins: 0, Losses: 0, Rank: not null }
                 && drawPlayersAfter.SequenceEqual([drawAlice, drawCarol]),
                 "Voiding a PostgreSQL draw added a loss, kept an ineligible player, or changed an equal-rating order");
+            await results.RecordFinalMatchResultAsync(new(afterDrawRoom,
+                [new(drawAlice, "P1", 0, false), new(drawCarol, "P2", 8, true)], drawCarol,
+                drawAt.AddSeconds(2), MatchModes.Ranked), default);
+            Check(await results.VoidMatchAsync(drawKeepRoom, "second draw report", "admin-" + suffix, default)
+                && (await results.GetStandingAsync("2026-12", drawAlice, default)).Losses == 1,
+                "Voiding a PostgreSQL draw removed an unrelated loss");
 
             Check((await identities.RegisterAsync(renameLoser, PlayerKeyHasher.Hash("void-race-account"), default))
                     == PlayerIdentityStatus.Registered
@@ -261,7 +279,7 @@ internal static class RankedLadderSqlAcceptance
         finally
         {
             await using var cleanup = dataSource.CreateCommand("""
-                delete from matches where match_id in (@room, @legacy, @rewind, @void, @draw_void, @draw_keep, @rename_race)
+                delete from matches where match_id in (@room, @legacy, @rewind, @void, @draw_void, @draw_keep, @after_draw, @rename_race)
                     or match_id = any(@boost_rooms);
                 delete from ladder_standings where player_id in (@alice, @bob, @renamed, @void_alice, @void_bob,
                     @draw_alice, @draw_bob, @draw_carol, @rename_loser, @rename_loser_after, @rename_winner,
@@ -279,6 +297,7 @@ internal static class RankedLadderSqlAcceptance
             cleanup.Parameters.AddWithValue("void", voidRoom);
             cleanup.Parameters.AddWithValue("draw_void", drawVoidRoom);
             cleanup.Parameters.AddWithValue("draw_keep", drawKeepRoom);
+            cleanup.Parameters.AddWithValue("after_draw", afterDrawRoom);
             cleanup.Parameters.AddWithValue("rename_race", renameRaceRoom);
             cleanup.Parameters.AddWithValue("boost_rooms", boostRooms);
             cleanup.Parameters.AddWithValue("void_alice", voidAlice);
@@ -309,12 +328,13 @@ internal static class RankedLadderSqlAcceptance
             }
 
             var renameTask = identities.RenameAsync(renameLoser, renameLoserAfter, default).AsTask();
-            var renameWaiting = await WaitForBlockedQueryAsync(
+            var renamePid = await WaitForBlockedQueryAsync(
                 "update player_identity set handle=", blockingPid);
-            Check(renameWaiting && !renameTask.IsCompleted,
-                "PostgreSQL rename did not reach the reserved target while holding its source account lock");
+            if (renamePid is null || renameTask.IsCompleted)
+                throw new InvalidOperationException(
+                    "PostgreSQL rename did not reach the reserved target while holding its source account lock");
             var voidTask = results.VoidMatchAsync(renameRaceRoom, "rename race", "admin-" + suffix, default).AsTask();
-            Check(await WaitForBlockedQueryAsync("select handle from player_identity", blockingPid)
+            Check(await WaitForBlockedQueryAsync("select handle from player_identity", renamePid.Value) is not null
                 && !voidTask.IsCompleted,
                 "PostgreSQL void did not wait for a participant account rename");
 
@@ -324,24 +344,23 @@ internal static class RankedLadderSqlAcceptance
             Check(await voidTask, "PostgreSQL void failed after a participant was renamed");
         }
 
-        async Task<bool> WaitForBlockedQueryAsync(string queryPrefix, int blockerPid)
+        async Task<int?> WaitForBlockedQueryAsync(string queryPrefix, int blockerPid)
         {
             for (var attempt = 0; attempt < 300; attempt++)
             {
                 await using var waiting = dataSource.CreateCommand("""
-                    select exists (
-                        select 1 from pg_stat_activity activity
-                        where activity.wait_event_type = 'Lock'
-                          and activity.query like @query_prefix || '%'
-                          and @blocking_pid = any(pg_blocking_pids(activity.pid))
-                    );
+                    select activity.pid from pg_stat_activity activity
+                    where activity.wait_event_type = 'Lock'
+                      and activity.query like @query_prefix || '%'
+                      and @blocking_pid = any(pg_blocking_pids(activity.pid))
+                    limit 1;
                     """);
                 waiting.Parameters.AddWithValue("query_prefix", queryPrefix);
                 waiting.Parameters.AddWithValue("blocking_pid", blockerPid);
-                if ((bool)(await waiting.ExecuteScalarAsync() ?? false)) return true;
+                if (await waiting.ExecuteScalarAsync() is int pid) return pid;
                 await Task.Delay(10);
             }
-            return false;
+            return null;
         }
 
         InMemoryMatchSessionRegistry Registry() => new(new CoreRuleEngine(), new PostgresMatchJournal(dataSource),

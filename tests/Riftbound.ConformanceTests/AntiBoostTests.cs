@@ -26,6 +26,9 @@ public sealed class AntiBoostTests
         Assert.Equal("DAILY_OPPONENT_LIMIT", firstThree[3].RatingSuppressedReason);
         Assert.All(firstThree[3].Players, player => Assert.Equal("DAILY_OPPONENT_LIMIT", player.RatingChange!.SuppressedReason));
         Assert.Equal(4, (await store.GetStandingAsync("2026-12", "alice", default)).Games);
+        Assert.True(await store.VoidMatchAsync("1", "review", "admin", default));
+        Assert.All((await store.GetMatchResultAsync("4", default))!.Players,
+            player => Assert.Equal(0, player.RatingChange!.Delta));
 
         clock.Advance(TimeSpan.FromSeconds(10));
         var nextDay = await FinishAsync("5", "alice", "bob", clock.GetUtcNow(), store);
@@ -41,6 +44,7 @@ public sealed class AntiBoostTests
         var match = await FinishAsync("void-room", "alice", "bob", clock.GetUtcNow(), store);
         var audit = new InMemoryAdminAuditStore(clock);
         await audit.RecordAsync("void-match", "admin", match.RoomId, "verified report", default);
+        var aliceOrder = (await store.GetStandingAsync("2026-12", "alice", default)).ReachedOrder;
 
         Assert.True(await store.VoidMatchAsync(match.RoomId, "verified report", "admin", default));
         Assert.True(await store.VoidMatchAsync(match.RoomId, "retry reason", "other-admin", default));
@@ -51,12 +55,16 @@ public sealed class AntiBoostTests
         Assert.Equal(0, (await store.GetStandingAsync("2026-12", "alice", default)).Rating - LadderRules.StartingRating);
         Assert.Equal(0, (await store.GetStandingAsync("2026-12", "bob", default)).Rating - LadderRules.StartingRating);
         Assert.Equal(0, (await store.GetStandingAsync("2026-12", "alice", default)).Games);
+        Assert.Equal(aliceOrder, (await store.GetStandingAsync("2026-12", "alice", default)).ReachedOrder);
         Assert.Null((await store.GetStandingAsync("2026-12", "alice", default)).Rank);
         Assert.Empty(await store.ListLeaderboardAsync(10, default));
         Assert.Empty((await store.GetLadderAsync(LadderRules.SeasonAt(clock.GetUtcNow()), 10, null, default)).Entries);
         Assert.Equal(new PlayerMatchStatsRecord("alice", 0, 0, 0, 0),
             await store.GetPlayerMatchStatsAsync("alice", default));
         Assert.Empty(await store.ListPlayerLegendsAsync("alice", default));
+        var window = LadderRules.GetSeasonWindow("2026-12")!;
+        Assert.Equal(0, (await store.GetLegendStatsAsync(window, default)).TotalMatches);
+        Assert.Empty(await store.ListLegendMatchesAsync(window, ["LEGEND-A"], 10, default));
         Assert.True(Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default)).Voided);
         var auditRow = Assert.Single(await audit.ListAsync(10, default));
         Assert.Equal(("void-match", "admin", match.RoomId, "verified report"),
@@ -89,6 +97,10 @@ public sealed class AntiBoostTests
         var after = (await store.GetLadderAsync(LadderRules.SeasonAt(now), 10, null, default)).Entries
             .Select(entry => entry.PlayerId).ToArray();
         Assert.Equal(new[] { "alice", "carol" }, after);
+
+        await FinishAsync("loss-ac", "carol", "alice", now.AddSeconds(2), store);
+        Assert.True(await store.VoidMatchAsync("draw-ac", "report", "admin", default));
+        Assert.Equal(1, (await store.GetStandingAsync("2026-12", "alice", default)).Losses);
     }
 
     [Fact]
@@ -115,7 +127,7 @@ public sealed class AntiBoostTests
         DateTimeOffset finished, InMemoryMatchResultStore store)
     {
         await store.RecordFinalMatchResultAsync(new MatchResultRecord(room,
-            [new(winner, "P1", 8, true), new(loser, "P2", 0, false)], winner, finished, MatchModes.Ranked), default);
+            [new(winner, "P1", 8, true, "LEGEND-A"), new(loser, "P2", 0, false, "LEGEND-B")], winner, finished, MatchModes.Ranked), default);
         return (await store.GetMatchResultAsync(room, default))!;
     }
 

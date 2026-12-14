@@ -29,6 +29,9 @@ public sealed partial class GameHubJoinTests
             rankedQueue: queue, clock: clock);
         Assert.True((await hub.SignIn("alice", key)).Authenticated);
 
+        await store.RecordFinalMatchResultAsync(new("ranked-void", [new("alice", "P1", 8, true), new("bob", "P2", 0, false)],
+            "alice", clock.GetUtcNow().AddSeconds(2), MatchModes.Ranked), default);
+        Assert.True(await store.VoidMatchAsync("ranked-void", "review", "admin", default));
         var locked = await hub.EnqueueRankedMatchmaking("alice");
         Assert.Equal(MatchmakingStates.Rejected, locked.State);
         Assert.Equal(ErrorCodes.RankedLocked, locked.ErrorCode);

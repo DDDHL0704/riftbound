@@ -58,22 +58,14 @@ public sealed partial class InMemoryMatchResultStore
         return ValueTask.FromResult(result?.Players.FirstOrDefault(player => player.PlayerId != playerId)?.PlayerId);
     }
 
-    private IEnumerable<LadderStanding> RankedStandings(string season)
-    {
-        var eligible = resultsByRoom.Values
-            .Where(result => result.Mode == MatchModes.Ranked && !result.Voided)
-            .SelectMany(result => result.Players)
-            .Where(player => player.RatingChange?.Season == season)
-            .Select(player => player.PlayerId)
-            .ToHashSet(StringComparer.Ordinal);
-        return LadderRules.OrderStandings(standings.Values.Where(standing =>
-                standing.Season == season && eligible.Contains(standing.PlayerId)))
+    private IEnumerable<LadderStanding> RankedStandings(string season) =>
+        LadderRules.OrderStandings(standings.Values.Where(standing =>
+                standing.Season == season && standing.Games > 0))
             .Select((standing, index) => standing with
             {
                 Rank = index + 1,
                 AvatarCardNo = avatars.GetValueOrDefault(standing.PlayerId)
             });
-    }
 
     private LadderStanding FindStanding(string season, string playerId)
     {

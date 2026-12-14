@@ -14,9 +14,6 @@ public static class MatchModes
 public static class LadderRules
 {
     public const int StartingRating = 1000;
-    public const string StandingOrderSql = "s.rating desc, s.reached_order, s.player_id collate \"C\"";
-    public const string StandingTiePrecedesSql =
-        "(r.reached_order < s.reached_order or (r.reached_order = s.reached_order and r.player_id collate \"C\" < s.player_id collate \"C\"))";
     private static readonly TimeSpan BeijingOffset = TimeSpan.FromHours(8);
 
     public static IOrderedEnumerable<LadderStanding> OrderStandings(IEnumerable<LadderStanding> standings) =>
