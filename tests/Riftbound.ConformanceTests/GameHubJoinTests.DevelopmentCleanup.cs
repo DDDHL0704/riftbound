@@ -332,6 +332,51 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.ServerBusy, error.Code);
     }
 
+    [Theory]
+    [InlineData("create")]
+    [InlineData("join")]
+    [InlineData("reconnect")]
+    public async Task SwitchingRoomsClosesTheSoloWaitingRoomOnTheOtherPage(string action)
+    {
+        var setup = new CleanupFixture();
+        var directory = new InMemoryPublicMatchDirectory(() => DateTimeOffset.UtcNow, setup.Connections);
+        var groups = new RecordingGroupManager();
+        var firstClients = new RecordingHubClients();
+        var first = Connect("first-page", firstClients);
+        Assert.True((await first.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        var oldRoom = Assert.IsType<CreatePublicMatchResultDto>(await first.CreatePublicMatch("alice")).Match.RoomId;
+
+        var secondClients = new RecordingHubClients(group =>
+            groups.Added.Contains(("first-page", group)) && !groups.Removed.Contains(("first-page", group))
+                ? firstClients.CallerClient : new RecordingGameClient());
+        var second = Connect("second-page", secondClients);
+        Assert.True((await second.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+
+        const string destination = "DESTINATION";
+        if (action == "create")
+            Assert.NotNull(await second.CreatePublicMatch("alice"));
+        else if (action == "join")
+            await second.JoinRoom(destination, "alice");
+        else
+        {
+            var session = await setup.Registry.GetOrCreatePlayerRoomAsync(destination, default);
+            var seat = await session.EnsurePlayerAsync("alice", default);
+            await second.Reconnect(destination, "alice", seat.ReconnectToken);
+        }
+
+        Assert.Equal(new RoomClosedDto(oldRoom, "你在另一个页面进了别的房间，这个房间已关闭。"),
+            Assert.Single(firstClients.CallerClient.RoomClosedMessages));
+        Assert.Empty(secondClients.CallerClient.RoomClosedMessages);
+        Assert.NotEqual(oldRoom, Assert.Single(secondClients.CallerClient.JoinedMessages).RoomId);
+        Assert.Null(await setup.Registry.FindAsync(oldRoom, default));
+        Assert.Empty(setup.Connections.ConnectionIdsInRoom(oldRoom));
+        Assert.Contains(("first-page", "room:" + oldRoom), groups.Removed);
+
+        GameHub Connect(string connectionId, RecordingHubClients clients) =>
+            CreateHub(clients, groups, connectionId, setup.Registry,
+                playerIdentity: setup.Identity, playerConnections: setup.Connections, publicMatches: directory);
+    }
+
     [Fact]
     public async Task FailedDestinationJoinLeavesClosedSoloRoomAndPlayerUnseated()
     {

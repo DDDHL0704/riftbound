@@ -237,6 +237,14 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
         lock (gate) return connections.Where(pair => pair.Value.RoomId == normalized).Select(pair => pair.Key).ToArray();
     }
 
+    public string[] RoomIdsFor(string playerId)
+    {
+        var normalized = PlayerIdentityService.NormalizeHandle(playerId);
+        lock (gate)
+            return connections.Values.Where(connection => connection.PlayerId == normalized)
+                .Select(connection => connection.RoomId).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+    }
+
     public bool IsRegisteredConnection(string connectionId)
     {
         lock (gate) return connections.ContainsKey(connectionId);
