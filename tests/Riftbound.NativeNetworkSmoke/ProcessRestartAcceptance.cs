@@ -198,12 +198,6 @@ internal static class ProcessRestartAcceptance
     {
         var checkpoint = JsonSerializer.Deserialize<MatchedLobbyCheckpoint>(
             await File.ReadAllTextAsync(checkpointPath, ct), Json)!;
-        await using var entered = NewHub(url);
-        var enteredMessages = Listen(entered);
-        await Authenticate(entered, "SignIn", checkpoint.EnteredPlayer, checkpoint.EnteredKey, ct);
-        await entered.InvokeAsync("Reconnect", checkpoint.Room, checkpoint.EnteredPlayer, checkpoint.EnteredToken, ct);
-        await ReadJoinedTokenAsync(enteredMessages, checkpoint.Room, checkpoint.EnteredPlayer, MessageType.RECONNECT, ct);
-
         await using (var unentered = NewHub(url))
         {
             var unenteredMessages = Listen(unentered);
@@ -212,6 +206,12 @@ internal static class ProcessRestartAcceptance
             Check(replay.RoomId == checkpoint.Room && replay.OpponentPlayerId == checkpoint.EnteredPlayer
                 && replay.PlayerSession?.PlayerId == checkpoint.UnenteredPlayer,
                 "The restored MATCHED receipt did not identify the signed-in player's original seat.");
+            await using var entered = NewHub(url);
+            var enteredMessages = Listen(entered);
+            await Authenticate(entered, "SignIn", checkpoint.EnteredPlayer, checkpoint.EnteredKey, ct);
+            await entered.InvokeAsync("Reconnect", checkpoint.Room, checkpoint.EnteredPlayer, checkpoint.EnteredToken, ct);
+            await ReadJoinedTokenAsync(enteredMessages, checkpoint.Room, checkpoint.EnteredPlayer, MessageType.RECONNECT, ct);
+
             await unentered.InvokeAsync("Reconnect", checkpoint.Room, checkpoint.UnenteredPlayer,
                 replay.PlayerSession!.ReconnectToken, ct);
             await ReadJoinedTokenAsync(unenteredMessages, checkpoint.Room, checkpoint.UnenteredPlayer, MessageType.RECONNECT, ct);
