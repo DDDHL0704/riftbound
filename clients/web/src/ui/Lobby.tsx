@@ -1,3 +1,4 @@
+import { AdminPage } from "./Admin";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { client, isQuickRoom, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
@@ -13,14 +14,16 @@ import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
 import type { Level } from "../ai/policy";
 import { CitySetup } from "./CitySetup";
 import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
-import { sameAsSubmitted } from "../game/matchDeck";
+import { sameAsSubmitted, sameCards } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 import { chosenDeckId, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
-import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords } from "./Profile";
+import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords, type Friendship } from "./Profile";
 import { DailyCard } from "./DailyCard";
 import { Gallery } from "./Gallery";
 import { DeckLibrary } from "./DeckLibrary";
+import { DeckPlaza } from "./DeckPlaza";
 import { resetGuide, SettingsPanel } from "./Guide";
+import { LegendMeta, LobbyNotices } from "./Notices";
 import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile } from "../game/types";
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel } from "./Social";
@@ -64,16 +67,26 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [mixing, setMixing] = useState(false);
   const [mix, setMix] = useState<Record<string, number>>({});
   const [packCount, setPackCount] = useState(OFFICIAL_PACKS);
-  // Bumped after the player changes their picture, so the header and the ladder read it again.
+  // Bumped when the header and the ladder should be read again: the player changed their picture, a game ended
+  // somewhere, or the lobby came back into view.
   const [version, setVersion] = useState(0);
   const records = useLobbyRecords(state.server, state.handle, version);
+  useLadderPulse(state, () => setVersion((v) => v + 1));
   const [viewing, setViewing] = useState<string | null>(null);
+  // The friend whose conversation the social column shows instead of the lobby chat.
+  const [talking, setTalking] = useState<string | null>(null);
   // The deck the player brings to a quick match, a room or practice; rooms start with it (see SetupScreen).
   const { all: decks, loaded } = useAllDecks(state.server);
   const [deckId, setDeckId] = useState(chosenDeckId);
   const [editing, setEditing] = useState<CustomDeck | null>(null);
-  // The card gallery and the deck library replace the lobby while open; settings open over it.
-  const [view, setView] = useState<"lobby" | "gallery" | "decks">("lobby");
+  // The card gallery, the deck library, the plaza and the admin page replace the lobby while open; settings open over it.
+  const [view, setView] = useState<"lobby" | "gallery" | "decks" | "plaza" | "admin">("lobby");
+  const shown = useRef(view);
+  useEffect(() => {
+    // Back from the gallery or the decks, ranked games may have finished meanwhile.
+    if (view === "lobby" && shown.current !== "lobby") setVersion((v) => v + 1);
+    shown.current = view;
+  }, [view]);
   const [settings, setSettings] = useState(false);
   const [importing, setImporting] = useState(false);
   // A deck that is gone (deleted, or never chosen) falls back to the first one that can be played.
@@ -158,6 +171,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       />
     );
   if (view === "gallery") return <Gallery onClose={() => setView("lobby")} />;
+  if (view === "plaza") return <DeckPlaza server={state.server} handle={state.handle} onClose={() => setView("lobby")} />;
+  if (view === "admin" && state.admin) return <AdminPage onClose={() => setView("lobby")} />;
   if (view === "decks")
     return (
       <DeckLibrary
@@ -183,6 +198,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <nav className="lobby__nav">
             <button onClick={() => setView("gallery")}>卡牌图鉴</button>
             <button onClick={() => setView("decks")}>我的卡组</button>
+            <button onClick={() => setView("plaza")}>卡组广场</button>
+            {state.admin && <button onClick={() => setView("admin")}>管理</button>}
             <span className="lobby__settings">
               <button
                 aria-expanded={settings}
@@ -193,11 +210,12 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               >
                 设置
               </button>
-              {settings && <SettingsPanel onClose={() => setSettings(false)} />}
+              {settings && <SettingsPanel account onClose={() => setSettings(false)} />}
             </span>
           </nav>
           <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
         </header>
+        <LobbyNotices server={state.server} />
         <Unfinished handle={state.handle} disabled={matching} />
         {rooms.length > 0 && (
           <ul className="rooms">
@@ -249,7 +267,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </button>
               </>
             ) : (
-              <button className="btn btn--primary tray__go" disabled={blocked} onClick={() => void client.rankedMatch()}>
+              <button className="btn btn--primary tray__go" disabled={blocked} onClick={() => deck && void client.rankedMatch(deck)}>
                 开始排位
               </button>
             )}
@@ -266,7 +284,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </button>
               </>
             ) : (
-              <button className="btn btn--primary tray__go" disabled={blocked} onClick={() => void client.quickMatch()}>
+              <button className="btn btn--primary tray__go" disabled={blocked} onClick={() => deck && void client.quickMatch(deck)}>
                 开始匹配
               </button>
             )}
@@ -387,9 +405,10 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             </div>
           )}
           <DailyCard />
+          <LegendMeta server={state.server} />
         </div>
       </div>
-      <SocialPanel state={state} onOpen={setViewing} />
+      <SocialPanel state={state} onOpen={setViewing} talking={talking} onTalk={setTalking} />
       </div>
       {viewing && (
         <ProfileSheet
@@ -397,6 +416,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           server={state.server}
           handle={viewing}
           own={viewing === state.handle}
+          friendship={friendship(state, viewing)}
+          onTalk={() => {
+            setTalking(viewing);
+            setViewing(null);
+          }}
           onClose={() => setViewing(null)}
           onChanged={() => setVersion((v) => v + 1)}
         />
@@ -506,6 +530,35 @@ function Me({ handle, profile, onOpen }: { handle: string; profile: PlayerProfil
         退出登录
       </button>
     </div>
+  );
+}
+
+/**
+ * Calls back shortly after anyone online leaves a game, so a player waiting in the lobby sees the ladder move when
+ * friends finish a ranked match (AUD-012). Presence does not say which games were ranked; reading the ladder again
+ * is cheap. The wait gives the server time to settle the ratings, and games ending together make one read.
+ */
+function useLadderPulse(state: ClientState, onEnded: () => void) {
+  const playing = useRef<Set<string>>(new Set());
+  const timer = useRef<number | null>(null);
+  const callback = useRef(onEnded);
+  callback.current = onEnded;
+  useEffect(() => {
+    if (!state.online) return;
+    const now = new Set(state.online.filter((p) => p.status === "IN_MATCH").map((p) => p.handle));
+    const ended = [...playing.current].some((h) => !now.has(h));
+    playing.current = now;
+    if (ended && timer.current === null)
+      timer.current = window.setTimeout(() => {
+        timer.current = null;
+        callback.current();
+      }, 2000);
+  }, [state.online]);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
   );
 }
 
@@ -692,10 +745,13 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   const canReady = Boolean(enabledCandidate(prompt, "READY"));
   const canUnready = Boolean(enabledCandidate(prompt, "UNREADY"));
   const deck = all.find((d) => d.id === deckId);
-  // Fetch the chosen deck's art while the player is still in setup, so the table opens fully drawn.
+  // A quick or ranked room is seated with the deck queued in the lobby (#1096); it cannot change, only ready.
+  const queued = snapshot?.queuedDeck ?? null;
+  // Fetch the deck's art while the player is still in setup, so the table opens fully drawn.
+  const playing = queued ?? deck;
   useEffect(() => {
-    if (deck) preloadArt([deck.legendCardNo, deck.championCardNo, ...deck.battlefields, ...deck.mainDeck, ...deck.runeDeck]);
-  }, [deck]);
+    if (playing) preloadArt([playing.legendCardNo, playing.championCardNo, ...playing.battlefields, ...playing.mainDeck, ...playing.runeDeck]);
+  }, [playing]);
   // Best-of-three (tournament 401.3): one deck is registered for the match; between games only the play order,
   // this game's battlefield and, after a decided game, sideboard swaps change.
   const series = snapshot?.series ?? null;
@@ -707,12 +763,16 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   // Until READY the server takes another deck (#742): a different pick reads "改用此卡组" and must be sent before readying.
   const submitted = Boolean(me?.deckSubmitted);
   const split = deck && sideboarded ? sideboardSplit(deck) : null;
-  const changed = !submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck });
+  const changed = !queued && (!submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck }));
   const tags = [openingTag(snapshot?.openingRule), bestOf > 1 ? "三局两胜" : null].filter(Boolean).join(" · ");
   // The server's copy of the registered deck wins (sideboard rooms send it); otherwise the deck this browser sent.
-  const registered: PreconstructedDeck | null = setup?.ownDeck
-    ? { id: `${state.roomId}:registered`, name: "", description: "", ...setup.ownDeck, additionalLegendCardNos: setup.ownDeck.additionalLegendCardNos ?? undefined, sideboard: setup.sideboard ?? [] }
-    : submitted && deck && !changed ? deck : null;
+  const registered: PreconstructedDeck | null = queued
+    ? { id: `${state.roomId}:queued`, name: "", description: "", ...queued, additionalLegendCardNos: queued.additionalLegendCardNos ?? undefined, sideboard: queued.sideboard ?? [] }
+    : setup?.ownDeck
+      ? { id: `${state.roomId}:registered`, name: "", description: "", ...setup.ownDeck, additionalLegendCardNos: setup.ownDeck.additionalLegendCardNos ?? undefined, sideboard: setup.sideboard ?? [] }
+      : submitted && deck && !changed ? deck : null;
+  // The queued deck goes by its name in this browser when one of its decks has the same cards.
+  const queuedName = queued && all.find((d) => d.legendCardNo === queued.legendCardNo && sameCards(d, queued))?.name;
   const choosingField = bestOf > 1 && series?.phase === "submitting_decks" && submitted && setup?.stage !== "SIDEBOARD";
 
   const submitDeck = (quiet = false) => {
@@ -829,6 +889,26 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
           canUnready={canUnready}
           pending={state.pending}
         />
+      ) : queued ? (
+        <section className="setup__body">
+          <div className="setup__pick">
+            <h2>{queuedName || "入队时的卡组"}</h2>
+            <div className="setup__actions">
+              {canReady && (
+                <button className="btn btn--primary" disabled={state.pending} onClick={() => void client.submit({ cmdType: "READY" })}>
+                  准备开战
+                </button>
+              )}
+              {canUnready && (
+                <button className="btn btn--ghost" disabled={state.pending} onClick={() => void client.submit({ cmdType: "UNREADY" })}>
+                  取消准备
+                </button>
+              )}
+              {!canReady && !canUnready && <p className="muted">{prompt?.reason ?? "等待服务器…"}</p>}
+            </div>
+          </div>
+          <DeckPreview deck={registered!} />
+        </section>
       ) : (
       <section className="setup__body">
         <div className="setup__pick">
@@ -925,4 +1005,13 @@ function PracticeTray({ server, disabled, hidden }: { server: string; disabled: 
       </button>
     </div>
   );
+}
+
+/** Where this player stands with another: undefined on a server without friends. */
+function friendship(state: ClientState, handle: string): Friendship | undefined {
+  if (!state.friends) return undefined;
+  if (state.friends.some((f) => f.handle === handle)) return "friend";
+  if (state.friendRequests.incoming.includes(handle)) return "asking";
+  if (state.friendRequests.outgoing.includes(handle)) return "asked";
+  return "none";
 }

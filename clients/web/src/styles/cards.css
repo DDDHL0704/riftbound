@@ -30,6 +30,8 @@
 .card {
   position: absolute;
   inset: 0;
+  /* A long press opens the card large (CardZoom), not the system callout. */
+  -webkit-touch-callout: none;
   padding: 0;
   border: 0;
   border-radius: var(--radius-card);

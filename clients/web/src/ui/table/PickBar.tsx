@@ -4,6 +4,7 @@ import { choiceObjectIds, detailAt, manaCostAt, type ActionStep, type ObjectActi
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import type { PointedLink } from "./hooks";
+import { Coach, useFirstTip } from "../Guide";
 import { boonSteppers, isReductionChoice, neededPower, neededPowerColor, offeredCosts, payingRecycles, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
 
 type PickBarProps = {
@@ -134,6 +135,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
   const havePower = providedPower(pick, pick.sel.optionalCosts);
   const powerColor = neededPowerColor(pick);
   const recycles = needPower > 0 ? payingRecycles(pick) : [];
+  const [tip, dismissTip] = useFirstTip("recycle", !step && recycles.length > 0);
   // While it fades out after the prompt changed, its choices belong to a prompt that is gone.
   const leaving = !useIsPresent();
   // The bar sits over the opponent's row; when a card to pick is under it there, it moves down above
@@ -227,6 +229,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
                   : `需回收符文支付 ${needPower} ${powerColor}符能 · 已选 ${havePower}`}
               </p>
             ) : null}
+            {tip && <Coach text="这张牌还要符能：勾选下面的符文把它回收，每枚得 1 点它颜色的符能。" onClose={dismissTip} />}
             {pick.action.variablePower && (
               <VariablePower prefix={pick.action.variablePower} chosen={pick.sel.optionalCosts} onChange={onSetCosts} />
             )}

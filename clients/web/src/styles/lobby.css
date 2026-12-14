@@ -484,3 +484,39 @@
     animation: none;
   }
 }
+
+/* Announcements over the lobby: the server's words, newest first, each put away for good with ✕. */
+.notices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.notices li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: baseline;
+  gap: 14px;
+  padding: 12px 14px 12px 18px;
+  border: 1px solid rgba(240, 181, 74, 0.35);
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(240, 181, 74, 0.1), rgba(30, 24, 48, 0.88) 40%);
+}
+.notices p {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+.notices__close {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 4px;
+}
+.notices__close:hover,
+.notices__close:focus-visible {
+  color: var(--text);
+}

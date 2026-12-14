@@ -15,6 +15,7 @@ import { TEMPO_ACTIONS } from "./Overlay";
 import { MatchTime } from "./table/Clock";
 import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
+import { ReportPanel } from "./Account";
 import { Cheatsheet } from "./Cheatsheet";
 import { useFullscreen } from "./table/hooks";
 import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./table/shortcuts";
@@ -129,7 +130,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   useShortcutLayer(confirmSurrender && snapshot.timing.roomStatus === "IN_PROGRESS", cancelSurrender);
   // The tour opens once per browser on the first table; both can be reopened from the footer.
   // It waits until the opening hands are settled, so it never covers the mulligan.
-  const [panel, setPanel] = useState<"settings" | "guide" | "settings-guide" | "rewind" | "help" | "search" | null>(null);
+  const [panel, setPanel] = useState<"settings" | "guide" | "settings-guide" | "rewind" | "help" | "search" | "report" | null>(null);
   const settingsOpen = panel === "settings" || panel === "settings-guide";
   const canRewind = canRequestRewind(snapshot, prompt);
   useShortcutLayer(panel === "rewind" && canRewind, () => setPanel(null));
@@ -280,7 +281,8 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
             回退
           </button>
         )}
-        {settingsOpen && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("settings-guide")} />}
+        {settingsOpen && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("settings-guide")} onReport={() => setPanel("report")} />}
+        {panel === "report" && <ReportPanel onClose={() => setPanel(null)} />}
         {panel === "rewind" && canRewind && <RewindPicker snapshot={snapshot} meId={meId} onClose={() => setPanel(null)} />}
         {(panel === "guide" || panel === "settings-guide") && (
           <TableGuide onClose={() => setPanel(panel === "settings-guide" ? "settings" : null)} />

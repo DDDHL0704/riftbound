@@ -2,7 +2,7 @@ import type { MouseEvent } from "react";
 import { cardInfo, cardName } from "../game/cards";
 import type { GameObject } from "../game/types";
 import { Art } from "./Art";
-import type { CardMark, HoverHandler } from "./Card";
+import { holdToRead, type CardMark, type HoverHandler } from "./Card";
 
 type Props = {
   object: GameObject;
@@ -39,6 +39,7 @@ export function GearTag({ object, marks = [], badge, onClick, onHover }: Props) 
       aria-label={`装备 ${name}${object.isExhausted ? "（已横置）" : ""}`}
       onMouseEnter={(e) => onHover?.(object.cardNo ?? null, object, e.currentTarget.getBoundingClientRect())}
       onMouseLeave={() => onHover?.(null)}
+      {...holdToRead(object.cardNo, object)}
     >
       <span className="gear-tag__art">{info?.image && <Art src={info.image} lazy fallback={null} />}</span>
       <span className="gear-tag__name">{name}</span>
