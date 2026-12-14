@@ -223,6 +223,9 @@ public sealed partial class GameHubJoinTests
 
     private sealed class BlockingAccountDeckStore(IAccountDeckStore inner) : IAccountDeckStore
     {
+        public ValueTask<DeckDto?> FindAsync(string accountHandle, string deckId, CancellationToken cancellationToken) =>
+            inner.FindAsync(accountHandle, deckId, cancellationToken);
+
         public TaskCompletionSource SaveStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource AllowSave { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 

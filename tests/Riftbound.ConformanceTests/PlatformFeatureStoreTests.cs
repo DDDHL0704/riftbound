@@ -132,7 +132,8 @@ public sealed class PlatformFeatureStoreTests
             "friends.player_id", "friends.handle",
             "issue_reports.reporter", "issue_reports.resolved_by", "ladder_standings.player_id",
             "match_players.player_id", "match_result_players.player_id", "match_results.winner_player_id",
-            "matches.winner_player_id", "player_avatars.player_id", "player_identity.handle", "snapshots.player_id"
+            "matches.winner_player_id", "player_avatars.player_id", "player_identity.handle",
+            "published_decks.account_handle", "snapshots.player_id"
         };
         Assert.Equal(expectedColumns.Order(StringComparer.Ordinal), playerNameColumns.Order(StringComparer.Ordinal));
 
