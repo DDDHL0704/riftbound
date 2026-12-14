@@ -99,12 +99,13 @@
 .login__panel {
   display: grid;
   gap: 28px;
-  animation: login-panel-in 0.8s var(--ease-out) 0.25s backwards;
+  /* Visible from the first frame: the name field has focus at once, so typed letters must show (AUD-070).
+     Only the illustration fades in; the form just settles. */
+  animation: login-panel-in 0.6s var(--ease-out);
 }
 @keyframes login-panel-in {
   from {
-    opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(12px);
   }
 }
 .login__title {

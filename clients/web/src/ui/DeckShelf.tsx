@@ -3,25 +3,15 @@ import { client } from "../net/client";
 import { cardInfo } from "../game/cards";
 import { deckProblems, exportDeck, parseDeck, saveDeck, useCustomDecks, type CustomDeck } from "../game/decks";
 import { copyText } from "./RoomCode";
+import { loadPreconstructed } from "../game/preconstructed";
 import type { PreconstructedDeck } from "../game/types";
-
-// Fetched once per server address and shared by the lobby, the practice tray and the room setup.
-const fetched = new Map<string, Promise<PreconstructedDeck[]>>();
 
 /** The server's preconstructed decks; `quiet` skips the toast when they cannot be read. */
 export function usePreconstructed(server: string, quiet = false) {
   const [decks, setDecks] = useState<PreconstructedDeck[]>([]);
   useEffect(() => {
     let alive = true;
-    const url = `${server.replace(/\/$/, "")}/decks/preconstructed`;
-    let list = fetched.get(url);
-    if (!list) {
-      list = fetch(url).then((r) => (r.ok ? (r.json() as Promise<PreconstructedDeck[]>) : Promise.reject(new Error(String(r.status)))));
-      // A failed read is tried again next time instead of staying cached.
-      list.catch(() => fetched.delete(url));
-      fetched.set(url, list);
-    }
-    list.then((d) => alive && setDecks(d)).catch(() => alive && !quiet && client.toast("无法读取预组卡组列表"));
+    loadPreconstructed(server).then((d) => alive && setDecks(d)).catch(() => alive && !quiet && client.toast("无法读取预组卡组列表"));
     return () => {
       alive = false;
     };
