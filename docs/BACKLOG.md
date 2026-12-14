@@ -32,7 +32,9 @@
 
 - [ ] 排位限时、掉线判负和双方掉线作废（[#1099](https://github.com/DDDHL0704/riftbound/pull/1099)，分支 `z/ranked-clock`）。
 - [ ] 排位防刷分、管理员作废和封号（[#1100](https://github.com/DDDHL0704/riftbound/pull/1100)，分支 `z/anti-boost`）。
-- [ ] 登录、注册、Hub 和公开 HTTP 频率限制（分支 `z/rate-limits`，待开 PR）。
+- [ ] 登录、注册、Hub 和公开 HTTP 频率限制（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)，分支 `z/rate-limits`）。
+  - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）重复离房或取消匹配仍会取得账号锁并向网页推送 `IDLE`。
+  - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）HTTP `Retry-After` 由独立时间戳估算，跨固定窗口边界时可能接近 60 秒。
 
 ## 卡组对战三局两胜（D 线）
 

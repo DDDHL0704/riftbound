@@ -154,6 +154,50 @@ public sealed partial class GameHubJoinTests
         Assert.False(hub.Context.Items.ContainsKey("riftbound:authenticatedHandle"));
     }
 
+    [Fact]
+    public async Task SigningOutOneTabKeepsAnotherTabsQueueEntryAndItCanStillMatch()
+    {
+        var clock = new RateLimitTestClock();
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var connections = new PlayerConnections();
+        connections.Register("alice-tab-a", "alice");
+        connections.Register("alice-tab-b", "alice");
+        var lobby = new SocialLobby(clock);
+        var aliceClients = new RecordingHubClients();
+        var aliceOtherTabClients = new RecordingHubClients();
+        using (await lobby.EnterAsync(default))
+        {
+            await lobby.ConnectAsync("alice", "alice-tab-a", aliceClients);
+            await lobby.ConnectAsync("alice", "alice-tab-b", aliceOtherTabClients);
+        }
+
+        var quick = new InMemoryMatchmakingQueue(registry, () => "SIGNOUT-OTHER-TAB", connections);
+        var aliceTabA = CreateHub(aliceClients, new RecordingGroupManager(), "alice-tab-a", registry,
+            matchmakingQueue: quick, playerConnections: connections, authenticatedHandle: "alice", socialLobby: lobby);
+        var aliceTabB = CreateHub(aliceOtherTabClients, new RecordingGroupManager(), "alice-tab-b", registry,
+            matchmakingQueue: quick, playerConnections: connections, authenticatedHandle: "alice", socialLobby: lobby);
+        aliceTabA.Context.Items["riftbound:registeredAccount"] = "alice";
+        aliceTabB.Context.Items["riftbound:registeredAccount"] = "alice";
+
+        Assert.Equal(MatchmakingStates.Queued, (await aliceTabA.EnqueueMatchmaking("alice")).State);
+        await aliceTabB.SignOut();
+
+        Assert.False(connections.IsRegisteredConnection("alice-tab-b"));
+        Assert.True(connections.IsRegisteredConnection("alice-tab-a"));
+        Assert.Equal("MATCHMAKING", lobby.Status("alice"));
+
+        connections.Register("bob-tab", "bob");
+        var bobClients = new RecordingHubClients();
+        using (await lobby.EnterAsync(default)) await lobby.ConnectAsync("bob", "bob-tab", bobClients);
+        var bob = CreateHub(bobClients, new RecordingGroupManager(), "bob-tab", registry,
+            matchmakingQueue: quick, playerConnections: connections, authenticatedHandle: "bob", socialLobby: lobby);
+        bob.Context.Items["riftbound:registeredAccount"] = "bob";
+
+        var paired = await bob.EnqueueMatchmaking("bob");
+        Assert.Equal(MatchmakingStates.Matched, paired.State);
+        Assert.Equal("alice", paired.OpponentPlayerId);
+    }
+
     private sealed class RateLimitTestClock : TimeProvider
     {
         private DateTimeOffset utcNow = DateTimeOffset.Parse("2026-12-13T00:00:00Z");
