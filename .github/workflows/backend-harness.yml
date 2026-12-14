@@ -80,6 +80,8 @@ jobs:
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --account-decks-only
       - name: Deck plaza snapshots and match usage in PostgreSQL
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --deck-plaza-only
+      - name: Tournament registrations and standings in PostgreSQL
+        run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --tournament-store-only
       - name: Ranked ladder settlement and recovery in PostgreSQL
         run: dotnet run --project tests/Riftbound.PostgresAcceptance -c Release --no-build -- --ranked-ladder-only
       - name: Home legend stats and announcements in PostgreSQL
