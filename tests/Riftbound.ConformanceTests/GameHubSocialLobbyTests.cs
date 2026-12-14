@@ -393,6 +393,43 @@ public sealed partial class GameHubJoinTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ReplayedMatchmakingSeatRestoresInMatchPresenceAndRejectsInvite(bool ranked)
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var match = ranked
+            ? await bob.EnqueueRankedMatchmaking("bob", await QueueDeckAsync())
+            : await bob.EnqueueMatchmaking("bob", await QueueDeckAsync());
+        Assert.Equal(MatchmakingStates.Queued, match.State);
+        var paired = ranked
+            ? await alice.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())
+            : await alice.EnqueueMatchmaking("alice", await QueueDeckAsync());
+        var room = Assert.IsType<string>(paired.RoomId);
+        await alice.JoinRoom(room, "alice");
+        await alice.OnDisconnectedAsync(null);
+        await bob.OnDisconnectedAsync(null);
+
+        var aliceRestored = fixture.Connect("alice-restored");
+        Assert.True((await aliceRestored.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        await aliceRestored.Hub.Reconnect(room, "alice",
+            Assert.IsType<PlayerSessionDto>(paired.PlayerSession).ReconnectToken);
+
+        var resumed = fixture.Connect("bob-restored");
+        Assert.True((await resumed.Hub.SignIn("bob", SocialLobbyFixture.Key)).Authenticated);
+        var replay = Assert.IsType<MatchmakingStatusDto>(
+            Assert.Single(resumed.Clients.CallerClient.MatchmakingMessages).Payload);
+        Assert.Equal(MatchmakingStates.Matched, replay.State);
+        Assert.Equal("IN_MATCH", (await resumed.Hub.ListOnlinePlayers()).Players.Single(player => player.Handle == "bob").Status);
+
+        Assert.Equal(ErrorCodes.PlayerBusy, (await resumed.Hub.InvitePlayer("alice", new())).ErrorCode);
+        await resumed.Hub.Reconnect(room, "bob", Assert.IsType<PlayerSessionDto>(replay.PlayerSession).ReconnectToken);
+        Assert.Equal("IN_MATCH", (await resumed.Hub.ListOnlinePlayers()).Players.Single(player => player.Handle == "bob").Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task EnteredAndLeftRoomDoesNotReceiveMatchmakingReplay(bool ranked)
     {
         var deck = await QueueDeckAsync();

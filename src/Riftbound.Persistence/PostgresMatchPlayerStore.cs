@@ -101,6 +101,18 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
     }
 
+    public async ValueTask MarkMatchmakingSeatEnteredAsync(string roomId, string playerId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("""
+            update match_players set connection_state='ENTERED', updated_at=now()
+            where match_id=@room and player_id=@player
+            """, connection);
+        command.Parameters.AddWithValue("room", roomId);
+        command.Parameters.AddWithValue("player", playerId);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private static async Task EnsureMatchAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
