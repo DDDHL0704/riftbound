@@ -261,9 +261,9 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             {matching ? (
               <>
                 <span className="tray__wait">
-                  <span className="pulse" aria-hidden /> 正在寻找积分相近的对手…
+                  <span className="pulse" aria-hidden /> {state.queued ? "正在寻找积分相近的对手…" : "正在加入队列…"}
                 </span>
-                <button className="btn tray__go" onClick={() => void client.cancelMatch()}>
+                <button className="btn tray__go" disabled={!state.queued} onClick={() => void client.cancelMatch()}>
                   取消匹配
                 </button>
               </>
@@ -278,9 +278,9 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             {matching ? (
               <>
                 <span className="tray__wait">
-                  <span className="pulse" aria-hidden /> 正在寻找对手…
+                  <span className="pulse" aria-hidden /> {state.queued ? "正在寻找对手…" : "正在加入队列…"}
                 </span>
-                <button className="btn tray__go" onClick={() => void client.cancelMatch()}>
+                <button className="btn tray__go" disabled={!state.queued} onClick={() => void client.cancelMatch()}>
                   取消匹配
                 </button>
               </>
