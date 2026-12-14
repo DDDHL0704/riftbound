@@ -176,7 +176,7 @@ public sealed partial class GameHubJoinTests
         Assert.Throws<ArgumentException>(() => PublicMatchCreation.Normalize(new(BestOf: 2, OpeningRule: OpeningRules.S5CityMode2)));
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var queue = new InMemoryMatchmakingQueue(registry, () => "CITY-QUICK-STANDARD");
-        await queue.EnqueueAsync("alice", default); var paired = await queue.EnqueueAsync("bob", default);
+        await queue.EnqueueAsync("alice", "alice", default); var paired = await queue.EnqueueAsync("bob", "bob", default);
         var live = await registry.FindAsync(paired.RoomId!, default);
         Assert.Equal(OpeningRules.Standard, live!.OpeningRule);
         Assert.Equal(OpeningRules.Standard, live.SnapshotFor("alice").OpeningRule);

@@ -97,11 +97,11 @@ public sealed class LadderTests
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var ranked = new RankedMatchmakingQueue(registry, store, clock, roomIdFactory: () => "RANKED");
         var quick = new InMemoryMatchmakingQueue(registry);
-        Assert.Equal(MatchmakingStates.Queued, (await ranked.EnqueueAsync("alice", default)).State);
-        Assert.Equal(MatchmakingStates.Queued, (await ranked.EnqueueAsync("alice", default)).State);
-        Assert.Equal(MatchmakingStates.Queued, (await quick.EnqueueAsync("bob", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await ranked.EnqueueAsync("alice", "alice-tab", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await ranked.EnqueueAsync("alice", "alice-tab", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await quick.EnqueueAsync("bob", "bob-tab", default)).State);
         Assert.Null(await ranked.MatchWaitingAsync(default));
-        var result = await ranked.EnqueueAsync("bob", default);
+        var result = await ranked.EnqueueAsync("bob", "bob-tab", default);
         if (matchSeconds > 0)
         {
             Assert.Equal(MatchmakingStates.Queued, result.State);
