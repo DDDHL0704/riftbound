@@ -27,6 +27,7 @@ import { LastPlayed, Stage } from "./Stage";
 import { Danmaku } from "./Danmaku";
 import { Rail } from "./Rail";
 import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
+import { RankedWarning } from "./table/Clock";
 import { ActionMenu } from "./table/ActionMenu";
 import { useCardDrag, type Drag } from "./table/drag";
 import {
@@ -852,7 +853,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   return (
     <LayoutGroup>
       <div className={`table${drag?.active ? " is-dragging" : ""}`} onClick={() => setMenuFor(null)}>
-        <ScoreSpine me={me} opp={opp} goal={goal} clock={snapshot.clock} />
+        <ScoreSpine me={me} opp={opp} goal={goal} clock={snapshot.clock} ranked={snapshot.rankedClock} />
+        <RankedWarning clock={snapshot.clock} ranked={snapshot.rankedClock} me={me.id} opp={opp?.id} />
 
         <div className="board">
           <Ambient variant="table" />
