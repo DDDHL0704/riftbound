@@ -34,8 +34,12 @@
   font-size: 13px;
   color: var(--ember);
 }
-.db__status.is-ok {
-  color: #7fd79a;
+/* What a legend change dropped, with its undo: news, not a problem. */
+.db__status--note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
 }
 .db__delete.is-armed {
   border-color: var(--ember);
