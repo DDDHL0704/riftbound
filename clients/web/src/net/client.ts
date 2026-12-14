@@ -29,7 +29,8 @@ import { checkForUpdate } from "./version";
  * `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. The
  * facts (who acted, the cards named, a payment's runes) come from the event itself, as the server projected it.
  */
-export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info"; cards?: string[] } & LogFacts;
+/** `settled` marks a refusal that a later accepted command of this player has moved past (P1-09). */
+export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info"; cards?: string[]; settled?: boolean } & LogFacts;
 
 /** A line someone in the room typed; it flies across the table once and stays in the log. */
 export type ChatLine = { id: string; playerId: string; text: string };
@@ -1183,7 +1184,12 @@ export class GameClient {
       );
       if (!receipt.accepted) {
         if (!quiet) this.toast(readableError(receipt.errorCode, receipt.message));
-      } else if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd, this.state.snapshot?.series?.gameNumber);
+        return receipt;
+      }
+      if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd, this.state.snapshot?.series?.gameNumber);
+      // Refusals before this went through are history now: the key log stops showing them; the full one keeps them.
+      if (this.state.log.some((e) => e.tone === "error" && !e.settled))
+        this.set({ log: this.state.log.map((e) => (e.tone === "error" && !e.settled ? { ...e, settled: true } : e)) });
       return receipt;
     } catch (error) {
       if (!quiet) this.toast(error instanceof Error ? error.message : "提交失败");
