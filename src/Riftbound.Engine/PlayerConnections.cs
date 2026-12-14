@@ -51,6 +51,20 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
         }
     }
 
+    public bool NeedsRankedRoomCheck(string roomId, long nowTimestamp)
+    {
+        roomId = roomId.Trim().ToUpperInvariant();
+        lock (gate)
+        {
+            // A new room needs its initial watch. Leave pending notices for the worker to consume.
+            if (!watchedRooms.TryGetValue(roomId, out var watch) || watch.Changed) return true;
+            foreach (var absent in watch.Players.Values)
+                if (absent is not null && clock.GetElapsedTime(absent.Timestamp, nowTimestamp) >= watch.Grace)
+                    return true;
+            return false;
+        }
+    }
+
     public void StopWatchingRoom(string roomId)
     {
         lock (gate) watchedRooms.Remove(roomId.Trim().ToUpperInvariant());
