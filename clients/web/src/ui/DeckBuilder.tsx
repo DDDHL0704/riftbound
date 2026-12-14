@@ -41,7 +41,11 @@ function printings(cards: Record<string, CardInfo>, keep: (c: CardInfo) => boole
 }
 
 /** Full-screen editor for a custom deck; every change is kept in this browser as it is made. */
-export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose: () => void }) {
+/**
+ * `onClose` leaves the deck saved as it is and the player's chosen deck as it was; `onUse` also makes this deck the
+ * one to play, and is offered only once the deck is complete (P1-02).
+ */
+export function DeckBuilder({ initial, onClose, onUse }: { initial: CustomDeck; onClose: () => void; onUse: () => void }) {
   const cards = useCards();
   const [deck, setDeck] = useState(initial);
   const [tab, setTab] = useState<Tab>(initial.legendCardNo ? "main" : "legend");
@@ -64,9 +68,12 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     if (initial.legendCardNo) saveDeck(initial);
   }, [initial]);
 
+  // A new legend drops the cards that no longer fit; the deck from before stays one press away until the next edit.
+  const [dropped, setDropped] = useState<{ before: CustomDeck; count: number } | null>(null);
   const update = (next: CustomDeck) => {
     setDeck(next);
     saveDeck(next);
+    setDropped(null);
   };
   const legend = cardInfo(deck.legendCardNo);
   const { misplaced, problems } = useMemo(() => checkDeck(deck), [deck, cards]);
@@ -131,7 +138,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     const old = same ? -1 : deck.mainDeck.indexOf(deck.championCardNo);
     // A different legend brings different colours: keep only what still fits.
     const keep = (x: string) => fitsLegend(x, no);
-    update({
+    const next = {
       ...deck,
       legendCardNo: no,
       championCardNo: same ? deck.championCardNo : "",
@@ -139,7 +146,11 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
       sideboard: side.filter(keep),
       runeDeck: deck.runeDeck.filter(keep),
       battlefields: deck.battlefields.filter(keep),
-    });
+    };
+    update(next);
+    const size = (d: CustomDeck) => d.mainDeck.length + (d.sideboard?.length ?? 0) + d.runeDeck.length + d.battlefields.length;
+    const count = size(deck) - size(next);
+    if (count > 0) setDropped({ before: deck, count });
     setTab(same ? "main" : "champion");
   };
   const chooseChampion = (no: string) => {
@@ -198,10 +209,24 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     <main className="db">
       <header className="db__head">
         <button className="btn btn--ghost" onClick={onClose}>
-          完成
+          返回
         </button>
         <input className="input db__name" value={deck.name} maxLength={30} onChange={(e) => update({ ...deck, name: e.target.value })} aria-label="卡组名称" />
-        <span className={`db__status${problemCount ? "" : " is-ok"}`}>{problemCount ? `还有 ${problemCount} 处未完成` : "卡组合法，可以使用"}</span>
+        {dropped ? (
+          <span className="db__status db__status--note" role="status">
+            移除了 {dropped.count} 张不符合新传奇的牌
+            <button className="btn btn--ghost btn--small" onClick={() => update(dropped.before)}>
+              撤销
+            </button>
+          </span>
+        ) : (
+          <span className="db__status">{problemCount ? `还有 ${problemCount} 处未完成` : ""}</span>
+        )}
+        {problemCount === 0 && (
+          <button className="btn btn--primary" onClick={onUse}>
+            用这套出战
+          </button>
+        )}
         <CopyDeckButton deck={deck} />
         <button
           className={`btn btn--ghost db__delete${deleting ? " is-armed" : ""}`}

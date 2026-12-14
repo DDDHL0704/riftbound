@@ -165,7 +165,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     return (
       <DeckBuilder
         initial={editing}
-        onClose={() => {
+        onClose={() => setEditing(null)}
+        onUse={() => {
           choose(editing.id);
           setEditing(null);
         }}
@@ -849,7 +850,8 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
     return (
       <DeckBuilder
         initial={editing}
-        onClose={() => {
+        onClose={() => setEditing(null)}
+        onUse={() => {
           pick(editing.id);
           setEditing(null);
         }}
