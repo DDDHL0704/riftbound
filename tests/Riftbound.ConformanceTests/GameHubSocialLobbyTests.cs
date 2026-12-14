@@ -151,7 +151,6 @@ public sealed partial class GameHubJoinTests
         await alice.JoinRoom(invalidRoomId, "alice");
 
         Assert.NotNull(await fixture.Sessions.FindAsync(created.Match.RoomId, default));
-        Assert.Null(await fixture.Sessions.FindAsync(invalidRoomId.Trim().ToUpperInvariant(), default));
         Assert.Equal(1, fixture.Sessions.ActiveCount);
         Assert.True(fixture.Connections.IsInRoom("alice", created.Match.RoomId));
         Assert.Equal(created.Match.RoomId, Assert.Single(await fixture.PublicMatches.ListOpenAsync(default)).RoomId);

@@ -235,7 +235,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task LowercaseRoomIdsUseOneCanonicalRoomAcrossJoinReconnectAndLeave()
+    public async Task HubCanonicalizesLowercaseRoomIdsAcrossJoinReconnectAndLeave()
     {
         var setup = new CleanupFixture();
         var firstClients = new RecordingHubClients();
@@ -246,7 +246,7 @@ public sealed partial class GameHubJoinTests
         await first.JoinRoom("rb-lowercase", "alice");
         var canonical = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync("RB-LOWERCASE", default));
         await first.JoinRoom("RB-LOWERCASE", "alice");
-        Assert.Null(await setup.Registry.FindAsync("rb-lowercase", default));
+        Assert.Same(canonical, await setup.Registry.FindAsync("rb-lowercase", default));
         Assert.Equal(1, setup.Registry.ActiveCount);
         Assert.Equal(2, firstClients.CallerClient.JoinedMessages.Count);
         Assert.All(firstClients.CallerClient.JoinedMessages, message => Assert.Equal("RB-LOWERCASE", message.RoomId));
