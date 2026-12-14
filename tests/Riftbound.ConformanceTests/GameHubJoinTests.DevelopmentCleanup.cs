@@ -445,9 +445,10 @@ public sealed partial class GameHubJoinTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task MixedSealedBestOfThreeResumesFromItsSavedPosition(bool betweenGames)
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public async Task MixedSealedBestOfThreeResumesFromItsSavedPosition(int gameNumber, bool aliceWasReady)
     {
         var run = new SealedSubmittedOpeningTests.Run(bestOf: 3, packs: [new("OGN", 3), new("RAD", 4)]);
         await run.Join("alice");
@@ -462,74 +463,178 @@ public sealed partial class GameHubJoinTests
 
         var aliceDeck = await SealedSubmittedOpeningTests.Deck(run.State.PlayerSealedPools!["alice"], false, false, 1);
         var bobDeck = await SealedSubmittedOpeningTests.Deck(run.State.PlayerSealedPools!["bob"], false, false, 1);
-        if (betweenGames)
+        if (gameNumber == 2)
         {
             await run.Act("bob", new SurrenderCommand());
             await run.Choose();
-            await run.Act("alice", Submit(aliceDeck));
+            await run.Act("alice", SealedDeckSubmission(aliceDeck));
+            if (aliceWasReady)
+                await run.Act("alice", new ReadyCommand());
             Assert.Equal(MatchStatuses.Seating, run.State.Status);
             Assert.Equal("alice", Assert.Single(run.State.PlayerDecklists).Key);
         }
 
-        var source = JsonSerializer.Deserialize<MatchState>(
-            JsonSerializer.Serialize(run.State, JsonSerializerOptions.Web), JsonSerializerOptions.Web)!;
-        var setup = new CleanupFixture();
-        await setup.RegisterPlayersAsync();
-        setup.Store.Matches.Add(source.RoomId, new(source.RoomId, source.Status, DateTimeOffset.UtcNow, source,
-            [new("alice", "P1"), new("bob", "P2")], null));
-        using var services = setup.Services();
-        var response = await DevelopmentMatchEndpoints.ResumeAsync(source.RoomId, new("alice"),
-            Request(CleanupFixture.AliceKey), new CleanupEnvironment(Environments.Production),
-            ResumeConfiguration(), setup.Identity, services, setup.Registry, setup.Engine, default);
-
-        Assert.Equal(200, Assert.IsAssignableFrom<IStatusCodeHttpResult>(response).StatusCode);
-        var resumed = Assert.IsType<ResumeDevelopmentMatchResponse>(Assert.IsAssignableFrom<IValueHttpResult>(response).Value);
-        Assert.Equal(source.RoomId, resumed.SourceRoomId);
-        var baseline = Assert.IsType<MatchState>(setup.Store.Matches[resumed.RoomId].State);
+        var source = run.State;
+        var journal = new SealedSubmittedOpeningTests.Journal();
+        var (setup, session, baseline) = await ResumeSavedMatch(source, journal);
         Assert.Equal(source.Tick, baseline.Tick);
         Assert.Equal(source.Status, baseline.Status);
         Assert.Equal(MatchStateHasher.HashValue(source.PlayerSealedPools), MatchStateHasher.HashValue(baseline.PlayerSealedPools));
         Assert.Equal(MatchStateHasher.HashValue(source.PlayerDecklists), MatchStateHasher.HashValue(baseline.PlayerDecklists));
 
-        var session = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync(resumed.RoomId, default));
         await session.EnsurePlayerAsync("bob", default);
         var series = Assert.IsType<MatchSeriesDto>(session.SnapshotFor("alice").Series);
         Assert.Equal(3, series.BestOf);
-        Assert.Equal(betweenGames ? 2 : 1, series.GameNumber);
-        Assert.Equal(betweenGames ? 1 : 0, series.Wins["alice"]);
+        Assert.Equal(gameNumber, series.GameNumber);
+        Assert.Equal(gameNumber - 1, series.Wins["alice"]);
         Assert.Equal(0, series.Wins["bob"]);
-        if (betweenGames)
+        if (gameNumber == 2)
         {
-            Assert.Equal(resumed.RoomId, Assert.IsType<CompletedSeriesGame>(baseline.LastCompletedSeriesGame).State.RoomId);
+            Assert.Equal(session.RoomId, Assert.IsType<CompletedSeriesGame>(baseline.LastCompletedSeriesGame).State.RoomId);
             Assert.Equal(MatchSeriesPhases.SubmittingDecks, series.Phase);
-            var bobSubmission = Submit(bobDeck);
-            var submitted = await session.SubmitDeckAsync("bob", "game-two-deck", bobSubmission, CityRaw(bobSubmission), default);
-            Assert.True(submitted.Accepted, submitted.ErrorMessage);
-            var ready = new ReadyCommand();
-            var aliceReady = await session.ReadyAsync("alice", "game-two-ready-alice", CityRaw(ready), default);
-            Assert.True(aliceReady.Accepted, aliceReady.ErrorMessage);
-            var opened = await session.ReadyAsync("bob", "game-two-ready-bob", CityRaw(ready), default);
-            Assert.True(opened.Accepted, opened.ErrorMessage);
+            Assert.Equal(aliceWasReady ? new[] { "alice" } : [], baseline.ReadyPlayerIds);
+            if (aliceWasReady)
+            {
+                Assert.Contains(CommandTypes.Unready, session.PromptFor("alice").EnabledActions());
+                var cancelled = await SubmitResumeCommand(session, journal, "alice", new UnreadyCommand());
+                Assert.Empty(cancelled.State.ReadyPlayerIds);
+                var revised = await SealedSubmittedOpeningTests.Deck(baseline.PlayerSealedPools!["alice"], true, false, 1);
+                Assert.NotEqual(aliceDeck.LegendCardNo, revised.LegendCardNo);
+                await SubmitResumeCommand(session, journal, "alice", SealedDeckSubmission(revised));
+                aliceDeck = revised;
+            }
+
+            await SubmitResumeCommand(session, journal, "bob", SealedDeckSubmission(bobDeck));
+            await SubmitResumeCommand(session, journal, "alice", new ReadyCommand());
+            var opened = await SubmitResumeCommand(session, journal, "bob", new ReadyCommand());
             Assert.Equal(MatchPhases.Mulligan, opened.State.Phase);
             var secondGame = Assert.IsType<MatchSeriesDto>(opened.Snapshots["alice"].Series);
             Assert.Equal(2, secondGame.GameNumber);
             Assert.Equal(MatchSeriesPhases.Playing, secondGame.Phase);
             Assert.Equal(1, secondGame.Wins["alice"]);
             Assert.Equal(aliceDeck.MainDeck, opened.State.PlayerDecklists["alice"].MainDeck);
+            Assert.Equal(aliceDeck.LegendCardNo, opened.State.PlayerDecklists["alice"].LegendCardNo);
             Assert.Equal(bobDeck.MainDeck, opened.State.PlayerDecklists["bob"].MainDeck);
         }
         else
         {
             Assert.Equal(MatchSeriesPhases.Playing, series.Phase);
-            Assert.Equal(MatchStateHasher.Hash(source with { RoomId = resumed.RoomId }), MatchStateHasher.Hash(baseline));
-            var endTurn = new EndTurnCommand();
-            var continued = await session.SubmitAsync(source.TurnPlayerId, "continue-first-game", endTurn, CityRaw(endTurn), default);
-            Assert.True(continued.Accepted, continued.ErrorMessage);
+            Assert.Equal(MatchStateHasher.Hash(source with { RoomId = session.RoomId }), MatchStateHasher.Hash(baseline));
+            var continued = await SubmitResumeCommand(session, journal, source.TurnPlayerId, new EndTurnCommand());
             Assert.True(continued.State.Tick > source.Tick);
         }
 
-        static SubmitDeckCommand Submit(OfficialDecklist deck) =>
-            new(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+        var restored = await RestoreResumedMatch(setup, baseline, journal);
+        Assert.Equal(series.Wins, restored.SnapshotFor("alice").Series!.Wins);
+        foreach (var player in source.Seats.Keys)
+            Assert.Equal(MatchStateHasher.HashValue(session.SnapshotFor(player).SealedPool),
+                MatchStateHasher.HashValue(restored.SnapshotFor(player).SealedPool));
+    }
+
+    [Fact]
+    public async Task SingleSeatSealedResumeReplaysTheSecondPlayerJoiningAndOpening()
+    {
+        var run = new SealedSubmittedOpeningTests.Run(bestOf: 3, packs: [new("OGN", 3), new("RAD", 4)]);
+        await run.Join("alice");
+        var journal = new SealedSubmittedOpeningTests.Journal();
+        var (setup, session, baseline) = await ResumeSavedMatch(run.State, journal);
+        Assert.Equal(KeyValuePair.Create("alice", "P1"), Assert.Single(baseline.Seats));
+        Assert.Empty(journal.Entries);
+
+        var clients = new RecordingHubClients();
+        var bob = CreateHub(clients, new RecordingGroupManager(), "resumed-second-seat", setup.Registry,
+            playerIdentity: setup.Identity, playerConnections: setup.Connections);
+        Assert.True((await bob.Authenticate("bob", CleanupFixture.BobKey)).Authenticated);
+        await bob.JoinRoom(session.RoomId, "bob");
+        Assert.Empty(clients.CallerClient.Errors);
+        Assert.Equal("P2", Assert.IsType<PlayerSessionDto>(Assert.Single(clients.CallerClient.JoinedMessages).Payload).Seat);
+        var seat = Assert.Single(journal.Entries);
+        Assert.Equal("room-seat:P2", seat.ClientIntentId);
+        Assert.Equal(baseline.Tick, seat.StartedTick);
+        Assert.Equal("PLAYER_SEATED", Assert.Single(seat.Events).Kind);
+
+        var series = Assert.IsType<MatchSeriesDto>(session.SnapshotFor("alice").Series);
+        Assert.Equal(MatchSeriesPhases.ChoosingPlayOrder, series.Phase);
+        var chooser = series.PlayOrderChooserPlayerId!;
+        var chosen = await SubmitResumeCommand(session, journal, chooser, new ChoosePlayOrderCommand(chooser == "alice"));
+        foreach (var player in new[] { "alice", "bob" })
+        {
+            var deck = await SealedSubmittedOpeningTests.Deck(chosen.State.PlayerSealedPools![player], false, false, 1);
+            await SubmitResumeCommand(session, journal, player, SealedDeckSubmission(deck));
+        }
+        await SubmitResumeCommand(session, journal, "alice", new ReadyCommand());
+        var opened = await SubmitResumeCommand(session, journal, "bob", new ReadyCommand());
+        Assert.Equal(MatchPhases.Mulligan, opened.State.Phase);
+
+        var restored = await RestoreResumedMatch(setup, baseline, journal);
+        var first = ResolutionResult.OpeningMulliganPlayerId(opened.State)!;
+        Assert.Contains(CommandTypes.Mulligan, restored.PromptFor(first).EnabledActions());
+        Assert.Equal(new[] { "alice", "bob" }, restored.Players.Order(StringComparer.Ordinal));
+        await SubmitResumeCommand(restored, journal, first, new MulliganCommand([]));
+        var second = first == "alice" ? "bob" : "alice";
+        var playing = await SubmitResumeCommand(restored, journal, second, new MulliganCommand([]));
+        Assert.Equal(MatchPhases.Main, playing.State.Phase);
+        await RestoreResumedMatch(setup, baseline, journal);
+    }
+
+    private static SubmitDeckCommand SealedDeckSubmission(OfficialDecklist deck) =>
+        new(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
+
+    private static async Task<(CleanupFixture Setup, IMatchSession Session, MatchState Baseline)> ResumeSavedMatch(
+        MatchState state, SealedSubmittedOpeningTests.Journal journal)
+    {
+        var source = JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(state, CityJson), CityJson)!;
+        var setup = new CleanupFixture(new CityPlayers(), journal);
+        await setup.RegisterPlayersAsync();
+        setup.Store.Matches.Add(source.RoomId, new(source.RoomId, source.Status, DateTimeOffset.UtcNow, source,
+            source.Seats.Select(seat => new DevelopmentMatchPlayer(seat.Key, seat.Value)).ToArray(), null));
+        using var services = setup.Services();
+        var response = await DevelopmentMatchEndpoints.ResumeAsync(source.RoomId, new("alice"),
+            Request(CleanupFixture.AliceKey), new CleanupEnvironment(Environments.Production),
+            ResumeConfiguration(), setup.Identity, services, setup.Registry, setup.Engine, default);
+        var value = Assert.IsAssignableFrom<IValueHttpResult>(response).Value;
+        Assert.True(value is ResumeDevelopmentMatchResponse, JsonSerializer.Serialize(value, CityJson));
+        var resumed = Assert.IsType<ResumeDevelopmentMatchResponse>(value);
+        Assert.Equal(source.RoomId, resumed.SourceRoomId);
+        var session = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync(resumed.RoomId, default));
+        return (setup, session, Assert.IsType<MatchState>(setup.Store.Matches[resumed.RoomId].State));
+    }
+
+    private static async Task<ResolutionResult> SubmitResumeCommand(IMatchSession session,
+        SealedSubmittedOpeningTests.Journal journal, string player, GameCommand command)
+    {
+        var intent = "resumed-game-" + journal.Entries.Count;
+        var raw = CityRaw(command);
+        var result = command switch
+        {
+            SubmitDeckCommand deck => await session.SubmitDeckAsync(player, intent, deck, raw, default),
+            ReadyCommand => await session.ReadyAsync(player, intent, raw, default),
+            _ => await session.SubmitAsync(player, intent, command, raw, default)
+        };
+        Assert.True(result.Accepted, result.ErrorMessage);
+        return result;
+    }
+
+    private static async Task<IMatchSession> RestoreResumedMatch(CleanupFixture setup, MatchState baseline,
+        SealedSubmittedOpeningTests.Journal journal)
+    {
+        var last = journal.Entries[^1];
+        var commands = journal.Entries.Select(entry => new RecoveredCommand(entry.PlayerId, entry.ClientIntentId,
+            entry.CommandType, entry.RawCommand, entry.StartedTick, entry.CompletedTick, entry.StartedEventSequence,
+            entry.CompletedEventSequence, entry.Accepted, entry.ErrorMessage)
+            { TypedCommand = entry.TypedCommand, ErrorCode = entry.ErrorCode, RuleInputs = entry.RuleInputs }).ToArray();
+        var events = journal.Entries.SelectMany(entry => entry.Events.Select((item, index) => new RecoveredEvent(
+            entry.StartedEventSequence + index + 1, entry.CompletedTick, index, item))).ToArray();
+        var views = last.Snapshots.ToDictionary(pair => pair.Key, pair => new RecoveredPlayerView(pair.Key,
+            last.CompletedTick, last.CompletedEventSequence, pair.Value, last.CompletedTick,
+            last.CompletedEventSequence, last.Prompts[pair.Key]));
+        var frame = new MatchRecoveryFrame(last.RoomId, last.CompletedTick, last.CompletedEventSequence,
+            commands, events, views, [], last.AuthoritativeState, baseline)
+            { IsDevelopmentResume = true, OpeningSeed = baseline.Seed };
+        frame = JsonSerializer.Deserialize<MatchRecoveryFrame>(JsonSerializer.Serialize(frame, CityJson), CityJson)!;
+        Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, setup.Engine, default));
+        return await new InMemoryMatchSessionRegistry(setup.Engine, journal, new CityRecovery(frame))
+            .GetOrCreateAsync(last.RoomId, default);
     }
 
     private static DevelopmentMatchCandidate Candidate(string roomId, DateTimeOffset updatedAt,
@@ -567,11 +672,9 @@ public sealed partial class GameHubJoinTests
         internal readonly InMemoryMatchSessionRegistry Registry;
         internal readonly DevelopmentMatchCleanup Cleanup;
 
-        internal CleanupFixture(IMatchPlayerStore? playerStore = null)
+        internal CleanupFixture(IMatchPlayerStore? playerStore = null, IMatchJournal? journal = null)
         {
-            Registry = playerStore is null
-                ? new(Engine, NoopMatchJournal.Instance, Store)
-                : new(Engine, NoopMatchJournal.Instance, Store, playerStore);
+            Registry = new(Engine, journal ?? NoopMatchJournal.Instance, Store, playerStore ?? NoopMatchPlayerStore.Instance);
             Cleanup = new(Store, Registry, Connections, NullLogger<DevelopmentMatchCleanup>.Instance);
         }
 

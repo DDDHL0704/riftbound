@@ -13,7 +13,7 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class GameHubJoinTests
 {
     [Fact]
-    public async Task SealedBestOfThreeResumePreservesCompletedGameAndContinuesPlayOrderSelection()
+    public async Task ConstructedBestOfThreeResumePreservesCompletedGameAndContinuesPlayOrderSelection()
     {
         var run = await CityRun.Create(OpeningRules.Standard, practice: false, bestOf: 3);
         var (deck, reserve) = await CityDeck();
@@ -59,7 +59,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task SealedBestOfThreeResumePreservesAnInProgressGame()
+    public async Task ConstructedBestOfThreeResumePreservesAnInProgressGame()
     {
         var run = await CityRun.Create(OpeningRules.Standard, practice: false, bestOf: 3);
         var (deck, reserve) = await CityDeck();
