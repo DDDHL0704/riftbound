@@ -1,3 +1,4 @@
+import { AdminPage } from "./Admin";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { client, isQuickRoom, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
@@ -73,7 +74,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [deckId, setDeckId] = useState(chosenDeckId);
   const [editing, setEditing] = useState<CustomDeck | null>(null);
   // The card gallery and the deck library replace the lobby while open; settings open over it.
-  const [view, setView] = useState<"lobby" | "gallery" | "decks">("lobby");
+  const [view, setView] = useState<"lobby" | "gallery" | "decks" | "admin">("lobby");
   const [settings, setSettings] = useState(false);
   const [importing, setImporting] = useState(false);
   // A deck that is gone (deleted, or never chosen) falls back to the first one that can be played.
@@ -158,6 +159,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       />
     );
   if (view === "gallery") return <Gallery onClose={() => setView("lobby")} />;
+  if (view === "admin" && state.admin) return <AdminPage onClose={() => setView("lobby")} />;
   if (view === "decks")
     return (
       <DeckLibrary
@@ -183,6 +185,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <nav className="lobby__nav">
             <button onClick={() => setView("gallery")}>卡牌图鉴</button>
             <button onClick={() => setView("decks")}>我的卡组</button>
+            {state.admin && <button onClick={() => setView("admin")}>管理</button>}
             <span className="lobby__settings">
               <button
                 aria-expanded={settings}
@@ -193,7 +196,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               >
                 设置
               </button>
-              {settings && <SettingsPanel onClose={() => setSettings(false)} />}
+              {settings && <SettingsPanel account onClose={() => setSettings(false)} />}
             </span>
           </nav>
           <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
