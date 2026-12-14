@@ -10,14 +10,14 @@ import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
 import { needsLayout, ruleChoiceParts, ruleChoiceTitle } from "../game/ruleChoice";
 import { RuleChoiceBody } from "./table/RuleChoice";
 import { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords, type QuantityChoice } from "../game/quantity";
-import { Card, EffectText, type HoverHandler } from "./Card";
+import { Card, EffectText, holdToRead, type HoverHandler } from "./Card";
 import { TEMPO_ACTIONS } from "./Overlay";
 import { MatchTime } from "./table/Clock";
 import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
 import { ReportPanel } from "./Account";
 import { Cheatsheet } from "./Cheatsheet";
-import { useFullscreen } from "./table/hooks";
+import { touchPointer, useFullscreen } from "./table/hooks";
 import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./table/shortcuts";
 import { CardSearch, PinnedCard } from "./table/CardSearch";
 import { canRequestRewind, RewindPicker, RewindRequestBar } from "./Rewind";
@@ -589,8 +589,10 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
                   onClick={() => !full && add(t)}
                   onContextMenu={(e) => {
                     e.preventDefault();
-                    if (n > 0) remove(t);
+                    // A long press on touch reads the card instead; − takes a point back there.
+                    if (n > 0 && !touchPointer()) remove(t);
                   }}
+                  onPointerDown={holdToRead(objects[t]?.cardNo, objects[t]).onPointerDown}
                   onMouseEnter={(e) => onHover(objects[t]?.cardNo ?? null, objects[t], e.currentTarget.getBoundingClientRect())}
                   onMouseLeave={() => onHover(null)}
                   aria-disabled={full}
@@ -1142,6 +1144,7 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
               className={`chain__item chain__item--${item.controllerId === meId ? "me" : "opp"}${next ? " is-next" : ""}`}
               onMouseEnter={(e) => onHover(no ?? null, undefined, e.currentTarget.getBoundingClientRect())}
               onMouseLeave={() => onHover(null)}
+              {...holdToRead(no)}
             >
               {info?.image ? <img className="chain__art" src={info.image} alt="" /> : <span className="chain__art card__back" />}
               <div className="chain__body">

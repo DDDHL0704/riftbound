@@ -30,6 +30,7 @@ import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type Zo
 import { ActionMenu } from "./table/ActionMenu";
 import { useCardDrag, type Drag } from "./table/drag";
 import {
+  touchPointer,
   useAutoPass,
   useAutoPassPreference,
   useCardNameHover,
@@ -681,6 +682,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   const hoverCard: HoverHandler = (cardNo, object, rect) => {
     if (dragRef.current?.active) return;
+    // A tap is not a hover: touch reads a card by holding it (AUD-006).
+    if (cardNo && touchPointer()) return;
     setHover(cardNo ? { cardNo, object, rect } : null);
   };
   useCardNameHover(hoverCard, objects);
