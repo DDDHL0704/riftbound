@@ -1124,3 +1124,32 @@ body:has(.decide .decide__body > *) .rail__title {
   font-size: 11px;
   line-height: 18px;
 }
+
+/* The password change and the problem report live in the settings popover's place. */
+.account__form {
+  display: grid;
+  gap: 8px;
+}
+.account__form input,
+.report__text {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+}
+.report__text {
+  resize: vertical;
+  min-height: 96px;
+  line-height: 1.5;
+}
+.account__form input:focus-visible,
+.report__text:focus-visible {
+  outline: 2px solid var(--glacier);
+  outline-offset: 1px;
+}
+.settings .guide__actions .muted {
+  margin-right: auto;
+}

@@ -3,6 +3,7 @@ import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEn
 import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
 import { SHORTCUTS, useShortcutLayer } from "./table/shortcuts";
 import { TableLook } from "./TableLook";
+import { PasswordForm } from "./Account";
 
 // A first-visit tour of the table: each region is outlined where it actually is on screen, with a
 // short note on what it is for. It opens by itself once per browser and from the settings panel; players who
@@ -97,13 +98,25 @@ export function TableGuide({ onClose }: { onClose: () => void }) {
 }
 
 /** Small popover in the rail footer (and the lobby's bar): sound, volume and the keyboard shortcuts. The tour button needs a table. */
-export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGuide?: () => void }) {
+/**
+ * `onReport` (in a game) offers a problem report; `account` (in the lobby) offers a password change.
+ */
+export function SettingsPanel({ onClose, onGuide, onReport, account }: { onClose: () => void; onGuide?: () => void; onReport?: () => void; account?: boolean }) {
   useShortcutLayer(true, onClose);
   const on = useSoundEnabled();
   const volume = useSoundVolume();
   const ambience = useAmbienceEnabled();
   const autoPass = useAutoPassPreference();
   const endTurnCheck = useEndTurnCheckPreference();
+  const [password, setPassword] = useState(false);
+  if (password) {
+    return (
+      <div className="settings" role="dialog" aria-label="修改密码" onClick={(e) => e.stopPropagation()}>
+        <h3>修改密码</h3>
+        <PasswordForm onCancel={() => setPassword(false)} onDone={onClose} />
+      </div>
+    );
+  }
   return (
     <div className="settings" role="dialog" aria-label="设置" onClick={(e) => e.stopPropagation()}>
       <h3>设置</h3>
@@ -149,6 +162,16 @@ export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGui
         ))}
       </dl>
       <div className="guide__actions">
+        {account && (
+          <button className="btn btn--small" onClick={() => setPassword(true)}>
+            修改密码
+          </button>
+        )}
+        {onReport && (
+          <button className="btn btn--small" onClick={onReport}>
+            反馈问题
+          </button>
+        )}
         {onGuide && (
           <button className="btn btn--small" onClick={onGuide}>
             桌面导览

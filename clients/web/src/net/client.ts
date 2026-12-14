@@ -71,7 +71,7 @@ const OUTCOME_TEXT: Record<string, string> = {
   CANCELLED: "去匹配或进了别的房间，邀请作废。",
 };
 
-const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null };
+const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false };
 
 export type Phase = "offline" | "connecting" | "lobby" | "matchmaking" | "room";
 
@@ -112,6 +112,8 @@ export type ClientState = {
   /** Invitations to this player still waiting for an answer, oldest first. */
   invites: IncomingInvite[];
   outgoing: OutgoingInvite | null;
+  /** Whether the signed-in account may use the admin page (AmIAdmin, #1086). */
+  admin: boolean;
 };
 
 // The room seat lives in sessionStorage so two tabs can hold two different players;
@@ -232,6 +234,8 @@ export class GameClient {
   private pingListeners = new Set<(ping: TablePing) => void>();
   private key = "";
   private method: SignInMethod = "Authenticate";
+  /** A typed password, held only until the key is worked out from it once the connection is up. */
+  private password = "";
   state: ClientState;
 
   /** `ns` namespaces the stored seat and keys; the player's own client uses the default "". */
@@ -255,6 +259,7 @@ export class GameClient {
       lobbyChat: [],
       invites: [],
       outgoing: null,
+      admin: false,
       connectionNote: "",
       eventBatches: [],
       tally: {},
@@ -322,7 +327,9 @@ export class GameClient {
     this.set({ phase: "connecting", server, handle: name, connectionNote: "" });
     // Let the busy state paint before the key derivation holds the page for a moment.
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
-    const ok = await this.open(server, name, accountKey(name, password), register ? "Register" : "SignIn");
+    this.password = password;
+    const ok = await this.open(server, name, "", register ? "Register" : "SignIn");
+    this.password = "";
     if (ok && !this.ns) writeJson(() => localStorage, ACCOUNT_KEY, { server, handle: name } satisfies Account);
     return ok;
   }
@@ -342,8 +349,8 @@ export class GameClient {
     return ok;
   }
 
-  /** Leaves the account: this device forgets its key and shows the sign-in page again. */
-  async signOut() {
+  /** Leaves the account: this device forgets its key and shows the sign-in page again, with `note` if given. */
+  async signOut(note = "") {
     const handle = this.state.handle;
     writeJson(() => localStorage, ACCOUNT_KEY, null);
     const keys = readJson<Record<string, string>>(() => localStorage, storageKeys(this.ns).keys) ?? {};
@@ -353,7 +360,7 @@ export class GameClient {
     const connection = this.connection;
     this.connection = null;
     this.key = "";
-    this.set({ phase: "offline", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, plays: null, chat: [], connectionNote: "", ...NO_LOBBY });
+    this.set({ phase: "offline", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, plays: null, chat: [], connectionNote: note, ...NO_LOBBY });
     await connection?.stop().catch(() => undefined);
   }
 
@@ -457,12 +464,24 @@ export class GameClient {
       this.set({ invites: [...this.state.invites, { inviteId: invite.inviteId, from: invite.from, options: invite.options, deadline: Date.now() + INVITE_LIFETIME_MS }] });
     });
     connection.on("InviteResult", (result: InviteResult) => this.inviteEnded(result));
+    // Banned, renamed, or its key changed elsewhere: this device's key no longer signs in, so it is forgotten.
+    connection.on("Kicked", (m: { reason?: string }) => {
+      if (this.connection !== connection) return;
+      if (this.ns) void this.close();
+      else void this.signOut(m?.reason || "已在别处退出登录，请重新登录。");
+    });
+    connection.on("RoomClosed", (m: { roomId?: string; reason?: string }) => {
+      if (!m?.roomId || m.roomId !== this.state.roomId) return;
+      this.leaveRoom();
+      this.toast(m.reason || "这局已经结束了。", "info");
+    });
     connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…" }));
     connection.onreconnected(async () => {
       this.set({ connectionNote: "" });
       void checkForUpdate();
       // A registered account is signed in to again, not registered twice.
       if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method))) return;
+      void this.checkAdmin();
       // Presence and chat sent while the connection was down are gone; read both again.
       void this.refreshLobby();
       const resume = loadSaved(this.ns);
@@ -483,7 +502,16 @@ export class GameClient {
       this.set({ phase: "offline", connectionNote: `无法连接 ${server}，请确认服务端已启动。` });
       return false;
     }
+    if (this.password) {
+      // A renamed account keeps the name its key was first worked out from (AccountKeySaltHandle, #1086).
+      this.key = accountKey(method === "SignIn" ? await this.saltHandle(normalized) : normalized, this.password);
+      this.password = "";
+    }
     if (!(await this.authenticate(method))) return false;
+    // Registering signs the connection in for play only; account actions (a password change, the admin page)
+    // need a sign-in, so a new account signs in at once with the key it just registered.
+    if (method === "Register" && !(await this.authenticate("SignIn"))) return false;
+    void this.checkAdmin();
     // A tab can come back from the browser's cache holding an older page than the server's.
     void checkForUpdate();
     void this.refreshLobby();
@@ -507,9 +535,10 @@ export class GameClient {
   private async authenticate(method: SignInMethod) {
     let status: string;
     try {
-      const result = await this.connection!.invoke<{ authenticated: boolean; status: string }>(method, this.state.handle, this.key);
+      const result = await this.connection!.invoke<{ authenticated: boolean; status: string; banReason?: string | null }>(method, this.state.handle, this.key);
       if (result.authenticated) return true;
       status = result.status;
+      if (status === "Banned") status = `Banned:${result.banReason ?? ""}`;
     } catch (error) {
       status = error instanceof Error ? error.message : "";
     }
@@ -520,7 +549,8 @@ export class GameClient {
       WrongKey: "密码不对。",
       InvalidHandle: "请填写玩家名。",
     };
-    this.set({ phase: "offline", connectionNote: why[status] ?? `登录没有成功（${status || "未知原因"}）` });
+    const banned = status.startsWith("Banned:") ? `这个账号已被封禁${status.slice(7) ? `：${status.slice(7)}` : "。"}` : null;
+    this.set({ phase: "offline", connectionNote: banned ?? why[status] ?? `登录没有成功（${status || "未知原因"}）` });
     await this.connection?.stop();
     return false;
   }
@@ -811,6 +841,57 @@ export class GameClient {
     const connection = this.connection;
     this.connection = null;
     await connection?.stop().catch(() => undefined);
+  }
+
+  private async saltHandle(handle: string) {
+    return (await this.connection?.invoke<string | null>("AccountKeySaltHandle", handle).catch(() => null)) || handle;
+  }
+
+  private async checkAdmin() {
+    const admin = this.ns ? false : Boolean(await this.connection?.invoke<boolean>("AmIAdmin").catch(() => false));
+    if (admin !== this.state.admin) this.set({ admin });
+  }
+
+  /**
+   * Changes this account's password. The server signs out the account's other devices and keeps this connection;
+   * the new key is saved here so this device stays signed in. Returns the server's status (Verified, WrongKey, WeakKey).
+   */
+  async changePassword(oldPassword: string, newPassword: string) {
+    if (!this.connection) return "Offline";
+    const salt = await this.saltHandle(this.state.handle);
+    const [oldKey, newKey] = [accountKey(salt, oldPassword), accountKey(salt, newPassword)];
+    const result = await this.connection.invoke<{ accepted: boolean; status: string }>("ChangePassword", oldKey, newKey).catch(() => null);
+    if (!result) return "Offline";
+    if (result.accepted) {
+      this.key = newKey;
+      const saved = loadSaved(this.ns);
+      save(this.ns, { server: this.state.server, handle: this.state.handle, key: newKey, roomId: saved?.roomId, reconnectToken: saved?.reconnectToken });
+    }
+    return result.status;
+  }
+
+  /** Reports a problem in the current room; the server keeps it with this player's prompt for the admins. */
+  async reportIssue(clientReportId: string, text: string) {
+    if (!this.connection || !this.state.roomId) return null;
+    return this.connection
+      .invoke<{ accepted: boolean; reportId?: number | null; errorCode?: string | null; message?: string | null }>(
+        "ReportIssue",
+        this.state.roomId,
+        clientReportId,
+        text,
+        document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')?.getAttribute("src") ?? "dev",
+      )
+      .catch(() => null);
+  }
+
+  /** An admin hub read or write (#1086); null when the call itself failed. */
+  admin<T>(method: string, ...args: unknown[]) {
+    return this.connection ? this.connection.invoke<T>(method, ...args).catch(() => null) : Promise.resolve(null);
+  }
+
+  /** Resets a player's password; the key is worked out with that account's own salt name. */
+  async adminResetPassword(handle: string, password: string) {
+    return this.admin<{ accepted: boolean; status: string }>("AdminResetPassword", handle, accountKey(await this.saltHandle(handle), password));
   }
 
   leaveRoom() {

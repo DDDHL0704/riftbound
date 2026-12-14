@@ -1,0 +1,378 @@
+import { useCallback, useEffect, useState } from "react";
+import { client } from "../net/client";
+import { Seg } from "./Pickers";
+
+// The admin hub (#1086): reads answer { success, value, errorCode }, writes { accepted, status }.
+type Read<T> = { success: boolean; value?: T | null; errorCode?: string | null };
+type Write = { accepted: boolean; status: string };
+type Player = { handle: string; registeredAtUtc: string; online: boolean; banned: boolean; banReason?: string | null; inMatchRoomId?: string | null };
+type Match = { roomId: string; mode: string; players: string[]; status: string; createdAtUtc: string; eventSequence: number };
+type Stats = { activeMatches: number; maxActiveMatches: number; onlinePlayers: number };
+type Report = {
+  id: number;
+  roomId: string;
+  reporter: string;
+  eventSequence: number;
+  text: string;
+  clientVersion: string;
+  createdAtUtc: string;
+  resolved: boolean;
+  resolvedBy?: string | null;
+  resolution?: string | null;
+  prompt?: unknown;
+};
+
+type Tab = "players" | "matches" | "reports";
+const TABS = [
+  ["players", "玩家"],
+  ["matches", "对局"],
+  ["reports", "反馈"],
+] as const;
+const PAGE = 30;
+
+const STATUS: Record<string, string> = {
+  UnknownHandle: "没有这个账号。",
+  WeakKey: "新密码太短了。",
+  PLAYER_IN_MATCH: "这名玩家正在对局，等这局结束再改名。",
+  HandleClaimed: "这个名字已经有人用了。",
+  InvalidHandle: "这个名字不能用。",
+  MATCH_NOT_FOUND: "这局已经结束了。",
+  NotFound: "找不到了，可能已经处理过。",
+  INVALID_PAYLOAD: "请先写处理说明。",
+  ADMIN_ONLY: "只有管理员可以这样做。",
+};
+const said = (w: Write | null) => (w ? (STATUS[w.status] ?? `没有成功（${w.status}）。`) : "没有连上服务器。");
+
+const when = (iso: string) => new Date(iso).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const MODES: Record<string, string> = { quick: "快速匹配", ranked: "排位", friend: "好友房", practice: "人机练习", sealed: "现开" };
+
+/*
+ * "管理" from the lobby bar, for accounts the server lists as admins: players (ban, unban, reset a password,
+ * rename), unfinished matches (end one), and problem reports (read with the reporter's prompt, mark handled).
+ * Each list opens its item beside it, as the deck pages do.
+ */
+export function AdminPage({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>("players");
+  const [stats, setStats] = useState<Stats | null>(null);
+  const loadStats = useCallback(async () => {
+    const r = await client.admin<Read<Stats>>("AdminStats");
+    if (r?.success && r.value) setStats(r.value);
+  }, []);
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats, tab]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <main className="library admin">
+      <header className="library__bar">
+        <h1 className="gallery__title">管理</h1>
+        <Seg<Tab> label="分类" value={tab} options={TABS} onChange={setTab} />
+        {stats && (
+          <span className="muted small">
+            进行中 {stats.activeMatches} 局{stats.maxActiveMatches > 0 ? `（上限 ${stats.maxActiveMatches}）` : ""}，在线 {stats.onlinePlayers} 人
+          </span>
+        )}
+        <button className="btn btn--ghost library__back" onClick={onClose}>
+          返回大厅
+        </button>
+      </header>
+      {tab === "players" && <Players onChanged={loadStats} />}
+      {tab === "matches" && <Matches onChanged={loadStats} />}
+      {tab === "reports" && <Reports />}
+    </main>
+  );
+}
+
+function useList<T>(load: () => Promise<Read<T[]> | null>) {
+  const [items, setItems] = useState<T[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const reload = useCallback(async () => {
+    const r = await load();
+    setFailed(!r?.success);
+    setItems(r?.success ? (r.value ?? []) : []);
+  }, [load]);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return { items, failed, reload };
+}
+
+function Players({ onChanged }: { onChanged: () => void }) {
+  const load = useCallback(() => client.admin<Read<Player[]>>("AdminListPlayers"), []);
+  const { items, failed, reload } = useList(load);
+  const [filter, setFilter] = useState("");
+  const [focus, setFocus] = useState<string | null>(null);
+  const shown = (items ?? []).filter((p) => !filter || p.handle.includes(filter.trim().toLowerCase()));
+  const player = items?.find((p) => p.handle === focus) ?? null;
+  return (
+    <section className="library__body">
+      <div className="admin__list">
+        <input className="input admin__filter" placeholder="按名字找" aria-label="按名字找" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        {failed ? (
+          <p className="muted">玩家列表没有取到。</p>
+        ) : (
+          <ul className="admin__rows" role="listbox" aria-label="玩家">
+            {shown.map((p) => (
+              <li key={p.handle}>
+                <button role="option" aria-selected={p.handle === focus} className={p.handle === focus ? "is-on" : ""} onClick={() => setFocus(p.handle)}>
+                  <strong>{p.handle}</strong>
+                  <span className={p.banned ? "warn" : p.inMatchRoomId ? "" : "muted"}>{p.banned ? "已封禁" : p.inMatchRoomId ? "对局中" : p.online ? "在线" : "离线"}</span>
+                  <span className="muted">{when(p.registeredAtUtc)}注册</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {player && (
+        <PlayerSide
+          key={player.handle}
+          player={player}
+          onChanged={async (handle) => {
+            await reload();
+            if (handle) setFocus(handle);
+            onChanged();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/** One field and one button: a reason to ban, a new password, a new name. */
+function Action({ label, placeholder, type = "text", danger, run }: { label: string; placeholder: string; type?: string; danger?: boolean; run: (value: string) => Promise<void> }) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="admin__action"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy || !value.trim()) return;
+        setBusy(true);
+        await run(value.trim());
+        setBusy(false);
+        setValue("");
+      }}
+    >
+      <input className="input" type={type} placeholder={placeholder} aria-label={placeholder} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} />
+      <button className={`btn btn--small ${danger ? "btn--danger" : "btn--ghost"}`} disabled={busy || !value.trim()}>
+        {label}
+      </button>
+    </form>
+  );
+}
+
+function PlayerSide({ player, onChanged }: { player: Player; onChanged: (handle?: string) => Promise<void> }) {
+  const [note, setNote] = useState("");
+  const done = async (w: Write | null, ok: string, handle?: string) => {
+    setNote(w?.accepted ? ok : said(w));
+    if (w?.accepted) await onChanged(handle);
+  };
+  return (
+    <div className="library__side admin__side">
+      <div>
+        <h2>{player.handle}</h2>
+        <p className="muted small">
+          {when(player.registeredAtUtc)}注册，{player.inMatchRoomId ? `正在 ${player.inMatchRoomId} 对局` : player.online ? "在线" : "离线"}
+        </p>
+        {player.banned && <p className="warn small">已封禁{player.banReason ? `：${player.banReason}` : ""}</p>}
+      </div>
+      {player.banned ? (
+        <button className="btn btn--ghost btn--small" onClick={async () => done(await client.admin<Write>("AdminUnban", player.handle), "已解封。")}>
+          解封
+        </button>
+      ) : (
+        <Action label="封号" placeholder="封号原因，玩家登录时会看到" danger run={async (reason) => done(await client.admin<Write>("AdminBan", player.handle, reason), "已封号，玩家已被请出。")} />
+      )}
+      <Action label="重置密码" placeholder="新密码" type="password" run={async (password) => done(await client.adminResetPassword(player.handle, password), "密码已重置，把新密码告诉玩家。")} />
+      <Action
+        label="改名"
+        placeholder="新名字"
+        run={async (name) => {
+          const next = name.toLowerCase();
+          await done(await client.admin<Write>("AdminRename", player.handle, next), `已改名为 ${next}，原密码照用。`, next);
+        }}
+      />
+      {note && <p className="small">{note}</p>}
+    </div>
+  );
+}
+
+function Matches({ onChanged }: { onChanged: () => void }) {
+  const load = useCallback(() => client.admin<Read<Match[]>>("AdminListMatches"), []);
+  const { items, failed, reload } = useList(load);
+  const [focus, setFocus] = useState<string | null>(null);
+  const [arming, setArming] = useState(false);
+  const [note, setNote] = useState("");
+  const match = items?.find((m) => m.roomId === focus) ?? null;
+  return (
+    <section className="library__body">
+      <div className="admin__list">
+        {failed ? (
+          <p className="muted">对局列表没有取到。</p>
+        ) : items && !items.length ? (
+          <p className="muted">现在没有未结束的对局。</p>
+        ) : (
+          <ul className="admin__rows" role="listbox" aria-label="未结束的对局">
+            {(items ?? []).map((m) => (
+              <li key={m.roomId}>
+                <button
+                  role="option"
+                  aria-selected={m.roomId === focus}
+                  className={m.roomId === focus ? "is-on" : ""}
+                  onClick={() => {
+                    setFocus(m.roomId);
+                    setArming(false);
+                    setNote("");
+                  }}
+                >
+                  <strong>{m.players.join(" 对 ") || "等人中"}</strong>
+                  <span className="muted">{MODES[m.mode] ?? m.mode}</span>
+                  <span className="muted">{when(m.createdAtUtc)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {match && (
+        <div className="library__side admin__side">
+          <div>
+            <h2>{match.players.join(" 对 ") || "等人中"}</h2>
+            <p className="muted small">
+              {MODES[match.mode] ?? match.mode}，房间 {match.roomId}，{when(match.createdAtUtc)}开局，已到第 {match.eventSequence} 步
+            </p>
+          </div>
+          <button
+            className={`btn btn--small ${arming ? "btn--danger" : "btn--ghost"}`}
+            onBlur={() => setArming(false)}
+            onClick={async () => {
+              if (!arming) return setArming(true);
+              const w = await client.admin<Write>("AdminEndMatch", match.roomId);
+              setArming(false);
+              if (w?.accepted) {
+                setFocus(null);
+                await reload();
+                onChanged();
+              } else setNote(said(w));
+            }}
+          >
+            {arming ? "再按一次结束，不记战绩" : "结束这局"}
+          </button>
+          {note && <p className="small">{note}</p>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Reports() {
+  const [open, setOpen] = useState(true);
+  const [page, setPage] = useState(0);
+  const load = useCallback(() => client.admin<Read<Report[]>>("AdminListReportsPage", open, page, PAGE), [open, page]);
+  const { items, failed, reload } = useList(load);
+  const [focus, setFocus] = useState<number | null>(null);
+  const [detail, setDetail] = useState<Report | null>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    setDetail(null);
+    setNote("");
+    if (focus === null) return;
+    let live = true;
+    void client.admin<Read<Report>>("AdminGetReport", focus).then((r) => {
+      if (live && r?.success && r.value) setDetail(r.value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [focus]);
+  return (
+    <section className="library__body">
+      <div className="admin__list">
+        <Seg<"open" | "all">
+          label="范围"
+          value={open ? "open" : "all"}
+          options={[
+            ["open", "未处理"],
+            ["all", "全部"],
+          ]}
+          onChange={(v) => {
+            setOpen(v === "open");
+            setPage(0);
+            setFocus(null);
+          }}
+        />
+        {failed ? (
+          <p className="muted">反馈没有取到。</p>
+        ) : items && !items.length ? (
+          <p className="muted">{page > 0 ? "没有更多了。" : open ? "没有未处理的反馈。" : "还没有人反馈问题。"}</p>
+        ) : (
+          <ul className="admin__rows" role="listbox" aria-label="反馈">
+            {(items ?? []).map((r) => (
+              <li key={r.id}>
+                <button role="option" aria-selected={r.id === focus} className={`admin__report${r.id === focus ? " is-on" : ""}`} onClick={() => setFocus(r.id)}>
+                  <strong>{r.reporter}</strong>
+                  <span className={r.resolved ? "muted" : ""}>{r.resolved ? "已处理" : "未处理"}</span>
+                  <span className="muted">{when(r.createdAtUtc)}</span>
+                  <span className="admin__text">{r.text}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {(page > 0 || (items?.length ?? 0) === PAGE) && (
+          <div className="library__actions">
+            <button className="btn btn--ghost btn--small" disabled={page === 0} onClick={() => setPage(page - 1)}>
+              上一页
+            </button>
+            <button className="btn btn--ghost btn--small" disabled={(items?.length ?? 0) < PAGE} onClick={() => setPage(page + 1)}>
+              下一页
+            </button>
+          </div>
+        )}
+      </div>
+      {detail && (
+        <div className="library__side admin__side">
+          <div>
+            <h2>{detail.reporter} 的反馈</h2>
+            <p className="muted small">
+              房间 {detail.roomId}，第 {detail.eventSequence} 步，{when(detail.createdAtUtc)}，网页版本 {detail.clientVersion || "未知"}
+            </p>
+          </div>
+          <p className="admin__said">{detail.text}</p>
+          {detail.prompt != null && (
+            <details className="admin__prompt">
+              <summary>当时的行动提示</summary>
+              <pre>{JSON.stringify(detail.prompt, null, 2)}</pre>
+            </details>
+          )}
+          {detail.resolved ? (
+            <p className="muted small">
+              {detail.resolvedBy ?? "管理员"}已处理：{detail.resolution}
+            </p>
+          ) : (
+            <Action
+              label="标为已处理"
+              placeholder="处理说明"
+              run={async (resolution) => {
+                const w = await client.admin<Write>("AdminResolveReport", detail.id, resolution);
+                if (!w?.accepted) return setNote(said(w));
+                setNote("");
+                await reload();
+                const r = await client.admin<Read<Report>>("AdminGetReport", detail.id);
+                if (r?.success && r.value) setDetail(r.value);
+              }}
+            />
+          )}
+          {note && <p className="small">{note}</p>}
+        </div>
+      )}
+    </section>
+  );
+}
