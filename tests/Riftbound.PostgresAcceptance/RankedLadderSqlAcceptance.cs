@@ -10,13 +10,14 @@ internal static class RankedLadderSqlAcceptance
     internal static async Task RunAsync(NpgsqlDataSource dataSource, string output)
     {
         var suffix = Guid.NewGuid().ToString("N");
-        var room = "SQL-RANKED-" + suffix;
-        var timeoutRoom = "SQL-RANKED-TIMEOUT-" + suffix;
-        var voidRoom = "SQL-RANKED-VOID-" + suffix;
+        var roomSuffix = suffix.ToUpperInvariant();
+        var room = "SQL-RANKED-" + roomSuffix;
+        var timeoutRoom = "SQL-RANKED-TIMEOUT-" + roomSuffix;
+        var voidRoom = "SQL-RANKED-VOID-" + roomSuffix;
         var timeoutWinner = "winner-" + suffix;
         var timeoutLoser = "loser-" + suffix;
-        var rewindRoom = "SQL-REWIND-RENAME-" + suffix;
-        var legacyRoom = "SQL-LEGACY-" + suffix;
+        var rewindRoom = "SQL-REWIND-RENAME-" + roomSuffix;
+        var legacyRoom = "SQL-LEGACY-" + roomSuffix;
         var alice = "alice-" + suffix;
         var bob = "bob-" + suffix;
         var clock = new TestClock(DateTimeOffset.Parse("2026-12-31T15:59:59Z"));
@@ -214,7 +215,7 @@ internal static class RankedLadderSqlAcceptance
         finally
         {
             await using var cleanup = dataSource.CreateCommand("""
-                delete from development_removed_rooms where room_id = upper(@void);
+                delete from development_removed_rooms where room_id = @void;
                 delete from matches where match_id in (@room, @legacy, @rewind, @timeout, @void);
                 delete from ladder_standings where player_id in (@alice, @bob, @renamed, @timeout_winner, @timeout_loser);
                 delete from player_avatars where player_id in (@alice, @renamed);

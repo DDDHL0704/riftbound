@@ -7,7 +7,33 @@ public sealed partial class MatchSession
 {
     public const string RoomSeatCommandType = "ROOM_SEAT";
 
+    // Keep this on the room seat so leaving or changing tabs cannot clear it.
+    private HashSet<string>? enteredMatchmakingSeats;
+
     private static string RoomSeatIntentId(string seat) => "room-seat:" + seat;
+
+    public void MarkMatchmakingSeatEntered(string playerId)
+    {
+        if (MatchMode is MatchModes.Quick or MatchModes.Ranked)
+        {
+            lock (seatGate)
+                (enteredMatchmakingSeats ??= new(StringComparer.Ordinal)).Add(playerId);
+        }
+    }
+
+    public MatchmakingQueueResult? MatchmakingResultFor(string playerId, bool unclaimedOnly = false)
+    {
+        lock (seatGate)
+        {
+            if (!IsUnfinished || seats.Count != 2 || (unclaimedOnly && enteredMatchmakingSeats?.Contains(playerId) == true)
+                || !seats.TryGetValue(playerId, out var seat)
+                || !reconnectTokens.TryGetValue(playerId, out var token) || token is null)
+                return null;
+
+            var opponent = seats.Keys.First(id => id != playerId);
+            return new(MatchmakingStates.Matched, playerId, RoomId, opponent, new(playerId, seat, token));
+        }
+    }
 
     private async ValueTask<(PlayerSessionDto Player, ResolutionResult? Transition)> RegisterPlayerAsync(
         string playerId, CancellationToken cancellationToken)
@@ -58,38 +84,98 @@ public sealed partial class MatchSession
                 return (player, null);
             }
 
-            if (options.DeckFormat == OfficialDeckFormat.Sealed)
-            {
-                var catalog = await LoadOfficialCatalogAsync(cancellationToken).ConfigureAwait(false);
-                nextState = SealedRoomPools.AddPlayer(nextState, player.PlayerId, catalog);
-            }
-            nextState = RoomMatchSeries.SeatPlayers(nextState);
+            var result = await BuildSeatResultAsync(nextState, player, cancellationToken).ConfigureAwait(false);
+            var write = BuildSeatWrite(player, result, state.Tick, lastEventSequence);
+            await playerStore.CommitRoomSeatAsync(write.Entry, write.ReconnectTokenHash, journal, cancellationToken)
+                .ConfigureAwait(false);
 
-            var raw = JsonSerializer.SerializeToElement(new { cmdType = RoomSeatCommandType, playerId = player.PlayerId, seat = player.Seat });
-            var events = new[] { new GameEvent("PLAYER_SEATED", "玩家加入房间", new Dictionary<string, object?> { ["playerId"] = player.PlayerId, ["seat"] = player.Seat }) };
-            if (CityOpeningRules.Enabled(nextState))
-                ((Dictionary<string, object?>)events[0].Payload)["openingRule"] = CityOpeningRules.Rule(nextState);
-            var result = new ResolutionResult(true, null, nextState, events, ResolutionResult.BuildSnapshots(nextState), ResolutionResult.BuildPrompts(nextState));
-            var intentId = RoomSeatIntentId(player.Seat);
-            var entry = new MatchJournalEntry(RoomId, player.PlayerId, intentId, RoomSeatCommandType, raw,
-                state.Tick, nextState.Tick, lastEventSequence, lastEventSequence + 1, true, null,
-                nextState, events, result.Snapshots, result.Prompts, JournalTime.GetUtcNow()) { OpeningSeed = openingSeed, ErrorCode = result.ErrorCode };
-            await playerStore.CommitRoomSeatAsync(entry, ReconnectTokenHasher.Hash(player.ReconnectToken),
-                journal, cancellationToken).ConfigureAwait(false);
-
-            lock (seatGate)
-            {
-                seats.Add(player.PlayerId, player.Seat);
-                reconnectTokens.Add(player.PlayerId, player.ReconnectToken);
-                state = nextState;
-                if (rewindFrame is { } frame)
-                    Volatile.Write(ref rewindFrame, frame with { State = nextState });
-                lastEventSequence++;
-                intentCache[$"{player.PlayerId}:{intentId}"] = new CachedResolution(RoomSeatCommandType, InputFingerprint(raw, null), result);
-            }
+            lock (seatGate) InstallSeat(player, result, write.Entry);
             return (player, result);
         }
         finally { serialGate.Release(); }
+    }
+
+    // Only the registry calls this, before making the new session visible.
+    internal async ValueTask<(PlayerSessionDto First, PlayerSessionDto Second)> SeatNewPairAsync(
+        string firstPlayerId, string secondPlayerId, CancellationToken cancellationToken)
+    {
+        if (firstPlayerId == secondPlayerId)
+            throw new ArgumentException("匹配房间需要两名不同玩家。");
+
+        var first = new PlayerSessionDto(firstPlayerId, "P1", NewReconnectToken());
+        var second = new PlayerSessionDto(secondPlayerId, "P2", NewReconnectToken());
+        var roomSeats = new Dictionary<string, string>(StringComparer.Ordinal) { [first.PlayerId] = first.Seat };
+        var firstState = StateWithRoomSeats(state, roomSeats, first.PlayerId) with { Tick = state.Tick + 1 };
+        var firstResult = await BuildSeatResultAsync(firstState, first, cancellationToken).ConfigureAwait(false);
+        roomSeats.Add(second.PlayerId, second.Seat);
+        var secondState = StateWithRoomSeats(firstResult.State, roomSeats, second.PlayerId) with { Tick = firstState.Tick + 1 };
+        var secondResult = await BuildSeatResultAsync(secondState, second, cancellationToken).ConfigureAwait(false);
+        var firstWrite = BuildSeatWrite(first, firstResult, state.Tick, lastEventSequence);
+        var secondWrite = BuildSeatWrite(second, secondResult, firstState.Tick, lastEventSequence + 1);
+
+        try
+        {
+            await playerStore.CommitRoomSeatsAsync([firstWrite, secondWrite], journal, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            throw new PairedSeatWriteException(exception);
+        }
+
+        InstallSeat(first, firstResult, firstWrite.Entry);
+        InstallSeat(second, secondResult, secondWrite.Entry);
+        return (first, second);
+    }
+
+    private async ValueTask<ResolutionResult> BuildSeatResultAsync(MatchState nextState, PlayerSessionDto player,
+        CancellationToken cancellationToken)
+    {
+        if (options.DeckFormat == OfficialDeckFormat.Sealed)
+        {
+            var catalog = await LoadOfficialCatalogAsync(cancellationToken).ConfigureAwait(false);
+            nextState = SealedRoomPools.AddPlayer(nextState, player.PlayerId, catalog);
+        }
+        if (options.MatchmakingDecks?.GetValueOrDefault(player.PlayerId) is { } lockedDeck)
+        {
+            var decklists = nextState.PlayerDecklists.ToDictionary();
+            decklists.Add(player.PlayerId, new OfficialDecklist(lockedDeck.LegendCardNo, lockedDeck.ChampionCardNo,
+                lockedDeck.MainDeck, lockedDeck.RuneDeck, lockedDeck.Battlefields, lockedDeck.AdditionalLegendCardNos));
+            nextState = nextState with { PlayerDecklists = decklists };
+        }
+        nextState = RoomMatchSeries.SeatPlayers(nextState);
+
+        var payload = new Dictionary<string, object?> { ["playerId"] = player.PlayerId, ["seat"] = player.Seat };
+        if (CityOpeningRules.Enabled(nextState))
+            payload["openingRule"] = CityOpeningRules.Rule(nextState);
+        var events = new[] { new GameEvent("PLAYER_SEATED", "玩家加入房间", payload) };
+        return new ResolutionResult(true, null, nextState, events,
+            ResolutionResult.BuildSnapshots(nextState), ResolutionResult.BuildPrompts(nextState));
+    }
+
+    private RoomSeatWrite BuildSeatWrite(PlayerSessionDto player, ResolutionResult result, long tick, long eventSequence)
+    {
+        var raw = JsonSerializer.SerializeToElement(new { cmdType = RoomSeatCommandType, playerId = player.PlayerId, seat = player.Seat });
+        var entry = new MatchJournalEntry(RoomId, player.PlayerId, RoomSeatIntentId(player.Seat), RoomSeatCommandType, raw,
+            tick, result.State.Tick, eventSequence, eventSequence + 1, true, null,
+            result.State, result.Events, result.Snapshots, result.Prompts, JournalTime.GetUtcNow())
+        {
+            OpeningSeed = openingSeed,
+            ErrorCode = result.ErrorCode
+        };
+        return new(entry, ReconnectTokenHasher.Hash(player.ReconnectToken));
+    }
+
+    private void InstallSeat(PlayerSessionDto player, ResolutionResult result, MatchJournalEntry entry)
+    {
+        seats.Add(player.PlayerId, player.Seat);
+        reconnectTokens.Add(player.PlayerId, player.ReconnectToken);
+        state = result.State;
+        if (rewindFrame is { } frame)
+            Volatile.Write(ref rewindFrame, frame with { State = state });
+        lastEventSequence++;
+        intentCache[$"{player.PlayerId}:{entry.ClientIntentId}"] =
+            new CachedResolution(RoomSeatCommandType, InputFingerprint(entry.RawCommand, null), result);
     }
 
     internal async ValueTask<ResolutionResult> ReplayRoomSeatAsync(RecoveredCommand command, CancellationToken cancellationToken)

@@ -12,6 +12,49 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class MatchClockTests
 {
+    [Fact]
+    public async Task RankedDoubleSeatCreationIsPublishedToClockRegistry()
+    {
+        var time = new TestClock();
+        var engine = new CoreRuleEngine();
+        var journal = new Journal();
+        var registry = new InMemoryMatchSessionRegistry(engine, journal,
+            NoopMatchRecoveryStore.Instance, NoopMatchPlayerStore.Instance,
+            MatchSessionOptions.Default, timeProvider: time);
+
+        var paired = await registry.CreatePairAsync("RANKED-PAIR-INDEX",
+            MatchSessionOptions.ForRanked("alice", "bob"), "alice", "bob", default);
+        var session = Assert.IsType<MatchSession>(paired.Session);
+        await MatchClockTests.OpenAsync(engine, time, journal, session,
+            OfficialDeckFormat.ChinaStandard20260724);
+
+        Assert.Same(session, Assert.Single(registry.LiveRankedMatches()));
+    }
+
+    [Fact]
+    public void LeavingRoomChecksExpectedRoomAndUpdatesRankedClockPresence()
+    {
+        var time = new TestClock();
+        var connections = new PlayerConnections(time);
+        connections.Register("alice-tab", "alice");
+        Assert.True(connections.TryEnterRoom("alice-tab", "alice", "CLOCK-ROOM"));
+        var watched = connections.WatchRoom("CLOCK-ROOM", ["alice", "bob"], TimeSpan.FromMinutes(2),
+            consumeChange: true);
+        Assert.DoesNotContain("alice", watched.Absent.Keys);
+
+        Assert.False(connections.LeaveRoom("alice-tab", "OTHER-ROOM"));
+        var unchanged = connections.WatchRoom("CLOCK-ROOM", ["alice", "bob"], TimeSpan.FromMinutes(2),
+            consumeChange: true);
+        Assert.DoesNotContain("alice", unchanged.Absent.Keys);
+        Assert.False(unchanged.Changed);
+
+        Assert.True(connections.LeaveRoom("alice-tab", "CLOCK-ROOM"));
+        var departed = connections.WatchRoom("CLOCK-ROOM", ["alice", "bob"], TimeSpan.FromMinutes(2),
+            consumeChange: true);
+        Assert.Contains("alice", departed.Absent.Keys);
+        Assert.True(departed.Changed);
+    }
+
     [Theory]
     [InlineData(RankedFinishReasons.Timeout)]
     [InlineData(RankedFinishReasons.Idle)]

@@ -41,6 +41,7 @@ import {
   usePointedLink,
   useResultSounds,
   useTableHotkeys,
+  useHandFit,
   useTurnBanner,
   useViewportFit,
 } from "./table/hooks";
@@ -96,7 +97,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const [historyOf, setHistoryOf] = useState<"opp" | "me" | null>(null);
   const closeHistory = useCallback(() => setHistoryOf(null), []);
   // Read when the deck pile is opened too: a series game registers its deck again before play.
-  const matchDeck = useMemo(() => loadMatchDeck(state.roomId, meId), [state.roomId, meId, deckOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gameNumber = snapshot.series?.gameNumber;
+  const matchDeck = useMemo(() => loadMatchDeck(state.roomId, meId, gameNumber), [state.roomId, meId, gameNumber, deckOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [runeSel, setRuneSel] = useState<string[]>([]);
   const autoPass = useAutoPassPreference();
   const endTurnCheck = useEndTurnCheckPreference();
@@ -187,6 +189,15 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (!fresh.length) return;
     seenBatch.current = fresh[fresh.length - 1].seq;
     for (const e of fresh.flatMap((b) => b.events)) {
+      if (e.kind === "MATCH_REWOUND") {
+        // An accepted rewind brings back an earlier board. A swap still showing from before it would keep the
+        // mulligan panel waiting on an exchange that no longer happened, so both seats start that choice afresh.
+        setSwap(null);
+        setMulligan([]);
+        setOppGen({});
+        setOppSwapping(false);
+        continue;
+      }
       const p = e.payload ?? {};
       const count = Number(p.setAsideCount) || 0;
       if (e.kind !== "MULLIGAN_COMPLETED" || p.playerId === meId || !count) continue;
@@ -783,6 +794,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (winner) setHistoryOf(null);
   }, [winner]);
   const tilt = tiltHandlers();
+  const handRef = useRef<HTMLDivElement>(null);
+  const handStep = useHandFit(handRef, me.zones.hand.length);
   // During the mulligan the server already holds the first turn's player as the turn player.
   const firstPlayerId = snapshot.timing.turnPlayerId || snapshot.activePlayerId;
   // In practice the opponent's name is the bot's generated handle; it reads as 电脑, as in the record.
@@ -938,10 +951,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             )}
           </AnimatePresence>
 
-          <div className={`hand${promptType === "MULLIGAN" || showMulligan ? " hand--mulligan" : ""}`} aria-label="你的手牌">
+          <div
+            ref={handRef}
+            className={`hand${handStep === null ? "" : " hand--flat"}${promptType === "MULLIGAN" || showMulligan ? " hand--mulligan" : ""}`}
+            style={handStep === null ? undefined : { ["--hand-step" as string]: `${handStep}px` }}
+            aria-label="你的手牌"
+          >
             {me.zones.hand.map((id, i) => {
               const n = me.zones.hand.length;
-              const spread = Math.min(5, 40 / Math.max(n, 1));
+              // A hand too long for its row lies flat (useHandFit), so every card keeps a strip to click.
+              const spread = handStep === null ? Math.min(5, 40 / Math.max(n, 1)) : 0;
               const angle = (i - (n - 1) / 2) * spread;
               return (
                 <div

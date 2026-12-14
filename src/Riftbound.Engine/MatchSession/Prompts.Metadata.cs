@@ -552,8 +552,12 @@ internal static partial class ActionPromptBuilder
         return $"{PromptTargetScopeLabel(targetScope)} / 第 {targetIndex + 1} 个目标";
     }
 
-    private static string PromptTargetScopeForBehavior(CardBehaviorDefinition behavior)
+    private static string PromptTargetScopeForBehavior(MatchState state, string playerId,
+        CardBehaviorDefinition behavior, string? sourceObjectId)
     {
+        if (behavior.TargetScope == CardTargetScopes.FriendlyHandCardThenBattlefieldUnit
+            && CoreRuleEngine.DiscardEffectMinimum(state, playerId, sourceObjectId, behavior) == 1)
+            return CardTargetScopes.BattlefieldUnit;
         return IsAgileDirectPlayAttachRepresentative(behavior)
             ? CardTargetScopes.FriendlyUnit
             : behavior.TargetScope;
