@@ -539,6 +539,17 @@ public sealed record MatchClockDto(
     bool MatchRunning,
     DateTimeOffset AsOfUtc);
 
+public sealed record GamePlayerStatsDto(
+    long CardsPlayed,
+    long BattlefieldsConquered,
+    long BattlefieldsHeld,
+    long CardsDrawn);
+
+public sealed record GameSummaryDto(
+    int GameNumber,
+    int TurnCount,
+    IReadOnlyDictionary<string, GamePlayerStatsDto> Players);
+
 public sealed record SnapshotDto(
     long Tick,
     int TurnNumber,
@@ -561,6 +572,9 @@ public sealed record SnapshotDto(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MatchClockDto? Clock { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GameSummaryDto>? GameSummaries { get; init; }
 
     public bool RewindAllowed { get; init; }
 

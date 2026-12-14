@@ -72,7 +72,8 @@ public sealed partial class CoreRuleEngine
         if (!TryGetCommittedRuleChoiceResources(state, out var committedResources))
             return RejectWithCorePrompts(state, "结算选择与已提交资源记录不一致。", ErrorCodes.RecoveryInconsistent);
         if (pending is not null && command is SurrenderCommand)
-            return await ResolveCoreAsync(state with { PendingRuleChoice = null }, intent, command, cancellationToken);
+            return GameSummaryRules.Record(state,
+                await ResolveCoreAsync(state with { PendingRuleChoice = null }, intent, command, cancellationToken));
         var origin = pending?.Origin ?? state; var originalIntent = pending?.Intent ?? intent;
         var answers = pending?.Answers ?? [];
         if (pending is not null) {
@@ -88,13 +89,13 @@ public sealed partial class CoreRuleEngine
         try {
             var result = await ResolveCoreAsync(origin, originalIntent, command, cancellationToken);
             if (!frame.Complete) return DeferredResolutionViews.Materialize(RejectWithCorePrompts(state, "替换选择记录未完整消费。", ErrorCodes.InvalidTarget));
-            if (pending is null) return DeferredResolutionViews.Materialize(RecordPowerPayments(state, result));
+            if (pending is null) return DeferredResolutionViews.Materialize(RecordPowerPayments(state, GameSummaryRules.Record(state, result)));
             if (!result.Accepted) return DeferredResolutionViews.Materialize(RejectWithCorePrompts(state, result.ErrorMessage!, result.ErrorCode!));
             var events = UncommittedRuleChoiceEvents(result.Events, committedResources);
             var next = FinalizeRuleChoiceBattleRoleCoordinates(state, result, events, state.Tick + 1)
                 with { Tick = state.Tick + 1, PendingRuleChoice = null };
-            return DeferredResolutionViews.Materialize(RecordPowerPayments(state, result with { State = next, Events = events,
-                Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) }));
+            return DeferredResolutionViews.Materialize(RecordPowerPayments(state, GameSummaryRules.Record(state,
+                result with { State = next, Events = events, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) })));
         }
         catch (Exception unsupported) when (unsupported is DamageNumericLimitException or ResourceNumericLimitException) {
             return DeferredResolutionViews.Materialize(RejectWithCorePrompts(state, $"当前服务端数值范围尚未支持本次结算的{unsupported.Message}。", ErrorCodes.UnsupportedCardBehavior));
@@ -110,8 +111,8 @@ public sealed partial class CoreRuleEngine
             var events = UncommittedRuleChoiceEvents(resources.SelectMany(step => step.Events).ToArray(), committedResources)
                 .Append(new GameEvent("RULE_CHOICE_REQUESTED", required.Request.Reason,
                     new Dictionary<string,object?> { ["playerId"] = required.Request.PlayerId, ["choiceId"] = required.Request.Id })).ToArray();
-            return DeferredResolutionViews.Materialize(RecordPowerPayments(state, new(true, null, next, events,
-                ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next))));
+            return DeferredResolutionViews.Materialize(RecordPowerPayments(state, GameSummaryRules.Record(state,
+                new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)))));
         }
         finally { RuleChoices.Value = previous; }
     }
@@ -130,7 +131,7 @@ public sealed partial class CoreRuleEngine
     // projection. The original action remains the deterministic recovery checkpoint.
     internal static MatchState VisibleRuleChoiceState(MatchState state)
         => state.PendingRuleChoice is { Request.Preview: { } preview } pending
-            ? preview with { Tick = state.Tick, PendingRuleChoice = pending } : state;
+            ? preview with { Tick = state.Tick, PendingRuleChoice = pending, GameSummaries = state.GameSummaries } : state;
 
     internal static PendingPaymentState? VisiblePendingPayment(MatchState state)
         => state.PendingRuleChoice is { } pending ? RuleChoicePayment(pending) : state.PendingPayment;
@@ -175,7 +176,12 @@ public sealed partial class CoreRuleEngine
         var expected = CommitRuleChoiceResources(p.Origin, resources) with {
             PriorityPlayerId = null,
             PassedPriorityPlayerIds = [] };
-        return MatchStateHasher.Hash(state with { Tick = p.Origin.Tick, PendingRuleChoice = null }) == MatchStateHasher.Hash(expected);
+        // Game statistics follow accepted events. Resource replay below this
+        // boundary reconstructs the gameplay state that produced those events.
+        return MatchStateHasher.Hash(state with
+        {
+            Tick = p.Origin.Tick, PendingRuleChoice = null, CurrentGameStats = expected.CurrentGameStats
+        }) == MatchStateHasher.Hash(expected);
     }
 
     private static (RuleChoiceRequest Request, RuleChoiceFrame Frame)? ReproduceRuleChoice(RuleChoiceContinuation pending)

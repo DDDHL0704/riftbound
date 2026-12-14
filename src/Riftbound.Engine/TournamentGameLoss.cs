@@ -62,9 +62,12 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
                     new GameEvent("MATCH_WON", "对手被判本局负", new Dictionary<string, object?>
                     { ["winnerPlayerId"] = winner, ["reason"] = "GAME_LOSS" })
                 };
-                result = FinalizeSeriesGame(new ResolutionResult(true, null, terminal, events,
-                    new Dictionary<string, SnapshotDto>(), new Dictionary<string, ActionPromptDto>()), series, completed);
+                var scored = GameSummaryRules.Record(state, new ResolutionResult(true, null, terminal, events,
+                    new Dictionary<string, SnapshotDto>(), new Dictionary<string, ActionPromptDto>()));
+                result = FinalizeSeriesGame(scored, series, completed);
             }
+            if (MatchMode == MatchModes.Ranked)
+                result = GameSummaryRules.Record(state, result);
             result = await RecordCommandAsync(playerId, intentId, TournamentGameLossDecision.CommandType,
                 null, input, result, cancellationToken).ConfigureAwait(false);
             tournamentDecisions[intentId] = new(TournamentGameLossDecision.CommandType, fingerprint, result);

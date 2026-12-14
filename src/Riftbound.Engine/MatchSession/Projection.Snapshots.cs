@@ -568,6 +568,7 @@ public sealed partial record ResolutionResult
             OpeningSetup: CityOpeningRules.View(state, includePrivatePool ? viewerPlayerId : null))
         {
             Ranked = state.SessionOptions?.Mode == MatchModes.Ranked,
+            GameSummaries = state.GameSummaries,
             QueuedDeck = includePrivatePool ? state.SessionOptions?.MatchmakingDecks?.GetValueOrDefault(viewerPlayerId) : null,
             RewindAllowed = state.SessionOptions?.RewindAllowed == true
         };
