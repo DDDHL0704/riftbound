@@ -157,7 +157,8 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
     {
         lock (gate)
         {
-            SetConnection(connectionId, PlayerIdentityService.NormalizeHandle(playerId), roomId.Trim().ToUpperInvariant());
+            SetConnection(connectionId, PlayerIdentityService.NormalizeHandle(playerId),
+                roomId.Trim().ToUpperInvariant());
         }
     }
 
