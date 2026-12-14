@@ -63,6 +63,55 @@
   color: var(--brass);
 }
 
+/* With friends, the list's head is two tabs: who is online, and this player's friends. */
+.social__tabs {
+  display: flex;
+  gap: 18px;
+  margin: 0 0 10px;
+}
+.social__tabs button {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 0 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+.social__tabs button[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--brass);
+}
+.social__tabs button:focus-visible {
+  outline: 2px solid var(--glacier);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.social__tabs b {
+  font-family: var(--font-num);
+  font-size: 18px;
+  letter-spacing: 0;
+  color: var(--brass);
+}
+/* A request to answer or a message not read yet. */
+.social__dot {
+  position: absolute;
+  top: 0;
+  right: -9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ember);
+  box-shadow: 0 0 8px var(--ember);
+}
+
 /* Who is online: up to about half the column, then it scrolls; the chat takes the rest. */
 .online {
   display: flex;
@@ -171,6 +220,41 @@
   font-size: 13px;
 }
 
+/* Friends: a request waits with its two answers; the friend being talked to stays lit; unread messages are counted. */
+.online__list li.is-on {
+  background: var(--glass);
+}
+.online__list li.is-on .online__name {
+  color: var(--brass-hi);
+}
+.online__list li.friend--asking {
+  grid-template-columns: minmax(0, 1fr);
+  background: rgba(240, 181, 74, 0.08);
+}
+.friend--asking .online__busy {
+  white-space: nowrap;
+}
+/* Under the name, level with it. */
+.friend__answer {
+  display: flex;
+  gap: 6px;
+  padding-left: 37px;
+}
+.friend__answer .btn {
+  min-height: 26px;
+  padding: 0 10px;
+}
+.friend__unread {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--ember);
+  color: #1b1020;
+  font-family: var(--font-num);
+  font-size: 13px;
+  text-align: center;
+}
+
 /* The lobby chat fills what the list leaves. */
 .lobbychat {
   display: flex;
@@ -224,6 +308,70 @@
 }
 .lobbychat__send .btn {
   min-height: 36px;
+}
+
+/* A conversation with one friend, in the chat's place: back to the lobby chat, whom it is with, an invitation. */
+.dm__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.dm__back {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+}
+.dm__back:hover {
+  color: var(--text);
+  background: var(--glass);
+}
+.dm__who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.dm__who:hover {
+  color: var(--brass-hi);
+}
+.dm__head .btn,
+.dm__head .online__wait {
+  margin-left: auto;
+}
+.dm__head .btn {
+  min-height: 28px;
+}
+.dm .online__invite {
+  margin: 0 0 10px;
+}
+.dm span.lobbychat__who {
+  cursor: default;
+}
+.dm__older {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.dm__older:hover {
+  color: var(--text);
 }
 
 /* Below the lobby, the list and the chat sit side by side while there is room. */
