@@ -79,7 +79,7 @@ public sealed class TournamentStoreTests
             > bracketSize / 4);
 
         var livePair = state.Pairings.First(pair => pair.SecondEntryId is not null);
-        await AssertError(TournamentError.InvalidInput, fixture.Service.RecordResultAsync(
+        await AssertError(TournamentError.InvalidInput, () => fixture.Service.RecordResultAsync(
             state.Id, livePair.Id, new(TournamentOutcome.Draw, null, DrawnGames: 1), default));
         for (var round = 1; round <= state.TotalRounds; round++)
         {
@@ -110,7 +110,7 @@ public sealed class TournamentStoreTests
         var other = await fixture.Service.CreateAsync(fixture.Organizer, fixture.Settings, default);
         var handle = await fixture.RegisterAccount();
         Assert.Equal(3, (await fixture.Store.FindAsync(fixture.Id, default))!.Entries.Length);
-        await AssertError(TournamentError.TooFewPlayers, fixture.Start());
+        await AssertError(TournamentError.TooFewPlayers, fixture.Start);
 
         async Task<TournamentError?> Enter(Guid id)
         {
@@ -135,7 +135,7 @@ public sealed class TournamentStoreTests
         })));
         Assert.Single(writes, result => result is null);
         Assert.Single(writes, result => result == TournamentError.Full);
-        await AssertError(TournamentError.NotOrganizer, fixture.Service.StartAsync(fixture.Id, contestants[0], default));
+        await AssertError(TournamentError.NotOrganizer, () => fixture.Service.StartAsync(fixture.Id, contestants[0], default));
         Assert.Equal(TournamentStatus.Running, (await fixture.Start()).Status);
     }
 
@@ -154,14 +154,14 @@ public sealed class TournamentStoreTests
         var savedRoom = reserved.Rooms[0];
         var openedRoom = savedRoom with { OpenedAt = DateTimeOffset.UtcNow };
         await fixture.Service.SaveRoomAsync(state.Id, openedRoom, default, expected: savedRoom);
-        await AssertError(TournamentError.RoomAlreadyReserved, fixture.Service.SaveRoomAsync(
+        await AssertError(TournamentError.RoomAlreadyReserved, () => fixture.Service.SaveRoomAsync(
             state.Id, savedRoom with { FirstEnteredAt = DateTimeOffset.UtcNow }, default, expected: savedRoom));
 
         var noShow = new TournamentDecision(TournamentOutcome.Win, first.FirstEntryId, TournamentResultReason.NoShow,
             RoomId: "RB-TEST", EventSequence: 2);
         var result = await fixture.Service.RecordResultAsync(state.Id, first.Id, noShow, default);
         Assert.Equal(result.Version, (await fixture.Service.RecordResultAsync(state.Id, first.Id, noShow, default)).Version);
-        await AssertError(TournamentError.ConflictingResult, fixture.Service.RecordResultAsync(
+        await AssertError(TournamentError.ConflictingResult, () => fixture.Service.RecordResultAsync(
             state.Id, first.Id, noShow with { WinnerEntryId = first.SecondEntryId }, default));
         result = await fixture.Service.RecordResultAsync(state.Id, second.Id,
             new(TournamentOutcome.DoubleLoss, null, TournamentResultReason.NoShow), default);
@@ -187,7 +187,7 @@ public sealed class TournamentStoreTests
         var deck = new DeckDto("deck", "之前", official.LegendCardNo, official.ChampionCardNo, official.Battlefields,
             official.RuneDeck, official.MainDeck, reserve, official.AdditionalLegendCardNos);
         await fixture.Decks.SaveAsync(fixture.Organizer, [deck], DateTimeOffset.UtcNow, default);
-        await AssertError(TournamentError.InvalidInput, fixture.Service.RegisterAsync(fixture.Id, handle, deck.Id, default));
+        await AssertError(TournamentError.InvalidInput, () => fixture.Service.RegisterAsync(fixture.Id, handle, deck.Id, default));
         await fixture.Decks.SaveAsync(handle, [deck], DateTimeOffset.UtcNow, default);
         var state = await fixture.Service.RegisterAsync(fixture.Id, handle, deck.Id, default);
         await fixture.Decks.SaveAsync(handle, [deck with { Name = "之后" }], DateTimeOffset.UtcNow, default);
@@ -195,7 +195,7 @@ public sealed class TournamentStoreTests
         var duplicate = await fixture.Service.RegisterAsync(fixture.Id, handle, deck.Id, default);
         Assert.Equal(state.Version, duplicate.Version);
         Assert.Equal("之前", Assert.Single(duplicate.Entries).Deck!.Name);
-        await AssertError(TournamentError.AlreadyEnrolled, fixture.Service.RegisterAsync(fixture.Id, handle, "other", default));
+        await AssertError(TournamentError.AlreadyEnrolled, () => fixture.Service.RegisterAsync(fixture.Id, handle, "other", default));
     }
 
     [Fact]
@@ -238,9 +238,9 @@ public sealed class TournamentStoreTests
         }
     }
 
-    private static async Task AssertError(TournamentError code, ValueTask<TournamentState> pending)
+    private static async Task AssertError(TournamentError code, Func<ValueTask<TournamentState>> action)
     {
-        var error = await Assert.ThrowsAsync<TournamentException>(() => pending.AsTask());
+        var error = await Assert.ThrowsAsync<TournamentException>(async () => await action());
         Assert.Equal(code, error.Code);
     }
 

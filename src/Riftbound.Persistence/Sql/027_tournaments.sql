@@ -42,8 +42,9 @@ create table if not exists tournament_pairings (
     data jsonb not null,
     primary key (tournament_id, round, table_number),
     foreign key (tournament_id, round) references tournament_rounds(tournament_id, number) on delete cascade,
-    foreign key (tournament_id, first_entry_id) references tournament_entries(tournament_id, id),
-    foreign key (tournament_id, second_entry_id) references tournament_entries(tournament_id, id),
+    -- Check after the aggregate's cascades have removed both pairings and entrants.
+    foreign key (tournament_id, first_entry_id) references tournament_entries(tournament_id, id) deferrable initially deferred,
+    foreign key (tournament_id, second_entry_id) references tournament_entries(tournament_id, id) deferrable initially deferred,
     check (first_entry_id is distinct from second_entry_id or first_entry_id is null)
 );
 
