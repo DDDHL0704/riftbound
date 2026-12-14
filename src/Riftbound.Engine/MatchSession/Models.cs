@@ -1134,6 +1134,45 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
                 return match;
         }
 
+        foreach (var roomId in await recoveryStore.ListUnenteredMatchmakingRoomsAsync(playerId, cancellationToken)
+            .ConfigureAwait(false))
+        {
+            var canonicalRoomId = RoomIdentifiers.Canonicalize(roomId);
+            using var operation = await storageOperations.BeginAsync(cancellationToken, canonicalRoomId).ConfigureAwait(false);
+            if (removedRooms.ContainsKey(canonicalRoomId)) continue;
+
+            var existing = sessions.GetValueOrDefault(canonicalRoomId) ?? sessions.GetValueOrDefault(roomId);
+            if (existing is MatchSession live)
+            {
+                if ((live.MatchMode is MatchModes.Quick or MatchModes.Ranked) && live.CanReplayMatchmakingSeat(playerId)
+                    && await live.ReplayMatchmakingSeatAsync(playerId, cancellationToken).ConfigureAwait(false) is { } liveMatch)
+                    return liveMatch;
+                continue;
+            }
+
+            var recovery = await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false);
+            if (recovery?.AuthoritativeState is not { Seats.Count: 2, Status: not MatchStatuses.Finished } state
+                || state.SessionOptions?.Mode is not (MatchModes.Quick or MatchModes.Ranked)
+                || !state.Seats.ContainsKey(playerId) || recovery.MatchmakingSeatsEntered.Contains(playerId, StringComparer.Ordinal))
+                continue;
+
+            MatchSession restored;
+            try
+            {
+                restored = await CreateSessionAsync(roomId, sessionOptions, recovery, cancellationToken).ConfigureAwait(false);
+            }
+            catch (MatchSessionException exception) when (exception.Code == ErrorCodes.RecoveryInconsistent)
+            {
+                // The recovery path reports the invalid journal. Let the account still enter the lobby.
+                continue;
+            }
+
+            var match = await restored.ReplayMatchmakingSeatAsync(playerId, cancellationToken).ConfigureAwait(false);
+            if (match is null) continue;
+            lock (capacityGate) sessions[roomId] = restored;
+            return match;
+        }
+
         return null;
     }
 

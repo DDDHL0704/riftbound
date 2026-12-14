@@ -1135,6 +1135,9 @@ public static class MatchStateHasher
 public interface IMatchRecoveryStore
 {
     ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken);
+
+    ValueTask<IReadOnlyList<string>> ListUnenteredMatchmakingRoomsAsync(string playerId, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<string>>([]);
 }
 
 public sealed class NoopMatchRecoveryStore : IMatchRecoveryStore
