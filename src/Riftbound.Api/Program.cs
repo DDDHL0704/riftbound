@@ -4,6 +4,7 @@ using Riftbound.CardCatalog;
 using Riftbound.Engine;
 using Riftbound.Persistence;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
@@ -50,6 +51,15 @@ builder.Services.AddCors(options =>
 });
 
 var signalR = builder.Services.AddSignalR();
+var antiCheatRateLimitSettings = AntiCheatRateLimitSettings.From(builder.Configuration);
+var publicHttpRateLimitWindows = new PublicHttpRateLimitWindowTracker(TimeProvider.System);
+builder.Services.AddSingleton(antiCheatRateLimitSettings);
+builder.Services.AddSingleton(publicHttpRateLimitWindows);
+builder.Services.AddSingleton<InMemoryAntiCheatRateLimiter>();
+builder.Services.AddHostedService<AntiCheatRateLimitCleanupService>();
+builder.Services.AddRateLimiter(options => AntiCheatHttpRateLimiting.Configure(
+    options, antiCheatRateLimitSettings, publicHttpRateLimitWindows));
+signalR.AddHubOptions<GameHub>(options => options.AddFilter<AntiCheatHubFilter>());
 var redisBackplaneConnectionString = RiftboundOperationalStatus.ResolveRedisBackplaneConnectionString(builder.Configuration);
 var redisBackplaneEnabled = !string.IsNullOrWhiteSpace(redisBackplaneConnectionString);
 if (!string.IsNullOrWhiteSpace(redisBackplaneConnectionString))
@@ -106,12 +116,13 @@ builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMat
     () => CanCreateRoom(services)));
 builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), RoomCodeGenerator.NewRoomId,
-    services.GetRequiredService<PlayerConnections>(), () => CanCreateRoom(services)));
+    () => CanCreateRoom(services), services.GetRequiredService<PlayerConnections>()));
 builder.Services.AddHostedService<QuickMatchmakingService>();
 builder.Services.AddSingleton<RankedMatchmakingQueue>(services => new RankedMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), services.GetRequiredService<ILadderStore>(),
-    services.GetRequiredService<TimeProvider>(), services.GetRequiredService<PlayerConnections>(),
-    canCreateSession: () => CanCreateRoom(services)));
+    services.GetRequiredService<TimeProvider>(),
+    canCreateSession: () => CanCreateRoom(services),
+    playerConnections: services.GetRequiredService<PlayerConnections>()));
 builder.Services.AddHostedService<RankedMatchmakingService>();
 builder.Services.AddSingleton(services =>
 {
@@ -149,6 +160,7 @@ var devUiDistProvider = Directory.Exists(devUiDistPath)
     : null;
 
 app.UseCors("DevUi");
+app.UseRateLimiter();
 if (devUiDistProvider is not null)
 {
     app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = devUiDistProvider });
