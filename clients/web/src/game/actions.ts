@@ -198,8 +198,13 @@ function targetSteps(req: Record<string, any>, label: string): ActionStep[] {
   const min = Number(req.minTargetCount ?? 0);
   // A two-part scope such as "敌方战场单位，然后可选友方单位" (天顶之刃) names each target in turn: label each
   // step with its own part, so an optional second step reads "选择友方单位" and skipping it "不选友方单位".
+  // With more targets than parts (阿尔法突袭: one friendly unit, then any number of enemies), the targets past
+  // the first parts all belong to the last one (AUD-041).
   const parts = typeof req.targetScopeLabel === "string" ? req.targetScopeLabel.split("，然后") : [];
-  const own = max > 1 && parts.length === max && label.startsWith("选择") ? parts.map((p: string) => p.replace(/^(可选择?|选择)/, "")) : null;
+  const own =
+    max > 1 && parts.length > 1 && parts.length <= max && label.startsWith("选择")
+      ? Array.from({ length: max }, (_, i) => parts[Math.min(i, parts.length - 1)].replace(/^(可选择?|选择)/, ""))
+      : null;
   const steps: ActionStep[] = [];
   for (let i = 0; i < max; i++) {
     const choices = byIndex[String(i)] || [];

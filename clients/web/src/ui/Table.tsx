@@ -47,7 +47,7 @@ import {
 import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
 import { OpeningReveal, useOpening } from "./table/OpeningReveal";
-import { applyChoice, boonSteppers, carryPick, GROUP, offeredCosts, offeredSelection, quoteStale, rewind, skipDeadTargets, skipped, targetOptions, targetTaken, toggleCost, withQuote, type Pick } from "./table/pick";
+import { applyChoice, boonSteppers, carryPick, GROUP, offeredCosts, offeredSelection, placeFiltered, quoteStale, rewind, sharedPlaces, skipDeadTargets, skipped, targetOptions, targetTaken, toggleCost, withQuote, type Pick } from "./table/pick";
 import { PickBar } from "./table/PickBar";
 import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
@@ -328,18 +328,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     // Spells that move their targets to one chosen place list each target's legal destinations (#478):
     // the chosen place must suit every moving target, so later targets must still share one with the earlier ones.
     const perTarget: Record<string, Choice[]> | null = pick?.action.requirement?.destinationChoicesByTargetObjectId ?? null;
-    if (perTarget && pick && (currentStep?.role === "destination" || currentStep?.role === "target")) {
-      const moving = pick.sel.targets.filter((id) => perTarget[id]);
-      const shared = (ids: string[]) =>
-        ids.reduce<Set<string> | null>((acc, id) => {
-          const own = new Set(perTarget[id].map((d) => d.id));
-          return acc ? new Set([...acc].filter((d) => own.has(d))) : own;
-        }, null);
-      if (currentStep.role === "destination") {
-        const ok = shared(moving);
-        return ok ? choices.filter((c) => ok.has(c.id)) : choices;
-      }
-      return choices.filter((c) => !perTarget[c.id] || (shared([...moving, c.id])?.size ?? 0) > 0);
+    if (perTarget && pick && currentStep?.role === "target") return placeFiltered(pick, currentStep, choices);
+    if (perTarget && pick && currentStep?.role === "destination") {
+      const ok = sharedPlaces(perTarget, pick.sel.targets.filter((id) => perTarget[id]));
+      return ok ? choices.filter((c) => ok.has(c.id)) : choices;
     }
     // Older prompts without per-target data: a target's own location is never a legal destination (CN 355.4).
     if (currentStep?.role === "destination" && pick?.action.requirement?.destinationLabel === "移动目的地" && pick.sel.targets.length) {
