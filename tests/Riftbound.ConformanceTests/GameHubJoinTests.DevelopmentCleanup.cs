@@ -580,7 +580,8 @@ public sealed partial class GameHubJoinTests
     [Fact]
     public async Task DevelopmentResumeRespectsRoomCapacityBeforeWritingItsBaseline()
     {
-        var setup = new CleanupFixture(canCreateSession: () => false);
+        var mayCreate = true;
+        var setup = new CleanupFixture(canCreateSession: () => mayCreate);
         await setup.RegisterPlayersAsync();
         var source = await setup.Registry.GetOrCreatePlayerRoomAsync("resume-capacity-source", default);
         await source.EnsurePlayerAsync("alice", default);
@@ -588,6 +589,7 @@ public sealed partial class GameHubJoinTests
             new Dictionary<string, string> { ["alice"] = "P1" }) with { RuleInputs = RuleInputIdentity.Current };
         setup.Store.Matches.Add(source.RoomId, Candidate(source.RoomId, DateTimeOffset.UtcNow, seats: 1) with {
             State = sourceState });
+        mayCreate = false;
         using var services = setup.Services();
 
         var response = await DevelopmentMatchEndpoints.ResumeAsync(source.RoomId, new("alice"),
@@ -700,7 +702,7 @@ public sealed partial class GameHubJoinTests
             Func<bool>? canCreateSession = null)
         {
             Registry = new(Engine, journal ?? NoopMatchJournal.Instance, Store, playerStore ?? NoopMatchPlayerStore.Instance,
-                canCreateSession: canCreateSession);
+                MatchSessionOptions.Default, canCreateSession: canCreateSession);
             Cleanup = new(Store, Registry, Connections, NullLogger<DevelopmentMatchCleanup>.Instance);
         }
 
