@@ -1140,6 +1140,8 @@ public interface IMatchRecoveryStore
 {
     ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken);
 
+    ValueTask<bool> IsRemovedAsync(string roomId, CancellationToken cancellationToken) => ValueTask.FromResult(false);
+
     ValueTask<IReadOnlyList<string>> ListUnenteredMatchmakingRoomsAsync(string playerId, CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<string>>([]);
 }

@@ -29,7 +29,8 @@ import { checkForUpdate } from "./version";
  * `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. The
  * facts (who acted, the cards named, a payment's runes) come from the event itself, as the server projected it.
  */
-export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info"; cards?: string[] } & LogFacts;
+/** `settled` marks a refusal that a later accepted command of this player has moved past (P1-09). */
+export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info"; cards?: string[]; settled?: boolean } & LogFacts;
 
 /** A line someone in the room typed; it flies across the table once and stays in the log. */
 export type ChatLine = { id: string; playerId: string; text: string };
@@ -596,14 +597,18 @@ export class GameClient {
     await this.connection!.invoke("JoinRoom", roomId, this.state.handle, null);
   }
 
-  /** A constructed room; `bestOf` 3 plays a best-of-three with one registered deck (tournament 401.3). */
-  async createRoom(openingRule?: string, bestOf: 1 | 3 = 1) {
+  /**
+   * A constructed room; `bestOf` 3 plays a best-of-three with one registered deck (tournament 401.3). A practice
+   * room is marked as one, so the record says 人机练习 rather than a friend game (#1144).
+   */
+  async createRoom(openingRule?: string, bestOf: 1 | 3 = 1, practice = false) {
     this.set({ snapshot: null, prompt: null, log: [], tally: {}, plays: null });
-    const result = await (openingRule || bestOf === 3
+    const result = await (openingRule || bestOf === 3 || practice
       ? this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
           format: "constructed",
           openingRule: openingRule ?? "STANDARD",
           ...(bestOf === 3 ? { bestOf } : {}),
+          ...(practice ? { practice } : {}),
         })
       : this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatch", this.state.handle));
     return result?.match.roomId ?? null;
@@ -1183,7 +1188,12 @@ export class GameClient {
       );
       if (!receipt.accepted) {
         if (!quiet) this.toast(readableError(receipt.errorCode, receipt.message));
-      } else if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd, this.state.snapshot?.series?.gameNumber);
+        return receipt;
+      }
+      if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd, this.state.snapshot?.series?.gameNumber);
+      // Refusals before this went through are history now: the key log stops showing them; the full one keeps them.
+      if (this.state.log.some((e) => e.tone === "error" && !e.settled))
+        this.set({ log: this.state.log.map((e) => (e.tone === "error" && !e.settled ? { ...e, settled: true } : e)) });
       return receipt;
     } catch (error) {
       if (!quiet) this.toast(error instanceof Error ? error.message : "提交失败");

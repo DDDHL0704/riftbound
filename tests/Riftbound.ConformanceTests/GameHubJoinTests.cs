@@ -17778,8 +17778,10 @@ public sealed partial class GameHubJoinTests
         ISocialStore? socialStore = null,
         DirectMessageChat? directMessageChat = null,
         IAccountDeckStore? accountDeckStore = null,
-
-        InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null)
+        IAnnouncementStore? announcements = null,
+        RankedMatchClock? rankedClock = null,
+        InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null,
+        CancellationToken connectionAborted = default)
     {
         clients.EventViewer = authenticatedHandle?.Trim();
         return new GameHub(registry ?? new InMemoryMatchSessionRegistry(
@@ -17802,12 +17804,13 @@ public sealed partial class GameHubJoinTests
             socialStore: socialStore,
             directMessageChat: directMessageChat,
             accountDeckStore: accountDeckStore,
-
+            announcements: announcements,
+            rankedClock: rankedClock,
             antiCheatRateLimiter: antiCheatRateLimiter)
         {
             Clients = clients,
             Groups = groups,
-            Context = new TestHubCallerContext(connectionId, authenticatedHandle)
+            Context = new TestHubCallerContext(connectionId, authenticatedHandle, connectionAborted)
         };
     }
 
@@ -18003,12 +18006,13 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingGameClient(
+    internal sealed class RecordingGameClient(
         Action<WsServerMessage>? forwardChat = null,
         Action<WsServerMessage>? forwardPing = null,
         Func<DirectMessageDto, Task>? forwardDirectMessage = null,
         Func<WsServerMessage, Task>? forwardMatchmaking = null,
-        Func<RatingChangeDto, Task>? forwardRating = null) : IGameClient
+        Func<RatingChangeDto, Task>? forwardRating = null,
+        Func<WsServerMessage, Task>? forwardSnapshot = null) : IGameClient
     {
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
@@ -18072,7 +18076,7 @@ public sealed partial class GameHubJoinTests
         public Task Snapshot(WsServerMessage message)
         {
             Snapshots.Add(message);
-            return Task.CompletedTask;
+            return forwardSnapshot?.Invoke(message) ?? Task.CompletedTask;
         }
 
         public Task Prompt(WsServerMessage message)
@@ -18116,7 +18120,7 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null,
+    internal sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null,
         Func<IReadOnlyList<string>, IGameClient>? routeGroups = null,
         Func<WsServerMessage, Task>? forwardMatchmaking = null) : IHubCallerClients<IGameClient>
     {

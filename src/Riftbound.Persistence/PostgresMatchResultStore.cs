@@ -138,7 +138,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select mr.match_id, mr.winner_player_id, mr.finished_at, mr.mode
+            select mr.match_id, mr.winner_player_id, mr.finished_at, mr.mode, mr.finish_reason
             from match_results mr
             join match_result_players mrp on mrp.match_id = mr.match_id
             where mrp.player_id = @player_id
@@ -269,12 +269,13 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         CancellationToken cancellationToken)
     {
         const string sql = """
-            insert into match_results (match_id, winner_player_id, finished_at, mode, updated_at)
-            values (@match_id, @winner_player_id, @finished_at, @mode, now())
+            insert into match_results (match_id, winner_player_id, finished_at, mode, finish_reason, updated_at)
+            values (@match_id, @winner_player_id, @finished_at, @mode, @finish_reason, now())
             on conflict (match_id) do update
             set winner_player_id = excluded.winner_player_id,
                 finished_at = excluded.finished_at,
                 mode = excluded.mode,
+                finish_reason = excluded.finish_reason,
                 updated_at = now();
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
@@ -282,6 +283,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         command.Parameters.AddWithValue("winner_player_id", NpgsqlDbType.Text, (object?)result.WinnerPlayerId ?? DBNull.Value);
         command.Parameters.AddWithValue("finished_at", result.FinishedAtUtc.ToUniversalTime());
         command.Parameters.AddWithValue("mode", NpgsqlDbType.Text, (object?)result.Mode ?? DBNull.Value);
+        command.Parameters.AddWithValue("finish_reason", NpgsqlDbType.Text, (object?)result.FinishReason ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -326,7 +328,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         NpgsqlTransaction? transaction = null)
     {
         const string sql = """
-            select match_id, winner_player_id, finished_at, mode
+            select match_id, winner_player_id, finished_at, mode, finish_reason
             from match_results
             where match_id = @match_id;
             """;
@@ -375,7 +377,8 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
             [],
             NullableText(reader, 1),
             reader.GetFieldValue<DateTimeOffset>(2),
-            NullableText(reader, 3));
+            NullableText(reader, 3),
+            NullableText(reader, 4));
     }
 
     private static string? NullableText(NpgsqlDataReader reader, int ordinal) =>

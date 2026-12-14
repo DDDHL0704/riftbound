@@ -136,6 +136,8 @@ public static class DevelopmentMatchEndpoints
         if (match is null) return MatchNotFound();
         if (!match.HasParticipant(playerId))
             return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以移除。");
+        if (match.IsRanked)
+            return Error(409, "RANKED_ROOM", "排位对局不能手动移除，请按排位规则处理未结束的对局。");
 
         var result = await services.GetRequiredService<DevelopmentMatchCleanup>()
             .RemoveAsync(match, "manual", cancellationToken).ConfigureAwait(false);

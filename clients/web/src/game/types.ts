@@ -335,6 +335,8 @@ export type PublicMatch = {
   bestOf?: number;
   sealedPacks?: SealedPackChoice[] | null;
   openingRule?: string;
+  /** "practice" for a room the player opened to play the computer (#1144); absent otherwise. */
+  mode?: string | null;
 };
 
 export type SealedSet = { setCode: string; name: string };

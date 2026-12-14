@@ -85,3 +85,9 @@ export function sameCards(a: Cards, b: Cards): boolean {
     same(a.battlefields, b.battlefields)
   );
 }
+
+/** One string for a deck and its cards, so a note about the deck can tell that the deck has changed since. */
+export function deckSignature(d: Cards & { id: string; legendCardNo?: string | null; sideboard?: string[] }): string {
+  const list = (x: string[] | undefined) => [...(x ?? [])].sort().join(",");
+  return [d.id, d.legendCardNo ?? "", d.championCardNo ?? "", list(d.mainDeck), list(d.runeDeck), list(d.battlefields), list(d.sideboard)].join("|");
+}
