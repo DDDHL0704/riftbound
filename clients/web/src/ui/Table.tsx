@@ -97,7 +97,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const [historyOf, setHistoryOf] = useState<"opp" | "me" | null>(null);
   const closeHistory = useCallback(() => setHistoryOf(null), []);
   // Read when the deck pile is opened too: a series game registers its deck again before play.
-  const matchDeck = useMemo(() => loadMatchDeck(state.roomId, meId), [state.roomId, meId, deckOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gameNumber = snapshot.series?.gameNumber;
+  const matchDeck = useMemo(() => loadMatchDeck(state.roomId, meId, gameNumber), [state.roomId, meId, gameNumber, deckOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [runeSel, setRuneSel] = useState<string[]>([]);
   const autoPass = useAutoPassPreference();
   const endTurnCheck = useEndTurnCheckPreference();
