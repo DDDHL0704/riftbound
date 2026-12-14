@@ -6126,7 +6126,8 @@ public sealed partial class MatchSession : IMatchSession
         MatchSessionOptions options,
         bool allowFreshReconnectTokens = false,
         TimeProvider? timeProvider = null,
-        MatchClockDto? restoredClock = null)
+        MatchClockDto? restoredClock = null,
+        IReadOnlyList<string>? enteredMatchmakingSeats = null)
     {
         this.timeProvider = timeProvider ?? (restoredClock is null ? null : TimeProvider.System);
         RestoreClock(restoredClock);
@@ -6160,6 +6161,8 @@ public sealed partial class MatchSession : IMatchSession
             seats[playerId] = seat;
             reconnectTokens[playerId] = null;
         }
+        this.enteredMatchmakingSeats = enteredMatchmakingSeats is null
+            ? null : new HashSet<string>(enteredMatchmakingSeats, StringComparer.Ordinal);
 
         foreach (var command in restoredCommands)
         {
@@ -6269,7 +6272,8 @@ public sealed partial class MatchSession : IMatchSession
             state.SessionOptions ?? MatchSessionOptions.Default,
             recovery.IsDevelopmentResume,
             timeProvider,
-            recovery.Commands.LastOrDefault(command => command.Accepted)?.Clock);
+            recovery.Commands.LastOrDefault(command => command.Accepted)?.Clock,
+            recovery.MatchmakingSeatsEntered);
         if (recovery.CurrentPlayerHandles is { } currentHandles)
             foreach (var (replayHandle, currentHandle) in currentHandles)
                 restored.renamedHandles[replayHandle] = currentHandle;
