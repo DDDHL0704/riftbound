@@ -187,7 +187,8 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
             )
             on conflict (match_id, player_id) do update
             set reconnect_token_hash = excluded.reconnect_token_hash,
-                connection_state = 'CONNECTED',
+                connection_state = case when match_players.connection_state = 'ENTERED'
+                    then match_players.connection_state else excluded.connection_state end,
                 updated_at = now()
             where match_players.seat = excluded.seat;
             """;

@@ -638,43 +638,44 @@ public sealed partial class GameHub(
         }
 
         operation.Dispose();
-        var joinedLobby = false;
         if (registered && socialLobby is not null && AccountHandle is null)
-        {
-            using var entry = await EnterSocialLobbyAsync();
-            if (IsCurrentConnectionAuthenticated(out var account) && AccountHandle is null)
-            {
-                await Groups.AddToGroupAsync(Context.ConnectionId, SocialLobby.AllAccounts, Context.ConnectionAborted);
-                await Groups.AddToGroupAsync(Context.ConnectionId, SocialLobby.AccountGroup(account), Context.ConnectionAborted);
-                Context.Items[RegisteredAccountItemKey] = account;
-                await socialLobby!.ConnectAsync(account, Context.ConnectionId, Clients);
-                joinedLobby = true;
-            }
-        }
-
-        if (joinedLobby)
-        {
-            MatchmakingQueueResult? match;
-            using (await PlayerOperations.BeginAsync(Context.ConnectionAborted, result.NormalizedHandle))
-                match = sessions.FindActiveMatchmaking(result.NormalizedHandle, unclaimedOnly: true);
-
-            // Check the selected room again after releasing the account lock, just before the push.
-            if (match?.RoomId is { } roomId
-                && await sessions.FindAsync(roomId, Context.ConnectionAborted) is { } room
-                && IsCurrentConnectionAuthenticated(out var account) && !Context.ConnectionAborted.IsCancellationRequested
-                && room.MatchmakingResultFor(account, unclaimedOnly: true) is { } currentMatch)
-            {
-                using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
-                socialLobby!.AssignRoom(account, room);
-                await Clients.Caller.Matchmaking(MatchmakingMessage(currentMatch, account));
-                await socialLobby.RefreshAsync(account, Clients);
-            }
-        }
+            await ConnectToLobbyAsync(result.NormalizedHandle, socialLobby);
 
         return new AuthResultDto(result.Authenticated, result.Status.ToString(), result.NormalizedHandle)
         {
             BanReason = reason
         };
+    }
+
+    private async Task ConnectToLobbyAsync(string account, SocialLobby lobby)
+    {
+        var cancellationToken = Context.ConnectionAborted;
+        await Groups.AddToGroupAsync(Context.ConnectionId, SocialLobby.AllAccounts, cancellationToken);
+        await Groups.AddToGroupAsync(Context.ConnectionId, SocialLobby.AccountGroup(account), cancellationToken);
+
+        IMatchSession? room = null;
+        using (var operation = await PlayerOperations.BeginAsync(cancellationToken, account))
+        {
+            if (!IsCurrentConnectionAuthenticated(out var signedIn) || signedIn != account || AccountHandle is not null)
+                return;
+
+            var match = await sessions.FindActiveMatchmakingForReconnectAsync(account, cancellationToken);
+            if (match?.RoomId is { } roomId)
+                room = await sessions.FindAsync(roomId, cancellationToken);
+
+            using var presence = await lobby.EnterAsync(cancellationToken);
+            if (room?.MatchmakingResultFor(account, unclaimedOnly: true) is null)
+                room = null;
+            Context.Items[RegisteredAccountItemKey] = account;
+            var connected = lobby.Connect(account, Context.ConnectionId, room);
+            operation.Dispose();
+            if (connected) await lobby.RefreshAsync(account, Clients);
+        }
+
+        // The room and seat can change while presence is being published.
+        if (!cancellationToken.IsCancellationRequested && AccountHandle == account
+            && room?.MatchmakingResultFor(account, unclaimedOnly: true) is { } currentMatch)
+            await Clients.Caller.Matchmaking(MatchmakingMessage(currentMatch, account));
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
@@ -1243,7 +1244,7 @@ public sealed partial class GameHub(
             normalizedPlayerId,
             0,
             playerSession));
-        session.MarkMatchmakingSeatEntered(normalizedPlayerId);
+        await session.MarkMatchmakingSeatEnteredAsync(normalizedPlayerId);
 
         await SendRoomJoinedViews(session, roomId, normalizedPlayerId);
     }
@@ -1304,7 +1305,7 @@ public sealed partial class GameHub(
             normalizedPlayerId,
             0,
             playerSession));
-        session.MarkMatchmakingSeatEntered(normalizedPlayerId);
+        await session.MarkMatchmakingSeatEnteredAsync(normalizedPlayerId);
 
         await SendSnapshotAndPrompt(session, roomId, normalizedPlayerId);
     }

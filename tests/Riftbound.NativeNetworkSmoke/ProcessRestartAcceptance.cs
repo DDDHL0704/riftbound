@@ -12,6 +12,8 @@ internal static class ProcessRestartAcceptance
 {
     private sealed record Peer(string Actor, string Key, string Token, JsonElement Snapshot);
     private sealed record Checkpoint(string Room, Peer[] Peers);
+    private sealed record MatchedLobbyCheckpoint(string Room, string EnteredPlayer, string EnteredKey,
+        string EnteredToken, string UnenteredPlayer, string UnenteredKey);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -132,9 +134,17 @@ internal static class ProcessRestartAcceptance
                 using var stream = new FileStream(input, FileMode.CreateNew);
                 await JsonSerializer.SerializeAsync(stream, checkpoint with { Peers = peers.ToArray() }, Json, ct);
             }
+            foreach (var mode in new[] { "quick", "ranked" })
+            {
+                var checkpointPath = Path.Combine(folder, $"matched-lobby-{mode}.json");
+                if (recover)
+                    await RecoverMatchedLobbySeatAsync(url, checkpointPath, ct);
+                else
+                    await PrepareMatchedLobbySeatAsync(url, checkpointPath, mode, ct);
+            }
             var receipt = new { status = "PASSED", phase = args[0], room = checkpoint.Room, actualJoinedPlayers = 2,
                 originalPrivateViewsEqual = recover, originalReconnectReceiptsRotated = recover,
-                hiddenCredentialsExposed = false, wholeBackendCertified = false };
+                matchedLobbySeatRecovered = recover, hiddenCredentialsExposed = false, wholeBackendCertified = false };
             using var result = new FileStream(Path.Combine(folder, args[0] + ".json"), FileMode.CreateNew);
             await JsonSerializer.SerializeAsync(result, receipt, Json, ct);
             Console.WriteLine(JsonSerializer.Serialize(receipt, Json));
@@ -145,6 +155,129 @@ internal static class ProcessRestartAcceptance
         {
             foreach (var client in clients) await client.DisposeAsync();
         }
+    }
+
+    private static async Task PrepareMatchedLobbySeatAsync(string url, string checkpointPath, string mode, CancellationToken ct)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(url) };
+        var decks = await http.GetFromJsonAsync<JsonElement[]>("/decks/preconstructed", ct)
+            ?? throw new InvalidOperationException("The preconstructed deck list was unavailable.");
+        var deck = decks.Single(item => item.GetProperty("id").GetString() == "lillia-lowcurve")
+            .Deserialize<MatchmakingDeckDto>(Json)!;
+        var suffix = Guid.NewGuid().ToString("N");
+        var enteredPlayer = "aud072-a-" + suffix[..12];
+        var unenteredPlayer = "aud072-b-" + suffix[..12];
+        var enteredKey = "aud072-a-key-" + suffix;
+        var unenteredKey = "aud072-b-key-" + suffix;
+        var enqueue = mode == "ranked" ? "EnqueueRankedMatchmaking" : "EnqueueMatchmaking";
+
+        await using var unentered = NewHub(url);
+        await using var entered = NewHub(url);
+        var enteredMessages = Listen(entered);
+        await Authenticate(unentered, "Register", unenteredPlayer, unenteredKey, ct);
+        await Authenticate(entered, "Register", enteredPlayer, enteredKey, ct);
+
+        var queued = await unentered.InvokeAsync<MatchmakingStatusDto>(enqueue, unenteredPlayer, deck, ct);
+        Check(queued.State == "QUEUED", $"The first player did not enter the {mode} queue.");
+        var receipt = await entered.InvokeAsync<MatchmakingStatusDto>(enqueue, enteredPlayer, deck, ct);
+        Check(receipt.State == "MATCHED", $"The second player could not enter the {mode} queue.");
+        var matched = receipt;
+        await unentered.StopAsync(ct);
+        var room = matched.RoomId ?? throw new InvalidOperationException("The paired room ID is missing.");
+        var seat = matched.PlayerSession ?? throw new InvalidOperationException("The paired seat is missing.");
+        Check(seat.PlayerId == enteredPlayer, "Matchmaking returned the wrong player's seat.");
+        await entered.InvokeAsync("JoinRoom", room, enteredPlayer, (string?)null, ct);
+        var token = await ReadJoinedTokenAsync(enteredMessages, room, enteredPlayer, MessageType.JOIN, ct);
+
+        // Only the entered player keeps a room credential across the API restart.
+        var checkpoint = new MatchedLobbyCheckpoint(room, enteredPlayer, enteredKey, token, unenteredPlayer, unenteredKey);
+        await File.WriteAllTextAsync(checkpointPath, JsonSerializer.Serialize(checkpoint, Json), ct);
+    }
+
+    private static async Task RecoverMatchedLobbySeatAsync(string url, string checkpointPath, CancellationToken ct)
+    {
+        var checkpoint = JsonSerializer.Deserialize<MatchedLobbyCheckpoint>(
+            await File.ReadAllTextAsync(checkpointPath, ct), Json)!;
+        await using var entered = NewHub(url);
+        var enteredMessages = Listen(entered);
+        await Authenticate(entered, "SignIn", checkpoint.EnteredPlayer, checkpoint.EnteredKey, ct);
+        await entered.InvokeAsync("Reconnect", checkpoint.Room, checkpoint.EnteredPlayer, checkpoint.EnteredToken, ct);
+        await ReadJoinedTokenAsync(enteredMessages, checkpoint.Room, checkpoint.EnteredPlayer, MessageType.RECONNECT, ct);
+
+        await using (var unentered = NewHub(url))
+        {
+            var unenteredMessages = Listen(unentered);
+            await Authenticate(unentered, "SignIn", checkpoint.UnenteredPlayer, checkpoint.UnenteredKey, ct);
+            var replay = await ReadMatchedAsync(unenteredMessages, ct);
+            Check(replay.RoomId == checkpoint.Room && replay.OpponentPlayerId == checkpoint.EnteredPlayer
+                && replay.PlayerSession?.PlayerId == checkpoint.UnenteredPlayer,
+                "The restored MATCHED receipt did not identify the signed-in player's original seat.");
+            await unentered.InvokeAsync("Reconnect", checkpoint.Room, checkpoint.UnenteredPlayer,
+                replay.PlayerSession!.ReconnectToken, ct);
+            await ReadJoinedTokenAsync(unenteredMessages, checkpoint.Room, checkpoint.UnenteredPlayer, MessageType.RECONNECT, ct);
+        }
+
+        await using var enteredAgain = NewHub(url);
+        var enteredAgainMessages = Listen(enteredAgain);
+        await Authenticate(enteredAgain, "SignIn", checkpoint.UnenteredPlayer, checkpoint.UnenteredKey, ct);
+        Check(!enteredAgainMessages.TryRead(out _),
+            "A player who entered the restored room received another MATCHED notification.");
+    }
+
+    private static HubConnection NewHub(string url) => new HubConnectionBuilder()
+        .WithUrl(url + "/hubs/game")
+        .AddJsonProtocol(options =>
+        {
+            options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+            options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        })
+        .Build();
+
+    private static ChannelReader<WsServerMessage> Listen(HubConnection hub)
+    {
+        var messages = Channel.CreateUnbounded<WsServerMessage>();
+        foreach (var method in new[] { "Matchmaking", "Joined", "Error" })
+            hub.On<WsServerMessage>(method, message => { messages.Writer.TryWrite(message); });
+        return messages.Reader;
+    }
+
+    private static async Task Authenticate(HubConnection hub, string method, string player, string key, CancellationToken ct)
+    {
+        await hub.StartAsync(ct);
+        var auth = await hub.InvokeAsync<AuthResultDto>(method, player, key, ct);
+        Check(auth.Authenticated && auth.Handle == player, $"The matched-seat account could not {method}.");
+    }
+
+    private static async Task<MatchmakingStatusDto> ReadMatchedAsync(ChannelReader<WsServerMessage> messages, CancellationToken ct)
+    {
+        while (true)
+        {
+            var message = await messages.ReadAsync(ct);
+            if (message.Type == MessageType.MATCHMAKING
+                && ((JsonElement)message.Payload!).Deserialize<MatchmakingStatusDto>(Json) is { State: "MATCHED" } status)
+                return status;
+            Check(message.Type != MessageType.ERROR, "The matched-seat notification failed.");
+        }
+    }
+
+    private static async Task<string> ReadJoinedTokenAsync(ChannelReader<WsServerMessage> messages, string room,
+        string player, MessageType expected, CancellationToken ct)
+    {
+        while (true)
+        {
+            var message = await messages.ReadAsync(ct);
+            if (message.Type == MessageType.ERROR)
+                throw new InvalidOperationException("The player could not enter the matched room with their seat token.");
+            if (message.Type != MessageType.JOIN && message.Type != MessageType.RECONNECT) continue;
+            Check(message.Type == expected && message.RoomId == room && message.PlayerId == player,
+                "The player could not enter the matched room with their seat token.");
+            return ((JsonElement)message.Payload!).GetProperty("reconnectToken").GetString()!;
+        }
+    }
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
     }
 
     private static async Task VerifyAnnouncementAsync(string url, string folder, bool recover, CancellationToken ct)
