@@ -18014,7 +18014,8 @@ public sealed partial class GameHubJoinTests
         Func<DirectMessageDto, Task>? forwardDirectMessage = null,
         Func<WsServerMessage, Task>? forwardMatchmaking = null,
         Func<RatingChangeDto, Task>? forwardRating = null,
-        Func<WsServerMessage, Task>? forwardSnapshot = null) : IGameClient
+        Func<WsServerMessage, Task>? forwardSnapshot = null,
+        Func<RoomClosedDto, Task>? forwardRoomClosed = null) : IGameClient
     {
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
@@ -18037,7 +18038,11 @@ public sealed partial class GameHubJoinTests
         public List<RoomClosedDto> RoomClosedMessages { get; } = [];
 
         public Task Kicked(KickedDto message) { KickedMessages.Add(message); return Task.CompletedTask; }
-        public Task RoomClosed(RoomClosedDto message) { RoomClosedMessages.Add(message); return Task.CompletedTask; }
+        public Task RoomClosed(RoomClosedDto message)
+        {
+            RoomClosedMessages.Add(message);
+            return forwardRoomClosed?.Invoke(message) ?? Task.CompletedTask;
+        }
 
         public List<RatingChangeDto> Ratings { get; } = [];
 
@@ -18124,7 +18129,8 @@ public sealed partial class GameHubJoinTests
 
     internal sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null,
         Func<IReadOnlyList<string>, IGameClient>? routeGroups = null,
-        Func<WsServerMessage, Task>? forwardMatchmaking = null) : IHubCallerClients<IGameClient>
+        Func<WsServerMessage, Task>? forwardMatchmaking = null,
+        Func<IReadOnlyList<string>, IGameClient>? routeConnections = null) : IHubCallerClients<IGameClient>
     {
         public RecordingGameClient CallerClient { get; } = new(forwardMatchmaking: forwardMatchmaking);
 
@@ -18142,7 +18148,7 @@ public sealed partial class GameHubJoinTests
 
         public IGameClient Client(string connectionId) => GroupClient;
 
-        public IGameClient Clients(IReadOnlyList<string> connectionIds) => GroupClient;
+        public IGameClient Clients(IReadOnlyList<string> connectionIds) => routeConnections?.Invoke(connectionIds) ?? GroupClient;
 
         public IGameClient Group(string groupName) => routeGroup?.Invoke(groupName) ?? GroupClient;
 
@@ -18150,7 +18156,7 @@ public sealed partial class GameHubJoinTests
 
         public IGameClient Groups(IReadOnlyList<string> groupNames) => routeGroups?.Invoke(groupNames) ?? GroupClient;
 
-        public IGameClient OthersInGroup(string groupName) => routeGroup?.Invoke(groupName) ?? GroupClient;
+        public IGameClient OthersInGroup(string groupName) => GroupClient;
 
         public IGameClient User(string userId) => GroupClient;
 

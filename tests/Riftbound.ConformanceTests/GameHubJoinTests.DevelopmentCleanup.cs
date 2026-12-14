@@ -275,7 +275,7 @@ public sealed partial class GameHubJoinTests
     [Fact]
     public async Task FailedFirstSeatPersistenceDoesNotRegisterAnEmptyRoomOrConsumeCapacity()
     {
-        var setup = new CleanupFixture(new FailFirstMatchPlayerStore());
+        var setup = new CleanupFixture(new FailingMatchPlayerStore());
         var publicMatches = new InMemoryPublicMatchDirectory();
         var config = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { ["Riftbound:Rooms:MaxActive"] = "1" }).Build();
@@ -346,9 +346,11 @@ public sealed partial class GameHubJoinTests
         Assert.True((await first.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
         var oldRoom = Assert.IsType<CreatePublicMatchResultDto>(await first.CreatePublicMatch("alice")).Match.RoomId;
 
-        var secondClients = new RecordingHubClients(group =>
-            groups.Added.Contains(("first-page", group)) && !groups.Removed.Contains(("first-page", group))
-                ? firstClients.CallerClient : new RecordingGameClient());
+        var secondClients = new RecordingHubClients(routeConnections: connections =>
+        {
+            Assert.Equal("first-page", Assert.Single(connections));
+            return firstClients.CallerClient;
+        });
         var second = Connect("second-page", secondClients);
         Assert.True((await second.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
 
@@ -375,6 +377,98 @@ public sealed partial class GameHubJoinTests
         GameHub Connect(string connectionId, RecordingHubClients clients) =>
             CreateHub(clients, groups, connectionId, setup.Registry,
                 playerIdentity: setup.Identity, playerConnections: setup.Connections, publicMatches: directory);
+    }
+
+    [Fact]
+    public async Task SlowRoomSwitchNoticeDoesNotBlockAnotherPlayerFromJoiningTheDestination()
+    {
+        const string destination = "SWITCH-DESTINATION";
+        var setup = new CleanupFixture();
+        var directory = new InMemoryPublicMatchDirectory();
+        var first = Connect("alice-first", new RecordingHubClients());
+        Assert.True((await first.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        var oldRoom = Assert.IsType<CreatePublicMatchResultDto>(await first.CreatePublicMatch("alice")).Match.RoomId;
+        var pause = new PausedStoreOperation();
+        var oldRoomClient = new RecordingGameClient(
+            forwardRoomClosed: _ => pause.WaitAsync(CancellationToken.None).AsTask());
+        var switchingClients = new RecordingHubClients(routeConnections: connections =>
+        {
+            Assert.Equal("alice-first", Assert.Single(connections));
+            return oldRoomClient;
+        });
+        var switching = Connect("alice-second", switchingClients);
+        var bobClients = new RecordingHubClients();
+        var bob = Connect("bob", bobClients);
+        Assert.True((await switching.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        Assert.True((await bob.Authenticate("bob", CleanupFixture.BobKey)).Authenticated);
+
+        var switchTask = switching.JoinRoom(destination, "alice");
+        Task? bobJoin = null;
+        try
+        {
+            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            bobJoin = bob.JoinRoom(destination, "bob");
+            await bobJoin.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(destination, Assert.Single(bobClients.CallerClient.JoinedMessages).RoomId);
+            Assert.Empty(switchingClients.CallerClient.JoinedMessages);
+        }
+        finally
+        {
+            pause.Continue.TrySetResult();
+            await switchTask.WaitAsync(TimeSpan.FromSeconds(5));
+            if (bobJoin is not null) await bobJoin.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        Assert.Equal(oldRoom, Assert.Single(oldRoomClient.RoomClosedMessages).RoomId);
+        Assert.Equal(destination, Assert.Single(switchingClients.CallerClient.JoinedMessages).RoomId);
+
+        GameHub Connect(string connectionId, RecordingHubClients clients) =>
+            CreateHub(clients, new RecordingGroupManager(), connectionId, setup.Registry,
+                playerIdentity: setup.Identity, playerConnections: setup.Connections, publicMatches: directory);
+    }
+
+    [Fact]
+    public async Task FailedDestinationSeatWriteLeavesClosedSoloRoomAndNoPartialSeat()
+    {
+        const string destination = "FAILED-DESTINATION";
+        var setup = new CleanupFixture(new FailingMatchPlayerStore(destination));
+        var directory = new InMemoryPublicMatchDirectory(() => DateTimeOffset.UtcNow, setup.Connections);
+        var lobby = new SocialLobby(TimeProvider.System);
+        var firstClients = new RecordingHubClients();
+        var first = Connect("alice-first", firstClients);
+        Assert.True((await first.Register("alice", CleanupFixture.AliceKey)).Authenticated);
+        var oldRoom = Assert.IsType<CreatePublicMatchResultDto>(await first.CreatePublicMatch("alice")).Match.RoomId;
+        setup.Store.Matches.Add(oldRoom, Candidate(oldRoom, DateTimeOffset.UtcNow, seating: true, seats: 1));
+
+        var switchingClients = new RecordingHubClients(routeConnections: connections =>
+        {
+            Assert.Equal("alice-first", Assert.Single(connections));
+            return firstClients.CallerClient;
+        });
+        var switching = Connect("alice-second", switchingClients);
+        Assert.True((await switching.SignIn("alice", CleanupFixture.AliceKey)).Authenticated);
+        Assert.Equal("IN_MATCH", Assert.Single((await switching.ListOnlinePlayers()).Players).Status);
+
+        await switching.JoinRoom(destination, "alice");
+        await switching.JoinRoom(destination, "alice");
+
+        Assert.Null(await setup.Registry.FindAsync(oldRoom, default));
+        Assert.Equal(oldRoom, Assert.Single(setup.Store.Removed));
+        Assert.Empty(await directory.ListOpenAsync(default));
+        Assert.Empty(setup.Connections.RoomIdsFor("alice"));
+        Assert.Equal("LOBBY", Assert.Single((await switching.ListOnlinePlayers()).Players).Status);
+        Assert.Null(await setup.Registry.FindAsync(destination, default));
+        Assert.Equal(0, setup.Registry.ActiveCount);
+        Assert.Equal(oldRoom, Assert.Single(firstClients.CallerClient.RoomClosedMessages).RoomId);
+        Assert.Empty(switchingClients.CallerClient.JoinedMessages);
+        Assert.Equal(2, switchingClients.CallerClient.Errors.Count);
+        Assert.All(switchingClients.CallerClient.Errors, error =>
+            Assert.Equal(ErrorCodes.ServerBusy, Assert.IsType<ErrorDto>(error.Payload).Code));
+
+        GameHub Connect(string connectionId, RecordingHubClients clients) =>
+            CreateHub(clients, new RecordingGroupManager(), connectionId, setup.Registry,
+                playerIdentity: setup.Identity, playerConnections: setup.Connections, publicMatches: directory,
+                developmentMatchStore: setup.Store, socialLobby: lobby);
     }
 
     [Fact]
@@ -816,7 +910,7 @@ public sealed partial class GameHubJoinTests
 
     private sealed class TestDatabaseException(string message) : DbException(message);
 
-    private sealed class FailFirstMatchPlayerStore : IMatchPlayerStore
+    private sealed class FailingMatchPlayerStore(string? roomId = null) : IMatchPlayerStore
     {
         private int commits;
 
@@ -826,7 +920,7 @@ public sealed partial class GameHubJoinTests
         public ValueTask CommitRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash, IMatchJournal journal,
             CancellationToken cancellationToken)
         {
-            if (Interlocked.Increment(ref commits) == 1)
+            if (roomId is null ? Interlocked.Increment(ref commits) == 1 : entry.RoomId == roomId)
                 return ValueTask.FromException(new TestDatabaseException("Simulated first-seat write failure."));
             return journal.RecordAsync(entry, cancellationToken);
         }
