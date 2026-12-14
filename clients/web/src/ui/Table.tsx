@@ -953,7 +953,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
           <div
             ref={handRef}
-            className={`hand${promptType === "MULLIGAN" || showMulligan ? " hand--mulligan" : ""}`}
+            className={`hand${handStep === null ? "" : " hand--flat"}${promptType === "MULLIGAN" || showMulligan ? " hand--mulligan" : ""}`}
             style={handStep === null ? undefined : { ["--hand-step" as string]: `${handStep}px` }}
             aria-label="你的手牌"
           >

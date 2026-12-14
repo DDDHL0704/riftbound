@@ -26,6 +26,17 @@
   bottom: calc(100% + var(--hand-w) * 0.75);
   rotate: calc(var(--fan, 0deg) * -1);
 }
+/* A flat hand reaches the row's ends, where a centred menu ran under the score column or the log. The end
+   cards' menus line up with their card's outer edge instead. */
+.hand--flat .hand__card:first-child .menu {
+  left: 0;
+  translate: 0 0;
+}
+.hand--flat .hand__card:last-child .menu {
+  left: auto;
+  right: 0;
+  translate: 0 0;
+}
 .obj:has(.menu) {
   z-index: 35;
 }
