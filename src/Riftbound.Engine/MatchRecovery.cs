@@ -250,6 +250,19 @@ public static class MatchActionLogReplayer
         var startErrors = BattlefieldStartRecoveryRules.ValidateOriginalTriggers(retained);
         if (startErrors.Count > 0) return startErrors;
 
+        if (recovery.ReplayInitialState is { } resumeBaseline && recovery.IsDevelopmentResume)
+        {
+            // The new journal starts at the imported position, including its turn and random cursor.
+            if (resumeBaseline.RoomId != recovery.RoomId || resumeBaseline.Tick < 0
+                || resumeBaseline.Tick != (recovery.Commands.FirstOrDefault()?.StartedTick ?? recovery.CurrentTick)
+                || resumeBaseline.Seed != recovery.OpeningSeed)
+                inputErrors.Add("development resume baseline does not match the new room journal");
+            ValidateReplayInitialSeats(resumeBaseline.Seats, inputErrors);
+            RoomSeatRecoveryValidator.Validate(recovery.Commands, recovery.Events, inputErrors,
+                CityOpeningRules.Rule(resumeBaseline), resumeBaseline.Seats, recovery.AuthoritativeState?.Seats);
+            if (inputErrors.Count > 0) return inputErrors;
+        }
+
         if (recovery.Commands.Count == 0)
         {
             return recovery.AuthoritativeState is { } waiting && waiting.Seed != recovery.OpeningSeed
@@ -273,16 +286,7 @@ public static class MatchActionLogReplayer
             errors.Add("action-log replay audit requires replay initial state");
         }
 
-        if (recovery.ReplayInitialState is { } resumeBaseline && recovery.IsDevelopmentResume)
-        {
-            // The new journal starts at the imported position, including its turn and random cursor.
-            if (resumeBaseline.RoomId != recovery.RoomId || resumeBaseline.Tick < 0
-                || resumeBaseline.Tick != recovery.Commands[0].StartedTick
-                || resumeBaseline.Seed != recovery.OpeningSeed
-                || recovery.AuthoritativeState is { } finalState && !StringMapEquals(resumeBaseline.Seats, finalState.Seats))
-                errors.Add("development resume baseline does not match the new room journal");
-        }
-        else if (recovery.ReplayInitialState is { } replayInitialState)
+        if (!recovery.IsDevelopmentResume && recovery.ReplayInitialState is { } replayInitialState)
         {
             if (!string.Equals(replayInitialState.RoomId, recovery.RoomId, StringComparison.Ordinal))
             {
@@ -1264,10 +1268,11 @@ public static partial class MatchRecoveryValidator
         MatchState? authoritativeState = null,
         long? currentTick = null,
         MatchReplayFrame? spectatorReplayFrame = null,
-        long initialTick = 0)
+        long initialTick = 0,
+        IReadOnlyDictionary<string, string>? initialSeats = null)
     {
         return ValidateFrame(roomId, lastEventSequence, commands, events, playerViews,
-            authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: true, initialTick);
+            authoritativeState, currentTick, spectatorReplayFrame, requireAcceptedBattleHistory: true, initialTick, initialSeats);
     }
 
     // A component fixture has no journal. This checks its state and views, but
@@ -1294,7 +1299,8 @@ public static partial class MatchRecoveryValidator
         long? currentTick,
         MatchReplayFrame? spectatorReplayFrame,
         bool requireAcceptedBattleHistory,
-        long initialTick = 0)
+        long initialTick = 0,
+        IReadOnlyDictionary<string, string>? initialSeats = null)
     {
         var errors = new List<string>();
         if (authoritativeState is { } inputState && !RuleInputIdentity.IsCurrentState(inputState))
@@ -1303,7 +1309,8 @@ public static partial class MatchRecoveryValidator
             errors.Add("command rule input identity is missing or differs from running inputs");
 
         RoomSeatRecoveryValidator.Validate(commands, events, errors,
-            authoritativeState is null ? OpeningRules.Standard : CityOpeningRules.Rule(authoritativeState));
+            authoritativeState is null ? OpeningRules.Standard : CityOpeningRules.Rule(authoritativeState),
+            initialSeats, authoritativeState?.Seats);
         var (tickOffset, ruleCommands, ruleEvents) = RewindRecoveryHistory.RetainedBranch(commands, events, errors);
         if (tickOffset != 0 && authoritativeState?.SessionOptions?.RewindAllowed != true)
             errors.Add("rewind commands require an enabled room");
