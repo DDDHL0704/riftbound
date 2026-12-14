@@ -1002,7 +1002,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             )}
           </AnimatePresence>
 
-          <ChainViewer snapshot={snapshot} objects={objects} meId={meId} oppName={oppName} open={chainOpen && !winner} onClose={closeChain} onHover={hoverCard} />
+          <ChainViewer
+            snapshot={snapshot}
+            objects={objects}
+            meId={meId}
+            oppName={oppName}
+            open={chainOpen && !winner}
+            onClose={closeChain}
+            onPlays={state.plays?.records.length ? () => setHistoryOf("opp") : undefined}
+            onHover={hoverCard}
+          />
 
           {!winner && (
             <PlayHistory
