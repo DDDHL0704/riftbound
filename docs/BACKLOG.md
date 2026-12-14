@@ -33,7 +33,7 @@
 - [ ] 账号存取和排队时锁定卡组，分支 `d/account-decks`。[#1096](https://github.com/DDDHL0704/riftbound/pull/1096)
 - [ ] 同账号另一页面换房时仍会从单席等待房移出。当前单席口径下会关闭等待房并清掉其他连接的旧房间记录，另一页面尚未收到该房已关闭的连接状态。
 - [ ] 缩短换房时房间锁覆盖关房推送的范围。`GameHub.CreatePublicMatchWithOptions`、`JoinRoom` 和 `Reconnect` 会持有账号锁及新旧房间锁等待关房推送，慢连接会拖住后续操作。
-- [ ] 卡组广场（P 线）。发布和撤回卡组快照，公开浏览和统计，分支 `p/deck-plaza`。
+- [ ] 卡组广场（P 线）。发布和撤回卡组快照，公开浏览和统计，分支 `p/deck-plaza`。 [#1107](https://github.com/DDDHL0704/riftbound/pull/1107)
 
 ## 卡组对战三局两胜（D 线）
 
