@@ -209,6 +209,8 @@ export type Snapshot = {
   rewindRequest?: RewindRequest | null;
   /** Thinking time and game time, for display only; absent until the opening mulligan starts the game's clock. */
   clock?: MatchClock | null;
+  /** Ranked games only, while the game runs: what is left before a timeout, idle or abandon loss (#1099). */
+  rankedClock?: RankedClock | null;
 };
 
 /**
@@ -221,6 +223,19 @@ export type MatchClock = {
   matchElapsedMs: number;
   matchRunning: boolean;
   asOfUtc: string;
+};
+
+/**
+ * Mirrors RankedClockDto, captured with the snapshot's `clock`. Each player has a total budget for the game; whoever
+ * holds a decision has an idle limit on it; a player who drops has `disconnectGraceMs` from `disconnectedSinceUtc`
+ * to come back. Running out of any of them loses the game.
+ */
+export type RankedClock = {
+  asOfUtc: string;
+  totalRemainingMs: Record<string, number>;
+  idleRemainingMs: Record<string, number>;
+  disconnectedSinceUtc: Record<string, string>;
+  disconnectGraceMs: number;
 };
 
 /** Mirrors RewindTargetDto: `step` is the room event sequence of that command's first event. */
