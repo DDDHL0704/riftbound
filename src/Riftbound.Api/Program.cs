@@ -124,6 +124,25 @@ builder.Services.AddSingleton<RankedMatchmakingQueue>(services => new RankedMatc
     canCreateSession: () => CanCreateRoom(services),
     playerConnections: services.GetRequiredService<PlayerConnections>()));
 builder.Services.AddHostedService<RankedMatchmakingService>();
+builder.Services.AddSingleton(services =>
+{
+    var settings = builder.Configuration.GetSection("Riftbound:AntiCheat");
+    return new RankedMatchClock(
+        services.GetRequiredService<IMatchSessionRegistry>(),
+        services.GetRequiredService<PlayerConnections>(),
+        services.GetRequiredService<TimeProvider>(),
+        new RankedClockLimits(
+            TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedTotalSeconds", 1800))),
+            TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedIdleSeconds", 180))),
+            TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedDisconnectSeconds", 120)))),
+        services.GetRequiredService<MatchTournamentAdjudicationService>(),
+        services.GetRequiredService<IHubContext<GameHub, IGameClient>>().Clients,
+        services.GetRequiredService<ILogger<RankedMatchClock>>(),
+        services.GetRequiredService<SocialLobby>(),
+        services.GetRequiredService<IPublicMatchDirectory>(),
+        services.GetService<IDevelopmentMatchStore>());
+});
+builder.Services.AddHostedService(services => services.GetRequiredService<RankedMatchClock>());
 builder.Services.AddSingleton<IPublicMatchDirectory>(services => new InMemoryPublicMatchDirectory(
     () => DateTimeOffset.UtcNow, services.GetRequiredService<PlayerConnections>()));
 builder.Services.AddSingleton<AccountOperations>(services => services.GetRequiredService<IMatchSessionRegistry>().AccountOperations);

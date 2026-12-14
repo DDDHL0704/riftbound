@@ -6166,11 +6166,15 @@ public sealed partial class MatchSession : IMatchSession
 
         foreach (var command in restoredCommands)
         {
+            var events = command.Accepted && restoredState.SessionOptions?.Mode == MatchModes.Ranked
+                && restoredState.WinnerPlayerId is { } winner && command.TypedCommand is { } input
+                && input.TryGameLoss(out var decision)
+                ? new[] { RankedLossEvent(winner, decision.LoserPlayerId, decision.Reason) } : [];
             var result = new ResolutionResult(
                 command.Accepted,
                 command.ErrorMessage,
                 restoredState,
-                [],
+                events,
                 WithClock(ResolutionResult.BuildSnapshots(restoredState), restoredClock),
                 ResolutionResult.BuildPrompts(restoredState),
                 command.ErrorCode);
@@ -6376,21 +6380,27 @@ public sealed partial class MatchSession : IMatchSession
     }
 
     public SnapshotDto SnapshotFor(string playerId)
+        => SnapshotForRankedClock(playerId).Snapshot;
+
+    public (SnapshotDto Snapshot, RankedClockSample? RankedClock) SnapshotForRankedClock(string playerId)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         RequirePlayer(normalizedPlayerId);
         RewindFrame? frame;
         MatchState current;
         MatchClockDto? clock;
+        RankedClockSample? rankedClock;
         lock (seatGate)
         {
             frame = rewindFrame;
             current = frame?.State ?? state;
             clock = ReadMatchClock();
+            rankedClock = RankedClockSampleForSnapshot(clock);
         }
 
-        return ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
+        var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
             normalizedPlayerId, frame, includeTargets: true);
+        return (snapshot, rankedClock);
     }
 
     public bool IsUnfinished => !Volatile.Read(ref removed) && Volatile.Read(ref state).Status != MatchStatuses.Finished;
