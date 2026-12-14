@@ -18148,7 +18148,7 @@ public sealed partial class GameHubJoinTests
 
         public IGameClient Groups(IReadOnlyList<string> groupNames) => routeGroups?.Invoke(groupNames) ?? GroupClient;
 
-        public IGameClient OthersInGroup(string groupName) => GroupClient;
+        public IGameClient OthersInGroup(string groupName) => routeGroup?.Invoke(groupName) ?? GroupClient;
 
         public IGameClient User(string userId) => GroupClient;
 
