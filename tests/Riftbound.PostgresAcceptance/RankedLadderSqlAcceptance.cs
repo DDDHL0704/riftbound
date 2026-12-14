@@ -337,12 +337,12 @@ internal static class RankedLadderSqlAcceptance
                 throw new InvalidOperationException("voided ranked match reopened after restart");
             }
             catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
-            await using (var kept = dataSource.CreateCommand("""
+            await using (var history = dataSource.CreateCommand("""
                 select count(*) from command_log where match_id = @room;
                 """))
             {
-                kept.Parameters.AddWithValue("room", deadlineVoidRoom);
-                Check((long)(await kept.ExecuteScalarAsync())! > 0, "voiding removed accepted history");
+                history.Parameters.AddWithValue("room", deadlineVoidRoom);
+                Check((long)(await history.ExecuteScalarAsync())! > 0, "voiding removed accepted history");
             }
 
             async Task<IMatchSession> OpenRankedAsync(string id)
