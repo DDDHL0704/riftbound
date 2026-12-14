@@ -334,7 +334,7 @@ public sealed partial class GameHub(
         var waiting = live.Where(room => room is { Mode: MatchModes.Ranked, Status: MatchStatuses.Seating }
                 && room.Players.Contains(handle, StringComparer.Ordinal))
             .ToDictionary(room => room.RoomId, room => room.Players, StringComparer.Ordinal);
-        if (developmentMatchStore is not null && waiting.Count == 0)
+        if (developmentMatchStore is not null)
         {
             var saved = await developmentMatchStore.ListUnfinishedForPlayerAsync(handle, CancellationToken.None);
             foreach (var room in saved.Where(room => room is { IsRanked: true, Status: MatchStatuses.Seating }))

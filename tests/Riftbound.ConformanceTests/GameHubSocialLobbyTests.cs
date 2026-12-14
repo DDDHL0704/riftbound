@@ -1118,6 +1118,7 @@ public sealed partial class GameHubJoinTests
         private readonly Func<bool>? canCreateSession;
         private readonly ColdRestartJournal? coldJournal;
         private readonly ColdRestartPlayerStore? coldPlayers;
+        private readonly CleanupStore? developmentMatchStore;
         public RankedMatchmakingQueue RankedQueue => ranked;
         public InMemoryAnnouncementStore Announcements { get; } = new();
         public RoomMessageClock Clock { get; } = new();
@@ -1131,9 +1132,10 @@ public sealed partial class GameHubJoinTests
         public List<IReadOnlyList<string>> ResultGroups { get; } = [];
 
         public SocialLobbyFixture(IMatchJournal? journal = null, Func<bool>? canCreateSession = null,
-            bool recoveryEnabled = false)
+            bool recoveryEnabled = false, CleanupStore? developmentMatchStore = null)
         {
             this.canCreateSession = canCreateSession;
+            this.developmentMatchStore = developmentMatchStore;
             if (recoveryEnabled)
             {
                 coldJournal = new ColdRestartJournal();
@@ -1154,7 +1156,7 @@ public sealed partial class GameHubJoinTests
             var journal = Assert.IsType<ColdRestartJournal>(coldJournal);
             var players = Assert.IsType<ColdRestartPlayerStore>(coldPlayers);
             var frame = journal.RecoveryFrame(roomId, players.EnteredSeats(roomId));
-            Sessions = new(new CoreRuleEngine(), journal, new ColdRestartRecoveryStore(frame), players);
+            Sessions = new(new CoreRuleEngine(), journal, new ColdRestartRecoveryStore(frame, developmentMatchStore), players);
             ResetQueues();
             return Task.CompletedTask;
         }
@@ -1191,7 +1193,7 @@ public sealed partial class GameHubJoinTests
                 playerIdentityStore: identityStore, playerConnections: connections,
                 matchmakingQueue: quick, rankedQueue: ranked, publicMatches: publicMatches, matchResultStore: Ladder,
                 socialLobby: Lobby, lobbyChat: chat, ladder: Ladder, clock: Clock, accountDeckStore: accountDecks,
-                announcements: Announcements)
+                announcements: Announcements, developmentMatchStore: developmentMatchStore)
             {
                 Clients = clients, Groups = groups, Context = new TestHubCallerContext(id, null, connectionAborted)
             };
@@ -1220,14 +1222,19 @@ public sealed partial class GameHubJoinTests
             }
         }
 
-        private sealed class ColdRestartRecoveryStore(MatchRecoveryFrame frame) : IMatchRecoveryStore
+        private sealed class ColdRestartRecoveryStore(MatchRecoveryFrame frame, CleanupStore? developmentMatchStore) : IMatchRecoveryStore
         {
+            public ValueTask<bool> IsRemovedAsync(string roomId, CancellationToken cancellationToken) =>
+                ValueTask.FromResult(developmentMatchStore?.Removed.Contains(roomId) == true);
+
             public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken) =>
-                ValueTask.FromResult<MatchRecoveryFrame?>(roomId == frame.RoomId ? frame : null);
+                ValueTask.FromResult<MatchRecoveryFrame?>(roomId == frame.RoomId
+                    && developmentMatchStore?.Removed.Contains(roomId) != true ? frame : null);
 
             public ValueTask<IReadOnlyList<string>> ListUnenteredMatchmakingRoomsAsync(
                 string playerId, CancellationToken cancellationToken) =>
-                ValueTask.FromResult<IReadOnlyList<string>>(frame.AuthoritativeState!.Seats.ContainsKey(playerId)
+                ValueTask.FromResult<IReadOnlyList<string>>(developmentMatchStore?.Removed.Contains(frame.RoomId) != true
+                    && frame.AuthoritativeState!.Seats.ContainsKey(playerId)
                     && !frame.MatchmakingSeatsEntered.Contains(playerId, StringComparer.Ordinal) ? [frame.RoomId] : []);
         }
 

@@ -205,4 +205,56 @@ public sealed partial class GameHubJoinTests
         }
     }
 
+    [Fact]
+    public async Task BanClosesColdAndLiveUnstartedRankedRoomsAndReleasesBothOpponents()
+    {
+        var store = new CleanupStore();
+        var fixture = new SocialLobbyFixture(recoveryEnabled: true, developmentMatchStore: store);
+        await fixture.CompleteRecordedMatchesAsync("alice", "bob", "carol");
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var deck = await QueueDeckAsync();
+        Assert.Equal(MatchmakingStates.Queued, (await bob.EnqueueRankedMatchmaking("bob", deck)).State);
+        var oldRoom = Assert.IsType<string>((await alice.EnqueueRankedMatchmaking("alice", deck)).RoomId);
+        await alice.JoinRoom(oldRoom, "alice");
+        await alice.OnDisconnectedAsync(null);
+        await bob.OnDisconnectedAsync(null);
+        SaveRankedRoom(oldRoom, "bob");
+        await fixture.RestartFromRecovery(oldRoom);
+
+        var aliceAfterRestart = fixture.Connect("alice-after-restart");
+        Assert.True((await aliceAfterRestart.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        Assert.Empty(aliceAfterRestart.Clients.CallerClient.MatchmakingMessages);
+        var (carol, _) = await fixture.Register("carol");
+        Assert.Equal(MatchmakingStates.Queued, (await carol.EnqueueRankedMatchmaking("carol", deck)).State);
+        var newRoom = Assert.IsType<string>((await aliceAfterRestart.Hub.EnqueueRankedMatchmaking("alice", deck)).RoomId);
+        await carol.JoinRoom(newRoom, "carol");
+        SaveRankedRoom(newRoom, "carol");
+        Assert.Null(await fixture.Sessions.FindAsync(oldRoom, default));
+        Assert.NotNull(await fixture.Sessions.FindAsync(newRoom, default));
+
+        var (admin, _) = await fixture.Register("admin");
+        Assert.True((await admin.AdminBanPlayer("alice", "review", null)).Accepted);
+
+        var bobAfterRestart = fixture.Connect("bob-after-restart");
+        Assert.True((await bobAfterRestart.Hub.SignIn("bob", SocialLobbyFixture.Key)).Authenticated);
+        Assert.Empty(bobAfterRestart.Clients.CallerClient.MatchmakingMessages);
+        foreach (var room in new[] { oldRoom, newRoom })
+        {
+            Assert.Contains(room, store.Removed);
+            Assert.Null(await fixture.Sessions.FindAsync(room, default));
+            Assert.Null(await fixture.Ladder.GetMatchResultAsync(room, default));
+            Assert.Contains(fixture.Events.RoomClosedMessages,
+                message => message.RoomId == room && message.ReasonCode == "OPPONENT_UNAVAILABLE");
+        }
+        Assert.Equal("LOBBY", fixture.Lobby.Status("carol"));
+        Assert.Equal("LOBBY", fixture.Lobby.Status("bob"));
+        Assert.Equal(MatchmakingStates.Queued, (await bobAfterRestart.Hub.EnqueueRankedMatchmaking("bob", deck)).State);
+        Assert.Equal(MatchmakingStates.Matched, (await carol.EnqueueRankedMatchmaking("carol", deck)).State);
+
+        void SaveRankedRoom(string roomId, string opponent) =>
+            store.Matches.Add(roomId, new(roomId, MatchStatuses.Seating, fixture.Clock.GetUtcNow(),
+                null, [new("alice", "P1"), new(opponent, "P2")], null) { StoredMode = MatchModes.Ranked });
+    }
+
 }
