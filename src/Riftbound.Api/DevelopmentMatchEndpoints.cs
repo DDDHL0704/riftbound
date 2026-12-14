@@ -42,7 +42,8 @@ public static class DevelopmentMatchEndpoints
         IServiceProvider services, IMatchSessionRegistry sessions, IRuleEngine ruleEngine,
         CancellationToken cancellationToken)
     {
-        roomId = NormalizeRoomId(roomId);
+        try { roomId = NormalizeRoomId(roomId); }
+        catch (ArgumentException exception) { return Error(400, ErrorCodes.InvalidPayload, exception.Message); }
         if (!environment.IsDevelopment()) return Results.NotFound();
         var playerId = PlayerIdentityService.NormalizeHandle(request.PlayerId);
         if (playerId.Length == 0) return Error(400, "PLAYER_ID_REQUIRED", "请提供玩家名称。");
@@ -100,7 +101,8 @@ public static class DevelopmentMatchEndpoints
         HttpRequest httpRequest, IHostEnvironment environment, PlayerIdentityService identity,
         IServiceProvider services, IMatchSessionRegistry sessions, CancellationToken cancellationToken)
     {
-        roomId = NormalizeRoomId(roomId);
+        try { roomId = NormalizeRoomId(roomId); }
+        catch (ArgumentException exception) { return Error(400, ErrorCodes.InvalidPayload, exception.Message); }
         if (!environment.IsDevelopment()) return Results.NotFound();
         var playerId = PlayerIdentityService.NormalizeHandle(request.PlayerId);
         using var roomOperation = await sessions.RoomOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
@@ -126,7 +128,7 @@ public static class DevelopmentMatchEndpoints
     private static IResult MatchNotFound() => Error(404, ErrorCodes.MatchNotFound, "找不到该未结束对局。");
 
     private static string NormalizeRoomId(string? roomId) =>
-        (roomId ?? string.Empty).Trim().ToUpperInvariant();
+        RoomIdentifiers.Normalize(roomId);
 
     private static ValueTask<bool> HasVerifiedIdentityAsync(PlayerIdentityService identity, string playerId,
         HttpRequest request, CancellationToken cancellationToken)

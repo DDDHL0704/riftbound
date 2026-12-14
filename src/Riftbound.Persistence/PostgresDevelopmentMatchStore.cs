@@ -37,11 +37,11 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
     public async ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId,
         CancellationToken cancellationToken)
-        => (await LoadAsync(null, NormalizeRoomId(roomId), unfinishedOnly: true, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+        => (await LoadAsync(null, roomId, unfinishedOnly: true, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
 
     public async ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId,
         CancellationToken cancellationToken)
-        => (await LoadAsync(null, NormalizeRoomId(roomId), unfinishedOnly: false, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+        => (await LoadAsync(null, roomId, unfinishedOnly: false, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
 
     public async ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken)
     {
@@ -71,7 +71,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
     public async ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId,
         CancellationToken cancellationToken)
-        => (await LoadAsync(null, NormalizeRoomId(roomId), unfinishedOnly: true, cancellationToken, loadSnapshot: false)
+        => (await LoadAsync(null, roomId, unfinishedOnly: true, cancellationToken, loadSnapshot: false)
             .ConfigureAwait(false)).SingleOrDefault();
 
     public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(
@@ -106,7 +106,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                    and not exists (select 1 from match_results r where r.match_id = m.match_id)))
               and (@player_id::text is null or exists (
                    select 1 from match_players mine where mine.match_id = m.match_id and mine.player_id = @player_id))
-              and (@room_id::text is null or upper(m.match_id) = upper(@room_id))
+              and (@room_id::text is null or m.match_id = @room_id)
               and (@stale_before::timestamptz is null or m.updated_at < @stale_before
                    or (m.status = 'SEATING' and seats.player_count <= 1 and m.updated_at < @empty_before)
                    or not build.is_current)
@@ -175,7 +175,6 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
     public async ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt,
         CancellationToken cancellationToken)
     {
-        roomId = NormalizeRoomId(roomId);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
@@ -197,7 +196,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 returning m.match_id
             )
             insert into development_removed_rooms (room_id)
-            select upper(match_id) from removed
+            select match_id from removed
             on conflict (room_id) do update set room_id = excluded.room_id;
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
@@ -207,9 +206,6 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }
-
-    private static string NormalizeRoomId(string? roomId) =>
-        (roomId ?? string.Empty).Trim().ToUpperInvariant();
 
     public async ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken)
     {
