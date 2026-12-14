@@ -65,6 +65,7 @@ public sealed record TypedCommandInput(
             var restored = Value.Deserialize<TournamentGameLossDecision>(Json);
             if (restored is null || restored.GameNumber < 1 || string.IsNullOrWhiteSpace(restored.LoserPlayerId)
                 || restored.LoserPlayerId != restored.LoserPlayerId.Trim()
+                || restored.Reason is not null && !RankedFinishReasons.IsGameLoss(restored.Reason)
                 || MatchStateHasher.HashValue(Value) != MatchStateHasher.HashValue(JsonSerializer.SerializeToElement(restored, Json))) return false;
             decision = restored;
             return true;

@@ -1,9 +1,93 @@
 namespace Riftbound.Engine;
 
 /// <summary>Connection presence is transport state, never a source of gameplay authority.</summary>
-public sealed class PlayerConnections
+public sealed class PlayerConnections(TimeProvider? timeProvider = null)
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private readonly object gate = new();
+    private readonly Dictionary<string, RoomWatch> watchedRooms = new(StringComparer.Ordinal);
+
+    public sealed record Disconnection(DateTimeOffset SinceUtc, long Timestamp);
+
+    private sealed class RoomWatch(IEnumerable<string> players, TimeSpan grace)
+    {
+        public readonly Dictionary<string, Disconnection?> Players = players.ToDictionary(
+            player => player, _ => (Disconnection?)null, StringComparer.Ordinal);
+        public bool Changed { get; set; }
+        public TimeSpan Grace { get; } = grace;
+    }
+
+    public (IReadOnlyDictionary<string, Disconnection> Absent, bool Changed) WatchRoom(
+        string roomId, IReadOnlyList<string> players, TimeSpan grace, bool consumeChange = false,
+        Disconnection? initialDisconnection = null)
+    {
+        roomId = roomId.Trim().ToUpperInvariant();
+        lock (gate)
+        {
+            var created = false;
+            if (!watchedRooms.TryGetValue(roomId, out var watch))
+            {
+                watchedRooms.Add(roomId, watch = new RoomWatch(players, grace));
+                created = true;
+            }
+
+            foreach (var player in players)
+            {
+                // Startup recovery can race with a reconnect and a later disconnect.
+                if (initialDisconnection is { } startup && watch.Players[player] is null
+                    && !connections.Values.Any(connection => connection == (player, roomId)))
+                {
+                    watch.Players[player] = startup;
+                    watch.Changed = true;
+                }
+                else if (created)
+                    UpdateRoomPresence(roomId, player);
+            }
+
+            var changed = watch.Changed;
+            if (consumeChange) watch.Changed = false;
+            return (watch.Players.Where(pair => pair.Value is not null)
+                .ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.Ordinal), changed);
+        }
+    }
+
+    public void StopWatchingRoom(string roomId)
+    {
+        lock (gate) watchedRooms.Remove(roomId.Trim().ToUpperInvariant());
+    }
+
+    private void UpdateRoomPresence(string? roomId, string playerId)
+    {
+        if (roomId is null || !watchedRooms.TryGetValue(roomId, out var watch)
+            || !watch.Players.TryGetValue(playerId, out var absent)) return;
+        var connected = connections.Values.Any(connection => connection == (playerId, roomId));
+        if (!connected && absent is null)
+            watch.Players[playerId] = new(clock.GetUtcNow(), clock.GetTimestamp());
+        // A late reconnect cannot erase an expired grace period between worker ticks.
+        else if (connected && absent is not null && clock.GetElapsedTime(absent.Timestamp) < watch.Grace)
+            watch.Players[playerId] = null;
+        else
+            return;
+        watch.Changed = true;
+    }
+
+    private void SetConnection(string connectionId, string playerId, string? roomId)
+    {
+        connections.TryGetValue(connectionId, out var previous);
+        connections[connectionId] = (playerId, roomId);
+        if (previous.RoomId != roomId || (roomId is not null && previous.PlayerId != playerId))
+        {
+            UpdateRoomPresence(previous.RoomId, previous.PlayerId);
+            UpdateRoomPresence(roomId, playerId);
+        }
+    }
+
+    private string? RemoveConnection(string connectionId)
+    {
+        if (!connections.Remove(connectionId, out var existing)) return null;
+        UpdateRoomPresence(existing.RoomId, existing.PlayerId);
+        return existing.PlayerId;
+    }
     private readonly Dictionary<string, (string PlayerId, string? RoomId)> connections = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, Action> abortConnection = new(StringComparer.Ordinal);
@@ -48,7 +132,7 @@ public sealed class PlayerConnections
             var normalized = PlayerIdentityService.NormalizeHandle(playerId);
             var room = connections.TryGetValue(connectionId, out var existing) && existing.PlayerId == normalized
                 ? existing.RoomId : null;
-            connections[connectionId] = (normalized, room);
+            SetConnection(connectionId, normalized, room);
             if (abort is not null) abortConnection[connectionId] = abort;
         }
     }
@@ -59,11 +143,20 @@ public sealed class PlayerConnections
         var normalizedRoom = roomId.Trim().ToUpperInvariant();
         lock (gate)
         {
-            // A kicked or disconnected connection must never be registered by a room entry.
+            // A kicked or disconnected connection cannot be re-added during room entry.
             if (!connections.TryGetValue(connectionId, out var existing) || existing.PlayerId != normalizedPlayer)
                 return false;
-            connections[connectionId] = (existing.PlayerId, normalizedRoom);
+            SetConnection(connectionId, existing.PlayerId, normalizedRoom);
             return true;
+        }
+    }
+
+    public void EnterRoom(string connectionId, string playerId, string roomId)
+    {
+        lock (gate)
+        {
+            SetConnection(connectionId, PlayerIdentityService.NormalizeHandle(playerId),
+                roomId.Trim().ToUpperInvariant());
         }
     }
 
@@ -75,7 +168,7 @@ public sealed class PlayerConnections
             if (connections.TryGetValue(connectionId, out var existing) && existing.RoomId is not null
                 && existing.RoomId == expectedRoomId.Trim().ToUpperInvariant())
             {
-                connections[connectionId] = (existing.PlayerId, null);
+                SetConnection(connectionId, existing.PlayerId, null);
                 return true;
             }
             return false;
@@ -87,7 +180,7 @@ public sealed class PlayerConnections
         lock (gate)
         {
             abortConnection.Remove(connectionId);
-            return connections.Remove(connectionId, out var existing) ? existing.PlayerId : null;
+            return RemoveConnection(connectionId);
         }
     }
 
@@ -97,7 +190,7 @@ public sealed class PlayerConnections
         {
             var ids = connections.Where(pair => pair.Value.PlayerId == playerId && pair.Key != exceptConnectionId)
                 .Select(pair => pair.Key).ToArray();
-            foreach (var id in ids) connections.Remove(id);
+            foreach (var id in ids) RemoveConnection(id);
             return ids;
         }
     }

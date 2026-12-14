@@ -311,7 +311,9 @@ public sealed class RuleChoiceRuneCapacityTests
         Assert.True(committed.CardObjects["CAP-RUNE"].IsExhausted);
         Assert.NotNull(ResolutionResult.BuildSnapshots(committed)["P2"].Timing["pendingPayment"]);
 
-        var result = await run.AwardGameLoss();
+        var result = await run.AwardGameLoss(ranked ? RankedFinishReasons.Timeout : null);
+        if (ranked)
+            Assert.Equal(RankedFinishReasons.Timeout, Assert.Single(result.Events, e => e.Kind == "MATCH_WON").Payload["reason"]);
         var terminal = ranked ? result.State : Assert.IsType<CompletedSeriesGame>(result.State.LastCompletedSeriesGame).State;
         Assert.Null(result.State.PendingRuleChoice);
         Assert.Null(terminal.PendingRuleChoice);
@@ -442,9 +444,11 @@ public sealed class RuleChoiceRuneCapacityTests
         public async Task Accept(GameCommand command, string? player = null)
         { var result = await Submit(command, player); Assert.True(result.Accepted, result.ErrorMessage); }
 
-        public async Task<ResolutionResult> AwardGameLoss()
+        public async Task<ResolutionResult> AwardGameLoss(string? reason)
         {
-            var result = await session.ApplyGameLossAsync("rule-choice-game-loss", new(1, Player), default);
+            var intent = reason is null ? "rule-choice-game-loss"
+                : $"{TournamentGameLossDecision.RankedClockIdPrefix}{State.RoomId}:{Player}:{reason}";
+            var result = await session.ApplyGameLossAsync(intent, new(1, Player, reason), default);
             Assert.True(result.Accepted, result.ErrorMessage);
             State = result.State;
             return result;

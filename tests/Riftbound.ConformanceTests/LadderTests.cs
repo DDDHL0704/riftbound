@@ -1,3 +1,4 @@
+using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
 
@@ -9,6 +10,8 @@ public sealed class LadderTests
     {
         private DateTimeOffset now = start;
         public override DateTimeOffset GetUtcNow() => now;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => now.UtcTicks;
         public void Advance(TimeSpan elapsed) => now += elapsed;
     }
 
@@ -113,6 +116,55 @@ public sealed class LadderTests
         Assert.Equal(MatchmakingStates.Matched, result.State);
         Assert.Equal("RANKED", result.RoomId);
         Assert.Null(await ranked.MatchWaitingAsync(default));
+    }
+
+    [Fact]
+    public async Task RankedQueueCachesNewSeasonRatingsWhilePlayersRemainQueued()
+    {
+        var clock = new TestClock(DateTimeOffset.Parse("2026-12-31T15:59:59Z"));
+        var ladder = new CountingLadder();
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var queue = new RankedMatchmakingQueue(registry, ladder, clock);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", "alice-tab", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("bob", "bob-tab", default)).State);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Null(await queue.MatchWaitingAsync(default));
+        Assert.Null(await queue.MatchWaitingAsync(default));
+        Assert.True(queue.IsWaiting("alice"));
+        Assert.True(queue.IsWaiting("bob"));
+        Assert.Equal(1, ladder.Reads[("2027-01", "alice")]);
+        Assert.Equal(1, ladder.Reads[("2027-01", "bob")]);
+
+        // A 200-point gap is eligible at 20 seconds, while the old 400-point gap is not.
+        clock.Advance(TimeSpan.FromSeconds(19));
+        Assert.Equal(MatchmakingStates.Matched, (await queue.MatchWaitingAsync(default))?.State);
+        Assert.Equal(1, ladder.Reads[("2027-01", "alice")]);
+        Assert.Equal(1, ladder.Reads[("2027-01", "bob")]);
+    }
+
+    private sealed class CountingLadder : ILadderStore
+    {
+        public Dictionary<(string Season, string PlayerId), int> Reads { get; } = [];
+
+        public ValueTask<LadderStanding> GetStandingAsync(string season, string playerId, CancellationToken cancellationToken)
+        {
+            var key = (season, playerId);
+            Reads[key] = Reads.GetValueOrDefault(key) + 1;
+            var rating = playerId != "alice" ? 1000 : season == "2026-12" ? 1400 : 1200;
+            return ValueTask.FromResult(new LadderStanding(season, playerId, rating));
+        }
+
+        public ValueTask<IReadOnlyDictionary<string, LadderStanding>> GetStandingsAsync(
+            string season, IReadOnlyList<string> playerIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask<LadderDto> GetLadderAsync(
+            LadderSeasonDto season, int limit, string? playerId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask SetAvatarAsync(string playerId, string? cardNo, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private static ValueTask Win(InMemoryMatchResultStore store, TimeProvider clock, string room, string winner, string loser) =>

@@ -120,6 +120,26 @@ public sealed class DevelopmentResumeEndpointTests
     }
 
     [Fact]
+    public async Task ManualRemovalRejectsAnOfflineRankedRoomUsingStoredMode()
+    {
+        var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        await identity.AuthenticateAsync("dhl", OwnerKey, default);
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var candidate = new DevelopmentMatchCandidate("RANKED-ROOM", MatchStatuses.InProgress,
+            DateTimeOffset.UtcNow, null, [new("dhl", "P1"), new("zzy", "P2")], null)
+        {
+            StoredMode = MatchModes.Ranked
+        };
+        var store = new CandidateStore(candidate);
+        using var services = new ServiceCollection().AddSingleton<IDevelopmentMatchStore>(store).BuildServiceProvider();
+
+        var result = await DevelopmentMatchEndpoints.RemoveAsync("ranked-room", new("dhl"), Request(OwnerKey),
+            Development, ResumeConfiguration(), identity, services, registry, default);
+
+        CheckError(result, 409, "RANKED_ROOM");
+    }
+
+    [Fact]
     public void ResumeCleanupRegistrationUsesTheSwitchAndKeepsTheTimerDevelopmentOnly()
     {
         Assert.True(MatchResumeConfiguration.IsEnabled(null, Development));
@@ -179,7 +199,8 @@ public sealed class DevelopmentResumeEndpointTests
             throw new NotSupportedException();
 
         public ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
+            CancellationToken cancellationToken) => ValueTask.FromResult(
+                candidates.FirstOrDefault(candidate => candidate.RoomId == roomId));
 
         public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(DateTimeOffset emptyBefore,
             DateTimeOffset staleBefore, CancellationToken cancellationToken) => throw new NotSupportedException();
