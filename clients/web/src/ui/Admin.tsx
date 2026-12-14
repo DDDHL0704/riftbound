@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { client } from "../net/client";
 import { Seg } from "./Pickers";
+import { noticeDate, type Notice } from "./Notices";
 
 // The admin hub (#1086): reads answer { success, value, errorCode }, writes { accepted, status }.
 type Read<T> = { success: boolean; value?: T | null; errorCode?: string | null };
@@ -22,11 +23,12 @@ type Report = {
   prompt?: unknown;
 };
 
-type Tab = "players" | "matches" | "reports";
+type Tab = "players" | "matches" | "reports" | "notices";
 const TABS = [
   ["players", "玩家"],
   ["matches", "对局"],
   ["reports", "反馈"],
+  ["notices", "公告"],
 ] as const;
 const PAGE = 30;
 
@@ -84,6 +86,7 @@ export function AdminPage({ onClose }: { onClose: () => void }) {
       {tab === "players" && <Players onChanged={loadStats} />}
       {tab === "matches" && <Matches onChanged={loadStats} />}
       {tab === "reports" && <Reports />}
+      {tab === "notices" && <Notices />}
     </main>
   );
 }
@@ -376,3 +379,102 @@ function Reports() {
     </section>
   );
 }
+
+// How long a new announcement shows; 0 keeps it until deleted.
+const LASTS = [
+  [1, "1 天"],
+  [3, "3 天"],
+  [7, "7 天"],
+  [0, "一直"],
+] as const;
+const NOTICE_MAX = 300;
+const DAY = 86_400_000;
+
+/** Announcements shown over the lobby and on the sign-in page (#1098): write one, see them all, delete one. */
+function Notices() {
+  const load = useCallback(() => client.admin<Read<Notice[]>>("AdminListAnnouncements"), []);
+  const { items, failed, reload } = useList(load);
+  const [text, setText] = useState("");
+  const [days, setDays] = useState<0 | 1 | 3 | 7>(3);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [arming, setArming] = useState<number | null>(null);
+  // One id per announcement being written, so a retry after a lost answer does not post it twice.
+  const [postId, setPostId] = useState(newId);
+  const length = [...text.trim()].length;
+  const now = Date.now();
+  const post = async () => {
+    if (busy || !length || length > NOTICE_MAX) return;
+    setBusy(true);
+    const r = await client.admin<Read<Notice>>("AdminPostAnnouncement", postId, text.trim(), days ? Date.now() + days * DAY : null);
+    setBusy(false);
+    if (!r?.success) return setNote(!r ? "没有连上服务器。" : r.errorCode === "INVALID_PAYLOAD" ? "公告要写内容，最多 300 字。" : (STATUS[r.errorCode ?? ""] ?? `没有成功（${r.errorCode}）。`));
+    setNote("");
+    setText("");
+    setPostId(newId());
+    await reload();
+  };
+  return (
+    <section className="library__body">
+      <div className="admin__list">
+        <form
+          className="admin__notice"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void post();
+          }}
+        >
+          <textarea
+            className="report__text"
+            aria-label="公告内容"
+            placeholder="大厅和登录页都会显示"
+            rows={3}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="admin__noticebar">
+            <Seg<0 | 1 | 3 | 7> label="显示多久" value={days} options={LASTS} onChange={setDays} />
+            {length > NOTICE_MAX - 50 && <span className={length > NOTICE_MAX ? "warn small" : "muted small"}>{length} / {NOTICE_MAX}</span>}
+            <button className="btn btn--primary btn--small" disabled={busy || !length || length > NOTICE_MAX}>
+              发布
+            </button>
+          </div>
+          {note && <p className="admin__said">{note}</p>}
+        </form>
+        {failed ? (
+          <p className="muted">公告没有取到。</p>
+        ) : (
+          <ul className="admin__notices" aria-label="公告">
+            {(items ?? []).map((n) => {
+              const over = n.expiresAtUtc != null && n.expiresAtUtc <= now;
+              return (
+                <li key={n.id} className={over ? "is-over" : ""}>
+                  <p>{n.text}</p>
+                  <span className="muted small">
+                    {noticeDate(n.createdAtUtc)}发布，{n.expiresAtUtc == null ? "一直显示" : over ? "已过期" : `${noticeDate(n.expiresAtUtc)}到期`}
+                  </span>
+                  <button
+                    className={`btn btn--small ${arming === n.id ? "btn--danger" : "btn--ghost"}`}
+                    onBlur={() => setArming(null)}
+                    onClick={async () => {
+                      if (arming !== n.id) return setArming(n.id);
+                      setArming(null);
+                      const r = await client.admin<Read<null>>("AdminDeleteAnnouncement", n.id);
+                      if (r?.success) await reload();
+                      else setNote(r ? `没有删掉（${r.errorCode}）。` : "没有连上服务器。");
+                    }}
+                  >
+                    {arming === n.id ? "再按一次删除" : "删除"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// randomUUID needs a secure page, and the play server is plain http.
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
