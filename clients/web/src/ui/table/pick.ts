@@ -1,5 +1,5 @@
-import { anyPowerFrom, isRecycle, isTap, powerFrom, powerTraitLabel, recyclesByLoss, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
-import type { Choice } from "../../game/types";
+import { anyPowerFrom, detailAt, isRecycle, isTap, powerFrom, powerTraitLabel, recyclesByLoss, traitColor, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
+import type { Choice, PlayCostQuote } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
 export type Pick = {
@@ -9,6 +9,12 @@ export type Pick = {
   group: string[];
   /** Total recycled power the server's cost quote says this play needs (target taxes included). */
   powerNeed?: number;
+  /** The costs that quote was for; once the player changes them, the figure no longer holds and is asked again. */
+  quotedCosts?: string[];
+  /** The color the quote's missing power must have ("绿色"), or empty when any will do. */
+  powerColor?: string;
+  /** The play's whole cost as the quote counts it ("3 法力 + 2 符能"), for the bar's title. */
+  costText?: string;
   /**
    * The answer given at each step so far, so any step can be taken back: null for an optional step the player
    * left empty, false for one left empty by itself (see `skipDeadTargets`), which has nothing to take back.
@@ -202,18 +208,40 @@ export function targetOptions(pick: Pick, step: ActionStep | undefined): { choic
   return { choices: step.choices.filter((c) => next.has(c.id)), canSkip: fits.some((s) => s.length === chosen.length) };
 }
 
+/** Places every listed object can go, or null for none listed. */
+export function sharedPlaces(perTarget: Record<string, Choice[]>, ids: string[]) {
+  return ids.reduce<Set<string> | null>((acc, id) => {
+    const own = new Set(perTarget[id].map((d) => d.id));
+    return acc ? new Set([...acc].filter((d) => own.has(d))) : own;
+  }, null);
+}
+
+/**
+ * A target step's choices that still share a place with the targets chosen so far, where the server lists each
+ * target's places: where moving targets can all go (#478), or the battlefield all targets must share (灼热焦土).
+ */
+export function placeFiltered(pick: Pick, step: ActionStep | undefined, choices: Choice[]): Choice[] {
+  const perTarget: Record<string, Choice[]> | null = pick.action.requirement?.destinationChoicesByTargetObjectId ?? null;
+  if (!perTarget || step?.role !== "target") return choices;
+  const placed = pick.sel.targets.filter((id) => perTarget[id]);
+  return choices.filter((c) => !perTarget[c.id] || (sharedPlaces(perTarget, [...placed, c.id])?.size ?? 0) > 0);
+}
+
 /**
  * Passes over target steps that can take nothing, so the player is never left at a step with no choice and
  * no way on (风箱炎息 hits up to three units in one place: with one unit there, the second and third have
- * none). Once a target is left out every later one is too, with its move: a later target would shift into
- * the empty place in the ordered list and mean something else.
+ * none). An optional step whose every choice is in another place than the targets taken is dead too
+ * (灼热焦土 after the last unit of that battlefield, AUD-037). Once a target is left out every later one is too,
+ * with its move: a later target would shift into the empty place in the ordered list and mean something else.
  */
 export function skipDeadTargets(pick: Pick): Pick {
   let p = pick;
   for (let step = p.action.steps[p.step]; step && !step.mode && (step.role === "target" || step.role === "move"); step = p.action.steps[p.step]) {
     const leftOut = p.action.steps.slice(0, p.step).some((s, i) => s.role === "target" && !s.mode && typeof p.trail?.[i] !== "string");
     const options = targetOptions(p, step);
-    if (!leftOut && !(options && options.choices.length === 0 && options.canSkip)) break;
+    const live = step.role === "target" ? placeFiltered(p, step, options?.choices ?? step.choices).filter((c) => !targetTaken(p, c.id)) : null;
+    const dead = live !== null && live.length === 0 && (options ? options.canSkip : !step.required);
+    if (!leftOut && !dead) break;
     p = skipped(p, true);
   }
   return p;
@@ -231,16 +259,67 @@ export function rewind(pick: Pick, k: number): Pick {
 
 /** Power the play still needs from recycles: the quote's figure when we have one, else the printed shortfall plus 急速. */
 export function neededPower(pick: Pick) {
+  // Waiting on the new quote, nothing holds the player back; confirming asks again anyway.
+  if (quoteStale(pick)) return providedPower(pick, pick.sel.optionalCosts);
   return pick.powerNeed ?? pick.action.powerShortfall + hastePower(pick);
+}
+
+const sameCosts = (a: string[], b: string[]) => a.length === b.length && a.every((c) => b.includes(c));
+
+/** The quote's figure is for other costs than the ones now chosen (AUD-005). */
+export function quoteStale(pick: Pick) {
+  return pick.powerNeed != null && !sameCosts(pick.sel.optionalCosts, pick.quotedCosts ?? []);
+}
+
+/**
+ * The pick with the server's quote for its current costs: the power still missing on top of what the chosen
+ * recycles give, its color when only one color can pay it, and the whole cost for the title (AUD-040).
+ */
+export function withQuote(pick: Pick, quote: PlayCostQuote | null): Pick {
+  const costs = pick.sel.optionalCosts;
+  const have = anyPowerFrom(pick.action.requirement, costs);
+  const cost = quote?.isValid ? quote.cost : undefined;
+  if (!cost) return { ...pick, powerNeed: have, quotedCosts: costs, powerColor: "", costText: undefined };
+  const byTrait = Object.entries(cost.powerByTrait ?? {}).filter(([, n]) => n > 0);
+  const generic = cost.genericPower ?? 0;
+  const power = generic + byTrait.reduce((n, [, k]) => n + k, 0);
+  const mana = cost.mana ?? 0;
+  const costText = [mana ? `${mana} 法力` : "", ...byTrait.map(([t, n]) => `${n} ${traitColor(t)}符能`), generic ? `${generic} 符能` : ""].filter(Boolean).join(" + ") || "免费";
+  return {
+    ...pick,
+    powerNeed: have + (quote!.canPay ? 0 : cost.missingPower),
+    quotedCosts: costs,
+    powerColor: !generic && byTrait.length === 1 ? traitColor(byTrait[0][0]) : "",
+    costText: power || mana ? costText : undefined,
+  };
+}
+
+/** The bar's cost line: the quote's whole cost once there is one, else the printed cost at the chosen place. */
+export function pickDetail(pick: Pick) {
+  const detail = detailAt(pick.action, pick.sel.destination);
+  if (!pick.costText || !detail) return detail;
+  // The printed figure and its automatic taps give way to what the server counted.
+  return [pick.costText, ...detail.split(" · ").slice(1).filter((p) => !p.startsWith("自动横置"))].join(" · ");
+}
+
+/**
+ * The same action offered again by a new prompt while a rewind was asked for, refused or withdrawn: the
+ * player's unsent choices carry over and the cost is asked again (AUD-046). Anything else starts over.
+ */
+export function carryPick(pick: Pick | null, actions: Map<string, ObjectAction[]>): Pick | null {
+  if (!pick) return null;
+  const offer = ({ promptId: _p, ...a }: ObjectAction) => JSON.stringify(a);
+  const same = (actions.get(pick.action.sourceObjectId) ?? []).find((a) => a.key === pick.action.key && offer(a) === offer(pick.action));
+  return same ? { ...pick, action: same, quotedCosts: pick.powerNeed != null ? undefined : pick.quotedCosts } : null;
 }
 
 export function providedPower(pick: Pick, chosen: string[]) {
   return pick.powerNeed != null ? anyPowerFrom(pick.action.requirement, chosen) : powerFrom(pick.action.requirement, chosen);
 }
 
-/** The color the missing power must have ("红色"), or empty when the quote's figure takes any color. */
+/** The color the missing power must have ("红色"), or empty when any color will do. */
 export function neededPowerColor(pick: Pick) {
-  return pick.powerNeed != null ? "" : powerTraitLabel(pick.action.requirement);
+  return pick.powerNeed != null ? (pick.powerColor ?? "") : powerTraitLabel(pick.action.requirement);
 }
 
 /**

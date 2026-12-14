@@ -233,9 +233,10 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
       let left = unlimited ? Infinity : printings.reduce((s, no) => s + copiesLeft(no), 0);
       let spent = false;
       if (action === "field" && !unlimited && bestOf === 3) {
-        const uses = printings.reduce((s, no) => s + Math.max(0, fieldUsesLeft(no, owned.get(no) ?? 0, usedBefore)), 0);
-        spent = uses <= 0;
-        left = Math.min(left, uses);
+        // Each copy names a battlefield once a match: take off what earlier games used, then what this one picked.
+        const usesLeft = (no: string) => Math.max(0, fieldUsesLeft(no, owned.get(no) ?? 0, usedBefore));
+        spent = printings.every((no) => usesLeft(no) <= 0);
+        left = printings.reduce((s, no) => s + Math.max(0, usesLeft(no) - (used.get(no) ?? 0)), 0);
       }
       const chosen =
         action === "legend"

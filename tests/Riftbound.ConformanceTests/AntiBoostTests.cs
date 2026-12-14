@@ -114,9 +114,9 @@ public sealed class AntiBoostTests
         var queue = new RankedMatchmakingQueue(sessions, ladder, new TestClock(DateTimeOffset.Parse("2026-12-13T00:00:00Z")),
             roomIdFactory: () => "RE-MATCH");
 
-        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("bob", default)).State);
-        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("carol", default)).State);
-        var matched = await queue.EnqueueAsync("alice", default);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("bob", "bob", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("carol", "carol", default)).State);
+        var matched = await queue.EnqueueAsync("alice", "alice", default);
 
         Assert.Equal(MatchmakingStates.Matched, matched.State);
         Assert.Equal("carol", matched.OpponentPlayerId);

@@ -4,6 +4,7 @@ using Riftbound.CardCatalog;
 using Riftbound.Engine;
 using Riftbound.Persistence;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
@@ -50,6 +51,15 @@ builder.Services.AddCors(options =>
 });
 
 var signalR = builder.Services.AddSignalR();
+var antiCheatRateLimitSettings = AntiCheatRateLimitSettings.From(builder.Configuration);
+var publicHttpRateLimitWindows = new PublicHttpRateLimitWindowTracker(TimeProvider.System);
+builder.Services.AddSingleton(antiCheatRateLimitSettings);
+builder.Services.AddSingleton(publicHttpRateLimitWindows);
+builder.Services.AddSingleton<InMemoryAntiCheatRateLimiter>();
+builder.Services.AddHostedService<AntiCheatRateLimitCleanupService>();
+builder.Services.AddRateLimiter(options => AntiCheatHttpRateLimiting.Configure(
+    options, antiCheatRateLimitSettings, publicHttpRateLimitWindows));
+signalR.AddHubOptions<GameHub>(options => options.AddFilter<AntiCheatHubFilter>());
 var redisBackplaneConnectionString = RiftboundOperationalStatus.ResolveRedisBackplaneConnectionString(builder.Configuration);
 var redisBackplaneEnabled = !string.IsNullOrWhiteSpace(redisBackplaneConnectionString);
 if (!string.IsNullOrWhiteSpace(redisBackplaneConnectionString))
@@ -106,23 +116,39 @@ builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMat
     () => CanCreateRoom(services)));
 builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), RoomCodeGenerator.NewRoomId,
-    services.GetRequiredService<PlayerConnections>(), () => CanCreateRoom(services)));
+    () => CanCreateRoom(services), services.GetRequiredService<PlayerConnections>()));
 builder.Services.AddHostedService<QuickMatchmakingService>();
 builder.Services.AddSingleton<RankedMatchmakingQueue>(services => new RankedMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), services.GetRequiredService<ILadderStore>(),
-    services.GetRequiredService<TimeProvider>(), services.GetRequiredService<PlayerConnections>(),
-    canCreateSession: () => CanCreateRoom(services)));
+    services.GetRequiredService<TimeProvider>(),
+    canCreateSession: () => CanCreateRoom(services),
+    playerConnections: services.GetRequiredService<PlayerConnections>()));
 builder.Services.AddHostedService<RankedMatchmakingService>();
+builder.Services.AddSingleton(services =>
+{
+    var settings = builder.Configuration.GetSection("Riftbound:AntiCheat");
+    return new RankedMatchClock(
+        services.GetRequiredService<IMatchSessionRegistry>(),
+        services.GetRequiredService<PlayerConnections>(),
+        services.GetRequiredService<TimeProvider>(),
+        new RankedClockLimits(
+            TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedTotalSeconds", 1800))),
+            TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedIdleSeconds", 180))),
+            TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedDisconnectSeconds", 120)))),
+        services.GetRequiredService<MatchTournamentAdjudicationService>(),
+        services.GetRequiredService<IHubContext<GameHub, IGameClient>>().Clients,
+        services.GetRequiredService<ILogger<RankedMatchClock>>(),
+        services.GetRequiredService<SocialLobby>(),
+        services.GetRequiredService<IPublicMatchDirectory>(),
+        services.GetService<IDevelopmentMatchStore>());
+});
+builder.Services.AddHostedService(services => services.GetRequiredService<RankedMatchClock>());
 builder.Services.AddSingleton<IPublicMatchDirectory>(services => new InMemoryPublicMatchDirectory(
     () => DateTimeOffset.UtcNow, services.GetRequiredService<PlayerConnections>()));
 builder.Services.AddSingleton<AccountOperations>(services => services.GetRequiredService<IMatchSessionRegistry>().AccountOperations);
 
-if (builder.Environment.IsDevelopment()
-    && builder.Services.Any(service => service.ServiceType == typeof(IDevelopmentMatchStore)))
-{
-    builder.Services.AddSingleton<DevelopmentMatchCleanup>();
-    builder.Services.AddHostedService<DevelopmentMatchCleanupService>();
-}
+MatchResumeConfiguration.AddCleanupServices(builder.Services,
+    MatchResumeConfiguration.IsEnabled(builder.Configuration, builder.Environment), builder.Environment.IsDevelopment());
 
 var app = builder.Build();
 app.Logger.LogInformation("SignalR transport initialized. MessagePackEnabled={MessagePackEnabled} RedisBackplaneEnabled={RedisBackplaneEnabled}",
@@ -134,6 +160,7 @@ var devUiDistProvider = Directory.Exists(devUiDistPath)
     : null;
 
 app.UseCors("DevUi");
+app.UseRateLimiter();
 if (devUiDistProvider is not null)
 {
     app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = devUiDistProvider });
@@ -268,6 +295,8 @@ app.MapGet("/lobby/summary", HomeEndpoints.GetSummaryAsync);
 app.MapGet("/stats/legends", HomeEndpoints.GetLegendsAsync);
 app.MapGet("/stats/legend-matches", HomeEndpoints.GetLegendMatchesAsync);
 app.MapGet("/announcements", HomeEndpoints.GetAnnouncementsAsync);
+app.MapGet("/decks/plaza", DeckPlazaEndpoints.ListAsync);
+app.MapGet("/decks/plaza/{id}", DeckPlazaEndpoints.GetAsync);
 
 app.MapGet("/ladder", PlayerProfileEndpoints.GetLadderAsync);
 app.MapGet("/leaderboard", PlayerProfileEndpoints.GetLeaderboardAsync);

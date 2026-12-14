@@ -16437,15 +16437,24 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         behavior = PermanentPlayDefinition(behavior, destination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal));
         var targetObjectIds = NormalizeTargetObjectIds(command.TargetObjectIds);
-        var rengarUnitPlayedTargetObjectId = ExtractRengarUnitPlayedTriggerTarget(
-            state,
-            intent.PlayerId,
-            command.SourceObjectId,
-            behavior,
-            targetObjectIds,
-            out targetObjectIds);
         var targetScope = PlayCardTargetScopeForBehavior(behavior);
         var legalTargets = HasLegalDeclaredTargets(state, intent.PlayerId, command.SourceObjectId, behavior, targetObjectIds, targetScope);
+        var rengarUnitPlayedTargetObjectId = string.Empty;
+        // Prefer a legal card selection. A trailing legend target can fit the printed count
+        // without being a legal discard, including the unit being played.
+        if (behavior.PlaysSourceToBaseAsUnit && targetObjectIds.Count > 0
+            && (!legalTargets || behavior.DiscardsTargetFromHand && targetObjectIds[^1] == command.SourceObjectId)
+            && ControllerHasRengarLegend(state, intent.PlayerId))
+        {
+            var cardTargets = targetObjectIds.Take(targetObjectIds.Count - 1).ToArray();
+            if (HasLegalDeclaredTargets(state, intent.PlayerId, command.SourceObjectId, behavior, cardTargets, targetScope))
+            {
+                rengarUnitPlayedTargetObjectId = targetObjectIds[^1];
+                targetObjectIds = cardTargets;
+                legalTargets = true;
+            }
+        }
+
         var incompleteTargets = previewWithoutTargets
             && targetObjectIds.Count == 0
             && !behavior.PlaysSourceToBaseAsUnit && !behavior.PlaysSourceToBaseAsEquipment
@@ -19441,7 +19450,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             CardTargetScopes.AnyHandCard => IsAnyHandCard(state, objectId),
             CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => targetIndex == 0
                 ? IsFriendlyHandCard(state, playerId, objectId)
-                : IsBattlefieldObject(state, objectId),
+                : IsBattlefieldUnitObjectControlledByZonePlayer(state.PlayerZones, state.CardObjects, objectId),
             CardTargetScopes.FriendlyMainDeckCard => IsFriendlyMainDeckCard(state, playerId, objectId),
             CardTargetScopes.FriendlyGraveyardCard => IsFriendlyGraveyardCard(state, playerId, objectId),
             CardTargetScopes.AnyGraveyardCard => state.CardObjects.TryGetValue(objectId, out var graveyardCard)
@@ -20211,11 +20220,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         MatchState state,
         IReadOnlyList<string> targetObjectIds)
     {
-        return targetObjectIds.All(targetObjectId =>
-            !state.CardObjects.TryGetValue(targetObjectId, out var targetState)
-            || !PlayCardTargetRequiresKnownCardNumber(targetState)
-            || !string.IsNullOrWhiteSpace(targetState.CardNo));
+        return targetObjectIds.All(id => PlayCardTargetExposesKnownCardNumber(state, id));
     }
+
+    private static bool PlayCardTargetExposesKnownCardNumber(MatchState state, string id)
+        => !state.CardObjects.TryGetValue(id, out var target)
+            || !PlayCardTargetRequiresKnownCardNumber(target)
+            || !string.IsNullOrWhiteSpace(target.CardNo);
 
     private static bool PlayCardTargetRequiresKnownCardNumber(CardObjectState targetState)
     {
@@ -20404,8 +20415,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string? sourceObjectId = null)
     {
         var targetCountConditionApplies = TargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = MinTargetCount(behavior, targetCountConditionApplies)
-            + (targetCountConditionApplies ? ActiveLevelAdditionalTargetCount(state, playerId, behavior) : 0);
+        var minTargetCount = MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var maxTargetCount = MaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
         return targetObjectIds.Count >= minTargetCount
             && targetObjectIds.Count <= maxTargetCount
@@ -20418,7 +20428,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         StackItemState stackItem)
     {
         var targetCountConditionApplies = TargetCountConditionApplies(behavior, stackItem);
-        var minTargetCount = MinTargetCount(behavior, targetCountConditionApplies);
+        // The declaration already checked the hand. Responses cannot change how many were required.
+        var minTargetCount = behavior.DiscardsTargetFromHand
+            ? NonDiscardTargetCount(behavior) : MinTargetCount(behavior, targetCountConditionApplies);
         var maxTargetCount = MaxResolvedTargetCount(behavior, stackItem, targetCountConditionApplies);
         return stackItem.TargetObjectIds.Count >= minTargetCount
             && stackItem.TargetObjectIds.Count <= maxTargetCount
@@ -21782,6 +21794,14 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && opponentScore >= EffectiveWinningScore(state) - distance;
     }
 
+    internal static int MinPlayTargetCount(MatchState state, string playerId, CardBehaviorDefinition behavior,
+        bool targetCountConditionApplies, string? sourceObjectId)
+    {
+        if (!targetCountConditionApplies) return 0;
+        if (behavior.DiscardsTargetFromHand) return DiscardEffectMinimum(state, playerId, sourceObjectId, behavior);
+        return MinTargetCount(behavior) + ActiveLevelAdditionalTargetCount(state, playerId, behavior);
+    }
+
     private static int MinTargetCount(
         CardBehaviorDefinition behavior,
         bool targetCountConditionApplies = true)
@@ -21832,8 +21852,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static string DescribeTargetCount(MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId = null)
     {
         var targetCountConditionApplies = TargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = MinTargetCount(behavior, targetCountConditionApplies)
-            + (targetCountConditionApplies ? ActiveLevelAdditionalTargetCount(state, playerId, behavior) : 0);
+        var minTargetCount = MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var maxTargetCount = MaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
         return minTargetCount == maxTargetCount
             ? maxTargetCount.ToString()
@@ -21851,38 +21870,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return IsAgileDirectPlayAttachRepresentative(behavior)
             ? CardTargetScopes.FriendlyUnit
             : behavior.TargetScope;
-    }
-
-    private static string ExtractRengarUnitPlayedTriggerTarget(
-        MatchState state,
-        string playerId,
-        string sourceObjectId,
-        CardBehaviorDefinition behavior,
-        IReadOnlyList<string> targetObjectIds,
-        out IReadOnlyList<string> behaviorTargetObjectIds)
-    {
-        behaviorTargetObjectIds = targetObjectIds;
-        if (!behavior.PlaysSourceToBaseAsUnit
-            || !ControllerHasRengarLegend(state, playerId))
-        {
-            return string.Empty;
-        }
-
-        if (targetObjectIds.Count == 0
-            || HasValidTargetCount(state, playerId, behavior, targetObjectIds, sourceObjectId))
-        {
-            return string.Empty;
-        }
-
-        var behaviorTargetCandidates = targetObjectIds.Take(targetObjectIds.Count - 1).ToArray();
-        if (!HasValidTargetCount(state, playerId, behavior, behaviorTargetCandidates, sourceObjectId))
-        {
-            return string.Empty;
-        }
-
-        var triggerTargetObjectId = targetObjectIds[^1];
-        behaviorTargetObjectIds = behaviorTargetCandidates;
-        return triggerTargetObjectId;
     }
 
     private static bool IsValidRengarUnitPlayedTriggerTarget(
@@ -30748,6 +30735,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // Ignoring that instruction also excludes damage bonuses; a legal
             // zero-cost reference still supplies zero and receives bonuses.
             if (stackItem.TargetObjectIds.Count == 0
+                || HasOnlyBattlefieldUnitTarget(behavior.TargetScope, stackItem.TargetObjectIds.Count)
                 || !state.CardObjects.TryGetValue(stackItem.TargetObjectIds[0], out var firstTargetState)) return 0;
             damageAmount = firstTargetState.ManaCost;
         }

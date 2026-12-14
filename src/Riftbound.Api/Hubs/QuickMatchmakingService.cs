@@ -5,7 +5,7 @@ namespace Riftbound.Api.Hubs;
 
 internal sealed class QuickMatchmakingService(
     IMatchmakingQueue queue, IHubContext<GameHub, IGameClient> hub, TimeProvider clock,
-    ILogger<QuickMatchmakingService> logger, SocialLobby lobby) : BackgroundService
+    ILogger<QuickMatchmakingService> logger, SocialLobby lobby, RankedMatchmakingQueue rankedQueue) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -17,7 +17,7 @@ internal sealed class QuickMatchmakingService(
                 while (!stoppingToken.IsCancellationRequested)
                 {
                     if (await queue.MatchWaitingAsync(stoppingToken,
-                            (status, room) => lobby.ApplyMatchmakingAsync(status, ranked: false, room)) is not
+                            (status, room) => GameHub.ApplyQueueChangeAsync(status, room, ranked: false, queue, rankedQueue, lobby)) is not
                         { OpponentPlayerId: { } opponent } match) break;
                     await lobby.PublishMatchmakingAsync(match, hub.Clients);
                     await hub.Clients.Group(GameHub.MatchmakingPlayerGroup(match.PlayerId, ranked: false))

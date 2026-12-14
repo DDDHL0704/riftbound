@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Riftbound.Api;
+using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -8,6 +10,78 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class GameHubJoinTests
 {
+    [Fact]
+    public async Task CommandToVoidedRankedRoomReturnsMatchNotFound()
+    {
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var match = await registry.GetOrCreateAsync("CLOSED-RANKED", MatchSessionOptions.ForRanked("alice", "bob"), default);
+        await match.EnsurePlayerAsync("alice", default);
+        await match.EnsurePlayerAsync("bob", default);
+        Assert.Equal(DevelopmentMatchRemoval.Removed,
+            await registry.CloseUnfinishedRoomAsync(match.RoomId, _ => ValueTask.FromResult(true), default));
+
+        var accounts = new InMemoryPlayerIdentityStore();
+        var identity = new PlayerIdentityService(accounts);
+        const string key = "closed-ranked-room-account-key";
+        await identity.RegisterAsync("alice", key, default);
+        var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice", registry,
+            playerIdentity: identity);
+        Assert.True((await hub.SignIn("alice", key)).Authenticated);
+
+        var result = await hub.Pass("CLOSED-RANKED", "alice", "pass-closed");
+        Assert.False(result.Accepted);
+        Assert.Equal(ErrorCodes.MatchNotFound, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task RankedTimeoutPushesTerminalAndRatingAfterSubmittingConnectionCancels()
+    {
+        const string roomId = "RANKED-DISCONNECT-BEFORE-PUSH";
+        using var disconnected = new CancellationTokenSource();
+        var journal = new MatchClockTests.Journal((entry, _) =>
+        {
+            if (entry.RoomId == roomId && entry.Events.Any(gameEvent => gameEvent.Kind == "MATCH_WON"))
+                disconnected.Cancel();
+            return Task.CompletedTask;
+        });
+        var clock = new LadderTests.TestClock(DateTimeOffset.Parse("2026-12-11T00:00:00Z"));
+        var engine = new CoreRuleEngine();
+        var store = new InMemoryMatchResultStore();
+        var registry = new InMemoryMatchSessionRegistry(engine, journal, NoopMatchRecoveryStore.Instance,
+            NoopMatchPlayerStore.Instance, MatchSessionOptions.ForRanked("alice", "bob"), timeProvider: clock);
+        var session = (MatchSession)await registry.GetOrCreateAsync(roomId,
+            MatchSessionOptions.ForRanked("alice", "bob"), default);
+        var opening = await MatchClockTests.OpenAsync(engine, clock, journal, session,
+            OfficialDeckFormat.ChinaStandard20260724, firstPlayer: "alice", secondPlayer: "bob");
+        var loser = opening.Started.State.ActivePlayerId;
+        var winner = loser == "alice" ? "bob" : "alice";
+        var connections = new PlayerConnections(clock);
+        connections.Register("winner-connection", winner, () => disconnected.Cancel());
+        var clockClients = new RecordingHubClients();
+        var adjudication = new MatchTournamentAdjudicationService(store, clock,
+            result => GameHub.PublishRankedResultAsync(clockClients, null, result));
+        var rankedClock = new RankedMatchClock(registry, connections, clock,
+            new(TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(2)),
+            adjudication, clockClients, NullLogger<RankedMatchClock>.Instance);
+        var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "winner-connection", registry,
+            matchResultStore: store, playerConnections: connections, authenticatedHandle: winner,
+            clock: clock, rankedClock: rankedClock, connectionAborted: disconnected.Token);
+
+        await hub.JoinRoom(roomId, winner);
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await hub.SubmitIntent(roomId, winner, "after-timeout", CityRaw(new MulliganCommand([]))));
+        Assert.True(disconnected.IsCancellationRequested);
+        var saved = (await store.GetMatchResultAsync(roomId, default))!;
+        Assert.Equal(winner, saved.WinnerPlayerId);
+        Assert.Equal(RankedFinishReasons.Idle, saved.FinishReason);
+        Assert.Contains(clockClients.GroupClient.EventMessages, message =>
+            message.Payload is IReadOnlyList<GameEvent> events
+            && events.Any(gameEvent => gameEvent.Kind == "MATCH_WON"
+                && Equals(gameEvent.Payload.GetValueOrDefault("winnerPlayerId"), winner)));
+        Assert.Equal(2, clockClients.GroupClient.Ratings.Count);
+    }
+
     [Fact]
     public async Task RankedHubSettlesBothPlayersOnceAndQuickMatchDoesNotChangeRating()
     {
@@ -29,19 +103,27 @@ public sealed partial class GameHubJoinTests
         var bobFeed = new RecordingGameClient();
         var aliceClients = new RecordingHubClients(Route);
         var bobClients = new RecordingHubClients(Route);
+        var connections = new PlayerConnections(clock);
+        connections.Register("alice", "alice");
+        connections.Register("bob", "bob");
+        var clockService = new RankedMatchClock(registry, connections, clock,
+            new(TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(2)),
+            new MatchTournamentAdjudicationService(store, clock), aliceClients, NullLogger<RankedMatchClock>.Instance);
         var alice = CreateHub(aliceClients, new RecordingGroupManager(), "alice", registry,
             matchmakingQueue: quick, publicMatches: directory, matchResultStore: store,
-            authenticatedHandle: "alice", rankedQueue: ranked, clock: clock);
+            authenticatedHandle: "alice", playerConnections: connections, rankedQueue: ranked, clock: clock,
+            rankedClock: clockService);
         var bob = CreateHub(bobClients, new RecordingGroupManager(), "bob", registry,
             matchmakingQueue: quick, publicMatches: directory, matchResultStore: store,
-            authenticatedHandle: "bob", rankedQueue: ranked, clock: clock);
+            authenticatedHandle: "bob", playerConnections: connections, rankedQueue: ranked, clock: clock,
+            rankedClock: clockService);
         var outsiderClients = new RecordingHubClients();
         var outsider = CreateHub(outsiderClients, new RecordingGroupManager(), "outsider", registry,
             authenticatedHandle: "outsider", rankedQueue: ranked);
 
-        Assert.Equal(MatchmakingStates.Rejected, (await outsider.EnqueueRankedMatchmaking("alice")).State);
-        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice")).State);
-        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueRankedMatchmaking("bob")).State);
+        Assert.Equal(MatchmakingStates.Rejected, (await outsider.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueRankedMatchmaking("bob", await QueueDeckAsync())).State);
         Assert.Equal("LADDER", Assert.IsType<MatchmakingStatusDto>(Assert.Single(aliceFeed.MatchmakingMessages).Payload).RoomId);
         Assert.Empty(await alice.ListPublicMatches());
         await outsider.JoinRoom("LADDER", "outsider");
@@ -55,6 +137,12 @@ public sealed partial class GameHubJoinTests
         var ready = CityRaw(new ReadyCommand());
         var surrender = CityRaw(new SurrenderCommand());
         await Start("LADDER");
+        var rankedView = Assert.IsType<SnapshotDto>(aliceFeed.Snapshots.Last().Payload);
+        Assert.NotNull(rankedView.RankedClock);
+        Assert.Equal(1_800_000, rankedView.RankedClock.TotalRemainingMs["alice"]);
+        Assert.Equal(1_800_000, rankedView.RankedClock.TotalRemainingMs["bob"]);
+        Assert.Equal(180_000, Assert.Single(rankedView.RankedClock.IdleRemainingMs).Value);
+        Assert.Empty(rankedView.RankedClock.DisconnectedSinceUtc);
         Assert.True(((await registry.FindAsync("LADDER", default))!.SnapshotFor("alice")).Ranked);
         Assert.DoesNotContain(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default),
             entry => entry.RoomId == "LADDER");
@@ -82,9 +170,10 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(new PlayerMatchDto("LADDER", clock.GetUtcNow(), "ranked", "bob", deck.LegendCardNo,
             deck.LegendCardNo, true, 16), history);
 
-        await alice.EnqueueMatchmaking("alice");
-        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueMatchmaking("bob")).State);
+        await alice.EnqueueMatchmaking("alice", await QueueDeckAsync());
+        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
         await Start("QUICK");
+        Assert.Null(Assert.IsType<SnapshotDto>(aliceFeed.Snapshots.Last().Payload).RankedClock);
         clock.Advance(TimeSpan.FromSeconds(1));
         Assert.True((await alice.SubmitIntent("QUICK", "alice", "resign", surrender)).Accepted);
         Assert.Single(aliceFeed.Ratings);
@@ -104,8 +193,7 @@ public sealed partial class GameHubJoinTests
         {
             await alice.JoinRoom(room, "alice");
             await bob.JoinRoom(room, "bob");
-            Assert.True((await alice.SubmitIntent(room, "alice", "deck", submit)).Accepted);
-            Assert.True((await bob.SubmitIntent(room, "bob", "deck", submit)).Accepted);
+            Assert.Equal(ErrorCodes.DeckLocked, (await alice.SubmitIntent(room, "alice", "deck", submit)).ErrorCode);
             Assert.True((await alice.SubmitIntent(room, "alice", "ready", ready)).Accepted);
             Assert.True((await bob.SubmitIntent(room, "bob", "ready", ready)).Accepted);
         }

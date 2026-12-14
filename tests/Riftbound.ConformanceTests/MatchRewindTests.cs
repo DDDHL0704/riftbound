@@ -74,6 +74,36 @@ public sealed class MatchRewindTests
     }
 
     [Fact]
+    public async Task OrdinarySettlementReusesPromptsBeforeApplyingTheRewindProjection()
+    {
+        var session = new MatchSession("rewind-prompt-cache", new CoreRuleEngine(), NoopMatchJournal.Instance,
+            NoopMatchPlayerStore.Instance, Room);
+        var before = await OpenConstructed(session);
+        var actor = before.State.ActivePlayerId;
+        var opponent = Other(actor);
+        var played = Accepted(await Send(session, actor, "cache-mulligan",
+            new MulliganCommand(before.State.PlayerZones[actor].Hand.Take(2).ToArray()), session.PromptFor(actor)));
+
+        Assert.Equal(
+            MatchStateHasher.HashValue(played.Prompts),
+            MatchStateHasher.HashValue(new Dictionary<string, ActionPromptDto>
+            {
+                [actor] = session.PromptFor(actor),
+                [opponent] = session.PromptFor(opponent)
+            }));
+
+        var nextPrompt = session.PromptFor(opponent);
+        var next = Accepted(await Send(session, opponent, "cache-mulligan-next",
+            new MulliganCommand(played.State.PlayerZones[opponent].Hand.Take(2).ToArray()), nextPrompt));
+        Assert.Equal(MatchStateHasher.HashValue(next.Prompts),
+            MatchStateHasher.HashValue(new Dictionary<string, ActionPromptDto>
+            {
+                [actor] = session.PromptFor(actor),
+                [opponent] = session.PromptFor(opponent)
+            }));
+    }
+
+    [Fact]
     public async Task RefusalWithdrawalAndAcceptedGameplayClearOnlyThePendingRequest()
     {
         var session = new MatchSession("rewind-refusal", new CoreRuleEngine(), NoopMatchJournal.Instance,
@@ -181,8 +211,8 @@ public sealed class MatchRewindTests
     {
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var queue = new InMemoryMatchmakingQueue(registry, () => "RB-QUICK");
-        await queue.EnqueueAsync("alice", default);
-        var matched = await queue.EnqueueAsync("bob", default);
+        await queue.EnqueueAsync("alice", "alice-connection", default);
+        var matched = await queue.EnqueueAsync("bob", "bob-connection", default);
         var quick = await registry.GetOrCreatePlayerRoomAsync(matched.RoomId!, default);
         Accepted(await quick.ReadyAsync("alice", "ready", null, default));
         Accepted(await quick.ReadyAsync("bob", "ready", null, default));

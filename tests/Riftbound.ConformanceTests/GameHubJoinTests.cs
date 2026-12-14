@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Riftbound.Api;
 using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -311,8 +312,8 @@ public sealed partial class GameHubJoinTests
 
         await hub.JoinRoom("room-a", " alice ");
 
-        Assert.Contains(("connection-1", "room:room-a"), groups.Added);
-        Assert.Contains(("connection-1", "room:room-a:player:alice"), groups.Added);
+        Assert.Contains(("connection-1", "room:ROOM-A"), groups.Added);
+        Assert.Contains(("connection-1", "room:ROOM-A:player:alice"), groups.Added);
         var joinMessage = Assert.Single(clients.CallerClient.JoinedMessages);
         var snapshotMessage = Assert.Single(clients.CallerClient.Snapshots);
         var promptMessage = Assert.Single(clients.CallerClient.Prompts);
@@ -438,8 +439,8 @@ public sealed partial class GameHubJoinTests
         await CreateHub(reconnectClients, reconnectGroups, "connection-2", registry, authenticatedHandle: "alice")
             .Reconnect("room-a", "alice", join.ReconnectToken);
 
-        Assert.Contains(("connection-2", "room:room-a"), reconnectGroups.Added);
-        Assert.Contains(("connection-2", "room:room-a:player:alice"), reconnectGroups.Added);
+        Assert.Contains(("connection-2", "room:ROOM-A"), reconnectGroups.Added);
+        Assert.Contains(("connection-2", "room:ROOM-A:player:alice"), reconnectGroups.Added);
         var reconnectMessage = Assert.Single(reconnectClients.CallerClient.JoinedMessages);
         Assert.Equal(MessageType.RECONNECT, reconnectMessage.Type);
         var reconnect = Assert.IsType<PlayerSessionDto>(reconnectMessage.Payload);
@@ -496,7 +497,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(staleClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal("room-a", error.RoomId);
+        Assert.Equal("ROOM-A", error.RoomId);
         Assert.Equal("alice", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -524,7 +525,7 @@ public sealed partial class GameHubJoinTests
 
         var join = Assert.IsType<PlayerSessionDto>(Assert.Single(clients.CallerClient.JoinedMessages).Payload);
         var saved = Assert.Single(playerStore.Saved);
-        Assert.Equal("room-a", saved.RoomId);
+        Assert.Equal("ROOM-A", saved.RoomId);
         Assert.Equal("alice", saved.PlayerId);
         Assert.Equal("P1", saved.Seat);
         Assert.Equal(ReconnectTokenHasher.Hash(join.ReconnectToken), saved.ReconnectTokenHash);
@@ -555,7 +556,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(2, playerStore.Saved.Count);
         var initialSave = playerStore.Saved[0];
         var rotatedSave = playerStore.Saved[1];
-        Assert.Equal("room-a", rotatedSave.RoomId);
+        Assert.Equal("ROOM-A", rotatedSave.RoomId);
         Assert.Equal("alice", rotatedSave.PlayerId);
         Assert.Equal("P1", rotatedSave.Seat);
         Assert.Equal(ReconnectTokenHasher.Hash(join.ReconnectToken), initialSave.ReconnectTokenHash);
@@ -584,11 +585,11 @@ public sealed partial class GameHubJoinTests
         await CreateHub(reconnectClients, reconnectGroups, "connection-2", registry, authenticatedHandle: " alice ")
             .Reconnect("room-a", " alice ", $" \t{join.ReconnectToken}\n ");
 
-        Assert.Contains(("connection-2", "room:room-a"), reconnectGroups.Added);
-        Assert.Contains(("connection-2", "room:room-a:player:alice"), reconnectGroups.Added);
+        Assert.Contains(("connection-2", "room:ROOM-A"), reconnectGroups.Added);
+        Assert.Contains(("connection-2", "room:ROOM-A:player:alice"), reconnectGroups.Added);
         var reconnectMessage = Assert.Single(reconnectClients.CallerClient.JoinedMessages);
         Assert.Equal(MessageType.RECONNECT, reconnectMessage.Type);
-        Assert.Equal("room-a", reconnectMessage.RoomId);
+        Assert.Equal("ROOM-A", reconnectMessage.RoomId);
         Assert.Equal("alice", reconnectMessage.PlayerId);
         var reconnect = Assert.IsType<PlayerSessionDto>(reconnectMessage.Payload);
         Assert.Equal("alice", reconnect.PlayerId);
@@ -645,7 +646,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(staleClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal("room-a", error.RoomId);
+        Assert.Equal("ROOM-A", error.RoomId);
         Assert.Equal("alice", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -699,7 +700,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(clients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal("room-a", error.RoomId);
+        Assert.Equal("ROOM-A", error.RoomId);
         Assert.Equal("alice", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -777,7 +778,7 @@ public sealed partial class GameHubJoinTests
 
         Assert.False(receipt.Accepted);
         Assert.Equal("FAILED", receipt.State);
-        Assert.Equal("room-a", receipt.RoomId);
+        Assert.Equal("ROOM-A", receipt.RoomId);
         Assert.Equal("alice", receipt.PlayerId);
         Assert.Equal("intent-pass", receipt.ClientIntentId);
         Assert.Equal("PASS_PRIORITY", receipt.CmdType);
@@ -806,7 +807,7 @@ public sealed partial class GameHubJoinTests
 
         var errorMessage = Assert.Single(clients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, errorMessage.Type);
-        Assert.Equal("room-a", errorMessage.RoomId);
+        Assert.Equal("ROOM-A", errorMessage.RoomId);
         Assert.Equal("alice", errorMessage.PlayerId);
         AssertProtocolDefaults(errorMessage);
         var payload = Assert.IsType<ErrorDto>(errorMessage.Payload);
@@ -853,7 +854,7 @@ public sealed partial class GameHubJoinTests
 
         var errorMessage = Assert.Single(clients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, errorMessage.Type);
-        Assert.Equal("room-a", errorMessage.RoomId);
+        Assert.Equal("ROOM-A", errorMessage.RoomId);
         Assert.Equal("alice", errorMessage.PlayerId);
         AssertProtocolDefaults(errorMessage);
         var payload = Assert.IsType<ErrorDto>(errorMessage.Payload);
@@ -903,7 +904,7 @@ public sealed partial class GameHubJoinTests
 
         var errorMessage = Assert.Single(clients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, errorMessage.Type);
-        Assert.Equal("room-a", errorMessage.RoomId);
+        Assert.Equal("ROOM-A", errorMessage.RoomId);
         Assert.Equal("alice", errorMessage.PlayerId);
         AssertProtocolDefaults(errorMessage);
         var payload = Assert.IsType<ErrorDto>(errorMessage.Payload);
@@ -1068,7 +1069,7 @@ public sealed partial class GameHubJoinTests
 
         Assert.True(receipt.Accepted);
         Assert.Equal("ACCEPTED", receipt.State);
-        Assert.Equal("room-a", receipt.RoomId);
+        Assert.Equal("ROOM-A", receipt.RoomId);
         Assert.Equal("alice", receipt.PlayerId);
         Assert.Equal("intent-pass-protocol-envelope", receipt.ClientIntentId);
         Assert.Equal("PASS_PRIORITY", receipt.CmdType);
@@ -2237,7 +2238,7 @@ public sealed partial class GameHubJoinTests
         var acceptedJournalCount = journal.Entries.Count;
         Assert.Equal(3, acceptedJournalCount);
         var submitEntry = SingleClientEntryAfterRoomSeats(journal);
-        Assert.Equal(roomId, submitEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), submitEntry.RoomId);
         Assert.Equal("P1", submitEntry.PlayerId);
         Assert.Equal("SUBMIT_DECK", submitEntry.CommandType);
         Assert.Equal(clientIntentId, submitEntry.ClientIntentId);
@@ -2446,7 +2447,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(readyJournalCount + 1, acceptedJournalCount);
         var surrenderEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "surrender-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, surrenderEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), surrenderEntry.RoomId);
         Assert.Equal(nextPlayerId, surrenderEntry.PlayerId);
         Assert.Equal(CommandTypes.Surrender, surrenderEntry.CommandType);
         Assert.NotNull(surrenderEntry.RawCommand);
@@ -2601,8 +2602,8 @@ public sealed partial class GameHubJoinTests
         var opponentClient = new RecordingGameClient();
         var roomClients = new RoomSeatRoutingClients(new Dictionary<string, RecordingGameClient>
         {
-            [$"room:{roomId}:player:{activePlayerId}"] = acceptedClients.GroupClient,
-            [$"room:{roomId}:player:{secondPlayerId}"] = opponentClient
+            [$"room:{roomId.ToUpperInvariant()}:player:{activePlayerId}"] = acceptedClients.GroupClient,
+            [$"room:{roomId.ToUpperInvariant()}:player:{secondPlayerId}"] = opponentClient
         });
         var readyJournalCount = journal.Entries.Count;
 
@@ -2611,7 +2612,7 @@ public sealed partial class GameHubJoinTests
 
         Assert.Empty(roomClients.CallerClient.Errors);
         Assert.Empty(roomClients.CallerClient.EventMessages);
-        Assert.DoesNotContain($"room:{roomId}", roomClients.RequestedGroups);
+        Assert.DoesNotContain($"room:{roomId.ToUpperInvariant()}", roomClients.RequestedGroups);
         var acceptedMessage = Assert.Single(acceptedClients.GroupClient.EventMessages);
         Assert.Equal(MessageType.EVENTS, acceptedMessage.Type);
         var acceptedEvents = EventsFor(acceptedClients);
@@ -2648,7 +2649,7 @@ public sealed partial class GameHubJoinTests
             gameEvent => gameEvent.Kind == "MULLIGAN_COMPLETED");
         Assert.Equal(JsonSerializer.Serialize(opponentCompleted), JsonSerializer.Serialize(spectatorCompleted));
         var firstEntry = journal.Entries[0];
-        var replayInitialState = MatchState.Create(roomId) with
+        var replayInitialState = MatchState.Create(roomId.ToUpperInvariant()) with
         {
             Seed = firstEntry.OpeningSeed,
             SessionOptions = firstEntry.AuthoritativeState.SessionOptions
@@ -3021,7 +3022,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(postTapJournalCount + 1, acceptedJournalCount);
         var recycleEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "recycle-rune-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, recycleEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), recycleEntry.RoomId);
         Assert.Equal(activePlayerId, recycleEntry.PlayerId);
         Assert.Equal("RECYCLE_RUNE", recycleEntry.CommandType);
         Assert.NotNull(recycleEntry.RawCommand);
@@ -3363,7 +3364,7 @@ public sealed partial class GameHubJoinTests
 
         var errorMessage = Assert.Single(clients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, errorMessage.Type);
-        Assert.Equal("room-a", errorMessage.RoomId);
+        Assert.Equal("ROOM-A", errorMessage.RoomId);
         Assert.Equal("alice", errorMessage.PlayerId);
         AssertProtocolDefaults(errorMessage);
         var payload = Assert.IsType<ErrorDto>(errorMessage.Payload);
@@ -4149,7 +4150,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(stalePromptClients.CallerClient.Prompts);
         Assert.Equal(seedJournalCount + 1, journal.Entries.Count);
         var rejectedEntry = journal.Entries[^1];
-        Assert.Equal(roomId, rejectedEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), rejectedEntry.RoomId);
         Assert.Equal("P1", rejectedEntry.PlayerId);
         Assert.Equal("intent-pay-cost-stale-prompt", rejectedEntry.ClientIntentId);
         Assert.Equal(CommandTypes.PayCost, rejectedEntry.CommandType);
@@ -4434,7 +4435,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var payEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "pay-cost-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, payEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), payEntry.RoomId);
         Assert.Equal("P1", payEntry.PlayerId);
         Assert.Equal(CommandTypes.PayCost, payEntry.CommandType);
         Assert.NotNull(payEntry.RawCommand);
@@ -4582,7 +4583,7 @@ public sealed partial class GameHubJoinTests
 
         var errorMessage = Assert.Single(clients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, errorMessage.Type);
-        Assert.Equal("room-a", errorMessage.RoomId);
+        Assert.Equal("ROOM-A", errorMessage.RoomId);
         Assert.Equal("alice", errorMessage.PlayerId);
         AssertProtocolDefaults(errorMessage);
         var payload = Assert.IsType<ErrorDto>(errorMessage.Payload);
@@ -5534,7 +5535,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var playEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "play-card-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, playEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), playEntry.RoomId);
         Assert.Equal("P1", playEntry.PlayerId);
         Assert.Equal("PLAY_CARD", playEntry.CommandType);
         Assert.NotNull(playEntry.RawCommand);
@@ -5750,7 +5751,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(staleClients.CallerClient.Prompts);
         Assert.Equal(seedJournalCount + 1, journal.Entries.Count);
         var rejectedEntry = journal.Entries[^1];
-        Assert.Equal(roomId, rejectedEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), rejectedEntry.RoomId);
         Assert.Equal("P1", rejectedEntry.PlayerId);
         Assert.Equal("intent-stale-prompt-stamp", rejectedEntry.ClientIntentId);
         Assert.Equal(CommandTypes.PlayCard, rejectedEntry.CommandType);
@@ -5879,7 +5880,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(staleClients.CallerClient.Prompts);
         Assert.Equal(seedJournalCount + 1, journal.Entries.Count);
         var rejectedEntry = journal.Entries[^1];
-        Assert.Equal(roomId, rejectedEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), rejectedEntry.RoomId);
         Assert.Equal("P1", rejectedEntry.PlayerId);
         Assert.Equal("intent-stale-snapshot-stamp", rejectedEntry.ClientIntentId);
         Assert.Equal(CommandTypes.PlayCard, rejectedEntry.CommandType);
@@ -7526,7 +7527,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var assembleEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "assemble-equipment-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, assembleEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), assembleEntry.RoomId);
         Assert.Equal("P1", assembleEntry.PlayerId);
         Assert.Equal("ASSEMBLE_EQUIPMENT", assembleEntry.CommandType);
         Assert.NotNull(assembleEntry.RawCommand);
@@ -8569,7 +8570,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var declareBattleEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "declare-battle-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, declareBattleEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), declareBattleEntry.RoomId);
         Assert.Equal("P1", declareBattleEntry.PlayerId);
         Assert.Equal("DECLARE_BATTLE", declareBattleEntry.CommandType);
         Assert.NotNull(declareBattleEntry.RawCommand);
@@ -10895,7 +10896,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var moveEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "move-unit-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, moveEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), moveEntry.RoomId);
         Assert.Equal("P1", moveEntry.PlayerId);
         Assert.Equal("MOVE_UNIT", moveEntry.CommandType);
         Assert.NotNull(moveEntry.RawCommand);
@@ -11535,7 +11536,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var activateEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "activate-ability-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, activateEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), activateEntry.RoomId);
         Assert.Equal("P1", activateEntry.PlayerId);
         Assert.Equal("ACTIVATE_ABILITY", activateEntry.CommandType);
         Assert.NotNull(activateEntry.RawCommand);
@@ -13183,7 +13184,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var hideEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "hide-card-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, hideEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), hideEntry.RoomId);
         Assert.Equal("P1", hideEntry.PlayerId);
         Assert.Equal("HIDE_CARD", hideEntry.CommandType);
         Assert.NotNull(hideEntry.RawCommand);
@@ -13451,7 +13452,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -13541,7 +13542,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -13640,7 +13641,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -13760,7 +13761,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -13869,7 +13870,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -14009,7 +14010,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -14122,7 +14123,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -14219,7 +14220,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -14320,7 +14321,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -14420,7 +14421,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -14522,7 +14523,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -14625,7 +14626,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -14724,7 +14725,7 @@ public sealed partial class GameHubJoinTests
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         Assert.Equal(ErrorCodes.MatchFinished, payload.Code);
@@ -14818,7 +14819,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -14915,7 +14916,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -15005,7 +15006,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -15078,7 +15079,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -15149,7 +15150,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -15221,7 +15222,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -15308,7 +15309,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -15397,7 +15398,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -15486,7 +15487,7 @@ public sealed partial class GameHubJoinTests
 
         var error = Assert.Single(afterFinishedClients.CallerClient.Errors);
         Assert.Equal(MessageType.ERROR, error.Type);
-        Assert.Equal(roomId, error.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), error.RoomId);
         Assert.Equal("P1", error.PlayerId);
         AssertProtocolDefaults(error);
         var payload = Assert.IsType<ErrorDto>(error.Payload);
@@ -15511,7 +15512,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(afterFinishedClients.GroupClient.Errors);
         Assert.Equal(journalCountAfterFinished + 1, journal.Entries.Count);
         var rejectedEntry = journal.Entries[^1];
-        Assert.Equal(roomId, rejectedEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), rejectedEntry.RoomId);
         Assert.Equal("P1", rejectedEntry.PlayerId);
         Assert.Equal(clientIntentId, rejectedEntry.ClientIntentId);
         Assert.Equal(CommandTypes.SubmitDeck, rejectedEntry.CommandType);
@@ -15749,7 +15750,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var revealEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "reveal-card-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, revealEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), revealEntry.RoomId);
         Assert.Equal("P1", revealEntry.PlayerId);
         Assert.Equal("REVEAL_CARD", revealEntry.CommandType);
         Assert.NotNull(revealEntry.RawCommand);
@@ -16302,7 +16303,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(seededJournalCount + 1, acceptedJournalCount);
         var legendEntry = Assert.Single(journal.Entries, entry =>
             string.Equals(entry.ClientIntentId, "legend-act-same", StringComparison.Ordinal));
-        Assert.Equal(roomId, legendEntry.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), legendEntry.RoomId);
         Assert.Equal("P1", legendEntry.PlayerId);
         Assert.Equal("LEGEND_ACT", legendEntry.CommandType);
         Assert.NotNull(legendEntry.RawCommand);
@@ -16929,7 +16930,7 @@ public sealed partial class GameHubJoinTests
             .SubmitIntent(roomId, "P2", $"{roomId}-submit-deck-p2", SubmitDeckJson(p2Deck));
         Assert.Empty(p2SubmitClients.CallerClient.Errors);
         var firstEntry = journal.Entries[0];
-        var replayInitialState = MatchState.Create(roomId) with
+        var replayInitialState = MatchState.Create(roomId.ToUpperInvariant()) with
         {
             Seed = firstEntry.OpeningSeed,
             SessionOptions = firstEntry.AuthoritativeState.SessionOptions
@@ -17431,7 +17432,7 @@ public sealed partial class GameHubJoinTests
         var groups = new RecordingGroupManager();
         var hub = CreateHub(clients, groups, "connection-1", registry, matchmakingQueue: queue);
 
-        var result = await hub.EnqueueMatchmaking("Alice");
+        var result = await hub.EnqueueMatchmaking("Alice", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Rejected, result.State);
         Assert.Equal(ErrorCodes.AuthenticationRequired, result.ErrorCode);
@@ -17458,7 +17459,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: queue);
 
         await hub.Authenticate("Alice", "alice-secret-key-1234");
-        var result = await hub.EnqueueMatchmaking("Bob");
+        var result = await hub.EnqueueMatchmaking("Bob", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Rejected, result.State);
         Assert.Equal(ErrorCodes.IdentityMismatch, result.ErrorCode);
@@ -17486,7 +17487,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: queue);
 
         await aliceHub.Authenticate("Alice", "alice-secret-key-1234");
-        var queued = await aliceHub.EnqueueMatchmaking("Alice");
+        var queued = await aliceHub.EnqueueMatchmaking("Alice", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Queued, queued.State);
         Assert.Equal("alice", queued.PlayerId);
@@ -17507,7 +17508,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: queue);
 
         await bobHub.Authenticate("Bob", "bob-secret-key-1234");
-        var matched = await bobHub.EnqueueMatchmaking("Bob");
+        var matched = await bobHub.EnqueueMatchmaking("Bob", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Matched, matched.State);
         Assert.Equal("RB-MATCH1", matched.RoomId);
@@ -17559,7 +17560,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: queue);
 
         await aliceHub.Authenticate("Alice", "alice-secret-key-1234");
-        await aliceHub.EnqueueMatchmaking("Alice");
+        await aliceHub.EnqueueMatchmaking("Alice", await QueueDeckAsync());
         var cancelled = await aliceHub.CancelMatchmaking("Alice");
 
         Assert.Equal(MatchmakingStates.Cancelled, cancelled.State);
@@ -17579,7 +17580,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: queue);
 
         await bobHub.Authenticate("Bob", "bob-secret-key-1234");
-        var bobQueued = await bobHub.EnqueueMatchmaking("Bob");
+        var bobQueued = await bobHub.EnqueueMatchmaking("Bob", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Queued, bobQueued.State);
         Assert.Null(bobQueued.RoomId);
@@ -17741,18 +17742,18 @@ public sealed partial class GameHubJoinTests
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var presence = new PlayerConnections();
-        var queue = new InMemoryMatchmakingQueue(registry, () => "RB-DISCONNECT", presence);
+        var queue = new InMemoryMatchmakingQueue(registry, () => "RB-DISCONNECT");
         var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
         var alice = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice", registry,
             playerIdentity: identity, matchmakingQueue: queue, playerConnections: presence);
         await alice.Authenticate("alice", "alice-secret-key-1234");
-        await alice.EnqueueMatchmaking("alice");
+        await alice.EnqueueMatchmaking("alice", await QueueDeckAsync());
         await alice.OnDisconnectedAsync(null);
         Assert.False(presence.IsConnected("alice"));
         var bob = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "bob", registry,
             playerIdentity: identity, matchmakingQueue: queue, playerConnections: presence);
         await bob.Authenticate("bob", "bob-secret-key-1234");
-        Assert.Equal(MatchmakingStates.Queued, (await bob.EnqueueMatchmaking("bob")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
     }
 
     private static GameHub CreateHub(
@@ -17776,7 +17777,12 @@ public sealed partial class GameHubJoinTests
         SocialLobby? socialLobby = null,
         ISocialStore? socialStore = null,
         DirectMessageChat? directMessageChat = null,
-        IAdminAuditStore? adminAudit = null)
+        IAccountDeckStore? accountDeckStore = null,
+        IAnnouncementStore? announcements = null,
+        RankedMatchClock? rankedClock = null,
+        InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null,
+        IAdminAuditStore? adminAudit = null,
+        CancellationToken connectionAborted = default)
     {
         clients.EventViewer = authenticatedHandle?.Trim();
         return new GameHub(registry ?? new InMemoryMatchSessionRegistry(
@@ -17798,11 +17804,15 @@ public sealed partial class GameHubJoinTests
             socialLobby: socialLobby,
             socialStore: socialStore,
             directMessageChat: directMessageChat,
+            accountDeckStore: accountDeckStore,
+            announcements: announcements,
+            rankedClock: rankedClock,
+            antiCheatRateLimiter: antiCheatRateLimiter,
             adminAudit: adminAudit)
         {
             Clients = clients,
             Groups = groups,
-            Context = new TestHubCallerContext(connectionId, authenticatedHandle)
+            Context = new TestHubCallerContext(connectionId, authenticatedHandle, connectionAborted)
         };
     }
 
@@ -17998,12 +18008,13 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingGameClient(
+    internal sealed class RecordingGameClient(
         Action<WsServerMessage>? forwardChat = null,
         Action<WsServerMessage>? forwardPing = null,
         Func<DirectMessageDto, Task>? forwardDirectMessage = null,
         Func<WsServerMessage, Task>? forwardMatchmaking = null,
-        Func<RatingChangeDto, Task>? forwardRating = null) : IGameClient
+        Func<RatingChangeDto, Task>? forwardRating = null,
+        Func<WsServerMessage, Task>? forwardSnapshot = null) : IGameClient
     {
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
@@ -18067,7 +18078,7 @@ public sealed partial class GameHubJoinTests
         public Task Snapshot(WsServerMessage message)
         {
             Snapshots.Add(message);
-            return Task.CompletedTask;
+            return forwardSnapshot?.Invoke(message) ?? Task.CompletedTask;
         }
 
         public Task Prompt(WsServerMessage message)
@@ -18111,7 +18122,7 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null,
+    internal sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null,
         Func<IReadOnlyList<string>, IGameClient>? routeGroups = null,
         Func<WsServerMessage, Task>? forwardMatchmaking = null) : IHubCallerClients<IGameClient>
     {
@@ -18171,7 +18182,8 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class TestHubCallerContext(string connectionId, string? authenticatedHandle) : HubCallerContext
+    private sealed class TestHubCallerContext(string connectionId, string? authenticatedHandle,
+        CancellationToken connectionAborted = default) : HubCallerContext
     {
         private readonly Dictionary<object, object?> items = authenticatedHandle is null
             ? new()
@@ -18187,7 +18199,7 @@ public sealed partial class GameHubJoinTests
 
         public override IFeatureCollection Features { get; } = new FeatureCollection();
 
-        public override CancellationToken ConnectionAborted => CancellationToken.None;
+        public override CancellationToken ConnectionAborted => connectionAborted;
 
         public bool Aborted { get; private set; }
 
@@ -18200,7 +18212,8 @@ public sealed partial class GameHubJoinTests
         public RoomOperations RoomOperations { get; } = new();
 
         public ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken)
-            => ValueTask.FromResult<IMatchSession?>(session.RoomId == roomId ? session : null);
+            => ValueTask.FromResult<IMatchSession?>(session.RoomId.Trim().ToUpperInvariant()
+                == (roomId ?? string.Empty).Trim().ToUpperInvariant() ? session : null);
 
         public ValueTask<IMatchSession> GetOrCreateAsync(string roomId, CancellationToken cancellationToken)
         {

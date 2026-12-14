@@ -940,6 +940,7 @@ public sealed partial record ResolutionResult
                             ? "等待玩家准备"
                             : "等待提交合法卡组",
                     ready ? state.Status == MatchStatuses.Finished ? ["WAIT"] : [CommandTypes.Unready]
+                        : state.SessionOptions?.MatchmakingDecks?.ContainsKey(playerId) == true ? [CommandTypes.Ready]
                         : deckSubmitted ? [CommandTypes.SubmitDeck, CommandTypes.Ready] : [CommandTypes.SubmitDeck]);
             });
         }

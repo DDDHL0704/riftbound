@@ -6,8 +6,10 @@ namespace Riftbound.Engine;
 // An in-process server decision, deliberately not a GameCommand or wire DTO.
 public sealed record TournamentGameLossDecision(
     [property: JsonRequired] int GameNumber,
-    [property: JsonRequired] string LoserPlayerId)
+    [property: JsonRequired] string LoserPlayerId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null)
 {
+    public const string RankedClockIdPrefix = "timeout:";
     public const string CommandType = "TOURNAMENT_GAME_LOSS";
 }
 
@@ -27,7 +29,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
         ArgumentNullException.ThrowIfNull(decision);
         var playerId = NormalizePlayerId(decision.LoserPlayerId);
         RequirePlayer(playerId);
-        var intentId = NormalizeClientIntentId(decisionId);
+        var intentId = NormalizeClientIntentId(decisionId, trustedDecision: true);
         var input = TypedCommandInput.CaptureGameLoss(decision);
         var fingerprint = InputFingerprint(null, input);
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
@@ -43,7 +45,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             var series = RoomMatchSeries.Current(state);
             if (MatchMode == MatchModes.Ranked)
                 result = ApplyRankedGameLoss(decision, playerId);
-            else if (series is null)
+            else if (series is null || decision.Reason is not null)
                 result = ResolutionResult.Rejected(state, "当前房间未开放比赛裁定。", ErrorCodes.PhaseNotAllowed);
             else if (series.Phase == MatchSeriesPhase.Finished)
                 result = ResolutionResult.Rejected(state, "比赛已经结束，不能追加单局判负。", ErrorCodes.MatchFinished);
@@ -83,13 +85,15 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             return ResolutionResult.Rejected(state, "当前排位赛无法裁定单局判负。", ErrorCodes.PhaseNotAllowed);
         var winner = state.Seats.Keys.Single(id => id != playerId);
         var terminal = state with { Tick = state.Tick + 1, Status = MatchStatuses.Finished, WinnerPlayerId = winner };
-        var matchWon = new GameEvent("MATCH_WON", "对手被判本局负", new Dictionary<string, object?>
-        {
-            ["winnerPlayerId"] = winner,
-            ["reason"] = "GAME_LOSS"
-        });
-        return new(true, null, terminal, [matchWon], ResolutionResult.BuildSnapshots(terminal),
-            ResolutionResult.BuildPrompts(terminal));
+        return new(true, null, terminal, [RankedLossEvent(winner, playerId, decision.Reason)],
+            ResolutionResult.BuildSnapshots(terminal), ResolutionResult.BuildPrompts(terminal));
     }
 
+    private static GameEvent RankedLossEvent(string winner, string loser, string? reason) =>
+        new("MATCH_WON", "对手被判本局负", new Dictionary<string, object?>
+        {
+            ["winnerPlayerId"] = winner,
+            ["loserPlayerId"] = loser,
+            ["reason"] = reason ?? "GAME_LOSS"
+        });
 }

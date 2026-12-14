@@ -3,6 +3,7 @@ import { client, GameClient } from "../net/client";
 import type { PreconstructedDeck } from "../game/types";
 import { decide, type Level } from "./policy";
 import { sideboardSplit, takesSideboard } from "../game/opening";
+import { loadPreconstructed } from "../game/preconstructed";
 
 /*
  * Practice mode: the computer takes the other seat through its own hub connection in this tab.
@@ -154,14 +155,8 @@ let bot: PracticeBot | null = null;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
 
-async function fetchDecks(server: string): Promise<PreconstructedDeck[]> {
-  try {
-    const r = await fetch(`${server.replace(/\/$/, "")}/decks/preconstructed`);
-    return r.ok ? ((await r.json()) as PreconstructedDeck[]) : [];
-  } catch {
-    return [];
-  }
-}
+// The lobby has usually read the list already; this reuses that read (or the one still in flight).
+const fetchDecks = (server: string) => loadPreconstructed(server).catch((): PreconstructedDeck[] => []);
 
 /** Creates a room for the player and seats the computer in it with a preconstructed deck. */
 export async function startPractice(level: Level, deckId: string | "random", openingRule?: string) {
@@ -172,7 +167,7 @@ export async function startPractice(level: Level, deckId: string | "random", ope
     client.toast("无法读取电脑使用的卡组");
     return;
   }
-  const roomId = await client.createRoom(openingRule);
+  const roomId = await client.createRoom(openingRule, 1, true);
   if (!roomId) return;
   await stopPractice();
   const meta = { roomId, level, deckId: deck.id };

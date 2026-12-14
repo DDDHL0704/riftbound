@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Riftbound.Api;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -123,14 +124,14 @@ public sealed partial class GameHubJoinTests
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance,
             NoopMatchRecoveryStore.Instance, NoopMatchPlayerStore.Instance, options);
         var queue = new InMemoryMatchmakingQueue(registry, () => "RB-MATCH1");
-        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", "alice-connection", default)).State);
         var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
         var clients = new RecordingHubClients();
         var hub = CreateHub(clients, new RecordingGroupManager(), "room-rejection", registry,
             playerIdentity: identity, matchmakingQueue: queue);
         Assert.True((await hub.Authenticate("Bob", "bob-room-rejection-key")).Authenticated);
 
-        var result = await hub.EnqueueMatchmaking("Bob");
+        var result = await hub.EnqueueMatchmaking("Bob", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Rejected, result.State);
         Assert.Equal(ErrorCodes.UnsupportedCommand, result.ErrorCode);
@@ -242,12 +243,12 @@ public sealed partial class GameHubJoinTests
     {
         var engine = new CoreRuleEngine();
         var sourceJournal = new CapturingJournal();
-        var sourceSession = new MatchSession("sealed-source", engine, sourceJournal, NoopMatchPlayerStore.Instance,
+        var sourceSession = new MatchSession("SEALED-SOURCE", engine, sourceJournal, NoopMatchPlayerStore.Instance,
             MatchSessionOptions.ForSealed("OGN"));
         await sourceSession.EnsurePlayerAsync("alice", default);
         await sourceSession.EnsurePlayerAsync("bob", default);
         var sourceState = sourceJournal.Entries[^1].AuthoritativeState;
-        var source = new DevelopmentMatchCandidate("sealed-source", MatchStatuses.InProgress, DateTimeOffset.UtcNow,
+        var source = new DevelopmentMatchCandidate("SEALED-SOURCE", MatchStatuses.InProgress, DateTimeOffset.UtcNow,
             sourceState, [new("alice", "P1"), new("bob", "P2")], null);
         var store = new FakeDevelopmentMatchStore(source);
         var newRoomJournal = new CapturingJournal();
@@ -312,23 +313,36 @@ public sealed partial class GameHubJoinTests
         var productionClients = new RecordingHubClients();
         var production = CreateHub(productionClients, new RecordingGroupManager(), "reuse-production", registry,
             hostEnvironment: new TestHostEnvironment("Production"), playerIdentity: identity,
+            configuration: new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Riftbound:MatchResume:Enabled"] = "false" }).Build(),
             publicMatches: directory, developmentMatchStore: store);
         await production.Authenticate("Alice", "alice-prod-reuse-key");
         Assert.Null(await production.CreatePublicMatchWithOptions("Alice", new CreatePublicMatchOptionsDto(
             Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source")));
         var disabled = Assert.IsType<ErrorDto>(Assert.Single(productionClients.CallerClient.Errors).Payload);
-        Assert.Equal(ErrorCodes.SealedPoolReuseDevelopmentOnly, disabled.Code);
+        Assert.Equal(ErrorCodes.MatchResumeDisabled, disabled.Code);
         Assert.Empty(await directory.ListOpenAsync(default));
+
+        var enabledClients = new RecordingHubClients();
+        var enabled = CreateHub(enabledClients, new RecordingGroupManager(), "reuse-production-enabled", registry,
+            hostEnvironment: new TestHostEnvironment("Production"), configuration:
+                new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(
+                    new Dictionary<string, string?> { ["Riftbound:MatchResume:Enabled"] = "true" }).Build(),
+            publicMatches: directory, developmentMatchStore: store, authenticatedHandle: "alice");
+        var enabledRoom = await enabled.CreatePublicMatchWithOptions("Alice", new CreatePublicMatchOptionsDto(
+            Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source"));
+        Assert.NotNull(enabledRoom);
+        Assert.Single(await directory.ListOpenAsync(default));
 
         static async Task<DevelopmentMatchCandidate> CreateSourceAsync()
         {
             var journal = new CapturingJournal();
-            var session = new MatchSession("sealed-source", new CoreRuleEngine(), journal,
+            var session = new MatchSession("SEALED-SOURCE", new CoreRuleEngine(), journal,
                 NoopMatchPlayerStore.Instance, MatchSessionOptions.ForSealed("OGN"));
             await session.EnsurePlayerAsync("alice", default);
             await session.EnsurePlayerAsync("bob", default);
             var state = journal.Entries[^1].AuthoritativeState;
-            return new DevelopmentMatchCandidate("sealed-source", state.Status, DateTimeOffset.UtcNow,
+            return new DevelopmentMatchCandidate("SEALED-SOURCE", state.Status, DateTimeOffset.UtcNow,
                 state, [new("alice", "P1"), new("bob", "P2")], null);
         }
     }

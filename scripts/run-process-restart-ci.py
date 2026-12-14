@@ -96,6 +96,11 @@ def main():
     env = dict(os.environ, SourceRevisionId=a.expected, ASPNETCORE_ENVIRONMENT='Production',
                ASPNETCORE_URLS='http://127.0.0.1:15090', RIFTBOUND_SERVER_URL='http://127.0.0.1:15090')
     env['Riftbound__Admin__Handles__0'] = 'restart-announcement-admin'
+    # This smoke creates fresh accounts for the restart, quick, and ranked cases.
+    # Keep the production registration limit unchanged while allowing the fixture
+    # to prepare all of its independent players from one loopback address.
+    env['Riftbound__AntiCheat__RegistrationsPerHour'] = '20'
+    env['Riftbound__AntiCheat__RegistrationsPerDay'] = '20'
     env.pop('DOTNET_STARTUP_HOOKS', None)
     if not env.get('ConnectionStrings__Riftbound'):
         p.error('A dedicated PostgreSQL service is required.')
@@ -145,7 +150,9 @@ def main():
         def run_driver(phase):
             checked([dotnet, str(driver), phase, str(output)], 'driver-' + phase + '.log')
             receipt = json.loads((output / (phase + '.json')).read_text())
-            if receipt['status'] != 'PASSED' or receipt['actualJoinedPlayers'] != 2:
+            expected_matched_lobby_recovery = phase == 'restart-recover'
+            if receipt['status'] != 'PASSED' or receipt['actualJoinedPlayers'] != 2 \
+                    or receipt.get('matchedLobbySeatRecovered') != expected_matched_lobby_recovery:
                 raise ValueError('Both actual SignalR players must complete this phase.')
             sealed = json.loads((output / 'sealed' / (phase.removeprefix('restart-') + '.json')).read_text())
             if sealed['status'] != 'PASSED_REAL_SEALED_SIGNALR' or sealed['cases'] != 3:
@@ -159,7 +166,7 @@ def main():
 
         def capture(pid):
             room = json.loads((output / 'restart-input.json').read_text())['room']
-            if not re.fullmatch(r'restart-[a-f0-9]{32}', room):
+            if not re.fullmatch(r'RESTART-[A-F0-9]{32}', room):
                 raise ValueError('Unexpected dedicated acceptance room.')
             maps = Path('/proc/' + str(pid) + '/maps').read_text()
             if str(api.parent / 'Riftbound.Engine.dll') not in maps:

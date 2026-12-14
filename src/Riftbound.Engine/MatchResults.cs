@@ -18,11 +18,17 @@ public sealed record MatchResultRecord(
     string? WinnerPlayerId,
     DateTimeOffset FinishedAtUtc,
     string? Mode = null,
+    string? FinishReason = null,
     string? RatingSuppressedReason = null,
     bool Voided = false,
     string? VoidReason = null,
     string? VoidedBy = null,
-    DateTimeOffset? VoidedAtUtc = null);
+    DateTimeOffset? VoidedAtUtc = null)
+{
+    // Used only by the first result write. Public results contain no private deck lists.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, MatchmakingDeckDto>? DecksBySeat { get; init; }
+}
 
 public static class MatchResultRecords
 {
@@ -43,7 +49,7 @@ public static class MatchResultRecords
         if (await results.GetMatchResultAsync(result.State.RoomId, cancellationToken).ConfigureAwait(false) is not null)
             return;
         var finishedAt = result.Snapshots.Values.FirstOrDefault()?.Clock?.AsOfUtc ?? clock.GetUtcNow();
-        var record = FromFinishedState(result.State, finishedAt);
+        var record = FromFinishedState(result.State, finishedAt, result.Events);
         if (result.State.SessionOptions?.RewindAllowed == true)
             await results.RecordMatchResultAsync(record, cancellationToken).ConfigureAwait(false);
         else
@@ -85,6 +91,7 @@ public static class MatchResultRecords
         // Seat is the stable identity for one room. A player handle can change after
         // a match ends, while a retry still carries the handle from its saved receipt.
         if (existing.RoomId != record.RoomId || WinnerSeat(existing) != WinnerSeat(record)
+            || existing.FinishReason != record.FinishReason
             || FinalScores(existing).SequenceEqual(FinalScores(record)) is false)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "已保存的比赛战绩与最终比赛小分不一致。");
     }
@@ -127,7 +134,7 @@ public static class MatchResultRecords
     {
         var finishedAt = resolution.Snapshots.Values.FirstOrDefault()?.Clock?.AsOfUtc ?? clock.GetUtcNow();
         // The command has committed. A departing caller must not cancel its settlement.
-        await results.RecordFinalMatchResultAsync(FromFinishedState(resolution.State, finishedAt), CancellationToken.None)
+        await results.RecordFinalMatchResultAsync(FromFinishedState(resolution.State, finishedAt, resolution.Events), CancellationToken.None)
             .ConfigureAwait(false);
         return (await results.GetMatchResultAsync(resolution.State.RoomId, CancellationToken.None).ConfigureAwait(false))!;
     }
@@ -136,7 +143,12 @@ public static class MatchResultRecords
         state.SessionOptions?.Mode == MatchModes.Ranked && state.Status == MatchStatuses.Finished
         && HasMatchOutcome(events);
 
-    public static MatchResultRecord FromFinishedState(MatchState state, DateTimeOffset finishedAtUtc)
+    public static bool IsQuickFinish(MatchState state, IReadOnlyList<GameEvent> events) =>
+        state.SessionOptions?.Mode == MatchModes.Quick && state.Status == MatchStatuses.Finished
+        && HasMatchOutcome(events);
+
+    public static MatchResultRecord FromFinishedState(MatchState state, DateTimeOffset finishedAtUtc,
+        IReadOnlyList<GameEvent>? events = null)
     {
         if (state.Status != MatchStatuses.Finished)
             throw new InvalidOperationException("Cannot record a match result without a finished match.");
@@ -150,7 +162,24 @@ public static class MatchResultRecords
             .ThenBy(player => player.PlayerId, StringComparer.Ordinal).ToArray();
         var mode = state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed
             ? MatchModes.Sealed : state.SessionOptions?.Mode ?? MatchModes.Friend;
-        return new(state.RoomId, players, winner, finishedAtUtc, mode);
+        var reason = events?.FirstOrDefault(gameEvent => gameEvent.Kind == "MATCH_WON")
+            ?.Payload.GetValueOrDefault("reason") as string;
+        var result = new MatchResultRecord(state.RoomId, players, winner, finishedAtUtc, mode,
+            RankedFinishReasons.IsGameLoss(reason) ? reason : null);
+        if (mode is not (MatchModes.Quick or MatchModes.Ranked) || state.SeriesState is not null)
+            return result;
+
+        // Sideboards stay in the queued lists. Key by seat so a later rename does not change attribution.
+        var decks = new Dictionary<string, MatchmakingDeckDto>(StringComparer.Ordinal);
+        foreach (var player in players)
+        {
+            if (!state.PlayerDecklists.TryGetValue(player.PlayerId, out var deck)) continue;
+            var sideboard = state.SessionOptions?.MatchmakingDecks?.GetValueOrDefault(player.PlayerId)?.Sideboard
+                ?? state.CityOpening?.Sideboards.GetValueOrDefault(player.PlayerId);
+            decks.Add(player.Seat, new(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck,
+                deck.Battlefields, deck.AdditionalLegendCardNos, sideboard));
+        }
+        return decks.Count == 0 ? result : result with { DecksBySeat = decks };
     }
 }
 
@@ -202,23 +231,28 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
 {
     private readonly ConcurrentDictionary<string, MatchResultRecord> resultsByRoom = new(StringComparer.Ordinal);
 
-    public ValueTask RecordFinalMatchResultAsync(MatchResultRecord result, CancellationToken cancellationToken)
+    public async ValueTask RecordFinalMatchResultAsync(MatchResultRecord result, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var normalized = NormalizeResult(result);
+        var usage = await DeckPlazaRules.CountedDecksAsync(normalized, cancellationToken).ConfigureAwait(false);
         lock (ladderGate)
         {
             if (resultsByRoom.TryGetValue(normalized.RoomId, out var existing))
                 MatchResultRecords.RequireSameFinalResult(existing, MatchResultRecords.PreserveSavedPlayerNames(existing, normalized));
             else
-                SaveResult(normalized.Mode == MatchModes.Ranked ? SettleRanked(normalized) : normalized);
+            {
+                var saved = normalized with { DecksBySeat = null };
+                SaveResult(saved.Mode == MatchModes.Ranked ? SettleRanked(saved) : saved);
+                AddDeckUsage(usage);
+            }
         }
-        return ValueTask.CompletedTask;
     }
 
     public ValueTask RecordMatchResultAsync(MatchResultRecord result, CancellationToken cancellationToken)
     {
-        if (result.Mode == MatchModes.Ranked) return RecordFinalMatchResultAsync(result, cancellationToken);
+        if (result.Mode == MatchModes.Ranked || result.DecksBySeat is not null && result.Mode == MatchModes.Quick)
+            return RecordFinalMatchResultAsync(result, cancellationToken);
         var normalized = NormalizeResult(result);
         lock (ladderGate)
         {
@@ -348,6 +382,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
                 standings[(pair.Key.Season, newPlayerId)] = pair.Value with { PlayerId = newPlayerId };
             }
             if (avatars.Remove(oldPlayerId, out var cardNo)) avatars[newPlayerId] = cardNo;
+            RenamePublications(oldPlayerId, newPlayerId);
         }
         return ValueTask.CompletedTask;
     }
@@ -407,12 +442,13 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
             throw new ArgumentException("Match result winner must be one of the recorded players.", nameof(result));
         }
 
-        return new MatchResultRecord(
-            roomId,
-            players,
-            winnerPlayerId,
-            result.FinishedAtUtc == default ? DateTimeOffset.UtcNow : result.FinishedAtUtc.ToUniversalTime(), result.Mode,
-            result.RatingSuppressedReason, result.Voided, result.VoidReason, result.VoidedBy, result.VoidedAtUtc);
+        return result with
+        {
+            RoomId = roomId,
+            Players = players,
+            WinnerPlayerId = winnerPlayerId,
+            FinishedAtUtc = result.FinishedAtUtc == default ? DateTimeOffset.UtcNow : result.FinishedAtUtc.ToUniversalTime()
+        };
     }
 
     private static string NormalizeRequired(string? value, string name)

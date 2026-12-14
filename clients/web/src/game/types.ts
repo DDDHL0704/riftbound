@@ -199,6 +199,8 @@ export type Snapshot = {
   openingRule?: string;
   /** Present in city rooms and constructed best-of-three rooms; deck, battlefield and sideboard are the viewer's own. */
   openingSetup?: OpeningSetup | null;
+  /** In a quick or ranked room, the deck the viewer queued with (#1096); the room is seated with it and only asks to ready. */
+  queuedDeck?: (OpeningDeck & { sideboard?: string[] | null }) | null;
   /** The room lets its players rewind the current game by mutual consent (player-made rooms only). */
   rewindAllowed?: boolean;
   /** Steps of the current game a rewind can go back before, oldest first; public descriptions only. */
@@ -333,6 +335,8 @@ export type PublicMatch = {
   bestOf?: number;
   sealedPacks?: SealedPackChoice[] | null;
   openingRule?: string;
+  /** "practice" for a room the player opened to play the computer (#1144); absent otherwise. */
+  mode?: string | null;
 };
 
 export type SealedSet = { setCode: string; name: string };
@@ -395,6 +399,8 @@ export type PlayCostQuote = {
   message: string;
   errorCode?: string;
   cost?: {
+    /** The mana the play costs, taxes and reductions included. */
+    mana?: number;
     missingMana: number;
     missingPower: number;
     missingExperience: number;
@@ -437,4 +443,20 @@ export type PlayerMatch = {
 };
 export type PlayerLegend = { legendCardNo: string; matches: number; wins: number; winRate: number };
 /** The hub's Rating message: this player's change from the ranked game that just ended. */
+/** A deck stored on the account (#1096, GameHub.Decks): up to 200 per account; half-built decks are allowed. */
+export type AccountDeck = {
+  id: string;
+  name: string;
+  legendCardNo: string;
+  championCardNo: string;
+  battlefields: string[];
+  runeDeck: string[];
+  mainDeck: string[];
+  sideboard: string[];
+  additionalLegendCardNos?: string[] | null;
+  updatedAtUtc?: string;
+};
+export type AccountDecks = { decks: AccountDeck[]; errorCode?: string | null; message?: string | null };
+export type SaveDecksResult = AccountDecks & { accepted: boolean };
+
 export type RatingChange = { roomId: string; playerId: string; before: number; after: number; delta: number; tierBefore: string; tierAfter: string; season: string };

@@ -18,4 +18,5 @@ public sealed record OpeningSetupDto(string Stage, string FirstPlayerId, string 
 
 public sealed record OpeningDeckDto(string LegendCardNo, string ChampionCardNo,
     IReadOnlyList<string> MainDeck, IReadOnlyList<string> RuneDeck, IReadOnlyList<string> Battlefields,
-    IReadOnlyList<string>? AdditionalLegendCardNos);
+    IReadOnlyList<string>? AdditionalLegendCardNos,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Sideboard = null);

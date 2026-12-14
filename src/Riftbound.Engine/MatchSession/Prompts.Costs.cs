@@ -67,7 +67,7 @@ internal static partial class ActionPromptBuilder
         if (checkPayment && !CoreRuleEngine.HasMandatoryPlayAdditionalCostChoices(state, playerId, behavior))
             return false;
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = PromptMinTargetCount(behavior, targetCountConditionApplies, CoreRuleEngine.ActiveLevelAdditionalTargetCount(state, playerId, behavior));
+        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         if (minTargetCount == 0)
         {
             return true;
@@ -125,24 +125,10 @@ internal static partial class ActionPromptBuilder
         };
     }
 
-    private static int PromptMinTargetCount(
-        CardBehaviorDefinition behavior,
-        bool targetCountConditionApplies,
-        int additionalLevelTargets = 0)
-    {
-        if (CoreRuleEngine.IsDeferredDeckChoice(behavior) || CoreRuleEngine.HasIndependentPermanentTargets(behavior)) return 0;
-        if (!targetCountConditionApplies)
-        {
-            return 0;
-        }
-
-        if (IsAgileDirectPlayAttachRepresentative(behavior))
-        {
-            return 1;
-        }
-
-        return (behavior.MinTargetCount < 0 ? behavior.RequiredTargetCount : behavior.MinTargetCount) + additionalLevelTargets;
-    }
+    private static int PromptMinTargetCount(MatchState state, string playerId, CardBehaviorDefinition behavior,
+        bool targetCountConditionApplies, string? sourceObjectId)
+        => CoreRuleEngine.HasIndependentPermanentTargets(behavior) ? 0
+            : CoreRuleEngine.MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
 
     private static int PromptMaxTargetCount(
         MatchState state,
@@ -239,7 +225,7 @@ internal static partial class ActionPromptBuilder
         // enumerating every permutation here grows factorially with zero-power units.
         if (behavior.AnyNumberOfTargets) return [];
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = PromptMinTargetCount(behavior, targetCountConditionApplies, CoreRuleEngine.ActiveLevelAdditionalTargetCount(state, playerId, behavior));
+        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies, checkPayment: quote is not null);
         if (maxTargetCount == 0)
         {

@@ -21,6 +21,9 @@
   position: relative;
   min-width: 0;
   display: grid;
+  /* One explicit column: an implicit one grew with a long hand, and the dock, placed from the battlefield's
+     right edge, moved under the log with it (AUD-053). */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 34px auto minmax(0, 1fr) auto calc(var(--hand-w) * var(--card-ratio) * 0.6);
   /* The mat the player picked (table-look.css). */
   background: var(--mat);

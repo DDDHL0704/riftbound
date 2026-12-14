@@ -7,6 +7,21 @@ public static class PublicMatchStatuses
     public const string Waiting = "WAITING";
 }
 
+public static class RoomIdentifiers
+{
+    public static string Canonicalize(string? roomId) =>
+        (roomId ?? string.Empty).Trim().ToUpperInvariant();
+
+    public static string Normalize(string? roomId)
+    {
+        var normalized = Canonicalize(roomId);
+        if (normalized.Length == 0 || normalized.Any(character =>
+                !(character is >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_' or ':')))
+            throw new ArgumentException("房间号不能为空，且只能包含字母、数字、连字符、下划线或冒号。", nameof(roomId));
+        return normalized;
+    }
+}
+
 public static class PublicMatchCreation
 {
     public static CreatePublicMatchOptionsDto Normalize(CreatePublicMatchOptionsDto? options)
@@ -14,8 +29,11 @@ public static class PublicMatchCreation
         var openingRule = options is null ? OpeningRules.Standard : options.OpeningRule;
         if (!OpeningRules.IsValid(openingRule)) throw new ArgumentException("未知的开局规则。");
         var format = (options?.Format ?? MatchFormats.Constructed).Trim().ToLowerInvariant();
-        var reusePoolsFrom = options?.ReuseSealedPoolsFromRoomId?.Trim();
-        if (string.IsNullOrEmpty(reusePoolsFrom)) reusePoolsFrom = null;
+        var practice = options?.Practice == true;
+        if (practice && format != MatchFormats.Constructed)
+            throw new ArgumentException("人机练习仅支持构筑房间。");
+        var reuseRoomId = options?.ReuseSealedPoolsFromRoomId;
+        var reusePoolsFrom = string.IsNullOrWhiteSpace(reuseRoomId) ? null : RoomIdentifiers.Normalize(reuseRoomId);
         if (reusePoolsFrom is not null && format != MatchFormats.Sealed)
             throw new ArgumentException("只有现开房间可以复用旧卡池。");
         var bestOf = options?.BestOf ?? 1;
@@ -24,7 +42,7 @@ public static class PublicMatchCreation
         {
             if (bestOf is not (1 or 3))
                 throw new ArgumentException("构筑比赛只支持单局制或三局两胜。");
-            return new(BestOf: bestOf, OpeningRule: openingRule);
+            return new(BestOf: bestOf, OpeningRule: openingRule, Practice: practice);
         }
         if (openingRule != OpeningRules.Standard)
             throw new ArgumentException("城市挑战赛测试开局只支持构筑房间。");
@@ -93,7 +111,7 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         CancellationToken cancellationToken)
     {
         var normalizedOptions = PublicMatchCreation.Normalize(options);
-        var normalizedRoomId = NormalizeRoomId(roomId);
+        var normalizedRoomId = RoomIdentifiers.Normalize(roomId);
         var normalizedHostPlayerId = NormalizePlayerId(hostPlayerId);
         var createdAt = clock();
         var entry = new PublicMatchEntry(normalizedRoomId, normalizedHostPlayerId, createdAt, normalizedOptions);
@@ -137,7 +155,7 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         string playerId,
         CancellationToken cancellationToken)
     {
-        var normalizedRoomId = NormalizeRoomId(roomId);
+        var normalizedRoomId = RoomIdentifiers.Normalize(roomId);
         var normalizedPlayerId = NormalizePlayerId(playerId);
 
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -158,19 +176,8 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
     public async ValueTask RemoveAsync(string roomId, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try { matches.Remove(NormalizeRoomId(roomId)); }
+        try { matches.Remove(RoomIdentifiers.Normalize(roomId)); }
         finally { gate.Release(); }
-    }
-
-    private static string NormalizeRoomId(string roomId)
-    {
-        var normalized = (roomId ?? string.Empty).Trim().ToUpperInvariant();
-        if (normalized.Length == 0)
-        {
-            throw new ArgumentException("Room id is required.", nameof(roomId));
-        }
-
-        return normalized;
     }
 
     private static string NormalizePlayerId(string playerId)
@@ -199,7 +206,10 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
                 Capacity: 2,
                 PublicMatchStatuses.Waiting,
                 CreatedAt,
-                Options.Format, Options.SetCode, Options.BestOf, Options.Packs, Options.OpeningRule);
+                Options.Format, Options.SetCode, Options.BestOf, Options.Packs, Options.OpeningRule)
+            {
+                Mode = Options.Practice ? MatchModes.Practice : null
+            };
         }
     }
 }

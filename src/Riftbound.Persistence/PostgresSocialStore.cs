@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text;
 using Npgsql;
 using NpgsqlTypes;
 using Riftbound.Contracts;
@@ -205,8 +204,7 @@ public sealed class PostgresSocialStore(NpgsqlDataSource dataSource) : ISocialSt
         NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken,
         params string[] handles)
     {
-        foreach (var handle in handles.Distinct(StringComparer.Ordinal)
-            .OrderBy(handle => Encoding.UTF8.GetBytes(handle), Utf8Comparer.Instance))
+        foreach (var handle in SocialPair.OrderForLocks(handles))
         {
             await using var command = new NpgsqlCommand(
                 "select handle from player_identity where handle=@handle and is_registered is true for key share",
@@ -216,14 +214,6 @@ public sealed class PostgresSocialStore(NpgsqlDataSource dataSource) : ISocialSt
                 return false;
         }
         return true;
-    }
-
-    private sealed class Utf8Comparer : IComparer<byte[]>
-    {
-        public static Utf8Comparer Instance { get; } = new();
-
-        public int Compare(byte[]? left, byte[]? right) =>
-            (left ?? []).AsSpan().SequenceCompareTo(right ?? []);
     }
 
     private static async Task<bool> ExistsAsync(NpgsqlConnection connection, string sql, string handle,

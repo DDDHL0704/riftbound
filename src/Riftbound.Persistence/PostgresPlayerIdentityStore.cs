@@ -108,8 +108,7 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         {
             var related = await LoadSocialRenameParticipantsAsync(connection, transaction, handle, cancellationToken)
                 .ConfigureAwait(false);
-            foreach (var participant in related.Append(handle).Distinct(StringComparer.Ordinal)
-                .OrderBy(name => Encoding.UTF8.GetBytes(name), Utf8Comparer.Instance))
+            foreach (var participant in SocialPair.OrderForLocks(related.Append(handle)))
             {
                 await using var accountLock = new NpgsqlCommand(
                     "select handle from player_identity where handle=@handle for update", connection, transaction);
@@ -140,6 +139,8 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
             // Update ownership and preserve the IDs consumed by deterministic replay.
             string[] updates =
             [
+                "update account_decks set account_handle=@new where account_handle=@old",
+                "update published_decks set account_handle=@new where account_handle=@old",
                 "update matches set winner_player_id=@new where winner_player_id=@old",
                 "update match_results set winner_player_id=@new where winner_player_id=@old",
                 "update command_log set player_id=@new, replay_player_id=coalesce(replay_player_id, player_id) where player_id=@old",
@@ -243,14 +244,6 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             handles.Add(reader.GetString(0));
         return handles.ToArray();
-    }
-
-    private sealed class Utf8Comparer : IComparer<byte[]>
-    {
-        public static Utf8Comparer Instance { get; } = new();
-
-        public int Compare(byte[]? left, byte[]? right) =>
-            (left ?? []).AsSpan().SequenceCompareTo(right ?? []);
     }
 
     private static async Task<bool> InsertAsync(NpgsqlConnection connection, string handle, string keyHash, bool isRegistered, CancellationToken cancellationToken)

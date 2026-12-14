@@ -2,14 +2,17 @@ import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
 import { logFacts, type LogFacts } from "../game/logFacts";
-import { saveMatchDeck } from "../game/matchDeck";
+import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
 import type {
+  AccountDeck,
+  AccountDecks,
   CommandReceipt,
   GameEvent,
   PlayCostQuote,
   PlayerSession,
+  PreconstructedDeck,
   Prompt,
   PublicMatch,
   SealedPackChoice,
@@ -18,6 +21,7 @@ import type {
   Snapshot,
   UnfinishedMatch,
   RatingChange,
+  SaveDecksResult,
 } from "../game/types";
 import { checkForUpdate } from "./version";
 
@@ -25,7 +29,8 @@ import { checkForUpdate } from "./version";
  * `cards` lists the card numbers a reveal showed, so the record can name them after they are hidden again. The
  * facts (who acted, the cards named, a payment's runes) come from the event itself, as the server projected it.
  */
-export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info"; cards?: string[] } & LogFacts;
+/** `settled` marks a refusal that a later accepted command of this player has moved past (P1-09). */
+export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info"; cards?: string[]; settled?: boolean } & LogFacts;
 
 /** A line someone in the room typed; it flies across the table once and stays in the log. */
 export type ChatLine = { id: string; playerId: string; text: string };
@@ -49,6 +54,15 @@ export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number };
 /** The invitation this tab sent and is waiting on. */
 export type OutgoingInvite = { inviteId: string; to: string; deadline: number };
+/** A friend (#1091): where they are now (LOBBY, MATCHMAKING, IN_MATCH or OFFLINE) and how many of their messages are unread. */
+export type Friend = { handle: string; status: string; avatarCardNo?: string | null; tier: string; rating: number; unread: number };
+/** Who asked this player to be friends, and whom this player asked; neither has answered yet. */
+export type FriendRequests = { incoming: string[]; outgoing: string[] };
+/** A private message between two friends. Ids rise with time. */
+export type DirectMessage = { messageId: number; from: string; to: string; text: string; sentAtUtc: string };
+/** A conversation as far as it has been read: oldest first; `before` is where the next older page starts, null at the very first message. */
+export type Conversation = { messages: DirectMessage[]; before: number | null };
+type FriendReceipt = { accepted: boolean; handle?: string | null; errorCode?: string | null; errorMessage?: string | null };
 type InviteResult = { inviteId: string; outcome?: string | null; roomId?: string | null; errorCode?: string | null; errorMessage?: string | null };
 
 // The server ends an invitation 30 s after it is sent (SocialLobby.InviteLifetime). Counting from when it arrived
@@ -71,7 +85,8 @@ const OUTCOME_TEXT: Record<string, string> = {
   CANCELLED: "去匹配或进了别的房间，邀请作废。",
 };
 
-const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null };
+const NO_REQUESTS: FriendRequests = { incoming: [], outgoing: [] };
+const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {} };
 
 export type Phase = "offline" | "connecting" | "lobby" | "matchmaking" | "room";
 
@@ -112,6 +127,13 @@ export type ClientState = {
   /** Invitations to this player still waiting for an answer, oldest first. */
   invites: IncomingInvite[];
   outgoing: OutgoingInvite | null;
+  /** Whether the signed-in account may use the admin page (AmIAdmin, #1086). */
+  admin: boolean;
+  /** This account's friends, kept current by Presence and the friend events. Null for a server without friends. */
+  friends: Friend[] | null;
+  friendRequests: FriendRequests;
+  /** Conversations opened since signing in, by friend; a message for one not opened yet is read from the server on opening. */
+  conversations: Record<string, Conversation>;
 };
 
 // The room seat lives in sessionStorage so two tabs can hold two different players;
@@ -229,9 +251,12 @@ export function readableError(code: string | undefined, message: string | undefi
 export class GameClient {
   private connection: signalR.HubConnection | null = null;
   private listeners = new Set<() => void>();
+  private signedInListeners = new Set<() => void>();
   private pingListeners = new Set<(ping: TablePing) => void>();
   private key = "";
   private method: SignInMethod = "Authenticate";
+  /** A typed password, held only until the key is worked out from it once the connection is up. */
+  private password = "";
   state: ClientState;
 
   /** `ns` namespaces the stored seat and keys; the player's own client uses the default "". */
@@ -255,6 +280,10 @@ export class GameClient {
       lobbyChat: [],
       invites: [],
       outgoing: null,
+      admin: false,
+      friends: null,
+      friendRequests: NO_REQUESTS,
+      conversations: {},
       connectionNote: "",
       eventBatches: [],
       tally: {},
@@ -322,7 +351,9 @@ export class GameClient {
     this.set({ phase: "connecting", server, handle: name, connectionNote: "" });
     // Let the busy state paint before the key derivation holds the page for a moment.
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
-    const ok = await this.open(server, name, accountKey(name, password), register ? "Register" : "SignIn");
+    this.password = password;
+    const ok = await this.open(server, name, "", register ? "Register" : "SignIn");
+    this.password = "";
     if (ok && !this.ns) writeJson(() => localStorage, ACCOUNT_KEY, { server, handle: name } satisfies Account);
     return ok;
   }
@@ -342,8 +373,8 @@ export class GameClient {
     return ok;
   }
 
-  /** Leaves the account: this device forgets its key and shows the sign-in page again. */
-  async signOut() {
+  /** Leaves the account: this device forgets its key and shows the sign-in page again, with `note` if given. */
+  async signOut(note = "") {
     const handle = this.state.handle;
     writeJson(() => localStorage, ACCOUNT_KEY, null);
     const keys = readJson<Record<string, string>>(() => localStorage, storageKeys(this.ns).keys) ?? {};
@@ -353,7 +384,7 @@ export class GameClient {
     const connection = this.connection;
     this.connection = null;
     this.key = "";
-    this.set({ phase: "offline", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, plays: null, chat: [], connectionNote: "", ...NO_LOBBY });
+    this.set({ phase: "offline", roomId: "", session: null, snapshot: null, prompt: null, log: [], tally: {}, plays: null, chat: [], connectionNote: note, ...NO_LOBBY });
     await connection?.stop().catch(() => undefined);
   }
 
@@ -388,6 +419,8 @@ export class GameClient {
       if (m.playerId !== this.state.handle) return;
       const current = this.state.snapshot;
       if (current && m.payload.tick < current.tick) return;
+      const own = m.payload.openingSetup?.ownDeck;
+      if (own && m.roomId) saveRegisteredDeck(m.roomId, this.state.handle, own, m.payload.series?.gameNumber);
       this.set({ snapshot: m.payload, plays: settlePlays(this.state.plays, m.payload) });
     });
     connection.on("Prompt", (m: ServerMessage<Prompt>) => {
@@ -455,14 +488,38 @@ export class GameClient {
       this.set({ invites: [...this.state.invites, { inviteId: invite.inviteId, from: invite.from, options: invite.options, deadline: Date.now() + INVITE_LIFETIME_MS }] });
     });
     connection.on("InviteResult", (result: InviteResult) => this.inviteEnded(result));
+    connection.on("FriendRequest", (m: { from: string }) => {
+      const requests = this.state.friendRequests;
+      if (m?.from && !requests.incoming.includes(m.from)) this.set({ friendRequests: { ...requests, incoming: [...requests.incoming, m.from] } });
+    });
+    // A new friend's picture, tier and status come with the list.
+    connection.on("FriendAdded", () => void this.refreshFriends());
+    connection.on("FriendRemoved", (m: { handle: string }) => {
+      const { [m.handle]: _gone, ...conversations } = this.state.conversations;
+      this.set({ friends: this.state.friends?.filter((f) => f.handle !== m.handle) ?? null, conversations });
+    });
+    connection.on("DirectMessage", (m: DirectMessage) => this.addDirect(m));
+    // Banned, renamed, or its key changed elsewhere: this device's key no longer signs in, so it is forgotten.
+    connection.on("Kicked", (m: { reason?: string }) => {
+      if (this.connection !== connection) return;
+      if (this.ns) void this.close();
+      else void this.signOut(m?.reason || "已在别处退出登录，请重新登录。");
+    });
+    connection.on("RoomClosed", (m: { roomId?: string; reason?: string }) => {
+      if (!m?.roomId || m.roomId !== this.state.roomId) return;
+      this.leaveRoom();
+      this.toast(m.reason || "这局已经结束了。", "info");
+    });
     connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…" }));
     connection.onreconnected(async () => {
       this.set({ connectionNote: "" });
       void checkForUpdate();
       // A registered account is signed in to again, not registered twice.
       if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method))) return;
+      void this.checkAdmin();
       // Presence and chat sent while the connection was down are gone; read both again.
       void this.refreshLobby();
+      this.signedInListeners.forEach((fn) => fn());
       const resume = loadSaved(this.ns);
       if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) {
         await connection.invoke("Reconnect", resume.roomId, this.state.handle, resume.reconnectToken);
@@ -481,10 +538,20 @@ export class GameClient {
       this.set({ phase: "offline", connectionNote: `无法连接 ${server}，请确认服务端已启动。` });
       return false;
     }
+    if (this.password) {
+      // A renamed account keeps the name its key was first worked out from (AccountKeySaltHandle, #1086).
+      this.key = accountKey(method === "SignIn" ? await this.saltHandle(normalized) : normalized, this.password);
+      this.password = "";
+    }
     if (!(await this.authenticate(method))) return false;
+    // Registering signs the connection in for play only; account actions (a password change, the admin page)
+    // need a sign-in, so a new account signs in at once with the key it just registered.
+    if (method === "Register" && !(await this.authenticate("SignIn"))) return false;
+    void this.checkAdmin();
     // A tab can come back from the browser's cache holding an older page than the server's.
     void checkForUpdate();
     void this.refreshLobby();
+    this.signedInListeners.forEach((fn) => fn());
 
     if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
       this.set({ phase: "room", roomId: saved.roomId });
@@ -505,9 +572,10 @@ export class GameClient {
   private async authenticate(method: SignInMethod) {
     let status: string;
     try {
-      const result = await this.connection!.invoke<{ authenticated: boolean; status: string }>(method, this.state.handle, this.key);
+      const result = await this.connection!.invoke<{ authenticated: boolean; status: string; banReason?: string | null }>(method, this.state.handle, this.key);
       if (result.authenticated) return true;
       status = result.status;
+      if (status === "Banned") status = `Banned:${result.banReason ?? ""}`;
     } catch (error) {
       status = error instanceof Error ? error.message : "";
     }
@@ -518,7 +586,8 @@ export class GameClient {
       WrongKey: "密码不对。",
       InvalidHandle: "请填写玩家名。",
     };
-    this.set({ phase: "offline", connectionNote: why[status] ?? `登录没有成功（${status || "未知原因"}）` });
+    const banned = status.startsWith("Banned:") ? `这个账号已被封禁${status.slice(7) ? `：${status.slice(7)}` : "。"}` : null;
+    this.set({ phase: "offline", connectionNote: banned ?? why[status] ?? `登录没有成功（${status || "未知原因"}）` });
     await this.connection?.stop();
     return false;
   }
@@ -528,14 +597,18 @@ export class GameClient {
     await this.connection!.invoke("JoinRoom", roomId, this.state.handle, null);
   }
 
-  /** A constructed room; `bestOf` 3 plays a best-of-three with one registered deck (tournament 401.3). */
-  async createRoom(openingRule?: string, bestOf: 1 | 3 = 1) {
+  /**
+   * A constructed room; `bestOf` 3 plays a best-of-three with one registered deck (tournament 401.3). A practice
+   * room is marked as one, so the record says 人机练习 rather than a friend game (#1144).
+   */
+  async createRoom(openingRule?: string, bestOf: 1 | 3 = 1, practice = false) {
     this.set({ snapshot: null, prompt: null, log: [], tally: {}, plays: null });
-    const result = await (openingRule || bestOf === 3
+    const result = await (openingRule || bestOf === 3 || practice
       ? this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
           format: "constructed",
           openingRule: openingRule ?? "STANDARD",
           ...(bestOf === 3 ? { bestOf } : {}),
+          ...(practice ? { practice } : {}),
         })
       : this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatch", this.state.handle));
     return result?.match.roomId ?? null;
@@ -664,21 +737,78 @@ export class GameClient {
     }
   }
 
+  /** Runs after every successful sign-in, including the one after a reconnect. */
+  onSignedIn(fn: () => void) {
+    this.signedInListeners.add(fn);
+  }
+
+  /** Who the decks on this connection belong to: the account and its server. */
+  deckOwner() {
+    return this.connection && this.state.handle ? `${this.state.handle}@${this.state.server.replace(/\/$/, "")}` : null;
+  }
+
+  /** The account's stored decks (#1096); a connection without an account answers with ACCOUNT_REQUIRED. Null when the call fails. */
+  listMyDecks() {
+    return this.connection?.invoke<AccountDecks>("ListMyDecks").catch(() => null) ?? Promise.resolve(null);
+  }
+
+  saveAccountDecks(decks: AccountDeck[]) {
+    return this.connection?.invoke<SaveDecksResult>("SaveDecks", decks).catch(() => null) ?? Promise.resolve(null);
+  }
+
+  /** Publishes an account-stored deck to the plaza (#1107); a retry with the same `clientId` returns the same publication. */
+  publishDeck(clientId: string, deckId: string, title: string, description: string) {
+    if (!this.connection) return Promise.resolve(null);
+    return this.connection
+      .invoke<{ accepted: boolean; publication?: { id: string } | null; errorCode?: string | null; message?: string | null }>("PublishDeck", clientId, deckId, title, description)
+      .catch(() => null);
+  }
+
+  deleteAccountDeck(id: string) {
+    return this.connection?.invoke<{ accepted: boolean; errorCode?: string | null }>("DeleteDeck", id).catch(() => null) ?? Promise.resolve(null);
+  }
+
+  /** Takes a published deck off the plaza (#1107); only its author or an admin may. */
+  withdrawDeck(publishedId: string) {
+    return this.connection?.invoke<{ accepted: boolean; message?: string | null }>("WithdrawDeck", publishedId).catch(() => null) ?? Promise.resolve(null);
+  }
+
   async listRooms() {
     return (
       (await this.connection?.invoke<PublicMatch[]>("ListPublicMatches")) ?? []
     );
   }
 
-  async quickMatch() {
-    this.set({ phase: "matchmaking", queue: "quick" });
-    await this.connection!.invoke("EnqueueMatchmaking", this.state.handle);
+  quickMatch(deck: PreconstructedDeck) {
+    return this.enqueue("quick", deck);
   }
 
   /** Joins the ranked queue (#1076): the server pairs ratings close to each other first, then anyone after 30 s. */
-  async rankedMatch() {
-    this.set({ phase: "matchmaking", queue: "ranked" });
-    await this.connection!.invoke("EnqueueRankedMatchmaking", this.state.handle);
+  rankedMatch(deck: PreconstructedDeck) {
+    return this.enqueue("ranked", deck);
+  }
+
+  /**
+   * Queues with the deck chosen in the lobby (#1096): the server checks it on entry and seats the matched room with
+   * it, so the room only asks to ready. A refusal arrives as an Error event, which already says why.
+   */
+  private async enqueue(queue: "quick" | "ranked", deck: PreconstructedDeck) {
+    this.set({ phase: "matchmaking", queue });
+    const status = await this.connection!
+      .invoke<{ state: string }>(queue === "ranked" ? "EnqueueRankedMatchmaking" : "EnqueueMatchmaking", this.state.handle, {
+        legendCardNo: deck.legendCardNo,
+        championCardNo: deck.championCardNo,
+        mainDeck: deck.mainDeck,
+        runeDeck: deck.runeDeck,
+        battlefields: deck.battlefields,
+        ...(deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: deck.additionalLegendCardNos } : {}),
+        ...(deck.sideboard?.length ? { sideboard: deck.sideboard } : {}),
+      })
+      .catch(() => null);
+    if (status?.state === "REJECTED" || !status) {
+      if (this.state.phase === "matchmaking" && this.state.queue === queue) this.set({ phase: "lobby", queue: null });
+      if (!status) this.toast("没能开始匹配，请稍后再试。");
+    }
   }
 
   async cancelMatch() {
@@ -712,6 +842,103 @@ export class GameClient {
     if (this.connection !== connection) return;
     this.set({ online: list && !list.errorCode ? list.players : null });
     if (chat && !chat.errorCode) this.addLobbyChat(chat.messages);
+    await this.refreshFriends();
+  }
+
+  /** Reads this account's friends and the requests not yet answered (#1091); a server without them leaves `friends` null. */
+  async refreshFriends() {
+    const connection = this.connection;
+    if (!connection || this.ns) return;
+    const [list, requests] = await Promise.all([
+      connection.invoke<{ friends: Friend[]; errorCode?: string | null }>("ListFriends").catch(() => null),
+      connection
+        .invoke<{ incoming: { handle: string }[]; outgoing: { handle: string }[]; errorCode?: string | null }>("ListFriendRequests")
+        .catch(() => null),
+    ]);
+    if (this.connection !== connection) return;
+    this.set({
+      friends: list && !list.errorCode ? list.friends : null,
+      friendRequests:
+        requests && !requests.errorCode ? { incoming: requests.incoming.map((r) => r.handle), outgoing: requests.outgoing.map((r) => r.handle) } : NO_REQUESTS,
+    });
+  }
+
+  /** Asks to be friends; if they had already asked, the two become friends at once. */
+  async requestFriend(handle: string) {
+    const receipt = await this.friendCall("RequestFriend", handle);
+    if (receipt) await this.refreshFriends();
+  }
+
+  async respondFriend(handle: string, accept: boolean) {
+    const requests = this.state.friendRequests;
+    this.set({ friendRequests: { ...requests, incoming: requests.incoming.filter((h) => h !== handle) } });
+    await this.friendCall("RespondFriend", handle, accept);
+  }
+
+  async removeFriend(handle: string) {
+    await this.friendCall("RemoveFriend", handle);
+  }
+
+  private async friendCall(method: string, ...args: unknown[]) {
+    const receipt = await this.connection?.invoke<FriendReceipt>(method, ...args).catch(() => null);
+    if (!receipt?.accepted) this.toast(receipt?.errorMessage || "没有连上服务器。");
+    return receipt?.accepted ? receipt : null;
+  }
+
+  /**
+   * Reads a conversation from the server: the newest 50 messages the first time, then, with `older`, the 50 before
+   * the oldest one read. Messages that arrived meanwhile are kept; each appears once.
+   */
+  async loadDirect(handle: string, older = false) {
+    const connection = this.connection;
+    const current = this.state.conversations[handle];
+    if (!connection || (current && !older) || (older && current?.before == null)) return;
+    const page = await connection
+      .invoke<{ messages: DirectMessage[]; nextBeforeMessageId?: number | null; errorCode?: string | null }>(
+        "GetDirectMessages",
+        handle,
+        older ? current!.before : null,
+        50,
+      )
+      .catch(() => null);
+    if (!page || page.errorCode || this.connection !== connection) return;
+    const latest = this.state.conversations[handle];
+    const byId = new Map<number, DirectMessage>();
+    for (const m of [...(latest?.messages ?? []), ...page.messages]) byId.set(m.messageId, m);
+    const messages = [...byId.values()].sort((a, b) => a.messageId - b.messageId);
+    this.set({ conversations: { ...this.state.conversations, [handle]: { messages, before: page.nextBeforeMessageId ?? null } } });
+  }
+
+  /** A message to or from this player. It joins its conversation if that one is open; one from a friend counts as unread until read. */
+  private addDirect(m: DirectMessage) {
+    if (!m?.text) return;
+    const me = this.state.handle;
+    const other = m.from === me ? m.to : m.from;
+    const patch: Partial<ClientState> = {};
+    const c = this.state.conversations[other];
+    if (c) {
+      if (c.messages.some((x) => x.messageId === m.messageId)) return;
+      patch.conversations = { ...this.state.conversations, [other]: { ...c, messages: [...c.messages, m] } };
+    }
+    if (m.from !== me) patch.friends = this.state.friends?.map((f) => (f.handle === other ? { ...f, unread: f.unread + 1 } : f)) ?? null;
+    this.set(patch);
+  }
+
+  /** The conversation with this friend is on screen: what they sent is read. */
+  async readDirect(handle: string) {
+    const friends = this.state.friends;
+    if (!friends?.some((f) => f.handle === handle && f.unread)) return;
+    this.set({ friends: friends.map((f) => (f.handle === handle ? { ...f, unread: 0 } : f)) });
+    await this.connection?.invoke("MarkDirectMessagesRead", handle).catch(() => undefined);
+  }
+
+  async sendDirect(handle: string, text: string): Promise<boolean> {
+    if (!this.connection) return false;
+    const receipt = await this.connection
+      .invoke<{ accepted: boolean; errorMessage?: string | null }>("SendDirectMessage", handle, `dm-${Date.now().toString(36)}-${++seq}`, text)
+      .catch(() => null);
+    if (!receipt?.accepted) this.toast(receipt?.errorMessage || "消息没有发出去");
+    return Boolean(receipt?.accepted);
   }
 
   private onlineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -720,6 +947,8 @@ export class GameClient {
   private presence(handle: string, status: string) {
     const online = this.state.online;
     if (!online) return;
+    const friends = this.state.friends;
+    if (friends?.some((f) => f.handle === handle)) this.set({ friends: friends.map((f) => (f.handle === handle ? { ...f, status } : f)) });
     if (status === "OFFLINE") this.set({ online: online.filter((p) => p.handle !== handle) });
     else if (online.some((p) => p.handle === handle)) this.set({ online: online.map((p) => (p.handle === handle ? { ...p, status } : p)) });
     else {
@@ -755,11 +984,22 @@ export class GameClient {
       .invoke<{ accepted: boolean; inviteId?: string | null; errorCode?: string | null; errorMessage?: string | null }>("InvitePlayer", to, options)
       .catch(() => null);
     if (!receipt?.accepted || !receipt.inviteId) {
-      this.toast(INVITE_ERRORS[receipt?.errorCode ?? ""] ?? "邀请没有发出去。");
+      const code = receipt?.errorCode ?? "";
+      this.toast(code === "PLAYER_BUSY" ? this.busyText(to) : INVITE_ERRORS[code] ?? "邀请没有发出去。");
       return false;
     }
     this.set({ outgoing: { inviteId: receipt.inviteId, to, deadline: Date.now() + INVITE_LIFETIME_MS } });
     return true;
+  }
+
+  /**
+   * The server says PLAYER_BUSY when either side is matching or playing. Blame the other player only when the lobby
+   * shows them busy; this player may be queued in this tab or another one.
+   */
+  private busyText(other: string) {
+    if (this.state.phase !== "lobby") return "你正在匹配或对局，邀请没有发出去。";
+    const status = this.state.online?.find((p) => p.handle === other)?.status;
+    return status && status !== "LOBBY" ? INVITE_ERRORS.PLAYER_BUSY : "你或对方正在匹配或对局，邀请没有发出去。";
   }
 
   /** Takes back this tab's invitation; the result that follows is not news to this player, so it says nothing. */
@@ -809,6 +1049,57 @@ export class GameClient {
     const connection = this.connection;
     this.connection = null;
     await connection?.stop().catch(() => undefined);
+  }
+
+  private async saltHandle(handle: string) {
+    return (await this.connection?.invoke<string | null>("AccountKeySaltHandle", handle).catch(() => null)) || handle;
+  }
+
+  private async checkAdmin() {
+    const admin = this.ns ? false : Boolean(await this.connection?.invoke<boolean>("AmIAdmin").catch(() => false));
+    if (admin !== this.state.admin) this.set({ admin });
+  }
+
+  /**
+   * Changes this account's password. The server signs out the account's other devices and keeps this connection;
+   * the new key is saved here so this device stays signed in. Returns the server's status (Verified, WrongKey, WeakKey).
+   */
+  async changePassword(oldPassword: string, newPassword: string) {
+    if (!this.connection) return "Offline";
+    const salt = await this.saltHandle(this.state.handle);
+    const [oldKey, newKey] = [accountKey(salt, oldPassword), accountKey(salt, newPassword)];
+    const result = await this.connection.invoke<{ accepted: boolean; status: string }>("ChangePassword", oldKey, newKey).catch(() => null);
+    if (!result) return "Offline";
+    if (result.accepted) {
+      this.key = newKey;
+      const saved = loadSaved(this.ns);
+      save(this.ns, { server: this.state.server, handle: this.state.handle, key: newKey, roomId: saved?.roomId, reconnectToken: saved?.reconnectToken });
+    }
+    return result.status;
+  }
+
+  /** Reports a problem in the current room; the server keeps it with this player's prompt for the admins. */
+  async reportIssue(clientReportId: string, text: string) {
+    if (!this.connection || !this.state.roomId) return null;
+    return this.connection
+      .invoke<{ accepted: boolean; reportId?: number | null; errorCode?: string | null; message?: string | null }>(
+        "ReportIssue",
+        this.state.roomId,
+        clientReportId,
+        text,
+        document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')?.getAttribute("src") ?? "dev",
+      )
+      .catch(() => null);
+  }
+
+  /** An admin hub read or write (#1086); null when the call itself failed. */
+  admin<T>(method: string, ...args: unknown[]) {
+    return this.connection ? this.connection.invoke<T>(method, ...args).catch(() => null) : Promise.resolve(null);
+  }
+
+  /** Resets a player's password; the key is worked out with that account's own salt name. */
+  async adminResetPassword(handle: string, password: string) {
+    return this.admin<{ accepted: boolean; status: string }>("AdminResetPassword", handle, accountKey(await this.saltHandle(handle), password));
   }
 
   leaveRoom() {
@@ -897,7 +1188,12 @@ export class GameClient {
       );
       if (!receipt.accepted) {
         if (!quiet) this.toast(readableError(receipt.errorCode, receipt.message));
-      } else if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd);
+        return receipt;
+      }
+      if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd, this.state.snapshot?.series?.gameNumber);
+      // Refusals before this went through are history now: the key log stops showing them; the full one keeps them.
+      if (this.state.log.some((e) => e.tone === "error" && !e.settled))
+        this.set({ log: this.state.log.map((e) => (e.tone === "error" && !e.settled ? { ...e, settled: true } : e)) });
       return receipt;
     } catch (error) {
       if (!quiet) this.toast(error instanceof Error ? error.message : "提交失败");
