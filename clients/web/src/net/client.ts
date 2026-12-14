@@ -6,6 +6,8 @@ import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
 import type {
+  AccountDeck,
+  AccountDecks,
   CommandReceipt,
   GameEvent,
   PlayCostQuote,
@@ -18,6 +20,7 @@ import type {
   Snapshot,
   UnfinishedMatch,
   RatingChange,
+  SaveDecksResult,
 } from "../game/types";
 import { checkForUpdate } from "./version";
 
@@ -229,6 +232,7 @@ export function readableError(code: string | undefined, message: string | undefi
 export class GameClient {
   private connection: signalR.HubConnection | null = null;
   private listeners = new Set<() => void>();
+  private signedInListeners = new Set<() => void>();
   private pingListeners = new Set<(ping: TablePing) => void>();
   private key = "";
   private method: SignInMethod = "Authenticate";
@@ -465,6 +469,7 @@ export class GameClient {
       if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method))) return;
       // Presence and chat sent while the connection was down are gone; read both again.
       void this.refreshLobby();
+      this.signedInListeners.forEach((fn) => fn());
       const resume = loadSaved(this.ns);
       if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) {
         await connection.invoke("Reconnect", resume.roomId, this.state.handle, resume.reconnectToken);
@@ -487,6 +492,7 @@ export class GameClient {
     // A tab can come back from the browser's cache holding an older page than the server's.
     void checkForUpdate();
     void this.refreshLobby();
+    this.signedInListeners.forEach((fn) => fn());
 
     if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
       this.set({ phase: "room", roomId: saved.roomId });
@@ -664,6 +670,29 @@ export class GameClient {
     } catch {
       return [];
     }
+  }
+
+  /** Runs after every successful sign-in, including the one after a reconnect. */
+  onSignedIn(fn: () => void) {
+    this.signedInListeners.add(fn);
+  }
+
+  /** Who the decks on this connection belong to: the account and its server. */
+  deckOwner() {
+    return this.connection && this.state.handle ? `${this.state.handle}@${this.state.server.replace(/\/$/, "")}` : null;
+  }
+
+  /** The account's stored decks (#1096); a connection without an account answers with ACCOUNT_REQUIRED. Null when the call fails. */
+  listMyDecks() {
+    return this.connection?.invoke<AccountDecks>("ListMyDecks").catch(() => null) ?? Promise.resolve(null);
+  }
+
+  saveAccountDecks(decks: AccountDeck[]) {
+    return this.connection?.invoke<SaveDecksResult>("SaveDecks", decks).catch(() => null) ?? Promise.resolve(null);
+  }
+
+  deleteAccountDeck(id: string) {
+    return this.connection?.invoke<{ accepted: boolean; errorCode?: string | null }>("DeleteDeck", id).catch(() => null) ?? Promise.resolve(null);
   }
 
   async listRooms() {
