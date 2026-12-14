@@ -209,7 +209,11 @@ public sealed record AuthResultDto(
 }
 
 public sealed record KickedDto(string Reason);
-public sealed record RoomClosedDto(string RoomId, string Reason);
+public sealed record RoomClosedDto(string RoomId, string Reason)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReasonCode { get; init; }
+}
 
 public sealed record AdminPlayerDto(string Handle, DateTimeOffset RegisteredAtUtc, bool Online, bool Banned, string? BanReason, string? InMatchRoomId);
 public sealed record AdminMatchDto(string RoomId, string Mode, IReadOnlyList<string> Players, string Status, DateTimeOffset CreatedAtUtc, long EventSequence);
@@ -283,7 +287,11 @@ public sealed record PlayerMatchDto(
     string? MyLegendCardNo,
     string? OpponentLegendCardNo,
     bool Won,
-    int? RatingDelta);
+    int? RatingDelta)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FinishReason { get; init; }
+}
 
 public sealed record PlayerLegendDto(string LegendCardNo, int Matches, int Wins, double WinRate);
 
@@ -546,6 +554,24 @@ public sealed record MatchClockDto(
     bool MatchRunning,
     DateTimeOffset AsOfUtc);
 
+public static class RankedFinishReasons
+{
+    public const string Timeout = "TIMEOUT";
+    public const string Idle = "IDLE";
+    public const string Abandoned = "ABANDONED";
+    public const string BothDisconnected = "BOTH_DISCONNECTED";
+    public const string SimultaneousDeadline = "SIMULTANEOUS_DEADLINE";
+
+    public static bool IsGameLoss(string? reason) => reason is Timeout or Idle or Abandoned;
+}
+
+public sealed record RankedClockDto(
+    DateTimeOffset AsOfUtc,
+    IReadOnlyDictionary<string, long> TotalRemainingMs,
+    IReadOnlyDictionary<string, long> IdleRemainingMs,
+    IReadOnlyDictionary<string, DateTimeOffset> DisconnectedSinceUtc,
+    long DisconnectGraceMs);
+
 public sealed record SnapshotDto(
     long Tick,
     int TurnNumber,
@@ -568,6 +594,9 @@ public sealed record SnapshotDto(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MatchClockDto? Clock { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RankedClockDto? RankedClock { get; init; }
 
     public bool RewindAllowed { get; init; }
 

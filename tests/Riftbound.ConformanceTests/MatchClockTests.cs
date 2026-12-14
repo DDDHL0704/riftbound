@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Riftbound.ConformanceTests;
 
-public sealed class MatchClockTests
+public sealed partial class MatchClockTests
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -189,25 +189,42 @@ public sealed class MatchClockTests
         Assert.Equal(3, store.Loads);
     }
 
-    private static async Task<(MatchSession Session, ResolutionResult Started, Journal Journal)> OpenAsync(
-        IRuleEngine engine, TestClock time)
+    internal static async Task<(MatchSession Session, ResolutionResult Started, Journal Journal)> OpenAsync(
+        IRuleEngine engine, TestClock time, Journal? journal = null, MatchSession? session = null,
+        OfficialDeckFormat format = OfficialDeckFormat.CoreRules,
+        string firstPlayer = "alice", string secondPlayer = "bob")
+        => await OpenAsyncCore(engine, time, () => time.Advance(10_000), journal, session,
+            format, firstPlayer, secondPlayer);
+
+    internal static async Task<(MatchSession Session, ResolutionResult Started, Journal Journal)> OpenAsync(
+        IRuleEngine engine, LadderTests.TestClock time, Journal? journal = null, MatchSession? session = null,
+        OfficialDeckFormat format = OfficialDeckFormat.CoreRules,
+        string firstPlayer = "alice", string secondPlayer = "bob")
+        => await OpenAsyncCore(engine, time, () => time.Advance(TimeSpan.FromSeconds(10)), journal, session,
+            format, firstPlayer, secondPlayer);
+
+    private static async Task<(MatchSession Session, ResolutionResult Started, Journal Journal)> OpenAsyncCore(
+        IRuleEngine engine, TimeProvider time, Action advanceToStart, Journal? journal, MatchSession? session,
+        OfficialDeckFormat format, string firstPlayer, string secondPlayer)
     {
-        var journal = new Journal();
-        var session = new MatchSession("match-clock", engine, journal, NoopMatchPlayerStore.Instance,
+        journal ??= new Journal();
+        session ??= new MatchSession("match-clock", engine, journal, NoopMatchPlayerStore.Instance,
             MatchSessionOptions.Default, time);
-        await session.EnsurePlayerAsync("alice", default);
-        await session.EnsurePlayerAsync("bob", default);
+        await session.EnsurePlayerAsync(firstPlayer, default);
+        await session.EnsurePlayerAsync(secondPlayer, default);
 
         var catalog = await OfficialCardCatalog.LoadDefaultAsync();
-        var deck = PreconstructedDeckCatalog.Build(catalog).First().Decklist;
+        var decks = PreconstructedDeckCatalog.Build(catalog, format);
+        var deck = format == OfficialDeckFormat.ChinaStandard20260724
+            ? decks.Single(item => item.Id == "lillia-lowcurve").Decklist : decks.First().Decklist;
         var submission = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
             deck.MainDeck, deck.RuneDeck, deck.Battlefields);
-        foreach (var player in new[] { "alice", "bob" })
+        foreach (var player in new[] { firstPlayer, secondPlayer })
             Assert.True((await session.SubmitDeckAsync(player, "deck", submission, null, default)).Accepted);
-        Assert.True((await session.ReadyAsync("alice", "ready", null, default)).Accepted);
-        Assert.Null(session.SnapshotFor("alice").Clock);
-        time.Advance(10_000);
-        var started = await session.ReadyAsync("bob", "ready", null, default);
+        Assert.True((await session.ReadyAsync(firstPlayer, "ready", null, default)).Accepted);
+        Assert.Null(session.SnapshotFor(firstPlayer).Clock);
+        advanceToStart();
+        var started = await session.ReadyAsync(secondPlayer, "ready", null, default);
         Assert.True(started.Accepted, started.ErrorMessage);
         Assert.Equal(MatchPhases.Mulligan, started.State.Phase);
         return (session, started, journal);
@@ -239,18 +256,37 @@ public sealed class MatchClockTests
             last.CompletedTick, last.CompletedEventSequence, pair.Value,
             last.CompletedTick, last.CompletedEventSequence, last.Prompts[pair.Key]));
         return new MatchRecoveryFrame(state.RoomId, last.CompletedTick, last.CompletedEventSequence,
-            commands, events, views, [], state, MatchState.Create(state.RoomId) with { Seed = last.OpeningSeed },
+            commands, events, views, [], state, MatchState.Create(state.RoomId) with
+            {
+                Seed = last.OpeningSeed,
+                SessionOptions = state.SessionOptions
+            },
             MatchReplayRedactor.BuildSpectatorFrame(last)) { OpeningSeed = last.OpeningSeed };
     }
 
-    private sealed class Journal : IMatchJournal
+    internal sealed class Journal(Func<MatchJournalEntry, CancellationToken, Task>? beforeRecord = null)
+        : IMatchRoomSeatJournal
     {
+        private readonly object gate = new();
         public List<MatchJournalEntry> Entries { get; } = [];
 
-        public ValueTask RecordAsync(MatchJournalEntry entry, CancellationToken cancellationToken)
+        public async ValueTask RecordAsync(MatchJournalEntry entry, CancellationToken cancellationToken)
         {
-            Entries.Add(entry);
-            return ValueTask.CompletedTask;
+            if (beforeRecord is not null)
+                await beforeRecord(entry, cancellationToken).ConfigureAwait(false);
+            lock (gate) Entries.Add(entry);
+        }
+
+        public ValueTask RecordRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
+            CancellationToken cancellationToken) => RecordAsync(entry, cancellationToken);
+
+        public async ValueTask RecordRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats,
+            CancellationToken cancellationToken)
+        {
+            if (beforeRecord is not null)
+                foreach (var seat in seats)
+                    await beforeRecord(seat.Entry, cancellationToken).ConfigureAwait(false);
+            lock (gate) Entries.AddRange(seats.Select(seat => seat.Entry));
         }
     }
 
@@ -283,12 +319,23 @@ public sealed class MatchClockTests
             IMatchJournal journal, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class TestClock : TimeProvider
+    internal sealed class TestClock : TimeProvider
     {
         private long ticks;
+        public long ReadStepTicks { get; set; }
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => ticks;
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(ticks);
+        public override long GetTimestamp()
+        {
+            var current = ticks;
+            ticks += ReadStepTicks;
+            return current;
+        }
+        public override DateTimeOffset GetUtcNow()
+        {
+            var current = ticks;
+            ticks += ReadStepTicks;
+            return DateTimeOffset.UnixEpoch.AddTicks(current);
+        }
         public void Advance(long milliseconds) => ticks += TimeSpan.FromMilliseconds(milliseconds).Ticks;
     }
 

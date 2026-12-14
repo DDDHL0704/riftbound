@@ -17,7 +17,8 @@ public sealed record MatchResultRecord(
     IReadOnlyList<MatchResultPlayerRecord> Players,
     string? WinnerPlayerId,
     DateTimeOffset FinishedAtUtc,
-    string? Mode = null)
+    string? Mode = null,
+    string? FinishReason = null)
 {
     // Used only by the first result write. Public results contain no private deck lists.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -43,7 +44,7 @@ public static class MatchResultRecords
         if (await results.GetMatchResultAsync(result.State.RoomId, cancellationToken).ConfigureAwait(false) is not null)
             return;
         var finishedAt = result.Snapshots.Values.FirstOrDefault()?.Clock?.AsOfUtc ?? clock.GetUtcNow();
-        var record = FromFinishedState(result.State, finishedAt);
+        var record = FromFinishedState(result.State, finishedAt, result.Events);
         if (result.State.SessionOptions?.RewindAllowed == true)
             await results.RecordMatchResultAsync(record, cancellationToken).ConfigureAwait(false);
         else
@@ -85,6 +86,7 @@ public static class MatchResultRecords
         // Seat is the stable identity for one room. A player handle can change after
         // a match ends, while a retry still carries the handle from its saved receipt.
         if (existing.RoomId != record.RoomId || WinnerSeat(existing) != WinnerSeat(record)
+            || existing.FinishReason != record.FinishReason
             || FinalScores(existing).SequenceEqual(FinalScores(record)) is false)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "已保存的比赛战绩与最终比赛小分不一致。");
     }
@@ -127,7 +129,7 @@ public static class MatchResultRecords
     {
         var finishedAt = resolution.Snapshots.Values.FirstOrDefault()?.Clock?.AsOfUtc ?? clock.GetUtcNow();
         // The command has committed. A departing caller must not cancel its settlement.
-        await results.RecordFinalMatchResultAsync(FromFinishedState(resolution.State, finishedAt), CancellationToken.None)
+        await results.RecordFinalMatchResultAsync(FromFinishedState(resolution.State, finishedAt, resolution.Events), CancellationToken.None)
             .ConfigureAwait(false);
         return (await results.GetMatchResultAsync(resolution.State.RoomId, CancellationToken.None).ConfigureAwait(false))!;
     }
@@ -140,7 +142,8 @@ public static class MatchResultRecords
         state.SessionOptions?.Mode == MatchModes.Quick && state.Status == MatchStatuses.Finished
         && HasMatchOutcome(events);
 
-    public static MatchResultRecord FromFinishedState(MatchState state, DateTimeOffset finishedAtUtc)
+    public static MatchResultRecord FromFinishedState(MatchState state, DateTimeOffset finishedAtUtc,
+        IReadOnlyList<GameEvent>? events = null)
     {
         if (state.Status != MatchStatuses.Finished)
             throw new InvalidOperationException("Cannot record a match result without a finished match.");
@@ -154,7 +157,10 @@ public static class MatchResultRecords
             .ThenBy(player => player.PlayerId, StringComparer.Ordinal).ToArray();
         var mode = state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed
             ? MatchModes.Sealed : state.SessionOptions?.Mode ?? MatchModes.Friend;
-        var result = new MatchResultRecord(state.RoomId, players, winner, finishedAtUtc, mode);
+        var reason = events?.FirstOrDefault(gameEvent => gameEvent.Kind == "MATCH_WON")
+            ?.Payload.GetValueOrDefault("reason") as string;
+        var result = new MatchResultRecord(state.RoomId, players, winner, finishedAtUtc, mode,
+            RankedFinishReasons.IsGameLoss(reason) ? reason : null);
         if (mode is not (MatchModes.Quick or MatchModes.Ranked) || state.SeriesState is not null)
             return result;
 

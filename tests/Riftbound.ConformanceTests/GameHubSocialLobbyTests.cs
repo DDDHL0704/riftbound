@@ -442,6 +442,13 @@ public sealed partial class GameHubJoinTests
         await resumed.Hub.Reconnect(room, "bob", Assert.IsType<PlayerSessionDto>(replay.PlayerSession).ReconnectToken);
         Assert.Equal(room, Assert.Single(resumed.Clients.CallerClient.JoinedMessages).RoomId);
         Assert.Equal("IN_MATCH", (await resumed.Hub.ListOnlinePlayers()).Players.Single(player => player.Handle == "bob").Status);
+        if (ranked && unenteredPlayerSignsInFirst)
+        {
+            // The login restored a seating room before either player entered it.
+            Assert.True((await aliceRestored.Hub.Ready(room, "alice", "ready")).Accepted);
+            Assert.True((await resumed.Hub.Ready(room, "bob", "ready")).Accepted);
+            Assert.Equal(room, Assert.Single(fixture.Sessions.LiveRankedMatches()).RoomId);
+        }
         await aliceRestored.Hub.OnDisconnectedAsync(null);
         await resumed.Hub.OnDisconnectedAsync(null);
         await fixture.RestartFromRecovery(room);
