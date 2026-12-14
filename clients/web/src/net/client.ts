@@ -245,6 +245,17 @@ const ERROR_TEXT: Record<string, string> = {
 
 const STALE_TEXT = "行动窗口已更新：局面刚刚变化，请按最新提示重新操作。";
 
+/**
+ * Seconds to wait when the server's rate limit refused a call (#1101): a Hub method over its quota fails with
+ * `RATE_LIMITED:<seconds>` in the error text. Null for any other failure.
+ */
+export function rateLimitWait(error: unknown): number | null {
+  const m = /RATE_LIMITED:(\d+)/.exec(error instanceof Error ? error.message : String(error ?? ""));
+  return m ? Math.max(1, Number(m[1])) : null;
+}
+
+const tooFast = (seconds: number) => `操作太频繁，请 ${seconds} 秒后再试。`;
+
 export function readableError(code: string | undefined, message: string | undefined) {
   if (message && /[\u4e00-\u9fff]/.test(message)) return message;
   return (code && ERROR_TEXT[code]) || message || "服务端拒绝了这个操作。";
@@ -583,12 +594,31 @@ export class GameClient {
   private async authenticate(method: SignInMethod) {
     let status: string;
     try {
-      const result = await this.connection!.invoke<{ authenticated: boolean; status: string; banReason?: string | null }>(method, this.state.handle, this.key);
+      const result = await this.connection!.invoke<{ authenticated: boolean; status: string; banReason?: string | null; retryAfterSeconds?: number | null }>(
+        method,
+        this.state.handle,
+        this.key,
+      );
       if (result.authenticated) return true;
       status = result.status;
       if (status === "Banned") status = `Banned:${result.banReason ?? ""}`;
+      if (status === "RATE_LIMITED") status = `RATE_LIMITED:${result.retryAfterSeconds ?? 60}`;
     } catch (error) {
       status = error instanceof Error ? error.message : "";
+    }
+    // Too many sign-in failures or registrations from here, or too many calls on this connection (#1101).
+    const wait = rateLimitWait(status);
+    if (wait !== null) {
+      const minutes = Math.ceil(wait / 60);
+      const text =
+        status.startsWith("RATE_LIMITED:") && method === "Register"
+          ? `这里注册的账号太多了，请 ${minutes} 分钟后再试。`
+          : status.startsWith("RATE_LIMITED:") && method === "SignIn"
+            ? `密码错误次数太多，请 ${minutes} 分钟后再试。`
+            : tooFast(wait);
+      this.set({ phase: "offline", connectionNote: text });
+      await this.connection?.stop();
+      return false;
     }
     // Statuses from GameHub.Register / SignIn / Authenticate (PlayerIdentityStatus).
     const why: Record<string, string> = {
@@ -724,8 +754,9 @@ export class GameClient {
         );
         this.quoteWithTaps = true;
         return { quote: result.quote, added: result.addedOptionalCosts ?? [] };
-      } catch {
-        if (this.quoteWithTaps) return { quote: null, added: [] };
+      } catch (error) {
+        // A refusal for speed is not an older server without this method: keep using it.
+        if (this.quoteWithTaps || rateLimitWait(error) !== null) return { quote: null, added: [] };
         this.quoteWithTaps = false;
       }
     }
@@ -805,6 +836,7 @@ export class GameClient {
    */
   private async enqueue(queue: "quick" | "ranked", deck: PreconstructedDeck) {
     this.set({ phase: "matchmaking", queue, queued: false });
+    let refused: number | null = null;
     const status = await this.connection!
       .invoke<{ state: string }>(queue === "ranked" ? "EnqueueRankedMatchmaking" : "EnqueueMatchmaking", this.state.handle, {
         legendCardNo: deck.legendCardNo,
@@ -815,12 +847,15 @@ export class GameClient {
         ...(deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: deck.additionalLegendCardNos } : {}),
         ...(deck.sideboard?.length ? { sideboard: deck.sideboard } : {}),
       })
-      .catch(() => null);
+      .catch((error) => {
+        refused = rateLimitWait(error);
+        return null;
+      });
     const searching = this.state.phase === "matchmaking" && this.state.queue === queue;
     if (status?.state === "QUEUED" && searching) this.set({ queued: true });
     if (status?.state === "REJECTED" || !status) {
       if (searching) this.set({ phase: "lobby", queue: null, queued: false });
-      if (!status) this.toast("没能开始匹配，请稍后再试。");
+      if (!status) this.toast(refused !== null ? tooFast(refused) : "没能开始匹配，请稍后再试。");
     }
   }
 
@@ -1217,7 +1252,8 @@ export class GameClient {
         this.set({ log: this.state.log.map((e) => (e.tone === "error" && !e.settled ? { ...e, settled: true } : e)) });
       return receipt;
     } catch (error) {
-      if (!quiet) this.toast(error instanceof Error ? error.message : "提交失败");
+      const wait = rateLimitWait(error);
+      if (!quiet) this.toast(wait !== null ? tooFast(wait) : error instanceof Error ? error.message : "提交失败");
       return null;
     } finally {
       this.set({ pending: false });
