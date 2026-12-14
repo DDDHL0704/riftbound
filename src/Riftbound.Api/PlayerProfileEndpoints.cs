@@ -92,6 +92,10 @@ public static class PlayerProfileEndpoints
         return new(result.RoomId, result.FinishedAtUtc, result.Mode, opponent?.PlayerId,
             player.LegendCardNo, opponent?.LegendCardNo, player.Won, player.RatingChange?.Delta)
         {
+            RatingSuppressedReason = result.Voided ? "MATCH_VOIDED"
+                : player.RatingChange?.SuppressedReason ?? result.RatingSuppressedReason,
+            RatingDelta = result.Voided ? 0 : player.RatingChange?.Delta,
+            Voided = result.Voided,
             FinishReason = result.FinishReason
         };
     }

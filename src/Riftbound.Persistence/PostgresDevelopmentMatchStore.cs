@@ -25,6 +25,8 @@ public interface IDevelopmentMatchStore
     ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt, CancellationToken cancellationToken);
     ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+    ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
     ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken);
 }
 
@@ -232,7 +234,15 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         return true;
     }
 
-    public async ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, string reasonCode,
+    public ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, string reasonCode,
+        CancellationToken cancellationToken) =>
+        CloseRankedAsync(roomId, MatchStatuses.InProgress, reasonCode, cancellationToken);
+
+    public ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode,
+        CancellationToken cancellationToken) =>
+        CloseRankedAsync(roomId, MatchStatuses.Seating, reasonCode, cancellationToken);
+
+    private async ValueTask<bool> CloseRankedAsync(string roomId, string expectedStatus, string reasonCode,
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -241,9 +251,10 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         // Close the room through the same tombstone used by AdminEndMatch. Keep its accepted journal.
         await using var close = new NpgsqlCommand("""
             update matches set status = 'FINISHED', updated_at = now()
-            where match_id = @room_id and status = 'IN_PROGRESS';
+            where match_id = @room_id and status = @expected_status;
             """, connection, transaction);
         close.Parameters.AddWithValue("room_id", roomId);
+        close.Parameters.AddWithValue("expected_status", expectedStatus);
         if (await close.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0) return false;
 
         await using var record = new NpgsqlCommand("""

@@ -12,7 +12,7 @@ public sealed partial class PostgresMatchResultStore
         const string sql = """
             with ranked_matches as (
                 select match_id from match_results
-                where mode = 'ranked' and finished_at >= @start and finished_at < @end
+                where mode = 'ranked' and not voided and finished_at >= @start and finished_at < @end
             )
             select null::text, count(*)::int, 0 from ranked_matches
             union all
@@ -50,7 +50,7 @@ public sealed partial class PostgresMatchResultStore
             with recent_matches as (
                 select m.match_id, m.finished_at
                 from match_results m
-                where m.mode = 'ranked' and m.finished_at >= @start and m.finished_at < @end
+                where m.mode = 'ranked' and not m.voided and m.finished_at >= @start and m.finished_at < @end
                   and exists (select 1 from match_result_players p
                               where p.match_id = m.match_id and p.legend_card_no = any(@cards))
                 order by m.finished_at desc, m.match_id collate "C"

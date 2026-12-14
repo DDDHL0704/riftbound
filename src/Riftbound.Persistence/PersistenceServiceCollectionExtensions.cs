@@ -15,6 +15,7 @@ public static class PersistenceServiceCollectionExtensions
         var connectionString = configuration.GetConnectionString("Riftbound");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
+            services.AddSingleton<IAdminAuditStore, InMemoryAdminAuditStore>();
             services.AddSingleton<IMatchJournal>(NoopMatchJournal.Instance);
             services.AddSingleton<IMatchRecoveryStore>(NoopMatchRecoveryStore.Instance);
             services.AddSingleton<IMatchPlayerStore>(NoopMatchPlayerStore.Instance);
@@ -34,6 +35,7 @@ public static class PersistenceServiceCollectionExtensions
 
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddSingleton<IMatchJournal, PostgresMatchJournal>();
+        services.AddSingleton<IAdminAuditStore, PostgresAdminAuditStore>();
         services.AddSingleton<IMatchRecoveryStore, PostgresMatchRecoveryStore>();
         services.AddSingleton<IMatchPlayerStore, PostgresMatchPlayerStore>();
         services.AddSingleton<IMatchResultStore, PostgresMatchResultStore>();

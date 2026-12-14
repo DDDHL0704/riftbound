@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using Npgsql;
 using Riftbound.Contracts;
 using Riftbound.GodotClient;
 
@@ -176,6 +177,27 @@ internal static class ProcessRestartAcceptance
         var enteredMessages = Listen(entered);
         await Authenticate(unentered, "Register", unenteredPlayer, unenteredKey, ct);
         await Authenticate(entered, "Register", enteredPlayer, enteredKey, ct);
+
+        if (mode == "ranked")
+        {
+            // Keep this restart test focused on the two committed seats and their receipts.
+            await using var database = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("ConnectionStrings__Riftbound")
+                ?? throw new InvalidOperationException("Restart acceptance requires its PostgreSQL service."));
+            await using var seed = database.CreateCommand("""
+                insert into matches (match_id, status)
+                select @prefix || i, 'FINISHED' from generate_series(1, 3) i;
+                insert into match_results (match_id, winner_player_id, finished_at, mode)
+                select @prefix || i, @first, now(), 'quick' from generate_series(1, 3) i;
+                insert into match_result_players (match_id, player_id, seat, score, won)
+                select @prefix || i, @first, 'P1', 8, true from generate_series(1, 3) i
+                union all
+                select @prefix || i, @second, 'P2', 0, false from generate_series(1, 3) i;
+                """);
+            seed.Parameters.AddWithValue("prefix", "RANKED-ELIGIBILITY-" + suffix + "-");
+            seed.Parameters.AddWithValue("first", enteredPlayer);
+            seed.Parameters.AddWithValue("second", unenteredPlayer);
+            await seed.ExecuteNonQueryAsync(ct);
+        }
 
         var queued = await unentered.InvokeAsync<MatchmakingStatusDto>(enqueue, unenteredPlayer, deck, ct);
         Check(queued.State == "QUEUED", $"The first player did not enter the {mode} queue.");

@@ -36,7 +36,7 @@ public sealed partial class InMemoryMatchResultStore
         cancellationToken.ThrowIfCancellationRequested();
         lock (ladderGate)
             return rankedRoomsBySeason.TryGetValue(season.Id, out var rooms)
-                ? rooms.Select(room => resultsByRoom[room]).ToArray() : [];
+                ? rooms.Select(room => resultsByRoom[room]).Where(result => !result.Voided).ToArray() : [];
     }
 
     public ValueTask<LegendStatsDto> GetLegendStatsAsync(LadderSeasonWindow season, CancellationToken cancellationToken)

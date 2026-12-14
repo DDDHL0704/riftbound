@@ -17,6 +17,11 @@ public static class LadderRules
     public const int StartingRating = 1000;
     private static readonly TimeSpan BeijingOffset = TimeSpan.FromHours(8);
 
+    public static IOrderedEnumerable<LadderStanding> OrderStandings(IEnumerable<LadderStanding> standings) =>
+        standings.OrderByDescending(standing => standing.Rating)
+            .ThenBy(standing => standing.ReachedOrder)
+            .ThenBy(standing => standing.PlayerId, StringComparer.Ordinal);
+
     public static LadderSeasonDto SeasonAt(DateTimeOffset instant)
     {
         var local = instant.ToOffset(BeijingOffset);
@@ -94,6 +99,8 @@ public interface ILadderStore
         string season, IReadOnlyList<string> playerIds, CancellationToken cancellationToken);
     ValueTask<LadderDto> GetLadderAsync(LadderSeasonDto season, int limit, string? playerId, CancellationToken cancellationToken);
     ValueTask SetAvatarAsync(string playerId, string? cardNo, CancellationToken cancellationToken);
+    ValueTask<string?> GetLatestRankedOpponentAsync(string playerId, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<string?>(null);
 
     async ValueTask<bool> TrySetAccountAvatarAsync(string playerId, string? cardNo, string accountKey,
         PlayerIdentityService identity, CancellationToken cancellationToken)

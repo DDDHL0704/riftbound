@@ -15,10 +15,12 @@ internal static class PlayerAccountsSqlAcceptance
         var signInHandle = $"登录-{Guid.NewGuid():N}";
         var practiceHandle = $"练习-{Guid.NewGuid():N}";
         var preMigrationHandle = $"旧账号-{Guid.NewGuid():N}";
+        var banHandle = $"封禁-{Guid.NewGuid():N}";
         try
         {
             await CheckRegistrationAsync(dataSource, registrationHandle);
             await CheckSignInAsync(dataSource, signInHandle);
+            await CheckTemporaryBanAsync(dataSource, banHandle);
             await CheckSocialEligibilityAsync(dataSource, signInHandle, practiceHandle, preMigrationHandle);
             await CheckRenameTransactionAsync(dataSource);
             await CheckIssueReportsAsync(dataSource);
@@ -26,8 +28,13 @@ internal static class PlayerAccountsSqlAcceptance
         finally
         {
             await using var connection = await dataSource.OpenConnectionAsync();
-            await using var command = new NpgsqlCommand("delete from player_identity where handle = any(@handles)", connection);
-            command.Parameters.AddWithValue("handles", new[] { registrationHandle, signInHandle, practiceHandle, preMigrationHandle });
+            await using var command = new NpgsqlCommand("""
+                delete from anti_cheat_admin_audit where target=@ban_handle;
+                delete from player_avatars where player_id = any(@handles);
+                delete from player_identity where handle = any(@handles);
+                """, connection);
+            command.Parameters.AddWithValue("ban_handle", banHandle);
+            command.Parameters.AddWithValue("handles", new[] { registrationHandle, signInHandle, practiceHandle, preMigrationHandle, banHandle });
             await command.ExecuteNonQueryAsync();
         }
 
@@ -81,6 +88,45 @@ internal static class PlayerAccountsSqlAcceptance
             "PostgreSQL sign-in did not reject the wrong key.");
     }
 
+    private static async Task CheckTemporaryBanAsync(NpgsqlDataSource dataSource, string handle)
+    {
+        var clock = new TestClock(DateTimeOffset.Parse("2026-12-13T00:00:00Z"));
+        var store = new PostgresPlayerIdentityStore(dataSource, clock);
+        var identity = new PlayerIdentityService(store);
+        Check((await identity.RegisterAsync(handle, AccountKey, default)).Authenticated,
+            "could not register the temporary-ban account");
+        var until = clock.GetUtcNow().AddMinutes(2);
+        Check(await store.SetBannedAsync(handle, true, "review", default, until, "admin") == PlayerIdentityStatus.Verified,
+            "PostgreSQL could not store a timed ban");
+        Check((await new PlayerIdentityService(new PostgresPlayerIdentityStore(dataSource, clock))
+                .SignInAsync(handle, AccountKey, default)).Status == PlayerIdentityStatus.Banned,
+            "a fresh PostgreSQL identity store did not enforce the persisted timed ban");
+        var account = await store.FindAsync(handle, default);
+        Check(account is { Banned: true, BanReason: "review", BanSetBy: "admin", BanUntilUtc: not null }
+            && account.BanUntilUtc == until, "PostgreSQL lost the timed-ban reason, operator, or expiry");
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Check((await new PlayerIdentityService(new PostgresPlayerIdentityStore(dataSource, clock))
+                .SignInAsync(handle, AccountKey, default)).Authenticated,
+            "PostgreSQL did not allow sign-in after a temporary ban expired");
+        var avatars = new PostgresMatchResultStore(dataSource, clock);
+        Check(await avatars.TrySetAccountAvatarAsync(handle, "AVATAR-EXPIRED-BAN", AccountKey, identity, default)
+            && (await avatars.GetStandingAsync("2026-12", handle, default)).AvatarCardNo == "AVATAR-EXPIRED-BAN",
+            "PostgreSQL kept an expired ban active for avatar changes");
+        Check((await store.FindAsync(handle, default)) is { Banned: false, BanUntilUtc: null }
+            && await store.ChangeKeyAsync(handle, PlayerKeyHasher.Hash(AccountKey), PlayerKeyHasher.Hash(OtherKey), default)
+                == PlayerIdentityStatus.Verified,
+            "PostgreSQL kept an expired ban active for account changes");
+        Check(await store.SetBannedAsync(handle, false, null, default, actor: "admin") == PlayerIdentityStatus.Verified,
+            "PostgreSQL could not persist the expired-ban removal operation");
+        var audit = new PostgresAdminAuditStore(dataSource);
+        await audit.RecordAsync("ban", "admin", handle, "review", default);
+        await audit.RecordAsync("unban", "admin", handle, "解除封禁", default);
+        var operations = await new PostgresAdminAuditStore(dataSource).ListAsync(10, default);
+        Check(operations.Count(entry => entry.Target == handle && entry.Actor == "admin") == 2,
+            "PostgreSQL did not retain ban and unban audit records");
+    }
+
     private static async Task CheckSocialEligibilityAsync(NpgsqlDataSource dataSource, string registered, string practice, string preMigration)
     {
         var identity = new PlayerIdentityService(new PostgresPlayerIdentityStore(dataSource));
@@ -96,6 +142,9 @@ internal static class PlayerAccountsSqlAcceptance
         await insert.ExecuteNonQueryAsync();
         Check(!(await identity.SignInAsync(preMigration, OtherKey, default)).Authenticated
             && !await identity.IsRegisteredAsync(preMigration, default), "An invalid sign-in activated an old account.");
+        Check(!await new PostgresMatchResultStore(dataSource).TrySetAccountAvatarAsync(
+                preMigration, "AVATAR-PRE-MIGRATION", AccountKey, identity, default),
+            "An old identity without a confirmed account type changed its avatar");
         Check((await identity.SignInAsync(preMigration, AccountKey, default)).Authenticated
             && await identity.IsRegisteredAsync(preMigration, default), "Explicit sign-in did not activate the old account.");
     }
@@ -325,5 +374,12 @@ internal static class PlayerAccountsSqlAcceptance
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private sealed class TestClock(DateTimeOffset initial) : TimeProvider
+    {
+        private DateTimeOffset now = initial;
+        public override DateTimeOffset GetUtcNow() => now;
+        public void Advance(TimeSpan elapsed) => now += elapsed;
     }
 }

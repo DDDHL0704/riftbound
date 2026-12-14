@@ -38,12 +38,14 @@ public interface IPlayerIdentityStore
     ValueTask<PlayerIdentityStatus> ResetKeyAsync(string handle, string keyHash, CancellationToken cancellationToken);
     ValueTask<PlayerIdentityStatus> ChangeKeyAsync(string handle, string oldHash, string newHash, CancellationToken cancellationToken);
     ValueTask<PlayerIdentityStatus> RenameAsync(string handle, string newHandle, CancellationToken cancellationToken);
-    ValueTask<PlayerIdentityStatus> SetBannedAsync(string handle, bool banned, string? reason, CancellationToken cancellationToken);
+    ValueTask<PlayerIdentityStatus> SetBannedAsync(string handle, bool banned, string? reason, CancellationToken cancellationToken,
+        DateTimeOffset? untilUtc = null, string? actor = null);
     ValueTask<IReadOnlyList<PlayerIdentityRecord>> ListAsync(string[] onlineHandles, CancellationToken cancellationToken);
     ValueTask<PlayerIdentityRecord?> FindAsync(string handle, CancellationToken cancellationToken);
 }
 
-public sealed record PlayerIdentityRecord(string Handle, DateTimeOffset RegisteredAtUtc, bool Banned, string? BanReason, string KeySaltHandle);
+public sealed record PlayerIdentityRecord(string Handle, DateTimeOffset RegisteredAtUtc, bool Banned, string? BanReason,
+    string KeySaltHandle, DateTimeOffset? BanUntilUtc = null, string? BanSetBy = null);
 
 public enum PlayerIdentityStatus
 {
@@ -60,8 +62,9 @@ public enum PlayerIdentityStatus
 
 public sealed record PlayerIdentityResult(bool Authenticated, PlayerIdentityStatus Status, string NormalizedHandle);
 
-public sealed class InMemoryPlayerIdentityStore : IPlayerIdentityStore
+public sealed class InMemoryPlayerIdentityStore(TimeProvider? timeProvider = null) : IPlayerIdentityStore
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private sealed record Entry(string KeyHash, bool IsRegistered, PlayerIdentityRecord Account);
     private readonly Dictionary<string, Entry> entries = new(StringComparer.Ordinal);
     private readonly object gate = new();
@@ -138,13 +141,20 @@ public sealed class InMemoryPlayerIdentityStore : IPlayerIdentityStore
         }
     }
 
-    public ValueTask<PlayerIdentityStatus> SetBannedAsync(string handle, bool banned, string? reason, CancellationToken cancellationToken)
+    public ValueTask<PlayerIdentityStatus> SetBannedAsync(string handle, bool banned, string? reason,
+        CancellationToken cancellationToken, DateTimeOffset? untilUtc = null, string? actor = null)
     {
         lock (gate)
         {
             if (!entries.TryGetValue(handle, out var entry))
                 return ValueTask.FromResult(PlayerIdentityStatus.UnknownHandle);
-            entries[handle] = entry with { Account = entry.Account with { Banned = banned, BanReason = banned ? reason : null } };
+            entries[handle] = entry with { Account = entry.Account with
+            {
+                Banned = banned,
+                BanReason = banned ? reason : null,
+                BanUntilUtc = banned ? untilUtc : null,
+                BanSetBy = banned ? actor : null
+            } };
             return ValueTask.FromResult(PlayerIdentityStatus.Verified);
         }
     }
@@ -152,15 +162,18 @@ public sealed class InMemoryPlayerIdentityStore : IPlayerIdentityStore
     public ValueTask<IReadOnlyList<PlayerIdentityRecord>> ListAsync(string[] onlineHandles, CancellationToken cancellationToken)
     {
         var online = onlineHandles.ToHashSet(StringComparer.Ordinal);
+        var now = clock.GetUtcNow();
         lock (gate)
-            return ValueTask.FromResult<IReadOnlyList<PlayerIdentityRecord>>(entries.Values.Where(entry => entry.IsRegistered).Select(entry => entry.Account)
+            return ValueTask.FromResult<IReadOnlyList<PlayerIdentityRecord>>(entries.Values.Where(entry => entry.IsRegistered)
+                .Select(entry => EffectiveBan(entry.Account, now))
                 .OrderByDescending(account => online.Contains(account.Handle))
                 .ThenBy(account => account.Handle, StringComparer.Ordinal).ToArray());
     }
 
     public ValueTask<PlayerIdentityRecord?> FindAsync(string handle, CancellationToken cancellationToken)
     {
-        lock (gate) return ValueTask.FromResult(entries.GetValueOrDefault(handle)?.Account);
+        lock (gate) return ValueTask.FromResult(entries.GetValueOrDefault(handle)?.Account is { } account
+            ? EffectiveBan(account, clock.GetUtcNow()) : null);
     }
 
     private bool TryRegister(string handle, string keyHash, bool isRegistered) =>
@@ -169,9 +182,15 @@ public sealed class InMemoryPlayerIdentityStore : IPlayerIdentityStore
     private PlayerIdentityStatus CheckKey(string handle, string keyHash)
     {
         if (!entries.TryGetValue(handle, out var entry)) return PlayerIdentityStatus.UnknownHandle;
-        if (entry.Account.Banned) return PlayerIdentityStatus.Banned;
+        if (PlayerIdentityService.IsBanActive(entry.Account, clock.GetUtcNow()))
+            return PlayerIdentityStatus.Banned;
         return entry.KeyHash == keyHash ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.WrongKey;
     }
+
+    private static PlayerIdentityRecord EffectiveBan(PlayerIdentityRecord account, DateTimeOffset now) =>
+        account.Banned && !PlayerIdentityService.IsBanActive(account, now)
+            ? account with { Banned = false, BanReason = null, BanUntilUtc = null }
+            : account;
 }
 
 public static class PlayerKeyHasher
@@ -214,6 +233,12 @@ public sealed class PlayerIdentityService(IPlayerIdentityStore store)
     }
 
     public static bool HasValidKey(string? key) => key?.Trim().Length >= MinimumKeyLength;
+
+    public static bool IsBanActive(PlayerIdentityRecord account, DateTimeOffset now) =>
+        IsBanActive(account.Banned, account.BanUntilUtc, now);
+
+    public static bool IsBanActive(bool banned, DateTimeOffset? untilUtc, DateTimeOffset now) =>
+        banned && (untilUtc is null || untilUtc > now);
 
     private static async ValueTask<PlayerIdentityResult> ValidateAndAuthenticateAsync(
         string? handle,

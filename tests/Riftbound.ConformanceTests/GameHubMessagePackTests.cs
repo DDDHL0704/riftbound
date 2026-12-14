@@ -60,6 +60,34 @@ public sealed class GameHubMessagePackTests
     }
 
     [Fact]
+    public void BanExpiryUsesUnixMillisecondsInHubArgumentsAndDtos()
+    {
+        var (jsonProtocol, messagePack) = Protocols();
+        const long expiry = 1_800_000_000_123;
+        foreach (var protocol in new[] { jsonProtocol, messagePack })
+        {
+            var invocation = ReadInvocation(protocol,
+                new InvocationMessage("AdminBanPlayer", ["player", "review", expiry]),
+                typeof(string), typeof(string), typeof(long?));
+            Assert.Equal(expiry, Assert.IsType<long>(invocation.Arguments[2]));
+
+            var result = CompletionMessage.WithResult("ban", new AdminResultDto<IReadOnlyList<AdminBanDto>>(
+                true, [new AdminBanDto("player", true, "review", expiry, "admin")]));
+            var bytes = new ReadOnlySequence<byte>(protocol.GetMessageBytes(result));
+            Assert.True(protocol.TryParseMessage(ref bytes, new Binder([], typeof(JsonElement)), out var decoded));
+            var payload = Assert.IsType<JsonElement>(Assert.IsType<CompletionMessage>(decoded).Result);
+            Assert.Equal(expiry, payload.GetProperty("value")[0].GetProperty("untilUnixMs").GetInt64());
+
+            var auth = CompletionMessage.WithResult("signin",
+                new AuthResultDto(false, "Banned", "player") { BanUntilUnixMs = expiry });
+            bytes = new ReadOnlySequence<byte>(protocol.GetMessageBytes(auth));
+            Assert.True(protocol.TryParseMessage(ref bytes, new Binder([], typeof(JsonElement)), out decoded));
+            payload = Assert.IsType<JsonElement>(Assert.IsType<CompletionMessage>(decoded).Result);
+            Assert.Equal(expiry, payload.GetProperty("banUntilUnixMs").GetInt64());
+        }
+    }
+
+    [Fact]
     public void MessagePackPromptMatchesTheJsonPayload()
     {
         var (jsonProtocol, messagePack) = Protocols();

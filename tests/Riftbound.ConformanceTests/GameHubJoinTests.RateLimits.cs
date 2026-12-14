@@ -497,6 +497,11 @@ public sealed partial class GameHubJoinTests
             var key = "network-match-key-" + handle;
             var result = await client.InvokeAsync("Register", handle, key);
             Assert.True(result.GetProperty("authenticated").GetBoolean(), result.ToString());
+            var results = app.Services.GetRequiredService<IMatchResultStore>();
+            for (var index = 0; index < 3; index++)
+                await results.RecordMatchResultAsync(new($"eligibility-{handle}-{index}",
+                    [new(handle, "P1", 8, true), new($"practice-{index}", "P2", 0, false)],
+                    handle, DateTimeOffset.UtcNow, MatchModes.Quick), default);
             return client;
         }
 
