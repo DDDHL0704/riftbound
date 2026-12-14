@@ -21,6 +21,7 @@ import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords 
 import { DailyCard } from "./DailyCard";
 import { Gallery } from "./Gallery";
 import { DeckLibrary } from "./DeckLibrary";
+import { DeckPlaza } from "./DeckPlaza";
 import { resetGuide, SettingsPanel } from "./Guide";
 import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile } from "../game/types";
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
@@ -73,8 +74,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const { all: decks, loaded } = useAllDecks(state.server);
   const [deckId, setDeckId] = useState(chosenDeckId);
   const [editing, setEditing] = useState<CustomDeck | null>(null);
-  // The card gallery and the deck library replace the lobby while open; settings open over it.
-  const [view, setView] = useState<"lobby" | "gallery" | "decks" | "admin">("lobby");
+  // The card gallery, the deck library, the plaza and the admin page replace the lobby while open; settings open over it.
+  const [view, setView] = useState<"lobby" | "gallery" | "decks" | "plaza" | "admin">("lobby");
   const [settings, setSettings] = useState(false);
   const [importing, setImporting] = useState(false);
   // A deck that is gone (deleted, or never chosen) falls back to the first one that can be played.
@@ -159,6 +160,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       />
     );
   if (view === "gallery") return <Gallery onClose={() => setView("lobby")} />;
+  if (view === "plaza") return <DeckPlaza server={state.server} handle={state.handle} onClose={() => setView("lobby")} />;
   if (view === "admin" && state.admin) return <AdminPage onClose={() => setView("lobby")} />;
   if (view === "decks")
     return (
@@ -185,6 +187,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <nav className="lobby__nav">
             <button onClick={() => setView("gallery")}>卡牌图鉴</button>
             <button onClick={() => setView("decks")}>我的卡组</button>
+            <button onClick={() => setView("plaza")}>卡组广场</button>
             {state.admin && <button onClick={() => setView("admin")}>管理</button>}
             <span className="lobby__settings">
               <button
