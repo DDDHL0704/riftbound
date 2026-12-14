@@ -27,11 +27,12 @@
 
 - [x] 在线玩家、邀请对战和大厅聊天（[#1083](https://github.com/DDDHL0704/riftbound/pull/1083)，已合入）。
 - [x] 好友与私聊（[#1091](https://github.com/DDDHL0704/riftbound/pull/1091)，已合入）。网页已接入（[#1124](https://github.com/DDDHL0704/riftbound/pull/1124)）：在线栏分“在线”和“好友”，资料卡上加好友、私聊、删好友。
-- [ ] `Register` 成功后连接不算已登录，刚注册的连接调不了改密码、管理和好友接口。网页暂时在注册后用同一密钥再调一次 `SignIn`（[#1120](https://github.com/DDDHL0704/riftbound/pull/1120)）。服务端应在注册成功时直接把连接记为已登录。
+- [x] `Register` 成功后直接把连接记为已登录（[#1147](https://github.com/DDDHL0704/riftbound/pull/1147)，已合入）。网页注册后补调 `SignIn` 的一步随后删掉（Claude，`web/register-no-signin`）。
 
 ## 排位防作弊（Z 线）
 
-- [ ] 登录、注册、Hub 和公开 HTTP 频率限制（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)，分支 `z/rate-limits`）。
+- [x] 登录、注册、Hub 和公开 HTTP 频率限制（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)，已合入，12-15 随 9ec16c101 上线）。
+  - [ ] 后续跟进：`AntiCheatRateLimiterTests.SignalRClientParsesHubMethodRateLimitFromServerException` 在 CI 偶发失败，断言已过、收尾 `CloseAsync` 时服务端已断开（Z 线，`z/rate-limit-test-close`）。
   - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）重复离房或取消匹配仍会取得账号锁并向网页推送 `IDLE`。
   - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）HTTP `Retry-After` 由独立时间戳估算，跨固定窗口边界时可能接近 60 秒。
   - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）用官方 SignalR 客户端和 MessagePack 协议验证限流错误格式。
@@ -43,7 +44,7 @@
 - [x] 同账号另一页面建房、加入或重连到别的房间时，原单席等待房关闭，原房其他页面收到 `RoomClosed`。
 - [ ] 缩短换房时房间锁覆盖关房推送的范围。`GameHub.CreatePublicMatchWithOptions`、`JoinRoom` 和 `Reconnect` 会持有账号锁及新旧房间锁等待关房推送，慢连接会拖住后续操作。
 - [x] 卡组广场服务端（[#1107](https://github.com/DDDHL0704/riftbound/pull/1107)，已合入）。使用次数按席位计，镜像对局计两次使用、最多一胜。网页浏览、复制和撤回已接入（[#1117](https://github.com/DDDHL0704/riftbound/pull/1117)），从“我的卡组”公开见 [#1126](https://github.com/DDDHL0704/riftbound/pull/1126)。
-- [ ] 发布不合规卡组时写清哪个区缺几张或多几张，现在只回“卡组各区张数无效”（P 线，`p/plaza-publish-reason`）。
+- [x] 发布不合规卡组时写清哪个区缺几张或多几张（[#1139](https://github.com/DDDHL0704/riftbound/pull/1139)，已合入）。
 - [ ] 以后玩家多了再做：同一对账号反复匹配刷使用次数和胜率；按使用次数、胜率排序没有索引；翻页期间排名变化会重复或跳过。
 
 ## 卡组对战三局两胜（D 线）
@@ -1381,7 +1382,8 @@
 - [x] **对局弹幕（Q 线，服务端）**。同房入座玩家可以发 1 到 40 个字，每人每房 10 秒最多 5 条。服务端通过 SignalR 转发，弹幕只在当下可见，不进入对局记录。网页由 Claude 接入。
 - [x] **牌桌标记（H 线，服务端）**。入座玩家可标记公开的牌、战场和结算链项，每人每房 10 秒最多 5 次。服务端向房间广播，隐藏与不存在的目标得到同样的拒绝。标记只在当下可见。网页由 Claude 接入。 [#915](https://github.com/DDDHL0704/riftbound/pull/915)
 - [x] **对局用时（G 线，服务端）**。双方快照提供思考用时和整局用时，仅用于显示。整局从调度开始，玩家按可操作提示计时，结束后定格。用时随已接受命令保存，冷恢复从保存点续计，回放使用原记录。网页由 Claude 接入。 [#918](https://github.com/DDDHL0704/riftbound/pull/918)
-- [ ] **排位限时与掉线裁定（Z 线）**。总时长、单次等待和掉线宽限只作用于排位局，裁定进入对局记录和天梯。双方都掉线时作废并保留已接受的历史。服务器重启后自动恢复排位计时检查。PR [#1099](https://github.com/DDDHL0704/riftbound/pull/1099) 正在按审查意见修正。已同步 #1096，Hub 入口统一房间号大小写，作废记录按房间号精确匹配。
+- [x] **排位限时与掉线裁定（Z 线）**。总时长、单次等待和掉线宽限只作用于排位局，裁定进入对局记录和天梯。双方都掉线时作废并保留已接受的历史。服务器重启后自动恢复排位计时检查。[#1099](https://github.com/DDDHL0704/riftbound/pull/1099) 已合入，12-15 随 d2dac1685 上线。
+  - [ ] 排位超时判负的局也写每局摘要 `gameSummaries`（Z 线，`z/ranked-timeout-summary`）。
   - [ ] 后续跟进（[#1099](https://github.com/DDDHL0704/riftbound/pull/1099)）正常命令广播的快照与排位倒计时来自不同时点，可能组合出不一致的界面状态。
   - [ ] 后续跟进（[#1099](https://github.com/DDDHL0704/riftbound/pull/1099)）行动期限以亚毫秒精度计算，避免整毫秒截断后与掉线期限比较受检查时刻影响。
   - [ ] 后续跟进（[#1099](https://github.com/DDDHL0704/riftbound/pull/1099)）只调度接近到期的排位局，减少每秒为全部房间创建检查任务和争抢房间锁。
@@ -1463,7 +1465,7 @@ M 已核对旧远端分支、Windows 本地提交与脏树、主目录半途 che
   - 卡组：两页同时改卡组不丢、预组班德尔树可移除（AUD-019、020，[#1121](https://github.com/DDDHL0704/riftbound/pull/1121)）；试起手、另存一份（AUD-022、023，[#1118](https://github.com/DDDHL0704/riftbound/pull/1118)）。
   - 牌桌：本局出牌在回退选回旧路径后补全，结算链里可切到本局出牌（AUD-057、058，[#1119](https://github.com/DDDHL0704/riftbound/pull/1119)）；改选付款符文或额外费用后重新报价，回退协商期间保留未提交的选择（AUD-005、040、046，[#1125](https://github.com/DDDHL0704/riftbound/pull/1125)，待合入）。
   - 平台：管理后台、改密码、反馈问题（[#1120](https://github.com/DDDHL0704/riftbound/pull/1120)）；公告和首页概况（[#1123](https://github.com/DDDHL0704/riftbound/pull/1123)）；好友和私聊（[#1124](https://github.com/DDDHL0704/riftbound/pull/1124)）；卡组广场（[#1117](https://github.com/DDDHL0704/riftbound/pull/1117)、[#1126](https://github.com/DDDHL0704/riftbound/pull/1126)，后者待合入）。
-- [ ] **随 Z 线 [#1101](https://github.com/DDDHL0704/riftbound/pull/1101) 一起上线的网页修改**：入队被限频时撤回“正在匹配”；登录、注册、出牌被限时提示等待秒数；报价被限时不当成旧接口；`cards.json` 遇到 429 重试；`PLAYER_BUSY` 给出提示。#1101 必须和这些网页修改同一次部署。
+- [x] **随 Z 线 [#1101](https://github.com/DDDHL0704/riftbound/pull/1101) 一起上线的网页修改**（[#1151](https://github.com/DDDHL0704/riftbound/pull/1151)）：登录、注册、出牌、开始匹配被限时提示等待秒数，匹配回到“开始匹配”；报价被限时不当成旧接口；`cards.json` 遇到 429 按 `Retry-After` 重试；`PLAYER_BUSY` 原有提示已够用。#1101 先于网页修改上线（12-15 9ec16c101），网页随下一次部署补上。
 - [x] **战场上的结算提示（12-04，`web/conquer-hint`）**：
   - 我方单位在一处争夺中、不由我控制、又没有对手单位的战场时，战场卡中央写这次征服的结果：「征服 +1 分」；本回合已在此得分时写「征服，本回合不再得分」；到了最后一分，本回合还有别的战场没得过分时写「征服，最后一分改为抽一张牌」，否则写「征服 +1 分，获胜」。依据核心 470–473、473.1.b，口径与引擎战场得分一致。
   - 法术对决期间，在对决所在的战场标出「你持有焦点」或「对手持有焦点」；轮到我让过时，那里换成「让过焦点」按钮，行动区原来的按钮保留。只读 `timing.spellDuel` 和 `timing.focusPlayerId`。
