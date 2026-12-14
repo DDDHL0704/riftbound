@@ -198,7 +198,7 @@ public sealed record AuthResultDto(
     public string? BanReason { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public DateTimeOffset? BanUntilUtc { get; init; }
+    public long? BanUntilUnixMs { get; init; }
 }
 
 public sealed record KickedDto(string Reason);
@@ -207,7 +207,7 @@ public sealed record RoomClosedDto(string RoomId, string Reason);
 public sealed record AdminPlayerDto(string Handle, DateTimeOffset RegisteredAtUtc, bool Online, bool Banned, string? BanReason, string? InMatchRoomId);
 public sealed record AdminMatchDto(string RoomId, string Mode, IReadOnlyList<string> Players, string Status, DateTimeOffset CreatedAtUtc, long EventSequence);
 public sealed record AdminStatsDto(int ActiveMatches, int MaxActiveMatches, int OnlinePlayers);
-public sealed record AdminBanDto(string Handle, bool Banned, string? Reason, DateTimeOffset? UntilUtc, string? BannedBy);
+public sealed record AdminBanDto(string Handle, bool Banned, string? Reason, long? UntilUnixMs, string? BannedBy);
 public sealed record AdminVoidMatchDto(string RoomId, string Reason, string? VoidedBy, DateTimeOffset VoidedAtUtc);
 public sealed record AdminResultDto<T>(bool Success, T? Value, string? ErrorCode = null);
 public sealed record PasswordChangeResult(bool Accepted, string Status);

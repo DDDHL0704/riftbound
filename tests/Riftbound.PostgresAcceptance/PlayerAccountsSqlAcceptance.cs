@@ -29,6 +29,7 @@ internal static class PlayerAccountsSqlAcceptance
             await using var connection = await dataSource.OpenConnectionAsync();
             await using var command = new NpgsqlCommand("""
                 delete from anti_cheat_admin_audit where target=@ban_handle;
+                delete from player_avatars where player_id = any(@handles);
                 delete from player_identity where handle = any(@handles);
                 """, connection);
             command.Parameters.AddWithValue("ban_handle", banHandle);
@@ -107,6 +108,14 @@ internal static class PlayerAccountsSqlAcceptance
         Check((await new PlayerIdentityService(new PostgresPlayerIdentityStore(dataSource, clock))
                 .SignInAsync(handle, AccountKey, default)).Authenticated,
             "PostgreSQL did not allow sign-in after a temporary ban expired");
+        var avatars = new PostgresMatchResultStore(dataSource, clock);
+        Check(await avatars.TrySetAccountAvatarAsync(handle, "AVATAR-EXPIRED-BAN", AccountKey, identity, default)
+            && (await avatars.GetStandingAsync("2026-12", handle, default)).AvatarCardNo == "AVATAR-EXPIRED-BAN",
+            "PostgreSQL kept an expired ban active for avatar changes");
+        Check((await store.FindAsync(handle, default)) is { Banned: false, BanUntilUtc: null }
+            && await store.ChangeKeyAsync(handle, PlayerKeyHasher.Hash(AccountKey), PlayerKeyHasher.Hash(OtherKey), default)
+                == PlayerIdentityStatus.Verified,
+            "PostgreSQL kept an expired ban active for account changes");
         Check(await store.SetBannedAsync(handle, false, null, default, actor: "admin") == PlayerIdentityStatus.Verified,
             "PostgreSQL could not persist the expired-ban removal operation");
         var audit = new PostgresAdminAuditStore(dataSource);
@@ -132,6 +141,9 @@ internal static class PlayerAccountsSqlAcceptance
         await insert.ExecuteNonQueryAsync();
         Check(!(await identity.SignInAsync(preMigration, OtherKey, default)).Authenticated
             && !await identity.IsRegisteredAsync(preMigration, default), "An invalid sign-in activated an old account.");
+        Check(!await new PostgresMatchResultStore(dataSource).TrySetAccountAvatarAsync(
+                preMigration, "AVATAR-PRE-MIGRATION", AccountKey, identity, default),
+            "An old identity without a confirmed account type changed its avatar");
         Check((await identity.SignInAsync(preMigration, AccountKey, default)).Authenticated
             && await identity.IsRegisteredAsync(preMigration, default), "Explicit sign-in did not activate the old account.");
     }

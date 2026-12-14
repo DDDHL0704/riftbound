@@ -6,8 +6,9 @@ using Riftbound.Engine;
 
 namespace Riftbound.Persistence;
 
-public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource) : IMatchResultStore, ILadderStore, ILegendStatsStore
+public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource, TimeProvider? timeProvider = null) : IMatchResultStore, ILadderStore, ILegendStatsStore
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private static readonly JsonSerializerOptions RatingJson = new(JsonSerializerDefaults.Web);
 
     public async ValueTask RecordFinalMatchResultAsync(MatchResultRecord result, CancellationToken cancellationToken)
@@ -105,8 +106,9 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         const string sql = """
             select count(*)::int,
                    count(*) filter (where won)::int
-            from match_result_players
-            where player_id = @player_id;
+            from match_result_players p
+            join match_results r on r.match_id = p.match_id
+            where p.player_id = @player_id and r.voided = false;
             """;
         var normalizedPlayerId = NormalizeRequired(playerId, nameof(playerId));
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -226,6 +228,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
             select legend_card_no, count(*)::int as games, count(*) filter (where won)::int
             from match_result_players
             where player_id = @player_id and legend_card_no is not null
+              and match_id in (select match_id from match_results where voided = false)
             group by legend_card_no
             order by games desc, legend_card_no collate "C";
             """;

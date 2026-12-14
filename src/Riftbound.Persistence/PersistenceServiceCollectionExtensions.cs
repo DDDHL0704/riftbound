@@ -35,7 +35,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<IAdminAuditStore, PostgresAdminAuditStore>();
         services.AddSingleton<IMatchRecoveryStore, PostgresMatchRecoveryStore>();
         services.AddSingleton<IMatchPlayerStore, PostgresMatchPlayerStore>();
-        services.AddSingleton<IMatchResultStore, PostgresMatchResultStore>();
+        services.AddSingleton<IMatchResultStore>(provider => new PostgresMatchResultStore(
+            provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ILadderStore>(provider =>
             (PostgresMatchResultStore)provider.GetRequiredService<IMatchResultStore>());
         services.AddSingleton<ILegendStatsStore>(provider =>

@@ -236,7 +236,8 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
     public ValueTask<IReadOnlyList<PlayerLegendDto>> ListPlayerLegendsAsync(string playerId, CancellationToken cancellationToken)
     {
         var normalized = NormalizeRequired(playerId, nameof(playerId));
-        var entries = resultsByRoom.Values.SelectMany(result => result.Players)
+        var entries = resultsByRoom.Values.Where(result => !result.Voided)
+            .SelectMany(result => result.Players)
             .Where(player => player.PlayerId == normalized && player.LegendCardNo is not null)
             .GroupBy(player => player.LegendCardNo!, StringComparer.Ordinal)
             .Select(group => new PlayerLegendDto(group.Key, group.Count(), group.Count(player => player.Won),
@@ -258,7 +259,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
         CancellationToken cancellationToken)
     {
         var normalizedPlayerId = NormalizeRequired(playerId, nameof(playerId));
-        var playerResults = resultsByRoom.Values
+        var playerResults = resultsByRoom.Values.Where(result => !result.Voided)
             .SelectMany(result => result.Players)
             .Where(player => string.Equals(player.PlayerId, normalizedPlayerId, StringComparison.Ordinal))
             .ToArray();
@@ -370,8 +371,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
                     Rating = standing.Rating - change.Delta,
                     Games = Math.Max(0, standing.Games - 1),
                     Wins = Math.Max(0, standing.Wins - (player.Won ? 1 : 0)),
-                    Losses = Math.Max(0, standing.Losses - (player.Won ? 0 : 1)),
-                    ReachedOrder = ++reachedOrder
+                    Losses = Math.Max(0, standing.Losses - (result.WinnerPlayerId is null ? 0 : player.Won ? 0 : 1))
                 };
             }
             resultsByRoom[roomId] = result with

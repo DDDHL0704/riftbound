@@ -182,13 +182,13 @@ public sealed class InMemoryPlayerIdentityStore(TimeProvider? timeProvider = nul
     private PlayerIdentityStatus CheckKey(string handle, string keyHash)
     {
         if (!entries.TryGetValue(handle, out var entry)) return PlayerIdentityStatus.UnknownHandle;
-        if (entry.Account.Banned && (entry.Account.BanUntilUtc is null || entry.Account.BanUntilUtc > clock.GetUtcNow()))
+        if (PlayerIdentityService.IsBanActive(entry.Account, clock.GetUtcNow()))
             return PlayerIdentityStatus.Banned;
         return entry.KeyHash == keyHash ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.WrongKey;
     }
 
     private static PlayerIdentityRecord EffectiveBan(PlayerIdentityRecord account, DateTimeOffset now) =>
-        account.Banned && account.BanUntilUtc is { } until && until <= now
+        account.Banned && !PlayerIdentityService.IsBanActive(account, now)
             ? account with { Banned = false, BanReason = null, BanUntilUtc = null }
             : account;
 }
@@ -233,6 +233,12 @@ public sealed class PlayerIdentityService(IPlayerIdentityStore store)
     }
 
     public static bool HasValidKey(string? key) => key?.Trim().Length >= MinimumKeyLength;
+
+    public static bool IsBanActive(PlayerIdentityRecord account, DateTimeOffset now) =>
+        IsBanActive(account.Banned, account.BanUntilUtc, now);
+
+    public static bool IsBanActive(bool banned, DateTimeOffset? untilUtc, DateTimeOffset now) =>
+        banned && (untilUtc is null || untilUtc > now);
 
     private static async ValueTask<PlayerIdentityResult> ValidateAndAuthenticateAsync(
         string? handle,

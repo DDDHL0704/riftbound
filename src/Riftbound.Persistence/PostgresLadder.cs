@@ -11,6 +11,7 @@ public sealed partial class PostgresMatchResultStore
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await LockResultPlayerAccountsAsync(connection, transaction, roomId, cancellationToken).ConfigureAwait(false);
         await using (var lockRoom = new NpgsqlCommand(
             "select match_id from matches where match_id=@room for update", connection, transaction))
         {
@@ -36,9 +37,9 @@ public sealed partial class PostgresMatchResultStore
                 Rating = standing.Rating - change.Delta,
                 Games = Math.Max(0, standing.Games - 1),
                 Wins = Math.Max(0, standing.Wins - (player.Won ? 1 : 0)),
-                Losses = Math.Max(0, standing.Losses - (player.Won ? 0 : 1)),
-                ReachedOrder = standing.ReachedOrder + 1
-            }, cancellationToken).ConfigureAwait(false);
+                Losses = Math.Max(0, standing.Losses - (result.WinnerPlayerId is null ? 0 : player.Won ? 0 : 1)),
+                ReachedOrder = standing.ReachedOrder
+            }, cancellationToken, preserveReachedOrder: true).ConfigureAwait(false);
         }
         await using (var mark = new NpgsqlCommand("""
             update match_results set voided=true, void_reason=@reason, voided_by=@actor, voided_at=now(),
@@ -80,12 +81,21 @@ public sealed partial class PostgresMatchResultStore
     public async ValueTask<LadderDto> GetLadderAsync(LadderSeasonDto season, int limit, string? playerId,
         CancellationToken cancellationToken)
     {
-        const string sql = """
+        var sql = $"""
             select s.player_id, s.rating, s.wins, s.losses, a.card_no
             from ladder_standings s
             left join player_avatars a using (player_id)
             where s.season_id = @season
-            order by s.rating desc, s.reached_order
+              and exists (
+                  select 1
+                  from match_result_players eligible_player
+                  join match_results eligible_result on eligible_result.match_id = eligible_player.match_id
+                  where eligible_player.player_id = s.player_id
+                    and eligible_result.mode = 'ranked'
+                    and eligible_result.voided = false
+                    and eligible_player.rating_change->>'season' = @season
+              )
+            order by {LadderRules.StandingOrderSql}
             limit @limit;
             """;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -117,6 +127,42 @@ public sealed partial class PostgresMatchResultStore
         return new(season, entries, me);
     }
 
+    private static async Task LockResultPlayerAccountsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        string roomId, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var playerIds = await LoadResultPlayerIdsAsync(connection, transaction, roomId, cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var playerId in playerIds)
+            {
+                await using var accountLock = new NpgsqlCommand(
+                    "select handle from player_identity where handle=@player for update", connection, transaction);
+                accountLock.Parameters.AddWithValue("player", playerId);
+                await accountLock.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            // Rename can replace a handle while this transaction waits on its old identity row.
+            var currentPlayerIds = await LoadResultPlayerIdsAsync(connection, transaction, roomId, cancellationToken)
+                .ConfigureAwait(false);
+            if (playerIds.SequenceEqual(currentPlayerIds, StringComparer.Ordinal)) return;
+        }
+    }
+
+    private static async Task<string[]> LoadResultPlayerIdsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        string roomId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            select player_id from match_result_players where match_id=@room order by player_id collate "C";
+            """, connection, transaction);
+        command.Parameters.AddWithValue("room", roomId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var playerIds = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            playerIds.Add(reader.GetString(0));
+        return playerIds.ToArray();
+    }
+
     public async ValueTask SetAvatarAsync(string playerId, string? cardNo, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -131,14 +177,20 @@ public sealed partial class PostgresMatchResultStore
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         // Read the current credential under the row lock. Rename and credential changes must wait for the write.
         await using (var owner = new NpgsqlCommand("""
-            select key_hash from player_identity
-            where handle=@player and is_registered is true and not banned
+            select key_hash, banned, ban_until_utc, is_registered from player_identity
+            where handle=@player
             for share
             """, connection, transaction))
         {
             owner.Parameters.AddWithValue("player", playerId);
-            var currentKeyHash = await owner.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string;
-            if (currentKeyHash != PlayerKeyHasher.Hash(accountKey.Trim())) return false;
+            await using var reader = await owner.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                || reader.IsDBNull(3)
+                || !reader.GetBoolean(3)
+                || PlayerIdentityService.IsBanActive(reader.GetBoolean(1),
+                    reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2), clock.GetUtcNow())
+                || reader.GetString(0) != PlayerKeyHasher.Hash(accountKey.Trim()))
+                return false;
         }
         await WriteAvatarAsync(connection, transaction, playerId, cardNo, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -174,12 +226,36 @@ public sealed partial class PostgresMatchResultStore
     private static async Task<IReadOnlyDictionary<string, LadderStanding>> FindStandingsAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction,
         string season, string[] playerIds, CancellationToken cancellationToken)
     {
-        const string sql = """
+        var sql = $"""
             select s.season_id, s.rating, s.games, s.wins, s.losses, s.reached_order, a.card_no,
-                   case when s.season_id = @season then 1 +
-                       (select count(*)::int from ladder_standings r where r.season_id = @season and r.rating > s.rating) +
+                   case when s.season_id = @season and exists (
+                       select 1 from match_result_players eligible_player
+                       join match_results eligible_result on eligible_result.match_id = eligible_player.match_id
+                       where eligible_player.player_id = p.player_id
+                         and eligible_result.mode = 'ranked'
+                         and eligible_result.voided = false
+                         and eligible_player.rating_change->>'season' = @season
+                   ) then 1 +
+                       (select count(*)::int from ladder_standings r
+                        where r.season_id = @season and r.rating > s.rating
+                          and exists (
+                              select 1 from match_result_players eligible_player
+                              join match_results eligible_result on eligible_result.match_id = eligible_player.match_id
+                              where eligible_player.player_id = r.player_id
+                                and eligible_result.mode = 'ranked'
+                                and eligible_result.voided = false
+                                and eligible_player.rating_change->>'season' = @season
+                          )) +
                        (select count(*)::int from ladder_standings r where r.season_id = @season
-                            and r.rating = s.rating and r.reached_order < s.reached_order) end, p.player_id
+                            and r.rating = s.rating and {LadderRules.StandingTiePrecedesSql}
+                            and exists (
+                                select 1 from match_result_players eligible_player
+                                join match_results eligible_result on eligible_result.match_id = eligible_player.match_id
+                                where eligible_player.player_id = r.player_id
+                                  and eligible_result.mode = 'ranked'
+                                  and eligible_result.voided = false
+                                  and eligible_player.rating_change->>'season' = @season
+                            )) end, p.player_id
             from unnest(@players) as p(player_id)
             left join lateral (
                 select season_id, rating, games, wins, losses, reached_order
@@ -263,7 +339,7 @@ public sealed partial class PostgresMatchResultStore
     }
 
     private static async Task SaveStandingAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        LadderStanding standing, CancellationToken cancellationToken)
+        LadderStanding standing, CancellationToken cancellationToken, bool preserveReachedOrder = false)
     {
         const string sql = """
             insert into ladder_standings (season_id, player_id, rating, games, wins, losses, reached_order)
@@ -273,13 +349,21 @@ public sealed partial class PostgresMatchResultStore
                 reached_order = case when ladder_standings.rating = excluded.rating
                     then ladder_standings.reached_order else excluded.reached_order end;
             """;
-        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        const string preserveOrderSql = """
+            insert into ladder_standings (season_id, player_id, rating, games, wins, losses, reached_order)
+            values (@season, @player, @rating, @games, @wins, @losses, @reached_order)
+            on conflict (season_id, player_id) do update
+            set rating = excluded.rating, games = excluded.games, wins = excluded.wins, losses = excluded.losses,
+                reached_order = ladder_standings.reached_order;
+            """;
+        await using var command = new NpgsqlCommand(preserveReachedOrder ? preserveOrderSql : sql, connection, transaction);
         command.Parameters.AddWithValue("season", standing.Season);
         command.Parameters.AddWithValue("player", standing.PlayerId);
         command.Parameters.AddWithValue("rating", standing.Rating);
         command.Parameters.AddWithValue("games", standing.Games);
         command.Parameters.AddWithValue("wins", standing.Wins);
         command.Parameters.AddWithValue("losses", standing.Losses);
+        if (preserveReachedOrder) command.Parameters.AddWithValue("reached_order", standing.ReachedOrder);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 }

@@ -51,11 +51,44 @@ public sealed class AntiBoostTests
         Assert.Equal(0, (await store.GetStandingAsync("2026-12", "alice", default)).Rating - LadderRules.StartingRating);
         Assert.Equal(0, (await store.GetStandingAsync("2026-12", "bob", default)).Rating - LadderRules.StartingRating);
         Assert.Equal(0, (await store.GetStandingAsync("2026-12", "alice", default)).Games);
+        Assert.Null((await store.GetStandingAsync("2026-12", "alice", default)).Rank);
         Assert.Empty(await store.ListLeaderboardAsync(10, default));
+        Assert.Empty((await store.GetLadderAsync(LadderRules.SeasonAt(clock.GetUtcNow()), 10, null, default)).Entries);
+        Assert.Equal(new PlayerMatchStatsRecord("alice", 0, 0, 0, 0),
+            await store.GetPlayerMatchStatsAsync("alice", default));
+        Assert.Empty(await store.ListPlayerLegendsAsync("alice", default));
         Assert.True(Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default)).Voided);
         var auditRow = Assert.Single(await audit.ListAsync(10, default));
         Assert.Equal(("void-match", "admin", match.RoomId, "verified report"),
             (auditRow.Action, auditRow.Actor, auditRow.Target, auditRow.Reason));
+    }
+
+    [Fact]
+    public async Task VoidingADrawDoesNotAddLossesOrChangeTieOrder()
+    {
+        var store = new InMemoryMatchResultStore();
+        var now = DateTimeOffset.Parse("2026-12-13T00:00:00Z");
+        await store.RecordFinalMatchResultAsync(new("draw-ab",
+            [new("alice", "P1", 1, false), new("bob", "P2", 1, false)], null, now,
+            MatchModes.Ranked), default);
+        await store.RecordFinalMatchResultAsync(new("draw-ac",
+            [new("alice", "P1", 1, false), new("carol", "P2", 1, false)], null, now.AddSeconds(1),
+            MatchModes.Ranked), default);
+        var before = (await store.GetLadderAsync(LadderRules.SeasonAt(now), 10, null, default)).Entries
+            .Select(entry => entry.PlayerId).ToArray();
+        Assert.Equal(new[] { "alice", "bob", "carol" }, before);
+
+        Assert.True(await store.VoidMatchAsync("draw-ab", "report", "admin", default));
+        var bob = await store.GetStandingAsync("2026-12", "bob", default);
+        Assert.Equal((0, 0, 0), (bob.Games, bob.Wins, bob.Losses));
+        var alice = await store.GetStandingAsync("2026-12", "alice", default);
+        var carol = await store.GetStandingAsync("2026-12", "carol", default);
+        Assert.Equal((1, 0, 0, 1), (alice.Games, alice.Wins, alice.Losses, alice.Rank));
+        Assert.Equal((1, 0, 0, 2), (carol.Games, carol.Wins, carol.Losses, carol.Rank));
+        Assert.Null(bob.Rank);
+        var after = (await store.GetLadderAsync(LadderRules.SeasonAt(now), 10, null, default)).Entries
+            .Select(entry => entry.PlayerId).ToArray();
+        Assert.Equal(new[] { "alice", "carol" }, after);
     }
 
     [Fact]
