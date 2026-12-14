@@ -162,8 +162,25 @@ public sealed partial class SealedSubmittedOpeningTests
             }
             await OpenCurrentGame(run, 3);
             var game = run.Live.SnapshotFor("alice").Series!.GameNumber;
+            if (game == 1)
+            {
+                var first = run.State.TurnPlayerId;
+                var second = run.State.OpeningSecondActionPlayerId!;
+                await run.Act(first, new MulliganCommand([]));
+                await run.Act(second, new MulliganCommand([]));
+                await run.Act(first, new EndTurnCommand());
+            }
             var ended = await run.Act(loser, new SurrenderCommand());
             var series = ended.Snapshots["alice"].Series!;
+            var summaries = ended.Snapshots["alice"].GameSummaries!;
+            Assert.Equal(Enumerable.Range(1, game), summaries.Select(summary => summary.GameNumber));
+            Assert.Equal(2, summaries[0].TurnCount);
+            Assert.All(summaries[0].Players.Values, stats => Assert.True(stats.CardsDrawn > 0));
+            if (game > 1)
+            {
+                Assert.Equal(1, summaries[^1].TurnCount);
+                Assert.All(summaries[^1].Players.Values, stats => Assert.Equal(new GamePlayerStatsDto(0, 0, 0, 0), stats));
+            }
             Assert.Equal(originalPools, MatchStateHasher.HashValue(run.State.PlayerSealedPools));
             Assert.Single(ended.Events, item => item.Kind == "SERIES_GAME_COMPLETED");
             var terminal = Assert.IsType<CompletedSeriesGame>(ended.State.LastCompletedSeriesGame);
@@ -193,6 +210,11 @@ public sealed partial class SealedSubmittedOpeningTests
                 Assert.Single(ended.Events, item => item.Kind == "MATCH_WON");
             }
             await run.Cold();
+            var summaryHash = MatchStateHasher.HashValue(summaries);
+            Assert.Equal(summaryHash, MatchStateHasher.HashValue(run.Live.SnapshotFor("alice").GameSummaries));
+            Assert.Equal(summaryHash, MatchStateHasher.HashValue(run.Live.SnapshotFor("bob").GameSummaries));
+            Assert.Equal(summaryHash, MatchStateHasher.HashValue(MatchReplayRedactor
+                .BuildSpectatorFrame(run.Journal.Entries[^1]).SpectatorSnapshot.GameSummaries));
         }
     }
 
