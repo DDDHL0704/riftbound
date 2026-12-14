@@ -18,7 +18,12 @@ public sealed record MatchResultRecord(
     string? WinnerPlayerId,
     DateTimeOffset FinishedAtUtc,
     string? Mode = null,
-    string? FinishReason = null)
+    string? FinishReason = null,
+    string? RatingSuppressedReason = null,
+    bool Voided = false,
+    string? VoidReason = null,
+    string? VoidedBy = null,
+    DateTimeOffset? VoidedAtUtc = null)
 {
     // Used only by the first result write. Public results contain no private deck lists.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -217,6 +222,9 @@ public interface IMatchResultStore
         CancellationToken cancellationToken);
 
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+    ValueTask<bool> VoidMatchAsync(string roomId, string reason, string actor, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(false);
 }
 
 public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadderStore, ILegendStatsStore
@@ -262,7 +270,8 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
     public ValueTask<IReadOnlyList<PlayerLegendDto>> ListPlayerLegendsAsync(string playerId, CancellationToken cancellationToken)
     {
         var normalized = NormalizeRequired(playerId, nameof(playerId));
-        var entries = resultsByRoom.Values.SelectMany(result => result.Players)
+        var entries = resultsByRoom.Values.Where(result => !result.Voided)
+            .SelectMany(result => result.Players)
             .Where(player => player.PlayerId == normalized && player.LegendCardNo is not null)
             .GroupBy(player => player.LegendCardNo!, StringComparer.Ordinal)
             .Select(group => new PlayerLegendDto(group.Key, group.Count(), group.Count(player => player.Won),
@@ -284,7 +293,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
         CancellationToken cancellationToken)
     {
         var normalizedPlayerId = NormalizeRequired(playerId, nameof(playerId));
-        var playerResults = resultsByRoom.Values
+        var playerResults = resultsByRoom.Values.Where(result => !result.Voided)
             .SelectMany(result => result.Players)
             .Where(player => string.Equals(player.PlayerId, normalizedPlayerId, StringComparison.Ordinal))
             .ToArray();
@@ -304,7 +313,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
         CancellationToken cancellationToken)
     {
         var safeLimit = Math.Clamp(limit, 1, 100);
-        var entries = resultsByRoom.Values
+        var entries = resultsByRoom.Values.Where(result => !result.Voided)
             .SelectMany(result => result.Players)
             .GroupBy(player => player.PlayerId, StringComparer.Ordinal)
             .Select(group =>
@@ -376,6 +385,40 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
             RenamePublications(oldPlayerId, newPlayerId);
         }
         return ValueTask.CompletedTask;
+    }
+
+    public ValueTask<bool> VoidMatchAsync(string roomId, string reason, string actor, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (ladderGate)
+        {
+            roomId = NormalizeRequired(roomId, nameof(roomId));
+            if (!resultsByRoom.TryGetValue(roomId, out var result) || result.Mode != MatchModes.Ranked)
+                return ValueTask.FromResult(false);
+            if (result.Voided) return ValueTask.FromResult(true);
+            foreach (var player in result.Players)
+            {
+                if (player.RatingChange is not { } change) continue;
+                var season = change.Season;
+                var standing = FindStanding(season, player.PlayerId);
+                standings[(season, player.PlayerId)] = standing with
+                {
+                    Rating = standing.Rating - change.Delta,
+                    Games = Math.Max(0, standing.Games - 1),
+                    Wins = Math.Max(0, standing.Wins - (player.Won ? 1 : 0)),
+                    Losses = Math.Max(0, standing.Losses - (result.WinnerPlayerId is not null && !player.Won ? 1 : 0))
+                };
+            }
+            resultsByRoom[roomId] = result with
+            {
+                Voided = true,
+                VoidReason = reason,
+                VoidedBy = actor,
+                VoidedAtUtc = DateTimeOffset.UtcNow,
+                RatingSuppressedReason = "MATCH_VOIDED",
+            };
+            return ValueTask.FromResult(true);
+        }
     }
 
     private static MatchResultRecord NormalizeResult(MatchResultRecord result)

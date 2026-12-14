@@ -17781,6 +17781,7 @@ public sealed partial class GameHubJoinTests
         IAnnouncementStore? announcements = null,
         RankedMatchClock? rankedClock = null,
         InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null,
+        IAdminAuditStore? adminAudit = null,
         CancellationToken connectionAborted = default)
     {
         clients.EventViewer = authenticatedHandle?.Trim();
@@ -17806,7 +17807,8 @@ public sealed partial class GameHubJoinTests
             accountDeckStore: accountDeckStore,
             announcements: announcements,
             rankedClock: rankedClock,
-            antiCheatRateLimiter: antiCheatRateLimiter)
+            antiCheatRateLimiter: antiCheatRateLimiter,
+            adminAudit: adminAudit)
         {
             Clients = clients,
             Groups = groups,

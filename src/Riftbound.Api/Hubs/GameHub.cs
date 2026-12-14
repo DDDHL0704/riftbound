@@ -81,7 +81,8 @@ public sealed partial class GameHub(
     IAnnouncementStore? announcements = null,
     RankedMatchClock? rankedClock = null,
     InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null,
-    IDeckPlazaStore? deckPlaza = null) : Hub<IGameClient>
+    IDeckPlazaStore? deckPlaza = null,
+    IAdminAuditStore? adminAudit = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
 
@@ -89,6 +90,7 @@ public sealed partial class GameHub(
     private const string SignedInItemKey = "riftbound:signedIn";
     private const string JoinedRoomItemKey = "riftbound:joinedRoom";
     private const string DeckAccountItemKey = "riftbound:deckAccount";
+    private const string OpponentUnavailable = "OPPONENT_UNAVAILABLE";
     private const string RegisteredAccountItemKey = "riftbound:registeredAccount";
     private static readonly JsonSerializerOptions ReportPromptJsonOptions = CreateReportPromptJsonOptions();
     private static readonly RoomChat DefaultRoomChat = new(TimeProvider.System);
@@ -222,11 +224,33 @@ public sealed partial class GameHub(
         return new(status == PlayerIdentityStatus.Verified, result);
     }
 
-    public Task<PasswordChangeResult> AdminBan(string handle, string reason) => SetBan(handle, true, reason);
+    public Task<PasswordChangeResult> AdminBan(string handle, string reason) => SetBan(handle, true, reason, null);
 
-    public Task<PasswordChangeResult> AdminUnban(string handle) => SetBan(handle, false, null);
+    public Task<PasswordChangeResult> AdminBanPlayer(string handle, string reason, long? untilUnixMs) =>
+        SetBan(handle, true, reason, untilUnixMs);
 
-    private async Task<PasswordChangeResult> SetBan(string handle, bool banned, string? reason)
+    public Task<PasswordChangeResult> AdminUnban(string handle) => SetBan(handle, false, null, null);
+
+    public Task<PasswordChangeResult> AdminUnbanPlayer(string handle) => SetBan(handle, false, null, null);
+
+    public async Task<AdminResultDto<IReadOnlyList<AdminBanDto>>> AdminListBans()
+    {
+        if (!IsAdmin() || playerIdentityStore is null)
+        {
+            LogAdmin("list-bans", "all", ErrorCodes.AdminOnly);
+            return new(false, null, ErrorCodes.AdminOnly);
+        }
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        var bans = (await playerIdentityStore.ListAsync([], Context.ConnectionAborted).ConfigureAwait(false))
+            .Where(account => PlayerIdentityService.IsBanActive(account, now))
+            .Select(account => new AdminBanDto(account.Handle, true, account.BanReason,
+                account.BanUntilUtc?.ToUnixTimeMilliseconds(), account.BanSetBy))
+            .ToArray();
+        LogAdmin("list-bans", "all", "ok");
+        return new(true, bans);
+    }
+
+    private async Task<PasswordChangeResult> SetBan(string handle, bool banned, string? reason, long? untilUnixMs)
     {
         var normalizedHandle = PlayerIdentityService.NormalizeHandle(handle);
         var action = banned ? "ban" : "unban";
@@ -242,6 +266,22 @@ public sealed partial class GameHub(
             return new(false, PlayerIdentityStatus.UnknownHandle.ToString());
         }
 
+        DateTimeOffset? untilUtc = null;
+        if (banned && untilUnixMs is { } expiryMs)
+        {
+            try { untilUtc = DateTimeOffset.FromUnixTimeMilliseconds(expiryMs); }
+            catch (ArgumentOutOfRangeException)
+            {
+                LogAdmin(action, normalizedHandle, ErrorCodes.InvalidPayload);
+                return new(false, ErrorCodes.InvalidPayload);
+            }
+        }
+        if (banned && untilUtc is { } expiry && expiry <= (clock ?? TimeProvider.System).GetUtcNow())
+        {
+            LogAdmin(action, normalizedHandle, ErrorCodes.InvalidPayload);
+            return new(false, ErrorCodes.InvalidPayload);
+        }
+
         using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, normalizedHandle);
         if (!IsAdmin())
         {
@@ -249,16 +289,110 @@ public sealed partial class GameHub(
             return new(false, ErrorCodes.AdminOnly);
         }
 
+        var actor = (string)Context.Items[AuthenticatedHandleItemKey]!;
         var status = await playerIdentityStore.SetBannedAsync(
-            normalizedHandle, banned, banned ? reason : null, Context.ConnectionAborted);
+            normalizedHandle, banned, banned ? reason : null, Context.ConnectionAborted, banned ? untilUtc : null, actor);
         if (status == PlayerIdentityStatus.Verified && banned)
         {
             var disconnected = await ClearQueuesAndRevokeAsync(normalizedHandle);
-            operation.Dispose();
-            await KickConnectionsAsync(normalizedHandle, reason ?? "账号已被封禁。", disconnected);
+            List<(RoomClosedDto Closure, IReadOnlyList<string> Players)> closedRooms;
+            try
+            {
+                closedRooms = await CloseUnstartedRankedRoomsAsync(normalizedHandle);
+            }
+            finally
+            {
+                operation.Dispose();
+                await KickConnectionsAsync(normalizedHandle, "账号已被封禁。", disconnected);
+            }
+            foreach (var (closure, players) in closedRooms)
+            {
+                var inRoom = playerConnections?.ConnectionIdsInRoom(closure.RoomId) ?? [];
+                var others = players.Where(player => player != normalizedHandle)
+                    .SelectMany(player => playerConnections?.ConnectionIdsFor(player) ?? [])
+                    .Except(inRoom).ToArray();
+                await PublishRoomClosedAsync(Clients, playerConnections, publicMatches, socialLobby, players, closure);
+                if (others.Length > 0) await Clients.Clients(others).RoomClosed(closure);
+            }
         }
-        LogAdmin(action, normalizedHandle, status.ToString());
+        if (status == PlayerIdentityStatus.Verified && adminAudit is not null)
+        {
+            await adminAudit.RecordAsync(action, actor, normalizedHandle,
+                banned ? $"{reason ?? string.Empty}; untilUtc={untilUtc?.ToUniversalTime():O}" : "管理员解除封禁",
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        LogAdmin(action, normalizedHandle, $"{status}; reason={reason ?? string.Empty}; untilUtc={untilUtc?.ToUniversalTime():O}");
         return new(status == PlayerIdentityStatus.Verified, status.ToString());
+    }
+
+    // The banned account is still locked, so a pairing or Ready cannot commit for it here.
+    private async Task<List<(RoomClosedDto Closure, IReadOnlyList<string> Players)>> CloseUnstartedRankedRoomsAsync(
+        string handle)
+    {
+        var live = await sessions.ListAdminMatchesAsync(CancellationToken.None);
+        var waiting = live.Where(room => room is { Mode: MatchModes.Ranked, Status: MatchStatuses.Seating }
+                && room.Players.Contains(handle, StringComparer.Ordinal))
+            .ToDictionary(room => room.RoomId, room => room.Players, StringComparer.Ordinal);
+        if (developmentMatchStore is not null && waiting.Count == 0)
+        {
+            var saved = await developmentMatchStore.ListUnfinishedForPlayerAsync(handle, CancellationToken.None);
+            foreach (var room in saved.Where(room => room is { IsRanked: true, Status: MatchStatuses.Seating }))
+                waiting.TryAdd(room.RoomId, room.Players.Select(player => player.PlayerId).ToArray());
+        }
+
+        var closed = new List<(RoomClosedDto, IReadOnlyList<string>)>();
+        foreach (var (roomId, players) in waiting)
+        {
+            using var room = await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId);
+            if (developmentMatchStore is null
+                && await sessions.FindAsync(roomId, CancellationToken.None) is not { Status: MatchStatuses.Seating })
+                continue;
+
+            var outcome = await sessions.CloseUnfinishedRoomAsync(roomId,
+                token => developmentMatchStore?.CloseUnstartedRankedAsync(roomId, OpponentUnavailable, token)
+                    ?? ValueTask.FromResult(true), CancellationToken.None);
+            if (outcome != DevelopmentMatchRemoval.Removed) continue;
+
+            rankedClock?.ForgetRoom(roomId);
+            LogAdmin("close-unstarted-ranked", roomId, $"player={handle}, reason={OpponentUnavailable}");
+            closed.Add((new RoomClosedDto(roomId, "对手无法参加，这场排位已关闭。")
+                { ReasonCode = OpponentUnavailable }, players));
+        }
+        return closed;
+    }
+
+    public async Task<AdminResultDto<AdminVoidMatchDto>> AdminVoidMatch(string roomId, string reason)
+    {
+        var normalizedRoom = (roomId ?? string.Empty).Trim().ToUpperInvariant();
+        var normalizedReason = (reason ?? string.Empty).Trim();
+        if (!IsAdmin())
+        {
+            LogAdmin("void-match", normalizedRoom, ErrorCodes.AdminOnly);
+            return new(false, null, ErrorCodes.AdminOnly);
+        }
+        if (normalizedRoom.Length == 0 || normalizedReason.Length is < 1 or > 500 || matchResultStore is null)
+        {
+            LogAdmin("void-match", normalizedRoom, ErrorCodes.InvalidPayload);
+            return new(false, null, ErrorCodes.InvalidPayload);
+        }
+        var actor = (string)Context.Items[AuthenticatedHandleItemKey]!;
+        var voided = await matchResultStore.VoidMatchAsync(normalizedRoom, normalizedReason, actor,
+            Context.ConnectionAborted).ConfigureAwait(false);
+        if (!voided)
+        {
+            LogAdmin("void-match", normalizedRoom, ErrorCodes.MatchNotFound);
+            return new(false, null, ErrorCodes.MatchNotFound);
+        }
+        if (adminAudit is not null)
+            await adminAudit.RecordAsync("void-match", actor, normalizedRoom, normalizedReason, CancellationToken.None)
+                .ConfigureAwait(false);
+        var record = await matchResultStore.GetMatchResultAsync(normalizedRoom, CancellationToken.None).ConfigureAwait(false);
+        var value = record is { Voided: true }
+            ? new AdminVoidMatchDto(record.RoomId, record.VoidReason ?? normalizedReason, record.VoidedBy ?? actor,
+                record.VoidedAtUtc ?? (clock ?? TimeProvider.System).GetUtcNow())
+            : null;
+        LogAdmin("void-match", normalizedRoom, $"ok; reason={normalizedReason}");
+        return new(value is not null, value, value is null ? ErrorCodes.MatchNotFound : null);
     }
 
     private async Task<PasswordChangeResult> AdminKeyChange(string handle, string key)
@@ -690,9 +824,6 @@ public sealed partial class GameHub(
         identityResultCompleted?.Invoke(result);
         var registered = result.Authenticated && (socialLobby is not null || accountDeckStore is not null)
             && await playerIdentity.IsRegisteredAsync(result.NormalizedHandle, Context.ConnectionAborted);
-        var reason = result.Status == PlayerIdentityStatus.Banned && playerIdentityStore is not null
-            ? (await playerIdentityStore.FindAsync(result.NormalizedHandle, Context.ConnectionAborted))?.BanReason
-            : null;
         if (result.Authenticated)
         {
             Context.Items[AuthenticatedHandleItemKey] = result.NormalizedHandle;
@@ -707,7 +838,9 @@ public sealed partial class GameHub(
 
         return new AuthResultDto(result.Authenticated, result.Status.ToString(), result.NormalizedHandle)
         {
-            BanReason = reason
+            BanUntilUnixMs = result.Status == PlayerIdentityStatus.Banned && playerIdentityStore is not null
+                ? (await playerIdentityStore.FindAsync(result.NormalizedHandle, Context.ConnectionAborted))?.BanUntilUtc?.ToUnixTimeMilliseconds()
+                : null
         };
     }
 
@@ -1004,6 +1137,22 @@ public sealed partial class GameHub(
             var result = RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.InvalidDeck, deckError!);
             await SendMatchmakingError(normalizedPlayerId, result);
             return result;
+        }
+
+        if (ranked && matchResultStore is not null)
+        {
+            var stats = await matchResultStore.GetPlayerMatchStatsAsync(normalizedPlayerId, Context.ConnectionAborted);
+            var remaining = Math.Max(0, 3 - stats.TotalMatches);
+            if (remaining > 0)
+            {
+                var busy = await sessions.FindActiveRoomForPlayerAsync(normalizedPlayerId, Context.ConnectionAborted) is not null;
+                var locked = busy
+                    ? RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.PlayerBusy, "请先离开当前房间。")
+                    : RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.RankedLocked,
+                        $"完成 {remaining} 局对局后即可参加排位。") with { MatchesRemaining = remaining };
+                await SendMatchmakingError(normalizedPlayerId, locked);
+                return locked;
+            }
         }
 
         await Groups.AddToGroupAsync(

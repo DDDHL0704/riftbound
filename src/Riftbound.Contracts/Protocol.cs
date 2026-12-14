@@ -149,6 +149,8 @@ public static class ErrorCodes
     public const string RateLimited = "RATE_LIMITED";
     public const string ServerBusy = "SERVER_BUSY";
     public const string PlayerInMatch = "PLAYER_IN_MATCH";
+    public const string RankedLocked = "RANKED_LOCKED";
+    public const string MatchVoided = "MATCH_VOIDED";
 }
 
 public static class CommandTypes
@@ -205,6 +207,9 @@ public sealed record AuthResultDto(
     public string? BanReason { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? BanUntilUnixMs { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RetryAfterSeconds { get; init; }
 }
 
@@ -218,6 +223,8 @@ public sealed record RoomClosedDto(string RoomId, string Reason)
 public sealed record AdminPlayerDto(string Handle, DateTimeOffset RegisteredAtUtc, bool Online, bool Banned, string? BanReason, string? InMatchRoomId);
 public sealed record AdminMatchDto(string RoomId, string Mode, IReadOnlyList<string> Players, string Status, DateTimeOffset CreatedAtUtc, long EventSequence);
 public sealed record AdminStatsDto(int ActiveMatches, int MaxActiveMatches, int OnlinePlayers);
+public sealed record AdminBanDto(string Handle, bool Banned, string? Reason, long? UntilUnixMs, string? BannedBy);
+public sealed record AdminVoidMatchDto(string RoomId, string Reason, string? VoidedBy, DateTimeOffset VoidedAtUtc);
 public sealed record AdminResultDto<T>(bool Success, T? Value, string? ErrorCode = null);
 public sealed record PasswordChangeResult(bool Accepted, string Status);
 public sealed record ReportReceiptDto(bool Accepted, long? ReportId, string? ErrorCode = null, string? Message = null);
@@ -232,7 +239,8 @@ public sealed record MatchmakingStatusDto(
     string? OpponentPlayerId = null,
     PlayerSessionDto? PlayerSession = null,
     string? ErrorCode = null,
-    string? Message = null);
+    string? Message = null,
+    int? MatchesRemaining = null);
 
 public sealed record PublicMatchDto(
     string RoomId,
@@ -263,7 +271,11 @@ public sealed record LadderEntryDto(
 public sealed record LadderDto(LadderSeasonDto Season, IReadOnlyList<LadderEntryDto> Entries, LadderEntryDto? Me);
 
 public sealed record RatingChangeDto(
-    string RoomId, string PlayerId, int Before, int After, int Delta, string TierBefore, string TierAfter, string Season);
+    string RoomId, string PlayerId, int Before, int After, int Delta, string TierBefore, string TierAfter, string Season)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SuppressedReason { get; init; }
+}
 
 public sealed record PlayerSeasonDto(string Id, int Wins, int Losses, double WinRate);
 
@@ -291,6 +303,12 @@ public sealed record PlayerMatchDto(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FinishReason { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RatingSuppressedReason { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Voided { get; init; }
 }
 
 public sealed record PlayerLegendDto(string LegendCardNo, int Matches, int Wins, double WinRate);

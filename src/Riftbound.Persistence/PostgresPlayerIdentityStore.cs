@@ -5,8 +5,9 @@ using Riftbound.Engine;
 
 namespace Riftbound.Persistence;
 
-public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : IPlayerIdentityStore
+public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, TimeProvider? timeProvider = null) : IPlayerIdentityStore
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     public async ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -68,11 +69,31 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
     public async ValueTask<PlayerIdentityStatus> ChangeKeyAsync(string handle, string oldHash, string newHash, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand("update player_identity set key_hash=@new where handle=@handle and key_hash=@old and not banned", connection);
-        command.Parameters.AddWithValue("handle", handle);
-        command.Parameters.AddWithValue("new", newHash);
-        command.Parameters.AddWithValue("old", oldHash);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.WrongKey;
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        string hash;
+        bool banned;
+        DateTimeOffset? until;
+        await using (var account = new NpgsqlCommand(
+            "select key_hash, banned, ban_until_utc from player_identity where handle=@handle for update",
+            connection, transaction))
+        {
+            account.Parameters.AddWithValue("handle", handle);
+            await using var reader = await account.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                return PlayerIdentityStatus.WrongKey;
+            hash = reader.GetString(0);
+            banned = reader.GetBoolean(1);
+            until = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2);
+        }
+        if (hash != oldHash || PlayerIdentityService.IsBanActive(banned, until, clock.GetUtcNow()))
+            return PlayerIdentityStatus.WrongKey;
+        await using var update = new NpgsqlCommand(
+            "update player_identity set key_hash=@new where handle=@handle", connection, transaction);
+        update.Parameters.AddWithValue("handle", handle);
+        update.Parameters.AddWithValue("new", newHash);
+        await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return PlayerIdentityStatus.Verified;
     }
 
     public async ValueTask<PlayerIdentityStatus> RenameAsync(string handle, string newHandle, CancellationToken cancellationToken)
@@ -168,34 +189,36 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
         }
     }
 
-    public async ValueTask<PlayerIdentityStatus> SetBannedAsync(string handle, bool banned, string? reason, CancellationToken cancellationToken)
+    public async ValueTask<PlayerIdentityStatus> SetBannedAsync(string handle, bool banned, string? reason,
+        CancellationToken cancellationToken, DateTimeOffset? untilUtc = null, string? actor = null)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand("update player_identity set banned=@banned, ban_reason=@reason where handle=@handle", connection);
+        await using var command = new NpgsqlCommand("update player_identity set banned=@banned, ban_reason=@reason, ban_until_utc=@until, ban_set_by=@actor where handle=@handle", connection);
         command.Parameters.AddWithValue("handle", handle);
         command.Parameters.AddWithValue("banned", banned);
         command.Parameters.AddWithValue("reason", NpgsqlDbType.Text, (object?)reason ?? DBNull.Value);
+        command.Parameters.AddWithValue("until", NpgsqlDbType.TimestampTz, (object?)untilUtc?.ToUniversalTime() ?? DBNull.Value);
+        command.Parameters.AddWithValue("actor", NpgsqlDbType.Text, (object?)actor ?? DBNull.Value);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.UnknownHandle;
     }
 
     public async ValueTask<IReadOnlyList<PlayerIdentityRecord>> ListAsync(string[] onlineHandles, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        const string sql = "select handle, claimed_at, banned, ban_reason, key_salt_handle from player_identity where is_registered order by case when handle = any(@online) then 0 else 1 end, handle";
+        const string sql = "select handle, claimed_at, banned, ban_reason, key_salt_handle, ban_until_utc, ban_set_by from player_identity where is_registered order by case when handle = any(@online) then 0 else 1 end, handle";
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("online", onlineHandles);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var accounts = new List<PlayerIdentityRecord>();
         while (await reader.ReadAsync(cancellationToken))
-            accounts.Add(new(reader.GetString(0), reader.GetFieldValue<DateTimeOffset>(1), reader.GetBoolean(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? reader.GetString(0) : reader.GetString(4)));
+            accounts.Add(ReadAccount(reader));
         return accounts;
     }
 
     public async ValueTask<PlayerIdentityRecord?> FindAsync(string handle, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand("select handle, claimed_at, banned, ban_reason, key_salt_handle from player_identity where handle=@handle", connection);
+        await using var command = new NpgsqlCommand("select handle, claimed_at, banned, ban_reason, key_salt_handle, ban_until_utc, ban_set_by from player_identity where handle=@handle", connection);
         command.Parameters.AddWithValue("handle", handle);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? ReadAccount(reader) : null;
@@ -233,22 +256,31 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
-    private static async Task<PlayerIdentityStatus> CheckAsync(NpgsqlConnection connection, string handle, string keyHash,
+    private async Task<PlayerIdentityStatus> CheckAsync(NpgsqlConnection connection, string handle, string keyHash,
         CancellationToken cancellationToken, bool accountSignIn = false, NpgsqlTransaction? transaction = null,
         bool lockIdentity = false)
     {
         await using var command = new NpgsqlCommand(
-            "select key_hash, banned, is_registered from player_identity where handle=@handle"
+            "select key_hash, banned, is_registered, ban_until_utc from player_identity where handle=@handle"
                 + (lockIdentity ? " for key share" : string.Empty), connection, transaction);
         command.Parameters.AddWithValue("handle", handle);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return PlayerIdentityStatus.UnknownHandle;
-        if (reader.GetBoolean(1)) return PlayerIdentityStatus.Banned;
+        var until = reader.IsDBNull(3) ? (DateTimeOffset?)null : reader.GetFieldValue<DateTimeOffset>(3);
+        if (PlayerIdentityService.IsBanActive(reader.GetBoolean(1), until, clock.GetUtcNow()))
+            return PlayerIdentityStatus.Banned;
         if (accountSignIn && !reader.IsDBNull(2) && !reader.GetBoolean(2)) return PlayerIdentityStatus.UnknownHandle;
         return reader.GetString(0) == keyHash ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.WrongKey;
     }
 
-    private static PlayerIdentityRecord ReadAccount(NpgsqlDataReader reader) =>
-        new(reader.GetString(0), reader.GetFieldValue<DateTimeOffset>(1), reader.GetBoolean(2),
-            reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? reader.GetString(0) : reader.GetString(4));
+    private PlayerIdentityRecord ReadAccount(NpgsqlDataReader reader)
+    {
+        DateTimeOffset? until = reader.FieldCount > 5 && !reader.IsDBNull(5)
+            ? reader.GetFieldValue<DateTimeOffset>(5) : null;
+        var active = PlayerIdentityService.IsBanActive(reader.GetBoolean(2), until, clock.GetUtcNow());
+        return new(reader.GetString(0), reader.GetFieldValue<DateTimeOffset>(1), active,
+            active && !reader.IsDBNull(3) ? reader.GetString(3) : null,
+            reader.IsDBNull(4) ? reader.GetString(0) : reader.GetString(4), active ? until : null,
+            active && reader.FieldCount > 6 && !reader.IsDBNull(6) ? reader.GetString(6) : null);
+    }
 }
