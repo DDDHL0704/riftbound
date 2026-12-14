@@ -18006,7 +18006,8 @@ public sealed partial class GameHubJoinTests
         Action<WsServerMessage>? forwardPing = null,
         Func<DirectMessageDto, Task>? forwardDirectMessage = null,
         Func<WsServerMessage, Task>? forwardMatchmaking = null,
-        Func<RatingChangeDto, Task>? forwardRating = null) : IGameClient
+        Func<RatingChangeDto, Task>? forwardRating = null,
+        Func<WsServerMessage, Task>? forwardSnapshot = null) : IGameClient
     {
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
@@ -18070,7 +18071,7 @@ public sealed partial class GameHubJoinTests
         public Task Snapshot(WsServerMessage message)
         {
             Snapshots.Add(message);
-            return Task.CompletedTask;
+            return forwardSnapshot?.Invoke(message) ?? Task.CompletedTask;
         }
 
         public Task Prompt(WsServerMessage message)

@@ -155,6 +155,39 @@ public sealed partial class MatchClockTests
         Assert.Empty(fixture.Clients.GroupClient.RoomClosedMessages);
     }
 
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(1, RankedFinishReasons.Timeout)]
+    [InlineData(-1, RankedFinishReasons.Abandoned)]
+    public async Task ActionAndDisconnectDeadlinesCompareByTimeAndVoidAnExactTie(
+        int disconnectOffsetMs, string? expectedReason)
+    {
+        var fixture = await RankedFixture.OpenWithDisconnectOffsetAsync(disconnectOffsetMs);
+        var actor = fixture.Session.ReadRankedClock()!.Clock.RunningPlayerIds.Single();
+        var disconnectedPlayer = fixture.Session.Players.Single(player => player != actor);
+        fixture.Time.Advance(120_000);
+
+        await fixture.Service.CheckAsync(default);
+        await fixture.Service.CheckAsync(default);
+
+        if (expectedReason is null)
+        {
+            Assert.Null(await fixture.Results.GetMatchResultAsync(fixture.Session.RoomId, default));
+            Assert.Equal(RankedFinishReasons.SimultaneousDeadline,
+                Assert.Single(fixture.Clients.GroupClient.RoomClosedMessages).ReasonCode);
+            Assert.Empty(fixture.Clients.GroupClient.Ratings);
+        }
+        else
+        {
+            var result = (await fixture.Results.GetMatchResultAsync(fixture.Session.RoomId, default))!;
+            Assert.Equal(expectedReason, result.FinishReason);
+            Assert.Equal(expectedReason == RankedFinishReasons.Timeout ? disconnectedPlayer : actor,
+                result.WinnerPlayerId);
+            Assert.Equal(2, fixture.Clients.GroupClient.Ratings.Count);
+            Assert.Empty(fixture.Clients.GroupClient.RoomClosedMessages);
+        }
+    }
+
     [Fact]
     public async Task ColdRankedRoomRestartsTheWaitAndDisconnectGraceAndResumesTheSavedTotal()
     {
@@ -198,10 +231,13 @@ public sealed partial class MatchClockTests
         var connections = new PlayerConnections(fixture.Time);
         var store = new RankedRoomsStore(frame.RoomId);
         var restarted = fixture.NewClockService(registry, connections, store);
+        fixture.Time.ReadStepTicks = 1;
 
         Assert.Null(await registry.FindAsync(frame.RoomId, default));
         await restarted.InitializeAsync(default);
         Assert.NotNull(await registry.FindAsync(frame.RoomId, default));
+        var disconnected = restarted.ViewFor((await registry.FindAsync(frame.RoomId, default))!)!.DisconnectedSinceUtc;
+        Assert.Equal(disconnected["alice"], disconnected["bob"]);
         fixture.Time.Advance(119_999);
         await restarted.CheckAsync(default);
         Assert.NotNull(await registry.FindAsync(frame.RoomId, default));
@@ -315,6 +351,50 @@ public sealed partial class MatchClockTests
     }
 
     [Fact]
+    public async Task SlowPresencePushDoesNotHoldTheCheckSlotForAnExpiredDeadline()
+    {
+        var fixture = await RankedFixture.OpenAsync(total: 1800, idle: 20);
+        var snapshotPushStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSnapshotPush = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var snapshotPushReleased = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var snapshotCalls = 0;
+        var client = new GameHubJoinTests.RecordingGameClient(forwardSnapshot: async _ =>
+        {
+            if (Interlocked.Increment(ref snapshotCalls) != 1) return;
+            snapshotPushStarted.TrySetResult();
+            await releaseSnapshotPush.Task;
+            snapshotPushReleased.TrySetResult();
+        });
+        var clients = new GameHubJoinTests.RecordingHubClients(_ => client);
+        var service = fixture.NewClockService(fixture.Registry, fixture.Connections, clients: clients);
+
+        fixture.Connections.Disconnect("alice");
+        try
+        {
+            await service.CheckAsync(default, awaitNotifications: false);
+            await snapshotPushStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            fixture.Time.Advance(20_000);
+            await service.CheckAsync(default, awaitNotifications: false);
+            var result = await WaitForResultAsync(fixture.Results, fixture.Session.RoomId);
+
+            Assert.Equal(RankedFinishReasons.Idle, result.FinishReason);
+            Assert.Single(fixture.Journal.Entries, entry =>
+                entry.Events.Any(gameEvent => gameEvent.Kind == "MATCH_WON"));
+        }
+        finally
+        {
+            releaseSnapshotPush.TrySetResult();
+        }
+
+        await snapshotPushReleased.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await service.CheckAsync(default);
+        Assert.Single(fixture.Journal.Entries, entry =>
+            entry.Events.Any(gameEvent => gameEvent.Kind == "MATCH_WON"));
+        Assert.Equal(2, fixture.Clients.GroupClient.Ratings.Count);
+    }
+
+    [Fact]
     public async Task RankedIdleWaitResetsForTheActorAndIgnoresDuplicateCommands()
     {
         var fixture = await RankedFixture.OpenAsync();
@@ -371,10 +451,10 @@ public sealed partial class MatchClockTests
         public Journal Journal { get; } = new();
         public InMemoryMatchResultStore Results { get; } = new();
         public GameHubJoinTests.RecordingHubClients Clients { get; } = new();
-        public PlayerConnections Connections { get; }
+        public PlayerConnections Connections { get; private set; }
         public InMemoryMatchSessionRegistry Registry { get; }
         public MatchTournamentAdjudicationService Adjudication { get; }
-        public RankedMatchClock Service { get; }
+        public RankedMatchClock Service { get; private set; }
         public MatchSession Session { get; private set; } = null!;
         public ResolutionResult Started { get; private set; } = null!;
 
@@ -402,6 +482,45 @@ public sealed partial class MatchClockTests
             return fixture;
         }
 
+        public static async Task<RankedFixture> OpenWithDisconnectOffsetAsync(int disconnectOffsetMs)
+        {
+            var fixture = new RankedFixture(total: 120, idle: 300);
+            var options = MatchSessionOptions.ForRanked("alice", "bob");
+            fixture.Session = (MatchSession)await fixture.Registry.GetOrCreateAsync("CLOCK-DEADLINE-TIE",
+                options, default);
+            foreach (var player in new[] { "alice", "bob" })
+                fixture.Connections.EnterRoom(player, player, fixture.Session.RoomId);
+
+            var opening = await MatchClockTests.OpenAsync(fixture.Engine, fixture.Time, fixture.Journal,
+                fixture.Session, options.DeckFormat);
+            fixture.Started = opening.Started;
+
+            var actor = opening.Started.State.ActivePlayerId;
+            var disconnectedPlayer = fixture.Session.Players.Single(player => player != actor);
+            var startTimestamp = fixture.Time.GetTimestamp();
+            var startUtc = fixture.Time.GetUtcNow();
+            fixture.Connections = new PlayerConnections(fixture.Time);
+            fixture.Connections.EnterRoom(actor, actor, fixture.Session.RoomId);
+            if (disconnectOffsetMs >= 0)
+            {
+                fixture.Connections.EnterRoom(disconnectedPlayer, disconnectedPlayer, fixture.Session.RoomId);
+                fixture.Connections.WatchRoom(fixture.Session.RoomId, fixture.Session.Players,
+                    TimeSpan.FromMinutes(2));
+                fixture.Time.Advance(disconnectOffsetMs);
+                fixture.Connections.Disconnect(disconnectedPlayer);
+            }
+            else
+                fixture.Connections.WatchRoom(fixture.Session.RoomId, fixture.Session.Players,
+                    TimeSpan.FromMinutes(2), initialDisconnection: new(
+                        startUtc.AddMilliseconds(disconnectOffsetMs),
+                        startTimestamp + (long)(TimeSpan.FromMilliseconds(disconnectOffsetMs).TotalSeconds
+                            * fixture.Time.TimestampFrequency)));
+
+            fixture.Service = fixture.NewClockService(fixture.Registry, fixture.Connections);
+            fixture.Service.ViewFor(fixture.Session);
+            return fixture;
+        }
+
         public InMemoryMatchSessionRegistry ColdRegistry(MatchRecoveryFrame frame) =>
             new(Engine, Journal, new RecoveryStore(frame), NoopMatchPlayerStore.Instance, MatchSessionOptions.Default,
                 timeProvider: Time);
@@ -410,8 +529,9 @@ public sealed partial class MatchClockTests
             await ColdRegistry(frame).GetOrCreateAsync(frame.RoomId, default);
 
         public RankedMatchClock NewClockService(InMemoryMatchSessionRegistry registry, PlayerConnections connections,
-            IDevelopmentMatchStore? store = null) =>
-            new(registry, connections, Time, limits, Adjudication, Clients, NullLogger<RankedMatchClock>.Instance,
+            IDevelopmentMatchStore? store = null, GameHubJoinTests.RecordingHubClients? clients = null) =>
+            new(registry, connections, Time, limits, Adjudication, clients ?? Clients,
+                NullLogger<RankedMatchClock>.Instance,
                 store: store);
     }
 

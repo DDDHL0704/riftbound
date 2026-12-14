@@ -544,6 +544,7 @@ public static class RankedFinishReasons
     public const string Idle = "IDLE";
     public const string Abandoned = "ABANDONED";
     public const string BothDisconnected = "BOTH_DISCONNECTED";
+    public const string SimultaneousDeadline = "SIMULTANEOUS_DEADLINE";
 
     public static bool IsGameLoss(string? reason) => reason is Timeout or Idle or Abandoned;
 }
