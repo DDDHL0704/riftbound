@@ -110,22 +110,29 @@ public sealed partial class GameHubJoinTests
         Assert.True((await admin.SignIn("admin", key)).Authenticated);
 
         var expiry = clock.GetUtcNow().AddMinutes(2);
-        Assert.True((await admin.AdminBanPlayer("alice", "review", expiry)).Accepted);
+        Assert.True((await admin.AdminBanPlayer("alice", "review", expiry.ToUnixTimeMilliseconds())).Accepted);
         var banned = await alice.SignIn("alice", key);
         Assert.False(banned.Authenticated);
         Assert.Equal(PlayerIdentityStatus.Banned.ToString(), banned.Status);
-        Assert.Equal(expiry, banned.BanUntilUtc);
+        Assert.Equal(expiry.ToUnixTimeMilliseconds(), banned.BanUntilUnixMs);
         Assert.Null(banned.BanReason);
         var ban = Assert.Single((await admin.AdminListBans()).Value!);
-        Assert.Equal(("alice", "review", "admin", expiry), (ban.Handle, ban.Reason, ban.BannedBy, ban.UntilUtc));
+        Assert.Equal(("alice", "review", "admin", expiry.ToUnixTimeMilliseconds()), (ban.Handle, ban.Reason, ban.BannedBy, ban.UntilUnixMs));
 
         clock.Advance(TimeSpan.FromMinutes(2));
         Assert.True((await alice.SignIn("alice", key)).Authenticated);
+        Assert.False((await accounts.FindAsync("alice", default))!.Banned);
         Assert.Empty((await admin.AdminListBans()).Value!);
+        ILadderStore avatars = new InMemoryMatchResultStore();
+        Assert.True(await avatars.TrySetAccountAvatarAsync("alice", "OGN-001", key, identity, default));
+        Assert.Equal(PlayerIdentityStatus.Verified,
+            await identity.ChangeKeyAsync("alice", key, "replacement-account-key", default));
+        Assert.False(await identity.VerifyAsync("alice", key, default));
         Assert.True((await admin.AdminUnbanPlayer("alice")).Accepted);
         var entries = await audit.ListAsync(10, default);
         Assert.Equal(new[] { "unban", "ban" }, entries.Select(entry => entry.Action));
         Assert.All(entries, entry => Assert.Equal("admin", entry.Actor));
         Assert.Contains(entries, entry => entry.Reason.Contains("review", StringComparison.Ordinal));
     }
+
 }

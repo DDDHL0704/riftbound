@@ -69,11 +69,31 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
     public async ValueTask<PlayerIdentityStatus> ChangeKeyAsync(string handle, string oldHash, string newHash, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand("update player_identity set key_hash=@new where handle=@handle and key_hash=@old and not banned", connection);
-        command.Parameters.AddWithValue("handle", handle);
-        command.Parameters.AddWithValue("new", newHash);
-        command.Parameters.AddWithValue("old", oldHash);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 1 ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.WrongKey;
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        string hash;
+        bool banned;
+        DateTimeOffset? until;
+        await using (var account = new NpgsqlCommand(
+            "select key_hash, banned, ban_until_utc from player_identity where handle=@handle for update",
+            connection, transaction))
+        {
+            account.Parameters.AddWithValue("handle", handle);
+            await using var reader = await account.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                return PlayerIdentityStatus.WrongKey;
+            hash = reader.GetString(0);
+            banned = reader.GetBoolean(1);
+            until = reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2);
+        }
+        if (hash != oldHash || PlayerIdentityService.IsBanActive(banned, until, clock.GetUtcNow()))
+            return PlayerIdentityStatus.WrongKey;
+        await using var update = new NpgsqlCommand(
+            "update player_identity set key_hash=@new where handle=@handle", connection, transaction);
+        update.Parameters.AddWithValue("handle", handle);
+        update.Parameters.AddWithValue("new", newHash);
+        await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return PlayerIdentityStatus.Verified;
     }
 
     public async ValueTask<PlayerIdentityStatus> RenameAsync(string handle, string newHandle, CancellationToken cancellationToken)
@@ -253,7 +273,8 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         command.Parameters.AddWithValue("handle", handle);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return PlayerIdentityStatus.UnknownHandle;
-        if (reader.GetBoolean(1) && (reader.IsDBNull(3) || reader.GetFieldValue<DateTimeOffset>(3) > clock.GetUtcNow()))
+        var until = reader.IsDBNull(3) ? (DateTimeOffset?)null : reader.GetFieldValue<DateTimeOffset>(3);
+        if (PlayerIdentityService.IsBanActive(reader.GetBoolean(1), until, clock.GetUtcNow()))
             return PlayerIdentityStatus.Banned;
         if (accountSignIn && !reader.IsDBNull(2) && !reader.GetBoolean(2)) return PlayerIdentityStatus.UnknownHandle;
         return reader.GetString(0) == keyHash ? PlayerIdentityStatus.Verified : PlayerIdentityStatus.WrongKey;
@@ -263,7 +284,7 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
     {
         DateTimeOffset? until = reader.FieldCount > 5 && !reader.IsDBNull(5)
             ? reader.GetFieldValue<DateTimeOffset>(5) : null;
-        var active = reader.GetBoolean(2) && (until is null || until > clock.GetUtcNow());
+        var active = PlayerIdentityService.IsBanActive(reader.GetBoolean(2), until, clock.GetUtcNow());
         return new(reader.GetString(0), reader.GetFieldValue<DateTimeOffset>(1), active,
             active && !reader.IsDBNull(3) ? reader.GetString(3) : null,
             reader.IsDBNull(4) ? reader.GetString(0) : reader.GetString(4), active ? until : null,

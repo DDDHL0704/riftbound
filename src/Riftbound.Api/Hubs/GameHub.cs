@@ -218,8 +218,8 @@ public sealed partial class GameHub(
 
     public Task<PasswordChangeResult> AdminBan(string handle, string reason) => SetBan(handle, true, reason, null);
 
-    public Task<PasswordChangeResult> AdminBanPlayer(string handle, string reason, DateTimeOffset? untilUtc) =>
-        SetBan(handle, true, reason, untilUtc);
+    public Task<PasswordChangeResult> AdminBanPlayer(string handle, string reason, long? untilUnixMs) =>
+        SetBan(handle, true, reason, untilUnixMs);
 
     public Task<PasswordChangeResult> AdminUnban(string handle) => SetBan(handle, false, null, null);
 
@@ -234,14 +234,15 @@ public sealed partial class GameHub(
         }
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         var bans = (await playerIdentityStore.ListAsync([], Context.ConnectionAborted).ConfigureAwait(false))
-            .Where(account => account.Banned && (account.BanUntilUtc is null || account.BanUntilUtc > now))
-            .Select(account => new AdminBanDto(account.Handle, true, account.BanReason, account.BanUntilUtc, account.BanSetBy))
+            .Where(account => PlayerIdentityService.IsBanActive(account, now))
+            .Select(account => new AdminBanDto(account.Handle, true, account.BanReason,
+                account.BanUntilUtc?.ToUnixTimeMilliseconds(), account.BanSetBy))
             .ToArray();
         LogAdmin("list-bans", "all", "ok");
         return new(true, bans);
     }
 
-    private async Task<PasswordChangeResult> SetBan(string handle, bool banned, string? reason, DateTimeOffset? untilUtc)
+    private async Task<PasswordChangeResult> SetBan(string handle, bool banned, string? reason, long? untilUnixMs)
     {
         var normalizedHandle = PlayerIdentityService.NormalizeHandle(handle);
         var action = banned ? "ban" : "unban";
@@ -257,6 +258,16 @@ public sealed partial class GameHub(
             return new(false, PlayerIdentityStatus.UnknownHandle.ToString());
         }
 
+        DateTimeOffset? untilUtc = null;
+        if (banned && untilUnixMs is { } expiryMs)
+        {
+            try { untilUtc = DateTimeOffset.FromUnixTimeMilliseconds(expiryMs); }
+            catch (ArgumentOutOfRangeException)
+            {
+                LogAdmin(action, normalizedHandle, ErrorCodes.InvalidPayload);
+                return new(false, ErrorCodes.InvalidPayload);
+            }
+        }
         if (banned && untilUtc is { } expiry && expiry <= (clock ?? TimeProvider.System).GetUtcNow())
         {
             LogAdmin(action, normalizedHandle, ErrorCodes.InvalidPayload);
@@ -712,8 +723,8 @@ public sealed partial class GameHub(
 
         return new AuthResultDto(result.Authenticated, result.Status.ToString(), result.NormalizedHandle)
         {
-            BanUntilUtc = result.Status == PlayerIdentityStatus.Banned && playerIdentityStore is not null
-                ? (await playerIdentityStore.FindAsync(result.NormalizedHandle, Context.ConnectionAborted))?.BanUntilUtc
+            BanUntilUnixMs = result.Status == PlayerIdentityStatus.Banned && playerIdentityStore is not null
+                ? (await playerIdentityStore.FindAsync(result.NormalizedHandle, Context.ConnectionAborted))?.BanUntilUtc?.ToUnixTimeMilliseconds()
                 : null
         };
     }
