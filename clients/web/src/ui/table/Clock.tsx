@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { client } from "../../net/client";
-import type { MatchClock } from "../../game/types";
+import type { MatchClock, RankedClock } from "../../game/types";
 
 // When this tab received each clock, on this machine's monotonic clock. The server's totals hold as of the moment it
 // sent them, so counting on from their arrival keeps a wrong system clock on either side out of the figures; the
@@ -71,16 +71,86 @@ function useReading(clock: MatchClock | null | undefined) {
   };
 }
 
-/** One player's thinking time; brighter while it runs. Nothing before the game's clock starts. */
-export function PlayerTime({ clock, playerId, className, label }: { clock?: MatchClock | null; playerId?: string; className: string; label: string }) {
+const LOW_TOTAL_MS = 3 * 60_000;
+
+/**
+ * One player's thinking time; brighter while it runs. Nothing before the game's clock starts. In a ranked game it
+ * counts down what is left of the player's budget instead: the budget is the remaining time plus the time used, both
+ * from the same capture, so the count runs exactly like the thinking time it mirrors.
+ */
+export function PlayerTime({
+  clock,
+  ranked,
+  playerId,
+  className,
+  label,
+}: {
+  clock?: MatchClock | null;
+  ranked?: RankedClock | null;
+  playerId?: string;
+  className: string;
+  label: string;
+}) {
   const read = useReading(clock);
   if (!read || !clock || !playerId || !(playerId in clock.playerElapsedMs)) return null;
   const on = clock.runningPlayerIds.includes(playerId);
-  const text = clockText(read(playerId, clock.playerElapsedMs[playerId], on));
+  const used = read(playerId, clock.playerElapsedMs[playerId], on);
+  const budget = ranked && playerId in ranked.totalRemainingMs ? ranked.totalRemainingMs[playerId] + clock.playerElapsedMs[playerId] : null;
+  const left = budget === null ? null : budget - used;
+  const text = clockText(left ?? used);
+  const name = left === null ? label : label.replace("用时", "剩余时间");
   return (
-    <span className={`${className}${on ? " is-running" : ""}`} role="timer" aria-label={`${label} ${text}`} title={label}>
+    <span
+      className={`${className}${on ? " is-running" : ""}${left !== null && left < LOW_TOTAL_MS ? " is-low" : ""}`}
+      role="timer"
+      aria-label={`${name} ${text}`}
+      title={name}
+    >
       {text}
     </span>
+  );
+}
+
+const IDLE_WARN_MS = 60_000;
+
+/**
+ * The ranked limits about to run out, over the table: the player's own decision under a minute from an idle loss,
+ * the same for the opponent, and an opponent who dropped, with the time they have to come back. All counted from
+ * when this tab received the snapshot, like the thinking times.
+ */
+export function RankedWarning({ clock, ranked, me, opp }: { clock?: MatchClock | null; ranked?: RankedClock | null; me: string; opp?: string }) {
+  const [, tick] = useState(0);
+  const live = Boolean(clock && ranked);
+  useEffect(() => {
+    if (!live) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 250);
+    return () => window.clearInterval(id);
+  }, [live]);
+  if (!clock || !ranked) return null;
+  const now = performance.now();
+  const since = (playerId: string) => (playerId === client.getState().handle ? ownStop(clock, now) : now) - stamp(clock);
+  const idle = (playerId: string | undefined) => {
+    if (!playerId || !clock.runningPlayerIds.includes(playerId) || !(playerId in ranked.idleRemainingMs)) return null;
+    const left = ranked.idleRemainingMs[playerId] - since(playerId);
+    return left <= IDLE_WARN_MS ? Math.max(0, Math.ceil(left / 1000)) : null;
+  };
+  const gone = opp ? ranked.disconnectedSinceUtc[opp] : undefined;
+  const away = gone ? ranked.disconnectGraceMs - (Date.parse(ranked.asOfUtc) - Date.parse(gone)) - (now - stamp(clock)) : null;
+  const mine = idle(me);
+  const theirs = idle(opp);
+  const text =
+    mine !== null
+      ? `${mine} 秒内不操作判负`
+      : away !== null
+        ? `对手掉线了，${clockText(away)} 内不回来判对手负`
+        : theirs !== null
+          ? `对手 ${theirs} 秒内不操作判负`
+          : null;
+  if (!text) return null;
+  return (
+    <div className={`ranked-warning${mine !== null ? " is-mine" : ""}`} role="timer" aria-live={mine !== null ? "polite" : "off"}>
+      {text}
+    </div>
   );
 }
 
