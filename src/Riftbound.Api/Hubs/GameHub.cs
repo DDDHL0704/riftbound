@@ -641,10 +641,9 @@ public sealed partial class GameHub(
                 }
             }
 
-            var result = await AuthenticateConnectionAsync(handle, authenticate,
-                operation == nameof(Register) && antiCheatRateLimiter is not null
-                    ? identityResult => registration?.Complete(identityResult.Authenticated)
-                    : null);
+            var result = await AuthenticateConnectionAsync(handle, authenticate, signIn: true,
+                identityResultCompleted: registration is null
+                    ? null : identityResult => registration.Complete(identityResult.Authenticated));
             status = result.Status;
             if (operation == nameof(SignIn) && antiCheatRateLimiter is not null
                 && result.Status is (nameof(PlayerIdentityStatus.WrongKey) or nameof(PlayerIdentityStatus.UnknownHandle)))
@@ -660,8 +659,6 @@ public sealed partial class GameHub(
                 }
             }
 
-            if (operation == nameof(SignIn) && result.Authenticated)
-                Context.Items[SignedInItemKey] = true;
             return result;
         }
         finally
@@ -674,7 +671,7 @@ public sealed partial class GameHub(
 
     private async Task<AuthResultDto> AuthenticateConnectionAsync(
         string handle, Func<PlayerIdentityService, CancellationToken, ValueTask<PlayerIdentityResult>> authenticate,
-        Action<PlayerIdentityResult>? identityResultCompleted = null)
+        bool signIn = false, Action<PlayerIdentityResult>? identityResultCompleted = null)
     {
         if (Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var currentHandle)
             && currentHandle is string current
@@ -699,6 +696,7 @@ public sealed partial class GameHub(
         if (result.Authenticated)
         {
             Context.Items[AuthenticatedHandleItemKey] = result.NormalizedHandle;
+            if (signIn) Context.Items[SignedInItemKey] = true;
             if (registered) Context.Items[DeckAccountItemKey] = result.NormalizedHandle;
             playerConnections?.Register(Context.ConnectionId, result.NormalizedHandle, Context.Abort);
         }

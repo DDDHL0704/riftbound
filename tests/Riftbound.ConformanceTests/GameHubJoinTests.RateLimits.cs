@@ -323,15 +323,18 @@ public sealed partial class GameHubJoinTests
         var signOutOpponent = await server.RegisterAsync("bobghost01");
         Assert.Equal(MatchmakingStates.Queued, await QueueAsync(signOutOpponent, "bobghost01"));
         await signOutOpponent.DisposeAsync();
+        await server.WaitForDisconnectAsync("bobghost01", remainingConnections: 0);
         await onlineOnly.DisposeAsync();
 
         var disconnectedWaiter = await server.RegisterAsync("aliceghost2");
         var secondOnlineOnly = await server.SignInAsync("aliceghost2");
         Assert.Equal(MatchmakingStates.Queued, await QueueAsync(disconnectedWaiter, "aliceghost2"));
         await disconnectedWaiter.DisposeAsync();
+        await server.WaitForDisconnectAsync("aliceghost2", remainingConnections: 1);
         var disconnectOpponent = await server.RegisterAsync("bobghost02");
         Assert.Equal(MatchmakingStates.Queued, await QueueAsync(disconnectOpponent, "bobghost02"));
         await disconnectOpponent.DisposeAsync();
+        await server.WaitForDisconnectAsync("bobghost02", remainingConnections: 0);
         await secondOnlineOnly.DisposeAsync();
 
         // A page that never waited may leave without removing the waiting page's membership.
@@ -349,6 +352,7 @@ public sealed partial class GameHubJoinTests
         var disconnectOnlyPage = await server.SignInAsync("alicewait02");
         Assert.Equal(MatchmakingStates.Queued, await QueueAsync(waitingAfterDisconnect, "alicewait02"));
         await disconnectOnlyPage.DisposeAsync();
+        await server.WaitForDisconnectAsync("alicewait02", remainingConnections: 1);
         var disconnectOnlyOpponent = await server.RegisterAsync("bobwait002");
         Assert.Equal(MatchmakingStates.Matched, await QueueAsync(disconnectOnlyOpponent, "bobwait002"));
         Assert.Equal(MatchmakingStates.Matched, await waitingAfterDisconnect.WaitForMatchAsync());
@@ -361,6 +365,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(MatchmakingStates.Queued, await QueueAsync(firstWaiter, "aliceboth1"));
         Assert.Equal(MatchmakingStates.Queued, await QueueAsync(secondWaiter, "aliceboth1"));
         await firstWaiter.DisposeAsync();
+        await server.WaitForDisconnectAsync("aliceboth1", remainingConnections: 1);
         var bothWaitingOpponent = await server.RegisterAsync("bobboth001");
         Assert.Equal(MatchmakingStates.Matched, await QueueAsync(bothWaitingOpponent, "bobboth001"));
         Assert.Equal(MatchmakingStates.Matched, await secondWaiter.WaitForMatchAsync());
@@ -374,6 +379,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(MatchmakingStates.Queued, await QueueAsync(lastSecond, "alicelast01"));
         await lastFirst.DisposeAsync();
         await lastSecond.DisposeAsync();
+        await server.WaitForDisconnectAsync("alicelast01", remainingConnections: 0);
         var lastOpponent = await server.RegisterAsync("boblast001");
         Assert.Equal(MatchmakingStates.Queued, await QueueAsync(lastOpponent, "boblast001"));
         await lastOpponent.DisposeAsync();
@@ -500,6 +506,19 @@ public sealed partial class GameHubJoinTests
             var result = await client.InvokeAsync("SignIn", handle, "network-match-key-" + handle);
             Assert.True(result.GetProperty("authenticated").GetBoolean(), result.ToString());
             return client;
+        }
+
+        public async Task WaitForDisconnectAsync(string handle, int remainingConnections)
+        {
+            // The WebSocket close handshake can finish before the Hub handles disconnection.
+            var connections = app.Services.GetRequiredService<PlayerConnections>();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (connections.ConnectionIdsFor(handle).Length != remainingConnections)
+                await Task.Delay(TimeSpan.FromMilliseconds(10), timeout.Token);
+
+            // Disconnect removes the connection before finishing queue cleanup under this lock.
+            var sessions = app.Services.GetRequiredService<IMatchSessionRegistry>();
+            using var account = await sessions.AccountOperations.BeginAsync(timeout.Token, handle);
         }
 
         public ValueTask DisposeAsync() => app.DisposeAsync();

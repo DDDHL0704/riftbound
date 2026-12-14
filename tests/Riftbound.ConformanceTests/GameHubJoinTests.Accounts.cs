@@ -193,6 +193,40 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task RegisteredConnectionCanChangePasswordAndAddFriendWithoutSigningInAgain()
+    {
+        const string oldKey = "alice-account-key-1234";
+        const string newKey = "alice-account-key-5678";
+        var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        var connections = new PlayerConnections();
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var lobby = new SocialLobby(TimeProvider.System);
+        var friends = new InMemorySocialStore();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Riftbound:Admin:Handles:0"] = "alice"
+        }).Build();
+
+        var alice = Connect("alice");
+        var bob = Connect("bob");
+        Assert.True((await alice.Register(" Alice ", oldKey)).Authenticated);
+        Assert.True((await bob.Register("bob", "bob-account-key-1234")).Authenticated);
+        Assert.True(connections.IsRegisteredConnection("alice"));
+        Assert.Contains((await bob.ListOnlinePlayers()).Players, player => player.Handle == "alice" && player.Status == "LOBBY");
+        Assert.True(alice.AmIAdmin());
+        Assert.False(bob.AmIAdmin());
+        Assert.True((await alice.ChangePassword(oldKey, newKey)).Accepted);
+        Assert.True(await identity.VerifyAsync("alice", newKey, default));
+        Assert.True((await alice.RequestFriend("bob")).Accepted);
+        Assert.True((await bob.RespondFriend("alice", true)).Accepted);
+        Assert.Equal("bob", Assert.Single((await alice.ListFriends()).Friends).Handle);
+
+        GameHub Connect(string handle) =>
+            CreateHub(new RecordingHubClients(), new RecordingGroupManager(), handle, registry, configuration: config,
+                playerIdentity: identity, playerConnections: connections, socialLobby: lobby, socialStore: friends);
+    }
+
+    [Fact]
     public async Task ManagementRequiresConfiguredAdminAndPasswordChangeKeepsCurrentConnection()
     {
         var identities = new InMemoryPlayerIdentityStore();
