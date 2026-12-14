@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cardInfo, cardName } from "../../game/cards";
 import type { GameObject, Snapshot, StackItem } from "../../game/types";
-import { EffectText, type HoverHandler } from "../Card";
+import { EffectText, holdToRead, type HoverHandler } from "../Card";
 import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./shortcuts";
 
 type Entry = {
@@ -194,6 +194,7 @@ export function ChainViewer({
                         alt=""
                         onMouseEnter={(ev) => onHover(e.cardNo ?? null, undefined, ev.currentTarget.getBoundingClientRect())}
                         onMouseLeave={() => onHover(null)}
+                        {...holdToRead(e.cardNo)}
                       />
                     ) : (
                       <span className="chainview__art card__back" />

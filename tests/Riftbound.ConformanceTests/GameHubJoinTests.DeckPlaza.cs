@@ -11,6 +11,52 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class GameHubJoinTests
 {
+    [Theory]
+    [InlineData("legend", "还差 1 张传奇牌")]
+    [InlineData("champion", "还差 1 张英雄牌")]
+    [InlineData("battlefields", "战场要 3 张，现在 2 张")]
+    [InlineData("extra-battlefield", "战场要 3 张，现在 4 张")]
+    [InlineData("runes", "符文要 12 张，现在 13 张")]
+    [InlineData("main", "主牌 38 张，还差 2 张")]
+    [InlineData("main-with-sideboard", "有备牌时主牌要 40 张，现在 41 张")]
+    [InlineData("sideboard", "备牌最多 10 张，现在 11 张，多了 1 张")]
+    public async Task DeckPlazaAndBothQueuesReportTheInvalidDeckZone(string zone, string message)
+    {
+        var alice = PlazaHub(new(), new(), new(), "alice");
+        await Register(alice, "alice");
+        var saved = await SaveLegalDeck(alice);
+        var invalid = zone switch
+        {
+            "legend" => saved with { LegendCardNo = "" },
+            "champion" => saved with { ChampionCardNo = "" },
+            "battlefields" => saved with { Battlefields = saved.Battlefields.Take(2).ToArray() },
+            "extra-battlefield" => saved with { Battlefields = [.. saved.Battlefields, saved.Battlefields[0]] },
+            "runes" => saved with { RuneDeck = [.. saved.RuneDeck, saved.RuneDeck[0]] },
+            "main" => saved with { MainDeck = saved.MainDeck.Take(38).ToArray() },
+            "main-with-sideboard" => saved with { MainDeck = [.. saved.MainDeck, saved.MainDeck[0]], Sideboard = [saved.MainDeck[0]] },
+            "sideboard" => saved with { Sideboard = Enumerable.Repeat(saved.MainDeck[0], 11).ToArray() },
+            _ => throw new ArgumentOutOfRangeException(nameof(zone))
+        };
+        Assert.True((await alice.SaveDecks([invalid])).Accepted);
+
+        var publish = await alice.PublishDeck("invalid", invalid.Id, "Title", null);
+        Assert.Equal(ErrorCodes.DeckInvalid, publish.ErrorCode);
+        Assert.Equal(message, publish.Message);
+
+        var queueDeck = new MatchmakingDeckDto(invalid.LegendCardNo, invalid.ChampionCardNo,
+            invalid.MainDeck, invalid.RuneDeck, invalid.Battlefields, invalid.AdditionalLegendCardNos, invalid.Sideboard);
+        foreach (var result in new[]
+        {
+            await alice.EnqueueMatchmaking("alice", queueDeck),
+            await alice.EnqueueRankedMatchmaking("alice", queueDeck)
+        })
+        {
+            Assert.Equal(MatchmakingStates.Rejected, result.State);
+            Assert.Equal(ErrorCodes.InvalidDeck, result.ErrorCode);
+            Assert.Equal(message, result.Message);
+        }
+    }
+
     [Fact]
     public async Task DeckPlazaPublishesOnlyOwnLegalDeckAndKeepsAnIndependentSnapshot()
     {
@@ -206,7 +252,9 @@ public sealed partial class GameHubJoinTests
             ["Riftbound:Admin:Handles:0"] = "admin"
         }).Build();
         return new GameHub(registry, playerIdentity: new(accounts), playerIdentityStore: accounts,
-            accountDeckStore: decks, matchResultStore: plaza, deckPlaza: plaza, configuration: config, clock: clock)
+            accountDeckStore: decks, matchResultStore: plaza, deckPlaza: plaza, configuration: config, clock: clock,
+            matchmakingQueue: new InMemoryMatchmakingQueue(registry),
+            rankedQueue: new RankedMatchmakingQueue(registry, plaza, clock ?? TimeProvider.System))
         {
             Clients = new RecordingHubClients(),
             Groups = new RecordingGroupManager(),

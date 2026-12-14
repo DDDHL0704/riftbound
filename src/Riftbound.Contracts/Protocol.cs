@@ -142,6 +142,7 @@ public static class ErrorCodes
     public const string SealedPoolSourceInvalid = "SEALED_POOL_SOURCE_INVALID";
     public const string SealedPoolReuseNotAllowed = "SEALED_POOL_REUSE_NOT_ALLOWED";
     public const string SealedPoolReuseDevelopmentOnly = "SEALED_POOL_REUSE_DEVELOPMENT_ONLY";
+    public const string MatchResumeDisabled = "MATCH_RESUME_DISABLED";
     public const string SealedPoolSourceUnavailable = "SEALED_POOL_SOURCE_UNAVAILABLE";
     public const string AdminOnly = "ADMIN_ONLY";
     public const string WrongKey = "WrongKey";

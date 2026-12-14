@@ -109,7 +109,8 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         bool loadSnapshot = true, DateTimeOffset? emptyBefore = null, DateTimeOffset? staleBefore = null)
     {
         const string sql = """
-            select m.match_id, m.status, m.updated_at, s.payload::text, seats.players::text, build.is_current
+            select m.match_id, m.status, m.updated_at, case when @load_snapshot then s.payload::text end,
+                seats.players::text, build.is_current, s.payload->'sessionOptions'->>'mode'
             from matches m
             cross join lateral (
                 select coalesce(jsonb_agg(jsonb_build_object('playerId', p.player_id, 'seat', p.seat)
@@ -121,7 +122,6 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             ) build
             left join lateral (
                 select payload from state_snapshots where match_id = m.match_id
-                  and @load_snapshot
                   and (@stale_before::timestamptz is null or (not build.is_current
                        and m.updated_at >= @stale_before
                        and not (m.status = 'SEATING' and seats.player_count <= 1 and m.updated_at < @empty_before)))
@@ -174,6 +174,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         return new DevelopmentMatchCandidate(reader.GetString(0), reader.GetString(1),
             reader.GetFieldValue<DateTimeOffset>(2), state, seats, error)
         {
+            StoredMode = reader.IsDBNull(6) ? null : reader.GetString(6),
             UsesCurrentRuleInputs = reader.GetBoolean(5) && (forCleanup || state is not null && RuleInputIdentity.IsCurrentState(state))
         };
     }
@@ -188,8 +189,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             var views = currentState.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(
                 player, currentState.Tick, 0, snapshots[player], currentState.Tick, 0, prompts[player]), StringComparer.Ordinal);
             var spectator = MatchReplayRedactor.BuildSpectatorFrame(currentState.RoomId, currentState.Tick, 0, [], currentState);
-            return MatchRecoveryValidator.Validate(currentState.RoomId, 0, [], [], views, currentState,
-                currentState.Tick, spectator).Count == 0;
+            return MatchRecoveryValidator.ValidateComponentStateAndViews(currentState, views, spectator).Count == 0;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException)
         {
@@ -357,16 +357,18 @@ public sealed record DevelopmentMatchCandidate(string RoomId, string Status, Dat
     MatchState? State, IReadOnlyList<DevelopmentMatchPlayer> Players, string? ResumeError)
 {
     public bool UsesCurrentRuleInputs { get; init; }
+    public string? StoredMode { get; init; }
+    public bool IsRanked => (StoredMode ?? State?.SessionOptions?.Mode) == MatchModes.Ranked;
 
     public bool HasParticipant(string playerId) => Players.Any(player => player.PlayerId == playerId);
 
     public string? ResumeErrorFor(string playerId)
     {
+        if (IsRanked) return "RANKED_ROOM";
         if (ResumeError is not null) return ResumeError;
         if (State is null) return "SNAPSHOT_MISSING";
         if (!HasParticipant(playerId)) return "NOT_A_PARTICIPANT";
         if (!State.Seats.ContainsKey(playerId)) return "PLAYER_NOT_IN_SNAPSHOT";
-        if (State.SessionOptions?.Mode == MatchModes.Ranked) return "RANKED_ROOM";
         if (State.Status == MatchStatuses.Finished) return "MATCH_FINISHED";
         return null;
     }

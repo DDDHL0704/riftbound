@@ -176,6 +176,9 @@ internal static class RankedLadderSqlAcceptance
 
             var voided = await OpenRankedAsync(voidRoom);
             var storage = new PostgresDevelopmentMatchStore(dataSource);
+            var removal = await storage.FindRemovalCandidateAsync(voidRoom, default);
+            Check(removal is { IsRanked: true, State: null } && removal.HasParticipant(timeoutLoser),
+                "the manual-removal query did not identify the ranked room without loading its full snapshot");
             var voidOutcome = await registry.CloseUnfinishedRoomAsync(voidRoom,
                 token => storage.VoidUnfinishedRankedAsync(voidRoom, RankedFinishReasons.SimultaneousDeadline, token),
                 default);

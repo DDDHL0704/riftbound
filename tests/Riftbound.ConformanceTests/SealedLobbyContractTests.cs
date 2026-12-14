@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Riftbound.Api;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -312,13 +313,26 @@ public sealed partial class GameHubJoinTests
         var productionClients = new RecordingHubClients();
         var production = CreateHub(productionClients, new RecordingGroupManager(), "reuse-production", registry,
             hostEnvironment: new TestHostEnvironment("Production"), playerIdentity: identity,
+            configuration: new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Riftbound:MatchResume:Enabled"] = "false" }).Build(),
             publicMatches: directory, developmentMatchStore: store);
         await production.Authenticate("Alice", "alice-prod-reuse-key");
         Assert.Null(await production.CreatePublicMatchWithOptions("Alice", new CreatePublicMatchOptionsDto(
             Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source")));
         var disabled = Assert.IsType<ErrorDto>(Assert.Single(productionClients.CallerClient.Errors).Payload);
-        Assert.Equal(ErrorCodes.SealedPoolReuseDevelopmentOnly, disabled.Code);
+        Assert.Equal(ErrorCodes.MatchResumeDisabled, disabled.Code);
         Assert.Empty(await directory.ListOpenAsync(default));
+
+        var enabledClients = new RecordingHubClients();
+        var enabled = CreateHub(enabledClients, new RecordingGroupManager(), "reuse-production-enabled", registry,
+            hostEnvironment: new TestHostEnvironment("Production"), configuration:
+                new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(
+                    new Dictionary<string, string?> { ["Riftbound:MatchResume:Enabled"] = "true" }).Build(),
+            publicMatches: directory, developmentMatchStore: store, authenticatedHandle: "alice");
+        var enabledRoom = await enabled.CreatePublicMatchWithOptions("Alice", new CreatePublicMatchOptionsDto(
+            Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source"));
+        Assert.NotNull(enabledRoom);
+        Assert.Single(await directory.ListOpenAsync(default));
 
         static async Task<DevelopmentMatchCandidate> CreateSourceAsync()
         {

@@ -22,6 +22,35 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
     }
 
+    public async ValueTask<IReadOnlyList<string>> ListUnenteredMatchmakingRoomsAsync(
+        string playerId, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            select m.match_id
+            from match_players p
+            join matches m on m.match_id = p.match_id
+            join lateral (
+                select payload from state_snapshots
+                where match_id = m.match_id and last_event_sequence = m.last_event_sequence
+                order by state_tick desc, id desc
+                limit 1
+            ) s on true
+            where p.player_id = @player_id and p.connection_state <> 'ENTERED'
+              and m.status in ('SEATING', 'IN_PROGRESS')
+              and m.ruleset_version = @ruleset_version
+              and s.payload->'sessionOptions'->>'mode' in ('quick', 'ranked')
+            order by m.created_at desc, m.match_id;
+            """;
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("player_id", playerId);
+        command.Parameters.AddWithValue("ruleset_version", RuleInputIdentity.Current.IdentitySha256);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var rooms = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            rooms.Add(reader.GetString(0));
+        return rooms;
+    }
+
     public async ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -102,7 +131,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             playerViews,
             authoritativeState,
             metadata.CurrentTick,
-            spectatorReplayFrame, metadata.DevelopmentResumeState?.Tick ?? 0).Concat(inputErrors).ToArray();
+            spectatorReplayFrame, metadata.DevelopmentResumeState?.Tick ?? 0,
+            metadata.DevelopmentResumeState?.Seats).Concat(inputErrors).ToArray();
 
         var enteredSeats = await LoadEnteredMatchmakingSeatsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
         return new MatchRecoveryFrame(

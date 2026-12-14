@@ -208,18 +208,40 @@ export function targetOptions(pick: Pick, step: ActionStep | undefined): { choic
   return { choices: step.choices.filter((c) => next.has(c.id)), canSkip: fits.some((s) => s.length === chosen.length) };
 }
 
+/** Places every listed object can go, or null for none listed. */
+export function sharedPlaces(perTarget: Record<string, Choice[]>, ids: string[]) {
+  return ids.reduce<Set<string> | null>((acc, id) => {
+    const own = new Set(perTarget[id].map((d) => d.id));
+    return acc ? new Set([...acc].filter((d) => own.has(d))) : own;
+  }, null);
+}
+
+/**
+ * A target step's choices that still share a place with the targets chosen so far, where the server lists each
+ * target's places: where moving targets can all go (#478), or the battlefield all targets must share (灼热焦土).
+ */
+export function placeFiltered(pick: Pick, step: ActionStep | undefined, choices: Choice[]): Choice[] {
+  const perTarget: Record<string, Choice[]> | null = pick.action.requirement?.destinationChoicesByTargetObjectId ?? null;
+  if (!perTarget || step?.role !== "target") return choices;
+  const placed = pick.sel.targets.filter((id) => perTarget[id]);
+  return choices.filter((c) => !perTarget[c.id] || (sharedPlaces(perTarget, [...placed, c.id])?.size ?? 0) > 0);
+}
+
 /**
  * Passes over target steps that can take nothing, so the player is never left at a step with no choice and
  * no way on (风箱炎息 hits up to three units in one place: with one unit there, the second and third have
- * none). Once a target is left out every later one is too, with its move: a later target would shift into
- * the empty place in the ordered list and mean something else.
+ * none). An optional step whose every choice is in another place than the targets taken is dead too
+ * (灼热焦土 after the last unit of that battlefield, AUD-037). Once a target is left out every later one is too,
+ * with its move: a later target would shift into the empty place in the ordered list and mean something else.
  */
 export function skipDeadTargets(pick: Pick): Pick {
   let p = pick;
   for (let step = p.action.steps[p.step]; step && !step.mode && (step.role === "target" || step.role === "move"); step = p.action.steps[p.step]) {
     const leftOut = p.action.steps.slice(0, p.step).some((s, i) => s.role === "target" && !s.mode && typeof p.trail?.[i] !== "string");
     const options = targetOptions(p, step);
-    if (!leftOut && !(options && options.choices.length === 0 && options.canSkip)) break;
+    const live = step.role === "target" ? placeFiltered(p, step, options?.choices ?? step.choices).filter((c) => !targetTaken(p, c.id)) : null;
+    const dead = live !== null && live.length === 0 && (options ? options.canSkip : !step.required);
+    if (!leftOut && !dead) break;
     p = skipped(p, true);
   }
   return p;

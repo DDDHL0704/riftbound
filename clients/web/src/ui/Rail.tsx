@@ -10,14 +10,14 @@ import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
 import { needsLayout, ruleChoiceParts, ruleChoiceTitle } from "../game/ruleChoice";
 import { RuleChoiceBody } from "./table/RuleChoice";
 import { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords, type QuantityChoice } from "../game/quantity";
-import { Card, EffectText, type HoverHandler } from "./Card";
+import { Card, EffectText, holdToRead, type HoverHandler } from "./Card";
 import { TEMPO_ACTIONS } from "./Overlay";
 import { MatchTime } from "./table/Clock";
 import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
 import { ReportPanel } from "./Account";
 import { Cheatsheet } from "./Cheatsheet";
-import { useFullscreen } from "./table/hooks";
+import { touchPointer, useFullscreen } from "./table/hooks";
 import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./table/shortcuts";
 import { CardSearch, PinnedCard } from "./table/CardSearch";
 import { canRequestRewind, RewindPicker, RewindRequestBar } from "./Rewind";
@@ -72,6 +72,7 @@ function ownWords(message?: string) {
 const CHOICE_TITLE: Record<string, string> = {
   INSIGHT: "洞察",
   INSIGHT_ORDER: "洞察 · 放回顺序",
+  S5_OPENING_INSIGHT: "后手洞察",
   TRIGGER_CONFIRMATION: "选择目标",
   UNIT_EVENT_MODE_CONFIRMATION: "选择效果",
   TRIGGER_COST_CONFIRMATION: "是否发动",
@@ -589,8 +590,10 @@ function DamagePanel({ prompt, objects, kind, onHover }: { prompt: Prompt | null
                   onClick={() => !full && add(t)}
                   onContextMenu={(e) => {
                     e.preventDefault();
-                    if (n > 0) remove(t);
+                    // A long press on touch reads the card instead; − takes a point back there.
+                    if (n > 0 && !touchPointer()) remove(t);
                   }}
+                  onPointerDown={holdToRead(objects[t]?.cardNo, objects[t]).onPointerDown}
                   onMouseEnter={(e) => onHover(objects[t]?.cardNo ?? null, objects[t], e.currentTarget.getBoundingClientRect())}
                   onMouseLeave={() => onHover(null)}
                   aria-disabled={full}
@@ -839,10 +842,12 @@ const SKIP_CONTINUES = "不选目标，继续结算";
 
 /**
  * The confirm button says what the pick does. Insight recycles the picked cards and leaves the rest on top of
- * the deck (CN 洞察); insight's order step puts the picked cards back top first.
+ * the deck (CN 洞察); insight's order step puts the picked cards back top first. The city opening's insight
+ * (后手洞察) looks at one card before the first draw, so either way the draw follows (P1-18).
  */
 function choiceButtonText(window: string, picked: number, min: number, max: number, confirmation: boolean, unit: string) {
   if (window === "INSIGHT") return picked === 0 ? "都留在牌堆顶" : `回收 ${picked} 张`;
+  if (window === "S5_OPENING_INSIGHT") return picked === 0 ? "保留并抽牌" : "回收并抽牌";
   if (window === "INSIGHT_ORDER") return picked < min ? `依次点选放回顺序（${picked}/${min}）` : "按此顺序放回";
   if (picked === 0 && min === 0) return confirmation ? "放弃" : "不选";
   // Until enough are picked the disabled button says how many more; then what confirming sends.
@@ -1142,6 +1147,7 @@ function Chain({ snapshot, objects, meId, onHover }: { snapshot: Snapshot; objec
               className={`chain__item chain__item--${item.controllerId === meId ? "me" : "opp"}${next ? " is-next" : ""}`}
               onMouseEnter={(e) => onHover(no ?? null, undefined, e.currentTarget.getBoundingClientRect())}
               onMouseLeave={() => onHover(null)}
+              {...holdToRead(no)}
             >
               {info?.image ? <img className="chain__art" src={info.image} alt="" /> : <span className="chain__art card__back" />}
               <div className="chain__body">

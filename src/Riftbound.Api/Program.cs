@@ -136,12 +136,8 @@ builder.Services.AddSingleton<IPublicMatchDirectory>(services => new InMemoryPub
     () => DateTimeOffset.UtcNow, services.GetRequiredService<PlayerConnections>()));
 builder.Services.AddSingleton<AccountOperations>(services => services.GetRequiredService<IMatchSessionRegistry>().AccountOperations);
 
-if (builder.Environment.IsDevelopment()
-    && builder.Services.Any(service => service.ServiceType == typeof(IDevelopmentMatchStore)))
-{
-    builder.Services.AddSingleton<DevelopmentMatchCleanup>();
-    builder.Services.AddHostedService<DevelopmentMatchCleanupService>();
-}
+MatchResumeConfiguration.AddCleanupServices(builder.Services,
+    MatchResumeConfiguration.IsEnabled(builder.Configuration, builder.Environment), builder.Environment.IsDevelopment());
 
 var app = builder.Build();
 app.Logger.LogInformation("SignalR transport initialized. MessagePackEnabled={MessagePackEnabled} RedisBackplaneEnabled={RedisBackplaneEnabled}",
