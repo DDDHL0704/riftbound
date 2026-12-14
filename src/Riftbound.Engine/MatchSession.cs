@@ -2987,7 +2987,8 @@ internal static partial class ActionPromptBuilder
                 [new(destination, destination == StandbyReactionDestination ? "结算链" : "待命原战场")],
                 [new(StandbyRevealOptionalCost, "免基础费用；额外费用请使用完整出牌面板")],
                 targetChoices,
-                PromptMinTargetCount(behavior,condition,CoreRuleEngine.ActiveLevelAdditionalTargetCount(state,playerId,behavior)), count, PromptTargetScopeForBehavior(behavior), [StandbyRevealOptionalCost],
+                PromptMinTargetCount(state, playerId, behavior, condition, source), count,
+                PromptTargetScopeForBehavior(state, playerId, behavior, source), [StandbyRevealOptionalCost],
                 !CoreRuleEngine.UsesDeclaredMovementDestination(behavior), CoreRuleEngine.UsesDeclaredMovementDestination(behavior) ? "请使用完整出牌面板选择移动计划" : null)
             {
                 SharedBattlefieldChoicesByTargetObjectId = behavior.TargetsShareBattlefield
@@ -4086,7 +4087,9 @@ internal static partial class ActionPromptBuilder
         int targetIndex,
         string? sourceObjectId = null)
     {
-        var targetScope = PromptTargetScopeForBehavior(behavior);
+        var targetScope = PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId);
+        if (behavior.TargetScope == CardTargetScopes.FriendlyHandCardThenBattlefieldUnit
+            && targetScope == CardTargetScopes.BattlefieldUnit && targetIndex > 0) return [];
         if (behavior.MainDeckLookCount > 0
             && targetIndex >= behavior.MainDeckLookTargetStartIndex
             && string.Equals(targetScope, CardTargetScopes.FriendlyMainDeckCard, StringComparison.Ordinal))
@@ -4161,7 +4164,7 @@ internal static partial class ActionPromptBuilder
         return (!behavior.DiscardsTargetFromHand
                 || string.IsNullOrWhiteSpace(sourceObjectId)
                 || !string.Equals(sourceObjectId, objectId, StringComparison.Ordinal))
-            && IsPromptTargetObjectInScope(state, playerId, objectId, PromptTargetScopeForBehavior(behavior),
+            && IsPromptTargetObjectInScope(state, playerId, objectId, PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId),
                 targetIndex, behavior.CanCounterAbilities)
             && IsPromptPlayCardTargetAllowed(state, playerId, behavior, objectId, targetIndex)
             && (!behavior.MovesTargetsToChosenLocation || !CoreRuleEngine.IsChosenMovementTargetIndex(behavior, targetIndex)
@@ -4279,7 +4282,7 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.AnyHandCard => IsPromptFriendlyHandCard(state, playerId, objectId),
             CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => targetIndex == 0
                 ? IsPromptFriendlyHandCard(state, playerId, objectId)
-                : IsPromptBattlefieldObject(state, objectId),
+                : IsPromptBattlefieldObject(state, objectId) && IsPromptFieldUnitObject(state, objectId),
             CardTargetScopes.FriendlyMainDeckCard => false,
             CardTargetScopes.FriendlyGraveyardCard => IsPromptFriendlyGraveyardCard(state, playerId, objectId),
             CardTargetScopes.AnyGraveyardCard => state.CardObjects.TryGetValue(objectId, out var graveyardCard)
@@ -5532,9 +5535,9 @@ internal static partial class ActionPromptBuilder
         CardBehaviorDefinition behavior)
     {
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = PromptMinTargetCount(behavior, targetCountConditionApplies, CoreRuleEngine.ActiveLevelAdditionalTargetCount(state, playerId, behavior));
+        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
         var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
-        var targetScope = PromptTargetScopeForBehavior(behavior);
+        var targetScope = PromptTargetScopeForBehavior(state, playerId, behavior, sourceObjectId);
         var targetChoices = Enumerable.Range(0, maxTargetCount)
             .Select(targetIndex => PromptTargetChoicesForIndex(state, playerId, behavior, targetIndex, sourceObjectId))
             .ToArray();
@@ -5699,7 +5702,7 @@ internal static partial class ActionPromptBuilder
                 {
                     ["mode"] = mode.Mode,
                     ["effectKind"] = mode.EffectKind,
-                    ["minTargetCount"] = PromptMinTargetCount(mode, conditionApplies),
+                    ["minTargetCount"] = PromptMinTargetCount(state, playerId, mode, conditionApplies, sourceObjectId),
                     ["maxTargetCount"] = maximum,
                     ["deferredDeckChoice"] = deferred,
                     ["targetChoicesByIndex"] = deferred ? null : Enumerable.Range(0, maximum)
