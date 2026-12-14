@@ -53,12 +53,26 @@ internal static class GameSummaryRules
             .ToDictionary(seat => seat.Key, seat => counted?.GetValueOrDefault(seat.Key) ?? EmptyStats, StringComparer.Ordinal));
         var turnCount = before.Status == MatchStatuses.Seating ? 0 : state.TurnNumber;
         var summaries = Array.AsReadOnly<GameSummaryDto>([.. before.GameSummaries ?? [], new(gameNumber, turnCount, players)]);
+        var finished = state with { GameSummaries = summaries };
+        var summaryView = ViewFor(finished);
         return result with
         {
-            State = state with { GameSummaries = summaries },
+            State = finished,
             Snapshots = result.Snapshots.ToDictionary(entry => entry.Key,
-                entry => entry.Value with { GameSummaries = summaries }, StringComparer.Ordinal)
+                entry => entry.Value with { GameSummaries = summaryView }, StringComparer.Ordinal)
         };
+    }
+
+    internal static IReadOnlyList<GameSummaryDto>? ViewFor(MatchState state)
+    {
+        // JSONB can reorder the saved player maps. Use seat order for every view.
+        return state.GameSummaries?.Select(summary => summary with
+        {
+            Players = new ReadOnlyDictionary<string, GamePlayerStatsDto>(summary.Players
+                .OrderBy(player => state.Seats.GetValueOrDefault(player.Key), StringComparer.Ordinal)
+                .ThenBy(player => player.Key, StringComparer.Ordinal)
+                .ToDictionary(player => player.Key, player => player.Value, StringComparer.Ordinal))
+        }).ToArray();
     }
 
     internal static bool SnapshotMatches(SnapshotDto snapshot, MatchState authoritativeState)

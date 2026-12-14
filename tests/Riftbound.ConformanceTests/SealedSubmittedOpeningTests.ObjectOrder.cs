@@ -54,6 +54,7 @@ public sealed partial class SealedSubmittedOpeningTests
             await run.Cold();
             var snapshot = run.Live.SnapshotFor("alice");
             Assert.Equal(seatOrder, snapshot.Players.Keys);
+            Assert.All(snapshot.GameSummaries!, summary => Assert.Equal(seatOrder, summary.Players.Keys));
             Assert.Equal(seatOrder, snapshot.Series!.Wins.Keys);
             Assert.Equal(seatOrder, snapshot.Series.UsedBattlefields.Keys);
             Assert.Equal(seatOrder, snapshot.SideboardCounts!.Keys);
