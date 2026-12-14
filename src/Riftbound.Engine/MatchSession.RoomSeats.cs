@@ -7,7 +7,33 @@ public sealed partial class MatchSession
 {
     public const string RoomSeatCommandType = "ROOM_SEAT";
 
+    // Keep this on the room seat so leaving or changing tabs cannot clear it.
+    private HashSet<string>? enteredMatchmakingSeats;
+
     private static string RoomSeatIntentId(string seat) => "room-seat:" + seat;
+
+    public void MarkMatchmakingSeatEntered(string playerId)
+    {
+        if (MatchMode is MatchModes.Quick or MatchModes.Ranked)
+        {
+            lock (seatGate)
+                (enteredMatchmakingSeats ??= new(StringComparer.Ordinal)).Add(playerId);
+        }
+    }
+
+    public MatchmakingQueueResult? MatchmakingResultFor(string playerId, bool unclaimedOnly = false)
+    {
+        lock (seatGate)
+        {
+            if (!IsUnfinished || seats.Count != 2 || (unclaimedOnly && enteredMatchmakingSeats?.Contains(playerId) == true)
+                || !seats.TryGetValue(playerId, out var seat)
+                || !reconnectTokens.TryGetValue(playerId, out var token) || token is null)
+                return null;
+
+            var opponent = seats.Keys.First(id => id != playerId);
+            return new(MatchmakingStates.Matched, playerId, RoomId, opponent, new(playerId, seat, token));
+        }
+    }
 
     private async ValueTask<(PlayerSessionDto Player, ResolutionResult? Transition)> RegisterPlayerAsync(
         string playerId, CancellationToken cancellationToken)

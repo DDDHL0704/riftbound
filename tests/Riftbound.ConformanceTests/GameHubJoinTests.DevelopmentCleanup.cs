@@ -101,7 +101,8 @@ public sealed partial class GameHubJoinTests
         foreach (var candidate in candidates) setup.Store.Matches.Add(candidate.RoomId, candidate);
         setup.Store.ResultRooms.Add("with-result");
         await setup.Registry.GetOrCreateAsync("online", default);
-        setup.Connections.EnterRoom("online-connection", "alice", "online");
+        setup.Connections.Register("online-connection", "alice");
+        Assert.True(setup.Connections.TryEnterRoom("online-connection", "alice", "online"));
 
         await setup.Cleanup.CleanAsync(now, default);
 
@@ -132,7 +133,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(404, Assert.IsAssignableFrom<IStatusCodeHttpResult>(
             await Remove("target", environment: Environments.Production)).StatusCode);
 
-        setup.Connections.EnterRoom("alice-connection", "alice", "target");
+        setup.Connections.Register("alice-connection", "alice");
+        Assert.True(setup.Connections.TryEnterRoom("alice-connection", "alice", "target"));
         CheckError(await Remove("target"), 409, ErrorCodes.MatchInUse);
         Assert.Same(session, await setup.Registry.FindAsync("target", default));
         setup.Connections.Disconnect("alice-connection");
@@ -391,10 +393,10 @@ public sealed partial class GameHubJoinTests
         var abandonedRoom = created.Match.RoomId;
         setup.Store.Matches.Add(abandonedRoom, Candidate(abandonedRoom, DateTimeOffset.UtcNow, seating: true, seats: 1));
         setup.Connections.Register(secondConnection, "alice");
-        setup.Connections.EnterRoom(secondConnection, "alice", abandonedRoom);
+        Assert.True(setup.Connections.TryEnterRoom(secondConnection, "alice", abandonedRoom));
         setup.Store.BeforeDelete = async _ =>
         {
-            setup.Connections.EnterRoom(secondConnection, "alice", nextRoom);
+            Assert.True(setup.Connections.TryEnterRoom(secondConnection, "alice", nextRoom));
             await publicMatches.CreateAsync(nextRoom, "alice", default);
         };
 

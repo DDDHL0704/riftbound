@@ -786,6 +786,9 @@ public interface IMatchSession
 
     ValueTask<PlayerSessionDto> EnsurePlayerAsync(string playerId, CancellationToken cancellationToken);
 
+    MatchmakingQueueResult? MatchmakingResultFor(string playerId, bool unclaimedOnly = false) => null;
+    void MarkMatchmakingSeatEntered(string playerId) { }
+
     PlayerSessionDto ReconnectPlayer(string playerId, string reconnectToken);
 
     ValueTask<PlayerSessionDto> ReconnectPlayerAsync(
@@ -845,6 +848,7 @@ public interface IMatchSessionRegistry
     int ActiveCount => 0;
     ValueTask<IReadOnlyList<AdminMatchState>> ListAdminMatchesAsync(CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
     ValueTask<string?> FindActiveRoomForPlayerAsync(string playerId, CancellationToken cancellationToken) => ValueTask.FromResult<string?>(null);
+    MatchmakingQueueResult? FindActiveMatchmaking(string playerId, string? mode = null, bool unclaimedOnly = false) => null;
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
         ValueTask.CompletedTask;
     ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
@@ -1099,6 +1103,16 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         playerId = PlayerIdentityService.NormalizeHandle(playerId);
         return ValueTask.FromResult(sessions.Values.FirstOrDefault(session =>
             session.IsUnfinished && session.Players.Contains(playerId, StringComparer.Ordinal))?.RoomId);
+    }
+
+    public MatchmakingQueueResult? FindActiveMatchmaking(string playerId, string? mode = null, bool unclaimedOnly = false)
+    {
+        return sessions.Values
+            .Where(session => session.IsUnfinished && session.MatchMode is MatchModes.Quick or MatchModes.Ranked
+                && (mode is null || session.MatchMode == mode))
+            .OrderByDescending(session => session.CreatedAtUtc)
+            .Select(session => session.MatchmakingResultFor(playerId, unclaimedOnly))
+            .FirstOrDefault(result => result is not null);
     }
 
     public ValueTask<IReadOnlyList<AdminMatchState>> ListAdminMatchesAsync(CancellationToken cancellationToken)
