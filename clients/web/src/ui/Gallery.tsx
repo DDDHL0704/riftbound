@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { cardInfo, useCards } from "../game/cards";
+import { cardInfo, loadCards, useCards, useCatalogStatus } from "../game/cards";
 import { catalogCards, searchCards } from "../game/cardSearch";
 import type { CardInfo } from "../game/types";
 import { PeekImage } from "./Card";
@@ -27,6 +27,7 @@ const PAGE = 96;
 
 export function Gallery({ onClose }: { onClose: () => void }) {
   const cards = useCards();
+  const catalog = useCatalogStatus();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState(0);
   const [domains, setDomains] = useState<string[]>([]);
@@ -82,7 +83,7 @@ export function Gallery({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <DomainFilter value={domains} onChange={setDomains} />
-        <span className="muted small gallery__count">{list.length} 张</span>
+        {catalog === "ready" && <span className="muted small gallery__count">{list.length} 张</span>}
       </div>
       <div className="gallery__body">
         <div>
@@ -99,7 +100,14 @@ export function Gallery({ onClose }: { onClose: () => void }) {
                 );
               })}
             </ul>
-          ) : (
+          ) : catalog === "failed" ? (
+            <p className="muted">
+              卡牌目录没有读到。{" "}
+              <button className="btn btn--ghost" onClick={loadCards}>
+                重试
+              </button>
+            </p>
+          ) : catalog === "loading" ? null : (
             <p className="muted">没有符合条件的卡牌。</p>
           )}
           {shown < list.length && (

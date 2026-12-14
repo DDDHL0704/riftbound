@@ -42,16 +42,11 @@ export function useLobbyRecords(server: string, handle: string, version: number)
   useEffect(() => {
     const who = encodeURIComponent(handle);
     let alive = true;
-    void Promise.allSettled([
-      get<PlayerProfile>(server, `/players/${who}`),
-      get<PlayerMatch[]>(server, `/players/${who}/matches?limit=8`),
-      get<Ladder>(server, `/ladder?limit=50&me=${who}`),
-    ]).then(([p, m, l]) => {
-      if (!alive) return;
-      if (p.status === "fulfilled") setProfile(p.value);
-      if (m.status === "fulfilled") setMatches(m.value);
-      if (l.status === "fulfilled") setLadder(l.value);
-    });
+    // Each read fills its own part as soon as it arrives; a slow ladder does not hold up the record (P1-11).
+    const fill = <T,>(read: Promise<T>, set: (value: T) => void) => void read.then((value) => alive && set(value)).catch(() => undefined);
+    fill(get<PlayerProfile>(server, `/players/${who}`), setProfile);
+    fill(get<PlayerMatch[]>(server, `/players/${who}/matches?limit=8`), setMatches);
+    fill(get<Ladder>(server, `/ladder?limit=50&me=${who}`), setLadder);
     return () => {
       alive = false;
     };
@@ -105,24 +100,18 @@ export function ProfileSheet({
 }) {
   useCards();
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
-  const [matches, setMatches] = useState<PlayerMatch[]>([]);
+  // null until read; "failed" when the read failed, which is not the same as no matches yet (P1-11).
+  const [matches, setMatches] = useState<PlayerMatch[] | "failed" | null>(null);
   const [legends, setLegends] = useState<PlayerLegend[]>([]);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     const who = encodeURIComponent(handle);
     let alive = true;
-    void Promise.allSettled([
-      get<PlayerProfile>(server, `/players/${who}`),
-      get<PlayerMatch[]>(server, `/players/${who}/matches?limit=20`),
-      get<PlayerLegend[]>(server, `/players/${who}/legends`),
-    ]).then(([p, m, l]) => {
-      if (!alive) return;
-      if (p.status === "fulfilled") setProfile(p.value);
-      else setFailed(true);
-      if (m.status === "fulfilled") setMatches(m.value);
-      if (l.status === "fulfilled") setLegends(l.value);
-    });
+    // The profile, the matches and the legends each show as soon as they arrive (P1-11).
+    get<PlayerProfile>(server, `/players/${who}`).then((p) => alive && setProfile(p), () => alive && setFailed(true));
+    get<PlayerMatch[]>(server, `/players/${who}/matches?limit=20`).then((m) => alive && setMatches(m), () => alive && setMatches("failed"));
+    get<PlayerLegend[]>(server, `/players/${who}/legends`).then((l) => alive && setLegends(l), () => undefined);
     return () => {
       alive = false;
     };
@@ -213,14 +202,16 @@ export function ProfileSheet({
               )}
               <section>
                 <h3>最近对局</h3>
-                {matches.length ? (
+                {matches === "failed" ? (
+                  <p className="muted small">战绩没有读到，请稍后再试。</p>
+                ) : matches?.length ? (
                   <ul className="records__list">
                     {matches.map((m) => (
                       <MatchRow key={m.roomId + m.finishedAtUtc} m={m} />
                     ))}
                   </ul>
                 ) : (
-                  <p className="muted small">还没有打完的对局。</p>
+                  matches && <p className="muted small">还没有打完的对局。</p>
                 )}
               </section>
             </div>
