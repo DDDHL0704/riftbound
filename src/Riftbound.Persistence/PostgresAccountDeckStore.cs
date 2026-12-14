@@ -7,6 +7,19 @@ namespace Riftbound.Persistence;
 
 public sealed class PostgresAccountDeckStore(NpgsqlDataSource dataSource) : IAccountDeckStore
 {
+    public async ValueTask<DeckDto?> FindAsync(string accountHandle, string deckId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand("""
+            select deck_id, name, legend_card_no, champion_card_no, battlefields, rune_deck,
+                   main_deck, sideboard, additional_legend_card_nos, updated_at
+            from account_decks where account_handle=@account and deck_id=@id;
+            """);
+        command.Parameters.AddWithValue("account", Normalize(accountHandle));
+        command.Parameters.AddWithValue("id", deckId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? ReadDeck(reader) : null;
+    }
+
     public async ValueTask<IReadOnlyList<DeckDto>> ListAsync(string accountHandle, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);

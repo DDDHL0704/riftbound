@@ -177,10 +177,18 @@ internal static class RankedLadderSqlAcceptance
             var voided = await OpenRankedAsync(voidRoom);
             var storage = new PostgresDevelopmentMatchStore(dataSource);
             var voidOutcome = await registry.CloseUnfinishedRoomAsync(voidRoom,
-                token => storage.VoidUnfinishedRankedAsync(voidRoom, token), default);
+                token => storage.VoidUnfinishedRankedAsync(voidRoom, RankedFinishReasons.SimultaneousDeadline, token),
+                default);
             Check(voidOutcome == DevelopmentMatchRemoval.Removed && !voided.IsUnfinished
                 && await results.GetMatchResultAsync(voidRoom, default) is null,
-                "double disconnect did not close the room without settlement");
+                "simultaneous deadlines did not close the room without settlement");
+            await using (var tombstone = dataSource.CreateCommand(
+                "select reason from development_removed_rooms where room_id = @room;"))
+            {
+                tombstone.Parameters.AddWithValue("room", voidRoom);
+                Check((await tombstone.ExecuteScalarAsync()) as string == RankedFinishReasons.SimultaneousDeadline,
+                    "the ranked room tombstone did not store the supplied closure reason");
+            }
             try
             {
                 await Registry().GetOrCreateAsync(voidRoom, default);

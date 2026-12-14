@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { client, type ClientState, type IncomingInvite, type OnlinePlayer } from "../net/client";
+import { client, type ClientState, type Friend, type IncomingInvite, type OnlinePlayer } from "../net/client";
 import { openingTag, type OpeningRule } from "../game/opening";
 import { cue } from "../game/sound";
 import { Avatar, tierClass } from "./Profile";
@@ -7,9 +7,10 @@ import { useChatDraft } from "./useChatDraft";
 import { useFollow } from "./useFollow";
 import { BestOfPicker, RulePicker } from "./Pickers";
 
-// Players who can be invited come first, then those searching, then those in a match.
-const ORDER = ["LOBBY", "MATCHMAKING", "IN_MATCH"];
+// Players who can be invited come first, then those searching, then those in a match, then (friends only) those away.
+const ORDER = ["LOBBY", "MATCHMAKING", "IN_MATCH", "OFFLINE"];
 const BUSY: Record<string, string> = { MATCHMAKING: "匹配中", IN_MATCH: "对局中" };
+const WHERE: Record<string, string> = { LOBBY: "在线", OFFLINE: "离线", ...BUSY };
 
 /** Whole seconds until `deadline` (this browser's clock), redrawn every second while there is one. */
 function useSecondsLeft(deadline: number | undefined) {
@@ -24,33 +25,74 @@ function useSecondsLeft(deadline: number | undefined) {
 
 /**
  * The lobby's social column (#1083): who else is signed in, with an invitation to a friend room for anyone in the
- * lobby, and the lobby's shared chat. Absent for a server without it.
+ * lobby, then the lobby's shared chat. With friends (#1091), a second tab lists them; choosing one puts the
+ * conversation with them where the lobby chat was. Absent for a server without the lobby.
  */
-export function SocialPanel({ state, onOpen }: { state: ClientState; onOpen: (handle: string) => void }) {
+export function SocialPanel({
+  state,
+  onOpen,
+  talking,
+  onTalk,
+}: {
+  state: ClientState;
+  onOpen: (handle: string) => void;
+  talking: string | null;
+  onTalk: (handle: string | null) => void;
+}) {
+  const [tab, setTab] = useState<"online" | "friends">("online");
   if (!state.online) return null;
+  const friends = state.friends;
+  const friend = friends?.find((f) => f.handle === talking);
+  // Requests to answer and friends with unread messages.
+  const waiting = state.friendRequests.incoming.length + (friends ?? []).filter((f) => f.unread > 0).length;
   return (
-    <aside className="social" aria-label="在线玩家和大厅聊天">
-      <OnlineList state={state} online={state.online} onOpen={onOpen} />
-      <LobbyChat state={state} onOpen={onOpen} />
+    <aside className="social" aria-label="在线玩家、好友和聊天">
+      <section className="online">
+        {friends ? (
+          <div className="social__tabs" role="tablist" aria-label="在线和好友">
+            <button role="tab" aria-selected={tab === "online"} onClick={() => setTab("online")}>
+              在线 <b>{state.online.length}</b>
+            </button>
+            <button role="tab" aria-selected={tab === "friends"} onClick={() => setTab("friends")}>
+              好友 <b>{friends.length}</b>
+              {waiting > 0 && <i className="social__dot" aria-label={`${waiting} 项待看`} />}
+            </button>
+          </div>
+        ) : (
+          <h2>
+            在线 <b>{state.online.length}</b>
+          </h2>
+        )}
+        {friends && tab === "friends" ? (
+          <FriendList state={state} friends={friends} talking={friend?.handle ?? null} onOpen={onOpen} onTalk={onTalk} />
+        ) : (
+          <OnlineList state={state} online={state.online} onOpen={onOpen} />
+        )}
+      </section>
+      {friend ? <DirectChat key={friend.handle} state={state} friend={friend} onOpen={onOpen} onBack={() => onTalk(null)} /> : <LobbyChat state={state} onOpen={onOpen} />}
     </aside>
   );
 }
 
-function OnlineList({ state, online, onOpen }: { state: ClientState; online: OnlinePlayer[]; onOpen: (handle: string) => void }) {
-  const [inviting, setInviting] = useState<string | null>(null);
+/** The friend's half of an invitation: the button, its rules form, or the seconds left on the one sent. */
+function useInvite(state: ClientState) {
   const outgoing = state.outgoing;
   const left = useSecondsLeft(outgoing?.deadline);
   // Searching for a match, this player is busy too; the server would refuse.
   const free = state.phase === "lobby";
+  return { outgoing, left, free };
+}
+
+function OnlineList({ state, online, onOpen }: { state: ClientState; online: OnlinePlayer[]; onOpen: (handle: string) => void }) {
+  const [inviting, setInviting] = useState<string | null>(null);
+  const { outgoing, left, free } = useInvite(state);
+  useEffect(() => {
+    if (!free) setInviting(null);
+  }, [free]);
   const others = online
     .filter((p) => p.handle !== state.handle)
     .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.handle.localeCompare(b.handle));
-  return (
-    <section className="online">
-      <h2>
-        在线 <b>{online.length}</b>
-      </h2>
-      {others.length ? (
+  return others.length ? (
         <ul className="online__list">
           {others.map((p) => (
             <li key={p.handle} className={p.status === "LOBBY" ? undefined : "is-busy"}>
@@ -78,14 +120,80 @@ function OnlineList({ state, online, onOpen }: { state: ClientState; online: Onl
               ) : (
                 <span className="online__busy">{BUSY[p.status] ?? ""}</span>
               )}
-              {inviting === p.handle && p.status === "LOBBY" && !outgoing && <InviteForm to={p.handle} onDone={() => setInviting(null)} />}
+              {inviting === p.handle && free && p.status === "LOBBY" && !outgoing && <InviteForm to={p.handle} onDone={() => setInviting(null)} />}
             </li>
           ))}
         </ul>
       ) : (
         <p className="online__alone">现在只有你在线。</p>
-      )}
-    </section>
+      );
+}
+
+/**
+ * Friend requests to answer, then friends (those who can be invited first, offline last), then the requests this
+ * player sent. Choosing a friend opens the conversation with them.
+ */
+function FriendList({
+  state,
+  friends,
+  talking,
+  onOpen,
+  onTalk,
+}: {
+  state: ClientState;
+  friends: Friend[];
+  talking: string | null;
+  onOpen: (handle: string) => void;
+  onTalk: (handle: string) => void;
+}) {
+  const { incoming, outgoing } = state.friendRequests;
+  const sorted = [...friends].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.handle.localeCompare(b.handle));
+  if (!incoming.length && !sorted.length && !outgoing.length) return <p className="online__alone">还没有好友。点玩家的名字打开资料，就能加好友。</p>;
+  return (
+    <ul className="online__list">
+      {incoming.map((h) => (
+        <li key={`in-${h}`} className="friend--asking">
+          <button className="online__who" onClick={() => onOpen(h)}>
+            <Avatar name={h} size={28} />
+            <span className="online__name">{h}</span>
+            <span className="online__busy">想加你为好友</span>
+          </button>
+          <span className="friend__answer">
+            <button className="btn btn--primary btn--small" onClick={() => void client.respondFriend(h, true)}>
+              同意
+            </button>
+            <button className="btn btn--ghost btn--small" onClick={() => void client.respondFriend(h, false)}>
+              拒绝
+            </button>
+          </span>
+        </li>
+      ))}
+      {sorted.map((f) => (
+        <li key={f.handle} className={`${f.status === "LOBBY" ? "" : "is-busy"} ${f.handle === talking ? "is-on" : ""}`}>
+          <button className="online__who" aria-label={`和 ${f.handle} 私聊`} onClick={() => onTalk(f.handle)}>
+            <Avatar cardNo={f.avatarCardNo} name={f.handle} size={28} />
+            <span className="online__name">{f.handle}</span>
+            <span className={tierClass(f.tier)}>{f.tier}</span>
+          </button>
+          {f.unread > 0 ? (
+            <b className="friend__unread" aria-label={`${f.unread} 条未读`}>
+              {f.unread}
+            </b>
+          ) : (
+            <span className="online__busy">{WHERE[f.status] ?? ""}</span>
+          )}
+        </li>
+      ))}
+      {outgoing.map((h) => (
+        <li key={`out-${h}`} className="is-busy">
+          <button className="online__who" onClick={() => onOpen(h)}>
+            <Avatar name={h} size={28} />
+            <span className="online__name">{h}</span>
+          </button>
+          <span className="online__busy">等对方同意</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -117,6 +225,78 @@ function InviteForm({ to, onDone }: { to: string; onDone: () => void }) {
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
 
+/**
+ * The conversation with one friend, where the lobby chat was. What arrives while it is open counts as read; the
+ * friend can be invited from its head while both are in the lobby.
+ */
+function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; friend: Friend; onOpen: (handle: string) => void; onBack: () => void }) {
+  const conversation = state.conversations[friend.handle];
+  const lines = conversation?.messages ?? [];
+  const { text, setText, sending, submit } = useChatDraft((line) => client.sendDirect(friend.handle, line));
+  const { box, onScroll } = useFollow<HTMLOListElement>(lines.at(-1)?.messageId);
+  const [inviting, setInviting] = useState(false);
+  const { outgoing, left, free } = useInvite(state);
+  useEffect(() => {
+    if (!free) setInviting(false);
+  }, [free]);
+  useEffect(() => {
+    void client.loadDirect(friend.handle);
+  }, [friend.handle]);
+  useEffect(() => {
+    if (friend.unread) void client.readDirect(friend.handle);
+  }, [friend.handle, friend.unread]);
+  return (
+    <section className="lobbychat dm">
+      <header className="dm__head">
+        <button className="dm__back" aria-label="回到大厅聊天" onClick={onBack}>
+          ←
+        </button>
+        <button className="dm__who" onClick={() => onOpen(friend.handle)}>
+          {friend.handle}
+        </button>
+        <span className="online__busy">{WHERE[friend.status] ?? ""}</span>
+        {outgoing?.to === friend.handle ? (
+          <span className="online__wait">
+            等 {left} 秒
+            <button className="btn btn--ghost btn--small" onClick={() => void client.cancelInvite()}>
+              收回
+            </button>
+          </span>
+        ) : (
+          friend.status === "LOBBY" && (
+            <button className="btn btn--small" disabled={!free || Boolean(outgoing)} aria-expanded={inviting} onClick={() => setInviting(!inviting)}>
+              邀请
+            </button>
+          )
+        )}
+      </header>
+      {inviting && free && friend.status === "LOBBY" && !outgoing && <InviteForm to={friend.handle} onDone={() => setInviting(false)} />}
+      <ol className="lobbychat__lines" ref={box} role="log" aria-label={`和 ${friend.handle} 的私聊`} onScroll={onScroll}>
+        {conversation?.before != null && (
+          <li>
+            <button className="dm__older" onClick={() => void client.loadDirect(friend.handle, true)}>
+              更早的消息
+            </button>
+          </li>
+        )}
+        {lines.map((l) => (
+          <li key={l.messageId} className={l.from === state.handle ? "is-me" : undefined} title={clock(l.sentAtUtc)}>
+            <span className="lobbychat__who">{l.from}</span>
+            {l.text}
+          </li>
+        ))}
+        {conversation && !lines.length && <li className="lobbychat__empty">还没有聊过。</li>}
+      </ol>
+      <form className="lobbychat__send" onSubmit={submit}>
+        <input className="input" value={text} placeholder={`发给 ${friend.handle}`} aria-label={`私聊 ${friend.handle}`} onChange={(e) => setText(e.target.value)} />
+        <button className="btn btn--small" type="submit" disabled={sending || !text.trim()}>
+          发送
+        </button>
+      </form>
+    </section>
+  );
+}
+
 /** The lobby's shared chat. It follows the newest line unless the player has scrolled up to read. */
 function LobbyChat({ state, onOpen }: { state: ClientState; onOpen: (handle: string) => void }) {
   const { text, setText, sending, submit } = useChatDraft((line) => client.sendLobbyChat(line));
@@ -138,7 +318,7 @@ function LobbyChat({ state, onOpen }: { state: ClientState; onOpen: (handle: str
         {!lines.length && <li className="lobbychat__empty">还没有人说话。</li>}
       </ol>
       <form className="lobbychat__send" onSubmit={submit}>
-        <input className="input" value={text} maxLength={40} placeholder="说点什么" aria-label="大厅聊天" onChange={(e) => setText(e.target.value)} />
+        <input className="input" value={text} placeholder="说点什么" aria-label="大厅聊天" onChange={(e) => setText(e.target.value)} />
         <button className="btn btn--small" type="submit" disabled={sending || !text.trim()}>
           发送
         </button>
@@ -148,16 +328,22 @@ function LobbyChat({ state, onOpen }: { state: ClientState; onOpen: (handle: str
 }
 
 /**
- * An invitation to this player, over whatever screen they are on. The bar along its foot runs out with the
- * invitation; several arrive one after another.
+ * Invitations to this player, over whatever screen they are on. Each one counts down from when it was sent and
+ * can be answered at once: two friends asking at nearly the same time both show, oldest first.
  */
 export function InviteNotice({ state }: { state: ClientState }) {
-  const invite = state.invites[0];
+  const newest = state.invites.at(-1)?.inviteId;
   useEffect(() => {
-    if (invite) cue("attention");
-  }, [invite?.inviteId]);
-  if (!invite) return null;
-  return <InviteCard key={invite.inviteId} invite={invite} sender={state.online?.find((p) => p.handle === invite.from)} />;
+    if (newest) cue("attention");
+  }, [newest]);
+  if (!state.invites.length) return null;
+  return (
+    <div className="invites">
+      {state.invites.map((invite) => (
+        <InviteCard key={invite.inviteId} invite={invite} sender={state.online?.find((p) => p.handle === invite.from)} />
+      ))}
+    </div>
+  );
 }
 
 function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: OnlinePlayer }) {
@@ -165,17 +351,18 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
   const seconds = useSecondsLeft(invite.deadline);
   const [left] = useState(() => Math.max(0, invite.deadline - Date.now()));
   const [answering, setAnswering] = useState(false);
+  const id = `invite-${invite.inviteId}`;
   const answer = (accept: boolean) => {
     setAnswering(true);
     void client.respondInvite(invite.inviteId, accept);
   };
   const rules = [openingTag(invite.options.openingRule) ?? "标准开局", invite.options.bestOf === 3 ? "三局两胜" : "单局"].join("，");
   return (
-    <div className="invite" role="alertdialog" aria-labelledby="invite-title" aria-describedby="invite-rules">
+    <div className="invite" role="alertdialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-rules`}>
       <Avatar cardNo={sender?.avatarCardNo} name={invite.from} size={44} />
       <div className="invite__text">
-        <strong id="invite-title">{invite.from} 邀请你对战</strong>
-        <span id="invite-rules">
+        <strong id={`${id}-title`}>{invite.from} 邀请你对战</strong>
+        <span id={`${id}-rules`}>
           {rules}
           <span className="invite__seconds">剩 {seconds} 秒</span>
         </span>

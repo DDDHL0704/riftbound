@@ -33,14 +33,12 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
 
             foreach (var player in players)
             {
-                if (initialDisconnection is { } startup && !connections.Values.Any(connection =>
-                        connection == (player, roomId)))
+                // Startup recovery can race with a reconnect and a later disconnect.
+                if (initialDisconnection is { } startup && watch.Players[player] is null
+                    && !connections.Values.Any(connection => connection == (player, roomId)))
                 {
-                    if (watch.Players[player] != startup)
-                    {
-                        watch.Players[player] = startup;
-                        watch.Changed = true;
-                    }
+                    watch.Players[player] = startup;
+                    watch.Changed = true;
                 }
                 else if (created)
                     UpdateRoomPresence(roomId, player);

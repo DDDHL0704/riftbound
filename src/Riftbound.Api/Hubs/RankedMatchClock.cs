@@ -109,7 +109,7 @@ public sealed class RankedMatchClock : BackgroundService
             if (store is not null)
             {
                 var roomIds = await store.ListUnfinishedRankedRoomIdsAsync(cancellationToken).ConfigureAwait(false);
-                // Every absent seat restored in this startup batch shares one grace-period origin.
+                // Seats without a disconnection record share one grace-period origin for this batch.
                 var initialDisconnection = new PlayerConnections.Disconnection(clock.GetUtcNow(), clock.GetTimestamp());
                 foreach (var roomId in roomIds)
                 {
@@ -271,7 +271,7 @@ public sealed class RankedMatchClock : BackgroundService
         IReadOnlyList<string> players, string reasonCode, string reason, CancellationToken cancellationToken)
     {
         var closed = await sessions.CloseUnfinishedRoomAsync(roomId,
-            token => store?.VoidUnfinishedRankedAsync(roomId, token) ?? ValueTask.FromResult(true),
+            token => store?.VoidUnfinishedRankedAsync(roomId, reasonCode, token) ?? ValueTask.FromResult(true),
             cancellationToken).ConfigureAwait(false);
         if (closed != DevelopmentMatchRemoval.Removed) return null;
         ForgetRoom(roomId);

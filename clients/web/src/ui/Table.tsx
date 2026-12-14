@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client, readableError, type ClientState } from "../net/client";
 import {
-  anyPowerFrom,
   assemblyPayment,
   buildCommand,
   choiceObjectIds,
@@ -21,7 +20,7 @@ import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
-import { Card, HoverPreview, type CardMark, type HoverHandler } from "./Card";
+import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { LastPlayed, Stage } from "./Stage";
@@ -48,10 +47,11 @@ import {
 import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
 import { OpeningReveal, useOpening } from "./table/OpeningReveal";
-import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, rewind, skipDeadTargets, skipped, targetOptions, targetTaken, toggleCost, type Pick } from "./table/pick";
+import { applyChoice, boonSteppers, carryPick, GROUP, offeredCosts, offeredSelection, quoteStale, rewind, skipDeadTargets, skipped, targetOptions, targetTaken, toggleCost, withQuote, type Pick } from "./table/pick";
 import { PickBar } from "./table/PickBar";
 import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
+import { endReason } from "../game/endReason";
 import { RuneBar } from "./table/RuneBar";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
@@ -138,13 +138,30 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // What the last submitted action chose stays marked while the server asks the rest of it.
   const [committed, setCommitted] = useState<string[]>([]);
 
-  // Any new prompt invalidates half-built selections.
+  // Any new prompt invalidates half-built selections, except one that offers the same action again while a
+  // rewind is asked for, refused or withdrawn: nothing happened in the game, so the choices so far stay (AUD-046).
+  const hadRewind = useRef(false);
   useEffect(() => {
+    const negotiating = hadRewind.current || Boolean(snapshot?.rewindRequest);
+    hadRewind.current = Boolean(snapshot?.rewindRequest);
     setMenuFor(null);
-    setPick(null);
+    setPick((cur) => (negotiating ? carryPick(cur, actions) : null));
     setRuneSel([]);
     if (!ruleChoice) setCommitted([]);
   }, [prompt?.promptId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A quote holds for the costs it was asked about. After the player changes them (another rune, an extra cost
+  // dropped), ask again, so the bar never blocks a payment that would go through (AUD-005).
+  const quoting = useRef(0);
+  useEffect(() => {
+    if (!pick || !quoteStale(pick)) return;
+    const asked = pick;
+    const n = ++quoting.current;
+    void client.previewPlayCard(buildCommand(asked.action, asked.sel)).then((quote) => {
+      if (n !== quoting.current) return;
+      setPick((cur) => (cur && cur.action === asked.action && cur.sel === asked.sel ? withQuote(cur, quote) : cur));
+    });
+  }, [pick]);
 
   useEffect(() => {
     if (promptType !== "MULLIGAN") setMulligan([]);
@@ -217,7 +234,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const t = setTimeout(() => setOppSwapping(false), 1900);
     return () => clearTimeout(t);
   }, [oppSwapping, oppGen]);
-  const showMulligan = inMulligan || Boolean(swap) || oppSwapping;
+  // A game conceded during the mulligan ends in that phase; its board is looked at without the panel.
+  const showMulligan = !snapshot.timing.winnerPlayerId && (inMulligan || Boolean(swap) || oppSwapping);
   const banner = useTurnBanner(snapshot, meId, showMulligan);
 
 
@@ -470,9 +488,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       return;
     }
     const missingPower = quote.cost?.missingPower ?? 0;
-    const haveRecycled = anyPowerFrom(p.action.requirement, sel.optionalCosts);
     if (quote.isValid && missingPower > 0 && !quote.cost?.missingMana && p.action.recycles.length) {
-      setPick({ ...p, sel, step: p.action.steps.length, powerNeed: haveRecycled + missingPower });
+      setPick(withQuote({ ...p, sel, step: p.action.steps.length }, quote));
       return;
     }
     const missing = [
@@ -675,6 +692,15 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     setHover(cardNo ? { cardNo, object, rect } : null);
   };
   useCardNameHover(hoverCard, objects);
+  const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
+  useEffect(
+    () =>
+      listenCardZoom((z) => {
+        setHover(null);
+        setZoom(z);
+      }),
+    [],
+  );
   useHoverAutoClear(Boolean(hover), () => setHover(null));
 
   const isClickable = (id: string) =>
@@ -786,6 +812,17 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const battlefields: TableBattlefield[] = snapshot.table?.battlefields ?? [];
   const zoneIds = zoneView ? snapshot.players[zoneView.playerId]?.zones[zoneView.zone] ?? [] : [];
   const winner = snapshot.timing.winnerPlayerId;
+  // The result waits for the deciding point to land on the board (the overlay's marks last 1.5 s), and can be put
+  // aside to look at the final board; the next game's result shows again.
+  const [looking, setLooking] = useState(false);
+  const [landed, setLanded] = useState(false);
+  useEffect(() => {
+    setLooking(false);
+    setLanded(false);
+    if (!winner) return;
+    const t = setTimeout(() => setLanded(true), 1300);
+    return () => clearTimeout(t);
+  }, [winner]);
   const series = snapshot.series;
   const matchContinues = Boolean(series && series.bestOf > 1 && series.phase !== "finished");
   useResultSounds(winner, meId);
@@ -1002,7 +1039,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             )}
           </AnimatePresence>
 
-          <ChainViewer snapshot={snapshot} objects={objects} meId={meId} oppName={oppName} open={chainOpen && !winner} onClose={closeChain} onHover={hoverCard} />
+          <ChainViewer
+            snapshot={snapshot}
+            objects={objects}
+            meId={meId}
+            oppName={oppName}
+            open={chainOpen && !winner}
+            onClose={closeChain}
+            onPlays={state.plays?.records.length ? () => setHistoryOf("opp") : undefined}
+            onHover={hoverCard}
+          />
 
           {!winner && (
             <PlayHistory
@@ -1037,7 +1083,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
           <TurnBanner banner={winner ? null : banner} turnNumber={snapshot.turnNumber} />
 
-          {winner && (
+          {winner && landed && looking && (
+            <button className="btn btn--primary result__back" onClick={() => setLooking(false)}>
+              回到结算
+            </button>
+          )}
+          {winner && landed && !looking && (
             <ResultPanel
               winner={winner}
               meId={meId}
@@ -1048,6 +1099,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               turns={snapshot.turnNumber}
               matchContinues={matchContinues}
               rating={snapshot.ranked && state.rating?.roomId === state.roomId ? state.rating : null}
+              reason={endReason(state.eventBatches, meId, oppName)}
+              onLook={() => setLooking(true)}
             />
           )}
         </div>
@@ -1075,7 +1128,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {/* The result page is the last word: a late play or reveal does not cover it. */}
         {!winner && <Spotlight meId={meId} />}
         {!winner && <RevealShow meId={meId} />}
-        <AnimatePresence>{hover && !drag?.active && (
+        <AnimatePresence>{zoom && <CardZoom key={zoom.cardNo + (zoom.object?.objectId ?? "")} {...zoom} onClose={() => setZoom(null)} />}</AnimatePresence>
+        <AnimatePresence>{hover && !zoom && !drag?.active && (
             <HoverPreview
               key={hover.cardNo + (hover.object?.objectId ?? "")}
               {...hover}

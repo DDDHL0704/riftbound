@@ -787,7 +787,8 @@ public interface IMatchSession
     ValueTask<PlayerSessionDto> EnsurePlayerAsync(string playerId, CancellationToken cancellationToken);
 
     MatchmakingQueueResult? MatchmakingResultFor(string playerId, bool unclaimedOnly = false) => null;
-    void MarkMatchmakingSeatEntered(string playerId) { }
+    ValueTask MarkMatchmakingSeatEnteredAsync(string playerId, CancellationToken cancellationToken = default) =>
+        ValueTask.CompletedTask;
 
     PlayerSessionDto ReconnectPlayer(string playerId, string reconnectToken);
 
@@ -851,6 +852,9 @@ public interface IMatchSessionRegistry
     ValueTask<IReadOnlyList<AdminMatchState>> ListAdminMatchesAsync(CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
     ValueTask<string?> FindActiveRoomForPlayerAsync(string playerId, CancellationToken cancellationToken) => ValueTask.FromResult<string?>(null);
     MatchmakingQueueResult? FindActiveMatchmaking(string playerId, string? mode = null, bool unclaimedOnly = false) => null;
+    ValueTask<MatchmakingQueueResult?> FindActiveMatchmakingForReconnectAsync(
+        string playerId, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(FindActiveMatchmaking(playerId, unclaimedOnly: true));
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
         ValueTask.CompletedTask;
     ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
@@ -1143,6 +1147,24 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             .OrderByDescending(session => session.CreatedAtUtc)
             .Select(session => session.MatchmakingResultFor(playerId, unclaimedOnly))
             .FirstOrDefault(result => result is not null);
+    }
+
+    public async ValueTask<MatchmakingQueueResult?> FindActiveMatchmakingForReconnectAsync(
+        string playerId, CancellationToken cancellationToken)
+    {
+        foreach (var session in sessions.Values.OfType<MatchSession>()
+            .Where(session => (session.MatchMode is MatchModes.Quick or MatchModes.Ranked)
+                && session.CanReplayMatchmakingSeat(playerId))
+            .OrderByDescending(session => session.CreatedAtUtc))
+        {
+            using var operation = await storageOperations.BeginAsync(
+                cancellationToken, RoomIdentifiers.Canonicalize(session.RoomId)).ConfigureAwait(false);
+            if (sessions.GetValueOrDefault(session.RoomId) == session
+                && await session.ReplayMatchmakingSeatAsync(playerId, cancellationToken).ConfigureAwait(false) is { } match)
+                return match;
+        }
+
+        return null;
     }
 
     public ValueTask<IReadOnlyList<AdminMatchState>> ListAdminMatchesAsync(CancellationToken cancellationToken)

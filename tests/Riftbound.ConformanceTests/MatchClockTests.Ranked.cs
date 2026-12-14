@@ -206,18 +206,21 @@ public sealed partial class MatchClockTests
         int disconnectOffsetMs, string? expectedReason)
     {
         var fixture = await RankedFixture.OpenWithDisconnectOffsetAsync(disconnectOffsetMs);
+        var store = new RankedRoomsStore(fixture.Session.RoomId);
+        var service = fixture.NewClockService(fixture.Registry, fixture.Connections, store);
         var actor = fixture.Session.ReadRankedClock()!.Clock.RunningPlayerIds.Single();
         var disconnectedPlayer = fixture.Session.Players.Single(player => player != actor);
         fixture.Time.Advance(120_000);
 
-        await fixture.Service.CheckAsync(default);
-        await fixture.Service.CheckAsync(default);
+        await service.CheckAsync(default);
+        await service.CheckAsync(default);
 
         if (expectedReason is null)
         {
             Assert.Null(await fixture.Results.GetMatchResultAsync(fixture.Session.RoomId, default));
             Assert.Equal(RankedFinishReasons.SimultaneousDeadline,
                 Assert.Single(fixture.Clients.GroupClient.RoomClosedMessages).ReasonCode);
+            Assert.Equal(RankedFinishReasons.SimultaneousDeadline, store.VoidReason);
             Assert.Empty(fixture.Clients.GroupClient.Ratings);
         }
         else
@@ -227,6 +230,7 @@ public sealed partial class MatchClockTests
             Assert.Equal(expectedReason == RankedFinishReasons.Timeout ? disconnectedPlayer : actor,
                 result.WinnerPlayerId);
             Assert.Equal(2, fixture.Clients.GroupClient.Ratings.Count);
+            Assert.Null(store.VoidReason);
             Assert.Empty(fixture.Clients.GroupClient.RoomClosedMessages);
         }
     }
@@ -291,6 +295,31 @@ public sealed partial class MatchClockTests
         Assert.Null(await fixture.Results.GetMatchResultAsync(frame.RoomId, default));
         Assert.Equal(RankedFinishReasons.BothDisconnected,
             Assert.Single(fixture.Clients.GroupClient.RoomClosedMessages).ReasonCode);
+        Assert.Equal(RankedFinishReasons.BothDisconnected, store.VoidReason);
+    }
+
+    [Fact]
+    public void StartupRoomWatchKeepsAnExistingDisconnectionAndSkipsAnOnlineSeat()
+    {
+        var time = new TestClock();
+        var connections = new PlayerConnections(time);
+        const string room = "RECOVERING-RANKED";
+        string[] players = ["alice", "bob"];
+        var grace = TimeSpan.FromMinutes(2);
+        var startup = new PlayerConnections.Disconnection(time.GetUtcNow(), time.GetTimestamp());
+        connections.EnterRoom("alice-tab", "alice", room);
+        connections.EnterRoom("bob-tab", "bob", room);
+        connections.WatchRoom(room, players, grace);
+        time.Advance(30_000);
+        connections.Disconnect("alice-tab");
+        var actual = connections.WatchRoom(room, players, grace, consumeChange: true).Absent["alice"];
+
+        var recovered = connections.WatchRoom(room, players, grace, initialDisconnection: startup);
+
+        Assert.Equal(time.GetUtcNow(), actual.SinceUtc);
+        Assert.Equal(actual, Assert.Single(recovered.Absent).Value);
+        Assert.Equal("alice", Assert.Single(recovered.Absent).Key);
+        Assert.False(recovered.Changed);
     }
 
     [Fact]
@@ -581,6 +610,7 @@ public sealed partial class MatchClockTests
     private sealed class RankedRoomsStore(string roomId, bool failListOnce = false) : IDevelopmentMatchStore
     {
         public int ListCalls { get; private set; }
+        public string? VoidReason { get; private set; }
 
         public ValueTask<IReadOnlyList<string>> ListUnfinishedRankedRoomIdsAsync(CancellationToken cancellationToken) =>
             ListRoomsAsync();
@@ -612,8 +642,13 @@ public sealed partial class MatchClockTests
         public ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt,
             CancellationToken cancellationToken) => ValueTask.FromResult(false);
 
-        public ValueTask<bool> VoidUnfinishedRankedAsync(string requestedRoomId, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(requestedRoomId == roomId);
+        public ValueTask<bool> VoidUnfinishedRankedAsync(string requestedRoomId, string reasonCode,
+            CancellationToken cancellationToken)
+        {
+            if (requestedRoomId != roomId) return ValueTask.FromResult(false);
+            VoidReason = reasonCode;
+            return ValueTask.FromResult(true);
+        }
 
         public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
             ValueTask.CompletedTask;
