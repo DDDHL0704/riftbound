@@ -41,6 +41,7 @@ import {
   usePointedLink,
   useResultSounds,
   useTableHotkeys,
+  useHandFit,
   useTurnBanner,
   useViewportFit,
 } from "./table/hooks";
@@ -783,6 +784,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (winner) setHistoryOf(null);
   }, [winner]);
   const tilt = tiltHandlers();
+  const handRef = useRef<HTMLDivElement>(null);
+  const handStep = useHandFit(handRef, me.zones.hand.length);
   // During the mulligan the server already holds the first turn's player as the turn player.
   const firstPlayerId = snapshot.timing.turnPlayerId || snapshot.activePlayerId;
   // In practice the opponent's name is the bot's generated handle; it reads as 电脑, as in the record.
@@ -938,10 +941,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             )}
           </AnimatePresence>
 
-          <div className={`hand${promptType === "MULLIGAN" || showMulligan ? " hand--mulligan" : ""}`} aria-label="你的手牌">
+          <div
+            ref={handRef}
+            className={`hand${promptType === "MULLIGAN" || showMulligan ? " hand--mulligan" : ""}`}
+            style={handStep === null ? undefined : { ["--hand-step" as string]: `${handStep}px` }}
+            aria-label="你的手牌"
+          >
             {me.zones.hand.map((id, i) => {
               const n = me.zones.hand.length;
-              const spread = Math.min(5, 40 / Math.max(n, 1));
+              // A hand too long for its row lies flat (useHandFit), so every card keeps a strip to click.
+              const spread = handStep === null ? Math.min(5, 40 / Math.max(n, 1)) : 0;
               const angle = (i - (n - 1) / 2) * spread;
               return (
                 <div

@@ -99,7 +99,12 @@
   margin: 0;
 }
 
-/* The viewer's own deck during a game: the setup screen's deck preview, inside the zone viewer box. */
+/* The viewer's own deck during a game: the setup screen's deck preview, inside the zone viewer box. The
+   backdrop is a definite cell, so the box's 80% max-height applies; without it the row grew with the list
+   and its last rows sat below the screen (AUD-063). */
+.zoneview--deck {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
 .deckview {
   width: min(760px, 92%);
 }
