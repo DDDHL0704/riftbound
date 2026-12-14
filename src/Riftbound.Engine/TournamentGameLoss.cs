@@ -55,7 +55,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             {
                 var completed = series.AwardGameLoss(decision.GameNumber, playerId);
                 var winner = completed.State.Games[decision.GameNumber - 1].WinnerPlayerId!;
-                var terminal = state with { Tick = state.Tick + 1, Status = MatchStatuses.Finished, WinnerPlayerId = winner };
+                var terminal = BuildGameLossTerminalState(winner);
                 var events = new[]
                 {
                     new GameEvent("GAME_LOSS_AWARDED", "服务端裁定单局判负", new Dictionary<string, object?>
@@ -64,9 +64,12 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
                     new GameEvent("MATCH_WON", "对手被判本局负", new Dictionary<string, object?>
                     { ["winnerPlayerId"] = winner, ["reason"] = "GAME_LOSS" })
                 };
-                result = FinalizeSeriesGame(new ResolutionResult(true, null, terminal, events,
-                    new Dictionary<string, SnapshotDto>(), new Dictionary<string, ActionPromptDto>()), series, completed);
+                var scored = GameSummaryRules.Record(state, new ResolutionResult(true, null, terminal, events,
+                    new Dictionary<string, SnapshotDto>(), new Dictionary<string, ActionPromptDto>()));
+                result = FinalizeSeriesGame(scored, series, completed);
             }
+            if (MatchMode == MatchModes.Ranked)
+                result = GameSummaryRules.Record(state, result);
             result = await RecordCommandAsync(playerId, intentId, TournamentGameLossDecision.CommandType,
                 null, input, result, cancellationToken).ConfigureAwait(false);
             tournamentDecisions[intentId] = new(TournamentGameLossDecision.CommandType, fingerprint, result);
@@ -84,11 +87,18 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
         if (state.Status != MatchStatuses.InProgress || decision.GameNumber != 1)
             return ResolutionResult.Rejected(state, "当前排位赛无法裁定单局判负。", ErrorCodes.PhaseNotAllowed);
         var winner = state.Seats.Keys.Single(id => id != playerId);
-        var terminal = state with { Tick = state.Tick + 1, Status = MatchStatuses.Finished, WinnerPlayerId = winner };
+        var terminal = BuildGameLossTerminalState(winner);
         return new(true, null, terminal, [RankedLossEvent(winner, playerId, decision.Reason)],
             ResolutionResult.BuildSnapshots(terminal), ResolutionResult.BuildPrompts(terminal));
     }
 
+    private MatchState BuildGameLossTerminalState(string winnerPlayerId) => state with
+    {
+        Tick = state.Tick + 1,
+        Status = MatchStatuses.Finished,
+        WinnerPlayerId = winnerPlayerId,
+        PendingRuleChoice = null
+    };
     private static GameEvent RankedLossEvent(string winner, string loser, string? reason) =>
         new("MATCH_WON", "对手被判本局负", new Dictionary<string, object?>
         {

@@ -173,7 +173,8 @@ public sealed partial class MatchSession
         var terminal = new CompletedSeriesGame(series.GameNumber, result.State with
         {
             SeriesState = null, LastCompletedSeriesGame = null, PlayerSealedPools = null, SessionOptions = null,
-            SealedBattlefieldHistory = null, ConstructedBattlefields = null, CityOpening = null
+            SealedBattlefieldHistory = null, ConstructedBattlefields = null, CityOpening = null,
+            GameSummaries = result.State.GameSummaries?.TakeLast(1).ToArray()
         });
         var next = result.State with { SeriesState = completed.State, LastCompletedSeriesGame = terminal };
         if (completed.Phase != MatchSeriesPhase.Finished)
@@ -186,6 +187,7 @@ public sealed partial class MatchSession
                 RecycleShuffleVersion = next.RecycleShuffleVersion,
                 SessionOptions = next.SessionOptions, PlayerSealedPools = next.PlayerSealedPools,
                 SeriesState = completed.State, LastCompletedSeriesGame = terminal,
+                GameSummaries = next.GameSummaries,
                 SealedBattlefieldHistory = next.SealedBattlefieldHistory,
                 ConstructedBattlefields = ConstructedSeriesDecks.NextGame(next, completed),
                 CityOpening = next.CityOpening

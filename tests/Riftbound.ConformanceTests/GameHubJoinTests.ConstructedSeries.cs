@@ -92,11 +92,16 @@ public sealed partial class GameHubJoinTests
         await RejectCitySeriesDeck(run, "first-game-swap", swap);
         await run.Act("alice", new ReadyCommand());
         await run.Act(run.Other, new ReadyCommand());
-        await run.Act("alice", new SurrenderCommand());
+        var firstGame = await run.Act("alice", new SurrenderCommand());
+        var completedSummaries = firstGame.Snapshots["alice"].GameSummaries;
+        Assert.Equal(1, Assert.Single(completedSummaries!).GameNumber);
+        var summaryHash = MatchStateHasher.HashValue(completedSummaries);
         Assert.Equal("alice", run.Live.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId);
 
         await ChooseCitySeriesOrder(run, "alice");
         var hiddenChoice = await run.Act("alice", new ChooseSeriesBattlefieldCommand(deck.Battlefields[1]));
+        Assert.All(hiddenChoice.Snapshots.Values,
+            view => Assert.Equal(summaryHash, MatchStateHasher.HashValue(view.GameSummaries)));
         Assert.Equal("CHOOSE_BATTLEFIELD", hiddenChoice.Snapshots["alice"].OpeningSetup!.Stage);
         Assert.DoesNotContain(CommandTypes.Ready, hiddenChoice.Prompts["alice"].EnabledActions());
         Assert.Null(hiddenChoice.Snapshots[run.Other].OpeningSetup!.OwnBattlefieldCardNo);
@@ -110,6 +115,8 @@ public sealed partial class GameHubJoinTests
         await RejectCitySeriesDeck(run, "changed-registered-pool", CityCommand(changed, reserve));
 
         var exchanged = await run.Act("alice", swap);
+        Assert.All(exchanged.Snapshots.Values,
+            view => Assert.Equal(summaryHash, MatchStateHasher.HashValue(view.GameSummaries)));
         var own = exchanged.Snapshots["alice"].OpeningSetup!;
         Assert.Equal(changed.MainDeck, own.OwnDeck!.MainDeck);
         Assert.Equal(changedReserve, own.Sideboard);
@@ -121,6 +128,7 @@ public sealed partial class GameHubJoinTests
         Assert.DoesNotContain(incoming, JsonSerializer.Serialize(exchanged.Prompts[run.Other], CityJson));
         Assert.DoesNotContain(incoming, JsonSerializer.Serialize(exchanged.Events, CityJson));
         var spectator = ResolutionResult.BuildSpectatorSnapshot(run.State);
+        Assert.Equal(summaryHash, MatchStateHasher.HashValue(spectator.GameSummaries));
         Assert.Null(spectator.OpeningSetup!.OwnDeck);
         Assert.Null(spectator.OpeningSetup.Sideboard);
         Assert.Null(spectator.OpeningSetup.OwnBattlefieldCardNo);
