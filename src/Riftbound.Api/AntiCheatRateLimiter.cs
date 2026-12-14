@@ -39,8 +39,8 @@ public sealed record AntiCheatRateLimitSettings(
             Number(section, "RegistrationsPerHour", 3), Number(section, "RegistrationsPerDay", 10),
             Duration(section, "RegistrationHourSeconds", 3600), Duration(section, "RegistrationDaySeconds", 86400),
             Number(section, "HubConnectionsPerMinute", 30), Duration(section, "HubConnectionWindowSeconds", 60),
-            Number(section, "HubMethodsPerSecond", 10), Duration(section, "HubMethodSecondSeconds", 1),
-            Number(section, "HubMethodsPerTenSeconds", 50), Duration(section, "HubMethodTenSeconds", 10),
+            Number(section, "HubMethodsPerSecond", 20), Duration(section, "HubMethodSecondSeconds", 1),
+            Number(section, "HubMethodsPerTenSeconds", 100), Duration(section, "HubMethodTenSeconds", 10),
             Duration(section, "HubDisconnectAfterExcessSeconds", 60),
             Number(section, "PublicRequestsPerMinute", 120), Duration(section, "PublicRequestWindowSeconds", 60));
     }
