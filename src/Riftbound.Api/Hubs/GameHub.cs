@@ -737,16 +737,10 @@ public sealed partial class GameHub(
 
         var registeredHandle = AccountHandle;
         var disconnectedPlayer = (string?)null;
+        var lastAccountConnection = false;
         using (await PlayerOperations.BeginAsync(CancellationToken.None, handle))
         {
             if (!IsCurrentConnectionAuthenticated(out _)) return;
-            matchmakingQueue?.ForgetWaiting(handle);
-            rankedQueue?.ForgetWaiting(handle);
-            if (registeredHandle is not null && socialLobby is not null)
-            {
-                using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
-                socialLobby.ClearMatchmaking(handle);
-            }
 
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, MatchmakingPlayerGroup(handle, ranked: false),
                 CancellationToken.None);
@@ -754,6 +748,18 @@ public sealed partial class GameHub(
                 CancellationToken.None);
             await RemoveRoomGroups();
             disconnectedPlayer = playerConnections?.Disconnect(Context.ConnectionId);
+            lastAccountConnection = playerConnections is null || !playerConnections.IsConnected(handle);
+            if (lastAccountConnection)
+            {
+                // Matchmaking entries belong to the account. Keep them while another tab is still connected.
+                matchmakingQueue?.ForgetWaiting(handle);
+                rankedQueue?.ForgetWaiting(handle);
+                if (registeredHandle is not null && socialLobby is not null)
+                {
+                    using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
+                    socialLobby.ClearMatchmaking(handle);
+                }
+            }
 
             Context.Items.Remove(AuthenticatedHandleItemKey);
             Context.Items.Remove(SignedInItemKey);

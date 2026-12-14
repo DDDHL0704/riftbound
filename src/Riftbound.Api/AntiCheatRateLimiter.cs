@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Net;
-using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
@@ -75,7 +74,6 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
     private readonly Dictionary<string, FailureBucket> loginByAccount = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FailureBucket> loginByIp = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegistrationBucket> registrationsByIp = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Queue<long>> connectionsByIp = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HubConnectionBucket> methodsByConnection = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> lastLogByKey = new(StringComparer.Ordinal);
     private long lastCleanup;
@@ -149,26 +147,6 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
         }
     }
 
-    public bool AllowHubConnection(string ip, out int retryAfterSeconds)
-    {
-        lock (gate)
-        {
-            var now = clock.GetTimestamp();
-            CleanupIfDue(now);
-            if (!connectionsByIp.TryGetValue(ip, out var calls)) connectionsByIp.Add(ip, calls = new());
-            Prune(calls, settings.HubConnectionWindow, now);
-            retryAfterSeconds = calls.Count >= settings.HubConnectionsPerMinute
-                ? ExpiryWait(calls, settings.HubConnectionWindow, now) : 0;
-            if (retryAfterSeconds > 0)
-            {
-                LogLimited("hub-connect", ip, "IP");
-                return false;
-            }
-            calls.Enqueue(now);
-            return true;
-        }
-    }
-
     internal HubRateLimitDecision TryHubMethod(string connectionId, string ip, string methodName)
     {
         lock (gate)
@@ -180,22 +158,26 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
             var recentSecond = bucket.Calls.Count(call => clock.GetElapsedTime(call, now) < settings.HubMethodSecond);
             var allowed = recentSecond < settings.HubMethodsPerSecond
                 && bucket.Calls.Count < settings.HubMethodsPerTenSeconds;
-            bucket.Calls.Enqueue(now);
-            while (bucket.Calls.Count > settings.HubMethodsPerTenSeconds + 1) bucket.Calls.Dequeue();
             if (allowed)
             {
+                bucket.Calls.Enqueue(now);
                 // One accepted call means this connection is no longer continuously over its limit.
                 bucket.ExcessSince = null;
                 return new(true, 0, false);
             }
 
+            // Rejected calls affect the excess timer but never consume rolling-window permits.
             bucket.ExcessSince ??= now;
             LogLimited("hub-method", ip, $"连接 {connectionId} 方法 {methodName}");
-            var retryAfter = recentSecond >= settings.HubMethodsPerSecond
-                ? ExpiryWait(bucket.Calls, settings.HubMethodSecond, now)
-                : ExpiryWait(bucket.Calls, settings.HubMethodTenSeconds, now);
+            var secondWindowWait = recentSecond >= settings.HubMethodsPerSecond
+                ? ExpiryWait(bucket.Calls.First(call =>
+                    clock.GetElapsedTime(call, now) < settings.HubMethodSecond), settings.HubMethodSecond, now)
+                : 0;
+            var tenSecondWindowWait = bucket.Calls.Count >= settings.HubMethodsPerTenSeconds
+                ? ExpiryWait(bucket.Calls.Peek(), settings.HubMethodTenSeconds, now)
+                : 0;
             var disconnect = clock.GetElapsedTime(bucket.ExcessSince.Value, now) >= settings.HubDisconnectAfterExcess;
-            return new(false, Math.Max(1, retryAfter), disconnect);
+            return new(false, Math.Max(1, Math.Max(secondWindowWait, tenSecondWindowWait)), disconnect);
         }
     }
 
@@ -233,10 +215,13 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
         }
     }
 
-    private int ExpiryWait(Queue<long> calls, TimeSpan window, long now)
+    private int ExpiryWait(Queue<long> calls, TimeSpan window, long now) =>
+        calls.Count == 0 ? Math.Max(1, (int)Math.Ceiling(window.TotalSeconds))
+            : ExpiryWait(calls.Peek(), window, now);
+
+    private int ExpiryWait(long call, TimeSpan window, long now)
     {
-        if (calls.Count == 0) return Math.Max(1, (int)Math.Ceiling(window.TotalSeconds));
-        var remaining = window - clock.GetElapsedTime(calls.Peek(), now);
+        var remaining = window - clock.GetElapsedTime(call, now);
         return Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
     }
 
@@ -264,11 +249,6 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
             Prune(pair.Value.Daily, settings.RegistrationDay, now);
             if (pair.Value.Hourly.Count == 0 && pair.Value.Daily.Count == 0 && pair.Value.Pending == 0)
                 registrationsByIp.Remove(pair.Key);
-        }
-        foreach (var pair in connectionsByIp.ToArray())
-        {
-            Prune(pair.Value, settings.HubConnectionWindow, now);
-            if (pair.Value.Count == 0) connectionsByIp.Remove(pair.Key);
         }
         foreach (var pair in methodsByConnection.ToArray())
         {
@@ -349,13 +329,7 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
         return await next(invocation).ConfigureAwait(false);
     }
 
-    public async Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
-    {
-        var ip = ClientIp(context.Context.GetHttpContext()?.Connection.RemoteIpAddress);
-        if (!limits.AllowHubConnection(ip, out var retryAfterSeconds))
-            throw RateLimited(retryAfterSeconds);
-        await next(context).ConfigureAwait(false);
-    }
+    public Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next) => next(context);
 
     public async Task OnDisconnectedAsync(HubLifetimeContext context, Exception? exception,
         Func<HubLifetimeContext, Exception?, Task> next)
@@ -372,11 +346,8 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
 
     internal static string ClientIp(IPAddress? address) => address?.ToString() ?? "unknown";
 
-    private static HubException RateLimited(int retryAfterSeconds) => new(JsonSerializer.Serialize(new
-    {
-        code = ErrorCodes.RateLimited,
-        retryAfterSeconds = Math.Max(1, retryAfterSeconds)
-    }));
+    private static HubException RateLimited(int retryAfterSeconds) =>
+        new($"{ErrorCodes.RateLimited}:{Math.Max(1, retryAfterSeconds)}");
 }
 
 public sealed class AntiCheatRateLimitCleanupService(InMemoryAntiCheatRateLimiter limits,
@@ -455,37 +426,61 @@ public sealed class PublicHttpRateLimitWindowTracker(TimeProvider clock)
 
 public static class AntiCheatHttpRateLimiting
 {
+    private const string SignalRPath = "/hubs/game";
+    private const string PublicHttpPartition = "http-public";
+    private const string HubConnectionPartition = "hub-connect";
+
     public static void Configure(RateLimiterOptions options, AntiCheatRateLimitSettings settings,
         PublicHttpRateLimitWindowTracker windows)
     {
         options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         {
-            // SignalR has separate per-IP connection and per-connection invocation limits.
-            if (context.Request.Path.StartsWithSegments("/hubs/game"))
+            var ip = AntiCheatHubFilter.ClientIp(context.Connection.RemoteIpAddress);
+            if (IsHubConnectionRequest(context))
+            {
+                // Negotiation and WebSocket upgrade share this IP partition so transport changes do not bypass the cap.
+                var key = PartitionKey(HubConnectionPartition, ip);
+                windows.Touch(key);
+                return RateLimitPartition.GetFixedWindowLimiter(key, partitionKey =>
+                {
+                    windows.StartWindow(partitionKey, settings.HubConnectionWindow);
+                    return new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = settings.HubConnectionsPerMinute,
+                        Window = settings.HubConnectionWindow,
+                        QueueLimit = 0,
+                        AutoReplenishment = false
+                    };
+                });
+            }
+
+            if (context.Request.Path.StartsWithSegments(SignalRPath))
                 return RateLimitPartition.GetNoLimiter("signalr");
 
-            var ip = AntiCheatHubFilter.ClientIp(context.Connection.RemoteIpAddress);
-            windows.Touch(ip);
-            return RateLimitPartition.Get(ip, key =>
+            var publicKey = PartitionKey(PublicHttpPartition, ip);
+            windows.Touch(publicKey);
+            return RateLimitPartition.GetFixedWindowLimiter(publicKey, partitionKey =>
             {
-                var limiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+                windows.StartWindow(partitionKey, settings.PublicRequestWindow);
+                return new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = settings.PublicRequestsPerMinute,
                     Window = settings.PublicRequestWindow,
                     QueueLimit = 0,
-                    AutoReplenishment = true
-                });
-                windows.StartWindow(key, settings.PublicRequestWindow);
-                return limiter;
+                    AutoReplenishment = false
+                };
             });
         });
         options.OnRejected = async (context, cancellationToken) =>
         {
             var ip = AntiCheatHubFilter.ClientIp(context.HttpContext.Connection.RemoteIpAddress);
+            var hubConnection = IsHubConnectionRequest(context.HttpContext);
+            var partition = hubConnection ? HubConnectionPartition : PublicHttpPartition;
+            var window = hubConnection ? settings.HubConnectionWindow : settings.PublicRequestWindow;
             context.HttpContext.RequestServices.GetRequiredService<InMemoryAntiCheatRateLimiter>()
-                .LogLimited("http-public", ip, "IP");
+                .LogLimited(partition, ip, "IP");
             context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-            var retryAfterSeconds = windows.RetryAfterSeconds(ip, settings.PublicRequestWindow);
+            var retryAfterSeconds = windows.RetryAfterSeconds(PartitionKey(partition, ip), window);
             context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
             await context.HttpContext.Response.WriteAsJsonAsync(new
             {
@@ -494,4 +489,20 @@ public static class AntiCheatHttpRateLimiting
             }, cancellationToken).ConfigureAwait(false);
         };
     }
+
+    private static string PartitionKey(string category, string ip) => $"{category}:{ip}";
+
+    private static bool IsHubConnectionRequest(HttpContext context) =>
+        string.Equals(context.Request.Path.Value, $"{SignalRPath}/negotiate", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(context.Request.Path.Value, SignalRPath, StringComparison.OrdinalIgnoreCase)
+        && IsWebSocketUpgradeRequest(context);
+
+    private static bool IsWebSocketUpgradeRequest(HttpContext context) =>
+        HttpMethods.IsGet(context.Request.Method)
+        && string.Equals(context.Request.Headers.Upgrade, "websocket", StringComparison.OrdinalIgnoreCase)
+        && context.Request.Headers.Connection.ToString().Split(',').Any(value =>
+            string.Equals(value.Trim(), "Upgrade", StringComparison.OrdinalIgnoreCase))
+        // A negotiated SignalR WebSocket already consumed one permit at /negotiate.
+        // Direct WebSocket connections have no id and consume their own permit here.
+        && !context.Request.Query.ContainsKey("id");
 }

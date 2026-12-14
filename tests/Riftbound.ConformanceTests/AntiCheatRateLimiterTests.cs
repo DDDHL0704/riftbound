@@ -1,10 +1,18 @@
 using System.Net;
+using System.Net.WebSockets;
 using System.Security.Claims;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Connections.Features;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using System.Threading.RateLimiting;
@@ -136,22 +144,6 @@ public sealed class AntiCheatRateLimiterTests
     }
 
     [Fact]
-    public void HubConnectionLimitIsPerIpAndExpiresOnItsWindow()
-    {
-        var clock = new RateLimitClock();
-        var limits = CreateLimiter(clock, hubConnectionsPerMinute: 2);
-
-        Assert.True(limits.AllowHubConnection("192.0.2.1", out _));
-        Assert.True(limits.AllowHubConnection("192.0.2.1", out _));
-        Assert.False(limits.AllowHubConnection("192.0.2.1", out var retryAfter));
-        Assert.InRange(retryAfter, 1, 60);
-        Assert.True(limits.AllowHubConnection("192.0.2.2", out _));
-
-        clock.Advance(TimeSpan.FromMinutes(1));
-        Assert.True(limits.AllowHubConnection("192.0.2.1", out _));
-    }
-
-    [Fact]
     public void PublicHttpLimiterReturnsLeasesAtTheConfiguredPerIpThreshold()
     {
         var settings = Settings(publicRequestsPerMinute: 2);
@@ -171,8 +163,35 @@ public sealed class AntiCheatRateLimiterTests
         Assert.False(limiter.AttemptAcquire(firstIp).IsAcquired);
         Assert.True(limiter.AttemptAcquire(otherIp).IsAcquired);
 
-        firstIp.Request.Path = "/hubs/game/negotiate";
-        Assert.True(limiter.AttemptAcquire(firstIp).IsAcquired);
+        var hubSettings = Settings(hubConnectionsPerMinute: 1, publicRequestsPerMinute: 2);
+        var hubWindows = new PublicHttpRateLimitWindowTracker(TimeProvider.System);
+        var hubOptions = new RateLimiterOptions();
+        AntiCheatHttpRateLimiting.Configure(hubOptions, hubSettings, hubWindows);
+        using var hubLimiter = hubOptions.GlobalLimiter!;
+        var negotiate = new DefaultHttpContext();
+        negotiate.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.7");
+        negotiate.Request.Path = "/hubs/game/negotiate";
+        Assert.True(hubLimiter.AttemptAcquire(negotiate).IsAcquired);
+
+        var upgrade = new DefaultHttpContext();
+        upgrade.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.7");
+        upgrade.Request.Path = "/hubs/game";
+        upgrade.Request.Method = "GET";
+        upgrade.Request.Headers.Connection = "Upgrade";
+        upgrade.Request.Headers.Upgrade = "websocket";
+        upgrade.Request.Headers.SecWebSocketVersion = "13";
+        upgrade.Request.Headers.SecWebSocketKey = Convert.ToBase64String(new byte[16]);
+        upgrade.Request.QueryString = new QueryString("?id=negotiated-token");
+        Assert.True(hubLimiter.AttemptAcquire(upgrade).IsAcquired);
+        Assert.False(hubLimiter.AttemptAcquire(negotiate).IsAcquired);
+
+        var anotherIp = new DefaultHttpContext();
+        anotherIp.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.8");
+        anotherIp.Request.Path = "/hubs/game";
+        anotherIp.Request.Method = "GET";
+        anotherIp.Request.Headers.Connection = "Upgrade";
+        anotherIp.Request.Headers.Upgrade = "websocket";
+        Assert.True(hubLimiter.AttemptAcquire(anotherIp).IsAcquired);
     }
 
     [Fact]
@@ -210,9 +229,9 @@ public sealed class AntiCheatRateLimiterTests
         await filter.InvokeMethodAsync(sendChat, Next);
         var rejected = await Assert.ThrowsAsync<HubException>(async () =>
             await filter.InvokeMethodAsync(sendChat, Next));
-        using var error = System.Text.Json.JsonDocument.Parse(rejected.Message);
-        Assert.Equal(ErrorCodes.RateLimited, error.RootElement.GetProperty("code").GetString());
-        Assert.True(error.RootElement.GetProperty("retryAfterSeconds").GetInt32() > 0);
+        var retry = Regex.Match(rejected.Message, $@"{ErrorCodes.RateLimited}:(\d+)");
+        Assert.True(retry.Success, rejected.Message);
+        Assert.Equal(1, int.Parse(retry.Groups[1].Value));
         Assert.Equal(1, nextCalls);
 
         var snapshot = new HubInvocationContext(context, services, hub,
@@ -222,29 +241,27 @@ public sealed class AntiCheatRateLimiterTests
     }
 
     [Fact]
-    public async Task HubConnectionFilterLimitsEachIpAndAllowsOtherIps()
+    public void RejectedHubCallsDoNotCountAndRetryWaitsForBothWindows()
     {
-        var limits = CreateLimiter(new RateLimitClock(), hubConnectionsPerMinute: 1);
-        var filter = new AntiCheatHubFilter(limits);
-        var hub = new GameHub(new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance));
-        using var services = new ServiceCollection().BuildServiceProvider();
-        var sameIp = new HubLifetimeContext(
-            new RateLimitHubCallerContext("first", IPAddress.Parse("192.0.2.1")), services, hub);
-        var anotherConnection = new HubLifetimeContext(
-            new RateLimitHubCallerContext("second", IPAddress.Parse("192.0.2.1")), services, hub);
-        var anotherIp = new HubLifetimeContext(
-            new RateLimitHubCallerContext("third", IPAddress.Parse("192.0.2.2")), services, hub);
-        var nextCalls = 0;
-        Task Next(HubLifetimeContext _) { nextCalls++; return Task.CompletedTask; }
+        var clock = new RateLimitClock();
+        var limits = CreateLimiter(clock, hubMethodsPerSecond: 1, hubMethodsPerTenSeconds: 2);
 
-        await filter.OnConnectedAsync(sameIp, Next);
-        var rejected = await Assert.ThrowsAsync<HubException>(async () =>
-            await filter.OnConnectedAsync(anotherConnection, Next));
-        using var error = System.Text.Json.JsonDocument.Parse(rejected.Message);
-        Assert.Equal(ErrorCodes.RateLimited, error.RootElement.GetProperty("code").GetString());
-        Assert.True(error.RootElement.GetProperty("retryAfterSeconds").GetInt32() > 0);
-        await filter.OnConnectedAsync(anotherIp, Next);
-        Assert.Equal(2, nextCalls);
+        Assert.True(limits.TryHubMethod("windows", "192.0.2.1", "Invoke").Allowed);
+        var firstRejected = limits.TryHubMethod("windows", "192.0.2.1", "Invoke");
+        Assert.False(firstRejected.Allowed);
+        Assert.Equal(1, firstRejected.RetryAfterSeconds);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(limits.TryHubMethod("windows", "192.0.2.1", "Invoke").Allowed);
+        var secondRejected = limits.TryHubMethod("windows", "192.0.2.1", "Invoke");
+        var repeatedRejected = limits.TryHubMethod("windows", "192.0.2.1", "Invoke");
+        Assert.False(secondRejected.Allowed);
+        Assert.Equal(9, secondRejected.RetryAfterSeconds);
+        Assert.False(repeatedRejected.Allowed);
+        Assert.Equal(9, repeatedRejected.RetryAfterSeconds);
+
+        clock.Advance(TimeSpan.FromSeconds(secondRejected.RetryAfterSeconds));
+        Assert.True(limits.TryHubMethod("windows", "192.0.2.1", "Invoke").Allowed);
     }
 
     [Fact]
@@ -282,6 +299,61 @@ public sealed class AntiCheatRateLimiterTests
     }
 
     [Fact]
+    public async Task SignalRNegotiationIsRejectedWithHttp429AndRetryAfterAtTheIpLimit()
+    {
+        var (app, address) = await StartSignalRRateLimitAppAsync(hubConnectionsPerMinute: 1);
+        await using (app)
+        using (var client = new HttpClient())
+        {
+            using var first = await client.PostAsync($"{address}/hubs/game/negotiate?negotiateVersion=1", null);
+            Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+            using var rejected = await client.PostAsync($"{address}/hubs/game/negotiate?negotiateVersion=1", null);
+            Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+            Assert.True(rejected.Headers.RetryAfter?.Delta?.TotalSeconds > 0);
+            using var body = await System.Text.Json.JsonDocument.ParseAsync(await rejected.Content.ReadAsStreamAsync());
+            Assert.Equal(ErrorCodes.RateLimited, body.RootElement.GetProperty("code").GetString());
+            Assert.Equal((int)rejected.Headers.RetryAfter!.Delta!.Value.TotalSeconds,
+                body.RootElement.GetProperty("retryAfterSeconds").GetInt32());
+        }
+    }
+
+    [Fact]
+    public async Task SignalRClientParsesHubMethodRateLimitFromServerException()
+    {
+        var (app, address) = await StartSignalRRateLimitAppAsync(hubConnectionsPerMinute: 30,
+            hubMethodsPerSecond: 1, hubMethodsPerTenSeconds: 2);
+        await using (app)
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+        using (var socket = new ClientWebSocket())
+        {
+            var websocketAddress = new UriBuilder(address) { Scheme = "ws", Path = "/hubs/game" }.Uri;
+            await socket.ConnectAsync(websocketAddress, timeout.Token);
+            await SendSignalRMessageAsync(socket, "{\"protocol\":\"json\",\"version\":1}", timeout.Token);
+            using var handshake = await ReceiveSignalRMessageAsync(socket, timeout.Token);
+            Assert.False(handshake.RootElement.TryGetProperty("error", out var handshakeError)
+                && handshakeError.ValueKind != System.Text.Json.JsonValueKind.Null,
+                handshake.RootElement.ToString());
+
+            await SendSignalRMessageAsync(socket,
+                "{\"type\":1,\"invocationId\":\"1\",\"target\":\"ListPublicMatches\",\"arguments\":[]}",
+                timeout.Token);
+            using var accepted = await ReceiveSignalRMessageAsync(socket, timeout.Token);
+            Assert.Equal(3, accepted.RootElement.GetProperty("type").GetInt32());
+            Assert.False(accepted.RootElement.TryGetProperty("error", out _));
+
+            await SendSignalRMessageAsync(socket,
+                "{\"type\":1,\"invocationId\":\"2\",\"target\":\"ListPublicMatches\",\"arguments\":[]}",
+                timeout.Token);
+            using var rejected = await ReceiveSignalRMessageAsync(socket, timeout.Token);
+            var message = rejected.RootElement.GetProperty("error").GetString()!;
+            var retry = Regex.Match(message, $@"{ErrorCodes.RateLimited}:(\d+)");
+            Assert.True(retry.Success, message);
+            Assert.True(int.Parse(retry.Groups[1].Value) > 0);
+        }
+    }
+
+    [Fact]
     public void ExitAndRecoveryHubMethodsShareOneExemptionList()
     {
         Assert.True(AntiCheatHubFilter.IsExemptHubMethod("Reconnect"));
@@ -314,6 +386,55 @@ public sealed class AntiCheatRateLimiterTests
         hubConnectionsPerMinute, TimeSpan.FromMinutes(1), hubMethodsPerSecond, TimeSpan.FromSeconds(1),
         hubMethodsPerTenSeconds, hubMethodWindow ?? TimeSpan.FromSeconds(10), disconnectAfter ?? TimeSpan.FromMinutes(1),
         publicRequestsPerMinute, publicRequestWindow ?? TimeSpan.FromMinutes(1));
+
+    private static async Task<(WebApplication App, string Address)> StartSignalRRateLimitAppAsync(
+        int hubConnectionsPerMinute, int hubMethodsPerSecond = 10, int hubMethodsPerTenSeconds = 50)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        var settings = Settings(hubConnectionsPerMinute: hubConnectionsPerMinute,
+            hubMethodsPerSecond: hubMethodsPerSecond, hubMethodsPerTenSeconds: hubMethodsPerTenSeconds);
+        var clock = TimeProvider.System;
+        var windows = new PublicHttpRateLimitWindowTracker(clock);
+        builder.Services.AddSingleton(settings);
+        builder.Services.AddSingleton(windows);
+        builder.Services.AddSingleton(new InMemoryAntiCheatRateLimiter(clock, settings,
+            NullLogger<InMemoryAntiCheatRateLimiter>.Instance));
+        builder.Services.AddSingleton<IMatchSessionRegistry>(new InMemoryMatchSessionRegistry(
+            new PlaceholderRuleEngine(), NoopMatchJournal.Instance));
+        builder.Services.AddRateLimiter(options => AntiCheatHttpRateLimiting.Configure(options, settings, windows));
+        builder.Services.AddSignalR().AddHubOptions<GameHub>(options => options.AddFilter<AntiCheatHubFilter>());
+
+        var app = builder.Build();
+        app.UseRateLimiter();
+        app.MapHub<GameHub>("/hubs/game");
+        await app.StartAsync();
+        var address = app.Services.GetRequiredService<IServer>().Features
+            .Get<IServerAddressesFeature>()!.Addresses.Single();
+        return (app, address);
+    }
+
+    private static async Task SendSignalRMessageAsync(ClientWebSocket socket, string message,
+        CancellationToken cancellationToken)
+    {
+        var payload = Encoding.UTF8.GetBytes(message + '\u001e');
+        await socket.SendAsync(payload, WebSocketMessageType.Text, true, cancellationToken);
+    }
+
+    private static async Task<System.Text.Json.JsonDocument> ReceiveSignalRMessageAsync(ClientWebSocket socket,
+        CancellationToken cancellationToken)
+    {
+        var received = new List<byte>();
+        var buffer = new byte[4096];
+        while (true)
+        {
+            var result = await socket.ReceiveAsync(buffer, cancellationToken);
+            Assert.Equal(WebSocketMessageType.Text, result.MessageType);
+            received.AddRange(buffer.AsSpan(0, result.Count).ToArray());
+            var end = received.IndexOf(0x1e);
+            if (end >= 0) return System.Text.Json.JsonDocument.Parse(received.Take(end).ToArray());
+        }
+    }
 
     private sealed class RateLimitClock : TimeProvider
     {
