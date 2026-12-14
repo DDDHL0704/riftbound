@@ -179,7 +179,7 @@ public sealed partial class GameHubJoinTests
             DecksBySeat = new Dictionary<string, MatchmakingDeckDto> { ["P1"] = alternate } }, default);
         await plaza.RecordFinalMatchResultAsync(result with { RoomId = "CHANGED", Mode = MatchModes.Quick,
             DecksBySeat = new Dictionary<string, MatchmakingDeckDto> { ["P1"] = changed } }, default);
-        foreach (var mode in new[] { MatchModes.Friend, MatchModes.Sealed, "practice", "tournament" })
+        foreach (var mode in new[] { MatchModes.Friend, MatchModes.Sealed, MatchModes.Practice, "tournament" })
             await plaza.RecordFinalMatchResultAsync(result with { RoomId = mode, Mode = mode }, default);
         var summary = Value<PublishedDeckDetailDto>(await DeckPlazaEndpoints.GetAsync(published.Id, plaza, default)).Summary;
         Assert.Equal((2, 2, (double?)null), (summary.Matches, summary.Wins, summary.WinRate));

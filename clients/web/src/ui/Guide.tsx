@@ -3,6 +3,7 @@ import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEn
 import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
 import { SHORTCUTS, useShortcutLayer } from "./table/shortcuts";
 import { TableLook } from "./TableLook";
+import { useDialogFocus } from "./useDialogFocus";
 import { PasswordForm } from "./Account";
 
 // A first-visit tour of the table: each region is outlined where it actually is on screen, with a
@@ -195,16 +196,18 @@ export function SettingsPanel({ onClose, onGuide, onReport, account }: { onClose
   const autoPass = useAutoPassPreference();
   const endTurnCheck = useEndTurnCheckPreference();
   const [password, setPassword] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogFocus(panel, password ? "password" : "settings");
   if (password) {
     return (
-      <div className="settings" role="dialog" aria-label="修改密码" onClick={(e) => e.stopPropagation()}>
+      <div ref={panel} className="settings" role="dialog" aria-label="修改密码" onClick={(e) => e.stopPropagation()}>
         <h3>修改密码</h3>
         <PasswordForm onCancel={() => setPassword(false)} onDone={onClose} />
       </div>
     );
   }
   return (
-    <div className="settings" role="dialog" aria-label="设置" onClick={(e) => e.stopPropagation()}>
+    <div ref={panel} className="settings" role="dialog" aria-label="设置" onClick={(e) => e.stopPropagation()}>
       <h3>设置</h3>
       <label className="settings__row" title="对手行动后，如果你没有任何可以响应的牌或技能，自动让过">
         <input type="checkbox" checked={autoPass} onChange={(e) => setAutoPass(e.target.checked)} />

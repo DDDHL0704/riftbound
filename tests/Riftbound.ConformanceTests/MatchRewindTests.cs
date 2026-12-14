@@ -216,8 +216,8 @@ public sealed class MatchRewindTests
     {
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var queue = new InMemoryMatchmakingQueue(registry, () => "RB-QUICK");
-        await queue.EnqueueAsync("alice", default);
-        var matched = await queue.EnqueueAsync("bob", default);
+        await queue.EnqueueAsync("alice", "alice-connection", default);
+        var matched = await queue.EnqueueAsync("bob", "bob-connection", default);
         var quick = await registry.GetOrCreatePlayerRoomAsync(matched.RoomId!, default);
         Accepted(await quick.ReadyAsync("alice", "ready", null, default));
         Accepted(await quick.ReadyAsync("bob", "ready", null, default));
