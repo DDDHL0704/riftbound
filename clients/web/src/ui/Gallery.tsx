@@ -5,6 +5,7 @@ import type { CardInfo } from "../game/types";
 import { PeekImage } from "./Card";
 import { DomainFilter, fitsDomains } from "./DomainFilter";
 import { CardText } from "./table/CardSearch";
+import { Art } from "./Art";
 
 /*
  * The card gallery opened from the lobby: every card in the public catalog once, narrowed by words, type and
@@ -92,7 +93,7 @@ export function Gallery({ onClose }: { onClose: () => void }) {
                 return (
                   <li key={no}>
                     <button className={`gallery__card${no === current ? " is-on" : ""}`} title={c.name} onClick={() => setOpen(no)}>
-                      {c.image ? <img src={c.image} alt={c.name} loading="lazy" decoding="async" draggable={false} /> : <span>{c.name}</span>}
+                      {c.image ? <Art src={c.image} alt={c.name} lazy fallback={<span>{c.name}</span>} /> : <span>{c.name}</span>}
                     </button>
                   </li>
                 );

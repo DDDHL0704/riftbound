@@ -10,6 +10,7 @@ import { CopyDeckButton } from "./DeckShelf";
 import { SIDEBOARD_MAX } from "../game/opening";
 import type { CardInfo } from "../game/types";
 import { PowerTable } from "./PowerTable";
+import { Art } from "./Art";
 
 type Tab = "legend" | "champion" | "fields" | "runes" | "main" | "side";
 const TABS: [Tab, string][] = [
@@ -168,7 +169,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     return (
       <div key={no} className={`db__tile${opts.on ? " is-on" : ""}${opts.dim || banned ? " is-dim" : ""}`} onMouseEnter={() => setPeek(no)} onMouseLeave={() => setPeek(null)}>
         <button className="db__art" onClick={banned && !opts.on ? undefined : opts.onClick} onContextMenu={(e) => (e.preventDefault(), opts.onMinus?.())} title={c?.name}>
-          {c?.image ? <img src={c.image} alt={c?.name ?? no} loading="lazy" /> : <span>{c?.name ?? no}</span>}
+          {c?.image ? <Art src={c.image} alt={c.name} lazy fallback={<span>{c.name}</span>} /> : <span>{c?.name ?? no}</span>}
           {opts.count ? <b className="db__count">×{opts.count}</b> : null}
           {banned && <em className="db__ban">禁卡</em>}
         </button>
