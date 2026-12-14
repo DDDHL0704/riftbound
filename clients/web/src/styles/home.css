@@ -746,3 +746,47 @@
     display: none;
   }
 }
+
+/* Admin announcements: a box to write one, then every announcement with its dates. */
+.admin__notice {
+  display: grid;
+  gap: 8px;
+}
+.admin__noticebar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.admin__noticebar .btn {
+  margin-left: auto;
+}
+.admin__notices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.admin__notices li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.admin__notices li.is-over {
+  opacity: 0.55;
+}
+.admin__notices p {
+  margin: 0;
+  white-space: pre-line;
+}
+.admin__notices .muted {
+  grid-column: 1;
+}
+.admin__notices .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}

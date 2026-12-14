@@ -228,3 +228,19 @@
     animation: none;
   }
 }
+
+/* Under the title: how many are playing now, and the newest announcement. */
+.login__news {
+  display: grid;
+  gap: 6px;
+  margin-top: -14px;
+}
+.login__news p {
+  margin: 0;
+}
+.login__notice {
+  padding-left: 12px;
+  border-left: 2px solid var(--brass);
+  line-height: 1.55;
+  white-space: pre-line;
+}
