@@ -16,14 +16,50 @@ public sealed partial class MatchSession
     {
         if (MatchMode is MatchModes.Quick or MatchModes.Ranked)
         {
-            lock (seatGate)
-                (enteredMatchmakingSeats ??= new(StringComparer.Ordinal)).Add(playerId);
-            await playerStore.MarkMatchmakingSeatEnteredAsync(RoomId, playerId, cancellationToken).ConfigureAwait(false);
+            await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                lock (seatGate)
+                    if (enteredMatchmakingSeats?.Contains(playerId) == true) return;
+                await playerStore.MarkMatchmakingSeatEnteredAsync(RoomId, playerId, cancellationToken).ConfigureAwait(false);
+                lock (seatGate)
+                    (enteredMatchmakingSeats ??= new(StringComparer.Ordinal)).Add(playerId);
+            }
+            finally { serialGate.Release(); }
         }
     }
 
-    public void MarkMatchmakingSeatEntered(string playerId) =>
-        MarkMatchmakingSeatEnteredAsync(playerId).AsTask().GetAwaiter().GetResult();
+    private bool HasUnenteredMatchmakingSeat(string playerId) =>
+        IsUnfinished && seats.Count == 2 && seats.ContainsKey(playerId)
+        && enteredMatchmakingSeats?.Contains(playerId) != true;
+
+    internal bool CanReplayMatchmakingSeat(string playerId)
+    {
+        lock (seatGate)
+            return HasUnenteredMatchmakingSeat(playerId);
+    }
+
+    internal async ValueTask<MatchmakingQueueResult?> ReplayMatchmakingSeatAsync(
+        string playerId, CancellationToken cancellationToken)
+    {
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            lock (seatGate)
+            {
+                if (!HasUnenteredMatchmakingSeat(playerId))
+                    return null;
+                if (reconnectTokens.GetValueOrDefault(playerId) is not null)
+                    return MatchmakingResultFor(playerId, unclaimedOnly: true);
+            }
+
+            // A restored room retains the seat and the old token hash. Issue a new
+            // token for the authenticated account if it has yet to enter the room.
+            await RotateVerifiedReconnectTokenAsync(playerId, cancellationToken).ConfigureAwait(false);
+            return MatchmakingResultFor(playerId, unclaimedOnly: true);
+        }
+        finally { serialGate.Release(); }
+    }
 
     public MatchmakingQueueResult? MatchmakingResultFor(string playerId, bool unclaimedOnly = false)
     {

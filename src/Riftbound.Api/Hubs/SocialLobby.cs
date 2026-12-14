@@ -39,11 +39,18 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal string Status(string handle) => accounts.TryGetValue(handle, out var account) ? account.Status : Offline;
 
-    internal async Task ConnectAsync(string handle, string connection, IHubClients<IGameClient> clients)
+    internal bool Connect(string handle, string connection, IMatchSession? assignedRoom = null)
     {
         if (!accounts.TryGetValue(handle, out var account))
             accounts.Add(handle, account = new Account());
-        if (account.Rooms.TryAdd(connection, null))
+        if (!account.Rooms.TryAdd(connection, null)) return false;
+        if (assignedRoom is not null) account.AssignedRoom = assignedRoom;
+        return true;
+    }
+
+    internal async Task ConnectAsync(string handle, string connection, IHubClients<IGameClient> clients)
+    {
+        if (Connect(handle, connection))
             await RefreshAsync(handle, clients);
     }
 

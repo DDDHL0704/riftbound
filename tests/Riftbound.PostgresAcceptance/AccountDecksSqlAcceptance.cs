@@ -244,6 +244,16 @@ internal static class AccountDecksSqlAcceptance
         await cold.ReconnectPlayerAsync(first, match.OpponentSession.ReconnectToken, default);
         if (cold.SnapshotFor(first).QueuedDeck?.MainDeck.SequenceEqual(deck.MainDeck) != true)
             throw new InvalidOperationException("Cold recovery did not restore the submitted queue deck.");
+        await cold.MarkMatchmakingSeatEnteredAsync(first);
+        await cold.ReconnectPlayerAsync(first, match.OpponentSession.ReconnectToken, default);
+        await using (var entered = dataSource.CreateCommand(
+            "select connection_state from match_players where match_id=@room and player_id=@player"))
+        {
+            entered.Parameters.AddWithValue("room", roomId);
+            entered.Parameters.AddWithValue("player", first);
+            if ((string?)await entered.ExecuteScalarAsync() != "ENTERED")
+                throw new InvalidOperationException("Rotating a seated player's reconnect token downgraded its entered marker.");
+        }
 
         async Task Execute(string sql)
         {
