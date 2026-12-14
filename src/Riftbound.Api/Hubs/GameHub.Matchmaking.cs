@@ -38,8 +38,10 @@ public sealed partial class GameHub
     // The caller owns the account while forgetting the queues and updating room presence.
     private async ValueTask ApplyRoomEntryAsync(string playerId, IMatchSession session)
     {
+        if (playerConnections?.TryEnterRoom(Context.ConnectionId, playerId, session.RoomId) == false)
+            return;
+
         ForgetQueues(playerId, matchmakingQueue, rankedQueue);
-        playerConnections?.EnterRoom(Context.ConnectionId, playerId, session.RoomId);
         if (socialLobby is not null && AccountHandle is { } handle)
         {
             using var entry = await EnterSocialLobbyAsync(CancellationToken.None);

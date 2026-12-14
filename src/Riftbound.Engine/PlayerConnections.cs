@@ -53,11 +53,17 @@ public sealed class PlayerConnections
         }
     }
 
-    public void EnterRoom(string connectionId, string playerId, string roomId)
+    public bool TryEnterRoom(string connectionId, string playerId, string roomId)
     {
+        var normalizedPlayer = PlayerIdentityService.NormalizeHandle(playerId);
+        var normalizedRoom = roomId.Trim().ToUpperInvariant();
         lock (gate)
         {
-            connections[connectionId] = (PlayerIdentityService.NormalizeHandle(playerId), roomId.Trim().ToUpperInvariant());
+            // A kicked or disconnected connection must never be registered by a room entry.
+            if (!connections.TryGetValue(connectionId, out var existing) || existing.PlayerId != normalizedPlayer)
+                return false;
+            connections[connectionId] = (existing.PlayerId, normalizedRoom);
+            return true;
         }
     }
 

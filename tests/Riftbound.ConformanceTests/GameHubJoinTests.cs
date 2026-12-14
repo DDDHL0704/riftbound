@@ -18171,7 +18171,8 @@ public sealed partial class GameHubJoinTests
         }
     }
 
-    private sealed class TestHubCallerContext(string connectionId, string? authenticatedHandle) : HubCallerContext
+    private sealed class TestHubCallerContext(string connectionId, string? authenticatedHandle,
+        CancellationToken connectionAborted = default) : HubCallerContext
     {
         private readonly Dictionary<object, object?> items = authenticatedHandle is null
             ? new()
@@ -18187,7 +18188,7 @@ public sealed partial class GameHubJoinTests
 
         public override IFeatureCollection Features { get; } = new FeatureCollection();
 
-        public override CancellationToken ConnectionAborted => CancellationToken.None;
+        public override CancellationToken ConnectionAborted => connectionAborted;
 
         public bool Aborted { get; private set; }
 
