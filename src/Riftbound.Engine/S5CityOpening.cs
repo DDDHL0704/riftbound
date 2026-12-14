@@ -43,6 +43,7 @@ public static class CityOpeningRules
     internal static OpeningSetupDto? View(MatchState state, string? viewer)
     {
         if (ConstructedSeriesDecks.Enabled(state)) return SeriesView(state, viewer);
+        if (state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed) return SealedRoomPools.OpeningView(state, viewer);
         if (!Enabled(state)) return null;
         var setup = state.CityOpening;
         return new(state.Status == MatchStatuses.InProgress || state.Status == MatchStatuses.Finished ? "PLAYING"
@@ -65,7 +66,8 @@ public static class CityOpeningRules
         // accepted configuration even when the browser has no saved deck.
         var deck = viewer is null ? null : state.PlayerDecklists.GetValueOrDefault(viewer);
         var ownDeck = deck is null ? null : new OpeningDeckDto(deck.LegendCardNo, deck.ChampionCardNo,
-            deck.MainDeck, deck.RuneDeck, deck.Battlefields, deck.AdditionalLegendCardNos);
+            deck.MainDeck, deck.RuneDeck, deck.Battlefields, deck.AdditionalLegendCardNos,
+            sideboard);
         var maySideboard = MaySideboardInSeries(state);
         var needsRegistration = viewer is null ? state.PlayerDecklists.Count < 2 : deck is null;
         var stage = state.SeriesState is not null && first is null ? "CHOOSE_PLAY_ORDER"
