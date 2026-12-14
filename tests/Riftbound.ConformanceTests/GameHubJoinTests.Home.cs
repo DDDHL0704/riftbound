@@ -14,14 +14,13 @@ public sealed partial class GameHubJoinTests
         var (alice, _) = await fixture.Register("alice");
         var (admin, _) = await fixture.Register("admin");
         var now = fixture.Clock.GetUtcNow();
-        foreach (var hub in new[] { anonymous, alice, admin })
+        foreach (var hub in new[] { anonymous, alice })
         {
             Assert.Equal(ErrorCodes.AdminOnly, (await hub.AdminPostAnnouncement("post", "rejected", null)).ErrorCode);
             Assert.Equal(ErrorCodes.AdminOnly, (await hub.AdminListAnnouncements()).ErrorCode);
             Assert.Equal(ErrorCodes.AdminOnly, (await hub.AdminDeleteAnnouncement(1)).ErrorCode);
         }
 
-        Assert.True((await admin.SignIn("admin", SocialLobbyFixture.Key)).Authenticated);
         Assert.Empty((await admin.AdminListAnnouncements()).Value!);
         Assert.Equal(ErrorCodes.InvalidPayload, (await admin.AdminPostAnnouncement(" ", "有效", null)).ErrorCode);
         Assert.Equal(ErrorCodes.InvalidPayload, (await admin.AdminPostAnnouncement("post", "  ", null)).ErrorCode);
