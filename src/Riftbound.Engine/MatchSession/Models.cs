@@ -1370,9 +1370,9 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         ReserveRoomCapacity();
         try
         {
+            var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore, timeProvider);
             if (beforeCreate is not null)
                 await beforeCreate(cancellationToken).ConfigureAwait(false);
-            var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore, timeProvider);
             lock (capacityGate)
             {
                 sessions[roomId] = session;
