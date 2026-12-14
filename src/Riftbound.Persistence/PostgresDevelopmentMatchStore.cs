@@ -247,7 +247,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
         await using var record = new NpgsqlCommand("""
             insert into development_removed_rooms (room_id, reason)
-            values (upper(@room_id), @reason)
+            values (@room_id, @reason)
             on conflict (room_id) do nothing;
             """, connection, transaction);
         record.Parameters.AddWithValue("room_id", roomId);
