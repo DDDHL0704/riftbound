@@ -751,6 +751,14 @@ export class GameClient {
     return this.connection?.invoke<SaveDecksResult>("SaveDecks", decks).catch(() => null) ?? Promise.resolve(null);
   }
 
+  /** Publishes an account-stored deck to the plaza (#1107); a retry with the same `clientId` returns the same publication. */
+  publishDeck(clientId: string, deckId: string, title: string, description: string) {
+    if (!this.connection) return Promise.resolve(null);
+    return this.connection
+      .invoke<{ accepted: boolean; publication?: { id: string } | null; errorCode?: string | null; message?: string | null }>("PublishDeck", clientId, deckId, title, description)
+      .catch(() => null);
+  }
+
   deleteAccountDeck(id: string) {
     return this.connection?.invoke<{ accepted: boolean; errorCode?: string | null }>("DeleteDeck", id).catch(() => null) ?? Promise.resolve(null);
   }
