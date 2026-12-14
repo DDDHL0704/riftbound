@@ -184,6 +184,34 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.RoomFull, Assert.IsType<ErrorDto>(Assert.Single(clients.CallerClient.Errors).Payload).Code);
     }
 
+    [Fact]
+    public async Task ClosingSoloRoomOnOneTabPreservesAnotherTabMatchPresence()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, clients) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var secondTab = fixture.Connect("alice-match-tab").Hub;
+        Assert.True((await secondTab.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        const string activeRoom = "ALICE-OTHER-TAB-MATCH";
+        await secondTab.JoinRoom(activeRoom, "alice");
+        await bob.JoinRoom(activeRoom, "bob");
+        var waitingRoom = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice")).Match.RoomId;
+        Assert.Equal("IN_MATCH", Assert.Single((await bob.ListOnlinePlayers()).Players,
+            player => player.Handle == "alice").Status);
+
+        var nextRoom = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice")).Match.RoomId;
+
+        Assert.Null(await fixture.Sessions.FindAsync(waitingRoom, default));
+        Assert.NotNull(await fixture.Sessions.FindAsync(activeRoom, default));
+        Assert.Single(await fixture.PublicMatches.ListOpenAsync(default), match => match.RoomId == nextRoom);
+        await alice.LeaveRoom();
+        Assert.Empty(await fixture.PublicMatches.ListOpenAsync(default));
+        Assert.Equal("IN_MATCH", Assert.Single((await bob.ListOnlinePlayers()).Players,
+            player => player.Handle == "alice").Status);
+        Assert.Null(await fixture.Sessions.FindAsync(nextRoom, default));
+        Assert.Empty(clients.CallerClient.Errors);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
