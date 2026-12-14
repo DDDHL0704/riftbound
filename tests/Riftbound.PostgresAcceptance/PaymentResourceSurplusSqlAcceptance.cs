@@ -148,7 +148,7 @@ internal static class PaymentResourceSurplusSqlAcceptance
         var entries = fixture.RootElement.GetProperty("acceptedCommands").EnumerateArray().ToArray();
         Check(entries.Length == 9 && fixture.RootElement.GetProperty("openingSeed").GetInt64() == 0,
             "The original nine-command seed0 fixture must remain intact.");
-        var room = "payment-surplus-api-" + Guid.NewGuid().ToString("N");
+        var room = ("PAYMENT-SURPLUS-API-" + Guid.NewGuid().ToString("N")).ToUpperInvariant();
         var seats = fixture.RootElement.GetProperty("seats").Deserialize<Dictionary<string, string>>()!;
         var initial = MatchReplayInitialStateBuilder.FromSeats(room, seats);
         var players = new PostgresMatchPlayerStore(source);
@@ -233,7 +233,7 @@ internal static class PaymentResourceSurplusSqlAcceptance
         var branches = new List<object>();
         foreach (var existingRedPower in new[] { 0, 1 })
         {
-            var room = "postgres-payment-surplus-" + Guid.NewGuid().ToString("N");
+            var room = ("postgres-payment-surplus-" + Guid.NewGuid().ToString("N")).ToUpperInvariant();
             var directory = Path.Combine(output, "existing-red-" + existingRedPower);
             Directory.CreateDirectory(directory);
             var initial = Position(room, existingRedPower);

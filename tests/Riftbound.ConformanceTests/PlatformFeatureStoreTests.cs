@@ -104,7 +104,7 @@ public sealed class PlatformFeatureStoreTests
         var migrations = Directory.GetFiles(sqlDirectory, "*.sql");
         // Current names use player_id, handle, winner_player_id, reporter or resolved_by.
         // replay_player_id and key_salt_handle preserve the original replay input and PBKDF2 salt.
-        const string playerColumn = @"(player_id|handle|winner_player_id|reporter|resolved_by)";
+        const string playerColumn = @"(player_id|handle|account_handle|winner_player_id|reporter|resolved_by)";
         var playerNameColumns = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in migrations)
         {
@@ -125,7 +125,7 @@ public sealed class PlatformFeatureStoreTests
 
         var expectedColumns = new HashSet<string>(StringComparer.Ordinal)
         {
-            "action_prompts.player_id", "command_log.player_id",
+            "account_decks.account_handle", "action_prompts.player_id", "command_log.player_id",
             "direct_message_receipts.player_id", "direct_message_receipts.handle",
             "direct_messages.player_id", "direct_messages.handle",
             "friend_requests.player_id", "friend_requests.handle",

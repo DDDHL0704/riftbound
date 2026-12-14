@@ -130,7 +130,7 @@ public sealed partial class GameHubJoinTests
             playerIdentity: identity, matchmakingQueue: queue);
         Assert.True((await hub.Authenticate("Bob", "bob-room-rejection-key")).Authenticated);
 
-        var result = await hub.EnqueueMatchmaking("Bob");
+        var result = await hub.EnqueueMatchmaking("Bob", await QueueDeckAsync());
 
         Assert.Equal(MatchmakingStates.Rejected, result.State);
         Assert.Equal(ErrorCodes.UnsupportedCommand, result.ErrorCode);
@@ -242,12 +242,12 @@ public sealed partial class GameHubJoinTests
     {
         var engine = new CoreRuleEngine();
         var sourceJournal = new CapturingJournal();
-        var sourceSession = new MatchSession("sealed-source", engine, sourceJournal, NoopMatchPlayerStore.Instance,
+        var sourceSession = new MatchSession("SEALED-SOURCE", engine, sourceJournal, NoopMatchPlayerStore.Instance,
             MatchSessionOptions.ForSealed("OGN"));
         await sourceSession.EnsurePlayerAsync("alice", default);
         await sourceSession.EnsurePlayerAsync("bob", default);
         var sourceState = sourceJournal.Entries[^1].AuthoritativeState;
-        var source = new DevelopmentMatchCandidate("sealed-source", MatchStatuses.InProgress, DateTimeOffset.UtcNow,
+        var source = new DevelopmentMatchCandidate("SEALED-SOURCE", MatchStatuses.InProgress, DateTimeOffset.UtcNow,
             sourceState, [new("alice", "P1"), new("bob", "P2")], null);
         var store = new FakeDevelopmentMatchStore(source);
         var newRoomJournal = new CapturingJournal();
@@ -323,12 +323,12 @@ public sealed partial class GameHubJoinTests
         static async Task<DevelopmentMatchCandidate> CreateSourceAsync()
         {
             var journal = new CapturingJournal();
-            var session = new MatchSession("sealed-source", new CoreRuleEngine(), journal,
+            var session = new MatchSession("SEALED-SOURCE", new CoreRuleEngine(), journal,
                 NoopMatchPlayerStore.Instance, MatchSessionOptions.ForSealed("OGN"));
             await session.EnsurePlayerAsync("alice", default);
             await session.EnsurePlayerAsync("bob", default);
             var state = journal.Entries[^1].AuthoritativeState;
-            return new DevelopmentMatchCandidate("sealed-source", state.Status, DateTimeOffset.UtcNow,
+            return new DevelopmentMatchCandidate("SEALED-SOURCE", state.Status, DateTimeOffset.UtcNow,
                 state, [new("alice", "P1"), new("bob", "P2")], null);
         }
     }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Data.Common;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -124,6 +125,7 @@ public sealed partial class GameHubJoinTests
         await session.EnsurePlayerAsync("alice", default);
 
         CheckError(await Remove("target", "alice", CleanupFixture.BobKey), 401, ErrorCodes.AuthenticationRequired);
+        CheckError(await Remove("RB-BAD/ROOM"), 400, ErrorCodes.InvalidPayload);
         CheckError(await Remove("target", "visitor", CleanupFixture.VisitorKey), 403, "NOT_A_PARTICIPANT");
         CheckError(await Remove("finished"), 404, ErrorCodes.MatchNotFound);
         CheckError(await Remove("with-result"), 404, ErrorCodes.MatchNotFound);
@@ -200,7 +202,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task LeaveRoomKeepsTheSeatAndAllowsReconnectOnTheSameConnection()
+    public async Task DisconnectKeepsTheSeatAndAllowsReconnectFromANewConnection()
     {
         var setup = new CleanupFixture();
         var clients = new RecordingHubClients();
@@ -213,20 +215,193 @@ public sealed partial class GameHubJoinTests
         var session = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync(roomId, default));
         var snapshot = JsonSerializer.Serialize(session.SnapshotFor("alice"));
 
-        await hub.LeaveRoom();
-        Assert.True(setup.Connections.IsConnected("alice"));
+        await hub.OnDisconnectedAsync(null);
+        Assert.False(setup.Connections.IsConnected("alice"));
         Assert.False(setup.Connections.IsRoomInUse(roomId));
         Assert.Equal(snapshot, JsonSerializer.Serialize(session.SnapshotFor("alice")));
 
-        await hub.Reconnect(roomId, "alice", seat.ReconnectToken);
-        var joined = clients.CallerClient.JoinedMessages.Last();
-        Assert.Equal(2, clients.CallerClient.JoinedMessages.Count);
+        var reconnectedClients = new RecordingHubClients();
+        var reconnectedHub = CreateHub(reconnectedClients, new RecordingGroupManager(), "reconnected-alice",
+            setup.Registry, playerIdentity: setup.Identity, playerConnections: setup.Connections);
+        Assert.True((await reconnectedHub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        await reconnectedHub.Reconnect(roomId, "alice", seat.ReconnectToken);
+        var joined = Assert.Single(reconnectedClients.CallerClient.JoinedMessages);
         Assert.Equal(MessageType.RECONNECT, joined.Type);
-        Assert.Equal(roomId, joined.RoomId);
+        Assert.Equal(roomId.ToUpperInvariant(), joined.RoomId);
         Assert.Equal(seat.Seat, Assert.IsType<PlayerSessionDto>(joined.Payload).Seat);
         Assert.True(setup.Connections.IsRoomInUse(roomId));
         Assert.Same(session, await setup.Registry.FindAsync(roomId, default));
         Assert.Empty(clients.CallerClient.Errors);
+    }
+
+    [Fact]
+    public async Task HubCanonicalizesLowercaseRoomIdsAcrossJoinReconnectAndLeave()
+    {
+        var setup = new CleanupFixture();
+        var firstClients = new RecordingHubClients();
+        var first = CreateHub(firstClients, new RecordingGroupManager(), "alice-lowercase", setup.Registry,
+            playerIdentity: setup.Identity, playerConnections: setup.Connections);
+        Assert.True((await first.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+
+        await first.JoinRoom("rb-lowercase", "alice");
+        var canonical = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync("RB-LOWERCASE", default));
+        await first.JoinRoom("RB-LOWERCASE", "alice");
+        Assert.Same(canonical, await setup.Registry.FindAsync("rb-lowercase", default));
+        Assert.Equal(1, setup.Registry.ActiveCount);
+        Assert.Equal(2, firstClients.CallerClient.JoinedMessages.Count);
+        Assert.All(firstClients.CallerClient.JoinedMessages, message => Assert.Equal("RB-LOWERCASE", message.RoomId));
+        var seat = Assert.IsType<PlayerSessionDto>(firstClients.CallerClient.JoinedMessages[0].Payload);
+
+        await first.OnDisconnectedAsync(null);
+        var reconnectClients = new RecordingHubClients();
+        var reconnect = CreateHub(reconnectClients, new RecordingGroupManager(), "alice-reconnected", setup.Registry,
+            playerIdentity: setup.Identity, playerConnections: setup.Connections);
+        Assert.True((await reconnect.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        await reconnect.Reconnect("rb-lowercase", "alice", seat.ReconnectToken);
+        Assert.Same(canonical, await setup.Registry.FindAsync("RB-LOWERCASE", default));
+        await reconnect.LeaveRoom();
+        Assert.Null(await setup.Registry.FindAsync("RB-LOWERCASE", default));
+        Assert.Equal(0, setup.Registry.ActiveCount);
+    }
+
+    [Fact]
+    public async Task FailedFirstSeatPersistenceDoesNotRegisterAnEmptyRoomOrConsumeCapacity()
+    {
+        var setup = new CleanupFixture(new FailFirstMatchPlayerStore());
+        var publicMatches = new InMemoryPublicMatchDirectory();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Riftbound:Rooms:MaxActive"] = "1" }).Build();
+        var clients = new RecordingHubClients();
+        var hub = CreateHub(clients, new RecordingGroupManager(), "alice-seat-write-failure", setup.Registry,
+            configuration: config, playerIdentity: setup.Identity, playerConnections: setup.Connections,
+            publicMatches: publicMatches);
+        Assert.True((await hub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+
+        Assert.Null(await hub.CreatePublicMatch("alice"));
+
+        Assert.Equal(0, setup.Registry.ActiveCount);
+        Assert.Empty(await publicMatches.ListOpenAsync(default));
+        Assert.Equal(ErrorCodes.ServerBusy, Assert.IsType<ErrorDto>(Assert.Single(clients.CallerClient.Errors).Payload).Code);
+
+        var retry = await hub.CreatePublicMatch("alice");
+        Assert.NotNull(retry);
+        Assert.Equal(1, setup.Registry.ActiveCount);
+        Assert.Equal(retry.Match.RoomId, Assert.Single(await publicMatches.ListOpenAsync(default)).RoomId);
+    }
+
+    [Fact]
+    public async Task PublicMatchDirectoryRejectsRoomIdsOutsideTheSharedFormat()
+    {
+        var publicMatches = new InMemoryPublicMatchDirectory();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => publicMatches.CreateAsync("RB-BAD/ROOM", "alice", default).AsTask());
+
+        Assert.Empty(await publicMatches.ListOpenAsync(default));
+    }
+
+    [Fact]
+    public async Task WaitingRoomCloseFailureAbortsNewRoomCreationWithoutChangingEitherRoom()
+    {
+        var setup = new CleanupFixture();
+        var connections = setup.Connections;
+        var publicMatches = new InMemoryPublicMatchDirectory(() => DateTimeOffset.UtcNow, connections);
+        var clients = new RecordingHubClients();
+        var hub = CreateHub(clients, new RecordingGroupManager(), "alice-close-failure", setup.Registry,
+            playerIdentity: setup.Identity, playerConnections: connections, publicMatches: publicMatches,
+            developmentMatchStore: setup.Store);
+        Assert.True((await hub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        var oldRoom = Assert.IsType<CreatePublicMatchResultDto>(await hub.CreatePublicMatch("alice")).Match.RoomId;
+        setup.Store.Matches.Add(oldRoom, Candidate(oldRoom, DateTimeOffset.UtcNow, seating: true, seats: 1));
+        setup.Store.FailDelete = true;
+
+        Assert.Null(await hub.CreatePublicMatch("alice"));
+
+        Assert.NotNull(await setup.Registry.FindAsync(oldRoom, default));
+        Assert.Equal(1, setup.Registry.ActiveCount);
+        Assert.True(connections.IsInRoom("alice", oldRoom));
+        Assert.Single(await publicMatches.ListOpenAsync(default));
+        var error = Assert.IsType<ErrorDto>(Assert.Single(clients.CallerClient.Errors).Payload);
+        Assert.Equal(ErrorCodes.ServerBusy, error.Code);
+    }
+
+    [Fact]
+    public async Task FailedDestinationJoinLeavesClosedSoloRoomAndPlayerUnseated()
+    {
+        const string fullRoom = "FULL-DESTINATION";
+        var setup = new CleanupFixture();
+        var full = await setup.Registry.GetOrCreatePlayerRoomAsync(fullRoom, default);
+        await full.EnsurePlayerAsync("bob", default);
+        await full.EnsurePlayerAsync("carol", default);
+        var connections = setup.Connections;
+        var publicMatches = new InMemoryPublicMatchDirectory(() => DateTimeOffset.UtcNow, connections);
+        var clients = new RecordingHubClients();
+        var hub = CreateHub(clients, new RecordingGroupManager(), "alice-full-destination", setup.Registry,
+            playerIdentity: setup.Identity, playerConnections: connections, publicMatches: publicMatches,
+            developmentMatchStore: setup.Store);
+        Assert.True((await hub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        var oldRoom = Assert.IsType<CreatePublicMatchResultDto>(await hub.CreatePublicMatch("alice")).Match.RoomId;
+        setup.Store.Matches.Add(oldRoom, Candidate(oldRoom, DateTimeOffset.UtcNow, seating: true, seats: 1));
+
+        await hub.JoinRoom(fullRoom.ToLowerInvariant(), "alice");
+
+        Assert.Null(await setup.Registry.FindAsync(oldRoom, default));
+        Assert.Equal(1, setup.Registry.ActiveCount);
+        Assert.Null(await setup.Registry.FindActiveRoomForPlayerAsync("alice", default));
+        Assert.False(connections.IsInRoom("alice", oldRoom));
+        Assert.False(connections.IsInRoom("alice", fullRoom));
+        Assert.Single(clients.CallerClient.Errors);
+    }
+
+    [Fact]
+    public async Task LeavingSoloWaitingRoomDeletesItsPersistedMatch()
+    {
+        var setup = new CleanupFixture();
+        var connections = setup.Connections;
+        var publicMatches = new InMemoryPublicMatchDirectory(() => DateTimeOffset.UtcNow, connections);
+        var clients = new RecordingHubClients();
+        var hub = CreateHub(clients, new RecordingGroupManager(), "abandon-persisted-room", setup.Registry,
+            playerIdentity: setup.Identity, playerConnections: connections, publicMatches: publicMatches,
+            developmentMatchStore: setup.Store);
+        Assert.True((await hub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        var created = Assert.IsType<CreatePublicMatchResultDto>(await hub.CreatePublicMatch("alice"));
+        var roomId = created.Match.RoomId;
+        setup.Store.Matches.Add(roomId, Candidate(roomId, DateTimeOffset.UtcNow, seating: true, seats: 1));
+
+        await hub.LeaveRoom();
+
+        Assert.Contains(roomId, setup.Store.Removed);
+        Assert.DoesNotContain(roomId, setup.Store.Matches.Keys);
+        Assert.Null(await setup.Registry.FindAsync(roomId, default));
+        Assert.Empty(await publicMatches.ListOpenAsync(default));
+        Assert.Equal(0, setup.Registry.ActiveCount);
+    }
+
+    [Fact]
+    public async Task ClosingRoomDoesNotClearConnectionThatMovedElsewhereDuringDeletion()
+    {
+        const string secondConnection = "alice-second-page";
+        const string nextRoom = "NEXT-PAGE-ROOM";
+        var setup = new CleanupFixture();
+        var publicMatches = new InMemoryPublicMatchDirectory(() => DateTimeOffset.UtcNow, setup.Connections);
+        var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice-first-page", setup.Registry,
+            playerIdentity: setup.Identity, playerConnections: setup.Connections,
+            publicMatches: publicMatches, developmentMatchStore: setup.Store);
+        Assert.True((await hub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        var created = Assert.IsType<CreatePublicMatchResultDto>(await hub.CreatePublicMatch("alice"));
+        var abandonedRoom = created.Match.RoomId;
+        setup.Store.Matches.Add(abandonedRoom, Candidate(abandonedRoom, DateTimeOffset.UtcNow, seating: true, seats: 1));
+        setup.Connections.Register(secondConnection, "alice");
+        setup.Connections.EnterRoom(secondConnection, "alice", abandonedRoom);
+        setup.Store.BeforeDelete = async _ =>
+        {
+            setup.Connections.EnterRoom(secondConnection, "alice", nextRoom);
+            await publicMatches.CreateAsync(nextRoom, "alice", default);
+        };
+
+        await hub.LeaveRoom();
+
+        Assert.True(setup.Connections.IsInRoom("alice", nextRoom));
+        Assert.Equal(nextRoom, Assert.Single(await publicMatches.ListOpenAsync(default)).RoomId);
     }
 
     [Theory]
@@ -292,9 +467,11 @@ public sealed partial class GameHubJoinTests
         internal readonly InMemoryMatchSessionRegistry Registry;
         internal readonly DevelopmentMatchCleanup Cleanup;
 
-        internal CleanupFixture()
+        internal CleanupFixture(IMatchPlayerStore? playerStore = null)
         {
-            Registry = new(Engine, NoopMatchJournal.Instance, Store);
+            Registry = playerStore is null
+                ? new(Engine, NoopMatchJournal.Instance, Store)
+                : new(Engine, NoopMatchJournal.Instance, Store, playerStore);
             Cleanup = new(Store, Registry, Connections, NullLogger<DevelopmentMatchCleanup>.Instance);
         }
 
@@ -341,7 +518,7 @@ public sealed partial class GameHubJoinTests
             CancellationToken cancellationToken)
         {
             if (BeforeDelete is not null) await BeforeDelete(cancellationToken);
-            if (FailDelete) throw new InvalidOperationException("Simulated database failure.");
+            if (FailDelete) throw new TestDatabaseException("Simulated database failure.");
             if (!Matches.TryGetValue(roomId, out var match) || !Removable(match)
                 || expectedUpdatedAt is { } expected && match.UpdatedAt != expected) return false;
             Matches.Remove(roomId);
@@ -359,6 +536,27 @@ public sealed partial class GameHubJoinTests
             Removed.Contains(roomId)
                 ? throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。")
                 : ValueTask.FromResult<MatchRecoveryFrame?>(null);
+    }
+
+    private sealed class TestDatabaseException(string message) : DbException(message);
+
+    private sealed class FailFirstMatchPlayerStore : IMatchPlayerStore
+    {
+        private int commits;
+
+        public ValueTask SavePlayerSessionAsync(string roomId, string playerId, string seat, string reconnectTokenHash,
+            CancellationToken cancellationToken, long openingSeed = 0) => ValueTask.CompletedTask;
+
+        public ValueTask CommitRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash, IMatchJournal journal,
+            CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref commits) == 1)
+                return ValueTask.FromException(new TestDatabaseException("Simulated first-seat write failure."));
+            return journal.RecordAsync(entry, cancellationToken);
+        }
+
+        public ValueTask<bool> HasReconnectTokenHashAsync(string roomId, string playerId, string reconnectTokenHash,
+            CancellationToken cancellationToken) => ValueTask.FromResult(false);
     }
 
     private sealed class CleanupEnvironment(string name) : IHostEnvironment
