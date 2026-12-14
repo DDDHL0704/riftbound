@@ -1140,10 +1140,16 @@ public sealed partial class GameHub(
                     : normalizedOptions.OpeningRule != OpeningRules.Standard
                         ? MatchSessionOptions.ForOpeningRule(normalizedOptions.OpeningRule) with { RewindAllowed = true }
                         : null;
+            if (normalizedOptions.Practice)
+                roomOptions = (roomOptions ?? MatchSessionOptions.ForOpeningRule(OpeningRules.Standard)) with
+                {
+                    Mode = MatchModes.Practice,
+                    RewindAllowed = true
+                };
             (session, playerSession) = await sessions.EnterPlayerRoomAsync(
                 roomId, normalizedPlayerId, roomOptions, Context.ConnectionAborted);
             match = normalizedOptions.Format == MatchFormats.Sealed || normalizedOptions.OpeningRule != OpeningRules.Standard
-                || normalizedOptions.BestOf == 3
+                || normalizedOptions.BestOf == 3 || normalizedOptions.Practice
                 ? await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions, Context.ConnectionAborted)
                 : await publicMatches.CreateAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
             await ApplyRoomEntryAsync(normalizedPlayerId, session);
