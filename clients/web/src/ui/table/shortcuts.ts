@@ -33,8 +33,24 @@ export const SHORTCUTS = {
 export const pressed = (e: { key: string; metaKey?: boolean; ctrlKey?: boolean }, s: Shortcut) =>
   s.keys.includes(e.key) || Boolean(s.withMod?.includes(e.key) && (e.metaKey || e.ctrlKey));
 
-/** A key typed into a text field belongs to the field, not to the table. */
-export const typing = (e: { target: EventTarget | null }) => Boolean((e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable]"));
+// When Enter opens the chat line, the rail may first have to unfold and switch tabs. Until the line has focus the
+// next keys are the player's message, not table shortcuts (a "t" would tap every rune), so they count as typing.
+let chatOpening = 0;
+
+/** Unfold the rail, show the chat tab and focus its line (Rail and Records listen; the line calls chatFocused). */
+export function openChat() {
+  chatOpening = performance.now();
+  dispatchEvent(new Event("rb:open-chat"));
+}
+
+export const chatFocused = () => {
+  chatOpening = 0;
+};
+
+/** A key typed into a text field belongs to the field, not to the table; so do keys while the chat line opens. */
+export const typing = (e: { target: EventTarget | null }) =>
+  Boolean((e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable]")) ||
+  (chatOpening > 0 && performance.now() - chatOpening < 1000);
 
 // Whether focus last moved with Tab. Chrome leaves focus on a card or button after a mouse click, and turns
 // :focus-visible on for it as soon as any key is pressed, so that cannot tell the two apart.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { client, type ChatLine } from "../net/client";
-import { useChatDraft } from "./useChatDraft";
-import { useShortcutLayer } from "./table/shortcuts";
+import { useChatDraft, type ChatDraft } from "./useChatDraft";
+import { chatFocused, useShortcutLayer } from "./table/shortcuts";
 
 /*
  * Room chat as bullet comments: each line flies once across the upper half of the board, the
@@ -55,11 +55,16 @@ const PHRASES = ["你好", "稍等", "好牌", "打得好", "谢谢", "抱歉", 
  * One line to type a bullet comment; Enter sends, Esc leaves. Enter at the table jumps here (useTableHotkeys).
  * The button beside it opens the ready-made phrases; a refused one (too fast) toasts like a typed line.
  */
-export function ChatBox() {
-  const { text, setText, submit } = useChatDraft((line) => client.sendChat(line));
+/** The room chat line. `draft` keeps unsent text across remounts; a new `focus` value puts the cursor in the line. */
+export function ChatBox({ draft, focus = 0 }: { draft?: ChatDraft; focus?: number }) {
+  const { text, setText, submit } = useChatDraft((line) => client.sendChat(line), draft);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   useShortcutLayer(open, () => setOpen(false));
+  useEffect(() => {
+    if (focus) input.current?.focus();
+  }, [focus]);
 
   // The phrase list closes on any press outside the chat box.
   useEffect(() => {
@@ -78,6 +83,8 @@ export function ChatBox() {
   return (
     <form ref={box} className="chatbox" onSubmit={submit}>
       <input
+        ref={input}
+        onFocus={chatFocused}
         value={text}
         maxLength={40}
         placeholder="发弹幕"
