@@ -66,7 +66,10 @@ public static class DevelopmentMatchEndpoints
         var state = source.State! with
         {
             RoomId = newRoomId,
-            RuleInputs = RuleInputIdentity.Current
+            RuleInputs = RuleInputIdentity.Current,
+            LastCompletedSeriesGame = source.State.LastCompletedSeriesGame is { } completed
+                ? completed with { State = completed.State with { RoomId = newRoomId, RuleInputs = RuleInputIdentity.Current } }
+                : null
         };
         try
         {
