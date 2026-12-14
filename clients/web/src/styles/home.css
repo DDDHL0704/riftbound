@@ -591,3 +591,107 @@
     width: 100%;
   }
 }
+
+/* ---------- admin: rows on the left, the chosen one's details and actions beside them ---------- */
+
+.admin__list {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.admin__filter {
+  max-width: 280px;
+}
+.admin__list > .seg {
+  justify-self: start;
+}
+.admin__rows {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin__rows button {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 88px 120px;
+  gap: 12px;
+  align-items: baseline;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.admin__rows button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.admin__rows button.is-on {
+  border-color: var(--brass);
+  background: rgba(212, 175, 95, 0.08);
+}
+.admin__rows button:focus-visible {
+  outline: 2px solid var(--glacier);
+  outline-offset: 1px;
+}
+.admin__rows strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin__report .admin__text {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin__side h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+}
+.admin__side p {
+  margin: 4px 0 0;
+}
+.admin__action {
+  display: flex;
+  gap: 8px;
+}
+.admin__action .input {
+  flex: 1;
+  min-width: 0;
+}
+.admin__said {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.admin__prompt summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.admin__prompt pre {
+  max-height: 360px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .admin__rows button {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .admin__rows button > :nth-child(3) {
+    display: none;
+  }
+}
