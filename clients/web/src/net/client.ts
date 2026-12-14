@@ -971,11 +971,22 @@ export class GameClient {
       .invoke<{ accepted: boolean; inviteId?: string | null; errorCode?: string | null; errorMessage?: string | null }>("InvitePlayer", to, options)
       .catch(() => null);
     if (!receipt?.accepted || !receipt.inviteId) {
-      this.toast(INVITE_ERRORS[receipt?.errorCode ?? ""] ?? "邀请没有发出去。");
+      const code = receipt?.errorCode ?? "";
+      this.toast(code === "PLAYER_BUSY" ? this.busyText(to) : INVITE_ERRORS[code] ?? "邀请没有发出去。");
       return false;
     }
     this.set({ outgoing: { inviteId: receipt.inviteId, to, deadline: Date.now() + INVITE_LIFETIME_MS } });
     return true;
+  }
+
+  /**
+   * The server says PLAYER_BUSY when either side is matching or playing. Blame the other player only when the lobby
+   * shows them busy; this player may be queued in this tab or another one.
+   */
+  private busyText(other: string) {
+    if (this.state.phase !== "lobby") return "你正在匹配或对局，邀请没有发出去。";
+    const status = this.state.online?.find((p) => p.handle === other)?.status;
+    return status && status !== "LOBBY" ? INVITE_ERRORS.PLAYER_BUSY : "你或对方正在匹配或对局，邀请没有发出去。";
   }
 
   /** Takes back this tab's invitation; the result that follows is not news to this player, so it says nothing. */
