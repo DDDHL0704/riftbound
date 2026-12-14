@@ -147,10 +147,12 @@ public sealed partial class CoreRuleEngine
                         var scope = IsStandbyReactionStackItem(definition, spell) ? definition.StandbyReactionTargetScope : PlayCardTargetScopeForBehavior(definition);
                         if (!IsLegalChosenCardTarget(state, spell.ControllerId, id, index, targets, scope, definition)
                             || !PermanentPlayHereTargetAllowed(state, spell, definition, id)) continue;
+                        var label = ChoiceObjectLabel(state, id, spell.ControllerId);
+                        if (label is null) continue;
                         var generations = execution.TargetGenerations.Where(p => targets.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value);
                         if (state.CardObjects.TryGetValue(id, out var card)) generations[id] = card.ObjectGeneration;
                         Add(execution with { TargetObjectIds = targets.ToArray(), TargetGenerations = generations },
-                            $"第 {i + 1} 次：{(index == execution.TargetObjectIds.Count ? "添加" : "重选")}目标 {index + 1} 为 {ChoiceObjectLabel(state, id)}", [id]);
+                            $"第 {i + 1} 次：{(index == execution.TargetObjectIds.Count ? "添加" : "重选")}目标 {index + 1} 为 {label}", [id]);
                     }
                     if (index < execution.TargetObjectIds.Count)
                     {
@@ -181,11 +183,16 @@ public sealed partial class CoreRuleEngine
                     if (edits.TryAdd(key, (i, draft))) options.Add(new(key, label, ids));
                 }
             }
-            var selected = RuleChoices.Value!.Choose(spell.ControllerId,
-                (targetsOnly ? "可重新指定目标；原模式、终点和已支付的额外费用保持不变。" : "可为任意目标或模式做出新的选择；")
-                    + "确认时，保留的选择也必须合法。也可保留全部原选择。当前选择："
-                    + string.Join("；", executions.Select((e, i) => $"第 {i + 1} 次 {e.EffectKind}：{string.Join("、", e.TargetObjectIds.Select(id => ChoiceObjectLabel(state, id)))} {e.Destination}")),
-                options, kind: "SPELL_CHOICE_REMAKE", preview: state);
+            // Reason is public in RULE_CHOICE_REQUESTED. Even the chooser cannot see the former controller's hand.
+            var reason = (targetsOnly ? "可重新指定目标，原模式、终点和已支付的额外费用保持不变。" : "可为任意目标或模式做出新的选择。")
+                + "确认时，保留的选择也必须合法。也可保留全部原选择。";
+            var current = executions.Select((e, i) =>
+            {
+                var labels = e.TargetObjectIds.Select(id => ChoiceObjectLabel(state, id, spell.ControllerId) ?? "隐藏卡牌");
+                return $"第 {i + 1} 次 {e.EffectKind}：{string.Join("、", labels)} {e.Destination}";
+            });
+            var selected = RuleChoices.Value!.Choose(spell.ControllerId, reason, options, kind: "SPELL_CHOICE_REMAKE",
+                preview: state, privateReason: reason + "当前选择：" + string.Join("；", current));
             if (selected == "KEEP_ALL") return spell;
             if (selected == "CONFIRM") { remade = true; return ApplyRemadeExecutions(state, spell, executions); }
             var edit = edits[selected]; executions[edit.Index] = edit.Execution;
@@ -236,8 +243,11 @@ public sealed partial class CoreRuleEngine
         return true;
     }
 
-    private static string ChoiceObjectLabel(MatchState state, string id)
-        => state.CardObjects.TryGetValue(id, out var card) ? OfficialCardSourceIdentityGroups.DisplayName(card.CardNo ?? "") + "（" + id + "）" : id;
+    private static string? ChoiceObjectLabel(MatchState state, string id, string viewer)
+    {
+        if (ResolutionResult.VisibleObjectIdForViewer(state, id, viewer) == "HIDDEN") return null;
+        return state.CardObjects.TryGetValue(id, out var card) ? OfficialCardSourceIdentityGroups.DisplayName(card.CardNo ?? "") + "（" + id + "）" : id;
+    }
 
     private static bool HasDistinctRemadeModes(StackItemState spell, IReadOnlyList<SpellExecutionState> executions)
         => spell.ModeExecutions is null || CardBehaviorRegistry.TryGetByCardNo(spell.CardNo!, out var root)
