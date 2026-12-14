@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { cardName, useCards } from "../game/cards";
+import type { PlayerLegend } from "../game/types";
+import { Avatar, seasonName } from "./Profile";
 
 // Announcements and the public head count (#1098): anyone may read them, signed in or not.
 export type Notice = { id: number; text: string; createdAtUtc: number; expiresAtUtc?: number | null };
@@ -99,5 +102,41 @@ export function LoginNews({ server }: { server: string }) {
       )}
       {notices[0] && <p className="login__notice">{notices[0].text}</p>}
     </div>
+  );
+}
+
+type LegendStats = { season: string; totalMatches: number; legends: PlayerLegend[] };
+
+/** This month's ranked games by legend (#1098): the most played first, with how often each won. */
+export function LegendMeta({ server }: { server: string }) {
+  useCards();
+  const [stats, setStats] = useState<LegendStats | null>(null);
+  useEffect(() => {
+    let alive = true;
+    get<LegendStats>(server, "/stats/legends").then(
+      (s) => alive && setStats(s),
+      () => alive && setStats(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [server]);
+  if (!stats?.totalMatches || !stats.legends.length) return null;
+  return (
+    <section className="standing meta">
+      <h2>
+        {seasonName(stats.season)}排位传奇 <span className="muted small">共 {stats.totalMatches} 局</span>
+      </h2>
+      <ul className="profile__legends">
+        {stats.legends.slice(0, 8).map((l) => (
+          <li key={l.legendCardNo}>
+            <Avatar cardNo={l.legendCardNo} name={cardName(l.legendCardNo)} size={36} />
+            <span>{cardName(l.legendCardNo)}</span>
+            <span className="muted">{l.matches} 局</span>
+            <b>{Math.round(l.winRate * 100)}%</b>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

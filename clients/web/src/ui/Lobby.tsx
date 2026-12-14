@@ -22,7 +22,7 @@ import { DailyCard } from "./DailyCard";
 import { Gallery } from "./Gallery";
 import { DeckLibrary } from "./DeckLibrary";
 import { resetGuide, SettingsPanel } from "./Guide";
-import { LobbyNotices } from "./Notices";
+import { LegendMeta, LobbyNotices } from "./Notices";
 import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile } from "../game/types";
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel } from "./Social";
@@ -392,6 +392,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             </div>
           )}
           <DailyCard />
+          <LegendMeta server={state.server} />
         </div>
       </div>
       <SocialPanel state={state} onOpen={setViewing} />
