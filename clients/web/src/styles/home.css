@@ -514,6 +514,49 @@
   margin: 0;
 }
 
+/* The plaza reuses the library's two columns; a tile adds who published it and how it has done. */
+.plaza__legend {
+  width: auto;
+  min-width: 150px;
+}
+.plaza__list > .decks {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.plaza__deck img {
+  object-position: 50% 22%;
+}
+.plaza__deck .deck__legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.plaza__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.plaza__dot:last-of-type {
+  margin-right: 3px;
+}
+.plaza__head h2 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 22px;
+}
+.plaza__head p {
+  margin: 0;
+}
+.plaza__head .plaza__about {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.plaza__withdraw.is-armed {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+
 /* A practice opening hand: the cards to set aside sink and dim; the ones drawn to replace them are outlined. */
 .tryhand {
   display: grid;
@@ -745,4 +788,68 @@
   .admin__rows button > :nth-child(3) {
     display: none;
   }
+}
+
+/* Admin announcements: a box to write one, then every announcement with its dates. */
+.admin__notice {
+  display: grid;
+  gap: 8px;
+}
+.admin__noticebar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.admin__noticebar .btn {
+  margin-left: auto;
+}
+.admin__notices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.admin__notices li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.admin__notices li.is-over {
+  opacity: 0.55;
+}
+.admin__notices p {
+  margin: 0;
+  white-space: pre-line;
+}
+.admin__notices .muted {
+  grid-column: 1;
+}
+.admin__notices .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+/* This month's ranked legends across the lobby's width, under the player's standing and the daily card. */
+.lobby__info > .meta {
+  grid-column: 1 / -1;
+}
+.meta h2 {
+  margin: 0 0 14px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+}
+.meta h2 .small {
+  margin-left: 8px;
+  font-family: var(--font-ui);
+  letter-spacing: 0;
+}
+.meta .profile__legends {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px 28px;
 }
