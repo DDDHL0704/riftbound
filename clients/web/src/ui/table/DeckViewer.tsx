@@ -23,7 +23,7 @@ export function DeckViewer({ deck, meId, objects, onClose }: { deck: MatchDeck; 
   }, [deck, meId, objects]);
 
   return (
-    <div className="zoneview" role="dialog" aria-label="我的卡组" onClick={onClose}>
+    <div className="zoneview zoneview--deck" role="dialog" aria-label="我的卡组" onClick={onClose}>
       <motion.div className="zoneview__box deckview" onClick={(e) => e.stopPropagation()} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
         <header className="zoneview__head">
           <h3>我的卡组</h3>

@@ -1,6 +1,7 @@
 /**
  * The deck a player registered for a room, kept in this browser so the table can show it during the game.
- * The server does not send a player's own list back, so the copy is taken from the accepted SUBMIT_DECK.
+ * It is taken from the accepted SUBMIT_DECK, and in a best-of-three also from the server's copy of the viewer's
+ * registered deck (`openingSetup.ownDeck`), which is newer when the same seat changed it on another device.
  * A later submission (the next game of a series, a sideboard swap) replaces it.
  */
 export type MatchDeck = {
@@ -9,30 +10,50 @@ export type MatchDeck = {
   mainDeck: string[];
   runeDeck: string[];
   battlefields: string[];
+  /** The series game the list was registered for; absent outside a best-of-three. */
+  gameNumber?: number;
 };
 
 const key = (roomId: string, handle: string) => `riftbound.web.matchDeck.${roomId}.${handle}`;
 
-export function saveMatchDeck(roomId: string, handle: string, cmd: Record<string, unknown>): void {
-  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-  const deck: MatchDeck = {
-    legendCardNo: String(cmd.legendCardNo ?? ""),
-    championCardNo: String(cmd.championCardNo ?? ""),
-    mainDeck: list(cmd.mainDeck),
-    runeDeck: list(cmd.runeDeck),
-    battlefields: list(cmd.battlefields),
-  };
+function store(roomId: string, handle: string, deck: MatchDeck): void {
   try {
-    localStorage.setItem(key(roomId, handle), JSON.stringify(deck));
+    const raw = JSON.stringify(deck);
+    if (localStorage.getItem(key(roomId, handle)) !== raw) localStorage.setItem(key(roomId, handle), raw);
   } catch {
     /* without storage the deck just cannot be shown later */
   }
 }
 
-export function loadMatchDeck(roomId: string, handle: string): MatchDeck | null {
+const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+export function saveMatchDeck(roomId: string, handle: string, cmd: Record<string, unknown>, gameNumber?: number): void {
+  store(roomId, handle, {
+    legendCardNo: String(cmd.legendCardNo ?? ""),
+    championCardNo: String(cmd.championCardNo ?? ""),
+    mainDeck: list(cmd.mainDeck),
+    runeDeck: list(cmd.runeDeck),
+    battlefields: list(cmd.battlefields),
+    gameNumber,
+  });
+}
+
+/** Takes the server's copy of the viewer's registered deck, so a change made on another device shows here too. */
+export function saveRegisteredDeck(roomId: string, handle: string, deck: Record<string, unknown>, gameNumber?: number): void {
+  if (!list(deck.mainDeck).length) return;
+  saveMatchDeck(roomId, handle, deck, gameNumber);
+}
+
+/**
+ * The stored deck, or null when there is none or it belongs to another game of the series. A list from an
+ * earlier game may have been changed between games on another device, so the table then shows only the
+ * pile count rather than counts that may be wrong.
+ */
+export function loadMatchDeck(roomId: string, handle: string, gameNumber?: number): MatchDeck | null {
   try {
     const raw = localStorage.getItem(key(roomId, handle));
     const deck = raw ? (JSON.parse(raw) as MatchDeck) : null;
+    if (gameNumber !== undefined && deck?.gameNumber !== undefined && deck.gameNumber !== gameNumber) return null;
     return deck && Array.isArray(deck.mainDeck) && deck.mainDeck.length ? deck : null;
   } catch {
     return null;

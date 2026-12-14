@@ -2,7 +2,7 @@ import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
 import { logFacts, type LogFacts } from "../game/logFacts";
-import { saveMatchDeck } from "../game/matchDeck";
+import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
 import type {
@@ -388,6 +388,8 @@ export class GameClient {
       if (m.playerId !== this.state.handle) return;
       const current = this.state.snapshot;
       if (current && m.payload.tick < current.tick) return;
+      const own = m.payload.openingSetup?.ownDeck;
+      if (own && m.roomId) saveRegisteredDeck(m.roomId, this.state.handle, own, m.payload.series?.gameNumber);
       this.set({ snapshot: m.payload, plays: settlePlays(this.state.plays, m.payload) });
     });
     connection.on("Prompt", (m: ServerMessage<Prompt>) => {
@@ -897,7 +899,7 @@ export class GameClient {
       );
       if (!receipt.accepted) {
         if (!quiet) this.toast(readableError(receipt.errorCode, receipt.message));
-      } else if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd);
+      } else if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd, this.state.snapshot?.series?.gameNumber);
       return receipt;
     } catch (error) {
       if (!quiet) this.toast(error instanceof Error ? error.message : "提交失败");

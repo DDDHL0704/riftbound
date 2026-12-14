@@ -67,16 +67,35 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         if (session is not null) account.AssignedRoom = null;
     }
 
+    internal bool ClearRoomIfMatches(string handle, string connection, string roomId)
+    {
+        if (!accounts.TryGetValue(handle, out var account)
+            || !account.Rooms.TryGetValue(connection, out var session)
+            || session is null
+            || !string.Equals(session.RoomId, roomId, StringComparison.Ordinal))
+            return false;
+
+        SetRoom(handle, connection, null);
+        return true;
+    }
+
     internal async ValueTask ApplyMatchmakingAsync(MatchmakingQueueResult result, bool ranked, IMatchSession? session)
     {
         // The queue calls this before releasing either account. A delayed push cannot change these flags.
         using var entry = await EnterAsync(CancellationToken.None);
-        SetQueue(result.PlayerId, ranked, result.State == MatchmakingStates.Queued);
-        if (result is { State: MatchmakingStates.Matched, OpponentPlayerId: { } opponent })
+        if (result.OpponentPlayerId is { } opponent)
         {
-            SetQueue(opponent, ranked, false);
-            AssignRoom(result.PlayerId, session);
-            AssignRoom(opponent, session);
+            ClearMatchmaking(result.PlayerId);
+            ClearMatchmaking(opponent);
+            if (session is not null)
+            {
+                AssignRoom(result.PlayerId, session);
+                AssignRoom(opponent, session);
+            }
+        }
+        else
+        {
+            SetQueue(result.PlayerId, ranked, result.State == MatchmakingStates.Queued);
         }
     }
 

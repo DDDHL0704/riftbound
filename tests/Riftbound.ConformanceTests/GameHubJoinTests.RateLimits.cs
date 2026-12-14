@@ -138,14 +138,14 @@ public sealed partial class GameHubJoinTests
             });
         }
 
-        Assert.Equal(MatchmakingStates.Queued, (await hub.EnqueueMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await hub.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
         limits.TryHubMethod("alice-connection", "unknown", "CountedMethod");
         await InvokeAsync(nameof(GameHub.CancelMatchmaking), "alice");
         Assert.Equal(MatchmakingStates.Cancelled, Assert.IsType<MatchmakingStatusDto>(
             clients.CallerClient.MatchmakingMessages.Last().Payload).State);
         Assert.False(limits.TryHubMethod("alice-connection", "unknown", "CountedMethod").Allowed);
 
-        Assert.Equal(MatchmakingStates.Queued, (await hub.EnqueueRankedMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await hub.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
         await InvokeAsync(nameof(GameHub.CancelRankedMatchmaking), "alice");
         Assert.Equal(MatchmakingStates.Cancelled, Assert.IsType<MatchmakingStatusDto>(
             clients.CallerClient.MatchmakingMessages.Last().Payload).State);
@@ -189,7 +189,7 @@ public sealed partial class GameHubJoinTests
         aliceTabA.Context.Items["riftbound:registeredAccount"] = "alice";
         aliceTabB.Context.Items["riftbound:registeredAccount"] = "alice";
 
-        Assert.Equal(MatchmakingStates.Queued, (await aliceTabA.EnqueueMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await aliceTabA.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
         await aliceTabB.SignOut();
 
         Assert.False(connections.IsRegisteredConnection("alice-tab-b"));
@@ -203,7 +203,7 @@ public sealed partial class GameHubJoinTests
             matchmakingQueue: quick, playerConnections: connections, authenticatedHandle: "bob", socialLobby: lobby);
         bob.Context.Items["riftbound:registeredAccount"] = "bob";
 
-        var paired = await bob.EnqueueMatchmaking("bob");
+        var paired = await bob.EnqueueMatchmaking("bob", await QueueDeckAsync());
         Assert.Equal(MatchmakingStates.Matched, paired.State);
         Assert.Equal("alice", paired.OpponentPlayerId);
     }
@@ -313,6 +313,7 @@ public sealed partial class GameHubJoinTests
     public async Task RealSignalRQueueMembershipBelongsToWaitingPages(bool ranked)
     {
         await using var server = await MatchmakingSignalRServer.StartAsync();
+        var deck = await QueueDeckAsync();
 
         // The only waiting page leaves while another page remains online. It must not form a ghost pair.
         var signOutWaiter = await server.RegisterAsync("aliceghost1");
@@ -379,7 +380,7 @@ public sealed partial class GameHubJoinTests
 
         async Task<string> QueueAsync(SignalRJsonClient client, string handle)
         {
-            var result = await client.InvokeAsync("Enqueue" + (ranked ? "RankedMatchmaking" : "Matchmaking"), handle);
+            var result = await client.InvokeAsync("Enqueue" + (ranked ? "RankedMatchmaking" : "Matchmaking"), handle, deck);
             return result.GetProperty("state").GetString()!;
         }
     }
@@ -427,8 +428,8 @@ public sealed partial class GameHubJoinTests
         public async Task<MatchmakingStatusDto> EnqueueAsync(GameHub hub, string handle, bool rankedQueue)
         {
             return rankedQueue
-                ? await hub.EnqueueRankedMatchmaking(handle)
-                : await hub.EnqueueMatchmaking(handle);
+                ? await hub.EnqueueRankedMatchmaking(handle, await QueueDeckAsync())
+                : await hub.EnqueueMatchmaking(handle, await QueueDeckAsync());
         }
 
         public Task LeaveAsync(GameHub hub, bool signOut) => signOut

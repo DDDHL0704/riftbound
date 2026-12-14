@@ -150,7 +150,7 @@ internal static class OptionalAdditionalCostReductionSqlAcceptance
     private static async Task PrepareNetworkCaseAsync(NpgsqlDataSource source, string output, bool copied)
     {
         Directory.CreateDirectory(output);
-        var room = "optional-reduction-api-" + Guid.NewGuid().ToString("N");
+        var room = ("optional-reduction-api-" + Guid.NewGuid().ToString("N")).ToUpperInvariant();
         var seats = new Dictionary<string, string> { ["fee-reduction-a"] = "P1", ["fee-reduction-b"] = "P2" };
         var initial = MatchReplayInitialStateBuilder.FromSeats(room, seats);
         var players = new PostgresMatchPlayerStore(source);

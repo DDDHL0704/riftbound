@@ -12,7 +12,7 @@
 
 - [ ] **平台功能二期（P 线）**。管理后台、对局反馈、房间上限和修改密码的服务端待统筹审阅。网页接口见 [#1086](https://github.com/DDDHL0704/riftbound/pull/1086)。
   - [ ] 合入后跟进冷恢复与对手改名的竞态。`PostgresMatchRecoveryStore.LoadAsync` 读取席位名后、`GameHub.SubmitCommand` 获得账号预约前，如果对手改名，冷恢复后的终局重试仍可能广播旧名。
-  - [ ] 合入后缩短推送持锁范围。`GameHub.JoinRoom`、`Reconnect`、`AdminEndMatch` 的房间锁覆盖入座、快照或关房推送，`SocialLobby.RefreshAsync` 的大厅锁覆盖全员广播。慢连接会拖住同一房间或大厅的后续操作。
+  - [ ] 合入后缩短推送持锁范围。`GameHub.JoinRoom`、`Reconnect`、`AdminEndMatch` 的房间锁覆盖入座、快照或关房推送，`SocialLobby.RefreshAsync` 的大厅锁覆盖全员广播。慢连接会拖住同一房间或大厅的后续操作。补发 MATCHED 的房间复查与推送之间也有竞态：这段时间房间可能结束或被管理员关闭，客户端会收到失效通知。
   - [ ] 合入后更新跨赛季排位积分缓存。`RankedMatchmakingQueue.TryMatchAsync` 读到新赛季积分后未更新队列项，玩家持续配不上对时每轮扫描都会重复查库。
 
 ## 大厅服务端（Y 线）
@@ -30,13 +30,18 @@
 
 ## 排位防作弊（Z 线）
 
-- [ ] 排位限时、掉线判负和双方掉线作废（[#1099](https://github.com/DDDHL0704/riftbound/pull/1099)，分支 `z/ranked-clock`）。
-- [ ] 排位防刷分、管理员作废和封号（[#1100](https://github.com/DDDHL0704/riftbound/pull/1100)，分支 `z/anti-boost`）。
 - [ ] 登录、注册、Hub 和公开 HTTP 频率限制（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)，分支 `z/rate-limits`）。
   - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）重复离房或取消匹配仍会取得账号锁并向网页推送 `IDLE`。
   - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）HTTP `Retry-After` 由独立时间戳估算，跨固定窗口边界时可能接近 60 秒。
   - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）用官方 SignalR 客户端和 MessagePack 协议验证限流错误格式。
   - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）检查客户端从一种传输回退后重新协商是否重复占用 Hub 连接额度。
+
+## 账号卡组和卡组广场（D 线）
+
+- [ ] 账号存取和排队时锁定卡组，分支 `d/account-decks`。[#1096](https://github.com/DDDHL0704/riftbound/pull/1096)
+- [ ] 同账号另一页面换房时仍会从单席等待房移出。当前单席口径下会关闭等待房并清掉其他连接的旧房间记录，另一页面尚未收到该房已关闭的连接状态。
+- [ ] 缩短换房时房间锁覆盖关房推送的范围。`GameHub.CreatePublicMatchWithOptions`、`JoinRoom` 和 `Reconnect` 会持有账号锁及新旧房间锁等待关房推送，慢连接会拖住后续操作。
+- [ ] 卡组广场。账号卡组合入后开 `d/deck-plaza`。
 
 ## 卡组对战三局两胜（D 线）
 
