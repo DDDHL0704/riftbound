@@ -718,6 +718,14 @@ public sealed partial class GameHub(
                 throw new MatchSessionException(ErrorCodes.ServerBusy, "无法关闭当前等待房间，请稍后重试。");
             if (removed)
             {
+                if (AccountHandle is { } closedHandle && socialLobby is not null)
+                {
+                    using var entry = await EnterSocialLobbyAsync();
+                    foreach (var connectionId in (playerConnections?.ConnectionIdsFor(closedHandle) ?? [])
+                        .Append(Context.ConnectionId).Distinct(StringComparer.Ordinal))
+                        socialLobby.SetRoom(closedHandle, connectionId, null);
+                    await socialLobby.RefreshAsync(closedHandle, Clients);
+                }
                 await Clients.Group(RoomGroup(room.RoomId))
                     .RoomClosed(new RoomClosedDto(currentRoomId, "房主放弃了等待中的房间"));
                 if (publicMatches is not null)
@@ -740,7 +748,7 @@ public sealed partial class GameHub(
         }
 
         await RemoveRoomGroups();
-        if (nextRoomId is null && AccountHandle is { } handle && socialLobby is not null)
+        if (!removed && nextRoomId is null && AccountHandle is { } handle && socialLobby is not null)
         {
             using var entry = await EnterSocialLobbyAsync();
             socialLobby.SetRoom(handle, Context.ConnectionId, null);
@@ -1090,23 +1098,18 @@ public sealed partial class GameHub(
                 return null;
             }
 
-            session = normalizedOptions.Format == MatchFormats.Sealed
-                ? await sessions.GetOrCreateAsync(roomId,
-                    ((normalizedOptions.Packs is { } packs
-                        ? MatchSessionOptions.ForSealed(packs, normalizedOptions.BestOf)
-                        : MatchSessionOptions.ForSealed(normalizedOptions.SetCode!, normalizedOptions.BestOf)) with
-                        { RewindAllowed = true, SealedPoolOverridesByPlayer = poolOverrides }),
-                    Context.ConnectionAborted)
+            MatchSessionOptions? roomOptions = normalizedOptions.Format == MatchFormats.Sealed
+                ? (normalizedOptions.Packs is { } packs
+                    ? MatchSessionOptions.ForSealed(packs, normalizedOptions.BestOf)
+                    : MatchSessionOptions.ForSealed(normalizedOptions.SetCode!, normalizedOptions.BestOf)) with
+                    { RewindAllowed = true, SealedPoolOverridesByPlayer = poolOverrides }
                 : normalizedOptions.BestOf == 3
-                    ? await sessions.GetOrCreateAsync(roomId,
-                        MatchSessionOptions.ForConstructedSeries(normalizedOptions.OpeningRule) with { RewindAllowed = true },
-                        Context.ConnectionAborted)
+                    ? MatchSessionOptions.ForConstructedSeries(normalizedOptions.OpeningRule) with { RewindAllowed = true }
                     : normalizedOptions.OpeningRule != OpeningRules.Standard
-                        ? await sessions.GetOrCreateAsync(roomId,
-                            MatchSessionOptions.ForOpeningRule(normalizedOptions.OpeningRule) with { RewindAllowed = true },
-                            Context.ConnectionAborted)
-                        : await sessions.GetOrCreatePlayerRoomAsync(roomId, Context.ConnectionAborted);
-            playerSession = await session.EnsurePlayerAsync(normalizedPlayerId, Context.ConnectionAborted);
+                        ? MatchSessionOptions.ForOpeningRule(normalizedOptions.OpeningRule) with { RewindAllowed = true }
+                        : null;
+            (session, playerSession) = await sessions.EnterPlayerRoomAsync(
+                roomId, normalizedPlayerId, roomOptions, Context.ConnectionAborted);
             match = normalizedOptions.Format == MatchFormats.Sealed || normalizedOptions.OpeningRule != OpeningRules.Standard
                 || normalizedOptions.BestOf == 3
                 ? await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions, Context.ConnectionAborted)
@@ -1152,7 +1155,12 @@ public sealed partial class GameHub(
 
     public async Task JoinRoom(string roomId, string playerId, string? reconnectToken = null)
     {
-        roomId = NormalizeRoomId(roomId);
+        try { roomId = NormalizeRoomId(roomId); }
+        catch (ArgumentException exception)
+        {
+            await SendClientError(string.Empty, NormalizeRoomPlayerId(playerId), ErrorCodes.InvalidPayload, exception.Message);
+            return;
+        }
         var normalizedPlayerId = NormalizeRoomPlayerId(playerId);
         if (RoomIdentityError(normalizedPlayerId) is { } identityError)
         {
@@ -1175,8 +1183,8 @@ public sealed partial class GameHub(
             }
             await LeaveCurrentRoomAsync(roomId, roomOperationHeld: true, failIfCloseFails: true);
             using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
-            session = await sessions.GetOrCreatePlayerRoomAsync(roomId, Context.ConnectionAborted);
-            playerSession = await session.EnsurePlayerAsync(normalizedPlayerId, Context.ConnectionAborted);
+            (session, playerSession) = await sessions.EnterPlayerRoomAsync(
+                roomId, normalizedPlayerId, options: null, Context.ConnectionAborted);
             if (publicMatches is not null)
             {
                 await publicMatches.NotifyPlayerJoinedAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
@@ -1211,7 +1219,12 @@ public sealed partial class GameHub(
 
     public async Task Reconnect(string roomId, string playerId, string reconnectToken)
     {
-        roomId = NormalizeRoomId(roomId);
+        try { roomId = NormalizeRoomId(roomId); }
+        catch (ArgumentException exception)
+        {
+            await SendClientError(string.Empty, NormalizeRoomPlayerId(playerId), ErrorCodes.InvalidPayload, exception.Message);
+            return;
+        }
         var normalizedPlayerId = NormalizeRoomPlayerId(playerId);
         if (RoomIdentityError(normalizedPlayerId) is { } identityError)
         {
@@ -1717,7 +1730,7 @@ public sealed partial class GameHub(
     }
 
     private static string NormalizeRoomId(string? roomId) =>
-        (roomId ?? string.Empty).Trim().ToUpperInvariant();
+        RoomIdentifiers.Normalize(roomId);
 
     private string NormalizeRoomPlayerId(string playerId) => playerIdentity is null
         ? playerId?.Trim() ?? string.Empty
@@ -1856,7 +1869,7 @@ public sealed partial class GameHub(
     {
         return Clients.Caller.Error(new WsServerMessage(
             MessageType.ERROR,
-            NormalizeRoomId(roomId),
+            string.IsNullOrWhiteSpace(roomId) ? string.Empty : NormalizeRoomId(roomId),
             playerId,
             0,
             new ErrorDto(code, message)));

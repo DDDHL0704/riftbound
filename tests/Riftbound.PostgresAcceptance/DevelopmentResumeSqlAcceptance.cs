@@ -174,6 +174,12 @@ internal static class DevelopmentResumeSqlAcceptance
 
             var source = await store.FindRemovalCandidateAsync(sourceRoom, default)
                 ?? throw new InvalidOperationException("Resume source was missing before cleanup.");
+            Check(await store.FindRoomAsync(sourceRoom.ToLowerInvariant(), default) is null,
+                "Development room lookup matched a different room-ID casing.");
+            Check(!await store.DeleteUnfinishedAsync(sourceRoom.ToLowerInvariant(), null, default),
+                "Development room cleanup deleted a room with a different room-ID casing.");
+            Check(await store.FindRoomAsync(sourceRoom, default) is not null,
+                "A mismatched-case cleanup removed the canonical development room.");
             Check(!await store.DeleteUnfinishedAsync(sourceRoom, source.UpdatedAt.AddSeconds(-1), default),
                 "Cleanup deleted a match updated after candidate selection.");
             Check(await store.DeleteUnfinishedAsync(sourceRoom, source.UpdatedAt, default),
@@ -189,9 +195,11 @@ internal static class DevelopmentResumeSqlAcceptance
             Check(await history.ExecuteScalarAsync() is false, "Dependent room rows were left behind.");
 
             var recovery = new PostgresMatchRecoveryStore(dataSource);
+            Check(await recovery.LoadAsync(sourceRoom.ToLowerInvariant(), default) is null,
+                "A recovery lookup matched a removed room with different casing.");
             try
             {
-                await recovery.LoadAsync(sourceRoom.ToLowerInvariant(), default);
+                await recovery.LoadAsync(sourceRoom, default);
                 throw new InvalidOperationException("A cold lookup of a deleted room allowed reuse of its code.");
             }
             catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
@@ -199,7 +207,7 @@ internal static class DevelopmentResumeSqlAcceptance
         finally
         {
             await using var cleanup = new NpgsqlCommand("""
-                delete from development_removed_rooms where room_id = upper(@source);
+                delete from development_removed_rooms where room_id = @source;
                 delete from matches where match_id = any(@rooms);
                 """, connection);
             cleanup.Parameters.AddWithValue("source", sourceRoom);

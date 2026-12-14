@@ -7,6 +7,18 @@ public static class PublicMatchStatuses
     public const string Waiting = "WAITING";
 }
 
+public static class RoomIdentifiers
+{
+    public static string Normalize(string? roomId)
+    {
+        var normalized = (roomId ?? string.Empty).Trim().ToUpperInvariant();
+        if (normalized.Length == 0 || normalized.Any(character =>
+                !(character is >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_' or ':')))
+            throw new ArgumentException("房间号不能为空，且只能包含字母、数字、连字符、下划线或冒号。", nameof(roomId));
+        return normalized;
+    }
+}
+
 public static class PublicMatchCreation
 {
     public static CreatePublicMatchOptionsDto Normalize(CreatePublicMatchOptionsDto? options)
@@ -14,8 +26,8 @@ public static class PublicMatchCreation
         var openingRule = options is null ? OpeningRules.Standard : options.OpeningRule;
         if (!OpeningRules.IsValid(openingRule)) throw new ArgumentException("未知的开局规则。");
         var format = (options?.Format ?? MatchFormats.Constructed).Trim().ToLowerInvariant();
-        var reusePoolsFrom = options?.ReuseSealedPoolsFromRoomId?.Trim().ToUpperInvariant();
-        if (string.IsNullOrEmpty(reusePoolsFrom)) reusePoolsFrom = null;
+        var reuseRoomId = options?.ReuseSealedPoolsFromRoomId;
+        var reusePoolsFrom = string.IsNullOrWhiteSpace(reuseRoomId) ? null : RoomIdentifiers.Normalize(reuseRoomId);
         if (reusePoolsFrom is not null && format != MatchFormats.Sealed)
             throw new ArgumentException("只有现开房间可以复用旧卡池。");
         var bestOf = options?.BestOf ?? 1;
@@ -93,7 +105,7 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         CancellationToken cancellationToken)
     {
         var normalizedOptions = PublicMatchCreation.Normalize(options);
-        var normalizedRoomId = NormalizeRoomId(roomId);
+        var normalizedRoomId = RoomIdentifiers.Normalize(roomId);
         var normalizedHostPlayerId = NormalizePlayerId(hostPlayerId);
         var createdAt = clock();
         var entry = new PublicMatchEntry(normalizedRoomId, normalizedHostPlayerId, createdAt, normalizedOptions);
@@ -137,7 +149,7 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         string playerId,
         CancellationToken cancellationToken)
     {
-        var normalizedRoomId = NormalizeRoomId(roomId);
+        var normalizedRoomId = RoomIdentifiers.Normalize(roomId);
         var normalizedPlayerId = NormalizePlayerId(playerId);
 
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -158,19 +170,8 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
     public async ValueTask RemoveAsync(string roomId, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try { matches.Remove(NormalizeRoomId(roomId)); }
+        try { matches.Remove(RoomIdentifiers.Normalize(roomId)); }
         finally { gate.Release(); }
-    }
-
-    private static string NormalizeRoomId(string roomId)
-    {
-        var normalized = (roomId ?? string.Empty).Trim().ToUpperInvariant();
-        if (normalized.Length == 0)
-        {
-            throw new ArgumentException("Room id is required.", nameof(roomId));
-        }
-
-        return normalized;
     }
 
     private static string NormalizePlayerId(string playerId)

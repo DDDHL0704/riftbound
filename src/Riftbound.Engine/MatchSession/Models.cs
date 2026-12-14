@@ -850,6 +850,15 @@ public interface IMatchSessionRegistry
     ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateAsync(roomId, cancellationToken);
 
+    async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> EnterPlayerRoomAsync(
+        string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken)
+    {
+        var session = options is null
+            ? await GetOrCreatePlayerRoomAsync(roomId, cancellationToken).ConfigureAwait(false)
+            : await GetOrCreateAsync(roomId, options, cancellationToken).ConfigureAwait(false);
+        return (session, await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
+    }
+
     ValueTask<PairedRoom> CreateQuickPairAsync(string roomId, string firstPlayer, string secondPlayer,
         IReadOnlyDictionary<string, MatchmakingDeckDto>? decks, CancellationToken cancellationToken) =>
         throw new InvalidOperationException("This registry does not support paired room creation.");
@@ -1146,7 +1155,6 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
     public async ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken)
     {
-        roomId = NormalizeRoomId(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         return sessions.GetValueOrDefault(roomId);
     }
@@ -1154,8 +1162,6 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public async ValueTask<IMatchSession> RequirePlayerRoomAsync(
         string roomId, string playerId, CancellationToken cancellationToken)
     {
-        var requestedRoomId = roomId;
-        roomId = NormalizeRoomId(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.TryGetValue(roomId, out var session))
         {
@@ -1164,7 +1170,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             return session;
         }
 
-        var recovery = await LoadPlayerRecoveryAsync(roomId, requestedRoomId, playerId, cancellationToken).ConfigureAwait(false);
+        var recovery = await LoadPlayerRecoveryAsync(roomId, playerId, cancellationToken).ConfigureAwait(false);
         session = await CreateSessionAsync(roomId, sessionOptions, recovery, cancellationToken).ConfigureAwait(false);
         lock (capacityGate) sessions[roomId] = session;
         return session;
@@ -1173,13 +1179,11 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> ReconnectAsync(
         string roomId, string playerId, string reconnectToken, CancellationToken cancellationToken)
     {
-        var requestedRoomId = roomId;
-        roomId = NormalizeRoomId(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.TryGetValue(roomId, out var live))
             return (live, await live.ReconnectPlayerAsync(playerId, reconnectToken, cancellationToken).ConfigureAwait(false));
 
-        var recovery = await LoadPlayerRecoveryAsync(roomId, requestedRoomId, playerId, cancellationToken).ConfigureAwait(false);
+        var recovery = await LoadPlayerRecoveryAsync(roomId, playerId, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(reconnectToken)
             || !await playerStore.HasReconnectTokenHashAsync(roomId, playerId, ReconnectTokenHasher.Hash(reconnectToken),
                 cancellationToken).ConfigureAwait(false))
@@ -1192,20 +1196,11 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         return (session, seat);
     }
 
-    private async ValueTask<MatchRecoveryFrame?> LoadRecoveryAsync(string roomId, string requestedRoomId,
-        CancellationToken cancellationToken)
-    {
-        var recovery = await recoveryStore.LoadAsync(requestedRoomId, cancellationToken).ConfigureAwait(false);
-        if (recovery is null && !string.Equals(requestedRoomId, roomId, StringComparison.Ordinal))
-            recovery = await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false);
-        return recovery;
-    }
-
     private async ValueTask<MatchRecoveryFrame> LoadPlayerRecoveryAsync(
-        string roomId, string requestedRoomId, string playerId, CancellationToken cancellationToken)
+        string roomId, string playerId, CancellationToken cancellationToken)
     {
         var recovery = removedRooms.ContainsKey(roomId) ? null
-            : await LoadRecoveryAsync(roomId, requestedRoomId, cancellationToken).ConfigureAwait(false);
+            : await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false);
         if (recovery is null)
             throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
         if (recovery.AuthoritativeState is { } state && !state.Seats.ContainsKey(playerId))
@@ -1215,6 +1210,42 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
     public ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateCoreAsync(roomId, sessionOptions with { RewindAllowed = true }, false, cancellationToken);
+
+    public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> EnterPlayerRoomAsync(
+        string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken)
+    {
+        var creationOptions = options ?? sessionOptions with { RewindAllowed = true };
+        RequireRoomOptions(creationOptions);
+        using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
+        if (sessions.TryGetValue(roomId, out var live))
+        {
+            CheckExplicitRoomRules(live, creationOptions, options is not null);
+            return (live, await live.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
+        }
+        var recovery = await LoadNewRoomRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false);
+        var session = await CreateSessionAsync(roomId, creationOptions, recovery, cancellationToken).ConfigureAwait(false);
+        CheckExplicitRoomRules(session, creationOptions, options is not null);
+        var reserved = recovery is null;
+        if (reserved) ReserveRoomCapacity();
+        try
+        {
+            var player = await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
+            lock (capacityGate)
+            {
+                sessions[roomId] = session;
+                if (reserved) pendingRooms--;
+            }
+            return (session, player);
+        }
+        catch
+        {
+            if (reserved)
+            {
+                lock (capacityGate) pendingRooms--;
+            }
+            throw;
+        }
+    }
 
     public ValueTask<PairedRoom> CreateQuickPairAsync(string roomId, string firstPlayer, string secondPlayer,
         IReadOnlyDictionary<string, MatchmakingDeckDto>? decks, CancellationToken cancellationToken)
@@ -1231,21 +1262,14 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public async ValueTask<PairedRoom> CreatePairAsync(string roomId, MatchSessionOptions options, string firstPlayer,
         string secondPlayer, CancellationToken cancellationToken)
     {
-        var requestedRoomId = roomId;
-        roomId = NormalizeRoomId(roomId);
         RequireRoomOptions(options);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (removedRooms.ContainsKey(roomId) || sessions.ContainsKey(roomId)
-            || await LoadRecoveryAsync(roomId, requestedRoomId, cancellationToken).ConfigureAwait(false) is not null)
+            || await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false) is not null)
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
 
         // Reserve capacity before storage. The room becomes visible only after both seats commit.
-        lock (capacityGate)
-        {
-            if (canCreateSession?.Invoke() == false)
-                throw new MatchSessionException(ErrorCodes.ServerBusy, RoomCapacity.BusyMessage);
-            pendingRooms++;
-        }
+        ReserveRoomCapacity();
         MatchSession? committed = null;
         try
         {
@@ -1283,7 +1307,6 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         PlayerConnections? connections, Func<CancellationToken, ValueTask<bool>> delete,
         CancellationToken cancellationToken)
     {
-        roomId = NormalizeRoomId(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (connections?.IsRoomInUse(roomId) == true) return DevelopmentMatchRemoval.InUse;
 
@@ -1308,10 +1331,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
-        roomId = NormalizeRoomId(roomId);
-        if (!string.Equals(roomId, NormalizeRoomId(state.RoomId), StringComparison.Ordinal))
+        if (!string.Equals(roomId, state.RoomId, StringComparison.Ordinal))
             throw new ArgumentException("Development resume state must use the new room ID.", nameof(state));
-        state = state with { RoomId = roomId };
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.ContainsKey(roomId) || removedRooms.ContainsKey(roomId))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
@@ -1323,16 +1344,12 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private async ValueTask<IMatchSession> GetOrCreateCoreAsync(string roomId, MatchSessionOptions creationOptions,
         bool explicitCreation, CancellationToken cancellationToken)
     {
-        var requestedRoomId = roomId;
-        roomId = NormalizeRoomId(roomId);
         RequireRoomOptions(creationOptions);
 
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (!sessions.TryGetValue(roomId, out var session))
         {
-            if (removedRooms.ContainsKey(roomId))
-                throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
-            var recovery = await LoadRecoveryAsync(roomId, requestedRoomId, cancellationToken).ConfigureAwait(false);
+            var recovery = await LoadNewRoomRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false);
             session = await CreateSessionAsync(roomId, creationOptions, recovery, cancellationToken).ConfigureAwait(false);
             CheckExplicitRoomRules(session, creationOptions, explicitCreation);
             lock (capacityGate)
@@ -1357,8 +1374,22 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         ConstructedSeriesDecks.RequireOptions(creationOptions);
     }
 
-    private static string NormalizeRoomId(string? roomId) =>
-        (roomId ?? string.Empty).Trim().ToUpperInvariant();
+    private ValueTask<MatchRecoveryFrame?> LoadNewRoomRecoveryAsync(string roomId, CancellationToken cancellationToken)
+    {
+        if (removedRooms.ContainsKey(roomId))
+            throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
+        return recoveryStore.LoadAsync(roomId, cancellationToken);
+    }
+
+    private void ReserveRoomCapacity()
+    {
+        lock (capacityGate)
+        {
+            if (canCreateSession?.Invoke() == false)
+                throw new MatchSessionException(ErrorCodes.ServerBusy, RoomCapacity.BusyMessage);
+            pendingRooms++;
+        }
+    }
 
     private static void CheckExplicitRoomRules(IMatchSession session, MatchSessionOptions creationOptions, bool explicitCreation)
     {
@@ -1379,7 +1410,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             return new MatchSession(roomId, ruleEngine, journal, playerStore, creationOptions, timeProvider);
         }
 
-        if (!string.Equals(NormalizeRoomId(recovery.RoomId), roomId, StringComparison.Ordinal))
+        if (!string.Equals(recovery.RoomId, roomId, StringComparison.Ordinal))
         {
             logRecoveryFailure?.Invoke(roomId, recovery.LastEventSequence, "stored room ID differs from requested room ID");
             throw new MatchSessionException(

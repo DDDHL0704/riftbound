@@ -139,6 +139,53 @@ public sealed partial class GameHubJoinTests
     }
 
     [Theory]
+    [InlineData("   ")]
+    [InlineData("RB-BAD/ROOM")]
+    public async Task InvalidRoomSwitchLeavesCurrentRoomAndLobbyPresenceUnchanged(string invalidRoomId)
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, clients) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var created = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice"));
+
+        await alice.JoinRoom(invalidRoomId, "alice");
+
+        Assert.NotNull(await fixture.Sessions.FindAsync(created.Match.RoomId, default));
+        Assert.Null(await fixture.Sessions.FindAsync(invalidRoomId.Trim().ToUpperInvariant(), default));
+        Assert.Equal(1, fixture.Sessions.ActiveCount);
+        Assert.True(fixture.Connections.IsInRoom("alice", created.Match.RoomId));
+        Assert.Equal(created.Match.RoomId, Assert.Single(await fixture.PublicMatches.ListOpenAsync(default)).RoomId);
+        Assert.Equal("IN_MATCH", Assert.Single((await bob.ListOnlinePlayers()).Players, player => player.Handle == "alice").Status);
+        Assert.Equal(new[] { "LOBBY", "IN_MATCH" }, fixture.Events.PresenceMessages
+            .Where(entry => entry.Handle == "alice").Select(entry => entry.Status));
+        Assert.Equal(ErrorCodes.InvalidPayload, Assert.IsType<ErrorDto>(Assert.Single(clients.CallerClient.Errors).Payload).Code);
+    }
+
+    [Fact]
+    public async Task FailedRoomSwitchAfterClosingSoloRoomClearsLobbyMatchPresence()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, clients) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var secondTab = fixture.Connect("alice-second-tab").Hub;
+        Assert.True((await secondTab.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        const string fullRoom = "FULL-DESTINATION";
+        var full = await fixture.Sessions.GetOrCreatePlayerRoomAsync(fullRoom, default);
+        await full.EnsurePlayerAsync("bob", default);
+        await full.EnsurePlayerAsync("carol", default);
+        var created = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice"));
+        await secondTab.JoinRoom(created.Match.RoomId, "alice");
+
+        await alice.JoinRoom(fullRoom, "alice");
+
+        Assert.Null(await fixture.Sessions.FindAsync(created.Match.RoomId, default));
+        Assert.Equal(1, fixture.Sessions.ActiveCount);
+        Assert.Empty(await fixture.PublicMatches.ListOpenAsync(default));
+        Assert.Equal("LOBBY", Assert.Single((await bob.ListOnlinePlayers()).Players, player => player.Handle == "alice").Status);
+        Assert.Equal(ErrorCodes.RoomFull, Assert.IsType<ErrorDto>(Assert.Single(clients.CallerClient.Errors).Payload).Code);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task LobbyKeepsCancellationWhenAnEnqueuePushIsDelayed(bool ranked)

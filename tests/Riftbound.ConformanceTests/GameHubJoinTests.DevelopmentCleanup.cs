@@ -125,6 +125,7 @@ public sealed partial class GameHubJoinTests
         await session.EnsurePlayerAsync("alice", default);
 
         CheckError(await Remove("target", "alice", CleanupFixture.BobKey), 401, ErrorCodes.AuthenticationRequired);
+        CheckError(await Remove("RB-BAD/ROOM"), 400, ErrorCodes.InvalidPayload);
         CheckError(await Remove("target", "visitor", CleanupFixture.VisitorKey), 403, "NOT_A_PARTICIPANT");
         CheckError(await Remove("finished"), 404, ErrorCodes.MatchNotFound);
         CheckError(await Remove("with-result"), 404, ErrorCodes.MatchNotFound);
@@ -245,7 +246,7 @@ public sealed partial class GameHubJoinTests
         await first.JoinRoom("rb-lowercase", "alice");
         var canonical = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync("RB-LOWERCASE", default));
         await first.JoinRoom("RB-LOWERCASE", "alice");
-        Assert.Same(canonical, await setup.Registry.FindAsync("rb-lowercase", default));
+        Assert.Null(await setup.Registry.FindAsync("rb-lowercase", default));
         Assert.Equal(1, setup.Registry.ActiveCount);
         Assert.Equal(2, firstClients.CallerClient.JoinedMessages.Count);
         Assert.All(firstClients.CallerClient.JoinedMessages, message => Assert.Equal("RB-LOWERCASE", message.RoomId));
@@ -259,8 +260,43 @@ public sealed partial class GameHubJoinTests
         await reconnect.Reconnect("rb-lowercase", "alice", seat.ReconnectToken);
         Assert.Same(canonical, await setup.Registry.FindAsync("RB-LOWERCASE", default));
         await reconnect.LeaveRoom();
-        Assert.Null(await setup.Registry.FindAsync("rb-lowercase", default));
+        Assert.Null(await setup.Registry.FindAsync("RB-LOWERCASE", default));
         Assert.Equal(0, setup.Registry.ActiveCount);
+    }
+
+    [Fact]
+    public async Task FailedFirstSeatPersistenceDoesNotRegisterAnEmptyRoomOrConsumeCapacity()
+    {
+        var setup = new CleanupFixture(new FailFirstMatchPlayerStore());
+        var publicMatches = new InMemoryPublicMatchDirectory();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Riftbound:Rooms:MaxActive"] = "1" }).Build();
+        var clients = new RecordingHubClients();
+        var hub = CreateHub(clients, new RecordingGroupManager(), "alice-seat-write-failure", setup.Registry,
+            configuration: config, playerIdentity: setup.Identity, playerConnections: setup.Connections,
+            publicMatches: publicMatches);
+        Assert.True((await hub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+
+        Assert.Null(await hub.CreatePublicMatch("alice"));
+
+        Assert.Equal(0, setup.Registry.ActiveCount);
+        Assert.Empty(await publicMatches.ListOpenAsync(default));
+        Assert.Equal(ErrorCodes.ServerBusy, Assert.IsType<ErrorDto>(Assert.Single(clients.CallerClient.Errors).Payload).Code);
+
+        var retry = await hub.CreatePublicMatch("alice");
+        Assert.NotNull(retry);
+        Assert.Equal(1, setup.Registry.ActiveCount);
+        Assert.Equal(retry.Match.RoomId, Assert.Single(await publicMatches.ListOpenAsync(default)).RoomId);
+    }
+
+    [Fact]
+    public async Task PublicMatchDirectoryRejectsRoomIdsOutsideTheSharedFormat()
+    {
+        var publicMatches = new InMemoryPublicMatchDirectory();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => publicMatches.CreateAsync("RB-BAD/ROOM", "alice", default).AsTask());
+
+        Assert.Empty(await publicMatches.ListOpenAsync(default));
     }
 
     [Fact]
@@ -431,9 +467,11 @@ public sealed partial class GameHubJoinTests
         internal readonly InMemoryMatchSessionRegistry Registry;
         internal readonly DevelopmentMatchCleanup Cleanup;
 
-        internal CleanupFixture()
+        internal CleanupFixture(IMatchPlayerStore? playerStore = null)
         {
-            Registry = new(Engine, NoopMatchJournal.Instance, Store);
+            Registry = playerStore is null
+                ? new(Engine, NoopMatchJournal.Instance, Store)
+                : new(Engine, NoopMatchJournal.Instance, Store, playerStore);
             Cleanup = new(Store, Registry, Connections, NullLogger<DevelopmentMatchCleanup>.Instance);
         }
 
@@ -501,6 +539,25 @@ public sealed partial class GameHubJoinTests
     }
 
     private sealed class TestDatabaseException(string message) : DbException(message);
+
+    private sealed class FailFirstMatchPlayerStore : IMatchPlayerStore
+    {
+        private int commits;
+
+        public ValueTask SavePlayerSessionAsync(string roomId, string playerId, string seat, string reconnectTokenHash,
+            CancellationToken cancellationToken, long openingSeed = 0) => ValueTask.CompletedTask;
+
+        public ValueTask CommitRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash, IMatchJournal journal,
+            CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref commits) == 1)
+                return ValueTask.FromException(new TestDatabaseException("Simulated first-seat write failure."));
+            return journal.RecordAsync(entry, cancellationToken);
+        }
+
+        public ValueTask<bool> HasReconnectTokenHashAsync(string roomId, string playerId, string reconnectTokenHash,
+            CancellationToken cancellationToken) => ValueTask.FromResult(false);
+    }
 
     private sealed class CleanupEnvironment(string name) : IHostEnvironment
     {
