@@ -8,6 +8,7 @@
   gap: 6px;
 }
 .hoverpreview img,
+.cardzoom img,
 .hoverpreview__fallback {
   width: 100%;
   border-radius: 14px;
@@ -363,4 +364,33 @@ body:has(.decide .decide__body > *, .pickbar) .reveal:not(.is-open) .reveal__car
   .rewindfx__dial {
     display: none;
   }
+}
+
+/* A card held on touch: as large as the screen allows, rule notes beside it when there is room; any tap closes. */
+.cardzoom {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  align-content: center;
+  gap: 16px;
+  padding: 16px;
+  background: rgba(10, 8, 16, 0.82);
+  overflow: auto;
+}
+.cardzoom__card {
+  display: grid;
+  gap: 8px;
+  width: min(86vw, calc((100vh - 72px) / 1.398));
+}
+.cardzoom--landscape .cardzoom__card {
+  width: min(92vw, calc((100vh - 72px) * 1.398));
+}
+.gloss--zoom {
+  position: static;
+  max-width: 300px;
+  font-size: 14px;
 }

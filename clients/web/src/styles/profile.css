@@ -213,6 +213,11 @@
 .profile__close {
   align-self: flex-start;
 }
+.profile__friend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .profile__body {
   display: grid;
   gap: 22px;
