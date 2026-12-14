@@ -1061,7 +1061,7 @@ public sealed partial class GameHubJoinTests
             return null;
         }
 
-        public ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken,
+        public ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, string connectionId, CancellationToken cancellationToken,
             Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null,
             MatchmakingDeckDto? deck = null) => throw new NotSupportedException();
 
@@ -1071,9 +1071,10 @@ public sealed partial class GameHubJoinTests
 
         public void ForgetWaiting(string playerId) => throw new NotSupportedException();
         public bool IsWaiting(string playerId) => throw new NotSupportedException();
+        public ValueTask LeaveAsync(string playerId, string connectionId, CancellationToken cancellationToken,
+            Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null) => throw new NotSupportedException();
 
-        public ValueTask RemoveDisconnectedAsync(string playerId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public bool LeaveWaitingConnection(string playerId, string connectionId) => throw new NotSupportedException();
     }
 
     private sealed class SocialLobbyFixture
@@ -1119,8 +1120,8 @@ public sealed partial class GameHubJoinTests
             identity = new(identityStore);
             Lobby = new(Clock);
             chat = new(Clock);
-            quick = new(Sessions, () => "RB-QUICK", connections, canCreateSession);
-            ranked = new(Sessions, Ladder, Clock, connections, canCreateSession: canCreateSession);
+            quick = new(Sessions, () => "RB-QUICK", canCreateSession);
+            ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession);
         }
 
         public Task RestartFromRecovery(string roomId)
@@ -1135,8 +1136,9 @@ public sealed partial class GameHubJoinTests
 
         private void ResetQueues()
         {
-            quick = new(Sessions, () => "RB-QUICK", connections, canCreateSession);
-            ranked = new(Sessions, Ladder, Clock, connections, canCreateSession: canCreateSession);
+            quick = new(Sessions, () => "RB-QUICK", canCreateSession, connections);
+            ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession,
+                playerConnections: connections);
         }
 
         public ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(bool isRanked)

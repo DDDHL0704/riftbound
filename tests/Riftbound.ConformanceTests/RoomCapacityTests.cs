@@ -16,18 +16,18 @@ public sealed class RoomCapacityTests
         var sessions = new InMemoryMatchSessionRegistry(
             new CoreRuleEngine(), NoopMatchJournal.Instance, NoopMatchRecoveryStore.Instance,
             NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, canCreateSession: () => registryCanCreate);
-        var queue = new InMemoryMatchmakingQueue(sessions, () => "quick-room", connections, () => queueCanAccept);
+        var queue = new InMemoryMatchmakingQueue(sessions, () => "quick-room", () => queueCanAccept);
 
-        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", "alice-connection", default)).State);
         queueCanAccept = false;
-        var rejected = await queue.EnqueueAsync("bob", default);
+        var rejected = await queue.EnqueueAsync("bob", "bob-connection", default);
         Assert.Equal(MatchmakingStates.Rejected, rejected.State);
         Assert.Equal("SERVER_BUSY", rejected.ErrorCode);
         Assert.Equal(0, sessions.ActiveCount);
 
         queueCanAccept = true;
         registryCanCreate = false;
-        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("bob", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("bob", "bob-connection", default)).State);
         registryCanCreate = true;
         var matched = await queue.MatchWaitingAsync(default);
         Assert.Equal(MatchmakingStates.Matched, matched!.State);
