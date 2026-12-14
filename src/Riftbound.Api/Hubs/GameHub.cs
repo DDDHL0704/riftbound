@@ -783,33 +783,32 @@ public sealed partial class GameHub(
 
     public async Task LeaveRoom()
     {
+        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined) || joined is not RoomMembership room
+            || !IsCurrentConnectionAuthenticated(out var playerId) || playerId != room.PlayerId)
+            return;
+
         try
         {
-            await LeaveCurrentRoomAsync();
+            using var roomOperation = await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, room.RoomId);
+            await LeavePreviousRoomAsync(room.RoomId, playerId, switching: false);
         }
         catch (Exception exception) when (exception is MatchSessionException or ArgumentException
             or InvalidOperationException or System.Data.Common.DbException)
         {
-            if (Context.Items.TryGetValue(JoinedRoomItemKey, out var joined) && joined is RoomMembership room)
-                await SendError(room.RoomId, room.PlayerId, 0, exception);
+            await SendError(room.RoomId, room.PlayerId, 0, exception);
         }
     }
 
-    private async Task LeaveCurrentRoomAsync(string? nextRoomId = null, bool roomOperationHeld = false,
-        bool failIfCloseFails = false)
+    private async Task LeaveRoomsForSwitchAsync(string[] previousRooms, string playerId)
     {
-        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
-            || joined is not RoomMembership room
-            || (nextRoomId is not null && string.Equals(room.RoomId, NormalizeRoomId(nextRoomId), StringComparison.Ordinal)))
-            return;
+        foreach (var roomId in previousRooms)
+            await LeavePreviousRoomAsync(roomId, playerId, switching: true);
+    }
 
-        if (!IsCurrentConnectionAuthenticated(out var playerId) || playerId != room.PlayerId)
-            return;
-
-        var currentRoomId = NormalizeRoomId(room.RoomId);
-        using var roomOperation = roomOperationHeld
-            ? null
-            : await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, currentRoomId);
+    private async Task LeavePreviousRoomAsync(string currentRoomId, string playerId, bool switching)
+    {
+        var callerIsInRoom = Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+            && joined is RoomMembership membership && membership.RoomId == currentRoomId && membership.PlayerId == playerId;
         var session = await sessions.FindAsync(currentRoomId, Context.ConnectionAborted);
         var roomConnections = playerConnections?.ConnectionIdsInRoom(currentRoomId) ?? [];
         var removed = false;
@@ -822,20 +821,25 @@ public sealed partial class GameHub(
                     || await developmentMatchStore.DeleteUnfinishedAsync(currentRoomId, null, token);
             }, Context.ConnectionAborted);
             removed = result == DevelopmentMatchRemoval.Removed;
-            if (!removed && failIfCloseFails)
+            if (!removed && switching)
                 throw new MatchSessionException(ErrorCodes.ServerBusy, "无法关闭当前等待房间，请稍后重试。");
             if (removed)
             {
                 if (AccountHandle is { } closedHandle && socialLobby is not null)
                 {
                     using var entry = await EnterSocialLobbyAsync();
-                    foreach (var connectionId in roomConnections
-                        .Append(Context.ConnectionId).Distinct(StringComparer.Ordinal))
+                    foreach (var connectionId in roomConnections)
                         socialLobby.ClearRoomIfMatches(closedHandle, connectionId, currentRoomId);
+                    if (callerIsInRoom)
+                        socialLobby.ClearRoomIfMatches(closedHandle, Context.ConnectionId, currentRoomId);
                     await socialLobby.RefreshAsync(closedHandle, Clients);
                 }
-                await Clients.Group(RoomGroup(room.RoomId))
-                    .RoomClosed(new RoomClosedDto(currentRoomId, "房主放弃了等待中的房间"));
+                if (switching)
+                    await Clients.OthersInGroup(RoomGroup(currentRoomId))
+                        .RoomClosed(new RoomClosedDto(currentRoomId, "你在另一个页面进了别的房间，这个房间已关闭。"));
+                else
+                    await Clients.Group(RoomGroup(currentRoomId))
+                        .RoomClosed(new RoomClosedDto(currentRoomId, "房主放弃了等待中的房间"));
                 if (publicMatches is not null)
                     await publicMatches.RemoveAsync(currentRoomId, CancellationToken.None);
             }
@@ -850,13 +854,13 @@ public sealed partial class GameHub(
                 await Groups.RemoveFromGroupAsync(connectionId, PlayerGroup(currentRoomId, playerId));
             }
         }
-        else
+        else if (callerIsInRoom)
         {
             playerConnections?.LeaveRoom(Context.ConnectionId, currentRoomId);
         }
 
-        await RemoveRoomGroups();
-        if (!removed && nextRoomId is null && AccountHandle is { } handle && socialLobby is not null)
+        if (callerIsInRoom) await RemoveRoomGroups();
+        if (!removed && !switching && AccountHandle is { } handle && socialLobby is not null)
         {
             using var entry = await EnterSocialLobbyAsync();
             socialLobby.SetRoom(handle, Context.ConnectionId, null);
@@ -895,17 +899,15 @@ public sealed partial class GameHub(
         }
     }
 
-    private ValueTask<IDisposable> BeginRoomTransitionAsync(string nextRoomId)
+    private ValueTask<IDisposable> BeginRoomTransitionAsync(string nextRoomId, string playerId, out string[] previousRooms)
     {
-        nextRoomId = NormalizeRoomId(nextRoomId);
+        IEnumerable<string> connectedRooms = playerConnections?.RoomIdsFor(playerId) ?? [];
         if (Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
-            && joined is RoomMembership previous
-            && IsCurrentConnectionAuthenticated(out var playerId)
-            && playerId == previous.PlayerId
-            && !string.Equals(NormalizeRoomId(previous.RoomId), nextRoomId, StringComparison.Ordinal))
-            return sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, NormalizeRoomId(previous.RoomId), nextRoomId);
+            && joined is RoomMembership previous && previous.PlayerId == playerId)
+            connectedRooms = connectedRooms.Prepend(previous.RoomId);
 
-        return sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, nextRoomId);
+        previousRooms = connectedRooms.Where(roomId => roomId != nextRoomId).Distinct(StringComparer.Ordinal).ToArray();
+        return sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, previousRooms.Append(nextRoomId).ToArray());
     }
 
     private static bool CanAbandonWaitingRoom(IMatchSession session, string playerId) =>
@@ -1226,7 +1228,7 @@ public sealed partial class GameHub(
 
         var roomId = NormalizeRoomId(RoomCodeGenerator.NewRoomId());
         using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, normalizedPlayerId);
-        using var roomOperation = await BeginRoomTransitionAsync(roomId);
+        using var roomOperation = await BeginRoomTransitionAsync(roomId, normalizedPlayerId, out var previousRooms);
         if (TryRejectPublicMatchIdentity(normalizedPlayerId, out rejection))
         {
             await rejection;
@@ -1238,7 +1240,7 @@ public sealed partial class GameHub(
         PublicMatchDto match;
         try
         {
-            await LeaveCurrentRoomAsync(roomId, roomOperationHeld: true, failIfCloseFails: true);
+            await LeaveRoomsForSwitchAsync(previousRooms, normalizedPlayerId);
             if (IsAtRoomLimit())
             {
                 logger?.LogWarning("Rejected new room {RoomId} for {PlayerId} with {ErrorCode}", "(new)", normalizedPlayerId, ErrorCodes.ServerBusy);
@@ -1326,7 +1328,7 @@ public sealed partial class GameHub(
         PlayerSessionDto playerSession;
         using var operationLifetime = await PlayerOperations.BeginAsync(
             Context.ConnectionAborted, normalizedPlayerId);
-        using var roomOperation = await BeginRoomTransitionAsync(roomId);
+        using var roomOperation = await BeginRoomTransitionAsync(roomId, normalizedPlayerId, out var previousRooms);
         try
         {
             if (RoomIdentityError(normalizedPlayerId) is { } currentIdentityError)
@@ -1335,7 +1337,7 @@ public sealed partial class GameHub(
                 await SendClientError(roomId, normalizedPlayerId, currentIdentityError.Code, currentIdentityError.Message);
                 return;
             }
-            await LeaveCurrentRoomAsync(roomId, roomOperationHeld: true, failIfCloseFails: true);
+            await LeaveRoomsForSwitchAsync(previousRooms, normalizedPlayerId);
             using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
             (session, playerSession) = await sessions.EnterPlayerRoomAsync(
                 roomId, normalizedPlayerId, options: null, Context.ConnectionAborted);
@@ -1391,7 +1393,7 @@ public sealed partial class GameHub(
         PlayerSessionDto playerSession;
         using var operationLifetime = await PlayerOperations.BeginAsync(
             Context.ConnectionAborted, normalizedPlayerId);
-        using var roomOperation = await BeginRoomTransitionAsync(roomId);
+        using var roomOperation = await BeginRoomTransitionAsync(roomId, normalizedPlayerId, out var previousRooms);
         try
         {
             if (RoomIdentityError(normalizedPlayerId) is { } currentIdentityError)
@@ -1400,7 +1402,7 @@ public sealed partial class GameHub(
                 await SendClientError(roomId, normalizedPlayerId, currentIdentityError.Code, currentIdentityError.Message);
                 return;
             }
-            await LeaveCurrentRoomAsync(roomId, roomOperationHeld: true, failIfCloseFails: true);
+            await LeaveRoomsForSwitchAsync(previousRooms, normalizedPlayerId);
             using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
             (session, playerSession) = await sessions.ReconnectAsync(
                 roomId, normalizedPlayerId, reconnectToken, Context.ConnectionAborted);
