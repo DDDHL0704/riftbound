@@ -309,9 +309,20 @@ public sealed partial class MatchClockTests
     internal sealed class TestClock : TimeProvider
     {
         private long ticks;
+        public long ReadStepTicks { get; set; }
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => ticks;
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(ticks);
+        public override long GetTimestamp()
+        {
+            var current = ticks;
+            ticks += ReadStepTicks;
+            return current;
+        }
+        public override DateTimeOffset GetUtcNow()
+        {
+            var current = ticks;
+            ticks += ReadStepTicks;
+            return DateTimeOffset.UnixEpoch.AddTicks(current);
+        }
         public void Advance(long milliseconds) => ticks += TimeSpan.FromMilliseconds(milliseconds).Ticks;
     }
 

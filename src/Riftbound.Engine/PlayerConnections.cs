@@ -18,15 +18,32 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
     }
 
     public (IReadOnlyDictionary<string, Disconnection> Absent, bool Changed) WatchRoom(
-        string roomId, IReadOnlyList<string> players, TimeSpan grace, bool consumeChange = false)
+        string roomId, IReadOnlyList<string> players, TimeSpan grace, bool consumeChange = false,
+        Disconnection? initialDisconnection = null)
     {
         roomId = roomId.Trim().ToUpperInvariant();
         lock (gate)
         {
+            var created = false;
             if (!watchedRooms.TryGetValue(roomId, out var watch))
             {
                 watchedRooms.Add(roomId, watch = new RoomWatch(players, grace));
-                foreach (var player in players) UpdateRoomPresence(roomId, player);
+                created = true;
+            }
+
+            foreach (var player in players)
+            {
+                if (initialDisconnection is { } startup && !connections.Values.Any(connection =>
+                        connection == (player, roomId)))
+                {
+                    if (watch.Players[player] != startup)
+                    {
+                        watch.Players[player] = startup;
+                        watch.Changed = true;
+                    }
+                }
+                else if (created)
+                    UpdateRoomPresence(roomId, player);
             }
 
             var changed = watch.Changed;
