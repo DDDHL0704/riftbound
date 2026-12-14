@@ -721,9 +721,9 @@ public sealed partial class GameHub(
                 if (AccountHandle is { } closedHandle && socialLobby is not null)
                 {
                     using var entry = await EnterSocialLobbyAsync();
-                    foreach (var connectionId in (playerConnections?.ConnectionIdsFor(closedHandle) ?? [])
+                    foreach (var connectionId in roomConnections
                         .Append(Context.ConnectionId).Distinct(StringComparer.Ordinal))
-                        socialLobby.SetRoom(closedHandle, connectionId, null);
+                        socialLobby.ClearRoomIfMatches(closedHandle, connectionId, currentRoomId);
                     await socialLobby.RefreshAsync(closedHandle, Clients);
                 }
                 await Clients.Group(RoomGroup(room.RoomId))
