@@ -13,7 +13,7 @@ import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
 import type { Level } from "../ai/policy";
 import { CitySetup } from "./CitySetup";
 import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
-import { sameAsSubmitted } from "../game/matchDeck";
+import { sameAsSubmitted, sameCards } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 import { chosenDeckId, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
 import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords } from "./Profile";
@@ -252,7 +252,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </button>
               </>
             ) : (
-              <button className="btn btn--primary tray__go" disabled={blocked} onClick={() => void client.rankedMatch()}>
+              <button className="btn btn--primary tray__go" disabled={blocked} onClick={() => deck && void client.rankedMatch(deck)}>
                 开始排位
               </button>
             )}
@@ -269,7 +269,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </button>
               </>
             ) : (
-              <button className="btn btn--primary tray__go" disabled={blocked} onClick={() => void client.quickMatch()}>
+              <button className="btn btn--primary tray__go" disabled={blocked} onClick={() => deck && void client.quickMatch(deck)}>
                 开始匹配
               </button>
             )}
@@ -695,10 +695,13 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   const canReady = Boolean(enabledCandidate(prompt, "READY"));
   const canUnready = Boolean(enabledCandidate(prompt, "UNREADY"));
   const deck = all.find((d) => d.id === deckId);
-  // Fetch the chosen deck's art while the player is still in setup, so the table opens fully drawn.
+  // A quick or ranked room is seated with the deck queued in the lobby (#1096); it cannot change, only ready.
+  const queued = snapshot?.queuedDeck ?? null;
+  // Fetch the deck's art while the player is still in setup, so the table opens fully drawn.
+  const playing = queued ?? deck;
   useEffect(() => {
-    if (deck) preloadArt([deck.legendCardNo, deck.championCardNo, ...deck.battlefields, ...deck.mainDeck, ...deck.runeDeck]);
-  }, [deck]);
+    if (playing) preloadArt([playing.legendCardNo, playing.championCardNo, ...playing.battlefields, ...playing.mainDeck, ...playing.runeDeck]);
+  }, [playing]);
   // Best-of-three (tournament 401.3): one deck is registered for the match; between games only the play order,
   // this game's battlefield and, after a decided game, sideboard swaps change.
   const series = snapshot?.series ?? null;
@@ -710,12 +713,16 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   // Until READY the server takes another deck (#742): a different pick reads "改用此卡组" and must be sent before readying.
   const submitted = Boolean(me?.deckSubmitted);
   const split = deck && sideboarded ? sideboardSplit(deck) : null;
-  const changed = !submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck });
+  const changed = !queued && (!submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck }));
   const tags = [openingTag(snapshot?.openingRule), bestOf > 1 ? "三局两胜" : null].filter(Boolean).join(" · ");
   // The server's copy of the registered deck wins (sideboard rooms send it); otherwise the deck this browser sent.
-  const registered: PreconstructedDeck | null = setup?.ownDeck
-    ? { id: `${state.roomId}:registered`, name: "", description: "", ...setup.ownDeck, additionalLegendCardNos: setup.ownDeck.additionalLegendCardNos ?? undefined, sideboard: setup.sideboard ?? [] }
-    : submitted && deck && !changed ? deck : null;
+  const registered: PreconstructedDeck | null = queued
+    ? { id: `${state.roomId}:queued`, name: "", description: "", ...queued, additionalLegendCardNos: queued.additionalLegendCardNos ?? undefined, sideboard: queued.sideboard ?? [] }
+    : setup?.ownDeck
+      ? { id: `${state.roomId}:registered`, name: "", description: "", ...setup.ownDeck, additionalLegendCardNos: setup.ownDeck.additionalLegendCardNos ?? undefined, sideboard: setup.sideboard ?? [] }
+      : submitted && deck && !changed ? deck : null;
+  // The queued deck goes by its name in this browser when one of its decks has the same cards.
+  const queuedName = queued && all.find((d) => d.legendCardNo === queued.legendCardNo && sameCards(d, queued))?.name;
   const choosingField = bestOf > 1 && series?.phase === "submitting_decks" && submitted && setup?.stage !== "SIDEBOARD";
 
   const submitDeck = (quiet = false) => {
@@ -832,6 +839,26 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
           canUnready={canUnready}
           pending={state.pending}
         />
+      ) : queued ? (
+        <section className="setup__body">
+          <div className="setup__pick">
+            <h2>{queuedName || "入队时的卡组"}</h2>
+            <div className="setup__actions">
+              {canReady && (
+                <button className="btn btn--primary" disabled={state.pending} onClick={() => void client.submit({ cmdType: "READY" })}>
+                  准备开战
+                </button>
+              )}
+              {canUnready && (
+                <button className="btn btn--ghost" disabled={state.pending} onClick={() => void client.submit({ cmdType: "UNREADY" })}>
+                  取消准备
+                </button>
+              )}
+              {!canReady && !canUnready && <p className="muted">{prompt?.reason ?? "等待服务器…"}</p>}
+            </div>
+          </div>
+          <DeckPreview deck={registered!} />
+        </section>
       ) : (
       <section className="setup__body">
         <div className="setup__pick">
