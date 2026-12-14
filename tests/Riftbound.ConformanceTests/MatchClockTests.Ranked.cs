@@ -100,6 +100,17 @@ public sealed partial class MatchClockTests
         Assert.Equal(MatchStatuses.Finished, fixture.Session.Status);
         Assert.Null(fixture.Service.ViewFor(fixture.Session));
 
+        var summary = Assert.Single(terminal.AuthoritativeState.GameSummaries!);
+        Assert.Equal(1, summary.GameNumber);
+        Assert.Equal(fixture.Started.State.TurnNumber, summary.TurnCount);
+        Assert.Equal(fixture.Session.Players.Order(), summary.Players.Keys.Order());
+        foreach (var player in fixture.Session.Players)
+            Assert.Equal(fixture.Started.State.CurrentGameStats?.GetValueOrDefault(player) ?? new(0, 0, 0, 0),
+                summary.Players[player]);
+        var summaryHash = MatchStateHasher.HashValue(terminal.AuthoritativeState.GameSummaries);
+        Assert.All(terminal.Snapshots.Values, snapshot =>
+            Assert.Equal(summaryHash, MatchStateHasher.HashValue(snapshot.GameSummaries)));
+
         var frame = Frame(fixture.Journal, terminal.AuthoritativeState);
         Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, fixture.Engine, default));
         var recovered = await fixture.RecoverAsync(frame);
@@ -111,6 +122,9 @@ public sealed partial class MatchClockTests
             Assert.True(duplicate.IsDuplicate);
             Assert.Equal(winner, duplicate.State.WinnerPlayerId);
             Assert.Equal(reason, Assert.Single(duplicate.Events).Payload["reason"]);
+            Assert.Equal(summaryHash, MatchStateHasher.HashValue(duplicate.State.GameSummaries));
+            foreach (var player in session.Players)
+                Assert.Equal(summaryHash, MatchStateHasher.HashValue(session.SnapshotFor(player).GameSummaries));
         }
         Assert.Equal(2, fixture.Clients.GroupClient.Ratings.Count);
         Assert.Same(terminal, fixture.Journal.Entries[^1]);
