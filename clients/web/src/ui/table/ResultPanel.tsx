@@ -15,6 +15,8 @@ export function ResultPanel({
   turns,
   matchContinues,
   rating,
+  reason,
+  onLook,
 }: {
   winner: string;
   meId: string;
@@ -26,6 +28,10 @@ export function ResultPanel({
   matchContinues: boolean;
   /** A ranked game's rating change for this player, once the server sends it. */
   rating?: RatingChange | null;
+  /** How the game was decided (endReason), when this tab saw it. */
+  reason?: string | null;
+  /** Hides this screen to look at the final board. */
+  onLook: () => void;
 }) {
   return (
     <motion.div className={`result ${winner === meId ? "result--win" : "result--loss"}`} role="status" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -48,15 +54,21 @@ export function ResultPanel({
           {me.score} : {opp?.score ?? 0}
         </p>
       )}
+      {reason && <p className="result__why">{reason}</p>}
       {rating && <RatingLine rating={rating} />}
       <ResultStats tally={tally} meId={meId} oppId={opp?.id} turns={turns} />
-      {matchContinues ? (
-        <p className="muted">等待下一局…</p>
-      ) : (
-        <button className="btn btn--primary" onClick={() => client.leaveRoom()}>
-          返回大厅
+      <div className="result__actions">
+        {matchContinues ? (
+          <p className="muted">等待下一局…</p>
+        ) : (
+          <button className="btn btn--primary" onClick={() => client.leaveRoom()}>
+            返回大厅
+          </button>
+        )}
+        <button className="btn btn--ghost" onClick={onLook}>
+          看看终局
         </button>
-      )}
+      </div>
     </motion.div>
   );
 }

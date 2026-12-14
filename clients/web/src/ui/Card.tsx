@@ -21,6 +21,66 @@ function boonCountOf(object?: GameObject) {
 
 export type HoverHandler = (cardNo: string | null, object?: GameObject, rect?: DOMRect) => void;
 
+/**
+ * Touch has no hover, and a scaled-down table leaves the beside-the-card preview tiny. Holding a previewable card
+ * opens it large (CardZoom, mounted by the table); the tap that ends the hold does nothing else, and a finger that
+ * moves first (a drag, a scroll) cancels it.
+ */
+export type CardZoomTarget = { cardNo: string; object?: GameObject };
+let zoomTo: ((z: CardZoomTarget) => void) | null = null;
+export function listenCardZoom(fn: (z: CardZoomTarget) => void) {
+  zoomTo = fn;
+  return () => {
+    if (zoomTo === fn) zoomTo = null;
+  };
+}
+const HOLD_MS = 450;
+const HOLD_SLOP = 10;
+let lastTouchDown = 0;
+
+/** Touch handlers for anything that previews a card on hover (cards, gear tags, battlefields). */
+export function holdToRead(cardNo: string | null | undefined, object?: GameObject) {
+  return {
+    onPointerDown: (e: PointerEvent | globalThis.PointerEvent) => {
+      if (e.pointerType === "touch" && cardNo) holdToZoom(e, { cardNo, object });
+    },
+    // A long press opens the zoom, not the system menu.
+    onContextMenu: (e: MouseEvent) => {
+      if (Date.now() - lastTouchDown < 1500) e.preventDefault();
+    },
+  };
+}
+
+function holdToZoom(e: PointerEvent | globalThis.PointerEvent, target: CardZoomTarget) {
+  lastTouchDown = Date.now();
+  if (!zoomTo) return;
+  const x0 = e.clientX;
+  const y0 = e.clientY;
+  const stop = () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", stop);
+    window.removeEventListener("pointercancel", stop);
+  };
+  const move = (m: globalThis.PointerEvent) => {
+    if (Math.hypot(m.clientX - x0, m.clientY - y0) > HOLD_SLOP) stop();
+  };
+  const timer = window.setTimeout(() => {
+    stop();
+    zoomTo?.(target);
+    // The click that follows the lift belongs to the hold, not to the card.
+    const swallow = (c: Event) => {
+      c.preventDefault();
+      c.stopPropagation();
+    };
+    window.addEventListener("click", swallow, { capture: true, once: true });
+    window.setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 800);
+  }, HOLD_MS);
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", stop);
+  window.addEventListener("pointercancel", stop);
+}
+
 type CardProps = {
   cardNo?: string | null;
   object?: GameObject;
@@ -54,6 +114,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
   const stunned = !hidden && isStunned(object);
   // Battlefield scans are portrait with the text turned; a battlefield offered as a card lies down to read upright.
   const landscape = !hidden && info?.category === "战场";
+  const read = holdToRead(no, object);
   const cls = [
     "card",
     `card--${size}`,
@@ -76,7 +137,11 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
         type="button"
         className={cls}
         onClick={onClick}
-        onPointerDown={onPointerDown}
+        onPointerDown={(e) => {
+          onPointerDown?.(e);
+          if (onHover && !hidden) read.onPointerDown(e);
+        }}
+        onContextMenu={read.onContextMenu}
         // Not `disabled`: a disabled button gets no mouse events, so its card could not be previewed.
         aria-disabled={!onClick && !onPointerDown ? true : undefined}
         tabIndex={!onClick && !onPointerDown ? -1 : undefined}
@@ -202,11 +267,8 @@ export function HoverPreview({ cardNo, object, rect, docked, note }: { cardNo: s
   const top = docked
     ? Math.max(8, Math.min(vh * 0.42 - height / 2, vh - height - 8))
     : Math.min(Math.max(8, rect.top + rect.height / 2 - height / 2), vh - height - 8);
-  const unit = object?.tags?.includes("CARD_TYPE:UNIT");
   // Keywords on this card that the catalog explains, shown in a column on whichever side has room.
-  const keywords = [...new Set(tokenizeEffect(info.effect ?? "").flatMap((t) => (t.kind === "keyword" ? [t.text] : [])))]
-    .map((k) => ({ k, text: keywordReminder(k) }))
-    .filter((g): g is { k: string; text: string } => Boolean(g.text));
+  const keywords = keywordsOf(info.effect);
   const glossW = 220;
   const glossSide = left + width + 10 + glossW <= vw - 8 ? "right" : left - 10 - glossW >= 8 ? "left" : null;
   return (
@@ -218,49 +280,100 @@ export function HoverPreview({ cardNo, object, rect, docked, note }: { cardNo: s
       transition={{ duration: 0.14, ease: "easeOut" }}
       aria-hidden
     >
-      <div className={`hoverpreview__face${landscape ? " hoverpreview__face--landscape" : ""}`}>
-        {info.image ? (
-          <Art src={info.image} fallback={<div className="hoverpreview__fallback">{info.name}</div>} />
-        ) : (
-          <div className="hoverpreview__fallback">{info.name}</div>
-        )}
-        {info.errata && info.effect && (
-          <p className="hoverpreview__errata">
-            <b>中国区勘误</b>
-            <EffectText text={info.effect} />
-          </p>
-        )}
-      </div>
-      {object && (unit || object.damage > 0 || object.isExhausted || object.isEmpowered || boonCountOf(object) > 0 || isStunned(object)) && (
-        <p className="hoverpreview__state">
-          {unit && (
-            <span>
-              战力 <b>{object.effectivePower}</b>
-              {object.effectivePower !== object.basePower && <i>（基础 {object.basePower}）</i>}
-            </span>
-          )}
-          {object.damage > 0 && <span className="hoverpreview__dmg">已受 {object.damage} 点伤害</span>}
-          {object.isExhausted && <span>已横置</span>}
-          {isStunned(object) && <span className="hoverpreview__dmg">眩晕</span>}
-          {boonCountOf(object) > 0 && (
-            <span className="hoverpreview__boon">{boonCountOf(object) > 1 ? `增益 ×${boonCountOf(object)}` : "拥有增益"}</span>
-          )}
-          {object.isEmpowered && <span>强化 {object.empowermentCount ?? 1} 层</span>}
+      <PreviewFace cardNo={cardNo} />
+      <PreviewState object={object} />
+      {note && <p className="hoverpreview__note">{note}</p>}
+      {keywords.length > 0 && glossSide && <Gloss keywords={keywords} className={`gloss--${glossSide}`} style={{ width: glossW }} />}
+    </motion.aside>
+  );
+}
+
+/** A card opened large by a long press on touch; any tap closes it. */
+export function CardZoom({ cardNo, object, onClose }: CardZoomTarget & { onClose: () => void }) {
+  const info = cardInfo(cardNo);
+  if (!info) return null;
+  const keywords = keywordsOf(info.effect);
+  return (
+    <motion.div
+      className={`cardzoom${info.category === "战场" ? " cardzoom--landscape" : ""}`}
+      role="dialog"
+      aria-label={info.name}
+      onClick={onClose}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.14 }}
+    >
+      <motion.div className="cardzoom__card" initial={{ scale: 0.92 }} animate={{ scale: 1 }} transition={{ duration: 0.16, ease: "easeOut" }}>
+        <PreviewFace cardNo={cardNo} />
+        <PreviewState object={object} />
+      </motion.div>
+      {keywords.length > 0 && <Gloss keywords={keywords} className="gloss--zoom" />}
+    </motion.div>
+  );
+}
+
+function keywordsOf(effect?: string | null) {
+  return [...new Set(tokenizeEffect(effect ?? "").flatMap((t) => (t.kind === "keyword" ? [t.text] : [])))]
+    .map((k) => ({ k, text: keywordReminder(k) }))
+    .filter((g): g is { k: string; text: string } => Boolean(g.text));
+}
+
+function Gloss({ keywords, className, style }: { keywords: { k: string; text: string }[]; className: string; style?: CSSProperties }) {
+  return (
+    <dl className={`gloss ${className}`} style={style}>
+      {keywords.map((g) => (
+        <div key={g.k}>
+          <dt>{g.k}</dt>
+          <dd>
+            <EffectText text={g.text} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+// Battlefield scans are portrait with the text turned clockwise; they lie down so they read upright.
+function PreviewFace({ cardNo }: { cardNo: string }) {
+  const info = cardInfo(cardNo);
+  if (!info) return null;
+  return (
+    <div className={`hoverpreview__face${info.category === "战场" ? " hoverpreview__face--landscape" : ""}`}>
+      {info.image ? (
+        <Art src={info.image} fallback={<div className="hoverpreview__fallback">{info.name}</div>} />
+      ) : (
+        <div className="hoverpreview__fallback">{info.name}</div>
+      )}
+      {info.errata && info.effect && (
+        <p className="hoverpreview__errata">
+          <b>中国区勘误</b>
+          <EffectText text={info.effect} />
         </p>
       )}
-      {note && <p className="hoverpreview__note">{note}</p>}
-      {keywords.length > 0 && glossSide && (
-        <dl className={`gloss gloss--${glossSide}`} style={{ width: glossW }}>
-          {keywords.map((g) => (
-            <div key={g.k}>
-              <dt>{g.k}</dt>
-              <dd>
-                <EffectText text={g.text} />
-              </dd>
-            </div>
-          ))}
-        </dl>
+    </div>
+  );
+}
+
+/** What has changed on this object: might, damage, exhausted, stunned, boons, empowerment. */
+function PreviewState({ object }: { object?: GameObject }) {
+  const unit = object?.tags?.includes("CARD_TYPE:UNIT");
+  if (!object || !(unit || object.damage > 0 || object.isExhausted || object.isEmpowered || boonCountOf(object) > 0 || isStunned(object))) return null;
+  return (
+    <p className="hoverpreview__state">
+      {unit && (
+        <span>
+          战力 <b>{object.effectivePower}</b>
+          {object.effectivePower !== object.basePower && <i>（基础 {object.basePower}）</i>}
+        </span>
       )}
-    </motion.aside>
+      {object.damage > 0 && <span className="hoverpreview__dmg">已受 {object.damage} 点伤害</span>}
+      {object.isExhausted && <span>已横置</span>}
+      {isStunned(object) && <span className="hoverpreview__dmg">眩晕</span>}
+      {boonCountOf(object) > 0 && (
+        <span className="hoverpreview__boon">{boonCountOf(object) > 1 ? `增益 ×${boonCountOf(object)}` : "拥有增益"}</span>
+      )}
+      {object.isEmpowered && <span>强化 {object.empowermentCount ?? 1} 层</span>}
+    </p>
   );
 }
