@@ -10,8 +10,7 @@ public sealed class RankedMatchmakingQueue(
     private sealed class Entry(string playerId, DateTimeOffset queuedAt, string season, int rating, MatchmakingDeckDto? deck) : MatchmakingQueueEntry(playerId, deck)
     {
         public DateTimeOffset QueuedAt { get; } = queuedAt;
-        public string Season { get; } = season;
-        public int Rating { get; } = rating;
+        public (string Season, int Rating) Standing { get; set; } = (season, rating);
     }
 
     private readonly List<Entry> waiting = [];
@@ -280,8 +279,25 @@ public sealed class RankedMatchmakingQueue(
         }
         return null;
 
-        async ValueTask<int> RatingAsync(Entry entry) => entry.Season == season ? entry.Rating
-            : (await ladder.GetStandingAsync(season, entry.PlayerId, cancellationToken).ConfigureAwait(false)).Rating;
+        async ValueTask<int> RatingAsync(Entry entry)
+        {
+            lock (gate)
+                if (entry.Standing.Season == season) return entry.Standing.Rating;
+
+            // Admission and concurrent scans use the same account lock for rating reads.
+            using var account = await sessions.AccountOperations.BeginAsync(cancellationToken, entry.PlayerId).ConfigureAwait(false);
+            lock (gate)
+                if (entry.Standing.Season == season) return entry.Standing.Rating;
+
+            var standing = await ladder.GetStandingAsync(season, entry.PlayerId, cancellationToken).ConfigureAwait(false);
+            lock (gate)
+            {
+                // A scan that started before rollover may finish after a newer one.
+                if (string.CompareOrdinal(season, entry.Standing.Season) > 0)
+                    entry.Standing = (season, standing.Rating);
+            }
+            return standing.Rating;
+        }
     }
 
     private static bool CanPair(int rating, int opponentRating, TimeSpan wait)
