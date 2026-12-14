@@ -53,7 +53,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             {
                 var completed = series.AwardGameLoss(decision.GameNumber, playerId);
                 var winner = completed.State.Games[decision.GameNumber - 1].WinnerPlayerId!;
-                var terminal = state with { Tick = state.Tick + 1, Status = MatchStatuses.Finished, WinnerPlayerId = winner };
+                var terminal = BuildGameLossTerminalState(winner);
                 var events = new[]
                 {
                     new GameEvent("GAME_LOSS_AWARDED", "服务端裁定单局判负", new Dictionary<string, object?>
@@ -85,7 +85,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
         if (state.Status != MatchStatuses.InProgress || decision.GameNumber != 1)
             return ResolutionResult.Rejected(state, "当前排位赛无法裁定单局判负。", ErrorCodes.PhaseNotAllowed);
         var winner = state.Seats.Keys.Single(id => id != playerId);
-        var terminal = state with { Tick = state.Tick + 1, Status = MatchStatuses.Finished, WinnerPlayerId = winner };
+        var terminal = BuildGameLossTerminalState(winner);
         var matchWon = new GameEvent("MATCH_WON", "对手被判本局负", new Dictionary<string, object?>
         {
             ["winnerPlayerId"] = winner,
@@ -95,4 +95,11 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             ResolutionResult.BuildPrompts(terminal));
     }
 
+    private MatchState BuildGameLossTerminalState(string winnerPlayerId) => state with
+    {
+        Tick = state.Tick + 1,
+        Status = MatchStatuses.Finished,
+        WinnerPlayerId = winnerPlayerId,
+        PendingRuleChoice = null
+    };
 }
