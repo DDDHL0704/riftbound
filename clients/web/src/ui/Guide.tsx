@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
 import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
 import { SHORTCUTS, useShortcutLayer } from "./table/shortcuts";
@@ -89,13 +89,45 @@ export function Coach({ text, onClose }: { text: string; onClose: () => void }) 
   );
 }
 
+type Spot = { left: number; top: number };
+
+/**
+ * Where a note of `w` × `h` goes beside the outlined region: below it, above it, to its right or to its left,
+ * kept on screen, at the first of those that leaves the region and its outline uncovered. The score track and
+ * the rail run the full height of the table, so their note goes beside them (AUD-007). Where every side covers
+ * something (a small screen), the side covering least.
+ */
+function placeNote(box: DOMRect, w: number, h: number): Spot {
+  const margin = 12;
+  const gap = 14;
+  const x = (left: number) => Math.max(margin, Math.min(left, window.innerWidth - w - margin));
+  const y = (top: number) => Math.max(margin, Math.min(top, window.innerHeight - h - margin));
+  const middleX = box.left + box.width / 2 - w / 2;
+  const middleY = box.top + box.height / 2 - h / 2;
+  const spots: Spot[] = [
+    { left: x(middleX), top: y(box.bottom + gap) },
+    { left: x(middleX), top: y(box.top - gap - h) },
+    { left: x(box.right + gap), top: y(middleY) },
+    { left: x(box.left - gap - w), top: y(middleY) },
+  ];
+  // The outline is drawn 6px outside the region.
+  const covered = (s: Spot) =>
+    Math.max(0, Math.min(s.left + w, box.right + 8) - Math.max(s.left, box.left - 8)) *
+    Math.max(0, Math.min(s.top + h, box.bottom + 8) - Math.max(s.top, box.top - 8));
+  return spots.find((s) => covered(s) === 0) ?? spots.reduce((best, s) => (covered(s) < covered(best) ? s : best));
+}
+
 export function TableGuide({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
   const [box, setBox] = useState<DOMRect | null>(null);
+  const [spot, setSpot] = useState<Spot>({ left: 12, top: 12 });
+  const note = useRef<HTMLDivElement>(null);
   const current = STEPS[step];
 
   useLayoutEffect(() => {
     const measure = () => setBox(document.querySelector(current.sel)?.getBoundingClientRect() ?? null);
+    // On a short screen the table scrolls, and the region may be out of view.
+    document.querySelector(current.sel)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     measure();
     // Regions can still be settling (cards animating in); look again once they have.
     const later = setTimeout(measure, 400);
@@ -116,15 +148,18 @@ export function TableGuide({ onClose }: { onClose: () => void }) {
   };
   useShortcutLayer(true, close);
   const last = step === STEPS.length - 1;
-  // The note sits below the outlined region when there is room, otherwise above it.
-  const below = box ? box.bottom + 170 < window.innerHeight : true;
-  const noteLeft = box ? Math.min(Math.max(12, box.left + box.width / 2 - 170), window.innerWidth - 352) : 12;
-  const noteTop = box ? (below ? box.bottom + 12 : Math.max(12, box.top - 160)) : 12;
+  // Placed from the note's own size, which changes with each step's text; measured before it is painted.
+  useLayoutEffect(() => {
+    const el = note.current;
+    if (!el) return;
+    const next = box ? placeNote(box, el.offsetWidth, el.offsetHeight) : { left: 12, top: 12 };
+    setSpot((s) => (s.left === next.left && s.top === next.top ? s : next));
+  }, [box, step]);
 
   return (
     <div className="guide" role="dialog" aria-label="桌面导览" onClick={(e) => e.stopPropagation()}>
       {box && <div className="guide__hole" style={{ left: box.left - 6, top: box.top - 6, width: box.width + 12, height: box.height + 12 }} />}
-      <div className="guide__note" style={{ left: noteLeft, top: noteTop }}>
+      <div className="guide__note" ref={note} style={spot}>
         <p className="guide__step">
           {step + 1} / {STEPS.length}
         </p>
