@@ -34,8 +34,24 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("PLAYING", opened.Snapshots["alice"].OpeningSetup!.Stage);
         await run.Act("alice", new MulliganCommand([]));
         await run.Act(run.Other, new MulliganCommand([]));
+        var top = run.State.PlayerZones[run.Other].MainDeck[0];
         var insight = await run.Act("alice", new EndTurnCommand());
-        Assert.Equal("S5_OPENING_INSIGHT", insight.State.PendingCardChoice!.ChoiceWindow);
+        // Nocturne's optional banish resolves during the look, before Insight can offer a recycle.
+        if (insight.State.CardObjects[top].CardNo == "OGN·194/298")
+        {
+            var observation = Assert.IsType<RuleChoiceContinuation>(insight.State.PendingRuleChoice).Request;
+            Assert.Equal("DECK_OBSERVATION_BANISH", observation.Kind);
+            Assert.Equal(run.Other, observation.PlayerId);
+            insight = await run.Act(run.Other, new PayCostCommand(observation.Id, "RULE_REPLACEMENT", ["KEEP"]));
+        }
+        if (insight.State.PendingCardChoice is not { } pending)
+            throw new Xunit.Sdk.XunitException(
+                $"Expected opening insight after optional observation, got status={insight.State.Status}, "
+                + $"phase={insight.State.Phase}, step={insight.State.TurnStartStep}, "
+                + $"pendingRule={insight.State.PendingRuleChoice?.Request.Kind ?? "none"}, seed={insight.State.Seed}");
+        Assert.Equal("S5_OPENING_INSIGHT", pending.ChoiceWindow);
+        Assert.Equal(run.Other, pending.PlayerId);
+        Assert.Equal([top], pending.LegalObjectIds);
         await run.Act(run.Other, new SurrenderCommand());
         Assert.Equal("S5_OPENING_INSIGHT",
             run.State.LastCompletedSeriesGame!.State.PendingCardChoice!.ChoiceWindow);
