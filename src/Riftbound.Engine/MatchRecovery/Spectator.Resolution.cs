@@ -73,6 +73,8 @@ public static partial class MatchRecoveryValidator
 
         if (SealedRoomPools.ViewError(authoritativeState, spectatorReplayFrame.SpectatorSnapshot, null) is { } poolViewError)
             errors.Add(poolViewError);
+        if (!GameSummaryRules.SnapshotMatches(spectatorReplayFrame.SpectatorSnapshot, authoritativeState))
+            errors.Add("spectator replay frame game summaries differ from authoritative state");
 
         if (spectatorReplayFrame.SpectatorSnapshot.Timing is null)
         {

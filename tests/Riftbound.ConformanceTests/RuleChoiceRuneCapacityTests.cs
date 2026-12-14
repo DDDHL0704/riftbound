@@ -272,7 +272,72 @@ public sealed class RuleChoiceRuneCapacityTests
             final = run.State, commands = run.Commands(), events = run.Events() });
     }
 
-    private static async Task<Run> Open(string kind, string balance, int capacity, bool echo = false)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GameLossClosesPendingRuleChoiceAndPreservesSummaryAcrossRecovery(bool ranked)
+    {
+        Func<MatchState, MatchState> configure;
+        if (ranked)
+            configure = state => state with { SessionOptions = MatchSessionOptions.ForRanked("P1", "P2") };
+        else
+        {
+            var (deck, reserve) = await GameHubJoinTests.CityDeck();
+            configure = state =>
+            {
+                var players = new[] { "P1", "P2" };
+                var series = MatchSeries.Create(3, players, state.Seed);
+                return state with
+                {
+                    SessionOptions = MatchSessionOptions.ForConstructedSeries(),
+                    SeriesState = series.ChoosePlayOrder(series.PlayOrderChooserPlayerId!,
+                        series.PlayOrderChooserPlayerId == state.TurnPlayerId).StartGame().State,
+                    PlayerDecklists = players.ToDictionary(player => player, _ => deck),
+                    CityOpening = new(players.ToDictionary(player => player, _ => new CityDeckRegistration(deck, reserve)),
+                        players.ToDictionary(player => player, _ => (IReadOnlyList<string>)reserve)),
+                    ConstructedBattlefields = new(new Dictionary<string, string>(),
+                        [new(1, players.ToDictionary(player => player, _ => deck.Battlefields[0]))])
+                };
+            };
+        }
+
+        var run = await Open("counter", "finite", 0, configure: configure);
+        var request = Assert.IsType<RuleChoiceContinuation>(run.State.PendingRuleChoice).Request;
+        Assert.Equal("COUNTER_TARGET_MANA_PAYMENT", request.Kind);
+        await run.Accept(new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["TAP_RUNE:CAP-RUNE"]));
+        var committed = run.State;
+        var pending = Assert.IsType<RuleChoiceContinuation>(committed.PendingRuleChoice);
+        Assert.NotNull(pending.Request.Preview);
+        Assert.True(committed.CardObjects["CAP-RUNE"].IsExhausted);
+        Assert.NotNull(ResolutionResult.BuildSnapshots(committed)["P2"].Timing["pendingPayment"]);
+
+        var result = await run.AwardGameLoss(ranked ? RankedFinishReasons.Timeout : null);
+        if (ranked)
+            Assert.Equal(RankedFinishReasons.Timeout, Assert.Single(result.Events, e => e.Kind == "MATCH_WON").Payload["reason"]);
+        var terminal = ranked ? result.State : Assert.IsType<CompletedSeriesGame>(result.State.LastCompletedSeriesGame).State;
+        Assert.Null(result.State.PendingRuleChoice);
+        Assert.Null(terminal.PendingRuleChoice);
+        Assert.Equal(MatchStatuses.Finished, terminal.Status);
+        Assert.Equal("P1", terminal.WinnerPlayerId);
+        Assert.Equal(committed.RunePools["P2"], terminal.RunePools["P2"]);
+        Assert.True(terminal.CardObjects["CAP-RUNE"].IsExhausted);
+        Assert.Equal(MatchStateHasher.HashValue(committed.StackItems), MatchStateHasher.HashValue(terminal.StackItems));
+        Assert.All(result.Prompts.Values, prompt => Assert.DoesNotContain(CommandTypes.PayCost, prompt.EnabledActions()));
+        Assert.All(result.Snapshots.Values.Append(ResolutionResult.BuildSpectatorSnapshot(result.State)), view =>
+        {
+            Assert.Null(view.Timing["pendingPayment"]);
+            var summary = Assert.Single(view.GameSummaries!);
+            Assert.Equal(1, summary.GameNumber);
+            Assert.Equal(committed.TurnNumber, summary.TurnCount);
+            Assert.Equal(new GamePlayerStatsDto(1, 0, 0, 0), summary.Players["P1"]);
+            Assert.Equal(new GamePlayerStatsDto(0, 0, 0, 0), summary.Players["P2"]);
+        });
+        await run.Cold();
+        await run.Replay();
+    }
+
+    private static async Task<Run> Open(string kind, string balance, int capacity, bool echo = false,
+        Func<MatchState, MatchState>? configure = null)
     {
         var player = kind == "counter" ? "P2" : "P1";
         var initial = kind == "counter"
@@ -296,7 +361,7 @@ public sealed class RuleChoiceRuneCapacityTests
             initial = Rune(Rune(initial, player, "FILL-1"), player, "FILL-2");
         }
         Assert.True(initial.RunePools[player].HasSupportedAmounts);
-        var run = new Run(initial, player);
+        var run = new Run(configure?.Invoke(initial) ?? initial, player);
         await run.Accept(kind == "counter" ? new PlayCardCommand("C", "SFD·136/221", ["S1"],
             OptionalCosts: echo ? ["ECHO"] : null, RepeatChoices: echo ? [new("", ["S2"])] : null)
             : new PlayCardCommand("TOKEN-SPELL", "SFD·031/221", [], OptionalCosts: echo ? ["ECHO"] : null), "P1");
@@ -378,6 +443,17 @@ public sealed class RuleChoiceRuneCapacityTests
 
         public async Task Accept(GameCommand command, string? player = null)
         { var result = await Submit(command, player); Assert.True(result.Accepted, result.ErrorMessage); }
+
+        public async Task<ResolutionResult> AwardGameLoss(string? reason)
+        {
+            var intent = reason is null ? "rule-choice-game-loss"
+                : $"{TournamentGameLossDecision.RankedClockIdPrefix}{State.RoomId}:{Player}:{reason}";
+            var result = await session.ApplyGameLossAsync(intent, new(1, Player, reason), default);
+            Assert.True(result.Accepted, result.ErrorMessage);
+            State = result.State;
+            return result;
+        }
+
         public async Task Reject(GameCommand command)
         {
             var hash = MatchStateHasher.Hash(State);

@@ -155,7 +155,8 @@ public sealed class MatchRewindTests
         await session.EnsurePlayerAsync("P2", default);
         var hidden = Accepted(await session.SeedScenarioAsync("P1", "seed", "standby-reaction", null, default));
         var reveal = new RevealCardCommand(faceDown, cardNo, [], "STANDBY_REACTION", ["STANDBY_REVEAL_0"], "STACK");
-        Accepted(await Send(session, "P1", "reveal", reveal));
+        var revealed = Accepted(await Send(session, "P1", "reveal", reveal));
+        Assert.Single(revealed.Events, item => item.Kind == "CARD_PLAYED");
         var revealTarget = session.SnapshotFor("P2").RewindTargets!.Last();
         var revealedName = OfficialCardSourceIdentityGroups.KnownDisplayName(cardNo);
         Assert.NotNull(revealedName);
@@ -178,6 +179,10 @@ public sealed class MatchRewindTests
         var projected = JsonSerializer.Serialize(new { View = again.Snapshots["P2"], Prompt = again.Prompts["P2"], again.Events }, Json);
         Assert.DoesNotContain(faceDown, projected);
         Assert.DoesNotContain(JsonSerializer.Serialize(cardNo, Json), projected);
+        var finished = Accepted(await Send(session, "P1", "finish-hidden", new SurrenderCommand()));
+        var summary = Assert.Single(finished.Snapshots["P2"].GameSummaries!);
+        Assert.Equal(0, summary.Players["P1"].CardsPlayed);
+        Assert.Equal(1, summary.Players["P2"].CardsPlayed);
     }
 
     [Fact]

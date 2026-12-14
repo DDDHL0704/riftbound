@@ -29,6 +29,8 @@ public static partial class MatchRecoveryValidator
             }
 
             ValidateSnapshotShape(view, errors, authoritativeState);
+            if (authoritativeState is not null && !GameSummaryRules.SnapshotMatches(view.Snapshot, authoritativeState))
+                errors.Add($"snapshot for {view.PlayerId} game summaries differ from authoritative state");
             if (authoritativeState is not null)
                 ValidatePrivateSourceSkillSnapshot(view, authoritativeState, errors);
             if (authoritativeState is not null && view.Snapshot.Timing is { } disclosureTiming)

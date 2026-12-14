@@ -569,6 +569,7 @@ public sealed partial record ResolutionResult
         {
             Ranked = state.SessionOptions?.Mode == MatchModes.Ranked,
             Mode = state.SessionOptions?.Mode == MatchModes.Practice ? MatchModes.Practice : null,
+            GameSummaries = GameSummaryRules.ViewFor(state),
             QueuedDeck = includePrivatePool ? state.SessionOptions?.MatchmakingDecks?.GetValueOrDefault(viewerPlayerId) : null,
             RewindAllowed = state.SessionOptions?.RewindAllowed == true
         };

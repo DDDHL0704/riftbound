@@ -337,7 +337,7 @@ public sealed partial class GameHubJoinTests
         => new(d.LegendCardNo, d.ChampionCardNo, d.MainDeck, d.RuneDeck, d.Battlefields, d.AdditionalLegendCardNos, reserve);
     private static JsonElement CityRaw(GameCommand c) => JsonSerializer.SerializeToElement(c, c.GetType(), CityJson);
 
-    private static async Task<(OfficialDecklist Deck, string[] Reserve)> CityDeck(bool nightmare = false)
+    internal static async Task<(OfficialDecklist Deck, string[] Reserve)> CityDeck(bool nightmare = false)
     {
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
         var legendCard = nightmare ? catalog.Cards.First(c => c.CardCategoryName == "传奇" && c.CardColorList.Contains("purple") && c.Hero != "妮蔻")
