@@ -788,10 +788,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const battlefields: TableBattlefield[] = snapshot.table?.battlefields ?? [];
   const zoneIds = zoneView ? snapshot.players[zoneView.playerId]?.zones[zoneView.zone] ?? [] : [];
   const winner = snapshot.timing.winnerPlayerId;
-  // Looking at the final board with the result screen put aside; the next game's result shows again.
+  // The result waits for the deciding point to land on the board (the overlay's marks last 1.5 s), and can be put
+  // aside to look at the final board; the next game's result shows again.
   const [looking, setLooking] = useState(false);
+  const [landed, setLanded] = useState(false);
   useEffect(() => {
-    if (!winner) setLooking(false);
+    setLooking(false);
+    setLanded(false);
+    if (!winner) return;
+    const t = setTimeout(() => setLanded(true), 1300);
+    return () => clearTimeout(t);
   }, [winner]);
   const series = snapshot.series;
   const matchContinues = Boolean(series && series.bestOf > 1 && series.phase !== "finished");
@@ -1053,12 +1059,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
           <TurnBanner banner={winner ? null : banner} turnNumber={snapshot.turnNumber} />
 
-          {winner && looking && (
+          {winner && landed && looking && (
             <button className="btn btn--primary result__back" onClick={() => setLooking(false)}>
               回到结算
             </button>
           )}
-          {winner && !looking && (
+          {winner && landed && !looking && (
             <ResultPanel
               winner={winner}
               meId={meId}
