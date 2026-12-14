@@ -402,7 +402,7 @@ public sealed class AntiCheatRateLimiterTests
     public async Task SignalRClientParsesHubMethodRateLimitFromServerException()
     {
         var (app, address) = await StartSignalRRateLimitAppAsync(hubConnectionsPerMinute: 30,
-            hubMethodsPerSecond: 1, hubMethodsPerTenSeconds: 2);
+            hubMethodsPerSecond: 1, hubMethodsPerTenSeconds: 2, rateLimitClock: new RateLimitClock());
         await using (app)
         using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
         using (var socket = new ClientWebSocket())
@@ -469,13 +469,14 @@ public sealed class AntiCheatRateLimiterTests
         publicRequestsPerMinute, publicRequestWindow ?? TimeSpan.FromMinutes(1));
 
     private static async Task<(WebApplication App, string Address)> StartSignalRRateLimitAppAsync(
-        int hubConnectionsPerMinute, int hubMethodsPerSecond = 20, int hubMethodsPerTenSeconds = 100)
+        int hubConnectionsPerMinute, int hubMethodsPerSecond = 20, int hubMethodsPerTenSeconds = 100,
+        TimeProvider? rateLimitClock = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
         var settings = Settings(hubConnectionsPerMinute: hubConnectionsPerMinute,
             hubMethodsPerSecond: hubMethodsPerSecond, hubMethodsPerTenSeconds: hubMethodsPerTenSeconds);
-        var clock = TimeProvider.System;
+        var clock = rateLimitClock ?? TimeProvider.System;
         var windows = new PublicHttpRateLimitWindowTracker(clock);
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton(windows);
