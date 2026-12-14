@@ -123,7 +123,7 @@ public sealed partial class GameHubJoinTests
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance,
             NoopMatchRecoveryStore.Instance, NoopMatchPlayerStore.Instance, options);
         var queue = new InMemoryMatchmakingQueue(registry, () => "RB-MATCH1");
-        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", "alice-connection", default)).State);
         var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
         var clients = new RecordingHubClients();
         var hub = CreateHub(clients, new RecordingGroupManager(), "room-rejection", registry,

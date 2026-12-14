@@ -17742,7 +17742,7 @@ public sealed partial class GameHubJoinTests
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var presence = new PlayerConnections();
-        var queue = new InMemoryMatchmakingQueue(registry, () => "RB-DISCONNECT", presence);
+        var queue = new InMemoryMatchmakingQueue(registry, () => "RB-DISCONNECT");
         var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
         var alice = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice", registry,
             playerIdentity: identity, matchmakingQueue: queue, playerConnections: presence);

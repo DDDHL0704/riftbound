@@ -68,6 +68,7 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
     {
         public Queue<long> Calls { get; } = new();
         public long? ExcessSince { get; set; }
+        public long? LastRejectedAt { get; set; }
     }
 
     private readonly object gate = new();
@@ -161,13 +162,19 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
             if (allowed)
             {
                 bucket.Calls.Enqueue(now);
-                // One accepted call means this connection is no longer continuously over its limit.
-                bucket.ExcessSince = null;
+                if (bucket.LastRejectedAt is { } lastRejected
+                    && clock.GetElapsedTime(lastRejected, now) >= settings.HubMethodTenSeconds)
+                {
+                    // A full ten-second span without a rejected call ends the continuous excess period.
+                    bucket.ExcessSince = null;
+                    bucket.LastRejectedAt = null;
+                }
                 return new(true, 0, false);
             }
 
             // Rejected calls affect the excess timer but never consume rolling-window permits.
             bucket.ExcessSince ??= now;
+            bucket.LastRejectedAt = now;
             LogLimited("hub-method", ip, $"连接 {connectionId} 方法 {methodName}");
             var secondWindowWait = recentSecond >= settings.HubMethodsPerSecond
                 ? ExpiryWait(bucket.Calls.First(call =>

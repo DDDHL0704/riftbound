@@ -131,16 +131,48 @@ public sealed class AntiCheatRateLimiterTests
         clock.Advance(TimeSpan.FromSeconds(1));
         Assert.True(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Disconnect);
 
-        var minuteLong = CreateLimiter(clock, hubMethodsPerSecond: 10, hubMethodsPerTenSeconds: 1,
-            disconnectAfter: TimeSpan.FromMinutes(1), hubMethodWindow: TimeSpan.FromMinutes(2));
-        Assert.True(minuteLong.TryHubMethod("minute", "192.0.2.10", "JoinRoom").Allowed);
-        for (var second = 1; second <= 61; second++)
+        var defaultWindows = CreateLimiter(clock, disconnectAfter: TimeSpan.FromSeconds(60));
+        var sustainedDisconnect = false;
+        for (var call = 0; call < 61 * 20; call++)
+        {
+            var decision = defaultWindows.TryHubMethod("minute", "192.0.2.10", "JoinRoom");
+            if (decision.Disconnect)
+            {
+                sustainedDisconnect = true;
+                break;
+            }
+            clock.Advance(TimeSpan.FromMilliseconds(50));
+        }
+        Assert.True(sustainedDisconnect);
+    }
+
+    [Fact]
+    public void IntermittentAcceptedCallsWithinTenSecondsDoNotResetContinuousExcess()
+    {
+        var clock = new RateLimitClock();
+        var limits = CreateLimiter(clock, disconnectAfter: TimeSpan.FromSeconds(60));
+
+        var burstAllowed = 0;
+        var burstRejected = 0;
+        for (var burstCall = 0; burstCall < 15; burstCall++)
+        {
+            var burst = limits.TryHubMethod("bursts", "192.0.2.11", "JoinRoom");
+            if (burst.Allowed) burstAllowed++;
+            else burstRejected++;
+        }
+        Assert.Equal(10, burstAllowed);
+        Assert.Equal(5, burstRejected);
+
+        var disconnected = false;
+        for (var second = 1; second <= 120; second++)
         {
             clock.Advance(TimeSpan.FromSeconds(1));
-            var decision = minuteLong.TryHubMethod("minute", "192.0.2.10", "JoinRoom");
-            Assert.False(decision.Allowed);
-            Assert.Equal(second == 61, decision.Disconnect);
+            var decision = limits.TryHubMethod("bursts", "192.0.2.11", "JoinRoom");
+            Assert.True(decision.Allowed);
+            disconnected |= decision.Disconnect;
         }
+
+        Assert.False(disconnected);
     }
 
     [Fact]
@@ -350,6 +382,7 @@ public sealed class AntiCheatRateLimiterTests
             var retry = Regex.Match(message, $@"{ErrorCodes.RateLimited}:(\d+)");
             Assert.True(retry.Success, message);
             Assert.True(int.Parse(retry.Groups[1].Value) > 0);
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "test complete", timeout.Token);
         }
     }
 

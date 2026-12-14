@@ -393,7 +393,8 @@ public sealed partial class GameHubJoinTests
             return null;
         }
 
-        public ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken,
+        public ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, string connectionId,
+            CancellationToken cancellationToken,
             Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null) =>
             throw new NotSupportedException();
 
@@ -403,7 +404,8 @@ public sealed partial class GameHubJoinTests
 
         public void ForgetWaiting(string playerId) => throw new NotSupportedException();
 
-        public ValueTask RemoveDisconnectedAsync(string playerId, CancellationToken cancellationToken) =>
+        public ValueTask LeaveAsync(string playerId, string connectionId, CancellationToken cancellationToken,
+            Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null) =>
             throw new NotSupportedException();
     }
 
@@ -434,8 +436,8 @@ public sealed partial class GameHubJoinTests
             identity = new(identityStore);
             Lobby = new(Clock);
             chat = new(Clock);
-            quick = new(Sessions, () => "RB-QUICK", connections);
-            ranked = new(Sessions, Ladder, Clock, connections);
+            quick = new(Sessions, () => "RB-QUICK");
+            ranked = new(Sessions, Ladder, Clock);
         }
 
         public ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(bool isRanked)
