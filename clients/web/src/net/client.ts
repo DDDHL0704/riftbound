@@ -596,14 +596,18 @@ export class GameClient {
     await this.connection!.invoke("JoinRoom", roomId, this.state.handle, null);
   }
 
-  /** A constructed room; `bestOf` 3 plays a best-of-three with one registered deck (tournament 401.3). */
-  async createRoom(openingRule?: string, bestOf: 1 | 3 = 1) {
+  /**
+   * A constructed room; `bestOf` 3 plays a best-of-three with one registered deck (tournament 401.3). A practice
+   * room is marked as one, so the record says 人机练习 rather than a friend game (#1144).
+   */
+  async createRoom(openingRule?: string, bestOf: 1 | 3 = 1, practice = false) {
     this.set({ snapshot: null, prompt: null, log: [], tally: {}, plays: null });
-    const result = await (openingRule || bestOf === 3
+    const result = await (openingRule || bestOf === 3 || practice
       ? this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
           format: "constructed",
           openingRule: openingRule ?? "STANDARD",
           ...(bestOf === 3 ? { bestOf } : {}),
+          ...(practice ? { practice } : {}),
         })
       : this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatch", this.state.handle));
     return result?.match.roomId ?? null;
