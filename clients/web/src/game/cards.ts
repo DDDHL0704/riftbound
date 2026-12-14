@@ -5,22 +5,44 @@ import type { CardInfo, GameObject } from "./types";
 export const BLANK_BATTLEFIELD = "SEALED·BLANK-BATTLEFIELD";
 
 let cards: Record<string, CardInfo> = {};
-let loaded = false;
+/** Whether the catalog is still on its way, in, or failed; a failure is not an empty catalog (P1-11). */
+export type CatalogStatus = "loading" | "ready" | "failed";
+let status: CatalogStatus = "loading";
+let pending = false;
+let retries = 0;
 const listeners = new Set<() => void>();
 
+/**
+ * Fetches the card catalog. A failed fetch tries again on its own a few times and when the browser comes back
+ * online; until then names fall back to card numbers, and pages that list cards offer to try again.
+ */
 export function loadCards() {
-  if (loaded) return;
-  loaded = true;
+  if (status === "ready" || pending) return;
+  pending = true;
+  if (status === "failed") {
+    status = "loading";
+    listeners.forEach((fn) => fn());
+  }
   fetch(`${import.meta.env.BASE_URL}cards.json`)
-    .then((r) => r.json())
+    .then((r) => {
+      if (!r.ok) throw new Error(`cards.json ${r.status}`);
+      return r.json();
+    })
     .then((data: Record<string, CardInfo>) => {
       cards = { ...data, [BLANK_BATTLEFIELD]: { name: "空白战场", category: "战场", colors: ["colorless"], effect: "没有规则文字的战场。" } };
-      listeners.forEach((fn) => fn());
+      status = "ready";
     })
     .catch(() => {
-      /* names fall back to card numbers */
+      status = "failed";
+      if (retries < 3) setTimeout(loadCards, 5000 * ++retries);
+    })
+    .finally(() => {
+      pending = false;
+      listeners.forEach((fn) => fn());
     });
 }
+
+if (typeof window !== "undefined") window.addEventListener("online", () => status === "failed" && loadCards());
 
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
@@ -30,6 +52,12 @@ const subscribe = (fn: () => void) => {
 export function useCards() {
   return useSyncExternalStore(subscribe, () => cards);
 }
+
+export function useCatalogStatus() {
+  return useSyncExternalStore(subscribe, () => status);
+}
+
+export const catalogReady = () => status === "ready";
 
 export function cardInfo(cardNo: string | null | undefined): CardInfo | undefined {
   return cardNo ? cards[cardNo] : undefined;

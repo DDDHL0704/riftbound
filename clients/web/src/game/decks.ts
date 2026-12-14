@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { BLANK_BATTLEFIELD, cardInfo, isNeutralColor } from "./cards";
+import { BLANK_BATTLEFIELD, cardInfo, catalogReady, isNeutralColor } from "./cards";
 import { SIDEBOARD_MAX } from "./opening";
 import type { CardInfo, PreconstructedDeck } from "./types";
 
@@ -216,14 +216,15 @@ export function extraLegendAllowance(deck: PreconstructedDeck, lookup = cardInfo
 
 /** The editor offers a removal button for misplaced cards. Other checks only need a message. */
 export function checkDeck(deck: PreconstructedDeck) {
-  // The catalog loads together with the blank field. Until then no card can be classified.
-  const misplaced = cardInfo(BLANK_BATTLEFIELD) ? misplacedCards(deck) : [];
+  // Until the catalog is in no card can be classified, so only the counts are checked (P1-11).
+  const ready = catalogReady();
+  const misplaced = ready ? misplacedCards(deck) : [];
   const out: string[] = [];
   const legend = cardInfo(deck.legendCardNo);
   const champion = cardInfo(deck.championCardNo);
-  if (!legend) out.push("还没有选择传奇。");
-  if (!champion) out.push("还没有选择英雄。");
-  else if (legend && champion.hero !== legend.hero) out.push("英雄必须与传奇是同一位英雄。");
+  if (ready ? !legend : !deck.legendCardNo) out.push("还没有选择传奇。");
+  if (ready ? !champion : !deck.championCardNo) out.push("还没有选择英雄。");
+  else if (legend && champion && champion.hero !== legend.hero) out.push("英雄必须与传奇是同一位英雄。");
   if (deck.mainDeck.length < MAIN_MIN) out.push(`主牌堆还差 ${MAIN_MIN - deck.mainDeck.length} 张（至少 ${MAIN_MIN} 张）。`);
   if (champion && !deck.mainDeck.includes(deck.championCardNo)) out.push("主牌堆必须包含 1 张所选英雄。");
   if (deck.runeDeck.length !== RUNES) out.push(`符文需要正好 ${RUNES} 张，现在 ${deck.runeDeck.length} 张。`);
@@ -259,10 +260,11 @@ export function checkDeck(deck: PreconstructedDeck) {
   const extra = deck.additionalLegendCardNos ?? [];
   const allowance = extraLegendAllowance(deck);
   if (extra.length > allowance) out.push(allowance ? `最多额外登记 ${allowance} 名传奇。` : "卡组里没有允许额外登记传奇的牌，请清空额外传奇。");
-  const extraNames = extra.map((no) => cardInfo(no)?.name);
+  // Without the catalog a card's number stands in for its name.
+  const extraNames = extra.map((no) => cardInfo(no)?.name ?? no);
   if (new Set(extraNames).size !== extraNames.length) out.push("额外传奇的名称不能相同。");
   if (legend && extraNames.includes(legend.name)) out.push("额外传奇不能与起始传奇同名。");
-  const fieldNames = deck.battlefields.map((no) => cardInfo(no)?.name);
+  const fieldNames = deck.battlefields.map((no) => cardInfo(no)?.name ?? no);
   if (new Set(fieldNames).size !== fieldNames.length) out.push("战场不能重名。");
   return { misplaced, problems: out };
 }
