@@ -9,9 +9,12 @@ public static class PublicMatchStatuses
 
 public static class RoomIdentifiers
 {
+    public static string Canonicalize(string? roomId) =>
+        (roomId ?? string.Empty).Trim().ToUpperInvariant();
+
     public static string Normalize(string? roomId)
     {
-        var normalized = (roomId ?? string.Empty).Trim().ToUpperInvariant();
+        var normalized = Canonicalize(roomId);
         if (normalized.Length == 0 || normalized.Any(character =>
                 !(character is >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_' or ':')))
             throw new ArgumentException("房间号不能为空，且只能包含字母、数字、连字符、下划线或冒号。", nameof(roomId));
