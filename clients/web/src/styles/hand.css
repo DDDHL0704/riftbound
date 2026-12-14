@@ -2,16 +2,23 @@
 
 .hand {
   position: relative;
+  min-width: 0;
   display: flex;
   justify-content: center;
   align-items: flex-start;
   padding-top: 12px;
   z-index: 5;
+  /* Distance from one card's left edge to the next. The table sets a smaller one when the hand would not fit. */
+  --hand-step: calc(var(--hand-w) * 0.84);
 }
 .hand__card {
-  margin: 0 calc(var(--hand-w) * -0.08);
   transform-origin: 50% 170%;
-  transition: transform 0.22s var(--ease-out);
+  transition:
+    transform 0.22s var(--ease-out),
+    margin 0.22s var(--ease-out);
+}
+.hand__card + .hand__card {
+  margin-left: calc(var(--hand-step) - var(--hand-w));
 }
 .hand__card:hover,
 .hand__card:focus-within {
