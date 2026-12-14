@@ -21,7 +21,7 @@ import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
-import { Card, HoverPreview, type CardMark, type HoverHandler } from "./Card";
+import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { LastPlayed, Stage } from "./Stage";
@@ -52,6 +52,7 @@ import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, rewin
 import { PickBar } from "./table/PickBar";
 import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
+import { endReason } from "../game/endReason";
 import { RuneBar } from "./table/RuneBar";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
@@ -217,7 +218,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const t = setTimeout(() => setOppSwapping(false), 1900);
     return () => clearTimeout(t);
   }, [oppSwapping, oppGen]);
-  const showMulligan = inMulligan || Boolean(swap) || oppSwapping;
+  // A game conceded during the mulligan ends in that phase; its board is looked at without the panel.
+  const showMulligan = !snapshot.timing.winnerPlayerId && (inMulligan || Boolean(swap) || oppSwapping);
   const banner = useTurnBanner(snapshot, meId, showMulligan);
 
 
@@ -675,6 +677,15 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     setHover(cardNo ? { cardNo, object, rect } : null);
   };
   useCardNameHover(hoverCard, objects);
+  const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
+  useEffect(
+    () =>
+      listenCardZoom((z) => {
+        setHover(null);
+        setZoom(z);
+      }),
+    [],
+  );
   useHoverAutoClear(Boolean(hover), () => setHover(null));
 
   const isClickable = (id: string) =>
@@ -786,6 +797,17 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const battlefields: TableBattlefield[] = snapshot.table?.battlefields ?? [];
   const zoneIds = zoneView ? snapshot.players[zoneView.playerId]?.zones[zoneView.zone] ?? [] : [];
   const winner = snapshot.timing.winnerPlayerId;
+  // The result waits for the deciding point to land on the board (the overlay's marks last 1.5 s), and can be put
+  // aside to look at the final board; the next game's result shows again.
+  const [looking, setLooking] = useState(false);
+  const [landed, setLanded] = useState(false);
+  useEffect(() => {
+    setLooking(false);
+    setLanded(false);
+    if (!winner) return;
+    const t = setTimeout(() => setLanded(true), 1300);
+    return () => clearTimeout(t);
+  }, [winner]);
   const series = snapshot.series;
   const matchContinues = Boolean(series && series.bestOf > 1 && series.phase !== "finished");
   useResultSounds(winner, meId);
@@ -1046,7 +1068,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
           <TurnBanner banner={winner ? null : banner} turnNumber={snapshot.turnNumber} />
 
-          {winner && (
+          {winner && landed && looking && (
+            <button className="btn btn--primary result__back" onClick={() => setLooking(false)}>
+              回到结算
+            </button>
+          )}
+          {winner && landed && !looking && (
             <ResultPanel
               winner={winner}
               meId={meId}
@@ -1057,6 +1084,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               turns={snapshot.turnNumber}
               matchContinues={matchContinues}
               rating={snapshot.ranked && state.rating?.roomId === state.roomId ? state.rating : null}
+              reason={endReason(state.eventBatches, meId, oppName)}
+              onLook={() => setLooking(true)}
             />
           )}
         </div>
@@ -1084,7 +1113,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {/* The result page is the last word: a late play or reveal does not cover it. */}
         {!winner && <Spotlight meId={meId} />}
         {!winner && <RevealShow meId={meId} />}
-        <AnimatePresence>{hover && !drag?.active && (
+        <AnimatePresence>{zoom && <CardZoom key={zoom.cardNo + (zoom.object?.objectId ?? "")} {...zoom} onClose={() => setZoom(null)} />}</AnimatePresence>
+        <AnimatePresence>{hover && !zoom && !drag?.active && (
             <HoverPreview
               key={hover.cardNo + (hover.object?.objectId ?? "")}
               {...hover}
