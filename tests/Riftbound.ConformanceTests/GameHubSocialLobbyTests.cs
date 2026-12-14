@@ -1117,8 +1117,9 @@ public sealed partial class GameHubJoinTests
 
         private void ResetQueues()
         {
-            quick = new(Sessions, () => "RB-QUICK", connections, canCreateSession);
-            ranked = new(Sessions, Ladder, Clock, connections, canCreateSession: canCreateSession);
+            quick = new(Sessions, () => "RB-QUICK", canCreateSession, connections);
+            ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession,
+                playerConnections: connections);
         }
 
         public ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(bool isRanked)
