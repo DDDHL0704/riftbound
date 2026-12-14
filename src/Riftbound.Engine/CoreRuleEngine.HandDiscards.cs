@@ -14,6 +14,25 @@ public sealed partial class CoreRuleEngine
     private enum HandDiscardOutcome { Invalid, Discarded, Replaced }
     private readonly record struct HandDiscardResult(string[] Discarded, int ReplacedCount);
 
+    // CN 055: discard as many as possible for an effect. Additional costs are paid separately.
+    internal static int DiscardEffectMinimum(MatchState state, string player, string? source,
+        CardBehaviorDefinition behavior)
+    {
+        var minimum = MinTargetCount(behavior);
+        var available = state.PlayerZones.TryGetValue(player, out var zones)
+            ? zones.Hand.Count(id => id != source && IsPrivateZoneObjectControlledByPlayerOrLegacyOwned(state, player, id)
+                && PlayCardTargetExposesKnownCardNumber(state, id))
+            : 0;
+        return Math.Min(minimum, available + NonDiscardTargetCount(behavior));
+    }
+
+    private static int NonDiscardTargetCount(CardBehaviorDefinition behavior)
+        => behavior.TargetScope == CardTargetScopes.FriendlyHandCardThenBattlefieldUnit ? 1 : 0;
+
+    // With no hand card, the single declared target is the unit, never a damage reference.
+    private static bool HasOnlyBattlefieldUnitTarget(string scope, int count)
+        => scope == CardTargetScopes.FriendlyHandCardThenBattlefieldUnit && count == 1;
+
     private static string? HandDiscardPlayer(MatchState state, IReadOnlyDictionary<string, PlayerZones> zones, string id)
         => state.ObjectLocations.TryGetValue(id, out var location)
             && location.PlayerId is { } player && zones.TryGetValue(player, out var hand) && hand.Hand.Contains(id, StringComparer.Ordinal)
