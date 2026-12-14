@@ -138,7 +138,7 @@ function LobbyChat({ state, onOpen }: { state: ClientState; onOpen: (handle: str
         {!lines.length && <li className="lobbychat__empty">还没有人说话。</li>}
       </ol>
       <form className="lobbychat__send" onSubmit={submit}>
-        <input className="input" value={text} maxLength={40} placeholder="说点什么" aria-label="大厅聊天" onChange={(e) => setText(e.target.value)} />
+        <input className="input" value={text} placeholder="说点什么" aria-label="大厅聊天" onChange={(e) => setText(e.target.value)} />
         <button className="btn btn--small" type="submit" disabled={sending || !text.trim()}>
           发送
         </button>
