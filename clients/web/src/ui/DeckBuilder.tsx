@@ -153,10 +153,13 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
     if (!has && (extraLegends.length >= extraAllowance || extraLegends.some((x) => cardName(x) === cardName(no)))) return;
     update({ ...deck, additionalLegendCardNos: has ? extraLegends.filter((x) => x !== no) : [...extraLegends, no] });
   };
+  // The grid shows one printing per battlefield name; the deck may hold another (a preconstructed or imported list
+  // can carry OGN·278/298 where the grid shows 278a), so a tile stands for whichever printing of its name is in.
+  const fieldIn = (no: string) => deck.battlefields.find((x) => x === no || cardName(x) === cardName(no));
   const toggleField = (no: string) => {
-    const has = deck.battlefields.includes(no);
+    const has = fieldIn(no);
     if (!has && deck.battlefields.length >= FIELDS) return;
-    update({ ...deck, battlefields: has ? deck.battlefields.filter((x) => x !== no) : [...deck.battlefields, no] });
+    update({ ...deck, battlefields: has ? deck.battlefields.filter((x) => x !== has) : [...deck.battlefields, no] });
   };
 
   const tile = (no: string, opts: { on?: boolean; count?: number; onClick: () => void; onMinus?: () => void; dim?: boolean }) => {
@@ -269,7 +272,7 @@ export function DeckBuilder({ initial, onClose }: { initial: CustomDeck; onClose
           {tab === "fields" && (
             <>
               <div className="db__grid db__grid--wide">
-                {fields.map((no) => tile(no, { on: deck.battlefields.includes(no), dim: !deck.battlefields.includes(no) && deck.battlefields.length >= FIELDS, onClick: () => toggleField(no) }))}
+                {fields.map((no) => tile(no, { on: Boolean(fieldIn(no)), dim: !fieldIn(no) && deck.battlefields.length >= FIELDS, onClick: () => toggleField(no) }))}
               </div>
             </>
           )}
