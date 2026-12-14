@@ -1,6 +1,16 @@
+using System.Net;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Riftbound.Api;
 using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
@@ -103,8 +113,8 @@ public sealed partial class GameHubJoinTests
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var connections = new PlayerConnections();
         connections.Register("alice-connection", "alice", () => { });
-        var quick = new InMemoryMatchmakingQueue(registry, () => "RATE-LIMIT-QUICK", connections);
-        var ranked = new RankedMatchmakingQueue(registry, new InMemoryMatchResultStore(), clock, connections);
+        var quick = new InMemoryMatchmakingQueue(registry, () => "RATE-LIMIT-QUICK");
+        var ranked = new RankedMatchmakingQueue(registry, new InMemoryMatchResultStore(), clock);
         var limits = new InMemoryAntiCheatRateLimiter(clock, RateLimitSettings(hubMethodsPerSecond: 1));
         var clients = new RecordingHubClients();
         var groups = new RecordingGroupManager();
@@ -171,7 +181,7 @@ public sealed partial class GameHubJoinTests
             await lobby.ConnectAsync("alice", "alice-tab-b", aliceOtherTabClients);
         }
 
-        var quick = new InMemoryMatchmakingQueue(registry, () => "SIGNOUT-OTHER-TAB", connections);
+        var quick = new InMemoryMatchmakingQueue(registry, () => "SIGNOUT-OTHER-TAB");
         var aliceTabA = CreateHub(aliceClients, new RecordingGroupManager(), "alice-tab-a", registry,
             matchmakingQueue: quick, playerConnections: connections, authenticatedHandle: "alice", socialLobby: lobby);
         var aliceTabB = CreateHub(aliceOtherTabClients, new RecordingGroupManager(), "alice-tab-b", registry,
@@ -196,6 +206,450 @@ public sealed partial class GameHubJoinTests
         var paired = await bob.EnqueueMatchmaking("bob");
         Assert.Equal(MatchmakingStates.Matched, paired.State);
         Assert.Equal("alice", paired.OpponentPlayerId);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task LastWaitingPageLeavingRemovesQuickOrRankedEntry(bool ranked, bool signOut)
+    {
+        var fixture = new WaitingPagesFixture(ranked);
+        var aliceWaiting = await fixture.ConnectAsync("alice-waiting", "alice");
+        await fixture.ConnectAsync("alice-online", "alice");
+        await fixture.EnqueueAsync(aliceWaiting, "alice", ranked);
+
+        await fixture.LeaveAsync(aliceWaiting, signOut);
+        var bob = await fixture.ConnectAsync("bob", "bob");
+        var result = await fixture.EnqueueAsync(bob, "bob", ranked);
+
+        Assert.Equal(MatchmakingStates.Queued, result.State);
+        Assert.Null(await fixture.Queue.MatchWaitingAsync(default));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task NonWaitingPageLeavingKeepsQuickOrRankedEntry(bool ranked, bool signOut)
+    {
+        var fixture = new WaitingPagesFixture(ranked);
+        var aliceWaiting = await fixture.ConnectAsync("alice-waiting", "alice");
+        var aliceOnline = await fixture.ConnectAsync("alice-online", "alice");
+        await fixture.EnqueueAsync(aliceWaiting, "alice", ranked);
+
+        await fixture.LeaveAsync(aliceOnline, signOut);
+        var bob = await fixture.ConnectAsync("bob", "bob");
+        var result = await fixture.EnqueueAsync(bob, "bob", ranked);
+
+        Assert.Equal(MatchmakingStates.Matched, result.State);
+        Assert.Equal("alice", result.OpponentPlayerId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WaitingPageCanMatchAndReceiveNoticeAfterAnotherWaitingPageDisconnects(bool ranked)
+    {
+        var fixture = new WaitingPagesFixture(ranked);
+        var aliceFirst = await fixture.ConnectAsync("alice-first", "alice");
+        var aliceSecond = await fixture.ConnectAsync("alice-second", "alice");
+        await fixture.EnqueueAsync(aliceFirst, "alice", ranked);
+        await fixture.EnqueueAsync(aliceSecond, "alice", ranked);
+
+        await fixture.LeaveAsync(aliceFirst, signOut: false);
+        var bob = await fixture.ConnectAsync("bob", "bob");
+        var result = await fixture.EnqueueAsync(bob, "bob", ranked);
+
+        Assert.Equal(MatchmakingStates.Matched, result.State);
+        Assert.Equal("alice", result.OpponentPlayerId);
+        Assert.Contains(fixture.AccountGroup.MatchmakingMessages, message =>
+            Assert.IsType<MatchmakingStatusDto>(message.Payload).State == MatchmakingStates.Matched);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BothWaitingPagesLeavingRemovesQuickOrRankedEntry(bool ranked)
+    {
+        var fixture = new WaitingPagesFixture(ranked);
+        var aliceFirst = await fixture.ConnectAsync("alice-first", "alice");
+        var aliceSecond = await fixture.ConnectAsync("alice-second", "alice");
+        await fixture.EnqueueAsync(aliceFirst, "alice", ranked);
+        await fixture.EnqueueAsync(aliceSecond, "alice", ranked);
+
+        await fixture.LeaveAsync(aliceFirst, signOut: false);
+        await fixture.LeaveAsync(aliceSecond, signOut: false);
+        var bob = await fixture.ConnectAsync("bob", "bob");
+        var bobResult = await fixture.EnqueueAsync(bob, "bob", ranked);
+
+        Assert.Equal(MatchmakingStates.Queued, bobResult.State);
+        Assert.Null(await fixture.Queue.MatchWaitingAsync(default));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AlreadyCancelledConnectionCannotCreateQueueEntry(bool ranked)
+    {
+        var fixture = new WaitingPagesFixture(ranked);
+        using var disconnected = new CancellationTokenSource();
+        disconnected.Cancel();
+
+        var result = await fixture.Queue.EnqueueAsync("alice", "already-disconnected", disconnected.Token);
+        Assert.Equal(MatchmakingStates.Idle, result.State);
+
+        var bob = await fixture.ConnectAsync("bob", "bob");
+        var bobResult = await fixture.EnqueueAsync(bob, "bob", ranked);
+        Assert.Equal(MatchmakingStates.Queued, bobResult.State);
+        Assert.Null(await fixture.Queue.MatchWaitingAsync(default));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RealSignalRQueueMembershipBelongsToWaitingPages(bool ranked)
+    {
+        await using var server = await MatchmakingSignalRServer.StartAsync();
+
+        // The only waiting page leaves while another page remains online. It must not form a ghost pair.
+        var signOutWaiter = await server.RegisterAsync("aliceghost1");
+        var onlineOnly = await server.SignInAsync("aliceghost1");
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(signOutWaiter, "aliceghost1"));
+        await signOutWaiter.InvokeAsync("SignOut");
+        var signOutOpponent = await server.RegisterAsync("bobghost01");
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(signOutOpponent, "bobghost01"));
+        await signOutOpponent.DisposeAsync();
+        await onlineOnly.DisposeAsync();
+
+        var disconnectedWaiter = await server.RegisterAsync("aliceghost2");
+        var secondOnlineOnly = await server.SignInAsync("aliceghost2");
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(disconnectedWaiter, "aliceghost2"));
+        await disconnectedWaiter.DisposeAsync();
+        var disconnectOpponent = await server.RegisterAsync("bobghost02");
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(disconnectOpponent, "bobghost02"));
+        await disconnectOpponent.DisposeAsync();
+        await secondOnlineOnly.DisposeAsync();
+
+        // A page that never waited may leave without removing the waiting page's membership.
+        var waitingPage = await server.RegisterAsync("alicewait01");
+        var nonWaitingPage = await server.SignInAsync("alicewait01");
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(waitingPage, "alicewait01"));
+        await nonWaitingPage.InvokeAsync("SignOut");
+        var waitingOpponent = await server.RegisterAsync("bobwait001");
+        Assert.Equal(MatchmakingStates.Matched, await QueueAsync(waitingOpponent, "bobwait001"));
+        Assert.Equal(MatchmakingStates.Matched, await waitingPage.WaitForMatchAsync());
+        await waitingPage.DisposeAsync();
+        await waitingOpponent.DisposeAsync();
+
+        var waitingAfterDisconnect = await server.RegisterAsync("alicewait02");
+        var disconnectOnlyPage = await server.SignInAsync("alicewait02");
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(waitingAfterDisconnect, "alicewait02"));
+        await disconnectOnlyPage.DisposeAsync();
+        var disconnectOnlyOpponent = await server.RegisterAsync("bobwait002");
+        Assert.Equal(MatchmakingStates.Matched, await QueueAsync(disconnectOnlyOpponent, "bobwait002"));
+        Assert.Equal(MatchmakingStates.Matched, await waitingAfterDisconnect.WaitForMatchAsync());
+        await waitingAfterDisconnect.DisposeAsync();
+        await disconnectOnlyOpponent.DisposeAsync();
+
+        // Both pages can wait. Leaving one retains the other, which receives the match push.
+        var firstWaiter = await server.RegisterAsync("aliceboth1");
+        var secondWaiter = await server.SignInAsync("aliceboth1");
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(firstWaiter, "aliceboth1"));
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(secondWaiter, "aliceboth1"));
+        await firstWaiter.DisposeAsync();
+        var bothWaitingOpponent = await server.RegisterAsync("bobboth001");
+        Assert.Equal(MatchmakingStates.Matched, await QueueAsync(bothWaitingOpponent, "bobboth001"));
+        Assert.Equal(MatchmakingStates.Matched, await secondWaiter.WaitForMatchAsync());
+        await secondWaiter.DisposeAsync();
+        await bothWaitingOpponent.DisposeAsync();
+
+        // Once every waiting page leaves, a later player remains queued without matching.
+        var lastFirst = await server.RegisterAsync("alicelast01");
+        var lastSecond = await server.SignInAsync("alicelast01");
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(lastFirst, "alicelast01"));
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(lastSecond, "alicelast01"));
+        await lastFirst.DisposeAsync();
+        await lastSecond.DisposeAsync();
+        var lastOpponent = await server.RegisterAsync("boblast001");
+        Assert.Equal(MatchmakingStates.Queued, await QueueAsync(lastOpponent, "boblast001"));
+        await lastOpponent.DisposeAsync();
+
+        async Task<string> QueueAsync(SignalRJsonClient client, string handle)
+        {
+            var result = await client.InvokeAsync("Enqueue" + (ranked ? "RankedMatchmaking" : "Matchmaking"), handle);
+            return result.GetProperty("state").GetString()!;
+        }
+    }
+
+    private sealed class WaitingPagesFixture
+    {
+        private readonly bool ranked;
+        private readonly RateLimitTestClock clock = new();
+        private readonly PlayerConnections connections = new();
+        private readonly InMemoryMatchSessionRegistry sessions = new(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        private readonly SocialLobby lobby;
+        private readonly IMatchmakingQueue quick;
+        private readonly RankedMatchmakingQueue rankedQueue;
+
+        public WaitingPagesFixture(bool ranked)
+        {
+            this.ranked = ranked;
+            lobby = new SocialLobby(clock);
+            quick = new InMemoryMatchmakingQueue(sessions, () => "WAITING-PAGE-QUICK");
+            rankedQueue = new RankedMatchmakingQueue(sessions, new InMemoryMatchResultStore(), clock,
+                () => "WAITING-PAGE-RANKED");
+            Queue = ranked ? rankedQueue : quick;
+        }
+
+        public IMatchmakingQueue Queue { get; }
+        public RecordingGameClient AccountGroup { get; } = new();
+
+        public async Task<GameHub> ConnectAsync(string connectionId, string handle)
+        {
+            connections.Register(connectionId, handle);
+            var clients = new RecordingHubClients(_ => AccountGroup);
+            using (await lobby.EnterAsync(default))
+                await lobby.ConnectAsync(handle, connectionId, clients);
+            var hub = CreateHub(clients, new RecordingGroupManager(), connectionId, sessions,
+                matchmakingQueue: ranked ? null : quick,
+                playerConnections: connections,
+                authenticatedHandle: handle,
+                rankedQueue: ranked ? rankedQueue : null,
+                clock: clock,
+                socialLobby: lobby);
+            hub.Context.Items["riftbound:registeredAccount"] = handle;
+            return hub;
+        }
+
+        public async Task<MatchmakingStatusDto> EnqueueAsync(GameHub hub, string handle, bool rankedQueue)
+        {
+            return rankedQueue
+                ? await hub.EnqueueRankedMatchmaking(handle)
+                : await hub.EnqueueMatchmaking(handle);
+        }
+
+        public Task LeaveAsync(GameHub hub, bool signOut) => signOut
+            ? hub.SignOut()
+            : hub.OnDisconnectedAsync(null);
+    }
+
+    private sealed class MatchmakingSignalRServer : IAsyncDisposable
+    {
+        private readonly WebApplication app;
+        private MatchmakingSignalRServer(WebApplication app, string address)
+        {
+            this.app = app;
+            Address = address;
+        }
+
+        public string Address { get; }
+
+        public static async Task<MatchmakingSignalRServer> StartAsync()
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+            var clock = TimeProvider.System;
+            var sessions = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+            var connections = new PlayerConnections();
+            var identityStore = new InMemoryPlayerIdentityStore();
+            var results = new InMemoryMatchResultStore();
+            var lobby = new SocialLobby(clock);
+            var queue = new InMemoryMatchmakingQueue(sessions, () => "REAL-QUICK-" + Guid.NewGuid().ToString("N"));
+            var rankedQueue = new RankedMatchmakingQueue(sessions, results, clock,
+                () => "REAL-RANKED-" + Guid.NewGuid().ToString("N"));
+
+            builder.Services.AddSingleton<TimeProvider>(clock);
+            builder.Services.AddSingleton<IMatchSessionRegistry>(sessions);
+            builder.Services.AddSingleton<IPlayerIdentityStore>(identityStore);
+            builder.Services.AddSingleton<PlayerIdentityService>();
+            builder.Services.AddSingleton<PlayerConnections>(connections);
+            builder.Services.AddSingleton<IMatchResultStore>(results);
+            builder.Services.AddSingleton<ILadderStore>(results);
+            builder.Services.AddSingleton<SocialLobby>(lobby);
+            builder.Services.AddSingleton<IMatchmakingQueue>(queue);
+            builder.Services.AddSingleton<RankedMatchmakingQueue>(rankedQueue);
+            builder.Services.AddSignalR();
+
+            var app = builder.Build();
+            app.UseWebSockets();
+            app.MapHub<GameHub>("/hubs/game");
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features
+                .Get<IServerAddressesFeature>()!.Addresses.Single();
+            return new(app, address);
+        }
+
+        public async Task<SignalRJsonClient> RegisterAsync(string handle)
+        {
+            var client = await SignalRJsonClient.ConnectAsync(Address);
+            var key = "network-match-key-" + handle;
+            var result = await client.InvokeAsync("Register", handle, key);
+            Assert.True(result.GetProperty("authenticated").GetBoolean(), result.ToString());
+            return client;
+        }
+
+        public async Task<SignalRJsonClient> SignInAsync(string handle)
+        {
+            var client = await SignalRJsonClient.ConnectAsync(Address);
+            var result = await client.InvokeAsync("SignIn", handle, "network-match-key-" + handle);
+            Assert.True(result.GetProperty("authenticated").GetBoolean(), result.ToString());
+            return client;
+        }
+
+        public ValueTask DisposeAsync() => app.DisposeAsync();
+    }
+
+    private sealed class SignalRJsonClient : IAsyncDisposable
+    {
+        private readonly ClientWebSocket socket;
+        private readonly Channel<JsonElement> incoming = Channel.CreateUnbounded<JsonElement>();
+        private readonly List<JsonElement> pending = [];
+        private readonly CancellationTokenSource lifetime = new(TimeSpan.FromSeconds(30));
+        private Task? reader;
+        private int invocationNumber;
+
+        private SignalRJsonClient(ClientWebSocket socket) => this.socket = socket;
+
+        public static async Task<SignalRJsonClient> ConnectAsync(string httpAddress)
+        {
+            var socket = new ClientWebSocket();
+            var address = new UriBuilder(httpAddress) { Scheme = "ws", Path = "/hubs/game" }.Uri;
+            await socket.ConnectAsync(address, CancellationToken.None);
+            var client = new SignalRJsonClient(socket);
+            await client.SendAsync("{\"protocol\":\"json\",\"version\":1}");
+            using var handshake = await client.ReceiveOneAsync();
+            Assert.False(handshake.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind != JsonValueKind.Null, handshake.RootElement.ToString());
+            client.reader = Task.Run(client.ReadLoopAsync);
+            return client;
+        }
+
+        public async Task<JsonElement> InvokeAsync(string target, params object[] arguments)
+        {
+            var invocationId = Interlocked.Increment(ref invocationNumber).ToString();
+            var invocation = JsonSerializer.Serialize(new
+            {
+                type = 1,
+                invocationId,
+                target,
+                arguments
+            });
+            await SendAsync(invocation);
+
+            while (true)
+            {
+                var message = await incoming.Reader.ReadAsync(lifetime.Token);
+                if (message.TryGetProperty("type", out var type) && type.GetInt32() == 3
+                    && message.TryGetProperty("invocationId", out var id) && id.GetString() == invocationId)
+                {
+                    if (message.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
+                        throw new InvalidOperationException(error.GetString());
+                    return message.TryGetProperty("result", out var result) ? result : default;
+                }
+                pending.Add(message);
+            }
+        }
+
+        public async Task<string> WaitForMatchAsync()
+        {
+            var until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (DateTime.UtcNow < until)
+            {
+                for (var index = 0; index < pending.Count; index++)
+                {
+                    if (TryReadMatchedState(pending[index]) is { } bufferedState)
+                    {
+                        pending.RemoveAt(index);
+                        return bufferedState;
+                    }
+                }
+                var message = await incoming.Reader.ReadAsync(lifetime.Token);
+                if (TryReadMatchedState(message) is { } state) return state;
+                pending.Add(message);
+            }
+            throw new TimeoutException("The still-waiting SignalR page did not receive MATCHED.");
+        }
+
+        private static string? TryReadMatchedState(JsonElement message)
+        {
+            if (message.TryGetProperty("type", out var type) && type.GetInt32() == 1
+                && message.TryGetProperty("target", out var target) && target.GetString() == "Matchmaking"
+                && message.TryGetProperty("arguments", out var arguments)
+                && arguments.ValueKind == JsonValueKind.Array && arguments.GetArrayLength() > 0
+                && arguments[0].TryGetProperty("payload", out var payload)
+                && payload.TryGetProperty("state", out var state)
+                && state.GetString() == MatchmakingStates.Matched)
+                return state.GetString();
+            return null;
+        }
+
+        private async Task SendAsync(string json)
+        {
+            var bytes = Encoding.UTF8.GetBytes(json + '\u001e');
+            await socket.SendAsync(bytes, WebSocketMessageType.Text, true, lifetime.Token);
+        }
+
+        private async Task ReadLoopAsync()
+        {
+            var buffer = new byte[8192];
+            var pendingText = new StringBuilder();
+            try
+            {
+                while (!lifetime.IsCancellationRequested && socket.State == WebSocketState.Open)
+                {
+                    var received = await socket.ReceiveAsync(buffer, lifetime.Token);
+                    if (received.MessageType == WebSocketMessageType.Close) break;
+                    pendingText.Append(Encoding.UTF8.GetString(buffer, 0, received.Count));
+                    while (pendingText.ToString().IndexOf('\u001e') is var separator && separator >= 0)
+                    {
+                        var frame = pendingText.ToString(0, separator);
+                        pendingText.Remove(0, separator + 1);
+                        using var document = JsonDocument.Parse(frame);
+                        incoming.Writer.TryWrite(document.RootElement.Clone());
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+            catch (WebSocketException) { }
+            finally
+            {
+                incoming.Writer.TryComplete();
+            }
+        }
+
+        private async Task<JsonDocument> ReceiveOneAsync()
+        {
+            var buffer = new byte[4096];
+            using var received = new MemoryStream();
+            while (true)
+            {
+                var result = await socket.ReceiveAsync(buffer, lifetime.Token);
+                received.Write(buffer, 0, result.Count);
+                var bytes = received.ToArray();
+                var end = Array.IndexOf(bytes, (byte)0x1e);
+                if (end >= 0) return JsonDocument.Parse(bytes.AsMemory(0, end));
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            lifetime.Cancel();
+            if (socket.State == WebSocketState.Open)
+            {
+                try { await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "test complete", CancellationToken.None); }
+                catch (WebSocketException) { socket.Abort(); }
+            }
+            socket.Dispose();
+            if (reader is not null)
+            {
+                try { await reader; }
+                catch (OperationCanceledException) { }
+            }
+            lifetime.Dispose();
+        }
     }
 
     private sealed class RateLimitTestClock : TimeProvider

@@ -705,18 +705,29 @@ public sealed partial class GameHub(
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         string? playerId;
+        string? account;
         using (await EnterSocialLobbyAsync(CancellationToken.None))
         {
-            var account = AccountHandle;
+            account = AccountHandle;
             playerId = playerConnections?.Disconnect(Context.ConnectionId);
             if (socialLobby is not null && account is not null)
                 await socialLobby.DisconnectAsync(account, Context.ConnectionId, Clients);
         }
-        if (playerId is not null && matchmakingQueue is not null)
-            await matchmakingQueue.RemoveDisconnectedAsync(playerId, CancellationToken.None);
-        if (playerId is not null && rankedQueue is not null)
-            await rankedQueue.RemoveDisconnectedAsync(playerId, CancellationToken.None);
+        var queuePlayer = playerId ?? account;
+        if (queuePlayer is not null && matchmakingQueue is not null)
+            await matchmakingQueue.LeaveAsync(queuePlayer, Context.ConnectionId, CancellationToken.None,
+                socialLobby is null ? null : (result, room) => ApplyQueueLeaveAsync(result, room, ranked: false));
+        if (queuePlayer is not null && rankedQueue is not null)
+            await rankedQueue.LeaveAsync(queuePlayer, Context.ConnectionId, CancellationToken.None,
+                socialLobby is null ? null : (result, room) => ApplyQueueLeaveAsync(result, room, ranked: true));
         await base.OnDisconnectedAsync(exception);
+    }
+
+    private async ValueTask ApplyQueueLeaveAsync(MatchmakingQueueResult result, IMatchSession? room, bool ranked)
+    {
+        if (socialLobby is null) return;
+        await socialLobby.ApplyMatchmakingAsync(result, ranked, room);
+        await socialLobby.PublishMatchmakingAsync(result, Clients);
     }
 
     public async Task LeaveRoom()
@@ -736,8 +747,6 @@ public sealed partial class GameHub(
         if (!IsCurrentConnectionAuthenticated(out var handle)) return;
 
         var registeredHandle = AccountHandle;
-        var disconnectedPlayer = (string?)null;
-        var lastAccountConnection = false;
         using (await PlayerOperations.BeginAsync(CancellationToken.None, handle))
         {
             if (!IsCurrentConnectionAuthenticated(out _)) return;
@@ -747,19 +756,7 @@ public sealed partial class GameHub(
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, MatchmakingPlayerGroup(handle, ranked: true),
                 CancellationToken.None);
             await RemoveRoomGroups();
-            disconnectedPlayer = playerConnections?.Disconnect(Context.ConnectionId);
-            lastAccountConnection = playerConnections is null || !playerConnections.IsConnected(handle);
-            if (lastAccountConnection)
-            {
-                // Matchmaking entries belong to the account. Keep them while another tab is still connected.
-                matchmakingQueue?.ForgetWaiting(handle);
-                rankedQueue?.ForgetWaiting(handle);
-                if (registeredHandle is not null && socialLobby is not null)
-                {
-                    using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
-                    socialLobby.ClearMatchmaking(handle);
-                }
-            }
+            playerConnections?.Disconnect(Context.ConnectionId);
 
             Context.Items.Remove(AuthenticatedHandleItemKey);
             Context.Items.Remove(SignedInItemKey);
@@ -773,13 +770,12 @@ public sealed partial class GameHub(
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, SocialLobby.AccountGroup(registeredHandle), CancellationToken.None);
             await socialLobby.DisconnectAsync(registeredHandle, Context.ConnectionId, Clients);
         }
-        if (disconnectedPlayer is not null)
-        {
-            if (matchmakingQueue is not null)
-                await matchmakingQueue.RemoveDisconnectedAsync(disconnectedPlayer, CancellationToken.None);
-            if (rankedQueue is not null)
-                await rankedQueue.RemoveDisconnectedAsync(disconnectedPlayer, CancellationToken.None);
-        }
+        if (matchmakingQueue is not null)
+            await matchmakingQueue.LeaveAsync(handle, Context.ConnectionId, CancellationToken.None,
+                socialLobby is null ? null : (result, room) => ApplyQueueLeaveAsync(result, room, ranked: false));
+        if (rankedQueue is not null)
+            await rankedQueue.LeaveAsync(handle, Context.ConnectionId, CancellationToken.None,
+                socialLobby is null ? null : (result, room) => ApplyQueueLeaveAsync(result, room, ranked: true));
     }
 
     public async Task<ChatReceiptDto> SendChat(string roomId, string playerId, string clientMessageId, string text)
@@ -869,7 +865,7 @@ public sealed partial class GameHub(
         MatchmakingQueueResult queueResult;
         try
         {
-            queueResult = await queue.EnqueueAsync(normalizedPlayerId, Context.ConnectionAborted,
+            queueResult = await queue.EnqueueAsync(normalizedPlayerId, Context.ConnectionId, Context.ConnectionAborted,
                 socialLobby is null ? null : (result, room) => socialLobby.ApplyMatchmakingAsync(result, ranked, room),
                 () => IsCurrentConnectionAuthenticated(out var handle) && handle == normalizedPlayerId);
         }

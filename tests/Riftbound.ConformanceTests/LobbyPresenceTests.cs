@@ -10,30 +10,33 @@ public sealed class LobbyPresenceTests
     {
         var presence = new PlayerConnections();
         var sessions = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
-        var queue = new InMemoryMatchmakingQueue(sessions, () => "RB-PRESENCE", presence);
+        var queue = new InMemoryMatchmakingQueue(sessions, () => "RB-PRESENCE");
         presence.Register("alice-old", "alice");
-        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("alice", "alice-old", default)).State);
         presence.Disconnect("alice-old");
+        await queue.LeaveAsync("alice", "alice-old", default);
         presence.Register("bob", "bob");
         // This must work even before the hub's asynchronous cleanup runs.
-        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("bob", default)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await queue.EnqueueAsync("bob", "bob", default)).State);
     }
 
     [Fact]
-    public async Task OldDisconnectCannotCancelAReconnectedPlayersQueueEntry()
+    public async Task OldDisconnectRemovesItsWaitAndReconnectedPageCanQueueAgain()
     {
         var presence = new PlayerConnections();
         var sessions = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
-        var queue = new InMemoryMatchmakingQueue(sessions, () => "RB-PRESENCE", presence);
+        var queue = new InMemoryMatchmakingQueue(sessions, () => "RB-PRESENCE");
         presence.Register("alice-old", "alice");
-        await queue.EnqueueAsync("alice", default);
+        await queue.EnqueueAsync("alice", "alice-old", default);
         presence.Disconnect("alice-old");
         presence.Register("alice-new", "alice");
-        await queue.RemoveDisconnectedAsync("alice", default);
+        await queue.LeaveAsync("alice", "alice-old", default);
         presence.Register("bob", "bob");
-        var result = await queue.EnqueueAsync("bob", default);
+        var waitingBob = await queue.EnqueueAsync("bob", "bob", default);
+        Assert.Equal(MatchmakingStates.Queued, waitingBob.State);
+        var result = await queue.EnqueueAsync("alice", "alice-new", default);
         Assert.Equal(MatchmakingStates.Matched, result.State);
-        Assert.Equal("alice", result.OpponentPlayerId);
+        Assert.Equal("bob", result.OpponentPlayerId);
     }
 
     [Fact]
