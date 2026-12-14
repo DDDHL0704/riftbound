@@ -123,6 +123,8 @@ public static class ErrorCodes
     public const string DeckInvalid = "DECK_INVALID";
     public const string DeckLocked = "DECK_LOCKED";
     public const string DeckIdInvalid = "DECK_ID_INVALID";
+    public const string DeckNotFound = "DECK_NOT_FOUND";
+    public const string DeckWithdrawForbidden = "DECK_WITHDRAW_FORBIDDEN";
     public const string PlayerOffline = "PLAYER_OFFLINE";
     public const string PlayerBusy = "PLAYER_BUSY";
     public const string InvitePending = "INVITE_PENDING";
