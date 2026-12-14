@@ -44,16 +44,17 @@ public sealed class LobbyPresenceTests
     {
         var presence = new PlayerConnections();
         var directory = new InMemoryPublicMatchDirectory(() => DateTimeOffset.UtcNow, presence);
-        presence.EnterRoom("host", "alice", "RB-PUBLIC");
+        presence.Register("host", "alice");
+        Assert.True(presence.TryEnterRoom("host", "alice", "RB-PUBLIC"));
         await directory.CreateAsync("RB-PUBLIC", "alice", default);
         Assert.Single(await directory.ListOpenAsync(default));
         presence.Disconnect("host");
         Assert.Empty(await directory.ListOpenAsync(default));
         presence.Register("new-host", "alice");
         Assert.Empty(await directory.ListOpenAsync(default));
-        presence.EnterRoom("new-host", "alice", "RB-OTHER");
+        Assert.True(presence.TryEnterRoom("new-host", "alice", "RB-OTHER"));
         Assert.Empty(await directory.ListOpenAsync(default));
-        presence.EnterRoom("new-host", "alice", "RB-PUBLIC");
+        Assert.True(presence.TryEnterRoom("new-host", "alice", "RB-PUBLIC"));
         Assert.Single(await directory.ListOpenAsync(default));
         await directory.NotifyPlayerJoinedAsync("RB-PUBLIC", "bob", default);
         Assert.Empty(await directory.ListOpenAsync(default));
@@ -63,12 +64,29 @@ public sealed class LobbyPresenceTests
     public void ClosingOneWindowDoesNotMarkOtherWindowOffline()
     {
         var presence = new PlayerConnections();
-        presence.EnterRoom("a", "alice", "RB-PUBLIC");
-        presence.EnterRoom("b", "alice", "RB-PUBLIC");
+        presence.Register("a", "alice");
+        presence.Register("b", "alice");
+        Assert.True(presence.TryEnterRoom("a", "alice", "RB-PUBLIC"));
+        Assert.True(presence.TryEnterRoom("b", "alice", "RB-PUBLIC"));
         presence.Disconnect("a");
         Assert.True(presence.IsConnected("alice"));
         Assert.True(presence.IsInRoom("alice", "RB-PUBLIC"));
         presence.Disconnect("b");
         Assert.False(presence.IsConnected("alice"));
+    }
+
+    [Fact]
+    public void EnteringRoomRequiresTheSameRegisteredConnection()
+    {
+        var presence = new PlayerConnections();
+        presence.Register("tab", "alice");
+        Assert.False(presence.TryEnterRoom("tab", "bob", "rb-public"));
+        Assert.True(presence.TryEnterRoom("tab", "Alice", "rb-public"));
+        Assert.True(presence.IsInRoom("alice", "RB-PUBLIC"));
+
+        Assert.Equal(new[] { "tab" }, presence.Revoke("alice"));
+        Assert.False(presence.TryEnterRoom("tab", "alice", "rb-public"));
+        Assert.False(presence.IsRegisteredConnection("tab"));
+        Assert.Empty(presence.ConnectionIdsInRoom("RB-PUBLIC"));
     }
 }

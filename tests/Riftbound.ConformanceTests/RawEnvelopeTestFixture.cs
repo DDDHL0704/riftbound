@@ -79,7 +79,8 @@ internal sealed class RawEnvelopeTestRun(string name, string primaryPlayer) : IM
         public static async Task<RawEnvelopeTestRun> Create(string name, string firstPlayer = "p1", string secondPlayer = "p2")
         {
             var run = new RawEnvelopeTestRun(name, firstPlayer);
-            run.Session = new MatchSession(name, new CoreRuleEngine(), run);
+            var roomId = RoomIdentifiers.Normalize(name);
+            run.Session = new MatchSession(roomId, new CoreRuleEngine(), run);
             await run.Session.EnsurePlayerAsync(firstPlayer, default); await run.Session.EnsurePlayerAsync(secondPlayer, default);
             var catalog = await OfficialCardCatalog.LoadDefaultAsync();
             var deck = PreconstructedDeckCatalog.Build(catalog).Single(d => d.Id == "lillia-lowcurve").Decklist;
@@ -117,19 +118,20 @@ internal sealed class RawEnvelopeTestRun(string name, string primaryPlayer) : IM
             var events = Entries.SelectMany(entry => entry.Events.Select((e, i) => new RecoveredEvent(entry.StartedEventSequence + i + 1, entry.CompletedTick, i, e))).ToArray();
             var views = last.Snapshots.ToDictionary(pair => pair.Key, pair => new RecoveredPlayerView(pair.Key,
                 last.CompletedTick, last.CompletedEventSequence, pair.Value, last.CompletedTick, last.CompletedEventSequence, last.Prompts[pair.Key]));
-            var initial = MatchState.Create(name) with { Seed = Entries[0].OpeningSeed };
-            var spectator = MatchReplayRedactor.BuildSpectatorFrame(name, last.CompletedTick, last.CompletedEventSequence, events.Select(e => e.Event).ToArray(), State);
-            var frame = new MatchRecoveryFrame(name, last.CompletedTick, last.CompletedEventSequence, commands, events, views, [], State, initial, spectator)
+            var roomId = Session.RoomId;
+            var initial = MatchState.Create(roomId) with { Seed = Entries[0].OpeningSeed };
+            var spectator = MatchReplayRedactor.BuildSpectatorFrame(roomId, last.CompletedTick, last.CompletedEventSequence, events.Select(e => e.Event).ToArray(), State);
+            var frame = new MatchRecoveryFrame(roomId, last.CompletedTick, last.CompletedEventSequence, commands, events, views, [], State, initial, spectator)
                 { OpeningSeed = Entries[0].OpeningSeed };
             var loaded = JsonSerializer.Deserialize<MatchRecoveryFrame>(JsonSerializer.Serialize(frame, Web), Web)!;
-            var errors = MatchRecoveryValidator.Validate(name, loaded.LastEventSequence, loaded.Commands, loaded.Events, loaded.PlayerViews,
+            var errors = MatchRecoveryValidator.Validate(roomId, loaded.LastEventSequence, loaded.Commands, loaded.Events, loaded.PlayerViews,
                 loaded.AuthoritativeState, loaded.CurrentTick, loaded.SpectatorReplayFrame);
             loaded = loaded with { ValidationErrors = errors };
             Save(label + "-frame", loaded);
             var audit = await MatchActionLogReplayer.ValidateRecoveryFrameAsync(loaded, new CoreRuleEngine(), default);
             var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, loaded.Commands, State, new CoreRuleEngine(), default, loaded.Events);
             var store = new RawEnvelopeFrameStore(loaded); string? failure = null;
-            try { Registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), this, store); Session = await Registry.GetOrCreateAsync(name, default); }
+            try { Registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), this, store); Session = await Registry.GetOrCreateAsync(roomId, default); }
             catch (MatchSessionException ex) { failure = ex.Code + ": " + ex.Message; }
             var proof = new RawEnvelopeRecoveryProof(errors, audit, replay, failure, store.Loads, commands.Length, events.Length);
             Save(label + "-recovery", proof);
@@ -154,5 +156,5 @@ internal sealed class RawEnvelopeFrameStore(MatchRecoveryFrame frame) : IMatchRe
     {
         public int Loads { get; private set; }
         public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken)
-        { Assert.Equal(frame.RoomId, roomId); Loads++; return ValueTask.FromResult<MatchRecoveryFrame?>(frame); }
+        { Assert.Equal(frame.RoomId.Trim().ToUpperInvariant(), roomId.Trim().ToUpperInvariant()); Loads++; return ValueTask.FromResult<MatchRecoveryFrame?>(frame); }
     }

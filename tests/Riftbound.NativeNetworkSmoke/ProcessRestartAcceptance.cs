@@ -60,7 +60,7 @@ internal static class ProcessRestartAcceptance
         var suffix = Guid.NewGuid().ToString("N");
         var checkpoint = recover
             ? JsonSerializer.Deserialize<Checkpoint>(await File.ReadAllTextAsync(input, ct), Json)!
-            : new Checkpoint("restart-" + suffix, new[] { "a", "b" }.Select(seat =>
+            : new Checkpoint(("restart-" + suffix).ToUpperInvariant(), new[] { "a", "b" }.Select(seat =>
                 new Peer("restart-" + seat + suffix[..12], "restart-key-" + seat + suffix, "", default)).ToArray());
         if (checkpoint.Peers.Length != 2 || checkpoint.Peers.Select(p => p.Actor).Distinct().Count() != 2)
             throw new InvalidOperationException("Two distinct original authenticated players are required.");
