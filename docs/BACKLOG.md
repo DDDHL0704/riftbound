@@ -40,7 +40,7 @@
 ## 账号卡组和卡组广场（D 线）
 
 - [x] 账号存取和排队时锁定卡组（[#1096](https://github.com/DDDHL0704/riftbound/pull/1096)，已合入）。网页已接入，本机卡组按编码后的实际大小和套数分批导入（审计 AUD-073）。
-- [ ] 同账号另一页面换房时仍会从单席等待房移出。当前单席口径下会关闭等待房并清掉其他连接的旧房间记录，另一页面尚未收到该房已关闭的连接状态。
+- [x] 同账号另一页面建房、加入或重连到别的房间时，原单席等待房关闭，原房其他页面收到 `RoomClosed`。
 - [ ] 缩短换房时房间锁覆盖关房推送的范围。`GameHub.CreatePublicMatchWithOptions`、`JoinRoom` 和 `Reconnect` 会持有账号锁及新旧房间锁等待关房推送，慢连接会拖住后续操作。
 - [x] 卡组广场服务端（[#1107](https://github.com/DDDHL0704/riftbound/pull/1107)，已合入）。使用次数按席位计，镜像对局计两次使用、最多一胜。网页浏览、复制和撤回已接入（[#1117](https://github.com/DDDHL0704/riftbound/pull/1117)），从“我的卡组”公开见 [#1126](https://github.com/DDDHL0704/riftbound/pull/1126)。
 - [ ] 发布不合规卡组时写清哪个区缺几张或多几张，现在只回“卡组各区张数无效”（P 线，`p/plaza-publish-reason`）。
