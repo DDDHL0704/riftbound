@@ -28,6 +28,13 @@ function read(): CustomDeck[] {
   }
 }
 
+// Another tab of this browser saved or deleted a deck: take its list, so a save here keeps that deck (AUD-019).
+window.addEventListener("storage", (e) => {
+  if (e.key !== KEY && e.key !== null) return;
+  decks = read();
+  listeners.forEach((fn) => fn());
+});
+
 function write(next: CustomDeck[]) {
   decks = next;
   try {
@@ -55,7 +62,9 @@ export function watchDecks(w: DeckWatcher) {
   watcher = w;
 }
 
+// Each change starts from the stored list, not this tab's copy, and touches only its own deck.
 export function saveDeck(deck: CustomDeck) {
+  decks = read();
   const before = decks.find((d) => d.id === deck.id);
   const saved = { ...deck, updatedAt: Date.now() };
   write([saved, ...decks.filter((d) => d.id !== deck.id)]);
@@ -63,6 +72,7 @@ export function saveDeck(deck: CustomDeck) {
 }
 
 export function deleteDeck(id: string) {
+  decks = read();
   write(decks.filter((d) => d.id !== id));
   watcher?.deleted(id);
 }
