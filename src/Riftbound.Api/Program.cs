@@ -268,6 +268,8 @@ app.MapGet("/lobby/summary", HomeEndpoints.GetSummaryAsync);
 app.MapGet("/stats/legends", HomeEndpoints.GetLegendsAsync);
 app.MapGet("/stats/legend-matches", HomeEndpoints.GetLegendMatchesAsync);
 app.MapGet("/announcements", HomeEndpoints.GetAnnouncementsAsync);
+app.MapGet("/decks/plaza", DeckPlazaEndpoints.ListAsync);
+app.MapGet("/decks/plaza/{id}", DeckPlazaEndpoints.GetAsync);
 
 app.MapGet("/ladder", PlayerProfileEndpoints.GetLadderAsync);
 app.MapGet("/leaderboard", PlayerProfileEndpoints.GetLeaderboardAsync);
