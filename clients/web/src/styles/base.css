@@ -67,6 +67,12 @@ button {
   outline-offset: 2px;
 }
 
+/* A dialog takes focus itself when it opens (useDialogFocus) so its label is read; the ring goes on what is inside. */
+[role="dialog"][tabindex="-1"]:focus-visible,
+[role="dialog"][tabindex="-1"]:focus {
+  outline: none;
+}
+
 .muted {
   color: var(--muted);
 }

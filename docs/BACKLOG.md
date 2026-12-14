@@ -29,6 +29,14 @@
 - [x] 好友与私聊（[#1091](https://github.com/DDDHL0704/riftbound/pull/1091)，已合入）。网页已接入（[#1124](https://github.com/DDDHL0704/riftbound/pull/1124)）：在线栏分“在线”和“好友”，资料卡上加好友、私聊、删好友。
 - [ ] `Register` 成功后连接不算已登录，刚注册的连接调不了改密码、管理和好友接口。网页暂时在注册后用同一密钥再调一次 `SignIn`（[#1120](https://github.com/DDDHL0704/riftbound/pull/1120)）。服务端应在注册成功时直接把连接记为已登录。
 
+## 排位防作弊（Z 线）
+
+- [ ] 登录、注册、Hub 和公开 HTTP 频率限制（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)，分支 `z/rate-limits`）。
+  - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）重复离房或取消匹配仍会取得账号锁并向网页推送 `IDLE`。
+  - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）HTTP `Retry-After` 由独立时间戳估算，跨固定窗口边界时可能接近 60 秒。
+  - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）用官方 SignalR 客户端和 MessagePack 协议验证限流错误格式。
+  - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）检查客户端从一种传输回退后重新协商是否重复占用 Hub 连接额度。
+
 ## 账号卡组和卡组广场（D 线）
 
 - [x] 账号存取和排队时锁定卡组（[#1096](https://github.com/DDDHL0704/riftbound/pull/1096)，已合入）。网页已接入，本机卡组按编码后的实际大小和套数分批导入（审计 AUD-073）。

@@ -96,6 +96,11 @@ def main():
     env = dict(os.environ, SourceRevisionId=a.expected, ASPNETCORE_ENVIRONMENT='Production',
                ASPNETCORE_URLS='http://127.0.0.1:15090', RIFTBOUND_SERVER_URL='http://127.0.0.1:15090')
     env['Riftbound__Admin__Handles__0'] = 'restart-announcement-admin'
+    # This smoke creates fresh accounts for the restart, quick, and ranked cases.
+    # Keep the production registration limit unchanged while allowing the fixture
+    # to prepare all of its independent players from one loopback address.
+    env['Riftbound__AntiCheat__RegistrationsPerHour'] = '20'
+    env['Riftbound__AntiCheat__RegistrationsPerDay'] = '20'
     env.pop('DOTNET_STARTUP_HOOKS', None)
     if not env.get('ConnectionStrings__Riftbound'):
         p.error('A dedicated PostgreSQL service is required.')

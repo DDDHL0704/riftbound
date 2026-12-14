@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Riftbound.Api;
 using Riftbound.Api.Hubs;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -17741,7 +17742,7 @@ public sealed partial class GameHubJoinTests
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var presence = new PlayerConnections();
-        var queue = new InMemoryMatchmakingQueue(registry, () => "RB-DISCONNECT", presence);
+        var queue = new InMemoryMatchmakingQueue(registry, () => "RB-DISCONNECT");
         var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
         var alice = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice", registry,
             playerIdentity: identity, matchmakingQueue: queue, playerConnections: presence);
@@ -17779,6 +17780,7 @@ public sealed partial class GameHubJoinTests
         IAccountDeckStore? accountDeckStore = null,
         IAnnouncementStore? announcements = null,
         RankedMatchClock? rankedClock = null,
+        InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null,
         CancellationToken connectionAborted = default)
     {
         clients.EventViewer = authenticatedHandle?.Trim();
@@ -17803,7 +17805,8 @@ public sealed partial class GameHubJoinTests
             directMessageChat: directMessageChat,
             accountDeckStore: accountDeckStore,
             announcements: announcements,
-            rankedClock: rankedClock)
+            rankedClock: rankedClock,
+            antiCheatRateLimiter: antiCheatRateLimiter)
         {
             Clients = clients,
             Groups = groups,
