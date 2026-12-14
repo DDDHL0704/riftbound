@@ -430,7 +430,6 @@ public sealed class AntiCheatRateLimiterTests
             var retry = Regex.Match(message, $@"{ErrorCodes.RateLimited}:(\d+)");
             Assert.True(retry.Success, message);
             Assert.True(int.Parse(retry.Groups[1].Value) > 0);
-            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "test complete", timeout.Token);
         }
     }
 
