@@ -8,6 +8,7 @@ public static class MatchModes
     public const string Ranked = "ranked";
     public const string Quick = "quick";
     public const string Friend = "friend";
+    public const string Practice = "practice";
     public const string Sealed = "sealed";
 }
 

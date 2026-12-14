@@ -241,7 +241,11 @@ public sealed record PublicMatchDto(
     string? SetCode = null,
     int BestOf = 1,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SealedPackChoiceDto>? SealedPacks = null,
-    string OpeningRule = OpeningRules.Standard);
+    string OpeningRule = OpeningRules.Standard)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mode { get; init; }
+}
 
 public sealed record CreatePublicMatchResultDto(
     PublicMatchDto Match,
@@ -569,6 +573,9 @@ public sealed record SnapshotDto(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Ranked { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mode { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MatchmakingDeckDto? QueuedDeck { get; init; }
