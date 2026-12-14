@@ -577,6 +577,30 @@ public sealed partial class GameHubJoinTests
         await RestoreResumedMatch(setup, baseline, journal);
     }
 
+    [Fact]
+    public async Task DevelopmentResumeRespectsRoomCapacityBeforeWritingItsBaseline()
+    {
+        var setup = new CleanupFixture(canCreateSession: () => false);
+        await setup.RegisterPlayersAsync();
+        var source = await setup.Registry.GetOrCreatePlayerRoomAsync("resume-capacity-source", default);
+        await source.EnsurePlayerAsync("alice", default);
+        var sourceState = new MatchState(source.RoomId, 0, 1, "alice",
+            new Dictionary<string, string> { ["alice"] = "P1" }) with { RuleInputs = RuleInputIdentity.Current };
+        setup.Store.Matches.Add(source.RoomId, Candidate(source.RoomId, DateTimeOffset.UtcNow, seats: 1) with {
+            State = sourceState });
+        using var services = setup.Services();
+
+        var response = await DevelopmentMatchEndpoints.ResumeAsync(source.RoomId, new("alice"),
+            Request(CleanupFixture.AliceKey), new CleanupEnvironment(Environments.Production),
+            ResumeConfiguration(), setup.Identity, services, setup.Registry, setup.Engine, default);
+
+        Assert.Equal(409, Assert.IsAssignableFrom<IStatusCodeHttpResult>(response).StatusCode);
+        var error = Assert.IsType<DevelopmentMatchError>(Assert.IsAssignableFrom<IValueHttpResult>(response).Value);
+        Assert.Equal(ErrorCodes.ServerBusy, error.ErrorCode);
+        Assert.Single(setup.Store.Matches);
+        Assert.Equal(1, setup.Registry.ActiveCount);
+    }
+
     private static SubmitDeckCommand SealedDeckSubmission(OfficialDecklist deck) =>
         new(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
 
@@ -672,9 +696,11 @@ public sealed partial class GameHubJoinTests
         internal readonly InMemoryMatchSessionRegistry Registry;
         internal readonly DevelopmentMatchCleanup Cleanup;
 
-        internal CleanupFixture(IMatchPlayerStore? playerStore = null, IMatchJournal? journal = null)
+        internal CleanupFixture(IMatchPlayerStore? playerStore = null, IMatchJournal? journal = null,
+            Func<bool>? canCreateSession = null)
         {
-            Registry = new(Engine, journal ?? NoopMatchJournal.Instance, Store, playerStore ?? NoopMatchPlayerStore.Instance);
+            Registry = new(Engine, journal ?? NoopMatchJournal.Instance, Store, playerStore ?? NoopMatchPlayerStore.Instance,
+                canCreateSession: canCreateSession);
             Cleanup = new(Store, Registry, Connections, NullLogger<DevelopmentMatchCleanup>.Instance);
         }
 

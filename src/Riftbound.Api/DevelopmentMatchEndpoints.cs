@@ -71,6 +71,21 @@ public static class DevelopmentMatchEndpoints
                 ? completed with { State = completed.State with { RoomId = newRoomId, RuleInputs = RuleInputIdentity.Current } }
                 : null
         };
+        if (state.PendingRuleChoice is { } pending)
+        {
+            var origin = pending.Origin with { RoomId = newRoomId };
+            var preview = pending.Request.Preview is { } pendingPreview
+                ? pendingPreview with { RoomId = newRoomId }
+                : null;
+            state = state with
+            {
+                PendingRuleChoice = pending with
+                {
+                    Origin = origin,
+                    Request = pending.Request with { Preview = preview }
+                }
+            };
+        }
         try
         {
             var snapshots = ResolutionResult.BuildSnapshots(state);
@@ -78,12 +93,13 @@ public static class DevelopmentMatchEndpoints
             var views = state.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(
                 player, state.Tick, 0, snapshots[player], state.Tick, 0, prompts[player]), StringComparer.Ordinal);
             var spectator = MatchReplayRedactor.BuildSpectatorFrame(newRoomId, state.Tick, 0, [], state);
-            var invalidState = MatchRecoveryValidator.Validate(newRoomId, 0, [], [], views, state, state.Tick, spectator);
+            var invalidState = MatchRecoveryValidator.ValidateComponentStateAndViews(state,
+                views, spectator);
             if (invalidState.Count > 0)
                 return Error(409, "SNAPSHOT_INCOMPATIBLE", "该对局快照不符合当前版本的状态结构。");
             _ = new MatchSession(state, ruleEngine, NoopMatchJournal.Instance);
-            await store.CreateResumeBaselineAsync(state, cancellationToken).ConfigureAwait(false);
-            var session = await sessions.CreateDevelopmentResumeAsync(newRoomId, state, cancellationToken).ConfigureAwait(false);
+            var session = await sessions.CreateDevelopmentResumeAsync(newRoomId, state,
+                token => store.CreateResumeBaselineAsync(state, token), cancellationToken).ConfigureAwait(false);
             var playerSession = await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
             await services.GetRequiredService<DevelopmentMatchCleanup>().RemoveResumedSourceAsync(source)
                 .ConfigureAwait(false);
