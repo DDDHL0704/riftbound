@@ -89,7 +89,8 @@ function BoonStepper({ group, chosen, objects, onChange }: { group: BoonCostGrou
 
 /**
  * Every step of the action in a row: answered steps show their answer and take it back on click, the current one
- * says what to pick, later ones what is still to come. A single-step action shows just its step.
+ * says what to pick, later ones what is still to come. A later step that says the same as the one before it is
+ * left out (阿尔法突袭's second and third enemy). A single-step action shows just its step.
  */
 function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, GameObject>; onBack: (k: number) => void }) {
   const steps = pick.action.steps;
@@ -98,7 +99,7 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
     <ol className="pickbar__trail">
       {steps.map((s, i) => {
         if (i > pick.step)
-          return (
+          return s.label === steps[i - 1].label ? null : (
             <li key={s.key} className="pickbar__later">
               {s.label}
             </li>
