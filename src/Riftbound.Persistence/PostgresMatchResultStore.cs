@@ -42,7 +42,8 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
                 Players = await LoadPlayersAsync(connection, result.RoomId, cancellationToken, transaction).ConfigureAwait(false)
             };
             result = MatchResultRecords.PreserveSavedPlayerNames(existing, result);
-            if (firstOnly || result.Mode == MatchModes.Ranked || existing.Mode == MatchModes.Ranked)
+            if (firstOnly || result.Mode == MatchModes.Ranked || existing.Mode == MatchModes.Ranked
+                || result.Mode == MatchModes.Quick && result.DecksBySeat is not null)
             {
                 MatchResultRecords.RequireSameFinalResult(existing, result);
                 return;
@@ -55,6 +56,8 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         await UpsertResultAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
         await ReplaceResultPlayersAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
         await UpsertMatchAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
+        if (existing is null)
+            await AddDeckUsageAsync(connection, transaction, result, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<MatchResultRecord> PreserveCurrentSeatNamesAsync(
