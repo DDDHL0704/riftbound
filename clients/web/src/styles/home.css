@@ -853,3 +853,18 @@
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 10px 28px;
 }
+
+/* Publishing a deck: its title and description, between the actions and the list. */
+.publish {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(30, 24, 48, 0.6);
+}
+.publish__about {
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.5;
+}

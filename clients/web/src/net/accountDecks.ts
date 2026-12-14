@@ -219,6 +219,24 @@ async function remove(owner: string, id: string) {
   }
 }
 
+/**
+ * Makes sure the account holds this deck as it is now, so it can be published: an edit still waiting goes up at
+ * once. False when it cannot be there: no account, another account's deck, one the server refused, or the list
+ * not read yet since sign-in.
+ */
+export async function storeNow(id: string): Promise<boolean> {
+  const owner = client.deckOwner();
+  const deck = currentDecks().find((d) => d.id === id);
+  const e = entries[id];
+  if (!owner || owner !== syncedOwner || !deck || (e && (e.by !== owner || e.rejected))) return false;
+  if (e && !e.dirty && !timers.has(id)) return true;
+  window.clearTimeout(timers.get(id));
+  timers.delete(id);
+  await store(owner, [deck]);
+  const after = entries[id];
+  return Boolean(after && after.by === owner && !after.rejected && !after.dirty);
+}
+
 async function push(id: string) {
   const owner = client.deckOwner();
   const deck = currentDecks().find((d) => d.id === id);

@@ -86,6 +86,9 @@ function useInvite(state: ClientState) {
 function OnlineList({ state, online, onOpen }: { state: ClientState; online: OnlinePlayer[]; onOpen: (handle: string) => void }) {
   const [inviting, setInviting] = useState<string | null>(null);
   const { outgoing, left, free } = useInvite(state);
+  useEffect(() => {
+    if (!free) setInviting(null);
+  }, [free]);
   const others = online
     .filter((p) => p.handle !== state.handle)
     .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.handle.localeCompare(b.handle));
@@ -117,7 +120,7 @@ function OnlineList({ state, online, onOpen }: { state: ClientState; online: Onl
               ) : (
                 <span className="online__busy">{BUSY[p.status] ?? ""}</span>
               )}
-              {inviting === p.handle && p.status === "LOBBY" && !outgoing && <InviteForm to={p.handle} onDone={() => setInviting(null)} />}
+              {inviting === p.handle && free && p.status === "LOBBY" && !outgoing && <InviteForm to={p.handle} onDone={() => setInviting(null)} />}
             </li>
           ))}
         </ul>
@@ -234,6 +237,9 @@ function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; fri
   const [inviting, setInviting] = useState(false);
   const { outgoing, left, free } = useInvite(state);
   useEffect(() => {
+    if (!free) setInviting(false);
+  }, [free]);
+  useEffect(() => {
     void client.loadDirect(friend.handle);
   }, [friend.handle]);
   useEffect(() => {
@@ -264,7 +270,7 @@ function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; fri
           )
         )}
       </header>
-      {inviting && friend.status === "LOBBY" && !outgoing && <InviteForm to={friend.handle} onDone={() => setInviting(false)} />}
+      {inviting && free && friend.status === "LOBBY" && !outgoing && <InviteForm to={friend.handle} onDone={() => setInviting(false)} />}
       <ol className="lobbychat__lines" ref={box} role="log" aria-label={`和 ${friend.handle} 的私聊`} onScroll={onScroll}>
         {conversation?.before != null && (
           <li>
@@ -322,16 +328,22 @@ function LobbyChat({ state, onOpen }: { state: ClientState; onOpen: (handle: str
 }
 
 /**
- * An invitation to this player, over whatever screen they are on. The bar along its foot runs out with the
- * invitation; several arrive one after another.
+ * Invitations to this player, over whatever screen they are on. Each one counts down from when it was sent and
+ * can be answered at once: two friends asking at nearly the same time both show, oldest first.
  */
 export function InviteNotice({ state }: { state: ClientState }) {
-  const invite = state.invites[0];
+  const newest = state.invites.at(-1)?.inviteId;
   useEffect(() => {
-    if (invite) cue("attention");
-  }, [invite?.inviteId]);
-  if (!invite) return null;
-  return <InviteCard key={invite.inviteId} invite={invite} sender={state.online?.find((p) => p.handle === invite.from)} />;
+    if (newest) cue("attention");
+  }, [newest]);
+  if (!state.invites.length) return null;
+  return (
+    <div className="invites">
+      {state.invites.map((invite) => (
+        <InviteCard key={invite.inviteId} invite={invite} sender={state.online?.find((p) => p.handle === invite.from)} />
+      ))}
+    </div>
+  );
 }
 
 function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: OnlinePlayer }) {
@@ -339,17 +351,18 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
   const seconds = useSecondsLeft(invite.deadline);
   const [left] = useState(() => Math.max(0, invite.deadline - Date.now()));
   const [answering, setAnswering] = useState(false);
+  const id = `invite-${invite.inviteId}`;
   const answer = (accept: boolean) => {
     setAnswering(true);
     void client.respondInvite(invite.inviteId, accept);
   };
   const rules = [openingTag(invite.options.openingRule) ?? "标准开局", invite.options.bestOf === 3 ? "三局两胜" : "单局"].join("，");
   return (
-    <div className="invite" role="alertdialog" aria-labelledby="invite-title" aria-describedby="invite-rules">
+    <div className="invite" role="alertdialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-rules`}>
       <Avatar cardNo={sender?.avatarCardNo} name={invite.from} size={44} />
       <div className="invite__text">
-        <strong id="invite-title">{invite.from} 邀请你对战</strong>
-        <span id="invite-rules">
+        <strong id={`${id}-title`}>{invite.from} 邀请你对战</strong>
+        <span id={`${id}-rules`}>
           {rules}
           <span className="invite__seconds">剩 {seconds} 秒</span>
         </span>

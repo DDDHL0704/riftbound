@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client, readableError, type ClientState } from "../net/client";
 import {
-  anyPowerFrom,
   assemblyPayment,
   buildCommand,
   choiceObjectIds,
@@ -48,7 +47,7 @@ import {
 import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
 import { OpeningReveal, useOpening } from "./table/OpeningReveal";
-import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, placeFiltered, rewind, sharedPlaces, skipDeadTargets, skipped, targetOptions, targetTaken, toggleCost, type Pick } from "./table/pick";
+import { applyChoice, boonSteppers, carryPick, GROUP, offeredCosts, offeredSelection, placeFiltered, quoteStale, rewind, sharedPlaces, skipDeadTargets, skipped, targetOptions, targetTaken, toggleCost, withQuote, type Pick } from "./table/pick";
 import { PickBar } from "./table/PickBar";
 import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
@@ -139,13 +138,30 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // What the last submitted action chose stays marked while the server asks the rest of it.
   const [committed, setCommitted] = useState<string[]>([]);
 
-  // Any new prompt invalidates half-built selections.
+  // Any new prompt invalidates half-built selections, except one that offers the same action again while a
+  // rewind is asked for, refused or withdrawn: nothing happened in the game, so the choices so far stay (AUD-046).
+  const hadRewind = useRef(false);
   useEffect(() => {
+    const negotiating = hadRewind.current || Boolean(snapshot?.rewindRequest);
+    hadRewind.current = Boolean(snapshot?.rewindRequest);
     setMenuFor(null);
-    setPick(null);
+    setPick((cur) => (negotiating ? carryPick(cur, actions) : null));
     setRuneSel([]);
     if (!ruleChoice) setCommitted([]);
   }, [prompt?.promptId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A quote holds for the costs it was asked about. After the player changes them (another rune, an extra cost
+  // dropped), ask again, so the bar never blocks a payment that would go through (AUD-005).
+  const quoting = useRef(0);
+  useEffect(() => {
+    if (!pick || !quoteStale(pick)) return;
+    const asked = pick;
+    const n = ++quoting.current;
+    void client.previewPlayCard(buildCommand(asked.action, asked.sel)).then((quote) => {
+      if (n !== quoting.current) return;
+      setPick((cur) => (cur && cur.action === asked.action && cur.sel === asked.sel ? withQuote(cur, quote) : cur));
+    });
+  }, [pick]);
 
   useEffect(() => {
     if (promptType !== "MULLIGAN") setMulligan([]);
@@ -464,9 +480,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       return;
     }
     const missingPower = quote.cost?.missingPower ?? 0;
-    const haveRecycled = anyPowerFrom(p.action.requirement, sel.optionalCosts);
     if (quote.isValid && missingPower > 0 && !quote.cost?.missingMana && p.action.recycles.length) {
-      setPick({ ...p, sel, step: p.action.steps.length, powerNeed: haveRecycled + missingPower });
+      setPick(withQuote({ ...p, sel, step: p.action.steps.length }, quote));
       return;
     }
     const missing = [

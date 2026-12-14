@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
-import { choiceObjectIds, detailAt, manaCostAt, type ActionStep, type ObjectAction } from "../../game/actions";
+import { choiceObjectIds, manaCostAt, type ActionStep, type ObjectAction } from "../../game/actions";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import type { PointedLink } from "./hooks";
 import { Coach, useFirstTip } from "../Guide";
-import { boonSteppers, isReductionChoice, neededPower, neededPowerColor, offeredCosts, payingRecycles, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
+import { boonSteppers, isReductionChoice, neededPower, neededPowerColor, offeredCosts, payingRecycles, pickDetail, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
 
 type PickBarProps = {
   pick: Pick;
@@ -175,7 +175,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
         <p className="pickbar__title">
           <strong>{info?.name ?? cardName(src?.cardNo)}</strong>
           <span>{pick.action.label}</span>
-          {detailAt(pick.action, pick.sel.destination) && <em className="pickbar__detail">{detailAt(pick.action, pick.sel.destination)}</em>}
+          {pickDetail(pick) && <em className="pickbar__detail">{pickDetail(pick)}</em>}
         </p>
         {!moving && (pick.action.steps.length > 1 || pick.step > 0) ? (
           <Trail pick={pick} objects={objects} onBack={onBack} />
@@ -227,7 +227,9 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
               <p className={`pickbar__hint${havePower < needPower ? " pickbar__hint--warn" : ""}`}>
                 {recycles.length === 0
                   ? `还差 ${needPower} 点${powerColor}符能，没有可回收的${powerColor}符文`
-                  : `需回收符文支付 ${needPower} ${powerColor}符能 · 已选 ${havePower}`}
+                  : pick.powerNeed != null && havePower < needPower
+                    ? `还差 ${needPower - havePower} 点${powerColor}符能，勾选要回收的符文`
+                    : `需回收符文支付 ${needPower} ${powerColor}符能 · 已选 ${havePower}`}
               </p>
             ) : null}
             {tip && <Coach text="这张牌还要符能：勾选下面的符文把它回收，每枚得 1 点它颜色的符能。" onClose={dismissTip} />}
