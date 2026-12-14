@@ -1075,10 +1075,10 @@ public sealed partial class GameHub(
         IReadOnlyDictionary<string, SealedPoolGeneration>? poolOverrides = null;
         if (normalizedOptions.ReuseSealedPoolsFromRoomId is { } sourceRoomId)
         {
-            if (hostEnvironment?.IsDevelopment() != true)
+            if (!MatchResumeConfiguration.IsEnabled(configuration, hostEnvironment))
             {
-                await SendClientError(string.Empty, normalizedPlayerId, ErrorCodes.SealedPoolReuseDevelopmentOnly,
-                    "复用旧卡池只在 Development 环境开放。");
+                await SendClientError(string.Empty, normalizedPlayerId, ErrorCodes.MatchResumeDisabled,
+                    "复用旧卡池功能当前未启用。");
                 return null;
             }
             if (developmentMatchStore is null)

@@ -16,9 +16,10 @@ public static class DevelopmentMatchEndpoints
     }
 
     internal static async Task<IResult> ListAsync(string playerId, HttpRequest request, IHostEnvironment environment,
+        IConfiguration configuration,
         PlayerIdentityService identity, IServiceProvider services, IMatchSessionRegistry sessions, CancellationToken cancellationToken)
     {
-        if (!environment.IsDevelopment()) return Results.NotFound();
+        if (!MatchResumeConfiguration.IsEnabled(configuration, environment)) return Results.NotFound();
         var normalizedPlayerId = PlayerIdentityService.NormalizeHandle(playerId);
         if (normalizedPlayerId.Length == 0) return Error(400, "PLAYER_ID_REQUIRED", "请提供玩家名称。");
         if (!await HasVerifiedIdentityAsync(identity, normalizedPlayerId, request, cancellationToken).ConfigureAwait(false))
@@ -38,13 +39,13 @@ public static class DevelopmentMatchEndpoints
     }
 
     internal static async Task<IResult> ResumeAsync(string roomId, ResumeDevelopmentMatchRequest request,
-        HttpRequest httpRequest, IHostEnvironment environment, PlayerIdentityService identity,
+        HttpRequest httpRequest, IHostEnvironment environment, IConfiguration configuration, PlayerIdentityService identity,
         IServiceProvider services, IMatchSessionRegistry sessions, IRuleEngine ruleEngine,
         CancellationToken cancellationToken)
     {
         try { roomId = NormalizeRoomId(roomId); }
         catch (ArgumentException exception) { return Error(400, ErrorCodes.InvalidPayload, exception.Message); }
-        if (!environment.IsDevelopment()) return Results.NotFound();
+        if (!MatchResumeConfiguration.IsEnabled(configuration, environment)) return Results.NotFound();
         var playerId = PlayerIdentityService.NormalizeHandle(request.PlayerId);
         if (playerId.Length == 0) return Error(400, "PLAYER_ID_REQUIRED", "请提供玩家名称。");
         using var operation = await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
@@ -57,14 +58,34 @@ public static class DevelopmentMatchEndpoints
         if (!source.HasParticipant(playerId))
             return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以续开。");
         if (source.ResumeErrorFor(playerId) is { } resumeError)
-            return Error(409, resumeError, "该对局快照无法续开。");
+            return resumeError == "RANKED_ROOM"
+                ? Error(409, resumeError, "排位对局不能续开，请按排位规则处理未结束的对局。")
+                : Error(409, resumeError, "该对局快照无法续开。");
 
         var newRoomId = RoomCodeGenerator.NewRoomId();
         var state = source.State! with
         {
             RoomId = newRoomId,
-            RuleInputs = RuleInputIdentity.Current
+            RuleInputs = RuleInputIdentity.Current,
+            LastCompletedSeriesGame = source.State.LastCompletedSeriesGame is { } completed
+                ? completed with { State = completed.State with { RoomId = newRoomId, RuleInputs = RuleInputIdentity.Current } }
+                : null
         };
+        if (state.PendingRuleChoice is { } pending)
+        {
+            var origin = pending.Origin with { RoomId = newRoomId };
+            var preview = pending.Request.Preview is { } pendingPreview
+                ? pendingPreview with { RoomId = newRoomId }
+                : null;
+            state = state with
+            {
+                PendingRuleChoice = pending with
+                {
+                    Origin = origin,
+                    Request = pending.Request with { Preview = preview }
+                }
+            };
+        }
         try
         {
             var snapshots = ResolutionResult.BuildSnapshots(state);
@@ -72,12 +93,13 @@ public static class DevelopmentMatchEndpoints
             var views = state.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(
                 player, state.Tick, 0, snapshots[player], state.Tick, 0, prompts[player]), StringComparer.Ordinal);
             var spectator = MatchReplayRedactor.BuildSpectatorFrame(newRoomId, state.Tick, 0, [], state);
-            var invalidState = MatchRecoveryValidator.Validate(newRoomId, 0, [], [], views, state, state.Tick, spectator);
+            var invalidState = MatchRecoveryValidator.ValidateComponentStateAndViews(state,
+                views, spectator);
             if (invalidState.Count > 0)
                 return Error(409, "SNAPSHOT_INCOMPATIBLE", "该对局快照不符合当前版本的状态结构。");
             _ = new MatchSession(state, ruleEngine, NoopMatchJournal.Instance);
-            await store.CreateResumeBaselineAsync(state, cancellationToken).ConfigureAwait(false);
-            var session = await sessions.CreateDevelopmentResumeAsync(newRoomId, state, cancellationToken).ConfigureAwait(false);
+            var session = await sessions.CreateDevelopmentResumeAsync(newRoomId, state,
+                token => store.CreateResumeBaselineAsync(state, token), cancellationToken).ConfigureAwait(false);
             var playerSession = await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
             await services.GetRequiredService<DevelopmentMatchCleanup>().RemoveResumedSourceAsync(source)
                 .ConfigureAwait(false);
@@ -98,12 +120,12 @@ public static class DevelopmentMatchEndpoints
     }
 
     internal static async Task<IResult> RemoveAsync(string roomId, RemoveDevelopmentMatchRequest request,
-        HttpRequest httpRequest, IHostEnvironment environment, PlayerIdentityService identity,
+        HttpRequest httpRequest, IHostEnvironment environment, IConfiguration configuration, PlayerIdentityService identity,
         IServiceProvider services, IMatchSessionRegistry sessions, CancellationToken cancellationToken)
     {
         try { roomId = NormalizeRoomId(roomId); }
         catch (ArgumentException exception) { return Error(400, ErrorCodes.InvalidPayload, exception.Message); }
-        if (!environment.IsDevelopment()) return Results.NotFound();
+        if (!MatchResumeConfiguration.IsEnabled(configuration, environment)) return Results.NotFound();
         var playerId = PlayerIdentityService.NormalizeHandle(request.PlayerId);
         using var roomOperation = await sessions.RoomOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (!await HasVerifiedIdentityAsync(identity, playerId, httpRequest, cancellationToken).ConfigureAwait(false))
@@ -114,6 +136,8 @@ public static class DevelopmentMatchEndpoints
         if (match is null) return MatchNotFound();
         if (!match.HasParticipant(playerId))
             return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以移除。");
+        if (match.IsRanked)
+            return Error(409, "RANKED_ROOM", "排位对局不能手动移除，请按排位规则处理未结束的对局。");
 
         var result = await services.GetRequiredService<DevelopmentMatchCleanup>()
             .RemoveAsync(match, "manual", cancellationToken).ConfigureAwait(false);

@@ -441,7 +441,7 @@ const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用�
 function Unfinished({ handle, disabled }: { handle: string; disabled: boolean }) {
   const [list, setList] = useState<UnfinishedMatch[]>([]);
   const [busy, setBusy] = useState(false);
-  // Removal deletes the match for the other player too, so it takes a second click on the same entry.
+  // Removal deletes the match for the other player too: the row says so and asks again (P1-08).
   const [confirming, setConfirming] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -470,7 +470,26 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
             <span className="muted">
               {others.length ? `对 ${others.join("、")}` : "等待对手"} · {new Date(m.updatedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
             </span>
-            {m.canRecoverDirectly ? (
+            {confirming === m.roomId ? (
+              <>
+                <span className="warn small">移除后，双方都不能再继续这局。</span>
+                <button className="btn btn--small btn--ghost" disabled={busy} onClick={() => setConfirming(null)}>
+                  取消
+                </button>
+                <button
+                  className="btn btn--small btn--danger"
+                  disabled={disabled || busy}
+                  onClick={() =>
+                    void run(async () => {
+                      setConfirming(null);
+                      if (await client.removeUnfinished(m.roomId)) setList((l) => l.filter((x) => x.roomId !== m.roomId));
+                    })
+                  }
+                >
+                  确认移除
+                </button>
+              </>
+            ) : m.canRecoverDirectly ? (
               <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void run(() => client.joinRoom(m.roomId))}>
                 回到对局
               </button>
@@ -481,7 +500,7 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
             ) : (
               <span className="muted small">{RESUME_ERRORS[m.resumeError ?? ""] ?? "暂时无法继续"}</span>
             )}
-            {pool && !m.canRecoverDirectly && (
+            {confirming !== m.roomId && pool && !m.canRecoverDirectly && (
               <button
                 className="btn btn--small"
                 disabled={disabled || busy}
@@ -490,22 +509,11 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
                 同卡池开新房
               </button>
             )}
-            <button
-              className={`btn btn--small ${confirming === m.roomId ? "btn--danger" : "btn--ghost"}`}
-              disabled={disabled || busy}
-              onBlur={() => setConfirming(null)}
-              onMouseLeave={() => setConfirming(null)}
-              onClick={() =>
-                confirming === m.roomId
-                  ? void run(async () => {
-                      setConfirming(null);
-                      if (await client.removeUnfinished(m.roomId)) setList((l) => l.filter((x) => x.roomId !== m.roomId));
-                    })
-                  : setConfirming(m.roomId)
-              }
-            >
-              {confirming === m.roomId ? "确认移除" : "移除"}
-            </button>
+            {confirming !== m.roomId && (
+              <button className="btn btn--small btn--ghost" disabled={disabled || busy} onClick={() => setConfirming(m.roomId)}>
+                移除
+              </button>
+            )}
           </li>
         );
       })}

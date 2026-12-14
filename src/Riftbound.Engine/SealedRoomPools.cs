@@ -137,6 +137,31 @@ public static class SealedRoomPools
                 .Select(entry => new SealedPoolCardDto(entry.Key, entry.Value)).ToArray());
     }
 
+    internal static OpeningSetupDto? OpeningView(MatchState state, string? viewer)
+    {
+        if (viewer is null || state.Status != MatchStatuses.Seating || !state.Seats.ContainsKey(viewer)
+            || !state.PlayerDecklists.TryGetValue(viewer, out var deck)
+            || state.PlayerSealedPools?.GetValueOrDefault(viewer) is not { } pool
+            || state.SeriesState?.Games.LastOrDefault()?.FirstPlayerId is not { } first)
+            return null;
+
+        var second = state.Seats.Keys.First(player => player != first);
+        var configured = ConfiguredCardCounts(deck);
+        var sideboard = pool.Pool.OrderBy(entry => entry.Key, StringComparer.Ordinal)
+            .SelectMany(entry => Enumerable.Repeat(entry.Key, UnallocatedCopies(entry, configured))).ToArray();
+        return new("READY", first, second, null, sideboard, new(deck.LegendCardNo, deck.ChampionCardNo,
+            deck.MainDeck, deck.RuneDeck, deck.Battlefields, deck.AdditionalLegendCardNos, sideboard));
+    }
+
+    private static Dictionary<string, int> ConfiguredCardCounts(OfficialDecklist deck) =>
+        deck.MainDeck.Concat(deck.RuneDeck).Concat(deck.Battlefields)
+            .Concat(string.IsNullOrEmpty(deck.LegendCardNo) ? [] : new[] { deck.LegendCardNo })
+            .GroupBy(cardNo => cardNo, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+
+    private static int UnallocatedCopies(KeyValuePair<string, int> card, IReadOnlyDictionary<string, int> configured) =>
+        Math.Max(0, card.Value - configured.GetValueOrDefault(card.Key));
+
     // CN tournament 403.6 / 602.4.a.7: only the number of unallocated pool
     // cards is public. The selected champion is already in the main deck.
     public static IReadOnlyDictionary<string, int>? SideboardCountsFor(MatchState state)
@@ -150,13 +175,10 @@ public static class SealedRoomPools
                 && state.LastCompletedSeriesGame?.State.PlayerDecklists.TryGetValue(player, out deck) != true)
                 continue;
             if (deck is null || !pools.TryGetValue(player, out var pool)) continue;
-            var configured = deck.MainDeck.Concat(deck.RuneDeck).Concat(deck.Battlefields)
-                .Concat(string.IsNullOrEmpty(deck.LegendCardNo) ? [] : new[] { deck.LegendCardNo })
-                .GroupBy(cardNo => cardNo, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+            var configured = ConfiguredCardCounts(deck);
             // Unlimited external runes/blank battlefields and the display-only
             // rune/token slot do not add cards to the authoritative usable pool.
-            counts[player] = pool.Pool.Sum(entry => Math.Max(0, entry.Value - configured.GetValueOrDefault(entry.Key)));
+            counts[player] = pool.Pool.Sum(entry => UnallocatedCopies(entry, configured));
         }
         return counts.Count == 0 ? null : counts;
     }
@@ -166,7 +188,7 @@ public static class SealedRoomPools
         if (snapshot.OpeningRule != CityOpeningRules.Rule(state)
             || MatchStateHasher.HashValue(snapshot.OpeningSetup) != MatchStateHasher.HashValue(
                 CityOpeningRules.View(state, viewerPlayerId)))
-            return "snapshot opening rule or private city setup disagrees with its viewer";
+            return "snapshot opening rule or private setup disagrees with its viewer";
         var sealedRoom = state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed;
         var expectedPool = viewerPlayerId is null ? null : ViewFor(state, viewerPlayerId);
         return snapshot.Format != (sealedRoom ? MatchFormats.Sealed : MatchFormats.Constructed)

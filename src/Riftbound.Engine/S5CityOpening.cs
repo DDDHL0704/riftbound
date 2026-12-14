@@ -20,6 +20,8 @@ public sealed partial record MatchState
 
 public static class CityOpeningRules
 {
+    public const int MaximumRegisteredSideboardCount = 10;
+
     private static readonly Lazy<OfficialCardCatalog> Catalog = new(() =>
         OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult());
     public static string Rule(MatchState state) => state.SessionOptions?.OpeningRule ?? OpeningRules.Standard;
@@ -43,6 +45,7 @@ public static class CityOpeningRules
     internal static OpeningSetupDto? View(MatchState state, string? viewer)
     {
         if (ConstructedSeriesDecks.Enabled(state)) return SeriesView(state, viewer);
+        if (state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed) return SealedRoomPools.OpeningView(state, viewer);
         if (!Enabled(state)) return null;
         var setup = state.CityOpening;
         return new(state.Status == MatchStatuses.InProgress || state.Status == MatchStatuses.Finished ? "PLAYING"
@@ -65,7 +68,8 @@ public static class CityOpeningRules
         // accepted configuration even when the browser has no saved deck.
         var deck = viewer is null ? null : state.PlayerDecklists.GetValueOrDefault(viewer);
         var ownDeck = deck is null ? null : new OpeningDeckDto(deck.LegendCardNo, deck.ChampionCardNo,
-            deck.MainDeck, deck.RuneDeck, deck.Battlefields, deck.AdditionalLegendCardNos);
+            deck.MainDeck, deck.RuneDeck, deck.Battlefields, deck.AdditionalLegendCardNos,
+            sideboard);
         var maySideboard = MaySideboardInSeries(state);
         var needsRegistration = viewer is null ? state.PlayerDecklists.Count < 2 : deck is null;
         var stage = state.SeriesState is not null && first is null ? "CHOOSE_PLAY_ORDER"
@@ -116,7 +120,8 @@ public static class CityOpeningRules
     public static IReadOnlyList<string> RegisteredSideboardErrors(OfficialDecklist deck, IReadOnlyList<string> sideboard,
         OfficialCardCatalog catalog, OfficialDeckFormat format)
     {
-        if (deck.MainDeck.Count != 40 || sideboard.Count > 10) return ["构筑主牌堆须为 40 张，备牌至多 10 张。"];
+        if (deck.MainDeck.Count != OfficialDeckValidator.MinimumMainDeckCount || sideboard.Count > MaximumRegisteredSideboardCount)
+            return [$"构筑主牌堆须为 {OfficialDeckValidator.MinimumMainDeckCount} 张，备牌至多 {MaximumRegisteredSideboardCount} 张。"];
         if (!deck.MainDeck.Contains(deck.ChampionCardNo, StringComparer.Ordinal))
             return ["主牌堆必须包含 1 张所选英雄牌；该牌开局进入英雄区。"];
         var combined = OfficialDeckValidator.Validate(deck with { MainDeck = deck.MainDeck.Concat(sideboard).ToArray() },
