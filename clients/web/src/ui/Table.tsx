@@ -52,6 +52,7 @@ import { applyChoice, boonSteppers, GROUP, offeredCosts, offeredSelection, rewin
 import { PickBar } from "./table/PickBar";
 import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
+import { endReason } from "../game/endReason";
 import { RuneBar } from "./table/RuneBar";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
@@ -217,7 +218,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const t = setTimeout(() => setOppSwapping(false), 1900);
     return () => clearTimeout(t);
   }, [oppSwapping, oppGen]);
-  const showMulligan = inMulligan || Boolean(swap) || oppSwapping;
+  // A game conceded during the mulligan ends in that phase; its board is looked at without the panel.
+  const showMulligan = !snapshot.timing.winnerPlayerId && (inMulligan || Boolean(swap) || oppSwapping);
   const banner = useTurnBanner(snapshot, meId, showMulligan);
 
 
@@ -786,6 +788,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const battlefields: TableBattlefield[] = snapshot.table?.battlefields ?? [];
   const zoneIds = zoneView ? snapshot.players[zoneView.playerId]?.zones[zoneView.zone] ?? [] : [];
   const winner = snapshot.timing.winnerPlayerId;
+  // Looking at the final board with the result screen put aside; the next game's result shows again.
+  const [looking, setLooking] = useState(false);
+  useEffect(() => {
+    if (!winner) setLooking(false);
+  }, [winner]);
   const series = snapshot.series;
   const matchContinues = Boolean(series && series.bestOf > 1 && series.phase !== "finished");
   useResultSounds(winner, meId);
@@ -1046,7 +1053,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
           <TurnBanner banner={winner ? null : banner} turnNumber={snapshot.turnNumber} />
 
-          {winner && (
+          {winner && looking && (
+            <button className="btn btn--primary result__back" onClick={() => setLooking(false)}>
+              回到结算
+            </button>
+          )}
+          {winner && !looking && (
             <ResultPanel
               winner={winner}
               meId={meId}
@@ -1057,6 +1069,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               turns={snapshot.turnNumber}
               matchContinues={matchContinues}
               rating={snapshot.ranked && state.rating?.roomId === state.roomId ? state.rating : null}
+              reason={endReason(state.eventBatches, meId, oppName)}
+              onLook={() => setLooking(true)}
             />
           )}
         </div>

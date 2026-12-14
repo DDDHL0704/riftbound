@@ -317,3 +317,27 @@
 .result__stats tbody tr + tr {
   border-top: 1px solid var(--line);
 }
+
+/* How the game was decided, under the score; and the way to look at the final board and come back. */
+.result p.result__why {
+  max-width: 520px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: center;
+}
+.result__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.result__back {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  z-index: 60;
+  transform: translateX(-50%);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+}
