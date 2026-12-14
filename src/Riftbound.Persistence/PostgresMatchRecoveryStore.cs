@@ -123,7 +123,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             playerViews,
             authoritativeState,
             metadata.CurrentTick,
-            spectatorReplayFrame, metadata.DevelopmentResumeState?.Tick ?? 0).Concat(inputErrors).ToArray();
+            spectatorReplayFrame, metadata.DevelopmentResumeState?.Tick ?? 0,
+            metadata.DevelopmentResumeState?.Seats).Concat(inputErrors).ToArray();
 
         var enteredSeats = await LoadEnteredMatchmakingSeatsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
         return new MatchRecoveryFrame(

@@ -1,12 +1,100 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Riftbound.Api;
 using Riftbound.Contracts;
 using Riftbound.Engine;
+using Riftbound.Persistence;
 using Xunit;
 
 namespace Riftbound.ConformanceTests;
 
 public sealed partial class GameHubJoinTests
 {
+    [Fact]
+    public async Task ConstructedBestOfThreeResumePreservesCompletedGameAndContinuesPlayOrderSelection()
+    {
+        var run = await CityRun.Create(OpeningRules.Standard, practice: false, bestOf: 3);
+        var (deck, reserve) = await CityDeck();
+        var (otherDeck, otherReserve) = await CityDeck(nightmare: true);
+        await ChooseCitySeriesOrder(run, "alice");
+        await run.Act("alice", CityCommand(deck, reserve));
+        await run.Act(run.Other, CityCommand(otherDeck, otherReserve));
+        await run.Act("alice", new ChooseSeriesBattlefieldCommand(deck.Battlefields[0]));
+        await run.Act(run.Other, new ChooseSeriesBattlefieldCommand(otherDeck.Battlefields[0]));
+        await run.Act("alice", new ReadyCommand());
+        await run.Act(run.Other, new ReadyCommand());
+        await run.Act("alice", new MulliganCommand([]));
+        await run.Act(run.Other, new MulliganCommand([]));
+        await run.Act("alice", new EndTurnCommand());
+        await run.Act(run.Other, new SurrenderCommand());
+
+        var sourceState = run.State;
+        var setup = new CleanupFixture();
+        await setup.RegisterPlayersAsync();
+        setup.Store.Matches.Add("SOURCE-BO3", new DevelopmentMatchCandidate(
+            "SOURCE-BO3", sourceState.Status, DateTimeOffset.UtcNow, sourceState,
+            [new("alice", "P1"), new("bob", "P2")], null) { UsesCurrentRuleInputs = true });
+        using var services = setup.Services();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Riftbound:MatchResume:Enabled"] = "true"
+        }).Build();
+
+        var response = await DevelopmentMatchEndpoints.ResumeAsync("SOURCE-BO3", new("alice"),
+            Request(CleanupFixture.AliceKey), new TestHostEnvironment(Environments.Development), configuration,
+            setup.Identity, services, setup.Registry, setup.Engine, default);
+        var resumed = Assert.IsType<ResumeDevelopmentMatchResponse>(Assert.IsAssignableFrom<IValueHttpResult>(response).Value);
+        var session = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync(resumed.RoomId, default));
+        await session.EnsurePlayerAsync("bob", default);
+        Assert.Equal(MatchSeriesPhases.ChoosingPlayOrder, session.SnapshotFor("alice").Series!.Phase);
+
+        var chooser = session.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
+        var chosen = await session.SubmitAsync(chooser, "resume-choose-order",
+            new ChoosePlayOrderCommand(GoFirst: chooser == "alice"),
+            JsonSerializer.SerializeToElement(new ChoosePlayOrderCommand(chooser == "alice"), new JsonSerializerOptions(JsonSerializerDefaults.Web)), default);
+        Assert.True(chosen.Accepted, chosen.ErrorMessage);
+        Assert.Equal(MatchSeriesPhases.SubmittingDecks, chosen.Snapshots["alice"].Series!.Phase);
+    }
+
+    [Fact]
+    public async Task ConstructedBestOfThreeResumePreservesAnInProgressGame()
+    {
+        var run = await CityRun.Create(OpeningRules.Standard, practice: false, bestOf: 3);
+        var (deck, reserve) = await CityDeck();
+        var (otherDeck, otherReserve) = await CityDeck(nightmare: true);
+        await ChooseCitySeriesOrder(run, "alice");
+        await run.Act("alice", CityCommand(deck, reserve));
+        await run.Act(run.Other, CityCommand(otherDeck, otherReserve));
+        await run.Act("alice", new ChooseSeriesBattlefieldCommand(deck.Battlefields[0]));
+        await run.Act(run.Other, new ChooseSeriesBattlefieldCommand(otherDeck.Battlefields[0]));
+        await run.Act("alice", new ReadyCommand());
+        await run.Act(run.Other, new ReadyCommand());
+        await run.Act("alice", new MulliganCommand([]));
+        await run.Act(run.Other, new MulliganCommand([]));
+        await run.Act("alice", new EndTurnCommand());
+
+        var setup = new CleanupFixture();
+        await setup.RegisterPlayersAsync();
+        setup.Store.Matches.Add("SOURCE-BO3-LIVE", new DevelopmentMatchCandidate(
+            "SOURCE-BO3-LIVE", run.State.Status, DateTimeOffset.UtcNow, run.State,
+            [new("alice", "P1"), new("bob", "P2")], null) { UsesCurrentRuleInputs = true });
+        using var services = setup.Services();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Riftbound:MatchResume:Enabled"] = "true"
+        }).Build();
+        var response = await DevelopmentMatchEndpoints.ResumeAsync("SOURCE-BO3-LIVE", new("alice"),
+            Request(CleanupFixture.AliceKey), new TestHostEnvironment(Environments.Development), configuration,
+            setup.Identity, services, setup.Registry, setup.Engine, default);
+        var resumed = Assert.IsType<ResumeDevelopmentMatchResponse>(Assert.IsAssignableFrom<IValueHttpResult>(response).Value);
+        var session = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync(resumed.RoomId, default));
+        await session.EnsurePlayerAsync("bob", default);
+        Assert.Equal(MatchSeriesPhases.Playing, session.SnapshotFor("alice").Series!.Phase);
+        Assert.Equal(MatchStatuses.InProgress, session.Status);
+    }
+
     [Fact]
     public async Task CitySeriesSwapsFromTheRegisteredDeckAndResumesAnUnrevealedOpening()
     {
