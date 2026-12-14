@@ -25,6 +25,7 @@ import type { CardChoice } from "./table/cardChoice";
 import type { PointedLink } from "./table/hooks";
 import { useFollow } from "./useFollow";
 import { ChatBox } from "./Danmaku";
+import type { ChatDraft } from "./useChatDraft";
 import { RoomCode } from "./RoomCode";
 import { useRailFold } from "./table/railFold";
 import { actionOf, LogIcon } from "./LogIcon";
@@ -158,6 +159,11 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   useEffect(() => {
     if (panel === "guide") setFolded(false);
   }, [panel, setFolded]);
+  useEffect(() => {
+    const unfold = () => setFolded(false);
+    addEventListener("rb:open-chat", unfold);
+    return () => removeEventListener("rb:open-chat", unfold);
+  }, [setFolded]);
 
   return (
     <aside className={`rail${folded ? " is-folded" : ""}`} onClick={(e) => e.stopPropagation()}>
@@ -1231,6 +1237,18 @@ const PROCEDURAL = new Set([
 function Records({ state, snapshot, objects }: { state: ClientState; snapshot: Snapshot; objects: Record<string, GameObject> }) {
   const meId = state.handle;
   const [tab, setTab] = useState<"log" | "chat">("log");
+  // The unsent chat line lives here, not in the chat tab, so a look at the record does not wipe it.
+  const draft = useState("");
+  // Bumped by Enter (openChat) so the chat line takes focus once it is drawn.
+  const [focusChat, setFocusChat] = useState(0);
+  useEffect(() => {
+    const show = () => {
+      setTab("chat");
+      setFocusChat((n) => n + 1);
+    };
+    addEventListener("rb:open-chat", show);
+    return () => removeEventListener("rb:open-chat", show);
+  }, []);
   const [full, setFull] = useState(() => {
     try {
       return localStorage.getItem(LOG_KEY) === "on";
@@ -1269,7 +1287,7 @@ function Records({ state, snapshot, objects }: { state: ClientState; snapshot: S
           </button>
         )}
       </div>
-      {tab === "log" ? <Log entries={state.log} objects={objects} meId={meId} full={full} /> : <Chat lines={state.chat} snapshot={snapshot} meId={meId} />}
+      {tab === "log" ? <Log entries={state.log} objects={objects} meId={meId} full={full} /> : <Chat lines={state.chat} snapshot={snapshot} meId={meId} draft={draft} focus={focusChat} />}
     </section>
   );
 }
@@ -1291,7 +1309,7 @@ function useLogFollow(change: unknown, tolerance = 1) {
   return { box, onScroll, jump: away ? jump : null };
 }
 
-function Chat({ lines, snapshot, meId }: { lines: ClientState["chat"]; snapshot: Snapshot; meId: string }) {
+function Chat({ lines, snapshot, meId, draft, focus }: { lines: ClientState["chat"]; snapshot: Snapshot; meId: string; draft: ChatDraft; focus: number }) {
   const { box, onScroll, jump } = useLogFollow(lines.at(-1)?.id);
   // As in the record, the computer's generated handle reads as "电脑" in practice.
   const bot = usePractice() ? practiceHandle() : null;
@@ -1311,7 +1329,7 @@ function Chat({ lines, snapshot, meId }: { lines: ClientState["chat"]; snapshot:
         </div>
         {jump}
       </div>
-      <ChatBox />
+      <ChatBox draft={draft} focus={focus} />
     </div>
   );
 }

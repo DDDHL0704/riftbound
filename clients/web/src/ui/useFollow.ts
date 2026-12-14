@@ -8,10 +8,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 export function useFollow<T extends HTMLElement>(change: unknown, tolerance = 1) {
   const box = useRef<T>(null);
   const atBottom = useRef(true);
+  const lastTop = useRef(0);
   const [away, setAway] = useState(false);
   const toBottom = () => {
     const el = box.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    lastTop.current = el.scrollTop;
   };
   useLayoutEffect(() => {
     if (atBottom.current) toBottom();
@@ -28,7 +31,14 @@ export function useFollow<T extends HTMLElement>(change: unknown, tolerance = 1)
   const onScroll = () => {
     const el = box.current;
     if (!el) return;
-    atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - tolerance;
+    const bottom = el.scrollTop + el.clientHeight >= el.scrollHeight - tolerance;
+    // Only the reader moving up stops following. A scroll event can arrive after the box has shrunk under a new
+    // heading or the list has grown, with scrollTop unchanged: a following list then goes back to its newest line
+    // instead of reading that gap as the reader leaving the bottom (AUD-068).
+    const movedUp = el.scrollTop < lastTop.current - 1;
+    lastTop.current = el.scrollTop;
+    if (bottom || movedUp || !atBottom.current) atBottom.current = bottom;
+    else toBottom();
     setAway(!atBottom.current);
   };
   const jumpToEnd = () => {

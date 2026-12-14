@@ -79,7 +79,8 @@ public sealed partial class GameHub(
     DirectMessageChat? directMessageChat = null,
     IAccountDeckStore? accountDeckStore = null,
     IAnnouncementStore? announcements = null,
-    InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null) : Hub<IGameClient>
+    InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null,
+    IDeckPlazaStore? deckPlaza = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
 

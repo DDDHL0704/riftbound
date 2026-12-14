@@ -119,6 +119,7 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource) : I
             string[] updates =
             [
                 "update account_decks set account_handle=@new where account_handle=@old",
+                "update published_decks set account_handle=@new where account_handle=@old",
                 "update matches set winner_player_id=@new where winner_player_id=@old",
                 "update match_results set winner_player_id=@new where winner_player_id=@old",
                 "update command_log set player_id=@new, replay_player_id=coalesce(replay_player_id, player_id) where player_id=@old",
