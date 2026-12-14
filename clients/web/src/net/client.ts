@@ -10,6 +10,7 @@ import type {
   GameEvent,
   PlayCostQuote,
   PlayerSession,
+  PreconstructedDeck,
   Prompt,
   PublicMatch,
   SealedPackChoice,
@@ -672,15 +673,36 @@ export class GameClient {
     );
   }
 
-  async quickMatch() {
-    this.set({ phase: "matchmaking", queue: "quick" });
-    await this.connection!.invoke("EnqueueMatchmaking", this.state.handle);
+  quickMatch(deck: PreconstructedDeck) {
+    return this.enqueue("quick", deck);
   }
 
   /** Joins the ranked queue (#1076): the server pairs ratings close to each other first, then anyone after 30 s. */
-  async rankedMatch() {
-    this.set({ phase: "matchmaking", queue: "ranked" });
-    await this.connection!.invoke("EnqueueRankedMatchmaking", this.state.handle);
+  rankedMatch(deck: PreconstructedDeck) {
+    return this.enqueue("ranked", deck);
+  }
+
+  /**
+   * Queues with the deck chosen in the lobby (#1096): the server checks it on entry and seats the matched room with
+   * it, so the room only asks to ready. A refusal arrives as an Error event, which already says why.
+   */
+  private async enqueue(queue: "quick" | "ranked", deck: PreconstructedDeck) {
+    this.set({ phase: "matchmaking", queue });
+    const status = await this.connection!
+      .invoke<{ state: string }>(queue === "ranked" ? "EnqueueRankedMatchmaking" : "EnqueueMatchmaking", this.state.handle, {
+        legendCardNo: deck.legendCardNo,
+        championCardNo: deck.championCardNo,
+        mainDeck: deck.mainDeck,
+        runeDeck: deck.runeDeck,
+        battlefields: deck.battlefields,
+        ...(deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: deck.additionalLegendCardNos } : {}),
+        ...(deck.sideboard?.length ? { sideboard: deck.sideboard } : {}),
+      })
+      .catch(() => null);
+    if (status?.state === "REJECTED" || !status) {
+      if (this.state.phase === "matchmaking" && this.state.queue === queue) this.set({ phase: "lobby", queue: null });
+      if (!status) this.toast("没能开始匹配，请稍后再试。");
+    }
   }
 
   async cancelMatch() {
