@@ -3,6 +3,8 @@ import { newDeckFrom, type CustomDeck } from "../game/decks";
 import type { PreconstructedDeck } from "../game/types";
 import { DeckPreview } from "./DeckPreview";
 import { TryHand } from "./TryHand";
+import { PublishDeck } from "./PublishDeck";
+import { client } from "../net/client";
 import { CopyDeckButton, DeckGrid, deckProblem, ImportDeck } from "./DeckShelf";
 
 // A copy keeps the original as it is (AUD-022); names stay within the account's 30 characters.
@@ -29,6 +31,7 @@ export function DeckLibrary({
   const [importing, setImporting] = useState(false);
   // The practice hand belongs to the deck it was opened for; picking another deck closes it.
   const [trying, setTrying] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState<string | null>(null);
   const deck = decks.find((d) => d.id === focus) ?? decks[0];
   const custom = deck && "custom" in deck;
   const problem = deckProblem(deck);
@@ -86,9 +89,15 @@ export function DeckLibrary({
                 试起手
               </button>
               <CopyDeckButton deck={deck} />
+              {custom && client.hasAccount() && (
+                <button className="btn btn--ghost" aria-expanded={publishing === deck.id} disabled={Boolean(problem)} onClick={() => setPublishing(publishing === deck.id ? null : deck.id)}>
+                  公开到广场
+                </button>
+              )}
             </div>
             {problem && <p className="warn small">这套卡组还不完整：{problem}</p>}
             {trying === deck.id && !problem && <TryHand key={deck.id} deck={deck} />}
+            {custom && publishing === deck.id && !problem && <PublishDeck key={deck.id} deck={deck as CustomDeck} onDone={() => setPublishing(null)} />}
             <DeckPreview deck={deck} />
           </div>
         )}
