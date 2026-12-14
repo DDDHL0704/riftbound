@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { client } from "../net/client";
 import { Seg } from "./Pickers";
 import { noticeDate, type Notice } from "./Notices";
+import type { PlayerMatch } from "../game/types";
 
 // The admin hub (#1086): reads answer { success, value, errorCode }, writes { accepted, status }.
 type Read<T> = { success: boolean; value?: T | null; errorCode?: string | null };
 type Write = { accepted: boolean; status: string };
 type Player = { handle: string; registeredAtUtc: string; online: boolean; banned: boolean; banReason?: string | null; inMatchRoomId?: string | null };
 type Match = { roomId: string; mode: string; players: string[]; status: string; createdAtUtc: string; eventSequence: number };
+/** Mirrors AdminBanDto (#1100): `untilUnixMs` is absent for a ban without an end. */
+type Ban = { handle: string; banned: boolean; reason?: string | null; untilUnixMs?: number | null; bannedBy?: string | null };
 type Stats = { activeMatches: number; maxActiveMatches: number; onlinePlayers: number };
 type Report = {
   id: number;
@@ -44,6 +47,14 @@ const STATUS: Record<string, string> = {
   ADMIN_ONLY: "只有管理员可以这样做。",
 };
 const said = (w: Write | null) => (w ? (STATUS[w.status] ?? `没有成功（${w.status}）。`) : "没有连上服务器。");
+
+// How long a new ban lasts, in days; 0 has no end.
+const BAN_DAYS = [
+  [0, "永久"],
+  [1, "1 天"],
+  [7, "7 天"],
+  [30, "30 天"],
+] as const;
 
 const when = (iso: string) => new Date(iso).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const MODES: Record<string, string> = { quick: "快速匹配", ranked: "排位", friend: "好友房", practice: "人机练习", sealed: "现开" };
@@ -108,6 +119,9 @@ function useList<T>(load: () => Promise<Read<T[]> | null>) {
 function Players({ onChanged }: { onChanged: () => void }) {
   const load = useCallback(() => client.admin<Read<Player[]>>("AdminListPlayers"), []);
   const { items, failed, reload } = useList(load);
+  // The player list says who is banned; the ban list adds until when.
+  const loadBans = useCallback(() => client.admin<Read<Ban[]>>("AdminListBans"), []);
+  const bans = useList(loadBans);
   const [filter, setFilter] = useState("");
   const [focus, setFocus] = useState<string | null>(null);
   const shown = (items ?? []).filter((p) => !filter || p.handle.includes(filter.trim().toLowerCase()));
@@ -136,8 +150,9 @@ function Players({ onChanged }: { onChanged: () => void }) {
         <PlayerSide
           key={player.handle}
           player={player}
+          ban={bans.items?.find((b) => b.handle === player.handle)}
           onChanged={async (handle) => {
-            await reload();
+            await Promise.all([reload(), bans.reload()]);
             if (handle) setFocus(handle);
             onChanged();
           }}
@@ -171,8 +186,9 @@ function Action({ label, placeholder, type = "text", danger, run }: { label: str
   );
 }
 
-function PlayerSide({ player, onChanged }: { player: Player; onChanged: (handle?: string) => Promise<void> }) {
+function PlayerSide({ player, ban, onChanged }: { player: Player; ban?: Ban; onChanged: (handle?: string) => Promise<void> }) {
   const [note, setNote] = useState("");
+  const [days, setDays] = useState<number>(0);
   const done = async (w: Write | null, ok: string, handle?: string) => {
     setNote(w?.accepted ? ok : said(w));
     if (w?.accepted) await onChanged(handle);
@@ -184,14 +200,32 @@ function PlayerSide({ player, onChanged }: { player: Player; onChanged: (handle?
         <p className="muted small">
           {when(player.registeredAtUtc)}注册，{player.inMatchRoomId ? `正在 ${player.inMatchRoomId} 对局` : player.online ? "在线" : "离线"}
         </p>
-        {player.banned && <p className="warn small">已封禁{player.banReason ? `：${player.banReason}` : ""}</p>}
+        {player.banned && (
+          <p className="warn small">
+            {ban?.untilUnixMs ? `封禁到 ${when(new Date(ban.untilUnixMs).toISOString())}` : "已封禁"}
+            {player.banReason ? `：${player.banReason}` : ""}
+          </p>
+        )}
       </div>
       {player.banned ? (
         <button className="btn btn--ghost btn--small" onClick={async () => done(await client.admin<Write>("AdminUnban", player.handle), "已解封。")}>
           解封
         </button>
       ) : (
-        <Action label="封号" placeholder="封号原因，玩家登录时会看到" danger run={async (reason) => done(await client.admin<Write>("AdminBan", player.handle, reason), "已封号，玩家已被请出。")} />
+        <div className="admin__ban">
+          <Seg<number> label="封禁时长" value={days} options={BAN_DAYS} onChange={setDays} />
+          <Action
+            label="封号"
+            placeholder="封号原因，玩家登录时会看到"
+            danger
+            run={async (reason) =>
+              done(
+                await client.admin<Write>("AdminBanPlayer", player.handle, reason, days ? Date.now() + days * 86_400_000 : null),
+                days ? `已封号 ${days} 天，玩家已被请出。` : "已封号，玩家已被请出。",
+              )
+            }
+          />
+        </div>
       )}
       <Action label="重置密码" placeholder="新密码" type="password" run={async (password) => done(await client.adminResetPassword(player.handle, password), "密码已重置，把新密码告诉玩家。")} />
       <Action
@@ -202,6 +236,65 @@ function PlayerSide({ player, onChanged }: { player: Player; onChanged: (handle?
           await done(await client.admin<Write>("AdminRename", player.handle, next), `已改名为 ${next}，原密码照用。`, next);
         }}
       />
+      {note && <p className="small">{note}</p>}
+      <RankedRecords handle={player.handle} />
+    </div>
+  );
+}
+
+/**
+ * The player's recent ranked games, any of which can be voided (#1100): the result comes off both records and the
+ * ladder takes back the rating it gave. A voided game stays in the list, marked.
+ */
+function RankedRecords({ handle }: { handle: string }) {
+  const [games, setGames] = useState<PlayerMatch[] | null>(null);
+  const [voiding, setVoiding] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const load = useCallback(async () => {
+    const r = await fetch(`${client.getState().server.replace(/\/$/, "")}/players/${encodeURIComponent(handle)}/matches?limit=20`).catch(() => null);
+    const all = r?.ok ? ((await r.json()) as PlayerMatch[]) : [];
+    setGames(all.filter((m) => m.mode === "ranked"));
+  }, [handle]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  if (!games?.length) return null;
+  return (
+    <div className="admin__games">
+      <h3>排位战绩</h3>
+      <ul className="admin__rows" aria-label="排位战绩">
+        {games.map((m) => (
+          <li key={m.roomId}>
+            <button
+              className={m.roomId === voiding ? "is-on" : ""}
+              aria-pressed={m.roomId === voiding}
+              disabled={m.voided}
+              onClick={() => (setVoiding(m.roomId === voiding ? null : m.roomId), setNote(""))}
+            >
+              <strong>
+                {m.won ? "胜" : "负"} {m.opponent ?? "—"}
+              </strong>
+              <span className="muted">{m.voided ? "已作废" : m.ratingDelta != null ? (m.ratingDelta > 0 ? `+${m.ratingDelta}` : m.ratingDelta) : ""}</span>
+              <span className="muted">{when(m.finishedAtUtc)}</span>
+            </button>
+            {m.roomId === voiding && (
+              <Action
+                label="作废这局"
+                placeholder="作废原因"
+                danger
+                run={async (reason) => {
+                  const r = await client.admin<Read<unknown>>("AdminVoidMatch", m.roomId, reason);
+                  if (r?.success) {
+                    setVoiding(null);
+                    setNote(`已作废 ${m.roomId}，双方战绩和积分已退回。`);
+                    await load();
+                  } else setNote(r ? (r.errorCode === "MATCH_NOT_FOUND" ? "找不到这局，可能已经作废过。" : `没有成功（${r.errorCode ?? "未知原因"}）。`) : "没有连上服务器。");
+                }}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
       {note && <p className="small">{note}</p>}
     </div>
   );

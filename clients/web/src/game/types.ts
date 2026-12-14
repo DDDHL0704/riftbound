@@ -455,6 +455,10 @@ export type PlayerMatch = {
   opponentLegendCardNo: string | null;
   won: boolean;
   ratingDelta: number | null;
+  /** Ranked only (#1099, #1100): how the game ended when the clock decided it, why it moved no rating, and whether an admin voided it. */
+  finishReason?: string | null;
+  ratingSuppressedReason?: string | null;
+  voided?: boolean;
 };
 export type PlayerLegend = { legendCardNo: string; matches: number; wins: number; winRate: number };
 /** The hub's Rating message: this player's change from the ranked game that just ended. */
