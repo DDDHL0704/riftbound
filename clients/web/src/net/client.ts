@@ -6,10 +6,13 @@ import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
 import type {
+  AccountDeck,
+  AccountDecks,
   CommandReceipt,
   GameEvent,
   PlayCostQuote,
   PlayerSession,
+  PreconstructedDeck,
   Prompt,
   PublicMatch,
   SealedPackChoice,
@@ -18,6 +21,7 @@ import type {
   Snapshot,
   UnfinishedMatch,
   RatingChange,
+  SaveDecksResult,
 } from "../game/types";
 import { checkForUpdate } from "./version";
 
@@ -229,6 +233,7 @@ export function readableError(code: string | undefined, message: string | undefi
 export class GameClient {
   private connection: signalR.HubConnection | null = null;
   private listeners = new Set<() => void>();
+  private signedInListeners = new Set<() => void>();
   private pingListeners = new Set<(ping: TablePing) => void>();
   private key = "";
   private method: SignInMethod = "Authenticate";
@@ -465,6 +470,7 @@ export class GameClient {
       if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method))) return;
       // Presence and chat sent while the connection was down are gone; read both again.
       void this.refreshLobby();
+      this.signedInListeners.forEach((fn) => fn());
       const resume = loadSaved(this.ns);
       if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) {
         await connection.invoke("Reconnect", resume.roomId, this.state.handle, resume.reconnectToken);
@@ -487,6 +493,7 @@ export class GameClient {
     // A tab can come back from the browser's cache holding an older page than the server's.
     void checkForUpdate();
     void this.refreshLobby();
+    this.signedInListeners.forEach((fn) => fn());
 
     if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
       this.set({ phase: "room", roomId: saved.roomId });
@@ -666,6 +673,29 @@ export class GameClient {
     }
   }
 
+  /** Runs after every successful sign-in, including the one after a reconnect. */
+  onSignedIn(fn: () => void) {
+    this.signedInListeners.add(fn);
+  }
+
+  /** Who the decks on this connection belong to: the account and its server. */
+  deckOwner() {
+    return this.connection && this.state.handle ? `${this.state.handle}@${this.state.server.replace(/\/$/, "")}` : null;
+  }
+
+  /** The account's stored decks (#1096); a connection without an account answers with ACCOUNT_REQUIRED. Null when the call fails. */
+  listMyDecks() {
+    return this.connection?.invoke<AccountDecks>("ListMyDecks").catch(() => null) ?? Promise.resolve(null);
+  }
+
+  saveAccountDecks(decks: AccountDeck[]) {
+    return this.connection?.invoke<SaveDecksResult>("SaveDecks", decks).catch(() => null) ?? Promise.resolve(null);
+  }
+
+  deleteAccountDeck(id: string) {
+    return this.connection?.invoke<{ accepted: boolean; errorCode?: string | null }>("DeleteDeck", id).catch(() => null) ?? Promise.resolve(null);
+  }
+
   /** Takes a published deck off the plaza (#1107); only its author or an admin may. */
   withdrawDeck(publishedId: string) {
     return this.connection?.invoke<{ accepted: boolean; message?: string | null }>("WithdrawDeck", publishedId).catch(() => null) ?? Promise.resolve(null);
@@ -677,15 +707,36 @@ export class GameClient {
     );
   }
 
-  async quickMatch() {
-    this.set({ phase: "matchmaking", queue: "quick" });
-    await this.connection!.invoke("EnqueueMatchmaking", this.state.handle);
+  quickMatch(deck: PreconstructedDeck) {
+    return this.enqueue("quick", deck);
   }
 
   /** Joins the ranked queue (#1076): the server pairs ratings close to each other first, then anyone after 30 s. */
-  async rankedMatch() {
-    this.set({ phase: "matchmaking", queue: "ranked" });
-    await this.connection!.invoke("EnqueueRankedMatchmaking", this.state.handle);
+  rankedMatch(deck: PreconstructedDeck) {
+    return this.enqueue("ranked", deck);
+  }
+
+  /**
+   * Queues with the deck chosen in the lobby (#1096): the server checks it on entry and seats the matched room with
+   * it, so the room only asks to ready. A refusal arrives as an Error event, which already says why.
+   */
+  private async enqueue(queue: "quick" | "ranked", deck: PreconstructedDeck) {
+    this.set({ phase: "matchmaking", queue });
+    const status = await this.connection!
+      .invoke<{ state: string }>(queue === "ranked" ? "EnqueueRankedMatchmaking" : "EnqueueMatchmaking", this.state.handle, {
+        legendCardNo: deck.legendCardNo,
+        championCardNo: deck.championCardNo,
+        mainDeck: deck.mainDeck,
+        runeDeck: deck.runeDeck,
+        battlefields: deck.battlefields,
+        ...(deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: deck.additionalLegendCardNos } : {}),
+        ...(deck.sideboard?.length ? { sideboard: deck.sideboard } : {}),
+      })
+      .catch(() => null);
+    if (status?.state === "REJECTED" || !status) {
+      if (this.state.phase === "matchmaking" && this.state.queue === queue) this.set({ phase: "lobby", queue: null });
+      if (!status) this.toast("没能开始匹配，请稍后再试。");
+    }
   }
 
   async cancelMatch() {
