@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using System.Threading.RateLimiting;
@@ -131,9 +132,10 @@ public sealed class AntiCheatRateLimiterTests
         clock.Advance(TimeSpan.FromSeconds(1));
         Assert.True(sustained.TryHubMethod("busy", "192.0.2.9", "JoinRoom").Disconnect);
 
-        var defaultWindows = CreateLimiter(clock, disconnectAfter: TimeSpan.FromSeconds(60));
+        var defaultWindows = new InMemoryAntiCheatRateLimiter(clock,
+            AntiCheatRateLimitSettings.From(new ConfigurationBuilder().Build()));
         var sustainedDisconnect = false;
-        for (var call = 0; call < 61 * 20; call++)
+        for (var call = 0; call < 61 * 40; call++)
         {
             var decision = defaultWindows.TryHubMethod("minute", "192.0.2.10", "JoinRoom");
             if (decision.Disconnect)
@@ -141,9 +143,34 @@ public sealed class AntiCheatRateLimiterTests
                 sustainedDisconnect = true;
                 break;
             }
-            clock.Advance(TimeSpan.FromMilliseconds(50));
+            clock.Advance(TimeSpan.FromMilliseconds(25));
         }
         Assert.True(sustainedDisconnect);
+    }
+
+    [Fact]
+    public void DefaultHubQuotaAllowsTwentyCallsPerSecondAndOneHundredPerTenSeconds()
+    {
+        var clock = new RateLimitClock();
+        var settings = AntiCheatRateLimitSettings.From(new ConfigurationBuilder().Build());
+        var limits = new InMemoryAntiCheatRateLimiter(clock, settings);
+        const string ip = "192.0.2.1";
+
+        // Five full one-second bursts use the rolling quota.
+        for (var second = 0; second < 5; second++)
+        {
+            for (var call = 0; call < 20; call++)
+                Assert.True(limits.TryHubMethod("lobby", ip, "ListOnlinePlayers").Allowed);
+            if (second == 0)
+                Assert.Equal(new HubRateLimitDecision(false, 1, false),
+                    limits.TryHubMethod("lobby", ip, "ListOnlinePlayers"));
+            clock.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        Assert.Equal(new HubRateLimitDecision(false, 5, false),
+            limits.TryHubMethod("lobby", ip, "ListOnlinePlayers"));
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.True(limits.TryHubMethod("lobby", ip, "ListOnlinePlayers").Allowed);
     }
 
     [Fact]
@@ -154,13 +181,13 @@ public sealed class AntiCheatRateLimiterTests
 
         var burstAllowed = 0;
         var burstRejected = 0;
-        for (var burstCall = 0; burstCall < 15; burstCall++)
+        for (var burstCall = 0; burstCall < 25; burstCall++)
         {
             var burst = limits.TryHubMethod("bursts", "192.0.2.11", "JoinRoom");
             if (burst.Allowed) burstAllowed++;
             else burstRejected++;
         }
-        Assert.Equal(10, burstAllowed);
+        Assert.Equal(20, burstAllowed);
         Assert.Equal(5, burstRejected);
 
         var disconnected = false;
@@ -184,7 +211,7 @@ public sealed class AntiCheatRateLimiterTests
         for (var burstIndex = 0; burstIndex < 12; burstIndex++)
         {
             HubRateLimitDecision? rejected = null;
-            for (var call = 0; call < 11; call++)
+            for (var call = 0; call < 21; call++)
             {
                 var decision = limits.TryHubMethod("intermittent", "192.0.2.12", "JoinRoom");
                 if (!decision.Allowed) rejected = decision;
@@ -423,7 +450,7 @@ public sealed class AntiCheatRateLimiterTests
         int accountFailures = 5, int ipFailures = 20,
         int registrationsPerHour = 3, int registrationsPerDay = 10,
         int hubConnectionsPerMinute = 30,
-        int hubMethodsPerSecond = 10, int hubMethodsPerTenSeconds = 50,
+        int hubMethodsPerSecond = 20, int hubMethodsPerTenSeconds = 100,
         TimeSpan? disconnectAfter = null, TimeSpan? hubMethodWindow = null) => new(clock,
         Settings(accountFailures, ipFailures, registrationsPerHour, registrationsPerDay,
             hubConnectionsPerMinute, hubMethodsPerSecond, hubMethodsPerTenSeconds, disconnectAfter,
@@ -432,7 +459,7 @@ public sealed class AntiCheatRateLimiterTests
 
     private static AntiCheatRateLimitSettings Settings(int accountFailures = 5, int ipFailures = 20,
         int registrationsPerHour = 3, int registrationsPerDay = 10, int hubConnectionsPerMinute = 30,
-        int hubMethodsPerSecond = 10, int hubMethodsPerTenSeconds = 50, TimeSpan? disconnectAfter = null,
+        int hubMethodsPerSecond = 20, int hubMethodsPerTenSeconds = 100, TimeSpan? disconnectAfter = null,
         int publicRequestsPerMinute = 120, TimeSpan? hubMethodWindow = null,
         TimeSpan? publicRequestWindow = null) => new(
         accountFailures, ipFailures, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15),
@@ -442,7 +469,7 @@ public sealed class AntiCheatRateLimiterTests
         publicRequestsPerMinute, publicRequestWindow ?? TimeSpan.FromMinutes(1));
 
     private static async Task<(WebApplication App, string Address)> StartSignalRRateLimitAppAsync(
-        int hubConnectionsPerMinute, int hubMethodsPerSecond = 10, int hubMethodsPerTenSeconds = 50)
+        int hubConnectionsPerMinute, int hubMethodsPerSecond = 20, int hubMethodsPerTenSeconds = 100)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));

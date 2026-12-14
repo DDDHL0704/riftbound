@@ -32,8 +32,8 @@ public sealed partial class GameHubJoinTests
         var limits = new InMemoryAntiCheatRateLimiter(clock, new AntiCheatRateLimitSettings(
             1, 20, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15),
             3, 10, TimeSpan.FromHours(1), TimeSpan.FromDays(1),
-            30, TimeSpan.FromMinutes(1), 10, TimeSpan.FromSeconds(1),
-            50, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1),
+            30, TimeSpan.FromMinutes(1), 20, TimeSpan.FromSeconds(1),
+            100, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1),
             120, TimeSpan.FromMinutes(1)), NullLogger<InMemoryAntiCheatRateLimiter>.Instance);
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice-connection", registry,
@@ -61,8 +61,8 @@ public sealed partial class GameHubJoinTests
         var limits = new InMemoryAntiCheatRateLimiter(clock, new AntiCheatRateLimitSettings(
             5, 20, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15),
             1, 10, TimeSpan.FromHours(1), TimeSpan.FromDays(1),
-            30, TimeSpan.FromMinutes(1), 10, TimeSpan.FromSeconds(1),
-            50, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1),
+            30, TimeSpan.FromMinutes(1), 20, TimeSpan.FromSeconds(1),
+            100, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1),
             120, TimeSpan.FromMinutes(1)), NullLogger<InMemoryAntiCheatRateLimiter>.Instance);
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var first = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "first", registry,
@@ -672,10 +672,10 @@ public sealed partial class GameHubJoinTests
     }
 
     private static AntiCheatRateLimitSettings RateLimitSettings(int registrationsPerHour = 3,
-        int hubMethodsPerSecond = 10) => new(
+        int hubMethodsPerSecond = 20) => new(
         5, 20, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15),
         registrationsPerHour, 10, TimeSpan.FromHours(1), TimeSpan.FromDays(1),
         30, TimeSpan.FromMinutes(1), hubMethodsPerSecond, TimeSpan.FromSeconds(1),
-        50, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1),
+        100, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1),
         120, TimeSpan.FromMinutes(1));
 }
