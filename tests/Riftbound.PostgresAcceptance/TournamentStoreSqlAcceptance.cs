@@ -11,6 +11,7 @@ internal static class TournamentStoreSqlAcceptance
         var suffix = Guid.NewGuid().ToString("N")[..12];
         var handles = Enumerable.Range(0, 6).Select(index => $"tour-{suffix}-{index}").ToArray();
         var renamed = $"tour-{suffix}-renamed";
+        var renamedOrganizer = $"tour-{suffix}-host";
         var postgres = new PostgresTournamentStore(dataSource);
         var identities = new PostgresPlayerIdentityStore(dataSource);
         var service = new TournamentService(postgres, identities, new PostgresAccountDeckStore(dataSource), TimeProvider.System);
@@ -45,6 +46,8 @@ internal static class TournamentStoreSqlAcceptance
                 "Round one did not survive storage.");
             Require(await identities.RenameAsync(handles[1], renamed, default) == PlayerIdentityStatus.Verified,
                 "Account rename did not migrate the tournament entry.");
+            Require(await identities.RenameAsync(handles[0], renamedOrganizer, default) == PlayerIdentityStatus.Verified,
+                "Account rename did not migrate the organizer.");
             Require(await postgres.FindActiveTournamentAsync(renamed, default) == first
                 && await postgres.FindActiveTournamentAsync(handles[1], default) is null, "Rename failed to move membership.");
 
@@ -55,8 +58,8 @@ internal static class TournamentStoreSqlAcceptance
             // Use fresh store instances and connections for the same tournament.
             var reopened = new PostgresTournamentStore(dataSource);
             var afterRestart = (await reopened.FindAsync(first, default))!;
-            Require(afterRestart.Rooms.Single() == room && afterRestart.Entries.Any(entry => entry.Handle == renamed),
-                "Restart lost a room reservation or the renamed entrant.");
+            Require(afterRestart.Rooms.Single() == room && afterRestart.Entries.Any(entry => entry.Handle == renamed)
+                && afterRestart.Organizer == renamedOrganizer, "Restart lost a room reservation or a renamed account.");
             var recoveredService = new TournamentService(reopened, identities, new PostgresAccountDeckStore(dataSource), TimeProvider.System);
             var a = afterRestart.Pairings[0];
             var b = afterRestart.Pairings[1];
@@ -119,7 +122,7 @@ internal static class TournamentStoreSqlAcceptance
                 delete from player_identity where handle = any(@handles);
                 """);
             cleanup.Parameters.AddWithValue("tournaments", tournamentIds.ToArray());
-            cleanup.Parameters.AddWithValue("handles", handles.Append(renamed).ToArray());
+            cleanup.Parameters.AddWithValue("handles", handles.Append(renamed).Append(renamedOrganizer).ToArray());
             await cleanup.ExecuteNonQueryAsync();
         }
     }

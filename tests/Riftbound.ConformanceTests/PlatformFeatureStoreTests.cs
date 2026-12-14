@@ -97,15 +97,16 @@ public sealed class PlatformFeatureStoreTests
     }
 
     [Fact]
-    public void PlayerNameColumnsInSqlMigrationsAreCoveredByRenameStatements()
+    public void PlayerNameColumnsInSqlMigrationsAreCoveredByAccountRename()
     {
         var root = FindRepositoryRoot();
         var sqlDirectory = Path.Combine(root, "src", "Riftbound.Persistence", "Sql");
         var migrations = Directory.GetFiles(sqlDirectory, "*.sql");
-        // Current names use player_id, handle, winner_player_id, reporter or resolved_by.
+        // Account names may live in identity foreign keys or columns explicitly moved by the rename transaction.
         // replay_player_id and key_salt_handle preserve the original replay input and PBKDF2 salt.
-        const string playerColumn = @"(player_id|handle|account_handle|winner_player_id|reporter|resolved_by)";
+        const string playerColumn = @"(player_id|handle|account_handle|organizer_handle|winner_player_id|reporter|resolved_by)";
         var playerNameColumns = new HashSet<string>(StringComparer.Ordinal);
+        var cascadedColumns = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in migrations)
         {
             var sql = File.ReadAllText(path);
@@ -113,8 +114,13 @@ public sealed class PlatformFeatureStoreTests
                 @"(?is)create\s+table\s+if\s+not\s+exists\s+(\w+)\s*\((.*?)\n\);"))
             {
                 var tableName = table.Groups[1].Value.ToLowerInvariant();
-                foreach (Match column in Regex.Matches(table.Groups[2].Value, $@"(?im)^\s*{playerColumn}\s+\w+"))
-                    playerNameColumns.Add($"{tableName}.{column.Groups[1].Value.ToLowerInvariant()}");
+                foreach (Match column in Regex.Matches(table.Groups[2].Value, $@"(?im)^\s*{playerColumn}\s+\w+[^\r\n]*"))
+                {
+                    var qualified = $"{tableName}.{column.Groups[1].Value.ToLowerInvariant()}";
+                    playerNameColumns.Add(qualified);
+                    if (Regex.IsMatch(column.Value, @"(?i)references\s+player_identity\(handle\)\s+on\s+update\s+cascade\b"))
+                        cascadedColumns.Add(qualified);
+                }
             }
 
             foreach (Match table in Regex.Matches(sql, @"(?is)alter\s+table\s+(?:if\s+exists\s+)?(\w+)\s+(.*?);"))
@@ -133,7 +139,8 @@ public sealed class PlatformFeatureStoreTests
             "issue_reports.reporter", "issue_reports.resolved_by", "ladder_standings.player_id",
             "match_players.player_id", "match_result_players.player_id", "match_results.winner_player_id",
             "matches.winner_player_id", "player_avatars.player_id", "player_identity.handle",
-            "published_decks.account_handle", "snapshots.player_id"
+            "published_decks.account_handle", "snapshots.player_id",
+            "tournament_entries.account_handle", "tournaments.organizer_handle"
         };
         Assert.Equal(expectedColumns.Order(StringComparer.Ordinal), playerNameColumns.Order(StringComparer.Ordinal));
 
@@ -149,7 +156,8 @@ public sealed class PlatformFeatureStoreTests
                 @"(?i)\b(\w+)\s*=\s*(?:(?:least|greatest)\(\s*)?@new\b(?!\s*::)"))
                 updatedColumns.Add($"{table}.{assignment.Groups[1].Value}");
         }
-        Assert.Equal(expectedColumns.Order(StringComparer.Ordinal), updatedColumns.Order(StringComparer.Ordinal));
+        Assert.Equal(expectedColumns.Order(StringComparer.Ordinal),
+            updatedColumns.Union(cascadedColumns, StringComparer.Ordinal).Order(StringComparer.Ordinal));
     }
 
     private static string FindRepositoryRoot()
