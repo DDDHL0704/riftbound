@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { client, type ClientState, type Friend, type IncomingInvite, type OnlinePlayer } from "../net/client";
 import { openingTag, type OpeningRule } from "../game/opening";
 import { cue } from "../game/sound";
@@ -357,6 +357,13 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
     void client.respondInvite(invite.inviteId, accept);
   };
   const rules = [openingTag(invite.options.openingRule) ?? "标准开局", invite.options.bestOf === 3 ? "三局两胜" : "单局"].join("，");
+  // A keyboard player lands on 接受 when the invitation arrives, unless they are typing somewhere (P1-14).
+  const accept = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const at = document.activeElement;
+    const typing = at instanceof HTMLElement && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName));
+    if (!typing) accept.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <div className="invite" role="alertdialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-rules`}>
       <Avatar cardNo={sender?.avatarCardNo} name={invite.from} size={44} />
@@ -368,7 +375,7 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
         </span>
       </div>
       <div className="invite__actions">
-        <button className="btn btn--primary" disabled={answering} onClick={() => answer(true)}>
+        <button ref={accept} className="btn btn--primary" disabled={answering} onClick={() => answer(true)}>
           接受
         </button>
         <button className="btn btn--ghost" disabled={answering} onClick={() => answer(false)}>

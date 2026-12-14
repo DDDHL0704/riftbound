@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogFocus } from "./useDialogFocus";
 import { client } from "../net/client";
 import { cardInfo, cardName, useCards } from "../game/cards";
 import type { Ladder, PlayerLegend, PlayerMatch, PlayerProfile } from "../game/types";
@@ -141,9 +142,11 @@ export function ProfileSheet({
     }
   };
   const s = profile?.season;
+  const sheet = useRef<HTMLDivElement>(null);
+  useDialogFocus(sheet);
 
   return (
-    <div className="profile" role="dialog" aria-modal aria-label={`${handle} 的资料`} onClick={onClose}>
+    <div ref={sheet} className="profile" role="dialog" aria-modal aria-label={`${handle} 的资料`} onClick={onClose}>
       <div className="profile__box" onClick={(e) => e.stopPropagation()}>
         <header className="profile__head">
           {own ? (
