@@ -34,6 +34,11 @@ function read(): Record<string, Entry> {
   }
 }
 
+// Other tabs keep the same entries; each change here starts from the stored map (AUD-019).
+window.addEventListener("storage", (e) => {
+  if (e.key === KEY || e.key === null) entries = read();
+});
+
 function persist() {
   try {
     localStorage.setItem(KEY, JSON.stringify(entries));
@@ -99,6 +104,7 @@ async function sync() {
   // A connection without an account (or an older server) keeps its decks to this browser.
   if (!listed || listed.errorCode || client.deckOwner() !== owner) return;
   syncedOwner = owner;
+  entries = read();
 
   const remote = new Map(listed.decks.map((d) => [d.id, d]));
   const next: CustomDeck[] = [];
@@ -165,6 +171,7 @@ async function store(owner: string, list: CustomDeck[]) {
         if (client.deckOwner() !== owner || !one) return;
         if (one.accepted) stored(owner, one.decks, [deck]);
         else {
+          entries = read();
           entries[deck.id] = { by: owner, at: 0, rejected: true };
           refused.push(`“${deck.name}”${one.message ? `：${readable(one.message)}` : ""}`);
         }
@@ -192,6 +199,7 @@ const FIELDS: Record<string, string> = {
 const readable = (message: string) => message.replace(/\b(\w+) (?=中有|不能|至多|最多)/g, (all, field: string) => FIELDS[field] ?? all).replace(/。$/, "");
 
 function stored(owner: string, all: AccountDeck[], sent: CustomDeck[]) {
+  entries = read();
   const saved = new Map(all.map((d) => [d.id, d]));
   for (const deck of sent) {
     const now = currentDecks().find((d) => d.id === deck.id);
@@ -205,6 +213,7 @@ function stored(owner: string, all: AccountDeck[], sent: CustomDeck[]) {
 async function remove(owner: string, id: string) {
   const result = await client.deleteAccountDeck(id);
   if (result?.accepted && client.deckOwner() === owner) {
+    entries = read();
     delete entries[id];
     persist();
   }
