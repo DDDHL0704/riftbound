@@ -26,6 +26,7 @@
 }
 
 .side {
+  container: side / inline-size;
   display: grid;
   /* The runes overlap to fit, so their column gives way to the legend and champion buttons. */
   grid-template-columns: auto minmax(160px, 1fr) fit-content(24%) auto;
@@ -74,6 +75,30 @@
   cursor: pointer;
   box-shadow: 0 0 14px rgba(240, 181, 74, 0.25);
   transition: transform 0.15s var(--ease-out);
+}
+/* Side by side, two heroes with actions need about 300px, which a narrow side cannot spare: the buttons
+   then overflowed into the base, and a click there landed on the base instead (AUD-050). Below this width
+   each hero's actions sit under its card. */
+@container side (max-width: 860px) {
+  /* The hero column keeps its content's width here; the base, whose units overlap to fit, gives way. */
+  .side .heroes {
+    min-width: auto;
+  }
+  /* .side raises these over the narrow-window flex-basis (rail.css), which in a column would set the height. */
+  .side .hero {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .side .hero__acts {
+    flex: none;
+    min-width: 0;
+    /* Wide enough for an ability name in two lines. */
+    width: max(var(--hero-w), 104px);
+  }
+  .side .hero__act {
+    padding: 4px 8px;
+  }
 }
 .hero__act:hover {
   transform: translateY(-1px);

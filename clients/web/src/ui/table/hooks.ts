@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
 import { cue, wantAmbience } from "../../game/sound";
@@ -321,4 +321,38 @@ export function useFullscreen() {
     else void document.documentElement.requestFullscreen?.().catch(() => {});
   };
   return { supported: Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen), on, toggle };
+}
+
+/**
+ * How far apart the hand's cards sit when the fanned hand would not fit its row; null while it fits.
+ *
+ * The fan needs the cards' own width at the default overlap plus how far the outer cards swing out. When
+ * that is wider than the row, the hand lies flat and the cards close up just enough to fit, keeping 16px
+ * at each end for the lifted card (AUD-053). Measured from the row, which the board keeps to its column.
+ */
+export function useHandFit(ref: RefObject<HTMLElement | null>, count: number): number | null {
+  const [step, setStep] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      const slot = el.querySelector<HTMLElement>(".card-slot--hand");
+      let next: number | null = null;
+      if (slot && count > 1) {
+        const w = slot.offsetWidth;
+        const room = el.clientWidth - 32;
+        const loose = w * 0.84;
+        // The table's fan: the outermost card is turned this far about a point well below the hand.
+        const turn = (((count - 1) / 2) * Math.min(5, 40 / count) * Math.PI) / 180;
+        const fanned = w + (count - 1) * loose + 2 * 1.2 * slot.offsetHeight * Math.sin(turn);
+        if (fanned > room) next = Math.max(0, Math.min(loose, (room - w) / (count - 1)));
+      }
+      setStep((prev) => (prev === next || (prev !== null && next !== null && Math.abs(prev - next) < 0.5) ? prev : next));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, count]);
+  return step;
 }
