@@ -4,7 +4,8 @@ namespace Riftbound.Engine;
 
 public sealed class RankedMatchmakingQueue(
     IMatchSessionRegistry sessions, ILadderStore ladder, TimeProvider clock,
-    Func<string>? roomIdFactory = null, Func<bool>? canCreateSession = null) : IMatchmakingQueue
+    Func<string>? roomIdFactory = null, Func<bool>? canCreateSession = null,
+    PlayerConnections? playerConnections = null) : IMatchmakingQueue
 {
     private sealed class Entry(string playerId, DateTimeOffset queuedAt, string season, int rating, MatchmakingDeckDto? deck) : MatchmakingQueueEntry(playerId, deck)
     {
@@ -34,11 +35,13 @@ public sealed class RankedMatchmakingQueue(
                 if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
                 if (await sessions.FindActiveRoomForPlayerAsync(playerId, cancellationToken).ConfigureAwait(false) is not null)
                     return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.PlayerBusy, Message: "请先离开当前房间。");
+                if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
                 lock (gate)
                 {
+                    if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
                     if (waiting.Find(item => item.PlayerId == playerId) is { } existing)
                     {
-                        existing.AddWaitingConnection(connectionId);
+                        existing.AddWaitingConnection(connectionId, cancellationToken);
                         return existing.Current;
                     }
                 }
@@ -53,7 +56,8 @@ public sealed class RankedMatchmakingQueue(
                 entry = new Entry(playerId, now, season, standing.Rating, deck);
                 lock (gate)
                 {
-                    entry.AddWaitingConnection(connectionId);
+                    if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
+                    entry.AddWaitingConnection(connectionId, cancellationToken);
                     waiting.Add(entry);
                 }
                 if (apply is not null) await apply(entry.Current, null).ConfigureAwait(false);
@@ -97,26 +101,31 @@ public sealed class RankedMatchmakingQueue(
         return result;
     }
 
-    public async ValueTask LeaveAsync(string playerId, string connectionId, CancellationToken cancellationToken,
-        Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null)
+    public bool LeaveWaitingConnection(string playerId, string connectionId)
     {
         playerId = PlayerIdentityService.NormalizeHandle(playerId);
-        using var account = await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
-        MatchmakingQueueResult? result = null;
         lock (gate)
         {
             if (waiting.Find(entry => entry.PlayerId == playerId) is not { } entry
-                || !entry.RemoveWaitingConnection(connectionId)) return;
-            if (!entry.HasWaitingConnections)
-            {
-                waiting.Remove(entry);
-                result = new(MatchmakingStates.Idle, playerId);
-                entry.Complete(result);
-            }
-        }
+                || !entry.RemoveWaitingConnection(connectionId) || entry.HasWaitingConnections)
+                return false;
 
-        if (result is not null && apply is not null)
-            await apply(result, null).ConfigureAwait(false);
+            waiting.Remove(entry);
+            entry.Complete(new(MatchmakingStates.Idle, playerId));
+            return true;
+        }
+    }
+
+    public ValueTask LeaveAsync(string playerId, string connectionId, CancellationToken cancellationToken,
+        Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null) =>
+        LeaveAsyncCompat(playerId, connectionId, cancellationToken, apply);
+
+    private async ValueTask LeaveAsyncCompat(string playerId, string connectionId, CancellationToken cancellationToken,
+        Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply)
+    {
+        using var account = await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
+        if (LeaveWaitingConnection(playerId, connectionId) && apply is not null)
+            await apply(new(MatchmakingStates.Idle, PlayerIdentityService.NormalizeHandle(playerId)), null).ConfigureAwait(false);
     }
 
     public void ForgetWaiting(string playerId) => RemoveWaiting(playerId, MatchmakingStates.Idle);
@@ -181,13 +190,43 @@ public sealed class RankedMatchmakingQueue(
         {
             using var accounts = sessions.AccountOperations.TryBegin(player.PlayerId, opponent.PlayerId);
             if (accounts is null) continue;
+            bool playerOffline;
+            bool opponentOffline;
             lock (gate)
+            {
                 if (!waiting.Contains(player) || !waiting.Contains(opponent)) continue;
+                // The transport may cancel a waiting page before the Hub runs disconnect cleanup.
+                playerOffline = !player.HasLiveWaitingConnections || playerConnections?.IsConnected(player.PlayerId) == false;
+                opponentOffline = !opponent.HasLiveWaitingConnections || playerConnections?.IsConnected(opponent.PlayerId) == false;
+            }
+
+            if (playerOffline || opponentOffline)
+            {
+                var playerIdle = playerOffline ? RemoveWaiting(player.PlayerId, MatchmakingStates.Idle) : null;
+                var opponentIdle = opponentOffline ? RemoveWaiting(opponent.PlayerId, MatchmakingStates.Idle) : null;
+                if (apply is not null && playerIdle is not null) await apply(playerIdle, null).ConfigureAwait(false);
+                if (apply is not null && opponentIdle is not null) await apply(opponentIdle, null).ConfigureAwait(false);
+                if (playerOffline) return null;
+                continue;
+            }
 
             try
             {
                 var roomId = (roomIdFactory?.Invoke() ?? RoomCodeGenerator.NewRoomId()).Trim().ToUpperInvariant();
                 using var room = await sessions.RoomOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
+                var playerDisconnected = !player.HasLiveWaitingConnections
+                    || playerConnections?.IsConnected(player.PlayerId) == false;
+                var opponentDisconnected = !opponent.HasLiveWaitingConnections
+                    || playerConnections?.IsConnected(opponent.PlayerId) == false;
+                if (playerDisconnected || opponentDisconnected)
+                {
+                    var removedPlayer = playerDisconnected ? RemoveWaiting(player.PlayerId, MatchmakingStates.Idle) : null;
+                    var removedOpponent = opponentDisconnected ? RemoveWaiting(opponent.PlayerId, MatchmakingStates.Idle) : null;
+                    if (apply is not null && removedPlayer is not null) await apply(removedPlayer, null).ConfigureAwait(false);
+                    if (apply is not null && removedOpponent is not null) await apply(removedOpponent, null).ConfigureAwait(false);
+                    if (playerDisconnected) return null;
+                    continue;
+                }
                 var options = MatchSessionOptions.ForRanked(opponent.PlayerId, player.PlayerId) with
                 {
                     MatchmakingDecks = player.DecksWith(opponent)

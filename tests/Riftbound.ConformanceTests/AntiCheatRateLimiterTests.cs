@@ -176,6 +176,27 @@ public sealed class AntiCheatRateLimiterTests
     }
 
     [Fact]
+    public void RejectionsSeparatedByMoreThanTheDefaultWindowStartNewExcessPeriods()
+    {
+        var clock = new RateLimitClock();
+        var limits = CreateLimiter(clock);
+
+        for (var burstIndex = 0; burstIndex < 12; burstIndex++)
+        {
+            HubRateLimitDecision? rejected = null;
+            for (var call = 0; call < 11; call++)
+            {
+                var decision = limits.TryHubMethod("intermittent", "192.0.2.12", "JoinRoom");
+                if (!decision.Allowed) rejected = decision;
+            }
+
+            Assert.NotNull(rejected);
+            Assert.False(rejected.Value.Disconnect);
+            clock.Advance(TimeSpan.FromSeconds(11));
+        }
+    }
+
+    [Fact]
     public void PublicHttpLimiterReturnsLeasesAtTheConfiguredPerIpThreshold()
     {
         var settings = Settings(publicRequestsPerMinute: 2);

@@ -729,30 +729,41 @@ public sealed partial class GameHub(
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        string? playerId;
-        string? account;
-        using (await EnterSocialLobbyAsync(CancellationToken.None))
+        // Read the bound handle even when the transport has already been revoked.
+        if (Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var bound) && bound is string handle)
         {
-            account = AccountHandle;
-            playerId = playerConnections?.Disconnect(Context.ConnectionId);
-            if (socialLobby is not null && account is not null)
-                await socialLobby.DisconnectAsync(account, Context.ConnectionId, Clients);
+            var registeredHandle = Context.Items.TryGetValue(RegisteredAccountItemKey, out var account) ? account as string : null;
+            using (await PlayerOperations.BeginAsync(CancellationToken.None, handle))
+                await DisconnectFromQueuesAsync(handle, registeredHandle);
+
+            if (registeredHandle is not null && socialLobby is not null)
+            {
+                using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
+                await socialLobby.DisconnectAsync(registeredHandle, Context.ConnectionId, Clients);
+            }
         }
-        var queuePlayer = playerId ?? account;
-        if (queuePlayer is not null && matchmakingQueue is not null)
-            await matchmakingQueue.LeaveAsync(queuePlayer, Context.ConnectionId, CancellationToken.None,
-                socialLobby is null ? null : (result, room) => ApplyQueueLeaveAsync(result, room, ranked: false));
-        if (queuePlayer is not null && rankedQueue is not null)
-            await rankedQueue.LeaveAsync(queuePlayer, Context.ConnectionId, CancellationToken.None,
-                socialLobby is null ? null : (result, room) => ApplyQueueLeaveAsync(result, room, ranked: true));
         await base.OnDisconnectedAsync(exception);
     }
 
-    private async ValueTask ApplyQueueLeaveAsync(MatchmakingQueueResult result, IMatchSession? room, bool ranked)
+    // The account lock covers both queue removals before lobby changes or pushes can yield.
+    private async ValueTask DisconnectFromQueuesAsync(string handle, string? registeredHandle)
     {
-        if (socialLobby is null) return;
-        await socialLobby.ApplyMatchmakingAsync(result, ranked, room);
-        await socialLobby.PublishMatchmakingAsync(result, Clients);
+        playerConnections?.Disconnect(Context.ConnectionId);
+        var lastConnection = playerConnections?.IsConnected(handle) == false;
+        var quickIdle = matchmakingQueue?.LeaveWaitingConnection(handle, Context.ConnectionId) == true;
+        var rankedIdle = rankedQueue?.LeaveWaitingConnection(handle, Context.ConnectionId) == true;
+        if (lastConnection)
+            ForgetQueues(handle, matchmakingQueue, rankedQueue);
+
+        if (registeredHandle is null || socialLobby is null) return;
+        if (lastConnection)
+        {
+            using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
+            socialLobby.ClearMatchmaking(registeredHandle);
+            return;
+        }
+        if (quickIdle) await socialLobby.ApplyMatchmakingAsync(new(MatchmakingStates.Idle, handle), false, null);
+        if (rankedIdle) await socialLobby.ApplyMatchmakingAsync(new(MatchmakingStates.Idle, handle), true, null);
     }
 
     public async Task LeaveRoom()
@@ -847,12 +858,12 @@ public sealed partial class GameHub(
         {
             if (!IsCurrentConnectionAuthenticated(out _)) return;
 
+            await DisconnectFromQueuesAsync(handle, registeredHandle);
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, MatchmakingPlayerGroup(handle, ranked: false),
                 CancellationToken.None);
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, MatchmakingPlayerGroup(handle, ranked: true),
                 CancellationToken.None);
             await RemoveRoomGroups();
-            playerConnections?.Disconnect(Context.ConnectionId);
 
             Context.Items.Remove(AuthenticatedHandleItemKey);
             Context.Items.Remove(SignedInItemKey);
@@ -867,12 +878,6 @@ public sealed partial class GameHub(
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, SocialLobby.AccountGroup(registeredHandle), CancellationToken.None);
             await socialLobby.DisconnectAsync(registeredHandle, Context.ConnectionId, Clients);
         }
-        if (matchmakingQueue is not null)
-            await matchmakingQueue.LeaveAsync(handle, Context.ConnectionId, CancellationToken.None,
-                socialLobby is null ? null : (result, room) => ApplyQueueLeaveAsync(result, room, ranked: false));
-        if (rankedQueue is not null)
-            await rankedQueue.LeaveAsync(handle, Context.ConnectionId, CancellationToken.None,
-                socialLobby is null ? null : (result, room) => ApplyQueueLeaveAsync(result, room, ranked: true));
     }
 
     private ValueTask<IDisposable> BeginRoomTransitionAsync(string nextRoomId)

@@ -39,6 +39,44 @@ public sealed class LobbyPresenceTests
         Assert.Equal("bob", result.OpponentPlayerId);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PairingSkipsAWaitingPageWhoseConnectionHasAlreadyDisconnected(bool ranked)
+    {
+        var presence = new PlayerConnections();
+        var sessions = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var capacityChecks = 0;
+        bool CanCreateSession()
+        {
+            capacityChecks++;
+            // Let both entries be inserted, then skip the second enqueue's immediate pairing attempt.
+            return capacityChecks != 4;
+        }
+        IMatchmakingQueue queue = ranked
+            ? new RankedMatchmakingQueue(sessions, new InMemoryMatchResultStore(), TimeProvider.System,
+                roomIdFactory: () => "RB-RANKED-PRESENCE", canCreateSession: CanCreateSession,
+                playerConnections: presence)
+            : new InMemoryMatchmakingQueue(sessions, () => "RB-QUICK-PRESENCE", CanCreateSession,
+                playerConnections: presence);
+        presence.Register("alice-page", "alice");
+        presence.Register("bob-page", "bob");
+        using var disconnected = new CancellationTokenSource();
+
+        Assert.Equal(MatchmakingStates.Queued,
+            (await queue.EnqueueAsync("alice", "alice-page", disconnected.Token)).State);
+        Assert.Equal(MatchmakingStates.Queued,
+            (await queue.EnqueueAsync("bob", "bob-page", default)).State);
+
+        presence.Disconnect("alice-page");
+        disconnected.Cancel();
+        Assert.Null(await queue.MatchWaitingAsync(default));
+
+        Assert.False(queue.IsWaiting("alice"));
+        Assert.True(queue.IsWaiting("bob"));
+        Assert.Equal(0, sessions.ActiveCount);
+    }
+
     [Fact]
     public async Task PublicRoomRequiresHostPresenceInThatSpecificRoom()
     {
