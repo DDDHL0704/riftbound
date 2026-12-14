@@ -16437,15 +16437,24 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         behavior = PermanentPlayDefinition(behavior, destination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal));
         var targetObjectIds = NormalizeTargetObjectIds(command.TargetObjectIds);
-        var rengarUnitPlayedTargetObjectId = ExtractRengarUnitPlayedTriggerTarget(
-            state,
-            intent.PlayerId,
-            command.SourceObjectId,
-            behavior,
-            targetObjectIds,
-            out targetObjectIds);
         var targetScope = PlayCardTargetScopeForBehavior(behavior);
         var legalTargets = HasLegalDeclaredTargets(state, intent.PlayerId, command.SourceObjectId, behavior, targetObjectIds, targetScope);
+        var rengarUnitPlayedTargetObjectId = string.Empty;
+        // Prefer a legal card selection. A trailing legend target can fit the printed count
+        // without being a legal discard, including the unit being played.
+        if (behavior.PlaysSourceToBaseAsUnit && targetObjectIds.Count > 0
+            && (!legalTargets || behavior.DiscardsTargetFromHand && targetObjectIds[^1] == command.SourceObjectId)
+            && ControllerHasRengarLegend(state, intent.PlayerId))
+        {
+            var cardTargets = targetObjectIds.Take(targetObjectIds.Count - 1).ToArray();
+            if (HasLegalDeclaredTargets(state, intent.PlayerId, command.SourceObjectId, behavior, cardTargets, targetScope))
+            {
+                rengarUnitPlayedTargetObjectId = targetObjectIds[^1];
+                targetObjectIds = cardTargets;
+                legalTargets = true;
+            }
+        }
+
         var incompleteTargets = previewWithoutTargets
             && targetObjectIds.Count == 0
             && !behavior.PlaysSourceToBaseAsUnit && !behavior.PlaysSourceToBaseAsEquipment
@@ -21861,38 +21870,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return IsAgileDirectPlayAttachRepresentative(behavior)
             ? CardTargetScopes.FriendlyUnit
             : behavior.TargetScope;
-    }
-
-    private static string ExtractRengarUnitPlayedTriggerTarget(
-        MatchState state,
-        string playerId,
-        string sourceObjectId,
-        CardBehaviorDefinition behavior,
-        IReadOnlyList<string> targetObjectIds,
-        out IReadOnlyList<string> behaviorTargetObjectIds)
-    {
-        behaviorTargetObjectIds = targetObjectIds;
-        if (!behavior.PlaysSourceToBaseAsUnit
-            || !ControllerHasRengarLegend(state, playerId))
-        {
-            return string.Empty;
-        }
-
-        if (targetObjectIds.Count == 0
-            || HasValidTargetCount(state, playerId, behavior, targetObjectIds, sourceObjectId))
-        {
-            return string.Empty;
-        }
-
-        var behaviorTargetCandidates = targetObjectIds.Take(targetObjectIds.Count - 1).ToArray();
-        if (!HasValidTargetCount(state, playerId, behavior, behaviorTargetCandidates, sourceObjectId))
-        {
-            return string.Empty;
-        }
-
-        var triggerTargetObjectId = targetObjectIds[^1];
-        behaviorTargetObjectIds = behaviorTargetCandidates;
-        return triggerTargetObjectId;
     }
 
     private static bool IsValidRengarUnitPlayedTriggerTarget(

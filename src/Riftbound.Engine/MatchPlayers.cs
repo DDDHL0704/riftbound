@@ -25,6 +25,9 @@ public interface IMatchPlayerStore
         string playerId,
         string reconnectTokenHash,
         CancellationToken cancellationToken);
+
+    ValueTask MarkMatchmakingSeatEnteredAsync(string roomId, string playerId, CancellationToken cancellationToken) =>
+        ValueTask.CompletedTask;
 }
 
 public sealed class NoopMatchPlayerStore : IMatchPlayerStore
