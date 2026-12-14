@@ -106,7 +106,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     const refresh = () =>
       client
         .listRooms()
-        .then((r) => alive && setRooms(r.filter((room) => room.hostPlayerId !== state.handle)))
+        // A practice room waits only for the computer; it is nobody else's to join.
+        .then((r) => alive && setRooms(r.filter((room) => room.hostPlayerId !== state.handle && room.mode !== "practice")))
         .catch(() => undefined);
     void refresh();
     const timer = setInterval(refresh, 4000);

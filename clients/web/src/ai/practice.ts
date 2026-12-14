@@ -167,7 +167,7 @@ export async function startPractice(level: Level, deckId: string | "random", ope
     client.toast("无法读取电脑使用的卡组");
     return;
   }
-  const roomId = await client.createRoom(openingRule);
+  const roomId = await client.createRoom(openingRule, 1, true);
   if (!roomId) return;
   await stopPractice();
   const meta = { roomId, level, deckId: deck.id };
