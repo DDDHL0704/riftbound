@@ -1138,7 +1138,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             <span className="dragghost__hint">{drag.kind === "hand" ? (autoTapOf(drag.id) ? `松手打出 · 自动横置 ${autoTapOf(drag.id)} 枚符文` : "松手打出") : "拖到战场或基地"}</span>
           </div>
         )}
-        {state.connectionNote && <div className="conn">{state.connectionNote}</div>}
       </div>
     </LayoutGroup>
   );
