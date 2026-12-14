@@ -371,7 +371,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
                     Rating = standing.Rating - change.Delta,
                     Games = Math.Max(0, standing.Games - 1),
                     Wins = Math.Max(0, standing.Wins - (player.Won ? 1 : 0)),
-                    Losses = Math.Max(0, standing.Losses - (result.WinnerPlayerId is null ? 0 : player.Won ? 0 : 1))
+                    Losses = Math.Max(0, standing.Losses - (result.WinnerPlayerId is not null && !player.Won ? 1 : 0))
                 };
             }
             resultsByRoom[roomId] = result with
