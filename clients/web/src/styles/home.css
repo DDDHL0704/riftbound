@@ -514,6 +514,49 @@
   margin: 0;
 }
 
+/* The plaza reuses the library's two columns; a tile adds who published it and how it has done. */
+.plaza__legend {
+  width: auto;
+  min-width: 150px;
+}
+.plaza__list > .decks {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.plaza__deck img {
+  object-position: 50% 22%;
+}
+.plaza__deck .deck__legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.plaza__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.plaza__dot:last-of-type {
+  margin-right: 3px;
+}
+.plaza__head h2 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 22px;
+}
+.plaza__head p {
+  margin: 0;
+}
+.plaza__head .plaza__about {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.plaza__withdraw.is-armed {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+
 @media (max-width: 959px) {
   .lobby__info {
     grid-template-columns: minmax(0, 1fr);
