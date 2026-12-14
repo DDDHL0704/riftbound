@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Npgsql;
+using Riftbound.Contracts;
 using Riftbound.Engine;
 using Riftbound.Persistence;
 
@@ -161,6 +162,10 @@ internal static class PlayerAccountsSqlAcceptance
         {
             foreach (var handle in new[] { oldHandle, earlyFriend, lateFriend, requester, recipient })
                 Check((await identity.RegisterAsync(handle, AccountKey, default)).Authenticated, "Could not register rename test account.");
+            var decks = new PostgresAccountDeckStore(dataSource);
+            var saved = await decks.SaveAsync(oldHandle, [new DeckDto("rename-deck", "Keep this deck", "", "", [], [], [], [])],
+                DateTimeOffset.UnixEpoch, default);
+            Check(saved.Accepted, "Could not seed the rename test deck.");
             var sentAt = DateTimeOffset.UnixEpoch;
             foreach (var friend in new[] { earlyFriend, lateFriend })
             {
@@ -220,6 +225,8 @@ internal static class PlayerAccountsSqlAcceptance
             Check(await social.AreFriendsAsync(oldHandle, lateFriend, default)
                 && !await social.AreFriendsAsync(newHandle, lateFriend, default),
                 "A rejected rename changed friendship keys.");
+            Check((await decks.ListAsync(oldHandle, default)).Single().Id == "rename-deck"
+                && (await decks.ListAsync(newHandle, default)).Count == 0, "Rejected rename moved the account deck.");
             await using (var finish = dataSource.CreateCommand("update matches set status='FINISHED' where match_id=@room"))
             {
                 finish.Parameters.AddWithValue("room", roomId);
@@ -242,6 +249,8 @@ internal static class PlayerAccountsSqlAcceptance
                 && await social.AreFriendsAsync(oldHandle, lateFriend, default)
                 && (await social.GetDirectMessagesAsync(oldHandle, lateFriend, null, 50, default)).Messages.Count == 2,
                 "A social receipt collision left a partially renamed account.");
+            Check((await decks.ListAsync(oldHandle, default)).Single().Id == "rename-deck"
+                && (await decks.ListAsync(newHandle, default)).Count == 0, "Rename rollback did not restore deck ownership.");
             await using (var clear = dataSource.CreateCommand("delete from direct_message_receipts where player_id=@new"))
             {
                 clear.Parameters.AddWithValue("new", newHandle);
@@ -250,6 +259,10 @@ internal static class PlayerAccountsSqlAcceptance
 
             var renamed = await store.RenameAsync(oldHandle, newHandle, default);
             Check(renamed == PlayerIdentityStatus.Verified, "PostgreSQL account rename did not succeed.");
+            var movedDeck = (await new PostgresAccountDeckStore(dataSource).ListAsync(newHandle, default)).Single();
+            Check(movedDeck.Id == "rename-deck" && movedDeck.Name == "Keep this deck"
+                && movedDeck.UpdatedAtUtc == DateTimeOffset.UnixEpoch && (await decks.ListAsync(oldHandle, default)).Count == 0,
+                "Rename must move the account deck without changing its contents or timestamp.");
             Check(await social.AreFriendsAsync(newHandle, earlyFriend, default)
                 && await social.AreFriendsAsync(newHandle, lateFriend, default)
                 && (await social.ListFriendsAsync(oldHandle, default)).Count == 0,

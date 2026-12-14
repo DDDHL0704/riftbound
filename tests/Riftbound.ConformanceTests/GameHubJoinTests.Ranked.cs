@@ -34,9 +34,9 @@ public sealed partial class GameHubJoinTests
         var outsider = CreateHub(outsiderClients, new RecordingGroupManager(), "outsider", registry,
             authenticatedHandle: "outsider", rankedQueue: ranked);
 
-        Assert.Equal(MatchmakingStates.Rejected, (await outsider.EnqueueRankedMatchmaking("alice")).State);
-        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice")).State);
-        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueRankedMatchmaking("bob")).State);
+        Assert.Equal(MatchmakingStates.Rejected, (await outsider.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())).State);
+        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueRankedMatchmaking("bob", await QueueDeckAsync())).State);
         Assert.Equal("LADDER", Assert.IsType<MatchmakingStatusDto>(Assert.Single(aliceFeed.MatchmakingMessages).Payload).RoomId);
         Assert.Empty(await alice.ListPublicMatches());
         await outsider.JoinRoom("LADDER", "outsider");
@@ -75,8 +75,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(new PlayerMatchDto("LADDER", clock.GetUtcNow(), "ranked", "bob", deck.LegendCardNo,
             deck.LegendCardNo, true, 16), history);
 
-        await alice.EnqueueMatchmaking("alice");
-        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueMatchmaking("bob")).State);
+        await alice.EnqueueMatchmaking("alice", await QueueDeckAsync());
+        Assert.Equal(MatchmakingStates.Matched, (await bob.EnqueueMatchmaking("bob", await QueueDeckAsync())).State);
         await Start("QUICK");
         clock.Advance(TimeSpan.FromSeconds(1));
         Assert.True((await alice.SubmitIntent("QUICK", "alice", "resign", surrender)).Accepted);
@@ -96,8 +96,7 @@ public sealed partial class GameHubJoinTests
         {
             await alice.JoinRoom(room, "alice");
             await bob.JoinRoom(room, "bob");
-            Assert.True((await alice.SubmitIntent(room, "alice", "deck", submit)).Accepted);
-            Assert.True((await bob.SubmitIntent(room, "bob", "deck", submit)).Accepted);
+            Assert.Equal(ErrorCodes.DeckLocked, (await alice.SubmitIntent(room, "alice", "deck", submit)).ErrorCode);
             Assert.True((await alice.SubmitIntent(room, "alice", "ready", ready)).Accepted);
             Assert.True((await bob.SubmitIntent(room, "bob", "ready", ready)).Accepted);
         }

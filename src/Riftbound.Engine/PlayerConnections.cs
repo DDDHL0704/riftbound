@@ -53,21 +53,32 @@ public sealed class PlayerConnections
         }
     }
 
-    public void EnterRoom(string connectionId, string playerId, string roomId)
+    public bool TryEnterRoom(string connectionId, string playerId, string roomId)
     {
+        var normalizedPlayer = PlayerIdentityService.NormalizeHandle(playerId);
+        var normalizedRoom = roomId.Trim().ToUpperInvariant();
         lock (gate)
         {
-            connections[connectionId] = (PlayerIdentityService.NormalizeHandle(playerId), roomId.Trim().ToUpperInvariant());
+            // A kicked or disconnected connection must never be registered by a room entry.
+            if (!connections.TryGetValue(connectionId, out var existing) || existing.PlayerId != normalizedPlayer)
+                return false;
+            connections[connectionId] = (existing.PlayerId, normalizedRoom);
+            return true;
         }
     }
 
-    public void LeaveRoom(string connectionId)
+    public bool LeaveRoom(string connectionId, string expectedRoomId)
     {
         lock (gate)
         {
             // Keep the connection registered so the player can still use the lobby.
-            if (connections.TryGetValue(connectionId, out var existing) && existing.RoomId is not null)
+            if (connections.TryGetValue(connectionId, out var existing) && existing.RoomId is not null
+                && existing.RoomId == expectedRoomId.Trim().ToUpperInvariant())
+            {
                 connections[connectionId] = (existing.PlayerId, null);
+                return true;
+            }
+            return false;
         }
     }
 

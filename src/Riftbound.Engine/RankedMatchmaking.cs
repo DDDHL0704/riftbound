@@ -6,7 +6,7 @@ public sealed class RankedMatchmakingQueue(
     IMatchSessionRegistry sessions, ILadderStore ladder, TimeProvider clock,
     PlayerConnections? connections = null, Func<string>? roomIdFactory = null, Func<bool>? canCreateSession = null) : IMatchmakingQueue
 {
-    private sealed class Entry(string playerId, DateTimeOffset queuedAt, string season, int rating) : MatchmakingQueueEntry(playerId)
+    private sealed class Entry(string playerId, DateTimeOffset queuedAt, string season, int rating, MatchmakingDeckDto? deck) : MatchmakingQueueEntry(playerId, deck)
     {
         public DateTimeOffset QueuedAt { get; } = queuedAt;
         public string Season { get; } = season;
@@ -17,7 +17,8 @@ public sealed class RankedMatchmakingQueue(
     private readonly object gate = new();
 
     public async ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken,
-        Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null)
+        Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null,
+        MatchmakingDeckDto? deck = null)
     {
         playerId = PlayerIdentityService.NormalizeHandle(playerId);
         if (playerId.Length == 0) throw new ArgumentException("请提供玩家名称。", nameof(playerId));
@@ -30,6 +31,8 @@ public sealed class RankedMatchmakingQueue(
                 if (isCurrentConnection?.Invoke() == false)
                     return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.AuthenticationRequired, Message: "匹配需要先完成身份认证。");
                 if (connections?.IsConnected(playerId) == false) return new(MatchmakingStates.Idle, playerId);
+                if (await sessions.FindActiveRoomForPlayerAsync(playerId, cancellationToken).ConfigureAwait(false) is not null)
+                    return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.PlayerBusy, Message: "请先离开当前房间。");
                 lock (gate)
                     if (waiting.Find(item => item.PlayerId == playerId) is { } existing) return existing.Current;
 
@@ -38,7 +41,7 @@ public sealed class RankedMatchmakingQueue(
                 var now = clock.GetUtcNow();
                 var season = LadderRules.SeasonAt(now).Id;
                 var standing = await ladder.GetStandingAsync(season, playerId, cancellationToken).ConfigureAwait(false);
-                entry = new Entry(playerId, now, season, standing.Rating);
+                entry = new Entry(playerId, now, season, standing.Rating, deck);
                 lock (gate) waiting.Add(entry);
                 if (apply is not null) await apply(entry.Current, null).ConfigureAwait(false);
             }
@@ -88,6 +91,11 @@ public sealed class RankedMatchmakingQueue(
     }
 
     public void ForgetWaiting(string playerId) => RemoveWaiting(playerId, MatchmakingStates.Idle);
+
+    public bool IsWaiting(string playerId)
+    {
+        lock (gate) return waiting.Any(entry => entry.PlayerId == playerId);
+    }
 
     private MatchmakingQueueResult? RemoveWaiting(string playerId, string state)
     {
@@ -146,18 +154,21 @@ public sealed class RankedMatchmakingQueue(
             {
                 var roomId = (roomIdFactory?.Invoke() ?? RoomCodeGenerator.NewRoomId()).Trim().ToUpperInvariant();
                 using var room = await sessions.RoomOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
-                var options = MatchSessionOptions.ForRanked(opponent.PlayerId, player.PlayerId);
-                IMatchSession session;
+                var options = MatchSessionOptions.ForRanked(opponent.PlayerId, player.PlayerId) with
+                {
+                    MatchmakingDecks = player.DecksWith(opponent)
+                };
+                PairedRoom paired;
                 try
                 {
-                    session = await sessions.GetOrCreateAsync(roomId, options, cancellationToken).ConfigureAwait(false);
+                    paired = await sessions.CreatePairAsync(roomId, options, opponent.PlayerId, player.PlayerId,
+                        cancellationToken).ConfigureAwait(false);
                 }
                 catch (MatchSessionException exception) when (exception.Code == ErrorCodes.ServerBusy)
                 {
                     return null;
                 }
-                var opponentSession = await session.EnsurePlayerAsync(opponent.PlayerId, CancellationToken.None).ConfigureAwait(false);
-                var playerSession = await session.EnsurePlayerAsync(player.PlayerId, CancellationToken.None).ConfigureAwait(false);
+                var (session, opponentSession, playerSession) = paired;
                 var match = new MatchmakingQueueResult(MatchmakingStates.Matched, player.PlayerId, roomId,
                     opponent.PlayerId, playerSession, opponentSession);
                 lock (gate)
@@ -170,6 +181,21 @@ public sealed class RankedMatchmakingQueue(
                 }
                 if (apply is not null) await apply(match, session).ConfigureAwait(false);
                 return match with { CreatedMatch = true };
+            }
+            catch (PairedSeatWriteException)
+            {
+                var rejected = new MatchmakingQueueResult(MatchmakingStates.Rejected, player.PlayerId,
+                    OpponentPlayerId: opponent.PlayerId, ErrorCode: ErrorCodes.MatchmakingFailed,
+                    Message: "双人房间入座失败，请重新排队。");
+                lock (gate)
+                {
+                    waiting.Remove(player);
+                    waiting.Remove(opponent);
+                    player.Complete(rejected);
+                    opponent.Complete(rejected with { PlayerId = opponent.PlayerId, OpponentPlayerId = player.PlayerId });
+                }
+                if (apply is not null) await apply(rejected, null).ConfigureAwait(false);
+                return rejected;
             }
             catch when (rollbackOnFailure)
             {

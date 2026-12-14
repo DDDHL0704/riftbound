@@ -12,6 +12,7 @@ internal static class ProcessRestartAcceptance
 {
     private sealed record Peer(string Actor, string Key, string Token, JsonElement Snapshot);
     private sealed record Checkpoint(string Room, Peer[] Peers);
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     private static void RequireSameSnapshot(JsonElement expected, JsonElement actual)
@@ -59,7 +60,7 @@ internal static class ProcessRestartAcceptance
         var suffix = Guid.NewGuid().ToString("N");
         var checkpoint = recover
             ? JsonSerializer.Deserialize<Checkpoint>(await File.ReadAllTextAsync(input, ct), Json)!
-            : new Checkpoint("restart-" + suffix, new[] { "a", "b" }.Select(seat =>
+            : new Checkpoint(("restart-" + suffix).ToUpperInvariant(), new[] { "a", "b" }.Select(seat =>
                 new Peer("restart-" + seat + suffix[..12], "restart-key-" + seat + suffix, "", default)).ToArray());
         if (checkpoint.Peers.Length != 2 || checkpoint.Peers.Select(p => p.Actor).Distinct().Count() != 2)
             throw new InvalidOperationException("Two distinct original authenticated players are required.");
@@ -137,6 +138,7 @@ internal static class ProcessRestartAcceptance
             using var result = new FileStream(Path.Combine(folder, args[0] + ".json"), FileMode.CreateNew);
             await JsonSerializer.SerializeAsync(result, receipt, Json, ct);
             Console.WriteLine(JsonSerializer.Serialize(receipt, Json));
+            await VerifyAnnouncementAsync(url, folder, recover, ct);
             await SealedSeriesNetworkAcceptance.RunAsync(url, Path.Combine(folder, "sealed"), recover ? "recover" : "prepare");
         }
         finally
@@ -144,6 +146,44 @@ internal static class ProcessRestartAcceptance
             foreach (var client in clients) await client.DisposeAsync();
         }
     }
+
+    private static async Task VerifyAnnouncementAsync(string url, string folder, bool recover, CancellationToken ct)
+    {
+        var path = Path.Combine(folder, "announcement.json");
+        using var http = new HttpClient { BaseAddress = new Uri(url) };
+        if (recover)
+        {
+            var original = JsonSerializer.Deserialize<AnnouncementDto>(await File.ReadAllTextAsync(path, ct), Json);
+            var visible = await http.GetFromJsonAsync<AnnouncementDto[]>("/announcements", ct);
+            if (original is null || visible?.Contains(original) != true)
+                throw new InvalidOperationException("The public announcement changed or disappeared after the API restart.");
+            return;
+        }
+
+        const string admin = "restart-announcement-admin";
+        var key = "restart-announcement-key-" + Guid.NewGuid().ToString("N");
+        await using var client = new HubConnectionBuilder().WithUrl(url + "/hubs/game").AddMessagePackProtocol().Build();
+        await client.StartAsync(ct);
+        await client.InvokeAsync("Register", admin, key, ct);
+        await client.InvokeAsync("SignIn", admin, key, ct);
+        var durableId = Guid.NewGuid().ToString("N");
+        var expiringId = Guid.NewGuid().ToString("N");
+        var expiresAt = DateTimeOffset.UtcNow.AddSeconds(3).ToUnixTimeMilliseconds();
+        await client.InvokeAsync("AdminPostAnnouncement", durableId, "重启验收公告", (long?)null, ct);
+        await client.InvokeAsync("AdminPostAnnouncement", expiringId, "到期验收公告", (long?)expiresAt, ct);
+        var active = await http.GetFromJsonAsync<AnnouncementDto[]>("/announcements", ct);
+        var announcement = active?.SingleOrDefault(item => item.Text == "重启验收公告");
+        var expiringAnnouncement = active?.SingleOrDefault(item => item.Text == "到期验收公告");
+        if (announcement is not { ExpiresAtUtc: null } || expiringAnnouncement?.ExpiresAtUtc != expiresAt)
+            throw new InvalidOperationException("MessagePack announcement calls or their Unix-millisecond expiry were missing from the anonymous response.");
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(announcement, Json), ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(3200), ct);
+        var expired = await http.GetFromJsonAsync<AnnouncementDto[]>("/announcements", ct);
+        if (expired?.Any(item => item.Id == expiringAnnouncement.Id) == true
+            || expired?.Contains(announcement) != true)
+            throw new InvalidOperationException("A MessagePack announcement remained public after expiry or the persistent announcement disappeared.");
+    }
+
 }
 
 internal static class SealedSeriesNetworkAcceptance

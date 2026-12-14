@@ -106,7 +106,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                    and not exists (select 1 from match_results r where r.match_id = m.match_id)))
               and (@player_id::text is null or exists (
                    select 1 from match_players mine where mine.match_id = m.match_id and mine.player_id = @player_id))
-              and (@room_id::text is null or upper(m.match_id) = upper(@room_id))
+              and (@room_id::text is null or m.match_id = @room_id)
               and (@stale_before::timestamptz is null or m.updated_at < @stale_before
                    or (m.status = 'SEATING' and seats.player_count <= 1 and m.updated_at < @empty_before)
                    or not build.is_current)
@@ -196,7 +196,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 returning m.match_id
             )
             insert into development_removed_rooms (room_id)
-            select upper(match_id) from removed
+            select match_id from removed
             on conflict (room_id) do update set room_id = excluded.room_id;
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);

@@ -139,7 +139,7 @@ public sealed partial class GameHubJoinTests
 
     private static (RoomMessageFixture Fixture, MatchSession Session, RecordingMatchJournal Journal) CreatePingFixture()
     {
-        var state = new MatchState("ping-room", 42, 3, "alice",
+        var state = new MatchState("PING-ROOM", 42, 3, "alice",
             new Dictionary<string, string> { ["alice"] = "P1", ["bob"] = "P2" },
             status: MatchStatuses.InProgress,
             playerZones: new Dictionary<string, PlayerZones>

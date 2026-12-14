@@ -23,6 +23,17 @@ public static class LadderRules
         return new(start.ToString("yyyy-MM", CultureInfo.InvariantCulture), start.AddMonths(1).ToUniversalTime());
     }
 
+    public static LadderSeasonWindow? GetSeasonWindow(string season)
+    {
+        if (!DateOnly.TryParseExact(season + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var month) || month == DateOnly.MinValue || month == new DateOnly(9999, 12, 1))
+            return null;
+
+        // Beijing midnight is 16:00 UTC on the previous day. The end belongs to the next season.
+        var start = new DateTimeOffset(month.Year, month.Month, 1, 0, 0, 0, BeijingOffset);
+        return new(season, start.ToUniversalTime(), start.AddMonths(1).ToUniversalTime());
+    }
+
     public static int StartingRatingFor(string season, string previousSeason, int previousRating)
     {
         var month = DateOnly.ParseExact(previousSeason + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -55,6 +66,8 @@ public static class LadderRules
         new(result.RoomId, after.PlayerId, before.Rating, after.Rating, after.Rating - before.Rating,
             Tier(before.Rating, before.Rank), Tier(after.Rating, after.Rank), after.Season);
 }
+
+public sealed record LadderSeasonWindow(string Id, DateTimeOffset StartUtc, DateTimeOffset EndUtc);
 
 public sealed record LadderStanding(string Season, string PlayerId, int Rating, int Games = 0, int Wins = 0,
     int Losses = 0, long ReachedOrder = 0, int? Rank = null, string? AvatarCardNo = null)
