@@ -1000,10 +1000,10 @@ public sealed partial class GameHubJoinTests
 
         public void ForgetWaiting(string playerId) => throw new NotSupportedException();
         public bool IsWaiting(string playerId) => throw new NotSupportedException();
-
         public ValueTask LeaveAsync(string playerId, string connectionId, CancellationToken cancellationToken,
-            Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null) =>
-            throw new NotSupportedException();
+            Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null) => throw new NotSupportedException();
+
+        public bool LeaveWaitingConnection(string playerId, string connectionId) => throw new NotSupportedException();
     }
 
     private sealed class SocialLobbyFixture

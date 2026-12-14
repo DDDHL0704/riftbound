@@ -116,12 +116,13 @@ builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMat
     () => CanCreateRoom(services)));
 builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), RoomCodeGenerator.NewRoomId,
-    () => CanCreateRoom(services)));
+    () => CanCreateRoom(services), services.GetRequiredService<PlayerConnections>()));
 builder.Services.AddHostedService<QuickMatchmakingService>();
 builder.Services.AddSingleton<RankedMatchmakingQueue>(services => new RankedMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), services.GetRequiredService<ILadderStore>(),
     services.GetRequiredService<TimeProvider>(),
-    canCreateSession: () => CanCreateRoom(services)));
+    canCreateSession: () => CanCreateRoom(services),
+    playerConnections: services.GetRequiredService<PlayerConnections>()));
 builder.Services.AddHostedService<RankedMatchmakingService>();
 builder.Services.AddSingleton<IPublicMatchDirectory>(services => new InMemoryPublicMatchDirectory(
     () => DateTimeOffset.UtcNow, services.GetRequiredService<PlayerConnections>()));

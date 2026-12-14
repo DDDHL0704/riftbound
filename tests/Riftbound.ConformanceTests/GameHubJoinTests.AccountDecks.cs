@@ -281,5 +281,6 @@ public sealed partial class GameHubJoinTests
         public bool IsWaiting(string playerId) => false;
         public ValueTask LeaveAsync(string playerId, string connectionId, CancellationToken cancellationToken,
             Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null) => ValueTask.CompletedTask;
+        public bool LeaveWaitingConnection(string playerId, string connectionId) => false;
     }
 }

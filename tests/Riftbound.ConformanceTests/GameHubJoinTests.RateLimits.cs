@@ -399,9 +399,10 @@ public sealed partial class GameHubJoinTests
         {
             this.ranked = ranked;
             lobby = new SocialLobby(clock);
-            quick = new InMemoryMatchmakingQueue(sessions, () => "WAITING-PAGE-QUICK");
+            quick = new InMemoryMatchmakingQueue(sessions, () => "WAITING-PAGE-QUICK",
+                playerConnections: connections);
             rankedQueue = new RankedMatchmakingQueue(sessions, new InMemoryMatchResultStore(), clock,
-                () => "WAITING-PAGE-RANKED");
+                () => "WAITING-PAGE-RANKED", playerConnections: connections);
             Queue = ranked ? rankedQueue : quick;
         }
 
@@ -458,9 +459,10 @@ public sealed partial class GameHubJoinTests
             var identityStore = new InMemoryPlayerIdentityStore();
             var results = new InMemoryMatchResultStore();
             var lobby = new SocialLobby(clock);
-            var queue = new InMemoryMatchmakingQueue(sessions, () => "REAL-QUICK-" + Guid.NewGuid().ToString("N"));
+            var queue = new InMemoryMatchmakingQueue(sessions, () => "REAL-QUICK-" + Guid.NewGuid().ToString("N"),
+                playerConnections: connections);
             var rankedQueue = new RankedMatchmakingQueue(sessions, results, clock,
-                () => "REAL-RANKED-" + Guid.NewGuid().ToString("N"));
+                () => "REAL-RANKED-" + Guid.NewGuid().ToString("N"), playerConnections: connections);
 
             builder.Services.AddSingleton<TimeProvider>(clock);
             builder.Services.AddSingleton<IMatchSessionRegistry>(sessions);

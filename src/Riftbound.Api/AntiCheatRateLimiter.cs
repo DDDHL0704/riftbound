@@ -173,6 +173,9 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
             }
 
             // Rejected calls affect the excess timer but never consume rolling-window permits.
+            if (bucket.LastRejectedAt is not { } previousRejection
+                || clock.GetElapsedTime(previousRejection, now) > settings.HubMethodTenSeconds)
+                bucket.ExcessSince = now;
             bucket.ExcessSince ??= now;
             bucket.LastRejectedAt = now;
             LogLimited("hub-method", ip, $"连接 {connectionId} 方法 {methodName}");
