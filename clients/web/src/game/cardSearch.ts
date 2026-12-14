@@ -30,23 +30,26 @@ const plainEffect = (effect: string) =>
 let index: Entry[] = [];
 let indexFor: Record<string, CardInfo> | null = null;
 
-/** One entry per card: alternate arts share name, subtitle and type, and the earliest printing stands for them. */
+/**
+ * One entry per card: alternate arts share name, subtitle and type, and the earliest printing stands for them.
+ * Every printing's number is searchable, so a number copied from a deck list finds its card (AUD-021).
+ */
 function entries(cards: Record<string, CardInfo>) {
   if (indexFor === cards) return index;
-  const best = new Map<string, string>();
+  const printings = new Map<string, string[]>();
   for (const [no, c] of Object.entries(cards)) {
     if (no === BLANK_BATTLEFIELD) continue;
     const key = `${c.category}|${c.name}|${c.sub ?? ""}`;
-    const cur = best.get(key);
-    if (!cur || (c.sort ?? 1e9) < (cards[cur].sort ?? 1e9)) best.set(key, no);
+    printings.set(key, [...(printings.get(key) ?? []), no]);
   }
-  index = [...best.values()].map((no) => {
+  index = [...printings.values()].map((nos) => {
+    const no = nos.reduce((a, b) => ((cards[b].sort ?? 1e9) < (cards[a].sort ?? 1e9) ? b : a));
     const c = cards[no];
     return {
       no,
       name: c.name.toLowerCase(),
       sub: (c.sub ?? "").toLowerCase(),
-      kind: [c.category, c.tag, c.hero, ...c.colors.map((x) => DOMAIN_WORDS[x]), no].filter(Boolean).join(" ").toLowerCase(),
+      kind: [c.category, c.tag, c.hero, ...c.colors.map((x) => DOMAIN_WORDS[x]), ...nos].filter(Boolean).join(" ").toLowerCase(),
       text: plainEffect(c.effect ?? "").toLowerCase(),
       info: c,
     };
