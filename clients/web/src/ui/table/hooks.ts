@@ -3,7 +3,7 @@ import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
-import type { HoverHandler } from "../Card";
+import { holdToRead, type HoverHandler } from "../Card";
 import { activating, openChat, pressed, SHORTCUTS, typing } from "./shortcuts";
 
 export const TABLE_MIN_WIDTH = 1100;
@@ -238,8 +238,20 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
       const object = el.dataset.objectId ? objectsRef.current[el.dataset.objectId] : undefined;
       hoverRef.current(el.dataset.cardNo, object, el.getBoundingClientRect());
     };
+    // On touch, holding a named card opens it large, as holding a card does (cards carry their own handler).
+    const down = (e: globalThis.PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      const el = (e.target as Element | null)?.closest?.("[data-card-no]") as HTMLElement | null;
+      if (!el?.dataset.cardNo || el.closest(".card, .gear-tag, .field__card")) return;
+      const object = el.dataset.objectId ? objectsRef.current[el.dataset.objectId] : undefined;
+      holdToRead(el.dataset.cardNo, object).onPointerDown(e);
+    };
     document.addEventListener("mouseover", over);
-    return () => document.removeEventListener("mouseover", over);
+    document.addEventListener("pointerdown", down);
+    return () => {
+      document.removeEventListener("mouseover", over);
+      document.removeEventListener("pointerdown", down);
+    };
   }, []);
 }
 

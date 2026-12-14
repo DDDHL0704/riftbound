@@ -21,7 +21,7 @@ import { preloadArt } from "../game/art";
 import { cue } from "../game/sound";
 import type { Choice, GameObject, Prompt, Snapshot, TableBattlefield } from "../game/types";
 import { Ambient, tiltHandlers } from "./Ambient";
-import { Card, HoverPreview, type CardMark, type HoverHandler } from "./Card";
+import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { LastPlayed, Stage } from "./Stage";
@@ -677,6 +677,15 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     setHover(cardNo ? { cardNo, object, rect } : null);
   };
   useCardNameHover(hoverCard, objects);
+  const [zoom, setZoom] = useState<CardZoomTarget | null>(null);
+  useEffect(
+    () =>
+      listenCardZoom((z) => {
+        setHover(null);
+        setZoom(z);
+      }),
+    [],
+  );
   useHoverAutoClear(Boolean(hover), () => setHover(null));
 
   const isClickable = (id: string) =>
@@ -1104,7 +1113,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         {/* The result page is the last word: a late play or reveal does not cover it. */}
         {!winner && <Spotlight meId={meId} />}
         {!winner && <RevealShow meId={meId} />}
-        <AnimatePresence>{hover && !drag?.active && (
+        <AnimatePresence>{zoom && <CardZoom key={zoom.cardNo + (zoom.object?.objectId ?? "")} {...zoom} onClose={() => setZoom(null)} />}</AnimatePresence>
+        <AnimatePresence>{hover && !zoom && !drag?.active && (
             <HoverPreview
               key={hover.cardNo + (hover.object?.objectId ?? "")}
               {...hover}
