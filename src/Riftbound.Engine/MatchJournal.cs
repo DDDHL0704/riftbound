@@ -78,7 +78,12 @@ public interface IMatchRoomSeatJournal : IMatchJournal
 {
     ValueTask RecordRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
         CancellationToken cancellationToken);
+
+    ValueTask RecordRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, CancellationToken cancellationToken) =>
+        ValueTask.FromException(new InvalidOperationException("The journal cannot commit paired seats atomically."));
 }
+
+public sealed record RoomSeatWrite(MatchJournalEntry Entry, string ReconnectTokenHash);
 
 public sealed class NoopMatchJournal : IMatchJournal
 {

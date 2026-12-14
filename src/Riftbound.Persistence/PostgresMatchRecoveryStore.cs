@@ -141,7 +141,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             from (values (@match_id)) requested(room_id)
             left join matches m on m.match_id = requested.room_id
             left join development_removed_rooms removed
-                   on m.match_id is null and removed.room_id = upper(requested.room_id)
+                   on m.match_id is null and removed.room_id = requested.room_id
             where m.match_id is not null or removed.room_id is not null;
             """;
         await using var command = new NpgsqlCommand(sql, connection);

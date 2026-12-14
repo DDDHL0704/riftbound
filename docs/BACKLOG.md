@@ -28,6 +28,13 @@
 - [x] 在线玩家、邀请对战和大厅聊天（[#1083](https://github.com/DDDHL0704/riftbound/pull/1083)，已合入）。
 - [ ] 好友与私聊（Hub 接口和验收见 [#1091](https://github.com/DDDHL0704/riftbound/pull/1091)）。
 
+## 账号卡组和卡组广场（D 线）
+
+- [ ] 账号存取和排队时锁定卡组，分支 `d/account-decks`。[#1096](https://github.com/DDDHL0704/riftbound/pull/1096)
+- [ ] 同账号另一页面换房时仍会从单席等待房移出。当前单席口径下会关闭等待房并清掉其他连接的旧房间记录，另一页面尚未收到该房已关闭的连接状态。
+- [ ] 缩短换房时房间锁覆盖关房推送的范围。`GameHub.CreatePublicMatchWithOptions`、`JoinRoom` 和 `Reconnect` 会持有账号锁及新旧房间锁等待关房推送，慢连接会拖住后续操作。
+- [ ] 卡组广场。账号卡组合入后开 `d/deck-plaza`。
+
 ## 卡组对战三局两胜（D 线）
 
 - [x] 标准构筑三局两胜（[#1047](https://github.com/DDDHL0704/riftbound/pull/1047)，L2 全绿并已合入）。待确认：正式标准赛先后手与选战场的相对顺序。暂用官方开局测试说明的先确定先后手，再暗选战场流程。

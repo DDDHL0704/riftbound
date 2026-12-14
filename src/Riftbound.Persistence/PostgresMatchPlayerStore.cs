@@ -35,11 +35,22 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         return atomic.RecordRoomSeatAsync(entry, reconnectTokenHash, cancellationToken);
     }
 
+    public ValueTask CommitRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, IMatchJournal journal,
+        CancellationToken cancellationToken)
+    {
+        if (journal is not IMatchRoomSeatJournal atomic)
+            throw new MatchSessionException(ErrorCodes.RecoveryInconsistent,
+                "durable room seats require an atomic player-session and journal commit");
+        return atomic.RecordRoomSeatsAsync(seats, cancellationToken);
+    }
+
     internal static async Task SavePlayerSessionInTransactionAsync(NpgsqlConnection connection,
         NpgsqlTransaction transaction, string roomId, string playerId, string seat,
-        string reconnectTokenHash, CancellationToken cancellationToken, long openingSeed)
+        string reconnectTokenHash, CancellationToken cancellationToken, long openingSeed,
+        bool identityLockAlreadyHeld = false)
     {
-        await LockRegisteredIdentityAsync(connection, transaction, playerId, cancellationToken).ConfigureAwait(false);
+        if (!identityLockAlreadyHeld)
+            await LockRegisteredIdentityAsync(connection, transaction, playerId, cancellationToken).ConfigureAwait(false);
         await AcquireMatchPlayerSeatLockAsync(connection, transaction, roomId, cancellationToken).ConfigureAwait(false);
         await EnsureMatchAsync(connection, transaction, roomId, openingSeed, cancellationToken).ConfigureAwait(false);
         try
@@ -58,6 +69,13 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         {
             throw PlayerSeatConflict(roomId, playerId, seat, exception);
         }
+    }
+
+    internal static async Task LockRegisteredIdentitiesInOrderAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, IEnumerable<string> playerIds, CancellationToken cancellationToken)
+    {
+        foreach (var playerId in SocialPair.OrderForLocks(playerIds))
+            await LockRegisteredIdentityAsync(connection, transaction, playerId, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<bool> HasReconnectTokenHashAsync(

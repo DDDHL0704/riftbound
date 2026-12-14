@@ -61,13 +61,18 @@ public sealed class PlayerConnections
         }
     }
 
-    public void LeaveRoom(string connectionId)
+    public bool LeaveRoom(string connectionId, string expectedRoomId)
     {
         lock (gate)
         {
             // Keep the connection registered so the player can still use the lobby.
-            if (connections.TryGetValue(connectionId, out var existing) && existing.RoomId is not null)
+            if (connections.TryGetValue(connectionId, out var existing) && existing.RoomId is not null
+                && existing.RoomId == expectedRoomId.Trim().ToUpperInvariant())
+            {
                 connections[connectionId] = (existing.PlayerId, null);
+                return true;
+            }
+            return false;
         }
     }
 
