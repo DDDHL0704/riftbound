@@ -68,7 +68,7 @@ public sealed record MatchRecoveryFrame(
     // Account handles are transport names. Replay continues to use its original seat IDs.
     public IReadOnlyDictionary<string, string>? CurrentPlayerHandles { get; init; }
 
-    public IReadOnlySet<string> MatchmakingSeatsEntered { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    public IReadOnlyList<string> MatchmakingSeatsEntered { get; init; } = [];
 
     [System.Text.Json.Serialization.JsonRequired]
     public long OpeningSeed { get; init; }

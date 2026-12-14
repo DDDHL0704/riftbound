@@ -6127,7 +6127,7 @@ public sealed partial class MatchSession : IMatchSession
         bool allowFreshReconnectTokens = false,
         TimeProvider? timeProvider = null,
         MatchClockDto? restoredClock = null,
-        IReadOnlySet<string>? enteredMatchmakingSeats = null)
+        IReadOnlyList<string>? enteredMatchmakingSeats = null)
     {
         this.timeProvider = timeProvider ?? (restoredClock is null ? null : TimeProvider.System);
         RestoreClock(restoredClock);
