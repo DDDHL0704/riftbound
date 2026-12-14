@@ -28,6 +28,13 @@ function read(): CustomDeck[] {
   }
 }
 
+// Another tab of this browser saved or deleted a deck: take its list, so a save here keeps that deck (AUD-019).
+window.addEventListener("storage", (e) => {
+  if (e.key !== KEY && e.key !== null) return;
+  decks = read();
+  listeners.forEach((fn) => fn());
+});
+
 function write(next: CustomDeck[]) {
   decks = next;
   try {
@@ -48,13 +55,35 @@ export function useCustomDecks() {
   );
 }
 
+/** Told about every local edit, so the signed-in account can store it too (accountDecks.ts). */
+type DeckWatcher = { saved: (deck: CustomDeck, before: CustomDeck | undefined) => void; deleted: (id: string) => void };
+let watcher: DeckWatcher | null = null;
+export function watchDecks(w: DeckWatcher) {
+  watcher = w;
+}
+
+// Each change starts from the stored list, not this tab's copy, and touches only its own deck.
 export function saveDeck(deck: CustomDeck) {
-  const rest = decks.filter((d) => d.id !== deck.id);
-  write([{ ...deck, updatedAt: Date.now() }, ...rest]);
+  decks = read();
+  const before = decks.find((d) => d.id === deck.id);
+  const saved = { ...deck, updatedAt: Date.now() };
+  write([saved, ...decks.filter((d) => d.id !== deck.id)]);
+  watcher?.saved(saved, before);
 }
 
 export function deleteDeck(id: string) {
+  decks = read();
   write(decks.filter((d) => d.id !== id));
+  watcher?.deleted(id);
+}
+
+/** Replaces the whole list after it was brought in step with the account; no edit to pass on. */
+export function replaceDecks(next: CustomDeck[]) {
+  write(next);
+}
+
+export function currentDecks() {
+  return decks;
 }
 
 export function newDeckFrom(base?: PreconstructedDeck): CustomDeck {

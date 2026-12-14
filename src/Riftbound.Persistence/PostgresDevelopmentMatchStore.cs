@@ -23,7 +23,7 @@ public interface IDevelopmentMatchStore
     ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(DateTimeOffset emptyBefore,
         DateTimeOffset staleBefore, CancellationToken cancellationToken);
     ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt, CancellationToken cancellationToken);
-    ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, CancellationToken cancellationToken) =>
+    ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
     ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken);
 }
@@ -232,7 +232,8 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         return true;
     }
 
-    public async ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, CancellationToken cancellationToken)
+    public async ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, string reasonCode,
+        CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -251,7 +252,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             on conflict (room_id) do nothing;
             """, connection, transaction);
         record.Parameters.AddWithValue("room_id", roomId);
-        record.Parameters.AddWithValue("reason", RankedFinishReasons.BothDisconnected);
+        record.Parameters.AddWithValue("reason", reasonCode);
         await record.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;

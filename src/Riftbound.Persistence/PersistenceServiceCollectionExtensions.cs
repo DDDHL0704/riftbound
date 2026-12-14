@@ -23,6 +23,8 @@ public static class PersistenceServiceCollectionExtensions
                 (InMemoryMatchResultStore)provider.GetRequiredService<IMatchResultStore>());
             services.AddSingleton<ILegendStatsStore>(provider =>
                 (InMemoryMatchResultStore)provider.GetRequiredService<IMatchResultStore>());
+            services.AddSingleton<IDeckPlazaStore>(provider =>
+                (InMemoryMatchResultStore)provider.GetRequiredService<IMatchResultStore>());
             services.AddSingleton<IAnnouncementStore, InMemoryAnnouncementStore>();
             services.AddSingleton<IIssueReportStore, InMemoryIssueReportStore>();
             services.AddSingleton<ISocialStore, InMemorySocialStore>();
@@ -38,6 +40,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<ILadderStore>(provider =>
             (PostgresMatchResultStore)provider.GetRequiredService<IMatchResultStore>());
         services.AddSingleton<ILegendStatsStore>(provider =>
+            (PostgresMatchResultStore)provider.GetRequiredService<IMatchResultStore>());
+        services.AddSingleton<IDeckPlazaStore>(provider =>
             (PostgresMatchResultStore)provider.GetRequiredService<IMatchResultStore>());
         services.AddSingleton<IAnnouncementStore, PostgresAnnouncementStore>();
         services.AddSingleton<IIssueReportStore, PostgresIssueReportStore>();

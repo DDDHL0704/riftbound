@@ -104,6 +104,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             metadata.CurrentTick,
             spectatorReplayFrame, metadata.DevelopmentResumeState?.Tick ?? 0).Concat(inputErrors).ToArray();
 
+        var enteredSeats = await LoadEnteredMatchmakingSeatsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
         return new MatchRecoveryFrame(
             metadata.RoomId,
             metadata.CurrentTick,
@@ -118,9 +119,24 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         {
             OpeningSeed = openingSeed ?? 0,
             IsDevelopmentResume = metadata.DevelopmentResumeState is not null,
+            MatchmakingSeatsEntered = enteredSeats,
             CurrentPlayerHandles = authoritativeState?.Status == MatchStatuses.Finished
                 ? await LoadCurrentPlayerHandlesAsync(connection, roomId, cancellationToken).ConfigureAwait(false) : null
         };
+    }
+
+    private static async Task<IReadOnlyList<string>> LoadEnteredMatchmakingSeatsAsync(
+        NpgsqlConnection connection, string roomId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("""
+            select player_id from match_players where match_id=@room and connection_state='ENTERED'
+            """, connection);
+        command.Parameters.AddWithValue("room", roomId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var players = new HashSet<string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            players.Add(reader.GetString(0));
+        return players.Order(StringComparer.Ordinal).ToArray();
     }
 
     private static async Task<IReadOnlyDictionary<string, string>> LoadCurrentPlayerHandlesAsync(

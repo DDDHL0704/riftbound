@@ -240,6 +240,10 @@ body:has(.chainview) .arrows {
   justify-content: space-between;
   align-items: center;
 }
+.chainview__tools {
+  display: flex;
+  gap: 8px;
+}
 .chainview__head h3 {
   margin: 0;
   font-family: var(--font-display);

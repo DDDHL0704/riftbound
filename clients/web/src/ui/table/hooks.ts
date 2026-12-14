@@ -3,8 +3,8 @@ import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
-import type { HoverHandler } from "../Card";
-import { activating, pressed, SHORTCUTS, typing } from "./shortcuts";
+import { holdToRead, type HoverHandler } from "../Card";
+import { activating, openChat, pressed, SHORTCUTS, typing } from "./shortcuts";
 
 export const TABLE_MIN_WIDTH = 1100;
 
@@ -42,21 +42,15 @@ export function useTableHotkeys(onEscape: () => void) {
       // Enter confirms a half-built selection once it is complete; otherwise it starts a bullet comment.
       if (pressed(e, SHORTCUTS.confirm)) {
         const confirm = [...document.querySelectorAll<HTMLButtonElement>(".pickbar:not(.pickbar--leaving) button")].find((b) => b.textContent?.startsWith("确认") && !b.disabled);
-        const chat = document.querySelector<HTMLInputElement>(".chatbox input");
-        const chatTab = document.querySelector<HTMLButtonElement>('[data-rail-tab="chat"]');
         // After a mouse click on a card or button, Enter still confirms but does not jump to the chat line.
         const pressing = e.target instanceof Element && e.target.closest("button, a, select");
         if (confirm) {
           e.preventDefault();
           confirm.click();
-        } else if (chat && !pressing) {
+        } else if (!pressing && document.querySelector('[data-rail-tab="chat"]')) {
+          // The chat line lives on the rail's chat tab, which may be folded away or behind the record.
           e.preventDefault();
-          chat.focus();
-        } else if (chatTab && !pressing) {
-          // The chat line lives on the rail's chat tab: open it, then type once it is drawn.
-          e.preventDefault();
-          chatTab.click();
-          requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".chatbox input")?.focus());
+          openChat();
         }
       }
       // Backspace takes back the last answered step of a half-built selection.
@@ -244,8 +238,20 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
       const object = el.dataset.objectId ? objectsRef.current[el.dataset.objectId] : undefined;
       hoverRef.current(el.dataset.cardNo, object, el.getBoundingClientRect());
     };
+    // On touch, holding a named card opens it large, as holding a card does (cards carry their own handler).
+    const down = (e: globalThis.PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      const el = (e.target as Element | null)?.closest?.("[data-card-no]") as HTMLElement | null;
+      if (!el?.dataset.cardNo || el.closest(".card, .gear-tag, .field__card")) return;
+      const object = el.dataset.objectId ? objectsRef.current[el.dataset.objectId] : undefined;
+      holdToRead(el.dataset.cardNo, object).onPointerDown(e);
+    };
     document.addEventListener("mouseover", over);
-    return () => document.removeEventListener("mouseover", over);
+    document.addEventListener("pointerdown", down);
+    return () => {
+      document.removeEventListener("mouseover", over);
+      document.removeEventListener("pointerdown", down);
+    };
   }, []);
 }
 

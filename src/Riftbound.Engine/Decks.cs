@@ -23,6 +23,7 @@ public sealed record DeckValidationResult(bool IsValid, IReadOnlyList<string> Er
 public interface IAccountDeckStore
 {
     ValueTask<IReadOnlyList<DeckDto>> ListAsync(string accountHandle, CancellationToken cancellationToken);
+    ValueTask<DeckDto?> FindAsync(string accountHandle, string deckId, CancellationToken cancellationToken);
     ValueTask<SaveDecksResultDto> SaveAsync(string accountHandle, IReadOnlyList<DeckDto> decks,
         DateTimeOffset updatedAtUtc, CancellationToken cancellationToken);
     ValueTask<DeleteDeckResultDto> DeleteAsync(string accountHandle, string deckId, CancellationToken cancellationToken);
@@ -116,6 +117,12 @@ public sealed class InMemoryAccountDeckStore : IAccountDeckStore
 {
     private readonly object gate = new();
     private readonly Dictionary<string, Dictionary<string, DeckDto>> decks = new(StringComparer.Ordinal);
+
+    public ValueTask<DeckDto?> FindAsync(string accountHandle, string deckId, CancellationToken cancellationToken)
+    {
+        lock (gate)
+            return ValueTask.FromResult(decks.GetValueOrDefault(Normalize(accountHandle))?.GetValueOrDefault(deckId));
+    }
 
     public ValueTask<IReadOnlyList<DeckDto>> ListAsync(string accountHandle, CancellationToken cancellationToken)
     {

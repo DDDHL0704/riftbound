@@ -15,6 +15,7 @@ import { TEMPO_ACTIONS } from "./Overlay";
 import { MatchTime } from "./table/Clock";
 import { cardInfo } from "../game/cards";
 import { guideSeen, SettingsPanel, TableGuide } from "./Guide";
+import { ReportPanel } from "./Account";
 import { Cheatsheet } from "./Cheatsheet";
 import { useFullscreen } from "./table/hooks";
 import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./table/shortcuts";
@@ -25,6 +26,7 @@ import type { CardChoice } from "./table/cardChoice";
 import type { PointedLink } from "./table/hooks";
 import { useFollow } from "./useFollow";
 import { ChatBox } from "./Danmaku";
+import type { ChatDraft } from "./useChatDraft";
 import { RoomCode } from "./RoomCode";
 import { useRailFold } from "./table/railFold";
 import { actionOf, LogIcon } from "./LogIcon";
@@ -128,7 +130,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   useShortcutLayer(confirmSurrender && snapshot.timing.roomStatus === "IN_PROGRESS", cancelSurrender);
   // The tour opens once per browser on the first table; both can be reopened from the footer.
   // It waits until the opening hands are settled, so it never covers the mulligan.
-  const [panel, setPanel] = useState<"settings" | "guide" | "settings-guide" | "rewind" | "help" | "search" | null>(null);
+  const [panel, setPanel] = useState<"settings" | "guide" | "settings-guide" | "rewind" | "help" | "search" | "report" | null>(null);
   const settingsOpen = panel === "settings" || panel === "settings-guide";
   const canRewind = canRequestRewind(snapshot, prompt);
   useShortcutLayer(panel === "rewind" && canRewind, () => setPanel(null));
@@ -158,6 +160,11 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   useEffect(() => {
     if (panel === "guide") setFolded(false);
   }, [panel, setFolded]);
+  useEffect(() => {
+    const unfold = () => setFolded(false);
+    addEventListener("rb:open-chat", unfold);
+    return () => removeEventListener("rb:open-chat", unfold);
+  }, [setFolded]);
 
   return (
     <aside className={`rail${folded ? " is-folded" : ""}`} onClick={(e) => e.stopPropagation()}>
@@ -274,7 +281,8 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
             回退
           </button>
         )}
-        {settingsOpen && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("settings-guide")} />}
+        {settingsOpen && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("settings-guide")} onReport={() => setPanel("report")} />}
+        {panel === "report" && <ReportPanel onClose={() => setPanel(null)} />}
         {panel === "rewind" && canRewind && <RewindPicker snapshot={snapshot} meId={meId} onClose={() => setPanel(null)} />}
         {(panel === "guide" || panel === "settings-guide") && (
           <TableGuide onClose={() => setPanel(panel === "settings-guide" ? "settings" : null)} />
@@ -1231,6 +1239,18 @@ const PROCEDURAL = new Set([
 function Records({ state, snapshot, objects }: { state: ClientState; snapshot: Snapshot; objects: Record<string, GameObject> }) {
   const meId = state.handle;
   const [tab, setTab] = useState<"log" | "chat">("log");
+  // The unsent chat line lives here, not in the chat tab, so a look at the record does not wipe it.
+  const draft = useState("");
+  // Bumped by Enter (openChat) so the chat line takes focus once it is drawn.
+  const [focusChat, setFocusChat] = useState(0);
+  useEffect(() => {
+    const show = () => {
+      setTab("chat");
+      setFocusChat((n) => n + 1);
+    };
+    addEventListener("rb:open-chat", show);
+    return () => removeEventListener("rb:open-chat", show);
+  }, []);
   const [full, setFull] = useState(() => {
     try {
       return localStorage.getItem(LOG_KEY) === "on";
@@ -1269,7 +1289,7 @@ function Records({ state, snapshot, objects }: { state: ClientState; snapshot: S
           </button>
         )}
       </div>
-      {tab === "log" ? <Log entries={state.log} objects={objects} meId={meId} full={full} /> : <Chat lines={state.chat} snapshot={snapshot} meId={meId} />}
+      {tab === "log" ? <Log entries={state.log} objects={objects} meId={meId} full={full} /> : <Chat lines={state.chat} snapshot={snapshot} meId={meId} draft={draft} focus={focusChat} />}
     </section>
   );
 }
@@ -1291,7 +1311,7 @@ function useLogFollow(change: unknown, tolerance = 1) {
   return { box, onScroll, jump: away ? jump : null };
 }
 
-function Chat({ lines, snapshot, meId }: { lines: ClientState["chat"]; snapshot: Snapshot; meId: string }) {
+function Chat({ lines, snapshot, meId, draft, focus }: { lines: ClientState["chat"]; snapshot: Snapshot; meId: string; draft: ChatDraft; focus: number }) {
   const { box, onScroll, jump } = useLogFollow(lines.at(-1)?.id);
   // As in the record, the computer's generated handle reads as "电脑" in practice.
   const bot = usePractice() ? practiceHandle() : null;
@@ -1311,7 +1331,7 @@ function Chat({ lines, snapshot, meId }: { lines: ClientState["chat"]; snapshot:
         </div>
         {jump}
       </div>
-      <ChatBox />
+      <ChatBox draft={draft} focus={focus} />
     </div>
   );
 }

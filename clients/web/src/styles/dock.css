@@ -117,3 +117,11 @@
     animation: none;
   }
 }
+
+/* The first response window's note sits above the buttons, wider than the dock, toward the board. */
+.dock .coach {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: 320px;
+}
