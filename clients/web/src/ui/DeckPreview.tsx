@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FocusEvent, type MouseEvent } from "
 import { createPortal } from "react-dom";
 import { cardInfo, cardName, useCards } from "../game/cards";
 import { HoverPreview } from "./Card";
+import { Art } from "./Art";
 
 /** What a deck preview needs; a preconstructed deck, a sealed draft and a registered match deck all fit. */
 export type PreviewDeck = {
@@ -107,7 +108,7 @@ export function DeckPreview({ deck, left, className }: { deck: PreviewDeck; left
     const landscape = info?.category === "战场";
     return (
       <figure key={key} className={`dp__card${landscape ? " dp__card--field" : ""}`} tabIndex={0} aria-label={cardName(no)} {...bind(no)}>
-        {info?.image ? <img src={info.image} alt="" loading="lazy" /> : <span className="dp__fallback">{cardName(no)}</span>}
+        {info?.image ? <Art src={info.image} lazy fallback={<span className="dp__fallback">{cardName(no)}</span>} /> : <span className="dp__fallback">{cardName(no)}</span>}
       </figure>
     );
   };
@@ -123,7 +124,7 @@ export function DeckPreview({ deck, left, className }: { deck: PreviewDeck; left
         aria-label={`${cardName(no)} ${rest !== undefined ? `剩 ${rest}/${n}` : `${n} 张`}`}
         {...bind(no)}
       >
-        {cardInfo(no)?.image ? <img src={cardInfo(no)!.image} alt="" loading="lazy" /> : <span className="dp__fallback">{cardName(no)}</span>}
+        {cardInfo(no)?.image ? <Art src={cardInfo(no)!.image!} lazy fallback={<span className="dp__fallback">{cardName(no)}</span>} /> : <span className="dp__fallback">{cardName(no)}</span>}
         {badge && <b className="dp__n">{badge}</b>}
       </figure>
     );

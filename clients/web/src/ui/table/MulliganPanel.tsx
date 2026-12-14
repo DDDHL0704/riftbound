@@ -2,6 +2,7 @@ import type { MouseEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cardInfo, cardName } from "../../game/cards";
 import type { GameObject } from "../../game/types";
+import { Art } from "../Art";
 
 /** The opponent's opening hand as card backs: `gen` counts how often each slot was swapped. */
 export type OpponentMulligan = { count: number; choosing: boolean; gen: Record<number, number> };
@@ -100,7 +101,7 @@ export function MulliganPanel({
                   data-card-no={o?.cardNo ?? undefined}
                   data-object-id={id}
                 >
-                  <span className="mulligan__face">{image ? <img src={image} alt="" draggable={false} /> : <span>{cardName(o?.cardNo)}</span>}</span>
+                  <span className="mulligan__face">{image ? <Art src={image} fallback={<span>{cardName(o?.cardNo)}</span>} /> : <span>{cardName(o?.cardNo)}</span>}</span>
                   <span className="mulligan__face mulligan__face--back card__back" />
                   {swap && !swapping && <span className="mulligan__mark">换掉</span>}
                 </motion.button>
