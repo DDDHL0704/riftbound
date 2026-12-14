@@ -225,6 +225,13 @@ export function useResultSounds(winner: string | undefined | null, meId: string)
   }, [winner, meId]);
 }
 
+// The kind of pointer last used. A tap also sends mouseover and mouseenter, which would open the hover preview
+// and leave it lying over the next decision (AUD-006); on touch a card is read by holding it instead.
+let pointerKind = "mouse";
+for (const type of ["pointerover", "pointerdown", "pointermove"] as const)
+  window.addEventListener(type, (e) => (pointerKind = e.pointerType), { capture: true, passive: true });
+export const touchPointer = () => pointerKind === "touch";
+
 /** Anything that names a card (log lines, choice chips, panels) carries data-card-no and previews it on hover. */
 export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string, GameObject>) {
   const hoverRef = useRef(hoverCard);
