@@ -28589,6 +28589,21 @@ public sealed class MatchRecoveryTests
     }
 
     [Fact]
+    public async Task RegistryRejectsRecoveryFrameWithNonCanonicalRoomIdCasing()
+    {
+        var registry = new InMemoryMatchSessionRegistry(
+            new PlaceholderRuleEngine(),
+            NoopMatchJournal.Instance,
+            new FixedRecoveryStore(RecoveryFrame(currentTick: 1, lastEventSequence: 0)));
+
+        var error = await Assert.ThrowsAsync<MatchSessionException>(async () =>
+            await registry.GetOrCreateAsync("room-a", CancellationToken.None));
+
+        Assert.Equal(ErrorCodes.RecoveryInconsistent, error.Code);
+        Assert.Contains("match recovery returned room room-a for requested room ROOM-A", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RecoveryValidatorRejectsDisagreeingPlayerViews()
     {
         var playerViews = new Dictionary<string, RecoveredPlayerView>(StringComparer.Ordinal)

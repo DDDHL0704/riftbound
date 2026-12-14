@@ -1155,6 +1155,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
     public async ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken)
     {
+        roomId = RoomIdentifiers.Normalize(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         return sessions.GetValueOrDefault(roomId);
     }
@@ -1162,6 +1163,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public async ValueTask<IMatchSession> RequirePlayerRoomAsync(
         string roomId, string playerId, CancellationToken cancellationToken)
     {
+        roomId = RoomIdentifiers.Normalize(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.TryGetValue(roomId, out var session))
         {
@@ -1179,6 +1181,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> ReconnectAsync(
         string roomId, string playerId, string reconnectToken, CancellationToken cancellationToken)
     {
+        roomId = RoomIdentifiers.Normalize(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.TryGetValue(roomId, out var live))
             return (live, await live.ReconnectPlayerAsync(playerId, reconnectToken, cancellationToken).ConfigureAwait(false));
@@ -1214,6 +1217,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> EnterPlayerRoomAsync(
         string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken)
     {
+        roomId = RoomIdentifiers.Normalize(roomId);
         var creationOptions = options ?? sessionOptions with { RewindAllowed = true };
         RequireRoomOptions(creationOptions);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
@@ -1262,6 +1266,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public async ValueTask<PairedRoom> CreatePairAsync(string roomId, MatchSessionOptions options, string firstPlayer,
         string secondPlayer, CancellationToken cancellationToken)
     {
+        roomId = RoomIdentifiers.Normalize(roomId);
         RequireRoomOptions(options);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (removedRooms.ContainsKey(roomId) || sessions.ContainsKey(roomId)
@@ -1307,6 +1312,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         PlayerConnections? connections, Func<CancellationToken, ValueTask<bool>> delete,
         CancellationToken cancellationToken)
     {
+        roomId = RoomIdentifiers.Normalize(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (connections?.IsRoomInUse(roomId) == true) return DevelopmentMatchRemoval.InUse;
 
@@ -1331,6 +1337,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
+        roomId = RoomIdentifiers.Normalize(roomId);
         if (!string.Equals(roomId, state.RoomId, StringComparison.Ordinal))
             throw new ArgumentException("Development resume state must use the new room ID.", nameof(state));
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
@@ -1344,6 +1351,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private async ValueTask<IMatchSession> GetOrCreateCoreAsync(string roomId, MatchSessionOptions creationOptions,
         bool explicitCreation, CancellationToken cancellationToken)
     {
+        roomId = RoomIdentifiers.Normalize(roomId);
         RequireRoomOptions(creationOptions);
 
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
