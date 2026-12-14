@@ -1,0 +1,104 @@
+import { useState } from "react";
+import { client } from "../net/client";
+import { useShortcutLayer } from "./table/shortcuts";
+
+const PASSWORD_ERRORS: Record<string, string> = {
+  WrongKey: "原密码不对。",
+  WeakKey: "新密码太短了。",
+  Offline: "没有连上服务器，请稍后再试。",
+};
+
+/** Changes the account's password. The account's other devices are signed out; this one stays signed in. */
+export function PasswordForm({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) {
+  const [old, setOld] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const mismatch = again.length > 0 && again !== next;
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    const status = await client.changePassword(old, next);
+    setBusy(false);
+    if (status === "Verified") {
+      client.toast("密码改好了，其他设备需要用新密码重新登录。", "info");
+      onDone();
+    } else setError(PASSWORD_ERRORS[status] ?? `没有改成（${status}）。`);
+  };
+  return (
+    <form
+      className="account__form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!busy && old && next && next === again) void submit();
+      }}
+    >
+      <input type="password" aria-label="原密码" placeholder="原密码" autoComplete="current-password" value={old} onChange={(e) => setOld(e.target.value)} />
+      <input type="password" aria-label="新密码" placeholder="新密码" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+      <input type="password" aria-label="再输一次新密码" placeholder="再输一次新密码" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+      {(mismatch || error) && <p className="warn small">{mismatch ? "两次输入的新密码不一样。" : error}</p>}
+      <div className="guide__actions">
+        <button type="button" className="btn btn--ghost btn--small" onClick={onCancel}>
+          取消
+        </button>
+        <button className="btn btn--primary btn--small" disabled={busy || !old || !next || next !== again}>
+          {busy ? "正在修改…" : "修改密码"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const LIMIT = 500;
+
+/**
+ * Tells the admins about a problem in this game. The server keeps it with this player's prompt at that moment,
+ * so the note only needs to say what went wrong. A retry reuses the same report id.
+ */
+export function ReportPanel({ onClose }: { onClose: () => void }) {
+  useShortcutLayer(true, onClose);
+  // randomUUID needs a secure page, and the play server is plain http.
+  const [id] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const length = [...text.trim()].length;
+  const send = async () => {
+    setBusy(true);
+    setError("");
+    const receipt = await client.reportIssue(id, text.trim());
+    setBusy(false);
+    if (receipt?.accepted) {
+      client.toast("已发给管理员，谢谢。", "info");
+      onClose();
+    } else setError(receipt?.message || "没有发出去，请稍后再试。");
+  };
+  return (
+    <div className="settings" role="dialog" aria-label="反馈问题" onClick={(e) => e.stopPropagation()}>
+      <h3>反馈问题</h3>
+      <textarea
+        className="report__text"
+        aria-label="哪里不对"
+        placeholder="哪里不对？比如哪张牌的效果、哪一步的结果和预期不一样"
+        rows={5}
+        maxLength={LIMIT}
+        value={text}
+        autoFocus
+        onChange={(e) => setText(e.target.value)}
+      />
+      {error && <p className="warn small">{error}</p>}
+      <div className="guide__actions">
+        <span className="muted small">
+          {length}/{LIMIT}
+        </span>
+        <button className="btn btn--ghost btn--small" onClick={onClose}>
+          取消
+        </button>
+        <button className="btn btn--primary btn--small" disabled={busy || length === 0} onClick={() => void send()}>
+          {busy ? "正在发送…" : "发送"}
+        </button>
+      </div>
+    </div>
+  );
+}
