@@ -101,6 +101,18 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
     }
 
+    public async ValueTask MarkMatchmakingSeatEnteredAsync(string roomId, string playerId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("""
+            update match_players set connection_state='ENTERED', updated_at=now()
+            where match_id=@room and player_id=@player
+            """, connection);
+        command.Parameters.AddWithValue("room", roomId);
+        command.Parameters.AddWithValue("player", playerId);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private static async Task EnsureMatchAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -175,7 +187,8 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
             )
             on conflict (match_id, player_id) do update
             set reconnect_token_hash = excluded.reconnect_token_hash,
-                connection_state = 'CONNECTED',
+                connection_state = case when match_players.connection_state = 'ENTERED'
+                    then match_players.connection_state else excluded.connection_state end,
                 updated_at = now()
             where match_players.seat = excluded.seat;
             """;

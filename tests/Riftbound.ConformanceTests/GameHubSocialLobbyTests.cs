@@ -393,6 +393,58 @@ public sealed partial class GameHubJoinTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ReplayedMatchmakingSeatRestoresInMatchPresenceAndRejectsInvite(bool ranked)
+    {
+        var fixture = new SocialLobbyFixture(recoveryEnabled: true);
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var match = ranked
+            ? await bob.EnqueueRankedMatchmaking("bob", await QueueDeckAsync())
+            : await bob.EnqueueMatchmaking("bob", await QueueDeckAsync());
+        Assert.Equal(MatchmakingStates.Queued, match.State);
+        var paired = ranked
+            ? await alice.EnqueueRankedMatchmaking("alice", await QueueDeckAsync())
+            : await alice.EnqueueMatchmaking("alice", await QueueDeckAsync());
+        var room = Assert.IsType<string>(paired.RoomId);
+        await alice.JoinRoom(room, "alice");
+        await alice.OnDisconnectedAsync(null);
+        await bob.OnDisconnectedAsync(null);
+        await fixture.RestartFromRecovery(room);
+
+        var aliceRestored = fixture.Connect("alice-restored");
+        Assert.True((await aliceRestored.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        await aliceRestored.Hub.Reconnect(room, "alice",
+            Assert.IsType<PlayerSessionDto>(paired.PlayerSession).ReconnectToken);
+
+        var resumed = fixture.Connect("bob-restored");
+        Assert.True((await resumed.Hub.SignIn("bob", SocialLobbyFixture.Key)).Authenticated);
+        var replay = Assert.IsType<MatchmakingStatusDto>(
+            Assert.Single(resumed.Clients.CallerClient.MatchmakingMessages).Payload);
+        Assert.Equal(MatchmakingStates.Matched, replay.State);
+        Assert.Equal("IN_MATCH", (await resumed.Hub.ListOnlinePlayers()).Players.Single(player => player.Handle == "bob").Status);
+        Assert.Equal("IN_MATCH", fixture.Events.PresenceMessages.Last(message => message.Handle == "bob").Status);
+        var quickBusy = await resumed.Hub.EnqueueMatchmaking("bob", await QueueDeckAsync());
+        var rankedBusy = await resumed.Hub.EnqueueRankedMatchmaking("bob", await QueueDeckAsync());
+        Assert.Equal((MatchmakingStates.Rejected, ErrorCodes.PlayerBusy), (quickBusy.State, quickBusy.ErrorCode));
+        Assert.Equal((MatchmakingStates.Rejected, ErrorCodes.PlayerBusy), (rankedBusy.State, rankedBusy.ErrorCode));
+
+        Assert.Equal(ErrorCodes.PlayerBusy, (await resumed.Hub.InvitePlayer("alice", new())).ErrorCode);
+        await resumed.Hub.Reconnect(room, "bob", Assert.IsType<PlayerSessionDto>(replay.PlayerSession).ReconnectToken);
+        Assert.Equal(room, Assert.Single(resumed.Clients.CallerClient.JoinedMessages).RoomId);
+        Assert.Equal("IN_MATCH", (await resumed.Hub.ListOnlinePlayers()).Players.Single(player => player.Handle == "bob").Status);
+        await aliceRestored.Hub.OnDisconnectedAsync(null);
+        await resumed.Hub.OnDisconnectedAsync(null);
+        await fixture.RestartFromRecovery(room);
+        Assert.NotNull(await fixture.Sessions.GetOrCreateAsync(room, default));
+
+        var afterEntry = fixture.Connect("bob-entered-before-restart");
+        Assert.True((await afterEntry.Hub.SignIn("bob", SocialLobbyFixture.Key)).Authenticated);
+        Assert.Empty(afterEntry.Clients.CallerClient.MatchmakingMessages);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task EnteredAndLeftRoomDoesNotReceiveMatchmakingReplay(bool ranked)
     {
         var deck = await QueueDeckAsync();
@@ -1016,14 +1068,17 @@ public sealed partial class GameHubJoinTests
         private readonly PlayerConnections connections = new();
         private readonly InMemoryPublicMatchDirectory publicMatches = new();
         private readonly LobbyChat chat;
-        private readonly InMemoryMatchmakingQueue quick;
-        private readonly RankedMatchmakingQueue ranked;
+        private InMemoryMatchmakingQueue quick;
+        private RankedMatchmakingQueue ranked;
         private readonly InMemoryAccountDeckStore accountDecks = new();
+        private readonly Func<bool>? canCreateSession;
+        private readonly ColdRestartJournal? coldJournal;
+        private readonly ColdRestartPlayerStore? coldPlayers;
         public RankedMatchmakingQueue RankedQueue => ranked;
         public InMemoryAnnouncementStore Announcements { get; } = new();
         public RoomMessageClock Clock { get; } = new();
         public SocialLobby Lobby { get; }
-        public InMemoryMatchSessionRegistry Sessions { get; }
+        public InMemoryMatchSessionRegistry Sessions { get; private set; }
         public InMemoryPublicMatchDirectory PublicMatches => publicMatches;
         public PlayerConnections Connections => connections;
         public InMemoryMatchResultStore Ladder { get; } = new();
@@ -1031,14 +1086,39 @@ public sealed partial class GameHubJoinTests
         public List<string> InviteGroups { get; } = [];
         public List<IReadOnlyList<string>> ResultGroups { get; } = [];
 
-        public SocialLobbyFixture(IMatchJournal? journal = null, Func<bool>? canCreateSession = null)
+        public SocialLobbyFixture(IMatchJournal? journal = null, Func<bool>? canCreateSession = null,
+            bool recoveryEnabled = false)
         {
-            Sessions = new(new CoreRuleEngine(), journal ?? NoopMatchJournal.Instance);
+            this.canCreateSession = canCreateSession;
+            if (recoveryEnabled)
+            {
+                coldJournal = new ColdRestartJournal();
+                coldPlayers = new ColdRestartPlayerStore();
+                Sessions = new(new CoreRuleEngine(), coldJournal, NoopMatchRecoveryStore.Instance, coldPlayers);
+            }
+            else
+                Sessions = new(new CoreRuleEngine(), journal ?? NoopMatchJournal.Instance);
             identity = new(identityStore);
             Lobby = new(Clock);
             chat = new(Clock);
             quick = new(Sessions, () => "RB-QUICK", canCreateSession);
             ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession);
+        }
+
+        public Task RestartFromRecovery(string roomId)
+        {
+            var journal = Assert.IsType<ColdRestartJournal>(coldJournal);
+            var players = Assert.IsType<ColdRestartPlayerStore>(coldPlayers);
+            var frame = journal.RecoveryFrame(roomId, players.EnteredSeats(roomId));
+            Sessions = new(new CoreRuleEngine(), journal, new ColdRestartRecoveryStore(frame), players);
+            ResetQueues();
+            return Task.CompletedTask;
+        }
+
+        private void ResetQueues()
+        {
+            quick = new(Sessions, () => "RB-QUICK", connections, canCreateSession);
+            ranked = new(Sessions, Ladder, Clock, connections, canCreateSession: canCreateSession);
         }
 
         public ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(bool isRanked)
@@ -1078,6 +1158,108 @@ public sealed partial class GameHubJoinTests
             var (hub, clients, _) = Connect(handle);
             Assert.True((await hub.Register(handle, Key)).Authenticated);
             return (hub, clients);
+        }
+
+        private sealed class ColdRestartRecoveryStore(MatchRecoveryFrame frame) : IMatchRecoveryStore
+        {
+            public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken) =>
+                ValueTask.FromResult<MatchRecoveryFrame?>(roomId == frame.RoomId ? frame : null);
+        }
+
+        private sealed class ColdRestartJournal : IMatchRoomSeatJournal
+        {
+            private readonly List<MatchJournalEntry> entries = [];
+
+            public ValueTask RecordAsync(MatchJournalEntry entry, CancellationToken cancellationToken)
+            {
+                entries.Add(entry);
+                return ValueTask.CompletedTask;
+            }
+
+            public ValueTask RecordRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
+                CancellationToken cancellationToken) => RecordAsync(entry, cancellationToken);
+
+            public ValueTask RecordRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, CancellationToken cancellationToken)
+            {
+                entries.AddRange(seats.Select(seat => seat.Entry));
+                return ValueTask.CompletedTask;
+            }
+
+            public MatchRecoveryFrame RecoveryFrame(string roomId, IReadOnlyList<string> enteredSeats)
+            {
+                var roomEntries = entries.Where(entry => entry.RoomId == roomId).ToArray();
+                var last = roomEntries[^1];
+                var commands = roomEntries.Select(entry => new RecoveredCommand(entry.PlayerId,
+                    entry.ClientIntentId, entry.CommandType, entry.RawCommand, entry.StartedTick,
+                    entry.CompletedTick, entry.StartedEventSequence, entry.CompletedEventSequence,
+                    entry.Accepted, entry.ErrorMessage)
+                {
+                    ErrorCode = entry.ErrorCode,
+                    TypedCommand = entry.TypedCommand,
+                    Clock = entry.Clock,
+                    RuleInputs = entry.RuleInputs
+                }).ToArray();
+                var events = roomEntries.SelectMany(entry => entry.Events.Select((gameEvent, index) =>
+                    new RecoveredEvent(entry.StartedEventSequence + index + 1, entry.CompletedTick, index, gameEvent))).ToArray();
+                var views = last.Snapshots.ToDictionary(pair => pair.Key, pair => new RecoveredPlayerView(
+                    pair.Key, last.CompletedTick, last.CompletedEventSequence, pair.Value,
+                    last.CompletedTick, last.CompletedEventSequence, last.Prompts.GetValueOrDefault(pair.Key)));
+                var initial = MatchState.Create(roomId) with
+                {
+                    Seed = roomEntries[0].OpeningSeed,
+                    SessionOptions = last.AuthoritativeState.SessionOptions
+                };
+                var frame = new MatchRecoveryFrame(roomId, last.CompletedTick, last.CompletedEventSequence,
+                    commands, events, views, [], last.AuthoritativeState, initial)
+                {
+                    OpeningSeed = roomEntries[0].OpeningSeed,
+                    MatchmakingSeatsEntered = enteredSeats
+                };
+                var json = System.Text.Json.JsonSerializerOptions.Web;
+                return System.Text.Json.JsonSerializer.Deserialize<MatchRecoveryFrame>(
+                    System.Text.Json.JsonSerializer.Serialize(frame, json), json)!;
+            }
+        }
+
+        private sealed class ColdRestartPlayerStore : IMatchPlayerStore
+        {
+            private readonly Dictionary<(string Room, string Player), string> hashes = [];
+            private readonly HashSet<(string Room, string Player)> entered = [];
+
+            public ValueTask SavePlayerSessionAsync(string roomId, string playerId, string seat, string reconnectTokenHash,
+                CancellationToken cancellationToken, long openingSeed = 0)
+            {
+                hashes[(roomId, playerId)] = reconnectTokenHash;
+                return ValueTask.CompletedTask;
+            }
+
+            public async ValueTask CommitRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
+                IMatchJournal targetJournal, CancellationToken cancellationToken)
+            {
+                await targetJournal.RecordAsync(entry, cancellationToken);
+                hashes[(entry.RoomId, entry.PlayerId)] = reconnectTokenHash;
+            }
+
+            public async ValueTask CommitRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, IMatchJournal targetJournal,
+                CancellationToken cancellationToken)
+            {
+                await ((IMatchRoomSeatJournal)targetJournal).RecordRoomSeatsAsync(seats, cancellationToken);
+                foreach (var seat in seats)
+                    hashes[(seat.Entry.RoomId, seat.Entry.PlayerId)] = seat.ReconnectTokenHash;
+            }
+
+            public ValueTask<bool> HasReconnectTokenHashAsync(string roomId, string playerId, string reconnectTokenHash,
+                CancellationToken cancellationToken) =>
+                ValueTask.FromResult(hashes.GetValueOrDefault((roomId, playerId)) == reconnectTokenHash);
+
+            public ValueTask MarkMatchmakingSeatEnteredAsync(string roomId, string playerId, CancellationToken cancellationToken)
+            {
+                entered.Add((roomId, playerId));
+                return ValueTask.CompletedTask;
+            }
+
+            public IReadOnlyList<string> EnteredSeats(string roomId) =>
+                entered.Where(seat => seat.Room == roomId).Select(seat => seat.Player).ToArray();
         }
     }
 }

@@ -58,6 +58,42 @@ public sealed class PlayDiscardEffectTests
     }
 
     [Theory]
+    [InlineData(1, "ALLY", true)]
+    [InlineData(1, "SOURCE", false)]
+    [InlineData(0, "ALLY", false)]
+    [InlineData(2, "ALLY", true)]
+    public async Task EncouragedBullyAndRengarValidateAndResolveTheirOwnTargets(int count, string target, bool legendFirst)
+    {
+        var initial = RengarUnitPlayConfirmationTests.WithLegend(Put(Position(Bully), "FIRST", Sigil, "P1", "HAND"));
+        var discards = Enumerable.Range(1, count).Select(i => $"SPARE-{i}").ToArray();
+        foreach (var id in discards)
+            initial = Put(initial, id, "OGN·048/298", "P1", "HAND");
+        var game = new Driver(initial);
+        await game.Act("P1", new PlayCardCommand("FIRST", Sigil, []));
+        AssertTargets(game, count, 2);
+        await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Bully, [..discards, "FIRST"]));
+        if (count > 0)
+            await Reject(game.State, "P1", new PlayCardCommand("SOURCE", Bully, [..discards.Skip(1), target]));
+
+        await game.PlayQuoted("P1", new("SOURCE", Bully, [..discards, target], Destination: "BASE"));
+        var legend = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "LEGEND");
+        var bully = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "SOURCE");
+        Assert.Equal(target, legend.UnitPlayMight!.RequestedTarget!.ObjectId);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: legendFirst
+            ? [legend.TriggerId, bully.TriggerId] : [bully.TriggerId, legend.TriggerId]));
+        Assert.Null(game.State.PendingCardChoice);
+        Assert.Equal(discards, Assert.Single(game.State.StackItems, i => i.SourceObjectId == "SOURCE").TargetObjectIds);
+        Assert.Equal([target], Assert.Single(game.State.StackItems, i => i.SourceObjectId == "LEGEND").TargetObjectIds);
+        var power = game.State.CardObjects[target].Power;
+        await game.Top();
+        await game.Top();
+        Assert.Equal(power + 1, game.State.CardObjects[target].Power);
+        Assert.Equal(discards, game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(["P1-D0", "P1-D1"], game.State.PlayerZones["P1"].Hand);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData("OGN·030/298")]
     [InlineData("OGN·030a/298")]
     [InlineData("VEN·168")]

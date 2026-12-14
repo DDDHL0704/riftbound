@@ -145,7 +145,9 @@ def main():
         def run_driver(phase):
             checked([dotnet, str(driver), phase, str(output)], 'driver-' + phase + '.log')
             receipt = json.loads((output / (phase + '.json')).read_text())
-            if receipt['status'] != 'PASSED' or receipt['actualJoinedPlayers'] != 2:
+            expected_matched_lobby_recovery = phase == 'restart-recover'
+            if receipt['status'] != 'PASSED' or receipt['actualJoinedPlayers'] != 2 \
+                    or receipt.get('matchedLobbySeatRecovered') != expected_matched_lobby_recovery:
                 raise ValueError('Both actual SignalR players must complete this phase.')
             sealed = json.loads((output / 'sealed' / (phase.removeprefix('restart-') + '.json')).read_text())
             if sealed['status'] != 'PASSED_REAL_SEALED_SIGNALR' or sealed['cases'] != 3:
