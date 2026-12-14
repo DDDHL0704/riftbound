@@ -67,9 +67,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [mixing, setMixing] = useState(false);
   const [mix, setMix] = useState<Record<string, number>>({});
   const [packCount, setPackCount] = useState(OFFICIAL_PACKS);
-  // Bumped after the player changes their picture, so the header and the ladder read it again.
+  // Bumped when the header and the ladder should be read again: the player changed their picture, a game ended
+  // somewhere, or the lobby came back into view.
   const [version, setVersion] = useState(0);
   const records = useLobbyRecords(state.server, state.handle, version);
+  useLadderPulse(state, () => setVersion((v) => v + 1));
   const [viewing, setViewing] = useState<string | null>(null);
   // The friend whose conversation the social column shows instead of the lobby chat.
   const [talking, setTalking] = useState<string | null>(null);
@@ -79,6 +81,12 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [editing, setEditing] = useState<CustomDeck | null>(null);
   // The card gallery, the deck library, the plaza and the admin page replace the lobby while open; settings open over it.
   const [view, setView] = useState<"lobby" | "gallery" | "decks" | "plaza" | "admin">("lobby");
+  const shown = useRef(view);
+  useEffect(() => {
+    // Back from the gallery or the decks, ranked games may have finished meanwhile.
+    if (view === "lobby" && shown.current !== "lobby") setVersion((v) => v + 1);
+    shown.current = view;
+  }, [view]);
   const [settings, setSettings] = useState(false);
   const [importing, setImporting] = useState(false);
   // A deck that is gone (deleted, or never chosen) falls back to the first one that can be played.
@@ -522,6 +530,35 @@ function Me({ handle, profile, onOpen }: { handle: string; profile: PlayerProfil
         退出登录
       </button>
     </div>
+  );
+}
+
+/**
+ * Calls back shortly after anyone online leaves a game, so a player waiting in the lobby sees the ladder move when
+ * friends finish a ranked match (AUD-012). Presence does not say which games were ranked; reading the ladder again
+ * is cheap. The wait gives the server time to settle the ratings, and games ending together make one read.
+ */
+function useLadderPulse(state: ClientState, onEnded: () => void) {
+  const playing = useRef<Set<string>>(new Set());
+  const timer = useRef<number | null>(null);
+  const callback = useRef(onEnded);
+  callback.current = onEnded;
+  useEffect(() => {
+    if (!state.online) return;
+    const now = new Set(state.online.filter((p) => p.status === "IN_MATCH").map((p) => p.handle));
+    const ended = [...playing.current].some((h) => !now.has(h));
+    playing.current = now;
+    if (ended && timer.current === null)
+      timer.current = window.setTimeout(() => {
+        timer.current = null;
+        callback.current();
+      }, 2000);
+  }, [state.online]);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
   );
 }
 
