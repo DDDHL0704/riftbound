@@ -86,7 +86,6 @@ export function ChatBox({ draft, focus = 0 }: { draft?: ChatDraft; focus?: numbe
         ref={input}
         onFocus={chatFocused}
         value={text}
-        maxLength={40}
         placeholder="发弹幕"
         aria-label="发弹幕"
         enterKeyHint="send"
