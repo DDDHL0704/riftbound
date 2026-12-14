@@ -115,6 +115,8 @@ export type ClientState = {
   chat: ChatLine[];
   /** Which queue a search runs in while phase is "matchmaking". */
   queue: "quick" | "ranked" | null;
+  /** Whether the server has confirmed the search; until then the lobby says it is still joining (P1-10). */
+  queued: boolean;
   /** The rating change the server sent when this player's last ranked game ended. */
   rating: RatingChange | null;
   /**
@@ -275,6 +277,7 @@ export class GameClient {
       toast: null,
       chat: [],
       queue: null,
+      queued: false,
       rating: null,
       online: null,
       lobbyChat: [],
@@ -412,7 +415,7 @@ export class GameClient {
     connection.on("Joined", (m: ServerMessage<PlayerSession>) => {
       const session = m.payload;
       if (this.state.phase === "matchmaking") markQuickRoom(m.roomId);
-      this.set({ session, roomId: m.roomId, phase: "room", queue: null });
+      this.set({ session, roomId: m.roomId, phase: "room", queue: null, queued: false });
       save(this.ns, { server, handle: this.state.handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
     });
     connection.on("Snapshot", (m: ServerMessage<Snapshot>) => {
@@ -476,9 +479,13 @@ export class GameClient {
       const status = m.payload;
       if (status.state === "MATCHED" && status.roomId) {
         void this.joinRoom(status.roomId);
+      } else if (status.state === "QUEUED") {
+        if (this.state.phase === "matchmaking") this.set({ queued: true });
       } else if (status.state === "REJECTED") {
-        this.set({ phase: "lobby", queue: null });
+        this.set({ phase: "lobby", queue: null, queued: false });
         this.toast(status.message || "匹配请求被拒绝");
+      } else if ((status.state === "CANCELLED" || status.state === "IDLE") && this.state.phase === "matchmaking") {
+        this.set({ phase: "lobby", queue: null, queued: false });
       }
     });
     connection.on("Presence", (p: { handle: string; status: string }) => this.presence(p.handle, p.status));
@@ -513,6 +520,12 @@ export class GameClient {
     connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…" }));
     connection.onreconnected(async () => {
       this.set({ connectionNote: "" });
+      // The search belonged to the dropped connection and ended with it. A pairing made before the drop is sent
+      // again at sign-in below (#1141), so this goes first and a room found meanwhile still wins.
+      if (this.state.phase === "matchmaking") {
+        this.set({ phase: "lobby", queue: null, queued: false });
+        this.toast("连接中断过，匹配已停止，请重新开始。", "info");
+      }
       void checkForUpdate();
       // A registered account is signed in to again, not registered twice.
       if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method))) return;
@@ -793,7 +806,7 @@ export class GameClient {
    * it, so the room only asks to ready. A refusal arrives as an Error event, which already says why.
    */
   private async enqueue(queue: "quick" | "ranked", deck: PreconstructedDeck) {
-    this.set({ phase: "matchmaking", queue });
+    this.set({ phase: "matchmaking", queue, queued: false });
     const status = await this.connection!
       .invoke<{ state: string }>(queue === "ranked" ? "EnqueueRankedMatchmaking" : "EnqueueMatchmaking", this.state.handle, {
         legendCardNo: deck.legendCardNo,
@@ -805,15 +818,25 @@ export class GameClient {
         ...(deck.sideboard?.length ? { sideboard: deck.sideboard } : {}),
       })
       .catch(() => null);
+    const searching = this.state.phase === "matchmaking" && this.state.queue === queue;
+    if (status?.state === "QUEUED" && searching) this.set({ queued: true });
     if (status?.state === "REJECTED" || !status) {
-      if (this.state.phase === "matchmaking" && this.state.queue === queue) this.set({ phase: "lobby", queue: null });
+      if (searching) this.set({ phase: "lobby", queue: null, queued: false });
       if (!status) this.toast("没能开始匹配，请稍后再试。");
     }
   }
 
+  /**
+   * The lobby comes back only when the server says the search is over. If a pairing won the race, its MATCHED
+   * notice takes the player into the room instead; a cancel that did not get through says so and keeps searching.
+   */
   async cancelMatch() {
-    await this.connection!.invoke(this.state.queue === "ranked" ? "CancelRankedMatchmaking" : "CancelMatchmaking", this.state.handle);
-    this.set({ phase: "lobby", queue: null });
+    const status = await this.connection!
+      .invoke<{ state: string }>(this.state.queue === "ranked" ? "CancelRankedMatchmaking" : "CancelMatchmaking", this.state.handle)
+      .catch(() => null);
+    if (status?.state === "CANCELLED" || status?.state === "IDLE") {
+      if (this.state.phase === "matchmaking") this.set({ phase: "lobby", queue: null, queued: false });
+    } else if (status?.state !== "MATCHED") this.toast("取消没有成功，请再点一次。");
   }
 
   /** Sets the account's avatar to a legend print, or back to the name's first letter; the account key is the proof. */
