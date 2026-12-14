@@ -263,7 +263,8 @@ public sealed partial class GameHubJoinTests
     private sealed class RevokingRejectedQueue(PlayerConnections connections, MatchmakingQueueResult rejection)
         : IMatchmakingQueue
     {
-        public async ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, CancellationToken cancellationToken,
+        public async ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, string connectionId,
+            CancellationToken cancellationToken,
             Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null,
             MatchmakingDeckDto? deck = null)
         {
@@ -278,6 +279,8 @@ public sealed partial class GameHubJoinTests
 
         public void ForgetWaiting(string playerId) { }
         public bool IsWaiting(string playerId) => false;
-        public ValueTask RemoveDisconnectedAsync(string playerId, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+        public ValueTask LeaveAsync(string playerId, string connectionId, CancellationToken cancellationToken,
+            Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null) => ValueTask.CompletedTask;
+        public bool LeaveWaitingConnection(string playerId, string connectionId) => false;
     }
 }

@@ -146,9 +146,9 @@ internal static class AccountDecksSqlAcceptance
                 new PostgresMatchJournal(pairDataSource), new PostgresMatchRecoveryStore(pairDataSource),
                 new PostgresMatchPlayerStore(pairDataSource));
             var queue = new InMemoryMatchmakingQueue(sessions, () => roomId);
-            if ((await queue.EnqueueAsync(firstSeat, token)).State != MatchmakingStates.Queued)
+            if ((await queue.EnqueueAsync(firstSeat, firstSeat, token)).State != MatchmakingStates.Queued)
                 throw new InvalidOperationException("The first matchmaking account did not enter the queue.");
-            var pairing = queue.EnqueueAsync(secondSeat, token).AsTask();
+            var pairing = queue.EnqueueAsync(secondSeat, secondSeat, token).AsTask();
             await WaitForLockWaitAsync(dataSource, pairApplication, token);
 
             var rename = new PostgresPlayerIdentityStore(renameDataSource)
@@ -205,14 +205,14 @@ internal static class AccountDecksSqlAcceptance
         var deck = new MatchmakingDeckDto(legal.LegendCardNo, legal.ChampionCardNo, legal.MainDeck,
             legal.RuneDeck, legal.Battlefields, legal.AdditionalLegendCardNos, []);
 
-        if ((await queue.EnqueueAsync(first, default, deck: deck)).State != MatchmakingStates.Queued)
+        if ((await queue.EnqueueAsync(first, first, default, deck: deck)).State != MatchmakingStates.Queued)
             throw new InvalidOperationException("The first player should wait.");
 
         var constraint = $"qa_deck_pair_{Guid.NewGuid():N}";
         await Execute($"alter table command_log add constraint {constraint} check (match_id <> '{roomId}' or player_id <> '{second}') not valid");
         try
         {
-            var failed = await queue.EnqueueAsync(second, default, deck: deck);
+            var failed = await queue.EnqueueAsync(second, second, default, deck: deck);
             if (failed.State != MatchmakingStates.Rejected
                 || failed.ErrorCode != ErrorCodes.MatchmakingFailed)
                 throw new InvalidOperationException("The second seat must fail at the journal SQL write.");
@@ -231,9 +231,9 @@ internal static class AccountDecksSqlAcceptance
         }
         finally { await Execute($"alter table command_log drop constraint {constraint}"); }
 
-        if ((await queue.EnqueueAsync(first, default, deck: deck)).State != MatchmakingStates.Queued)
+        if ((await queue.EnqueueAsync(first, first, default, deck: deck)).State != MatchmakingStates.Queued)
             throw new InvalidOperationException("The first player could not requeue after failure.");
-        var match = await queue.EnqueueAsync(second, default, deck: deck);
+        var match = await queue.EnqueueAsync(second, second, default, deck: deck);
         if (match.State != MatchmakingStates.Matched || match.PlayerSession is null || match.OpponentSession is null)
             throw new InvalidOperationException("The pair could not retry after the failed transaction.");
         var frame = await recovery.LoadAsync(roomId, default);
