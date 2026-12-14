@@ -25,6 +25,8 @@ export function loadCards() {
   }
   fetch(`${import.meta.env.BASE_URL}cards.json`)
     .then((r) => {
+      // Too many requests from this address (#1101): try again when the server says the window reopens.
+      if (r.status === 429) throw Object.assign(new Error("cards.json 429"), { wait: Number(r.headers.get("Retry-After")) || 60 });
       if (!r.ok) throw new Error(`cards.json ${r.status}`);
       return r.json();
     })
@@ -32,9 +34,10 @@ export function loadCards() {
       cards = { ...data, [BLANK_BATTLEFIELD]: { name: "空白战场", category: "战场", colors: ["colorless"], effect: "没有规则文字的战场。" } };
       status = "ready";
     })
-    .catch(() => {
+    .catch((error: { wait?: number }) => {
       status = "failed";
-      if (retries < 3) setTimeout(loadCards, 5000 * ++retries);
+      if (error.wait) setTimeout(loadCards, error.wait * 1000);
+      else if (retries < 3) setTimeout(loadCards, 5000 * ++retries);
     })
     .finally(() => {
       pending = false;
