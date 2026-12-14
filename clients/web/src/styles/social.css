@@ -403,12 +403,21 @@
 
 /* ---------- an invitation to this player, over any screen ---------- */
 
-.invite {
+/* Invitations stack in one corner, oldest on top; each runs out on its own. */
+.invites {
   position: fixed;
   z-index: 90;
   right: 24px;
   bottom: 24px;
   width: min(340px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  display: grid;
+  gap: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.invite {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
@@ -492,8 +501,9 @@
   }
 }
 @media (max-width: 760px) {
-  .invite {
+  .invites {
     right: 16px;
     bottom: 16px;
+    max-height: calc(100dvh - 32px);
   }
 }
