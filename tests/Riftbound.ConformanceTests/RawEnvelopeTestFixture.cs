@@ -131,7 +131,7 @@ internal sealed class RawEnvelopeTestRun(string name, string primaryPlayer) : IM
             var audit = await MatchActionLogReplayer.ValidateRecoveryFrameAsync(loaded, new CoreRuleEngine(), default);
             var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, loaded.Commands, State, new CoreRuleEngine(), default, loaded.Events);
             var store = new RawEnvelopeFrameStore(loaded); string? failure = null;
-            try { Registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), this, store); Session = await Registry.GetOrCreateAsync(name, default); }
+            try { Registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), this, store); Session = await Registry.GetOrCreateAsync(roomId, default); }
             catch (MatchSessionException ex) { failure = ex.Code + ": " + ex.Message; }
             var proof = new RawEnvelopeRecoveryProof(errors, audit, replay, failure, store.Loads, commands.Length, events.Length);
             Save(label + "-recovery", proof);
