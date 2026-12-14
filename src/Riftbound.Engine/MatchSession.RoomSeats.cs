@@ -12,14 +12,18 @@ public sealed partial class MatchSession
 
     private static string RoomSeatIntentId(string seat) => "room-seat:" + seat;
 
-    public void MarkMatchmakingSeatEntered(string playerId)
+    public async ValueTask MarkMatchmakingSeatEnteredAsync(string playerId, CancellationToken cancellationToken = default)
     {
         if (MatchMode is MatchModes.Quick or MatchModes.Ranked)
         {
             lock (seatGate)
                 (enteredMatchmakingSeats ??= new(StringComparer.Ordinal)).Add(playerId);
+            await playerStore.MarkMatchmakingSeatEnteredAsync(RoomId, playerId, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    public void MarkMatchmakingSeatEntered(string playerId) =>
+        MarkMatchmakingSeatEnteredAsync(playerId).AsTask().GetAwaiter().GetResult();
 
     public MatchmakingQueueResult? MatchmakingResultFor(string playerId, bool unclaimedOnly = false)
     {

@@ -60,6 +60,13 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         await EndInvitesAsync(handle, "OFFLINE", clients);
     }
 
+    internal async Task AssignRoomAndRefreshAsync(string handle, IMatchSession session,
+        IHubClients<IGameClient> clients)
+    {
+        AssignRoom(handle, session);
+        await RefreshAsync(handle, clients);
+    }
+
     internal void SetRoom(string handle, string connection, IMatchSession? session)
     {
         if (!accounts.TryGetValue(handle, out var account) || !account.Rooms.ContainsKey(connection)) return;

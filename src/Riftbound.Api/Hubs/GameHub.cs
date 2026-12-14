@@ -664,7 +664,10 @@ public sealed partial class GameHub(
                 && IsCurrentConnectionAuthenticated(out var account) && !Context.ConnectionAborted.IsCancellationRequested
                 && room.MatchmakingResultFor(account, unclaimedOnly: true) is { } currentMatch)
             {
+                using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
+                socialLobby!.AssignRoom(account, room);
                 await Clients.Caller.Matchmaking(MatchmakingMessage(currentMatch, account));
+                await socialLobby.RefreshAsync(account, Clients);
             }
         }
 
