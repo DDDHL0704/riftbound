@@ -241,11 +241,11 @@ internal static class AccountDecksSqlAcceptance
             throw new InvalidOperationException("Retry must persist both seats and their original commands.");
         var coldRegistry = new InMemoryMatchSessionRegistry(engine, journal, recovery, players);
         var cold = await coldRegistry.GetOrCreateAsync(roomId, default);
-        await cold.ReconnectPlayerAsync(first, match.OpponentSession.ReconnectToken, default);
+        var reconnectedFirst = await cold.ReconnectPlayerAsync(first, match.OpponentSession.ReconnectToken, default);
         if (cold.SnapshotFor(first).QueuedDeck?.MainDeck.SequenceEqual(deck.MainDeck) != true)
             throw new InvalidOperationException("Cold recovery did not restore the submitted queue deck.");
         await cold.MarkMatchmakingSeatEnteredAsync(first);
-        await cold.ReconnectPlayerAsync(first, match.OpponentSession.ReconnectToken, default);
+        await cold.ReconnectPlayerAsync(first, reconnectedFirst.ReconnectToken, default);
         await using (var entered = dataSource.CreateCommand(
             "select connection_state from match_players where match_id=@room and player_id=@player"))
         {
