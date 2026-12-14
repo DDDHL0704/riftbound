@@ -556,10 +556,8 @@ export class GameClient {
       this.key = accountKey(method === "SignIn" ? await this.saltHandle(normalized) : normalized, this.password);
       this.password = "";
     }
+    // Registering signs the connection in, as a sign-in does (#1147).
     if (!(await this.authenticate(method))) return false;
-    // Registering signs the connection in for play only; account actions (a password change, the admin page)
-    // need a sign-in, so a new account signs in at once with the key it just registered.
-    if (method === "Register" && !(await this.authenticate("SignIn"))) return false;
     void this.checkAdmin();
     // A tab can come back from the browser's cache holding an older page than the server's.
     void checkForUpdate();
