@@ -397,6 +397,8 @@ export type PlayCostQuote = {
   message: string;
   errorCode?: string;
   cost?: {
+    /** The mana the play costs, taxes and reductions included. */
+    mana?: number;
     missingMana: number;
     missingPower: number;
     missingExperience: number;
