@@ -188,6 +188,15 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     if (!fresh.length) return;
     seenBatch.current = fresh[fresh.length - 1].seq;
     for (const e of fresh.flatMap((b) => b.events)) {
+      if (e.kind === "MATCH_REWOUND") {
+        // An accepted rewind brings back an earlier board. A swap still showing from before it would keep the
+        // mulligan panel waiting on an exchange that no longer happened, so both seats start that choice afresh.
+        setSwap(null);
+        setMulligan([]);
+        setOppGen({});
+        setOppSwapping(false);
+        continue;
+      }
       const p = e.payload ?? {};
       const count = Number(p.setAsideCount) || 0;
       if (e.kind !== "MULLIGAN_COMPLETED" || p.playerId === meId || !count) continue;
