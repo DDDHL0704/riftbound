@@ -117,7 +117,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         };
     }
 
-    private static async Task<IReadOnlySet<string>> LoadEnteredMatchmakingSeatsAsync(
+    private static async Task<IReadOnlyList<string>> LoadEnteredMatchmakingSeatsAsync(
         NpgsqlConnection connection, string roomId, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("""
@@ -128,7 +128,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         var players = new HashSet<string>(StringComparer.Ordinal);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             players.Add(reader.GetString(0));
-        return players;
+        return players.Order(StringComparer.Ordinal).ToArray();
     }
 
     private static async Task<IReadOnlyDictionary<string, string>> LoadCurrentPlayerHandlesAsync(
