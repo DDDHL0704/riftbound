@@ -1362,7 +1362,7 @@ function Log({ entries, objects, meId, full }: { entries: ClientState["log"]; ob
     return map;
   }, [objects]);
   // A payment line says what was paid and with which runes, which the taps and recycles it replaces do not.
-  const shown = full ? entries : entries.filter((e) => !ROUTINE.has(e.kind) || itemised(e.pay));
+  const shown = full ? entries : entries.filter((e) => !e.settled && (!ROUTINE.has(e.kind) || itemised(e.pay)));
   // Lines from one server message (one tick) belong to one action; its procedural steps fold under it.
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const rows = useMemo(() => {

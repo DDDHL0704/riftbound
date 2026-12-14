@@ -1,6 +1,6 @@
 import { AdminPage } from "./Admin";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { client, isQuickRoom, type ClientState } from "../net/client";
+import { client, isQuickRoom, readableError, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
 import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
@@ -14,7 +14,7 @@ import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
 import type { Level } from "../ai/policy";
 import { CitySetup } from "./CitySetup";
 import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
-import { sameAsSubmitted, sameCards } from "../game/matchDeck";
+import { deckSignature, sameAsSubmitted, sameCards } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 import { chosenDeckId, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
 import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords, type Friendship } from "./Profile";
@@ -783,15 +783,20 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   const queuedName = queued && all.find((d) => d.legendCardNo === queued.legendCardNo && sameCards(d, queued))?.name;
   const choosingField = bestOf > 1 && series?.phase === "submitting_decks" && submitted && setup?.stage !== "SIDEBOARD";
 
-  const submitDeck = (quiet = false) => {
-    if (!deck) return Promise.resolve(null);
+  // The server's word on a deck stays beside its button until that deck changes or goes through: the automatic
+  // submit is quiet, and the room's log is not on this page (P1-09).
+  const [refusal, setRefusal] = useState<{ deck: string; text: string } | null>(null);
+  const refused = deck && refusal?.deck === deckSignature(deck) && changed ? refusal.text : null;
+  const submitDeck = async (quiet = false) => {
+    if (!deck) return null;
+    const signature = deckSignature(deck);
     try {
       sessionStorage.setItem(deckKey, deck.id);
     } catch {
       /* without storage a reload falls back to the first deck */
     }
     const split = sideboarded ? sideboardSplit(deck) : null;
-    return client.submit(
+    const receipt = await client.submit(
       {
         cmdType: "SUBMIT_DECK",
         legendCardNo: deck.legendCardNo,
@@ -803,8 +808,14 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
         ...(deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: deck.additionalLegendCardNos } : {}),
       },
       undefined,
-      quiet,
+      true,
     );
+    if (receipt?.accepted) setRefusal(null);
+    // A lost race with the other seat is not the deck's fault; the automatic submit tries again on the next prompt.
+    else if (receipt && !(quiet && receipt.errorCode === "PROMPT_EXPIRED"))
+      setRefusal({ deck: signature, text: readableError(receipt.errorCode ?? undefined, receipt.message ?? undefined) });
+    else if (!receipt && !quiet) setRefusal({ deck: signature, text: "提交没有送达，请重试。" });
+    return receipt;
   };
 
   // The deck chosen in the lobby goes in as soon as the room opens. A quick match or a practice game also readies
@@ -943,7 +954,15 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
               导入卡组
             </button>
           )}
-          {deckIssues.length > 0 && <p className="warn small">这套卡组还不完整：{deckIssues[0]}</p>}
+          {deckIssues.length > 0 ? (
+            <p className="warn small">这套卡组还不完整：{deckIssues[0]}</p>
+          ) : (
+            refused && (
+              <p className="warn small" role="alert">
+                {refused}
+              </p>
+            )
+          )}
           {canReady && !changed && (
             <button className="btn btn--primary" disabled={state.pending} onClick={() => void client.submit({ cmdType: "READY" })}>
               准备开战
