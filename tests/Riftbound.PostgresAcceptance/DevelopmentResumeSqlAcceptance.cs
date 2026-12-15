@@ -41,7 +41,7 @@ internal static class DevelopmentResumeSqlAcceptance
                 "A nonparticipant appeared in the player's unfinished match list.");
 
             var baseline = seeded.State with { RoomId = resumedRoom, RuleInputs = RuleInputIdentity.Current };
-            await store.CreateResumeBaselineAsync(baseline, default);
+            await store.CreateResumeBaselineAsync(originalRoom, baseline, default);
             var registry = NewRegistry();
             var resumed = await registry.CreateDevelopmentResumeAsync(resumedRoom, baseline, default);
             var playerSessions = new Dictionary<string, PlayerSessionDto>(StringComparer.Ordinal)
@@ -77,6 +77,12 @@ internal static class DevelopmentResumeSqlAcceptance
 
             var oldHistoryAfter = await ReadHistoryFingerprint(originalRoom);
             Check(oldHistoryAfter == oldHistoryBefore, "Creating a new room changed the original room's event history.");
+            await VerifyCleanupAsync(dataSource, store, originalRoom, resumedRoom);
+            Check(await store.FindRoomAsync(originalRoom, default) is null,
+                "The resumed source room remained in PostgreSQL after removal.");
+            Check(await store.FindResumedRoomAsync(originalRoom, default) == resumedRoom,
+                "Removing the source room lost its resumed target mapping.");
+
             var evictionState = baseline with { RoomId = evictionRoom };
             await store.CreateResumeBaselineAsync(evictionState, default);
             var evictionRegistry = NewRegistry();
@@ -120,10 +126,9 @@ internal static class DevelopmentResumeSqlAcceptance
                 "Reconnect or terminal retry changed the persisted journal history.");
             Check(await results.GetMatchResultAsync(evictionRoom, default) == resultBeforeEviction,
                 "Reconnect or terminal retry changed the persisted final result.");
-            await VerifyCleanupAsync(dataSource, store, originalRoom, resumedRoom);
             await File.WriteAllTextAsync(Path.Combine(output, "receipt.json"), JsonSerializer.Serialize(new
             {
-                status = "PASS_DEVELOPMENT_RESUME_AND_FINISHED_SESSION_EVICTION_RECOVERY",
+                status = "PASS_DEVELOPMENT_RESUME_MAPPING_SNAPSHOT_PRIVACY_CONTINUATION_COLD_RECOVERY_AND_FINISHED_SESSION_EVICTION",
                 originalRoom,
                 resumedRoom,
                 evictionRoom,
