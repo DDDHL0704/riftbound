@@ -41,7 +41,8 @@ public sealed record TournamentRoom(
     TournamentPairingId PairingId, int Attempt, string RoomId, DateTimeOffset? OpenedAt = null,
     DateTimeOffset? FirstEnteredAt = null, DateTimeOffset? SecondEnteredAt = null,
     DateTimeOffset? ArrivalDeadline = null, DateTimeOffset? PreparationDeadline = null,
-    DateTimeOffset? FirstDisconnectDeadline = null, DateTimeOffset? SecondDisconnectDeadline = null);
+    DateTimeOffset? FirstDisconnectDeadline = null, DateTimeOffset? SecondDisconnectDeadline = null,
+    int PreparationGameNumber = 1);
 
 public sealed record TournamentDecision(
     TournamentOutcome Outcome, Guid? WinnerEntryId, TournamentResultReason Reason = TournamentResultReason.Played,

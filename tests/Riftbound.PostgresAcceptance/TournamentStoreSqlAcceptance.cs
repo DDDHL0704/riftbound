@@ -232,6 +232,9 @@ internal static class TournamentStoreSqlAcceptance
             Require((await results.GetLadderAsync(LadderRules.SeasonAt(result!.FinishedAtUtc), 10, null, default)).Entries
                 .All(entry => !session.Players.Contains(entry.PlayerId)), "Tournament result changed the ladder.");
 
+            await VerifyRankedGateRequiresCompletedTournamentGameAsync(tournaments, rooms, results,
+                tournament.Id, pairing.Id, roomId, deck.Battlefields[0], format, matchIds);
+
             var winner = tournament.Entries.Single(entry => entry.Handle == result.WinnerPlayerId);
             tournament = await tournaments.RecordResultAsync(tournament.Id, pairing.Id,
                 new(TournamentOutcome.Win, winner.Id, TournamentResultReason.NoShow, RoomId: roomId, EventSequence: frame.LastEventSequence),
@@ -242,6 +245,58 @@ internal static class TournamentStoreSqlAcceptance
                     && tournament.Results.All(saved => saved.PairingId != match.Id));
                 tournament = await tournaments.RecordResultAsync(tournament.Id, unplayed.Id,
                     new(TournamentOutcome.DoubleLoss, null, TournamentResultReason.NoShow), default);
+            }
+        }
+    }
+
+    private static async Task VerifyRankedGateRequiresCompletedTournamentGameAsync(TournamentService tournaments,
+        TournamentRoomService rooms, IMatchResultStore results, Guid tournamentId, TournamentPairingId pairingId,
+        string baseRoomId, string battlefield, TournamentGameFormat format, List<string> matchIds)
+    {
+        var cases = new List<(TournamentResultReason Reason, bool CompleteGame)>
+        {
+            (TournamentResultReason.Withdrawal, false),
+            (TournamentResultReason.Disconnect, false)
+        };
+        if (format == TournamentGameFormat.ConstructedBestOfThree)
+            cases.Add((TournamentResultReason.Disconnect, true));
+
+        for (var index = 0; index < cases.Count; index++)
+        {
+            var (reason, completeGame) = cases[index];
+            var attempt = index + 2;
+            var roomId = $"{baseRoomId}-{attempt}";
+            matchIds.Add(roomId);
+            await tournaments.SaveRoomAsync(tournamentId, new(pairingId, attempt, roomId), default);
+            var match = await rooms.OpenConstructedAsync(tournamentId, pairingId, attempt, default);
+            var before = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var handle in match.Players)
+                before[handle] = await results.CountCompletedMatchesAsync(handle, default);
+            if (completeGame)
+            {
+                var chooser = match.SnapshotFor(match.Players[0]).Series!.PlayOrderChooserPlayerId!;
+                await Submit(chooser, "order", new ChoosePlayOrderCommand(true));
+                foreach (var handle in match.Players)
+                    await Submit(handle, "field", new ChooseSeriesBattlefieldCommand(battlefield));
+                foreach (var handle in match.Players)
+                    Require((await match.ReadyAsync(handle, "ready", null, default)).Accepted, "Tournament ready failed.");
+                await Submit(match.Players[0], "surrender", new SurrenderCommand());
+            }
+
+            var decision = new TournamentGameLossDecision(completeGame ? 2 : 1, match.Players[1], ForfeitReason: reason);
+            var terminal = await ((IMatchTournamentAdjudicator)match).ApplyGameLossAsync("forfeit", decision, default);
+            Require(terminal.Accepted, terminal.ErrorMessage ?? "Tournament forfeit failed.");
+            Require((await results.GetMatchResultAsync(roomId, default))?.TournamentGameCompleted == completeGame,
+                "The tournament result did not persist whether a game was completed.");
+            foreach (var handle in match.Players)
+                Require(await results.CountCompletedMatchesAsync(handle, default) == before[handle] + (completeGame ? 1 : 0)
+                    && (await results.ListMatchResultsForPlayerAsync(handle, 10, default)).Any(result => result.RoomId == roomId),
+                    "Ranked qualification must count tournament forfeits only after a completed game, for both seats.");
+
+            async Task Submit(string player, string intent, GameCommand command)
+            {
+                var receipt = await match.SubmitAsync(player, intent, command, null, default);
+                Require(receipt.Accepted, receipt.ErrorMessage ?? "Tournament setup command failed.");
             }
         }
     }

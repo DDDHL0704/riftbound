@@ -15,17 +15,21 @@ public sealed record TournamentGameLossDecision(
     internal const string TournamentDecisionIdPrefix = "tournament-decision:";
     public const string CommandType = "TOURNAMENT_GAME_LOSS";
     public const string NoShowCode = "TOURNAMENT_NO_SHOW";
+    public const string WithdrawalCode = "TOURNAMENT_WITHDRAWAL";
+    public const string DisconnectCode = "TOURNAMENT_DISCONNECT";
+
+    public static IReadOnlyList<string> ForfeitCodes { get; } = Array.AsReadOnly<string>([NoShowCode, WithdrawalCode, DisconnectCode]);
 
     internal static string ForfeitCode(TournamentResultReason reason) => reason switch
     {
         TournamentResultReason.NoShow => NoShowCode,
-        TournamentResultReason.Withdrawal => "TOURNAMENT_WITHDRAWAL",
-        TournamentResultReason.Disconnect => "TOURNAMENT_DISCONNECT",
+        TournamentResultReason.Withdrawal => WithdrawalCode,
+        TournamentResultReason.Disconnect => DisconnectCode,
         _ => throw new ArgumentOutOfRangeException(nameof(reason))
     };
 
     internal static bool IsForfeitCode(string? reason) =>
-        reason is NoShowCode or "TOURNAMENT_WITHDRAWAL" or "TOURNAMENT_DISCONNECT";
+        reason is NoShowCode or WithdrawalCode or DisconnectCode;
 }
 
 public interface IMatchTournamentAdjudicator

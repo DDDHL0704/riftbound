@@ -2060,7 +2060,9 @@ public sealed partial class GameHub(
         }
         if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
             await PublishResolutionAsync(Clients, result, clockView);
-        if (session.Mode == MatchModes.Tournament && tournamentHub is not null && result.State.Status == MatchStatuses.Finished)
+        if (session.Mode == MatchModes.Tournament && tournamentHub is not null
+            && (result.State.Status == MatchStatuses.Finished
+                || !result.IsDuplicate && result.Events.Any(item => item.Kind == "SERIES_GAME_COMPLETED")))
             await tournamentHub.HandleResolutionAsync(result, CancellationToken.None);
 
         return CommandReceipt(
