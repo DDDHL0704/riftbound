@@ -1010,8 +1010,16 @@ public sealed partial class GameHub(
         }
     }
 
-    private async Task<T> SwitchRoomAsync<T>(string roomId, string playerId, Func<ValueTask<T>> enter,
-        Func<ValueTask>? validate = null)
+    private Task<T> SwitchRoomAsync<T>(string roomId, string playerId, Func<ValueTask<T>> enter,
+        Func<ValueTask>? validate = null) =>
+        SwitchRoomAsync(roomId, playerId, async leavePreviousRooms =>
+        {
+            if (validate is not null) await validate();
+            await leavePreviousRooms();
+            return await enter();
+        });
+
+    private async Task<T> SwitchRoomAsync<T>(string roomId, string playerId, Func<Func<ValueTask>, ValueTask<T>> enter)
     {
         List<RoomSwitchNotice> notices = [];
         string? lobbyHandle = null;
@@ -1022,11 +1030,14 @@ public sealed partial class GameHub(
             if (RoomIdentityError(playerId) is { } error)
                 throw new MatchSessionException(error.Code, error.Message);
 
-            if (validate is not null) await validate();
-            lobbyHandle = AccountHandle;
-            foreach (var previousRoom in previousRooms)
-                await LeavePreviousRoomAsync(previousRoom, playerId, notices);
-            return await enter();
+            return await enter(LeavePreviousRoomsAsync);
+
+            async ValueTask LeavePreviousRoomsAsync()
+            {
+                lobbyHandle = AccountHandle;
+                foreach (var previousRoom in previousRooms)
+                    await LeavePreviousRoomAsync(previousRoom, playerId, notices);
+            }
         }
         finally
         {
@@ -1582,18 +1593,24 @@ public sealed partial class GameHub(
         PlayerSessionDto playerSession;
         try
         {
-            (session, playerSession) = await SwitchRoomAsync(roomId, normalizedPlayerId, async () =>
+            (session, playerSession) = await SwitchRoomAsync(roomId, normalizedPlayerId, async leavePreviousRooms =>
             {
                 using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
+                TournamentRoom? tournamentRoom = null;
                 var (destination, seat) = await sessions.ReconnectAsync(
-                    roomId, normalizedPlayerId, reconnectToken, Context.ConnectionAborted);
-                if (destination is MatchSession { Mode: MatchModes.Tournament, IsUnfinished: true } tournamentMatch)
-                {
-                    if (tournamentHub is null || AccountHandle != normalizedPlayerId)
-                        throw new MatchSessionException(ErrorCodes.AccountRequired, "需要注册账号。");
-                    await tournamentHub.RequireReconnectAsync(tournamentMatch, seat.Seat == "P1", Context.ConnectionAborted);
-                }
-                await ApplyRoomEntryAsync(normalizedPlayerId, destination);
+                    roomId, normalizedPlayerId, reconnectToken, Context.ConnectionAborted, async (match, token) =>
+                    {
+                        if (match is MatchSession { Mode: MatchModes.Tournament, IsUnfinished: true } tournamentMatch)
+                        {
+                            if (tournamentHub is null || AccountHandle != normalizedPlayerId)
+                                throw new MatchSessionException(ErrorCodes.AccountRequired, "需要注册账号。");
+                            tournamentRoom = await tournamentHub.RequireReconnectAsync(tournamentMatch, normalizedPlayerId, token);
+                        }
+                        await leavePreviousRooms();
+                    });
+                if (await ApplyRoomEntryAsync(normalizedPlayerId, destination)
+                    && tournamentRoom is not null && destination is MatchSession entered)
+                    await tournamentHub!.RecordArrivalAsync(entered.TournamentProgress().TournamentId!.Value, tournamentRoom, seat.Seat == "P1");
                 return (destination, seat);
             });
         }

@@ -435,6 +435,103 @@ public sealed partial class GameHubJoinTests
             Assert.Equal(1, await results.CountCompletedMatchesAsync(player, default));
     }
 
+    [Fact]
+    public async Task TournamentFirstArrivalDisconnectGraceRunsBeforeTheOtherSeatArrives()
+    {
+        var journal = new TournamentRoomJournal();
+        var run = await CreateTournamentRoom(false, journal);
+        var tournament = new TournamentHubRun(run, run.Registry, new InMemoryMatchResultStore());
+        await tournament.Service.SweepAsync(default);
+        // Exercise the second seat arriving ahead of the first.
+        var before = (await run.Store.FindAsync(run.TournamentId, default))!;
+        var pairing = Assert.Single(before.Pairings, item => item.Id == run.PairingId);
+        var earlyPlayer = before.Entries.Single(entry => entry.Id == pairing.SecondEntryId).Handle;
+        var latePlayer = before.Entries.Single(entry => entry.Id == pairing.FirstEntryId).Handle;
+        var early = tournament.Hub(earlyPlayer);
+        var late = tournament.Hub(latePlayer);
+        var target = await Target(early, run.TournamentId);
+        Assert.NotNull(await early.JoinTournamentMatch(target));
+        tournament.Clock.Advance(TimeSpan.FromMinutes(1));
+        await early.OnDisconnectedAsync(null);
+
+        var deadline = tournament.Clock.GetUtcNow() + TimeSpan.FromMinutes(2);
+        tournament.Clock.Advance(TimeSpan.FromMinutes(3));
+        // The worker has not looked at this table since either seat arrived.
+        Assert.NotNull(await late.JoinTournamentMatch(target));
+        await tournament.Service.SweepAsync(default);
+
+        var final = (await run.Store.FindAsync(run.TournamentId, default))!;
+        var result = Assert.Single(final.Results, item => item.PairingId == run.PairingId);
+        Assert.Equal(TournamentResultReason.Disconnect, result.Decision.Reason);
+        Assert.Equal(pairing.FirstEntryId, result.Decision.WinnerEntryId);
+        var room = Assert.Single(final.Rooms, item => item.RoomId == target.RoomId);
+        Assert.Equal(deadline, room.SecondDisconnectDeadline);
+        Assert.Null(room.FirstDisconnectDeadline);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task TournamentReconnectAfterDeadlinePreservesOriginalToken(bool coldStart, bool bothArrived)
+    {
+        var journal = new TournamentRoomJournal();
+        var run = await CreateTournamentRoom(false, journal);
+        var results = new InMemoryMatchResultStore();
+        var tournament = new TournamentHubRun(run, run.Registry, results);
+        await tournament.Service.SweepAsync(default);
+        var player = run.Session.Players[0];
+        var other = run.Session.Players[1];
+        var old = tournament.Hub(player);
+        var target = await Target(old, run.TournamentId);
+        var seat = Assert.IsType<PlayerSessionDto>(await old.JoinTournamentMatch(target));
+        if (bothArrived)
+            Assert.NotNull(await tournament.Hub(other).JoinTournamentMatch(target));
+        await old.OnDisconnectedAsync(null);
+        await tournament.Service.SweepAsync(default);
+
+        var players = new CityPlayers();
+        var originalHash = ReconnectTokenHasher.Hash(seat.ReconnectToken);
+        IMatchSessionRegistry registry = run.Registry;
+        if (coldStart)
+        {
+            await players.SavePlayerSessionAsync(target.RoomId, player, seat.Seat, originalHash, default);
+            var entries = journal.Entries.Where(entry => entry.RoomId == target.RoomId).ToArray();
+            registry = await RecoverTournamentRegistry(entries, journal, tournament.Clock, players);
+            tournament = new TournamentHubRun(run, registry, results, tournament.Clock);
+        }
+
+        tournament.Clock.Advance(TimeSpan.FromMinutes(2));
+        var before = (await run.Store.FindAsync(run.TournamentId, default))!;
+        Assert.DoesNotContain(before.Results, result => result.PairingId == run.PairingId);
+        var reconnecting = tournament.Hub(player, "-reconnect");
+        var caller = Assert.IsType<RecordingHubClients>(reconnecting.Clients).CallerClient;
+        const string previousRoomId = "RB-PRIOR-ROOM";
+        if (!coldStart)
+        {
+            await reconnecting.JoinRoom(previousRoomId, player);
+            Assert.Single(caller.JoinedMessages);
+        }
+
+        await reconnecting.Reconnect(target.RoomId, player, seat.ReconnectToken);
+        var error = Assert.IsType<ErrorDto>(Assert.Single(caller.Errors).Payload);
+        Assert.Equal(ErrorCodes.PhaseNotAllowed, error.Code);
+        Assert.DoesNotContain(caller.JoinedMessages, message => message.RoomId == target.RoomId);
+        Assert.Equal(before.Version, (await run.Store.FindAsync(run.TournamentId, default))!.Version);
+        Assert.False(tournament.Connections.IsInRoom(player, target.RoomId));
+        if (coldStart)
+        {
+            Assert.True(await players.HasReconnectTokenHashAsync(target.RoomId, player, originalHash, default));
+            Assert.Null(await registry.FindAsync(target.RoomId, default));
+        }
+        else
+        {
+            Assert.Equal(seat, run.Session.ReconnectPlayer(player, seat.ReconnectToken));
+            Assert.True(tournament.Connections.IsInRoom(player, previousRoomId));
+            Assert.NotNull(await registry.FindAsync(previousRoomId, default));
+        }
+    }
+
     private static async Task<Dictionary<string, GameHub>> JoinTournamentPlayers(TournamentRoomRun run, TournamentHubRun tournament)
     {
         var hubs = run.Session.Players.ToDictionary(player => player, player => tournament.Hub(player));
@@ -558,7 +655,8 @@ public sealed partial class GameHubJoinTests
     }
 
     private static async Task<InMemoryMatchSessionRegistry> RecoverTournamentRegistry(
-        IReadOnlyList<MatchJournalEntry> entries, TournamentRoomJournal journal, TimeProvider? timeProvider = null)
+        IReadOnlyList<MatchJournalEntry> entries, TournamentRoomJournal journal, TimeProvider? timeProvider = null,
+        IMatchPlayerStore? playerStore = null)
     {
         var first = entries[0];
         var last = entries[^1];
@@ -581,7 +679,7 @@ public sealed partial class GameHubJoinTests
         var engine = new CoreRuleEngine();
         Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default));
         return new InMemoryMatchSessionRegistry(engine, journal, new CityRecovery(frame),
-            NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: timeProvider);
+            playerStore ?? NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: timeProvider);
     }
 
     private sealed record TournamentRoomRun(InMemoryTournamentStore Store, InMemoryMatchSessionRegistry Registry, Guid TournamentId,

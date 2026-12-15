@@ -9,10 +9,9 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
 
     public sealed record Disconnection(DateTimeOffset SinceUtc, long Timestamp);
 
-    private sealed class RoomWatch(IEnumerable<string> players, TimeSpan grace)
+    private sealed class RoomWatch(TimeSpan grace)
     {
-        public readonly Dictionary<string, Disconnection?> Players = players.ToDictionary(
-            player => player, _ => (Disconnection?)null, StringComparer.Ordinal);
+        public readonly Dictionary<string, Disconnection?> Players = new(StringComparer.Ordinal);
         public bool Changed { get; set; }
         public TimeSpan Grace { get; } = grace;
     }
@@ -24,15 +23,10 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
         roomId = roomId.Trim().ToUpperInvariant();
         lock (gate)
         {
-            var created = false;
-            if (!watchedRooms.TryGetValue(roomId, out var watch))
-            {
-                watchedRooms.Add(roomId, watch = new RoomWatch(players, grace));
-                created = true;
-            }
-
+            var watch = GetOrAddRoomWatch(roomId, grace);
             foreach (var player in players)
             {
+                var added = watch.Players.TryAdd(player, null);
                 // Startup recovery can race with a reconnect and a later disconnect.
                 if (initialDisconnection is { } startup && watch.Players[player] is null
                     && !connections.Values.Any(connection => connection == (player, roomId)))
@@ -40,7 +34,7 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
                     watch.Players[player] = startup;
                     watch.Changed = true;
                 }
-                else if (created)
+                else if (added)
                     UpdateRoomPresence(roomId, player);
             }
 
@@ -49,6 +43,13 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
             return (watch.Players.Where(pair => pair.Value is not null)
                 .ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.Ordinal), changed);
         }
+    }
+
+    private RoomWatch GetOrAddRoomWatch(string roomId, TimeSpan grace)
+    {
+        if (!watchedRooms.TryGetValue(roomId, out var watch))
+            watchedRooms.Add(roomId, watch = new RoomWatch(grace));
+        return watch;
     }
 
     public bool NeedsRankedRoomCheck(string roomId, long nowTimestamp)
@@ -151,7 +152,7 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
         }
     }
 
-    public bool TryEnterRoom(string connectionId, string playerId, string roomId)
+    public bool TryEnterRoom(string connectionId, string playerId, string roomId, TimeSpan? watchGrace = null)
     {
         var normalizedPlayer = PlayerIdentityService.NormalizeHandle(playerId);
         var normalizedRoom = roomId.Trim().ToUpperInvariant();
@@ -161,6 +162,9 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
             if (!connections.TryGetValue(connectionId, out var existing) || existing.PlayerId != normalizedPlayer)
                 return false;
             SetConnection(connectionId, existing.PlayerId, normalizedRoom);
+            // Start or reset tracking atomically with an entry admitted by the tournament.
+            if (watchGrace is { } grace)
+                GetOrAddRoomWatch(normalizedRoom, grace).Players[existing.PlayerId] = null;
             return true;
         }
     }

@@ -69,7 +69,9 @@ public sealed partial class GameHub
     // The caller owns the account while forgetting the queues and updating room presence.
     private async ValueTask<bool> ApplyRoomEntryAsync(string playerId, IMatchSession session)
     {
-        if (playerConnections?.TryEnterRoom(Context.ConnectionId, playerId, session.RoomId) == false)
+        var watchGrace = session is { Mode: MatchModes.Tournament, IsUnfinished: true }
+            ? (TimeSpan?)TournamentHubService.DisconnectGrace : null;
+        if (playerConnections?.TryEnterRoom(Context.ConnectionId, playerId, session.RoomId, watchGrace) == false)
             return false;
 
         ForgetQueues(playerId, matchmakingQueue, rankedQueue);
