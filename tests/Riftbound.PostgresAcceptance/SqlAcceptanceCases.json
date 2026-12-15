@@ -367,6 +367,11 @@
       "id": "social-friends-messages",
       "sourceType": "SocialStoreSqlAcceptance",
       "defaultPartition": 0
+    },
+    {
+      "id": "tournament-store",
+      "sourceType": "TournamentStoreSqlAcceptance",
+      "defaultPartition": 3
     }
   ]
 }
