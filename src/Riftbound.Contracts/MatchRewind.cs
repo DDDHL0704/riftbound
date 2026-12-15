@@ -8,7 +8,16 @@ public sealed record AcceptRewindCommand(long RequestStep) : AnswerRewindCommand
 public sealed record RejectRewindCommand(long RequestStep) : AnswerRewindCommand(CommandTypes.RejectRewind, RequestStep);
 public sealed record CancelRewindCommand(long RequestStep) : AnswerRewindCommand(CommandTypes.CancelRewind, RequestStep);
 
-public sealed record RewindTargetDto(long Step, int GameNumber, int TurnNumber, string PlayerId, string Description);
+public static class RewindTargetKinds
+{
+    public const string Action = "ACTION";
+    public const string UndoRewind = "UNDO_REWIND";
+}
+
+public sealed record RewindTargetDto(long Step, int GameNumber, int TurnNumber, string PlayerId, string Description)
+{
+    public string Kind { get; init; } = RewindTargetKinds.Action;
+}
 public sealed record RewindRequestDto(long RequestStep, string RequesterPlayerId, long TargetStep);
 public sealed record RewindCandidateDto(string Action,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
