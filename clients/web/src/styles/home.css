@@ -868,3 +868,17 @@
   min-height: 72px;
   line-height: 1.5;
 }
+
+/* Ban length above the reason; a voided game in the player's ranked list no longer takes a click. */
+.admin__ban {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.admin__ban .admin__action {
+  justify-self: stretch;
+}
+.admin__rows button:disabled {
+  cursor: default;
+  background: transparent;
+}
