@@ -48,7 +48,8 @@ public sealed partial class MatchSession
         // A recovery keeps the total clock but grants a fresh wait for each pending action.
         foreach (var player in checkpoint.RunningPlayerIds)
             idleStartedAtPlayerMs[player] = checkpoint.PlayerElapsedMs[player];
-        Volatile.Write(ref matchClock, CreateClockPosition(checkpoint, now, now));
+        Volatile.Write(ref matchClock, new(checkpoint, now, now,
+            checkpoint.RunningPlayerIds.Count == 0 ? null : 0));
     }
 
     private void PublishClock(MatchClockDto? checkpoint, long completedAt, string actor)
