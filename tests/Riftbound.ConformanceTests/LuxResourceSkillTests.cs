@@ -163,6 +163,34 @@ public sealed class LuxResourceSkillTests
     }
 
     [Fact]
+    public async Task LuxMixedManaPaymentReportsOnlyTheSpellOnlyManaActuallyConsumed()
+    {
+        var state = BuildPlayState(cardNo: EvolutionDayCardNo, mana: 5);
+        var result = await new CoreRuleEngine().ResolveAsync(
+            state,
+            new PlayerIntent("intent-lux-mixed-mana-source", "P1", CommandTypes.PlayCard),
+            new PlayCardCommand(
+                SpellObjectId,
+                EvolutionDayCardNo,
+                [],
+                OptionalCosts: [LuxResourceAction, "MANA_SOURCE:SPELL_ONLY:1,UNRESTRICTED:5"]),
+            CancellationToken.None);
+
+        Assert.True(result.Accepted, result.ErrorMessage);
+        Assert.True(result.State.CardObjects[LuxObjectId].IsExhausted);
+        Assert.Equal(1, result.State.RunePools["P1"].SpellOnlyMana);
+        Assert.Equal(0, result.State.RunePools["P1"].Mana);
+        var costEvent = Assert.Single(result.Events, gameEvent => gameEvent.Kind == "COST_PAID");
+        Assert.Equal(P4ActivatedAbilityCatalog.LuxGeneratedMana, costEvent.Payload["luxSpellOnlyGeneratedMana"]);
+        Assert.Equal(1, costEvent.Payload["luxSpellOnlyConsumedMana"]);
+        Assert.Equal(1, costEvent.Payload["luxSpellOnlyRemainingMana"]);
+        Assert.Equal(1, costEvent.Payload["spellOnlyManaSpent"]);
+        Assert.Equal(5, costEvent.Payload["ordinaryManaSpent"]);
+        Assert.Equal(1, costEvent.Payload["remainingSpellOnlyMana"]);
+        Assert.Equal(0, costEvent.Payload["remainingMana"]);
+    }
+
+    [Fact]
     public async Task LuxSpellOnlyResourceUsesTwoReadyLuxSourcesForLargeSpellShortfallAndCleansEachInlineResource()
     {
         var state = BuildPlayState(cardNo: EvolutionDayCardNo, mana: 2, includeSecondLux: true);

@@ -257,15 +257,22 @@ public sealed class IreliaTargetedSpellCostTests
     }
 
     [Fact]
-    public async Task AutomaticModeUsesTheActualPlannedLuxWalletAndTheExplicitRestrictedManaSource()
+    public async Task MixedManaSourceSelectionReportsActualLuxConsumptionAndBalance()
     {
-        var initial = RadGearTestPosition.Put(Position(spell: Boost, pool: RunePool.Empty), "LUX", P4ActivatedAbilityCatalog.LuxCardNo, "P1", "BASE");
+        var initial = RadGearTestPosition.Put(Position(spell: Boost,
+            pool: new RunePool(1, 0)), "LUX", P4ActivatedAbilityCatalog.LuxCardNo, "P1", "BASE");
         var command = new PlayCardCommand("SPELL", Boost, ["HOST"], OptionalCosts:
-            [P4ActivatedAbilityCatalog.LuxSpellOnlyResourceActionPrefix + "LUX", "MANA_SOURCE:SPELL_ONLY:2"]);
+            [P4ActivatedAbilityCatalog.LuxSpellOnlyResourceActionPrefix + "LUX", "MANA_SOURCE:SPELL_ONLY:1,UNRESTRICTED:1"]);
         var quote = Quote(initial, command); Assert.True(quote.CanPay, quote.Message); Assert.Equal(2, quote.Cost!.Mana);
         Assert.Equal(2, quote.Cost.AvailableSpellOnlyMana);
         var game = new Driver(initial); await game.Act("P1", command); AssertPrice(game, quote);
-        Assert.Equal(0, game.State.RunePools["P1"].SpellOnlyMana); Assert.True(game.State.CardObjects["LUX"].IsExhausted);
+        Assert.Equal(1, game.State.RunePools["P1"].SpellOnlyMana); Assert.True(game.State.CardObjects["LUX"].IsExhausted);
+        var costEvent = Assert.Single(game.Events(), entry => entry.Event.Kind == "COST_PAID").Event;
+        Assert.Equal(1, costEvent.Payload["luxSpellOnlyConsumedMana"]);
+        Assert.Equal(1, costEvent.Payload["luxSpellOnlyRemainingMana"]);
+        Assert.Equal(1, costEvent.Payload["spellOnlyManaSpent"]);
+        Assert.Equal(1, costEvent.Payload["ordinaryManaSpent"]);
+        Assert.Equal(1, costEvent.Payload["remainingSpellOnlyMana"]);
         await game.Top(); await game.Replay();
     }
 
