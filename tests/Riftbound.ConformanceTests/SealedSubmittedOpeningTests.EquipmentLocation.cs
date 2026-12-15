@@ -82,8 +82,8 @@ public sealed partial class SealedSubmittedOpeningTests
         Assert.Contains(discard, run.State.PlayerZones[alice].Graveyard);
         await PassResponses();
         Assert.Equal(field, run.State.ObjectLocations[source].BattlefieldObjectId);
-        Assert.Contains(run.State.CardObjects[target].UntilEndOfTurnEffects,
-            effect => effect.StartsWith(CoreRuleEngine.MysteriousWeaponRecallPrefix, StringComparison.Ordinal));
+        Assert.Single(run.State.UntilEndOfTurnEffects,
+            effect => effect.StartsWith(CoreRuleEngine.ActivatedPaidRecallGrantPrefix, StringComparison.Ordinal));
         await run.Cold();
 
         string? InHand(string no) => run.State.PlayerZones[alice].Hand

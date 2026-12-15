@@ -44,8 +44,8 @@ public sealed class RadTimeAssassinMysteriousWeaponFaqTests
             P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId, ["UNIT"],
             OptionalCosts: ["DISCARD_HAND_CARD:COST"]));
         await game.Top();
-        Assert.Contains(game.State.CardObjects["UNIT"].UntilEndOfTurnEffects,
-            effect => effect.StartsWith(CoreRuleEngine.MysteriousWeaponRecallPrefix, StringComparison.Ordinal));
+        Assert.Single(game.State.UntilEndOfTurnEffects,
+            effect => effect.StartsWith(CoreRuleEngine.ActivatedPaidRecallGrantPrefix, StringComparison.Ordinal));
 
         await game.Act("P1", new EndTurnCommand());
         await game.Top();
@@ -76,8 +76,8 @@ public sealed class RadTimeAssassinMysteriousWeaponFaqTests
 
         Assert.DoesNotContain(game.State.CardObjects["UNIT"].UntilEndOfTurnEffects,
             effect => effect.StartsWith(CoreRuleEngine.TimeAssassinDestructionPrefix, StringComparison.Ordinal));
-        Assert.DoesNotContain(game.State.CardObjects["UNIT"].UntilEndOfTurnEffects,
-            effect => effect.StartsWith(CoreRuleEngine.MysteriousWeaponRecallPrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain(game.State.UntilEndOfTurnEffects,
+            effect => effect.StartsWith(CoreRuleEngine.ActivatedPaidRecallGrantPrefix, StringComparison.Ordinal));
 
         if (expectRecall)
         {

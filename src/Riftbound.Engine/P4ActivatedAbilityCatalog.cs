@@ -66,7 +66,7 @@ public sealed record SimpleActivatedEffectSpec(bool RemovesSourceEmpowermentAsCo
     bool DiscardsHandCardAsCost = false, bool BanishesSourceThenReplaysToBase = false,
     string? CreatedBattlefieldEquipmentTokenCardNo = null, bool GrantsNextUnitReady = false, bool GrantsNextSpellDamage = false,
     string? CreatedUnitTokenCardNo = null, int CreatedUnitTokenCount = 0, bool MovesToExhaustedCostUnit = false,
-    bool GrantsMysteriousWeaponRecall = false, bool GrantsPaidRecall = false,
+    bool GrantsPaidRecall = false,
     bool PlaysLinkedGraveyardExile = false, bool TargetsDeclaredAttribute = false, bool GrantsSourceBoon = false,
     bool RequiresEncouraged = false, bool DestroysSourceAsCost = false, bool RecyclesGraveyardTargets = false,
     bool ConsumesSourceBoonAsCost = false, bool GrantsSourceRoam = false,
@@ -340,9 +340,9 @@ public static class P4ActivatedAbilityCatalog
         new(MysteriousWeaponRecallAbilityId, MysteriousWeaponCardNo, MysteriousWeaponRecallAbilityId, "来路不明的武器", 0, 0, 1,
             RequiresBattlefieldSource: false, ExhaustsSourceAsCost: true, DamageAmount: 0,
             AppliesSpellshieldTargetTax: false,
-            Reason: "官方中文：弃置一张手牌并横置：选择一名友方单位；本回合内，其下次被摧毁时可支付1点红色符能，改为以休眠状态召回。",
+            Reason: "官方中文：弃置一张手牌并横置：选择一名友方单位；本回合内，其下次被摧毁时可支付1点红色符能，改为以休眠状态召回。按规则，召回不移除伤害。",
             SourceRequiredTag: CardObjectTags.EquipmentCard, RequiresBaseEquipmentSource: true,
-            SimpleEffect: new(DiscardsHandCardAsCost: true, GrantsMysteriousWeaponRecall: true)),
+            SimpleEffect: new(DiscardsHandCardAsCost: true, GrantsPaidRecall: true)),
         new("RAD_021_SWIFT_DISCARD_BANISH_REPLAY", "RAD·021/167", "RAD_021_SWIFT_DISCARD_BANISH_REPLAY", "艾克 · 逆时而行", 1, 0, 0,
             false, false, 0, false, "官方中文：迅捷，弃置一张手牌，支付1和红色符能，放逐我，然后将我打出到你的基地，无视我的费用。",
             PowerCostByTrait: new Dictionary<string, int> { [RuneTrait.Red] = 1 }, SwiftSpeed: true,
@@ -890,8 +890,7 @@ public static class P4ActivatedAbilityCatalog
     internal static bool IsActivationSourceCardNoForAbility(
         P4ActivatedAbilityDefinition definition,
         string? cardNo)
-        => SourceCardNosForAbility(definition)
-            .Contains(cardNo ?? string.Empty, StringComparer.Ordinal);
+        => IsSourceCardNoForAbility(definition, cardNo);
 
     public static bool IsSourceCardNoForAbilityId(
         string abilityId,
