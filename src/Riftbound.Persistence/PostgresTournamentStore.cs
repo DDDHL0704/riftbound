@@ -194,7 +194,7 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
             var command = AddRow(batch, next.Id, room, """
                 insert into tournament_pairing_rooms(tournament_id, round, table_number, attempt, room_id, data)
                 values (@tournament, @round, @table, @attempt, @room, @data)
-                on conflict(tournament_id, round, table_number, attempt) do update set data=excluded.data
+                on conflict(tournament_id, round, table_number, attempt) do update set room_id=excluded.room_id, data=excluded.data
                 """, room.PairingId);
             command.Parameters.AddWithValue("attempt", room.Attempt);
             command.Parameters.AddWithValue("room", room.RoomId);

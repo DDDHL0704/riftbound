@@ -134,6 +134,20 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
             totalMatches == 0 ? 0 : (double)wins / totalMatches);
     }
 
+    public async ValueTask<int> CountCompletedMatchesAsync(string playerId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand("""
+            select count(*)::int
+            from match_result_players p
+            join match_results r on r.match_id = p.match_id
+            where p.player_id = @player_id and not r.voided
+              and r.finish_reason is distinct from @no_show;
+            """);
+        command.Parameters.AddWithValue("player_id", NormalizeRequired(playerId, nameof(playerId)));
+        command.Parameters.AddWithValue("no_show", TournamentGameLossDecision.NoShowCode);
+        return (int)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+    }
+
     public async ValueTask<IReadOnlyList<MatchResultRecord>> ListMatchResultsForPlayerAsync(
         string playerId,
         int limit,

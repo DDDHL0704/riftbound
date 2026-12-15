@@ -4,6 +4,18 @@ namespace Riftbound.Engine;
 
 public sealed class TournamentRoomService(ITournamentStore tournaments, IMatchSessionRegistry sessions)
 {
+    public async ValueTask<(IMatchSession Session, PlayerSessionDto Seat)> ClaimAsync(Guid tournamentId,
+        TournamentPairingId pairingId, int attempt, string authenticatedHandle, CancellationToken cancellationToken)
+    {
+        var tournament = await tournaments.FindAsync(tournamentId, cancellationToken).ConfigureAwait(false)
+            ?? throw new TournamentException(TournamentError.NotFound, "找不到比赛。");
+        var pairing = TournamentRounds.RequireOpenPairing(tournament, pairingId);
+        if (!tournament.Entries.Any(entry => entry.Handle == authenticatedHandle && entry.WithdrawnAt is null && pairing.Contains(entry.Id)))
+            throw new MatchSessionException(ErrorCodes.PlayerNotInRoom, "只有该对阵的选手可以领取席位。");
+        var session = (MatchSession)await OpenConstructedAsync(tournamentId, pairingId, attempt, cancellationToken).ConfigureAwait(false);
+        return (session, await session.ClaimTournamentSeatAsync(authenticatedHandle, cancellationToken).ConfigureAwait(false));
+    }
+
     public async ValueTask<IMatchSession> OpenConstructedAsync(Guid tournamentId, TournamentPairingId pairingId,
         int attempt, CancellationToken cancellationToken)
     {
@@ -21,7 +33,7 @@ public sealed class TournamentRoomService(ITournamentStore tournaments, IMatchSe
         {
             TournamentGameFormat.Constructed => MatchSessionOptions.ForOpeningRule(OpeningRules.Standard),
             TournamentGameFormat.ConstructedBestOfThree => MatchSessionOptions.ForConstructedSeries(),
-            _ => throw new TournamentException(TournamentError.InvalidInput, "该对阵不是构筑比赛。")
+            _ => throw new TournamentException(TournamentError.InvalidInput, "该对局格式暂不支持。")
         };
         options = options with
         {
@@ -29,10 +41,10 @@ public sealed class TournamentRoomService(ITournamentStore tournaments, IMatchSe
             TournamentId = tournamentId,
             PrivatePlayerIds = [first.Handle, second.Handle],
             MatchmakingDecks = new Dictionary<string, MatchmakingDeckDto>(StringComparer.Ordinal)
-            {
-                [first.Handle] = RegisteredDeck(first),
-                [second.Handle] = RegisteredDeck(second)
-            }
+                {
+                    [first.Handle] = RegisteredDeck(first),
+                    [second.Handle] = RegisteredDeck(second)
+                }
         };
 
         return await sessions.OpenTournamentPairAsync(room.RoomId, options, first.Handle, second.Handle, cancellationToken)

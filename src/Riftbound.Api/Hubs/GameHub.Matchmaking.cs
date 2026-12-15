@@ -67,10 +67,10 @@ public sealed partial class GameHub
         $"{zone}最多 {maximum} 张，现在 {actual} 张，多了 {actual - maximum} 张";
 
     // The caller owns the account while forgetting the queues and updating room presence.
-    private async ValueTask ApplyRoomEntryAsync(string playerId, IMatchSession session)
+    private async ValueTask<bool> ApplyRoomEntryAsync(string playerId, IMatchSession session)
     {
         if (playerConnections?.TryEnterRoom(Context.ConnectionId, playerId, session.RoomId) == false)
-            return;
+            return false;
 
         ForgetQueues(playerId, matchmakingQueue, rankedQueue);
         if (socialLobby is not null && AccountHandle is { } handle)
@@ -79,6 +79,7 @@ public sealed partial class GameHub
             socialLobby.ClearMatchmaking(handle);
             socialLobby.SetRoom(handle, Context.ConnectionId, session);
         }
+        return true;
     }
 
     private static void ForgetQueues(string playerId, IMatchmakingQueue? quick, RankedMatchmakingQueue? ranked)

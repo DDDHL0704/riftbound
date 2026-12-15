@@ -181,8 +181,13 @@ public static class MatchResultRecords
             { Mode: { } explicitMode } => explicitMode,
             _ => MatchModes.Friend
         };
-        var reason = events?.FirstOrDefault(gameEvent => gameEvent.Kind == "MATCH_WON")
-            ?.Payload.GetValueOrDefault("reason") as string;
+        var reason = events?.FirstOrDefault(gameEvent => gameEvent.Kind is "MATCH_WON" or "MATCH_DRAWN")
+            ?.Payload.GetValueOrDefault("reason") switch
+        {
+            string text => text,
+            System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.String } json => json.GetString(),
+            _ => null
+        };
         var result = new MatchResultRecord(state.RoomId, players, winner, finishedAtUtc, mode,
             RankedFinishReasons.IsGameLoss(reason) || mode == MatchModes.Tournament
                 && TournamentGameLossDecision.IsForfeitCode(reason) ? reason : null);
@@ -228,6 +233,9 @@ public interface IMatchResultStore
     ValueTask<MatchResultRecord?> GetMatchResultAsync(string roomId, CancellationToken cancellationToken);
 
     ValueTask<PlayerMatchStatsRecord> GetPlayerMatchStatsAsync(string playerId, CancellationToken cancellationToken);
+
+    async ValueTask<int> CountCompletedMatchesAsync(string playerId, CancellationToken cancellationToken) =>
+        (await GetPlayerMatchStatsAsync(playerId, cancellationToken).ConfigureAwait(false)).TotalMatches;
 
     ValueTask<IReadOnlyList<PlayerLeaderboardEntryRecord>> ListLeaderboardAsync(
         int limit,
@@ -326,6 +334,15 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
             wins,
             losses,
             totalMatches == 0 ? 0 : (double)wins / totalMatches));
+    }
+
+    public ValueTask<int> CountCompletedMatchesAsync(string playerId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var handle = NormalizeRequired(playerId, nameof(playerId));
+        return ValueTask.FromResult(resultsByRoom.Values.Count(result => !result.Voided
+            && result.FinishReason != TournamentGameLossDecision.NoShowCode
+            && result.Players.Any(player => player.PlayerId == handle)));
     }
 
     public ValueTask<IReadOnlyList<PlayerLeaderboardEntryRecord>> ListLeaderboardAsync(

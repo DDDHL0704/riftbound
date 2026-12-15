@@ -66,7 +66,10 @@ internal static class TournamentRounds
             TournamentOutcome.Draw => decision.WinnerEntryId is null && decision.Reason == TournamentResultReason.Played
                 && decision.FirstGameWins == decision.SecondGameWins
                 && state.Settings.Format == TournamentFormat.Swiss,
-            TournamentOutcome.DoubleLoss => decision.WinnerEntryId is null && decision.Reason == TournamentResultReason.NoShow,
+            TournamentOutcome.DoubleLoss => decision.WinnerEntryId is null
+                && decision.Reason is TournamentResultReason.NoShow or TournamentResultReason.Disconnect,
+            TournamentOutcome.Interrupted => decision.WinnerEntryId is null
+                && decision.Reason == TournamentResultReason.RecoveryIncompatible,
             _ => false
         };
         if (!valid || pairing.FirstEntryId is null || pairing.SecondEntryId is null
