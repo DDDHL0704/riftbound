@@ -15,6 +15,16 @@ public sealed partial class InMemoryMatchResultStore
             return ValueTask.FromResult(FindStanding(season, playerId));
     }
 
+    public ValueTask<PlayerProfileDataRecord> GetPlayerProfileDataAsync(string season, string playerId,
+        IMatchResultStore matchResults, CancellationToken cancellationToken)
+    {
+        lock (ladderGate)
+        {
+            var stats = GetPlayerMatchStatsAsync(playerId, cancellationToken).GetAwaiter().GetResult();
+            return ValueTask.FromResult(new PlayerProfileDataRecord(stats, FindStanding(season, playerId)));
+        }
+    }
+
     public ValueTask<IReadOnlyDictionary<string, LadderStanding>> GetStandingsAsync(
         string season, IReadOnlyList<string> playerIds, CancellationToken cancellationToken)
     {
