@@ -39,6 +39,7 @@
 - [x] 登录、注册、Hub 和公开 HTTP 频率限制（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)，已合入，12-15 随 9ec16c101 上线）。
   - [ ] 后续跟进：`AntiCheatRateLimiterTests.SignalRClientParsesHubMethodRateLimitFromServerException` 在 CI 偶发失败，断言已过、收尾 `CloseAsync` 时服务端已断开（Z 线，`z/rate-limit-test-close`）。
   - [x] 重复离房和取消匹配在连接已离开或队列已空时直接返回，无需等待账号或房间锁，也不发送重复状态。
+  - [ ] 同账号两个页面并发入队和取消时，`CancelAsync` 可能在锁外读到 `IsWaiting == false` 并返回 `IDLE`，随后另一页面的入队才完成。快速匹配和排位均受影响。
   - [x] HTTP `Retry-After` 使用拒绝请求的限流窗口剩余时间，响应跨越窗口边界时仍沿用该次拒绝的结果。
   - [x] 通过官方 SignalR .NET 客户端和 MessagePack 协议验证 Hub 限流错误中的 `RATE_LIMITED:<秒>`。
   - [ ] 稳定 SignalR 限频错误格式测试。断言结束后直接释放 WebSocket，避免等待关闭握手时服务端已断开。 [失败分片](https://github.com/DDDHL0704/riftbound/actions/runs/49390614477)
