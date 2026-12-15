@@ -32,6 +32,9 @@ public sealed record MatchSeriesState(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ForfeitWinnerPlayerId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DoubleForfeit { get; init; }
 }
 
 /// <summary>
@@ -62,7 +65,7 @@ public sealed class MatchSeries
     public int GameNumber => Current.GameNumber;
     public string? FirstPlayerId => Current.FirstPlayerId;
     public string? WinnerPlayerId => State.ForfeitWinnerPlayerId ?? Wins.FirstOrDefault(entry => entry.Value >= RequiredWins).Key;
-    public MatchSeriesPhase Phase => Current.Completed || State.ForfeitWinnerPlayerId is not null ? MatchSeriesPhase.Finished
+    public MatchSeriesPhase Phase => Current.Completed || State.ForfeitWinnerPlayerId is not null || State.DoubleForfeit ? MatchSeriesPhase.Finished
         : Current.Started ? MatchSeriesPhase.Playing
         : Current.FirstPlayerId is not null ? MatchSeriesPhase.SubmittingDecks
         : MatchSeriesPhase.ChoosingPlayOrder;
@@ -123,6 +126,8 @@ public sealed class MatchSeries
     internal MatchSeries Forfeit(string loserPlayerId) =>
         new(State with { ForfeitWinnerPlayerId = Opponent(loserPlayerId) }, openingSeed);
 
+    internal MatchSeries ForfeitBoth() => new(State with { DoubleForfeit = true }, openingSeed);
+
     private MatchSeries CompleteGameResult(int gameNumber, string? winnerPlayerId, bool allowUnstarted)
     {
         if (winnerPlayerId is not null && !State.PlayerIds.Contains(winnerPlayerId, StringComparer.Ordinal))
@@ -180,6 +185,8 @@ public sealed class MatchSeries
         if (state.PlayerIds is null || state.Games is null || state.Games.Count == 0)
             throw new ArgumentException("多局比赛恢复数据缺少玩家或对局记录。");
         ValidatePlayers(state.PlayerIds);
+        if (state.DoubleForfeit && (state.ForfeitWinnerPlayerId is not null || state.Games[^1] is not { Completed: false }))
+            throw new ArgumentException("双方判负必须对应仍未完成的比赛。");
         if (state.ForfeitWinnerPlayerId is { } forfeitWinner
             && (!state.PlayerIds.Contains(forfeitWinner, StringComparer.Ordinal) || state.Games[^1] is not { Completed: false }))
             throw new ArgumentException("弃权结果必须对应仍未完成的比赛及有效的获胜玩家。");

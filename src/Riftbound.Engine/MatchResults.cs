@@ -28,6 +28,9 @@ public sealed record MatchResultRecord(
     // Used only by the first result write. Public results contain no private deck lists.
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, MatchmakingDeckDto>? DecksBySeat { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool? TournamentGameCompleted { get; init; }
 }
 
 public static class MatchResultRecords
@@ -102,6 +105,8 @@ public static class MatchResultRecords
         // a match ends, while a retry still carries the handle from its saved receipt.
         if (existing.RoomId != record.RoomId || WinnerSeat(existing) != WinnerSeat(record)
             || existing.FinishReason != record.FinishReason
+            || existing.TournamentGameCompleted is { } completed
+                && record.TournamentGameCompleted is { } incoming && completed != incoming
             || FinalScores(existing).SequenceEqual(FinalScores(record)) is false)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "已保存的比赛战绩与最终比赛小分不一致。");
     }
@@ -181,11 +186,24 @@ public static class MatchResultRecords
             { Mode: { } explicitMode } => explicitMode,
             _ => MatchModes.Friend
         };
-        var reason = events?.FirstOrDefault(gameEvent => gameEvent.Kind == "MATCH_WON")
-            ?.Payload.GetValueOrDefault("reason") as string;
+        var reason = events?.FirstOrDefault(gameEvent => gameEvent.Kind is "MATCH_WON" or "MATCH_DRAWN")
+            ?.Payload.GetValueOrDefault("reason") switch
+        {
+            string text => text,
+            System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.String } json => json.GetString(),
+            _ => null
+        };
         var result = new MatchResultRecord(state.RoomId, players, winner, finishedAtUtc, mode,
             RankedFinishReasons.IsGameLoss(reason) || mode == MatchModes.Tournament
                 && TournamentGameLossDecision.IsForfeitCode(reason) ? reason : null);
+        if (mode == MatchModes.Tournament)
+        {
+            var gameCompleted = state.SeriesState is { } seriesState
+                ? seriesState.Games.Any(game => game is { Completed: true, Skipped: false })
+                : HasMatchOutcome(events ?? []) && !TournamentGameLossDecision.IsForfeitCode(reason)
+                    && reason != "GAME_LOSS";
+            return result with { TournamentGameCompleted = gameCompleted };
+        }
         if (mode is not (MatchModes.Quick or MatchModes.Ranked) || state.SeriesState is not null)
             return result;
 
@@ -228,6 +246,9 @@ public interface IMatchResultStore
     ValueTask<MatchResultRecord?> GetMatchResultAsync(string roomId, CancellationToken cancellationToken);
 
     ValueTask<PlayerMatchStatsRecord> GetPlayerMatchStatsAsync(string playerId, CancellationToken cancellationToken);
+
+    async ValueTask<int> CountCompletedMatchesAsync(string playerId, CancellationToken cancellationToken) =>
+        (await GetPlayerMatchStatsAsync(playerId, cancellationToken).ConfigureAwait(false)).TotalMatches;
 
     ValueTask<IReadOnlyList<PlayerLeaderboardEntryRecord>> ListLeaderboardAsync(
         int limit,
@@ -326,6 +347,16 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
             wins,
             losses,
             totalMatches == 0 ? 0 : (double)wins / totalMatches));
+    }
+
+    public ValueTask<int> CountCompletedMatchesAsync(string playerId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var handle = NormalizeRequired(playerId, nameof(playerId));
+        return ValueTask.FromResult(resultsByRoom.Values.Count(result => !result.Voided
+            && (result.Mode != MatchModes.Tournament
+                || (result.TournamentGameCompleted ?? !TournamentGameLossDecision.IsForfeitCode(result.FinishReason)))
+            && result.Players.Any(player => player.PlayerId == handle)));
     }
 
     public ValueTask<IReadOnlyList<PlayerLeaderboardEntryRecord>> ListLeaderboardAsync(

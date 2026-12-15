@@ -6170,13 +6170,17 @@ public sealed partial class MatchSession : IMatchSession
 
         foreach (var command in restoredCommands)
         {
-            var events = command.Accepted && restoredState.SessionOptions?.Mode is MatchModes.Ranked or MatchModes.Tournament
-                && restoredState.WinnerPlayerId is { } winner && command.TypedCommand is { } input
-                && input.TryGameLoss(out var decision)
-                && (restoredState.SessionOptions.Mode == MatchModes.Ranked
-                    || command.CompletedEventSequence == restoredLastEventSequence)
-                ? new[] { LossEvent(winner, decision.LoserPlayerId, decision.ForfeitReason is { } reason
-                    ? TournamentGameLossDecision.ForfeitCode(reason) : decision.Reason) } : [];
+            GameEvent[] events = [];
+            if (command.Accepted && restoredState.SessionOptions?.Mode is MatchModes.Ranked or MatchModes.Tournament
+                && command.TypedCommand is { } input && input.TryGameLoss(out var decision)
+                && (restoredState.SessionOptions.Mode == MatchModes.Ranked || command.CompletedEventSequence == restoredLastEventSequence))
+            {
+                var reason = decision.ForfeitReason is { } forfeit ? TournamentGameLossDecision.ForfeitCode(forfeit) : decision.Reason;
+                if (decision.BothPlayers)
+                    events = [DoubleLossEvent(reason!)];
+                else if (restoredState.WinnerPlayerId is { } winner)
+                    events = [LossEvent(winner, decision.LoserPlayerId, reason)];
+            }
             var result = new ResolutionResult(
                 command.Accepted,
                 command.ErrorMessage,
@@ -6201,6 +6205,34 @@ public sealed partial class MatchSession : IMatchSession
     public long EventSequence => Volatile.Read(ref lastEventSequence);
     public DateTimeOffset CreatedAtUtc { get; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<string> Players => Volatile.Read(ref state).Seats.Keys.Order(StringComparer.Ordinal).ToArray();
+
+    private MatchResultRecord? tournamentFinish;
+
+    public MatchResultRecord? GetCommittedTournamentFinish() => Volatile.Read(ref tournamentFinish);
+
+    public TournamentRoomProgress TournamentProgress()
+    {
+        var current = Volatile.Read(ref state);
+        var games = current.SeriesState?.Games;
+        var gameNumber = games?[^1].GameNumber ?? 1;
+        var players = current.Seats.OrderBy(pair => pair.Value, StringComparer.Ordinal).Select(pair => pair.Key).ToArray();
+        string[] pending = [];
+        DateTimeOffset? preparationStartedAt = null;
+        if (current.Status == MatchStatuses.Seating)
+        {
+            var prompts = ResolutionResult.BuildPrompts(current);
+            pending = players.Where(player => prompts[player].Actionable && !current.ReadyPlayerIds.Contains(player)).ToArray();
+            // The previous game's clock stops on the command that opens the next
+            // preparation phase. Its timestamp is also available after recovery.
+            if (gameNumber > 1 && matchClock?.Checkpoint is { MatchRunning: false } checkpoint)
+                preparationStartedAt = checkpoint.AsOfUtc;
+        }
+        return new(current.SessionOptions?.TournamentId, current.Status, EventSequence, gameNumber,
+            players, pending, preparationStartedAt,
+            games?.Count(game => game.Completed && !game.Skipped && game.WinnerPlayerId == current.SeriesState!.PlayerIds[0]) ?? 0,
+            games?.Count(game => game.Completed && !game.Skipped && game.WinnerPlayerId == current.SeriesState!.PlayerIds[1]) ?? 0,
+            games?.Count(game => game.Completed && !game.Skipped && game.WinnerPlayerId is null) ?? 0);
+    }
 
     public static MatchSession Restore(
         MatchRecoveryFrame recovery,
@@ -6287,6 +6319,13 @@ public sealed partial class MatchSession : IMatchSession
             lastAccepted?.Clock,
             recovery.MatchmakingSeatsEntered,
             lastAccepted?.RankedPlayerElapsedTicks);
+        if (state is { Status: MatchStatuses.Finished, SessionOptions.Mode: MatchModes.Tournament })
+        {
+            var terminal = recovery.Events.LastOrDefault(item => item.Event.Kind is "MATCH_WON" or "MATCH_DRAWN");
+            if (terminal is not null)
+                restored.tournamentFinish = MatchResultRecords.FromFinishedState(state,
+                    lastAccepted?.Clock?.AsOfUtc ?? (timeProvider ?? TimeProvider.System).GetUtcNow(), [terminal.Event]);
+        }
         if (recovery.CurrentPlayerHandles is { } currentHandles)
             foreach (var (replayHandle, currentHandle) in currentHandles)
                 restored.renamedHandles[replayHandle] = currentHandle;

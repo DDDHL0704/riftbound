@@ -7,8 +7,8 @@ namespace Riftbound.Engine;
 public enum TournamentFormat { Swiss, SingleElimination }
 public enum TournamentGameFormat { Constructed, ConstructedBestOfThree, Sealed }
 public enum TournamentStatus { Registration, Running, Finished }
-public enum TournamentOutcome { Win, Draw, DoubleLoss, Bye, Vacant }
-public enum TournamentResultReason { Played, NoShow, Withdrawal, Disconnect, Bye, Vacant }
+public enum TournamentOutcome { Win, Draw, DoubleLoss, Bye, Vacant, Interrupted }
+public enum TournamentResultReason { Played, NoShow, Withdrawal, Disconnect, Bye, Vacant, RecoveryIncompatible }
 public enum TournamentError
 {
     NotFound, InvalidInput, NotOrganizer, RegistrationClosed, Full, AlreadyEnrolled, TooFewPlayers,
@@ -41,7 +41,8 @@ public sealed record TournamentRoom(
     TournamentPairingId PairingId, int Attempt, string RoomId, DateTimeOffset? OpenedAt = null,
     DateTimeOffset? FirstEnteredAt = null, DateTimeOffset? SecondEnteredAt = null,
     DateTimeOffset? ArrivalDeadline = null, DateTimeOffset? PreparationDeadline = null,
-    DateTimeOffset? FirstDisconnectDeadline = null, DateTimeOffset? SecondDisconnectDeadline = null);
+    DateTimeOffset? FirstDisconnectDeadline = null, DateTimeOffset? SecondDisconnectDeadline = null,
+    int PreparationGameNumber = 1);
 
 public sealed record TournamentDecision(
     TournamentOutcome Outcome, Guid? WinnerEntryId, TournamentResultReason Reason = TournamentResultReason.Played,

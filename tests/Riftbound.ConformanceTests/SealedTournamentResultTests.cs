@@ -7,6 +7,25 @@ namespace Riftbound.ConformanceTests;
 public sealed class SealedTournamentResultTests
 {
     [Fact]
+    public async Task NoShowResultDoesNotCountTowardCompletedMatchGate()
+    {
+        var store = new InMemoryMatchResultStore();
+        await store.RecordFinalMatchResultAsync(new MatchResultRecord(
+            "tournament-no-show-gate",
+            [new("alice", "P1", 3, true), new("bob", "P2", 0, false)],
+            "alice", DateTimeOffset.UtcNow, MatchModes.Tournament, TournamentGameLossDecision.NoShowCode),
+            default);
+        Assert.Equal(0, await store.CountCompletedMatchesAsync("alice", default));
+
+        await store.RecordFinalMatchResultAsync(new MatchResultRecord(
+            "constructed-complete-gate",
+            [new("alice", "P1", 1, true), new("bob", "P2", 0, false)],
+            "alice", DateTimeOffset.UtcNow, MatchModes.Friend),
+            default);
+        Assert.Equal(1, await store.CountCompletedMatchesAsync("alice", default));
+    }
+
+    [Fact]
     public async Task AtomicMemoryAdmissionRetainsFirstTimeAndRejectsConflictingFinalScores()
     {
         var run = await Create(1);

@@ -12,6 +12,22 @@ public sealed partial class MatchSession
 
     private static string RoomSeatIntentId(string seat) => "room-seat:" + seat;
 
+    internal async ValueTask<PlayerSessionDto> ClaimTournamentSeatAsync(string playerId, CancellationToken cancellationToken)
+    {
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (MatchMode != MatchModes.Tournament || !IsUnfinished)
+                throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "该赛事房间已结束。");
+            RequirePlayer(playerId);
+            lock (seatGate)
+                if (reconnectTokens.GetValueOrDefault(playerId) is { } token)
+                    return new(playerId, seats[playerId], token);
+            return await RotateVerifiedReconnectTokenAsync(playerId, cancellationToken).ConfigureAwait(false);
+        }
+        finally { serialGate.Release(); }
+    }
+
     internal bool IsTournamentPair(MatchSessionOptions expected, string firstPlayer, string secondPlayer)
     {
         var current = Volatile.Read(ref state);

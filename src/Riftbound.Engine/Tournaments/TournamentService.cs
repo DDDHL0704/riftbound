@@ -142,7 +142,7 @@ public sealed class TournamentService(
             var pairing = TournamentRounds.RequireOpenPairing(state, room.PairingId);
             if (pairing.FirstEntryId is null || pairing.SecondEntryId is null || room.Attempt <= 0
                 || previous != expected
-                || previous is not null && previous.RoomId != room.RoomId
+                || previous is { OpenedAt: not null } && previous.RoomId != room.RoomId
                 || previous is null && room.Attempt != state.Rooms.Count(item => item.PairingId == room.PairingId) + 1
                 || state.Rooms.Any(item => item.RoomId == room.RoomId && item != previous))
                 throw new TournamentException(TournamentError.RoomAlreadyReserved, "该对阵的房号或开房次数无效。");
