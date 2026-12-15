@@ -53,57 +53,76 @@ public static class DevelopmentMatchEndpoints
             return Error(401, ErrorCodes.AuthenticationRequired, "请使用已注册的玩家凭证。");
         var store = services.GetService<IDevelopmentMatchStore>();
         if (store is null) return Error(503, "PERSISTENCE_UNAVAILABLE", "续开需要已配置的 PostgreSQL 存档。");
-        var source = await store.FindUnfinishedAsync(roomId.Trim(), cancellationToken).ConfigureAwait(false);
-        if (source is null) return MatchNotFound();
-        if (!source.HasParticipant(playerId))
-            return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以续开。");
-        if (source.ResumeErrorFor(playerId) is { } resumeError)
-            return Error(409, resumeError, resumeError switch
-            {
-                "RANKED_ROOM" => "排位对局不能续开，请按排位规则处理未结束的对局。",
-                "TOURNAMENT_ROOM" => "赛事对局请回到原房间。",
-                _ => "该对局快照无法续开。"
-            });
-
-        var newRoomId = RoomCodeGenerator.NewRoomId();
-        var state = source.State! with
-        {
-            RoomId = newRoomId,
-            RuleInputs = RuleInputIdentity.Current,
-            LastCompletedSeriesGame = source.State.LastCompletedSeriesGame is { } completed
-                ? completed with { State = completed.State with { RoomId = newRoomId, RuleInputs = RuleInputIdentity.Current } }
-                : null
-        };
-        if (state.PendingRuleChoice is { } pending)
-        {
-            var origin = pending.Origin with { RoomId = newRoomId };
-            var preview = pending.Request.Preview is { } pendingPreview
-                ? pendingPreview with { RoomId = newRoomId }
-                : null;
-            state = state with
-            {
-                PendingRuleChoice = pending with
-                {
-                    Origin = origin,
-                    Request = pending.Request with { Preview = preview }
-                }
-            };
-        }
         try
         {
-            var snapshots = ResolutionResult.BuildSnapshots(state);
-            var prompts = ResolutionResult.BuildPrompts(state);
-            var views = state.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(
-                player, state.Tick, 0, snapshots[player], state.Tick, 0, prompts[player]), StringComparer.Ordinal);
-            var spectator = MatchReplayRedactor.BuildSpectatorFrame(newRoomId, state.Tick, 0, [], state);
-            var invalidState = MatchRecoveryValidator.ValidateComponentStateAndViews(state,
-                views, spectator);
-            if (invalidState.Count > 0)
-                return Error(409, "SNAPSHOT_INCOMPATIBLE", "该对局快照不符合当前版本的状态结构。");
-            _ = new MatchSession(state, ruleEngine, NoopMatchJournal.Instance);
-            var session = await sessions.CreateDevelopmentResumeAsync(newRoomId, state,
-                token => store.CreateResumeBaselineAsync(state, token), cancellationToken).ConfigureAwait(false);
-            var playerSession = await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
+            DevelopmentMatchCandidate source;
+            string newRoomId;
+            PlayerSessionDto playerSession;
+            using (await sessions.RoomOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false))
+            {
+                var resumedRoomId = await store.FindResumedRoomAsync(roomId, cancellationToken).ConfigureAwait(false);
+                if (resumedRoomId is not null)
+                {
+                    var existing = await sessions.GetOrCreateAsync(resumedRoomId, cancellationToken).ConfigureAwait(false);
+                    if (!existing.Players.Contains(playerId, StringComparer.Ordinal))
+                        return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以续开。");
+                    var existingPlayerSession = await existing.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
+                    return Results.Ok(new ResumeDevelopmentMatchResponse(resumedRoomId, roomId, existingPlayerSession));
+                }
+
+                var candidate = await store.FindUnfinishedAsync(roomId, cancellationToken).ConfigureAwait(false);
+                if (candidate is null) return MatchNotFound();
+                source = candidate;
+                if (!source.HasParticipant(playerId))
+                    return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以续开。");
+                if (source.ResumeErrorFor(playerId) is { } resumeError)
+                    return Error(409, resumeError, resumeError switch
+                    {
+                        "RANKED_ROOM" => "排位对局不能续开，请按排位规则处理未结束的对局。",
+                        "TOURNAMENT_ROOM" => "赛事对局请回到原房间。",
+                        _ => "该对局快照无法续开。"
+                    });
+
+                newRoomId = RoomCodeGenerator.NewRoomId();
+                var state = source.State! with
+                {
+                    RoomId = newRoomId,
+                    RuleInputs = RuleInputIdentity.Current,
+                    LastCompletedSeriesGame = source.State.LastCompletedSeriesGame is { } completed
+                        ? completed with { State = completed.State with { RoomId = newRoomId, RuleInputs = RuleInputIdentity.Current } }
+                        : null
+                };
+                if (state.PendingRuleChoice is { } pending)
+                {
+                    var origin = pending.Origin with { RoomId = newRoomId };
+                    var preview = pending.Request.Preview is { } pendingPreview
+                        ? pendingPreview with { RoomId = newRoomId }
+                        : null;
+                    state = state with
+                    {
+                        PendingRuleChoice = pending with
+                        {
+                            Origin = origin,
+                            Request = pending.Request with { Preview = preview }
+                        }
+                    };
+                }
+
+                var snapshots = ResolutionResult.BuildSnapshots(state);
+                var prompts = ResolutionResult.BuildPrompts(state);
+                var views = state.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(
+                    player, state.Tick, 0, snapshots[player], state.Tick, 0, prompts[player]), StringComparer.Ordinal);
+                var spectator = MatchReplayRedactor.BuildSpectatorFrame(newRoomId, state.Tick, 0, [], state);
+                var invalidState = MatchRecoveryValidator.ValidateComponentStateAndViews(state, views, spectator);
+                if (invalidState.Count > 0)
+                    return Error(409, "SNAPSHOT_INCOMPATIBLE", "该对局快照不符合当前版本的状态结构。");
+                _ = new MatchSession(state, ruleEngine, NoopMatchJournal.Instance);
+                var session = await sessions.CreateDevelopmentResumeAsync(newRoomId, state,
+                    token => store.CreateResumeBaselineAsync(source.RoomId, state, token), cancellationToken)
+                    .ConfigureAwait(false);
+                playerSession = await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
+            }
+
             await services.GetRequiredService<DevelopmentMatchCleanup>().RemoveResumedSourceAsync(source)
                 .ConfigureAwait(false);
             return Results.Ok(new ResumeDevelopmentMatchResponse(newRoomId, source.RoomId, playerSession));
