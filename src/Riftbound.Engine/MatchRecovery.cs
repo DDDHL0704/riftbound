@@ -1146,6 +1146,8 @@ public interface IMatchRecoveryStore
     ValueTask<MatchRecoveryFrame?> LoadForPlayerAsync(string roomId, CancellationToken cancellationToken) =>
         LoadAsync(roomId, cancellationToken);
 
+    bool SupportsFinishedSessionEviction => false;
+
     ValueTask<bool> IsRemovedAsync(string roomId, CancellationToken cancellationToken) => ValueTask.FromResult(false);
 
     ValueTask<IReadOnlyList<string>> ListUnenteredMatchmakingRoomsAsync(string playerId, CancellationToken cancellationToken) =>
