@@ -6168,6 +6168,8 @@ public sealed partial class MatchSession : IMatchSession
         this.enteredMatchmakingSeats = enteredMatchmakingSeats is null
             ? null : new HashSet<string>(enteredMatchmakingSeats, StringComparer.Ordinal);
 
+        IReadOnlyDictionary<string, SnapshotDto>? restoredSnapshots = null;
+        IReadOnlyDictionary<string, ActionPromptDto>? restoredPrompts = null;
         foreach (var command in restoredCommands)
         {
             GameEvent[] events = [];
@@ -6181,13 +6183,15 @@ public sealed partial class MatchSession : IMatchSession
                 else if (restoredState.WinnerPlayerId is { } winner)
                     events = [LossEvent(winner, decision.LoserPlayerId, reason)];
             }
+            restoredSnapshots ??= WithClock(ResolutionResult.BuildSnapshots(restoredState), restoredClock);
+            restoredPrompts ??= ResolutionResult.BuildPrompts(restoredState);
             var result = new ResolutionResult(
                 command.Accepted,
                 command.ErrorMessage,
                 restoredState,
                 events,
-                WithClock(ResolutionResult.BuildSnapshots(restoredState), restoredClock),
-                ResolutionResult.BuildPrompts(restoredState),
+                restoredSnapshots,
+                restoredPrompts,
                 command.ErrorCode);
             var restoredCache = command.CommandType == TournamentGameLossDecision.CommandType ? tournamentDecisions : intentCache;
             var restoredKey = command.CommandType == TournamentGameLossDecision.CommandType

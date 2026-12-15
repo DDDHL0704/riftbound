@@ -1337,10 +1337,11 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         string roomId, string playerId, CancellationToken cancellationToken)
     {
         var recovery = removedRooms.ContainsKey(RoomIdentifiers.Canonicalize(roomId)) ? null
-            : await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false);
+            : await recoveryStore.LoadForPlayerAsync(roomId, cancellationToken).ConfigureAwait(false);
         if (recovery is null)
             throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
-        if (recovery.AuthoritativeState is { } state && !state.Seats.ContainsKey(playerId))
+        var seats = recovery.RecoverySeats ?? recovery.AuthoritativeState?.Seats;
+        if (seats is not null && !seats.ContainsKey(playerId))
             throw new MatchSessionException(ErrorCodes.PlayerNotInRoom, "玩家不在房间中。");
         return recovery;
     }
@@ -1683,6 +1684,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
     private static string RecoveryValidationDiagnostic(MatchRecoveryFrame recovery, IReadOnlyList<string> errors)
     {
+        if (errors.Contains("stored match rule input identity/version is missing or differs from running inputs"))
+            return "stored match rule input identity/version differs from running inputs";
         // Detailed validator messages can contain private card IDs and lists.
         if (recovery.AuthoritativeState?.RuleInputs is { } stored && stored != RuleInputIdentity.Current)
         {
