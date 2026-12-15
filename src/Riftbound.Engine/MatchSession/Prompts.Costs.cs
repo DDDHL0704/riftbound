@@ -26,6 +26,7 @@ internal static partial class ActionPromptBuilder
         internal readonly Dictionary<PromptSourceKey, IReadOnlyList<CardBehaviorDefinition>> PlayBehaviors = [];
         internal readonly Dictionary<string, IReadOnlyList<ActivateAbilityPromptRequirement>> ActivateAbilitySources = new(StringComparer.Ordinal);
         internal readonly Dictionary<string, IReadOnlyList<(string SourceObjectId, CardBehaviorDefinition Behavior)>> PlayablePlayCardSources = new(StringComparer.Ordinal);
+        internal readonly Dictionary<string, IReadOnlyList<(string SourceObjectId, CardBehaviorDefinition Behavior)>> PlayCardChoices = new(StringComparer.Ordinal);
     }
 
     internal readonly struct PromptBuildCacheScope : IDisposable
@@ -1472,8 +1473,9 @@ internal static partial class ActionPromptBuilder
         if (!state.PlayerZones.ContainsKey(playerId))
             return [];
 
-        var sources = CoreRuleEngine.EffectPlaySources(state, playerId)
-            .Where(objectId => IsImplementedPlayableHandSource(state, playerId, objectId))
+        var sources = PlayCardChoices(state, playerId)
+            .Select(choice => choice.SourceObjectId)
+            .Distinct(StringComparer.Ordinal)
             .SelectMany(objectId => PlayCardPromptBehaviorsForSource(state, playerId, objectId)
                 .Select(behavior => (SourceObjectId: objectId, Behavior: behavior)));
         if (cache is null)

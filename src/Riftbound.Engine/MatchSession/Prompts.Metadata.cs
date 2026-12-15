@@ -322,20 +322,26 @@ internal static partial class ActionPromptBuilder
         => PlayCardChoices(state, playerId)
             .Select(choice => PlayCardSourceRequirement(state, playerId, choice.SourceObjectId, choice.Behavior));
 
-    internal static IEnumerable<(string SourceObjectId, CardBehaviorDefinition Behavior)> PlayCardChoices(
+    internal static IReadOnlyList<(string SourceObjectId, CardBehaviorDefinition Behavior)> PlayCardChoices(
         MatchState state,
         string playerId)
     {
+        var cache = BuildCacheFor(state)?.PlayCardChoices;
+        if (cache is not null && cache.TryGetValue(playerId, out var cached))
+            return cached;
         if (!state.PlayerZones.ContainsKey(playerId))
         {
             return [];
         }
 
-        return CoreRuleEngine.EffectPlaySources(state, playerId)
-            .Where(objectId => IsImplementedPlayableHandSource(state, playerId, objectId))
+        var choices = CoreRuleEngine.EffectPlaySources(state, playerId)
+            .Where(objectId => PromptPlaySourceAllowed(state, playerId, objectId))
             .SelectMany(objectId => PlayCardPromptBehaviorsForSource(state, playerId, objectId)
                 .Where(behavior => PromptHasRequiredTargetChoices(state, playerId, behavior, objectId))
-                .Select(behavior => (SourceObjectId: objectId, Behavior: behavior)));
+                .Select(behavior => (SourceObjectId: objectId, Behavior: behavior)))
+            .ToArray();
+        cache?.Add(playerId, choices);
+        return choices;
     }
 
     private static bool PromptBattlefieldStaticPreventsUnitPlayToBattlefield(MatchState state, string playerId, string destination) =>
