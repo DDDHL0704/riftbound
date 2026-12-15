@@ -6037,6 +6037,19 @@ public sealed partial class MatchSession : IMatchSession
         finally { serialGate.Release(); }
     }
 
+    internal async ValueTask<bool> EvictFinishedSessionAsync(Func<CancellationToken, ValueTask<bool>> evict,
+        CancellationToken cancellationToken)
+    {
+        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (removed || state.Status != MatchStatuses.Finished) return false;
+            removed = await evict(cancellationToken).ConfigureAwait(false);
+            return removed;
+        }
+        finally { serialGate.Release(); }
+    }
+
     public MatchSession(string roomId, IRuleEngine ruleEngine)
         : this(roomId, ruleEngine, NoopMatchJournal.Instance)
     {

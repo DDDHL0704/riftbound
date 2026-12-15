@@ -882,6 +882,7 @@ public interface IMatchSessionRegistry
         throw new InvalidOperationException("This registry does not support tournament rooms.");
 
     ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken);
+    ValueTask<int> EvictExpiredFinishedSessionsAsync(CancellationToken cancellationToken) => ValueTask.FromResult(0);
     AccountOperations AccountOperations { get; }
     RoomOperations RoomOperations { get; }
 
@@ -1101,6 +1102,9 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private readonly TimeProvider? timeProvider;
     private readonly Action<string, long, string>? logRecoveryFailure;
     private readonly Func<bool>? canCreateSession;
+    private readonly IMatchResultStore? matchResultStore;
+    private readonly Func<string, bool>? isRoomInUse;
+    private readonly TimeSpan finishedSessionRetention;
     private readonly ConcurrentDictionary<string, IMatchSession> sessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, MatchSession> rankedSessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> removedRooms = new(StringComparer.Ordinal);
@@ -1108,6 +1112,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     // the capacity check and publication of a new room atomic across rooms.
     private readonly RoomOperations storageOperations = new();
     private readonly object capacityGate = new();
+    private readonly Dictionary<string, DateTimeOffset> finishedSessionOfflineSince = new(StringComparer.Ordinal);
     private int pendingRooms;
     public AccountOperations AccountOperations { get; } = new();
     public RoomOperations RoomOperations { get; } = new();
@@ -1143,6 +1148,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     {
         var canonicalRoomId = RoomIdentifiers.Canonicalize(roomId);
         sessions[canonicalRoomId] = session;
+        lock (capacityGate) finishedSessionOfflineSince.Remove(canonicalRoomId);
         if (session is MatchSession ranked && ranked.Mode == MatchModes.Ranked && ranked.IsUnfinished)
             rankedSessions[canonicalRoomId] = ranked;
     }
@@ -1270,7 +1276,10 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         MatchSessionOptions sessionOptions,
         Action<string, long, string>? logRecoveryFailure = null,
         TimeProvider? timeProvider = null,
-        Func<bool>? canCreateSession = null)
+        Func<bool>? canCreateSession = null,
+        IMatchResultStore? matchResultStore = null,
+        Func<string, bool>? isRoomInUse = null,
+        TimeSpan? finishedSessionRetention = null)
     {
         this.timeProvider = timeProvider;
         this.ruleEngine = ruleEngine;
@@ -1280,6 +1289,11 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         this.sessionOptions = sessionOptions ?? MatchSessionOptions.Default;
         this.logRecoveryFailure = logRecoveryFailure;
         this.canCreateSession = canCreateSession;
+        this.matchResultStore = matchResultStore;
+        this.isRoomInUse = isRoomInUse;
+        this.finishedSessionRetention = finishedSessionRetention ?? TimeSpan.FromMinutes(10);
+        if (this.finishedSessionRetention < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(finishedSessionRetention));
     }
 
     public async ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken)
@@ -1287,6 +1301,72 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         var canonicalRoomId = RoomIdentifiers.Canonicalize(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, canonicalRoomId).ConfigureAwait(false);
         return sessions.GetValueOrDefault(canonicalRoomId) ?? sessions.GetValueOrDefault(roomId);
+    }
+
+    public async ValueTask<int> EvictExpiredFinishedSessionsAsync(CancellationToken cancellationToken)
+    {
+        if (!recoveryStore.SupportsFinishedSessionEviction || matchResultStore is null || isRoomInUse is null)
+            return 0;
+
+        var evicted = 0;
+        foreach (var (roomId, candidate) in sessions.ToArray())
+        {
+            if (candidate is not MatchSession session || session.Status != MatchStatuses.Finished)
+            {
+                ForgetFinishedSessionAge(roomId);
+                continue;
+            }
+
+            using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
+            if (!ReferenceEquals(sessions.GetValueOrDefault(roomId), session)) continue;
+            if (session.Status != MatchStatuses.Finished || isRoomInUse(roomId)
+                || await matchResultStore.GetMatchResultAsync(roomId, cancellationToken).ConfigureAwait(false) is null)
+            {
+                ForgetFinishedSessionAge(roomId);
+                continue;
+            }
+
+            var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
+            var expired = false;
+            lock (capacityGate)
+            {
+                if (!sessions.TryGetValue(roomId, out var current) || !ReferenceEquals(current, session)) continue;
+                if (!finishedSessionOfflineSince.TryGetValue(roomId, out var offlineSince))
+                {
+                    finishedSessionOfflineSince[roomId] = now;
+                    expired = finishedSessionRetention == TimeSpan.Zero;
+                }
+                else
+                {
+                    expired = now - offlineSince >= finishedSessionRetention;
+                }
+            }
+            if (!expired) continue;
+
+            if (await session.EvictFinishedSessionAsync(async token =>
+            {
+                if (isRoomInUse(roomId)
+                    || await matchResultStore.GetMatchResultAsync(roomId, token).ConfigureAwait(false) is null)
+                    return false;
+                lock (capacityGate)
+                {
+                    if (!sessions.TryGetValue(roomId, out var current) || !ReferenceEquals(current, session)
+                        || isRoomInUse(roomId))
+                        return false;
+                    sessions.TryRemove(roomId, out _);
+                    rankedSessions.TryRemove(roomId, out _);
+                    finishedSessionOfflineSince.Remove(roomId);
+                    return true;
+                }
+            }, cancellationToken).ConfigureAwait(false))
+                evicted++;
+        }
+        return evicted;
+    }
+
+    private void ForgetFinishedSessionAge(string roomId)
+    {
+        lock (capacityGate) finishedSessionOfflineSince.Remove(roomId);
     }
 
     public async ValueTask<IMatchSession> RequirePlayerRoomAsync(
