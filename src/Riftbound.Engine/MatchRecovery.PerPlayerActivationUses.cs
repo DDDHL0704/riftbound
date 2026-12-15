@@ -21,10 +21,12 @@ public static partial class MatchRecoveryValidator
             && TryReadObjectString(ev.Payload, "abilityId", out var ability) && abilities.ContainsKey(ability!);
         var actual = (state.UntilEndOfTurnEffects ?? []).Where(effect =>
             effect?.StartsWith(CoreRuleEngine.SimpleActivationUsePrefix, StringComparison.Ordinal) == true).ToArray();
-        if (actual.Length == 0 && !events.Any(e => Tracked(e.Event))) return;
+        var boundary = CurrentGameAcceptedEventBoundary(state, commands, events);
+        var gameEvents = events.Where(entry => entry.Sequence > boundary).ToArray();
+        if (actual.Length == 0 && !gameEvents.Any(e => Tracked(e.Event))) return;
 
         var accepted = commands.Where(c => c.Accepted).ToLookup(c => c.CompletedTick);
-        var history = events.Where(e => accepted[e.Tick].Any(c =>
+        var history = gameEvents.Where(e => accepted[e.Tick].Any(c =>
                 c.StartedEventSequence < e.Sequence && e.Sequence <= c.CompletedEventSequence))
             .OrderBy(e => e.Sequence).ToArray();
         var start = history.Where(e => e.Event.Kind == "TURN_PLAYER_ADVANCED"

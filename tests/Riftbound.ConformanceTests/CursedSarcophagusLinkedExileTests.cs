@@ -119,6 +119,35 @@ public sealed class CursedSarcophagusLinkedExileTests
     }
 
     [Theory]
+    [InlineData(MatchStatuses.Seating, "SERIES_GAME_COMPLETED")]
+    [InlineData(MatchStatuses.InProgress, "MATCH_STARTED")]
+    public async Task RecoveryIgnoresLinkedExilesFromThePreviousSeriesGame(string status, string boundaryKind)
+    {
+        var game = await Captured();
+        var commands = game.Commands();
+        var events = game.Events();
+        var previous = commands[^1];
+        var boundary = new RecoveredCommand("P1", "next-series-game", CommandTypes.Ready, null,
+            previous.CompletedTick, previous.CompletedTick + 1, previous.CompletedEventSequence,
+            previous.CompletedEventSequence + 1, true, null);
+        var boundaryEvent = new RecoveredEvent(boundary.CompletedEventSequence, boundary.CompletedTick, 0,
+            new GameEvent(boundaryKind, "", new Dictionary<string, object?>()));
+        var secondGameState = game.State with
+        {
+            Status = status,
+            Tick = boundary.CompletedTick,
+            LinkedExiles = []
+        };
+
+        var errors = MatchRecoveryValidator.Validate(secondGameState.RoomId, boundary.CompletedEventSequence,
+            [.. commands, boundary], [.. events, boundaryEvent],
+            new Dictionary<string, RecoveredPlayerView>(), secondGameState, secondGameState.Tick);
+
+        Assert.DoesNotContain("linked exile ledger differs from accepted banishment history", errors);
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ARealReturnAndReentryCannotInheritTheOldExiles(bool duringPayment)

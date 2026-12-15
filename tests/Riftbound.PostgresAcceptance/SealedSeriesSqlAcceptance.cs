@@ -17,6 +17,7 @@ internal static class SealedSeriesSqlAcceptance
         Check(!Directory.Exists(output), "Fresh sealed SQL output required.");
         Directory.CreateDirectory(output);
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        await SeriesHistoryBoundarySqlAcceptance.RunAsync(source, Path.Combine(output, "constructed-series-history"), catalog);
         await Run("OGN", 1);
         await Run("SFD", 3);
         await Run("MIXED-OGN-SFD", 1, [new("OGN", 3), new("SFD", 3)]);
