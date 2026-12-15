@@ -17,8 +17,10 @@ public static class PlayerProfileEndpoints
     {
         var playerId = PlayerIdentityService.NormalizeHandle(handle);
         var season = LadderRules.SeasonAt(clock.GetUtcNow());
-        var stats = await matchResults.GetPlayerMatchStatsAsync(playerId, cancellationToken).ConfigureAwait(false);
-        var standing = await ladder.GetStandingAsync(season.Id, playerId, cancellationToken).ConfigureAwait(false);
+        var profileData = await ladder.GetPlayerProfileDataAsync(season.Id, playerId, matchResults, cancellationToken)
+            .ConfigureAwait(false);
+        var stats = profileData.MatchStats;
+        var standing = profileData.Standing;
         return new(playerId, stats.TotalMatches, stats.Wins, stats.Losses, stats.WinRate, standing.AvatarCardNo,
             standing.Rating, LadderRules.Tier(standing.Rating, standing.Rank), standing.Rank,
             new(season.Id, standing.Wins, standing.Losses, standing.Games == 0 ? 0 : (double)standing.Wins / standing.Games));

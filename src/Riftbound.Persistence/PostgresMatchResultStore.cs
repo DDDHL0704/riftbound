@@ -156,13 +156,25 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select mr.match_id, mr.winner_player_id, mr.finished_at, mr.mode, mr.finish_reason, mr.rating_suppressed_reason,
-                   mr.voided, mr.void_reason, mr.voided_by, mr.voided_at, mr.tournament_game_completed
-            from match_results mr
-            join match_result_players mrp on mrp.match_id = mr.match_id
-            where mrp.player_id = @player_id
-            order by mr.finished_at desc, mr.match_id
-            limit @limit;
+            with recent as (
+                select mr.match_id, mr.winner_player_id, mr.finished_at, mr.mode, mr.finish_reason,
+                       mr.rating_suppressed_reason, mr.voided, mr.void_reason, mr.voided_by, mr.voided_at,
+                       mr.tournament_game_completed
+                from match_results mr
+                join match_result_players mine on mine.match_id = mr.match_id
+                where mine.player_id = @player_id
+                order by mr.finished_at desc, mr.match_id
+                limit @limit
+            )
+            select recent.match_id, recent.winner_player_id, recent.finished_at, recent.mode, recent.finish_reason,
+                   recent.rating_suppressed_reason, recent.voided, recent.void_reason, recent.voided_by, recent.voided_at,
+                   recent.tournament_game_completed,
+                   player.player_id, player.seat, player.score, player.won, player.legend_card_no,
+                   player.rating_change::text
+            from recent
+            join match_result_players player on player.match_id=recent.match_id
+            order by recent.finished_at desc, recent.match_id,
+                     case player.seat when 'P1' then 0 when 'P2' then 1 else 2 end, player.player_id;
             """;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = new NpgsqlCommand(sql, connection);
@@ -171,19 +183,23 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
 
         var results = new List<MatchResultRecord>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        MatchResultRecord? current = null;
+        var players = new List<MatchResultPlayerRecord>(2);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            results.Add(ReadResult(reader));
-        }
-
-        await reader.CloseAsync().ConfigureAwait(false);
-        for (var i = 0; i < results.Count; i++)
-        {
-            results[i] = results[i] with
+            var roomId = reader.GetString(0);
+            if (current is null || current.RoomId != roomId)
             {
-                Players = await LoadPlayersAsync(connection, results[i].RoomId, cancellationToken).ConfigureAwait(false)
-            };
+                if (current is not null) results.Add(current with { Players = players.ToArray() });
+                current = ReadResult(reader);
+                players = new List<MatchResultPlayerRecord>(2);
+            }
+
+            players.Add(new MatchResultPlayerRecord(reader.GetString(11), reader.GetString(12), reader.GetInt32(13),
+                reader.GetBoolean(14), NullableText(reader, 15),
+                reader.IsDBNull(16) ? null : JsonSerializer.Deserialize<RatingChangeDto>(reader.GetString(16), RatingJson)));
         }
+        if (current is not null) results.Add(current with { Players = players.ToArray() });
 
         return results;
     }

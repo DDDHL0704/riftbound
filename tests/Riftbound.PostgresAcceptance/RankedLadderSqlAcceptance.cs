@@ -78,6 +78,10 @@ internal static class RankedLadderSqlAcceptance
             Check(standings[alice] is { Rating: 1016, Rank: 1 } && standings[alice].AvatarCardNo == deck.LegendCardNo
                 && standings[bob] is { Rating: 984, Rank: 2 }
                 && standings[unranked] is { Rating: LadderRules.StartingRating, Rank: null }, "incorrect batched standings");
+            var profile = await results.GetPlayerProfileDataAsync(december.Id, alice, results, default);
+            Check(profile.MatchStats is { TotalMatches: 1, Wins: 1, Losses: 0 }
+                && profile.Standing is { Rating: 1016, Rank: 1, Wins: 1, Losses: 0 },
+                "PostgreSQL profile did not read career and current-season results from one snapshot");
 
             clock.Advance(TimeSpan.FromSeconds(1));
             var restored = await Registry().GetOrCreateAsync(room, default);
@@ -100,6 +104,8 @@ internal static class RankedLadderSqlAcceptance
             var recent = await results.ListMatchResultsForPlayerAsync(alice, 10, default);
             Check(recent.Count == 2 && recent[0].Mode is null && recent[0].Players.All(player => player.LegendCardNo is null
                 && player.RatingChange is null), "legacy fields changed");
+            Check(recent.All(match => match.Players.Count == 2 && match.Players.Any(player => player.PlayerId == alice)),
+                "The one-query recent match read did not return both participant rows.");
             var legends = await results.ListPlayerLegendsAsync(alice, default);
             Check(legends is [{ Matches: 1, Wins: 1 }] && legends[0].LegendCardNo == deck.LegendCardNo,
                 "legend stats counted legacy nulls");
@@ -143,6 +149,16 @@ internal static class RankedLadderSqlAcceptance
             var renamed = alice + "-renamed";
             Check(await identities.RenameAsync(alice, renamed, default) == PlayerIdentityStatus.Verified,
                 "could not rename after the match finished");
+            var renamedHistory = await results.ListMatchResultsForPlayerAsync(renamed, 20, default);
+            Check(renamedHistory.Count == 2 && renamedHistory.Any(match => match.RoomId == room
+                    && match.Players.Any(player => player.PlayerId == renamed && player.RatingChange?.Delta == 16)
+                    && match.Players.Any(player => player.PlayerId == bob))
+                && (await results.ListMatchResultsForPlayerAsync(alice, 20, default)).Count == 0,
+                "The single-query recent history did not follow the committed account rename.");
+            var renamedProfile = await results.GetPlayerProfileDataAsync(december.Id, renamed, results, default);
+            Check(renamedProfile.MatchStats is { TotalMatches: 2, Wins: 2 }
+                && renamedProfile.Standing is { Rating: 1016, Rank: 1 },
+                "PostgreSQL profile mixed renamed career results and current-season standings.");
             var renamedResult = await results.GetMatchResultAsync(room, default);
             Check(renamedResult?.WinnerPlayerId == renamed
                 && renamedResult.Players.Any(player => player.PlayerId == renamed && player.RatingChange?.PlayerId == renamed),
