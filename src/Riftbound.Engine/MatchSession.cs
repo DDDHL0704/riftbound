@@ -6130,10 +6130,10 @@ public sealed partial class MatchSession : IMatchSession
         bool allowFreshReconnectTokens = false,
         TimeProvider? timeProvider = null,
         MatchClockDto? restoredClock = null,
-        IReadOnlyList<string>? enteredMatchmakingSeats = null)
+        IReadOnlyList<string>? enteredMatchmakingSeats = null,
+        IReadOnlyDictionary<string, long>? restoredRankedPlayerElapsedTicks = null)
     {
         this.timeProvider = timeProvider ?? (restoredClock is null ? null : TimeProvider.System);
-        RestoreClock(restoredClock);
         RuleInputIdentity.RequireCurrentState(restoredState);
         if (!Enum.IsDefined(restoredState.RecycleShuffleVersion))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery main-deck recycle shuffle version is invalid");
@@ -6143,6 +6143,7 @@ public sealed partial class MatchSession : IMatchSession
         this.playerStore = playerStore;
         this.allowFreshReconnectTokens = allowFreshReconnectTokens;
         this.options = restoredState.SessionOptions ?? options ?? MatchSessionOptions.Default;
+        RestoreClock(restoredClock, restoredRankedPlayerElapsedTicks);
         if (!Enum.IsDefined(this.options.DeckFormat))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery room deck format is invalid");
         if (SealedRoomPools.OptionError(this.options) is { } optionsError)
@@ -6267,6 +6268,7 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, string.Join("; ", verification.Errors));
         }
 
+        var lastAccepted = recovery.Commands.LastOrDefault(command => command.Accepted);
         var restored = new MatchSession(
             state,
             recovery.LastEventSequence,
@@ -6279,8 +6281,9 @@ public sealed partial class MatchSession : IMatchSession
             state.SessionOptions ?? MatchSessionOptions.Default,
             recovery.IsDevelopmentResume,
             timeProvider,
-            recovery.Commands.LastOrDefault(command => command.Accepted)?.Clock,
-            recovery.MatchmakingSeatsEntered);
+            lastAccepted?.Clock,
+            recovery.MatchmakingSeatsEntered,
+            lastAccepted?.RankedPlayerElapsedTicks);
         if (recovery.CurrentPlayerHandles is { } currentHandles)
             foreach (var (replayHandle, currentHandle) in currentHandles)
                 restored.renamedHandles[replayHandle] = currentHandle;
@@ -6397,8 +6400,7 @@ public sealed partial class MatchSession : IMatchSession
         {
             frame = rewindFrame;
             current = frame?.State ?? state;
-            clock = ReadMatchClock();
-            rankedClock = RankedClockSampleForSnapshot(clock);
+            clock = ReadMatchClock(out rankedClock);
         }
 
         var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
