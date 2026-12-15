@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cardInfo, cardName } from "../../game/cards";
+import { chainTargets } from "../../game/chainTargets";
 import type { GameObject, Snapshot, StackItem } from "../../game/types";
 import { EffectText, holdToRead, type HoverHandler } from "../Card";
 import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./shortcuts";
@@ -13,7 +14,8 @@ type Entry = {
   name: string;
   ability?: string;
   text?: string;
-  targets: { id: string; name: string; cardNo?: string }[];
+  /** `valid` is false for a choice that no longer counts; it stays listed, struck through. */
+  targets: { id: string; name: string; cardNo?: string; valid: boolean }[];
 };
 
 /**
@@ -55,8 +57,12 @@ function entries(snapshot: Snapshot, objects: Record<string, GameObject>, meId: 
     // The server's label often repeats the card's name ("学徒铁匠：移动后…"); the entry already shows it.
     const ability = label && info?.name && label.startsWith(`${info.name}：`) ? label.slice(info.name.length + 1) : label;
     const damaged = (item.damageDestruction as { damagedUnit?: { objectId?: string } } | undefined)?.damagedUnit?.objectId;
-    const ids = [...((item.targetObjectIds as string[] | undefined) ?? []), ...(damaged ? [damaged] : [])];
-    const targets = [...new Set(ids)].map(named).filter((t): t is NonNullable<typeof t> => Boolean(t));
+    const chosen = chainTargets(item);
+    if (damaged && !chosen.some((t) => t.id === damaged)) chosen.push({ id: damaged, valid: true });
+    const targets = chosen.flatMap(({ id, valid }) => {
+      const t = named(id);
+      return t ? [{ ...t, valid }] : [];
+    });
     return { key, mine, hidden: false, cardNo, name: info?.name ?? label ?? "效果", ability: info ? ability : undefined, text: info?.effect, targets };
   });
 }
@@ -214,7 +220,13 @@ export function ChainViewer({
                         <p className="chainview__targets">
                           <span aria-label="目标">→</span>
                           {e.targets.map((t) => (
-                            <span key={t.id} className="cardref" data-card-no={t.cardNo} data-object-id={t.cardNo ? t.id : undefined}>
+                            <span
+                              key={t.id}
+                              className={`cardref${t.valid ? "" : " is-void"}`}
+                              data-card-no={t.cardNo}
+                              data-object-id={t.cardNo && t.valid ? t.id : undefined}
+                              title={t.valid ? undefined : "已失效"}
+                            >
                               {t.name}
                             </span>
                           ))}
