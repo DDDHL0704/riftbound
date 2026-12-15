@@ -1684,6 +1684,9 @@ public sealed partial record ResolutionResult(
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<WsServerMessage> EventMessages { get; init; } = [];
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RankedClockSample? CommittedRankedClock { get; init; }
+
     private const int BaseWinningScore = 8;
     private const string BattleDamageAssignmentLedgerPrefix = "BATTLE_DAMAGE_ASSIGNMENT_LEDGER:";
 
