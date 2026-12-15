@@ -15,8 +15,10 @@ import type { AccountDeck } from "../game/types";
 type Entry = { by: string; at: number; dirty?: boolean; deleted?: boolean; rejected?: boolean };
 
 const KEY = "riftbound.web.deckSync";
-// A deck is under 1 KB; ten stay well inside the server's 32 KB message limit (AUD-073).
+// A preset deck encodes to about 1 KB, but long names and full sideboards make some larger. A batch holds at most
+// ten decks and stays under 24 KB of JSON, which leaves room inside the server's 32 KB message limit (AUD-073).
 const BATCH = 10;
+const BATCH_BYTES = 24_000;
 const PUSH_DELAY_MS = 1500;
 const NAME_MAX = 30;
 
@@ -153,14 +155,33 @@ async function sync() {
   for (const id of deletes) await remove(owner, id);
 }
 
+/** Splits decks into batches by count and by encoded size, keeping their order. */
+function batches(list: CustomDeck[]): CustomDeck[][] {
+  const out: CustomDeck[][] = [];
+  const encoder = new TextEncoder();
+  let batch: CustomDeck[] = [];
+  let bytes = 0;
+  for (const deck of list) {
+    const size = encoder.encode(JSON.stringify(toAccount(deck))).length;
+    if (batch.length && (batch.length === BATCH || bytes + size > BATCH_BYTES)) {
+      out.push(batch);
+      batch = [];
+      bytes = 0;
+    }
+    batch.push(deck);
+    bytes += size;
+  }
+  if (batch.length) out.push(batch);
+  return out;
+}
+
 /**
- * Stores decks on the account ten at a time. A batch the server refuses as invalid goes again one deck at a time,
- * so one bad deck holds back no other; that deck is not tried again until it changes.
+ * Stores decks on the account a batch at a time. A batch the server refuses as invalid goes again one deck at a
+ * time, so one bad deck holds back no other; that deck is not tried again until it changes.
  */
 async function store(owner: string, list: CustomDeck[]) {
   const refused: string[] = [];
-  for (let i = 0; i < list.length; i += BATCH) {
-    const batch = list.slice(i, i + BATCH);
+  for (const batch of batches(list)) {
     const result = await client.saveAccountDecks(batch.map(toAccount));
     if (client.deckOwner() !== owner || !result) return;
     if (result.accepted) {
