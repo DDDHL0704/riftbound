@@ -27,6 +27,7 @@ public sealed class MatchRewindTests
         var target = session.SnapshotFor(opponent).RewindTargets!.Last();
         Assert.Equal(actor, target.PlayerId);
         Assert.Equal("调整起手牌", target.Description);
+        Assert.Equal(RewindTargetKinds.Action, target.Kind);
         var chosenName = OfficialCardSourceIdentityGroups.KnownDisplayName(before.State.CardObjects[mulligan.HandObjectIds[0]].CardNo);
         Assert.NotNull(chosenName);
         Assert.Contains($"「{chosenName}」", played.Snapshots[actor].RewindTargets!.Last().Description);
@@ -279,6 +280,7 @@ public sealed class MatchRewindTests
         Assert.Equal(3, visibleTargets.Length);
         Assert.DoesNotContain(visibleTargets, item => item.Step == request.RequestStep);
         var undo = visibleTargets[^1];
+        Assert.Equal(RewindTargetKinds.UndoRewind, undo.Kind);
         Assert.Equal($"撤销回到第 {target.TurnNumber} 回合的回退", undo.Description);
 
         var restored = await Recover(journal, store, engine);
@@ -324,6 +326,92 @@ public sealed class MatchRewindTests
                 steps.Add(step);
             return steps;
         }
+    }
+
+    [Fact]
+    public void StackTargetProjectionMarksDepartedTargetsAndKeepsLegalHandTargets()
+    {
+        var starfallState = new MatchState("target-validity", 1, 3, "P1",
+            new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" },
+            status: MatchStatuses.InProgress,
+            phase: MatchPhases.Main,
+            timingState: TimingStates.SpellDuelOpen,
+            playerZones: new Dictionary<string, PlayerZones>
+            {
+                ["P1"] = PlayerZones.Empty,
+                ["P2"] = PlayerZones.Empty with { Battlefields = ["TARGET", "OTHER"] }
+            },
+            cardObjects: new Dictionary<string, CardObjectState>
+            {
+                ["SPELL"] = new("SPELL", cardNo: "OGN·029/298", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.SpellCard]),
+                ["TARGET"] = new("TARGET", cardNo: "SFD·125/221", ownerId: "P2", controllerId: "P2", tags: [CardObjectTags.UnitCard]),
+                ["OTHER"] = new("OTHER", cardNo: "SFD·125/221", ownerId: "P2", controllerId: "P2", tags: [CardObjectTags.UnitCard])
+            },
+            stackItems:
+            [
+                new StackItemState("STARFALL", "P1", "SPELL", "STARFALL_DAMAGE_3_TWICE", "OGN·029/298",
+                    ["TARGET", "OTHER"], targetGenerations: new Dictionary<string, long>
+                    {
+                        ["TARGET"] = 0,
+                        ["OTHER"] = 0
+                    })
+            ]);
+
+        var originalView = StackView(ResolutionResult.BuildSnapshots(starfallState)["P1"]);
+        Assert.Equal(["TARGET", "OTHER"], Assert.IsAssignableFrom<IReadOnlyList<string>>(originalView["targetObjectIds"]));
+        Assert.Equal(new bool?[] { true, true }, Assert.IsAssignableFrom<IReadOnlyList<bool?>>(originalView["targetValidity"]));
+
+        var returnedZones = starfallState.PlayerZones.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        returnedZones["P2"] = returnedZones["P2"] with
+        {
+            Battlefields = ["OTHER"],
+            Hand = ["TARGET"]
+        };
+        var returnedCards = starfallState.CardObjects.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        returnedCards["TARGET"] = returnedCards["TARGET"] with { ObjectGeneration = 1 };
+        var afterReturn = starfallState with { PlayerZones = returnedZones, CardObjects = returnedCards };
+
+        var returnedView = StackView(ResolutionResult.BuildSnapshots(afterReturn)["P2"]);
+        Assert.Equal(["TARGET", "OTHER"], Assert.IsAssignableFrom<IReadOnlyList<string>>(returnedView["targetObjectIds"]));
+        Assert.Equal(new bool?[] { false, true }, Assert.IsAssignableFrom<IReadOnlyList<bool?>>(returnedView["targetValidity"]));
+        var hiddenReturnedView = StackView(ResolutionResult.BuildSnapshots(afterReturn)["P1"]);
+        Assert.Equal(["HIDDEN", "OTHER"], Assert.IsAssignableFrom<IReadOnlyList<string>>(hiddenReturnedView["targetObjectIds"]));
+        Assert.Equal(new bool?[] { null, true }, Assert.IsAssignableFrom<IReadOnlyList<bool?>>(hiddenReturnedView["targetValidity"]));
+
+        var jinxState = new MatchState("hand-target-validity", 1, 3, "P1",
+            new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" },
+            status: MatchStatuses.InProgress,
+            phase: MatchPhases.Main,
+            timingState: TimingStates.SpellDuelOpen,
+            playerZones: new Dictionary<string, PlayerZones>
+            {
+                ["P1"] = PlayerZones.Empty with { Hand = ["HAND-ONE", "HAND-TWO"] },
+                ["P2"] = PlayerZones.Empty
+            },
+            cardObjects: new Dictionary<string, CardObjectState>
+            {
+                ["JINX"] = new("JINX", cardNo: "VEN·168", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.UnitCard]),
+                ["HAND-ONE"] = new("HAND-ONE", cardNo: "OGN·001/298", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.UnitCard]),
+                ["HAND-TWO"] = new("HAND-TWO", cardNo: "OGN·002/298", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.UnitCard])
+            },
+            stackItems:
+            [
+                new StackItemState("JINX-TRIGGER", "P1", "JINX", "JINX_PLAY_UNIT_DISCARD_TWO_HAND", "VEN·168",
+                    ["HAND-ONE", "HAND-TWO"], targetGenerations: new Dictionary<string, long>
+                    {
+                        ["HAND-ONE"] = 0,
+                        ["HAND-TWO"] = 0
+                    })
+            ]);
+
+        var ownHandView = StackView(ResolutionResult.BuildSnapshots(jinxState)["P1"]);
+        Assert.Equal(new bool?[] { true, true }, Assert.IsAssignableFrom<IReadOnlyList<bool?>>(ownHandView["targetValidity"]));
+        var opponentHandView = StackView(ResolutionResult.BuildSnapshots(jinxState)["P2"]);
+        Assert.Equal(["HIDDEN", "HIDDEN"], Assert.IsAssignableFrom<IReadOnlyList<string>>(opponentHandView["targetObjectIds"]));
+        Assert.Equal(new bool?[] { null, null }, Assert.IsAssignableFrom<IReadOnlyList<bool?>>(opponentHandView["targetValidity"]));
+
+        static IReadOnlyDictionary<string, object?> StackView(SnapshotDto snapshot)
+            => Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(Assert.Single(snapshot.Stack));
     }
 
     [Fact]
