@@ -60,6 +60,10 @@ export function ResultPanel({
       <div className="result__actions">
         {matchContinues ? (
           <p className="muted">等待下一局…</p>
+        ) : client.tournamentOf(client.state.roomId) ? (
+          <button className="btn btn--primary" onClick={() => client.backToTournament()}>
+            回到比赛
+          </button>
         ) : (
           <button className="btn btn--primary" onClick={() => client.leaveRoom()}>
             返回大厅

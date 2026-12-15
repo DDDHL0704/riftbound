@@ -22,6 +22,11 @@ import type {
   UnfinishedMatch,
   RatingChange,
   SaveDecksResult,
+  TournamentDetail,
+  TournamentList,
+  TournamentMatchReady,
+  TournamentMatchTarget,
+  TournamentSummary,
 } from "../game/types";
 import { checkForUpdate } from "./version";
 
@@ -86,7 +91,13 @@ const OUTCOME_TEXT: Record<string, string> = {
 };
 
 const NO_REQUESTS: FriendRequests = { incoming: [], outgoing: [] };
-const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {} };
+const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {}, tournamentMatch: null };
+
+// The tournament each account last joined on this device, by account and server, so the lobby can find the room
+// it has to enter after a reload: the server sends TournamentMatchReady only once (GetTournament has it again).
+const TOURNAMENT_KEY = "riftbound.web.tournament";
+// The tournament rooms this tab entered, room id → tournament id, so the result screen can lead back to the page.
+const TOURNAMENT_ROOMS_KEY = "riftbound.web.tournamentRooms";
 
 export type Phase = "offline" | "connecting" | "lobby" | "matchmaking" | "room";
 
@@ -136,6 +147,8 @@ export type ClientState = {
   friendRequests: FriendRequests;
   /** Conversations opened since signing in, by friend; a message for one not opened yet is read from the server on opening. */
   conversations: Record<string, Conversation>;
+  /** The tournament room this player is due in now, until its result is in. */
+  tournamentMatch: TournamentMatchTarget | null;
 };
 
 // The room seat lives in sessionStorage so two tabs can hold two different players;
@@ -266,6 +279,7 @@ export class GameClient {
   private listeners = new Set<() => void>();
   private signedInListeners = new Set<() => void>();
   private pingListeners = new Set<(ping: TablePing) => void>();
+  private tournamentListeners = new Set<(summary: TournamentSummary) => void>();
   private key = "";
   private method: SignInMethod = "Authenticate";
   /** A typed password, held only until the key is worked out from it once the connection is up. */
@@ -298,6 +312,7 @@ export class GameClient {
       friends: null,
       friendRequests: NO_REQUESTS,
       conversations: {},
+      tournamentMatch: null,
       connectionNote: "",
       eventBatches: [],
       tally: {},
@@ -517,6 +532,19 @@ export class GameClient {
       this.set({ friends: this.state.friends?.filter((f) => f.handle !== m.handle) ?? null, conversations });
     });
     connection.on("DirectMessage", (m: DirectMessage) => this.addDirect(m));
+    // Every change to any tournament goes to every account; the lobby list and an open page read what they show.
+    connection.on("TournamentUpdated", (m: { tournament: TournamentSummary }) => {
+      const summary = m?.tournament;
+      if (!summary) return;
+      this.tournamentListeners.forEach((fn) => fn(summary));
+      if (summary.id === this.myTournament()) void this.checkTournament();
+    });
+    connection.on("TournamentMatchReady", (m: TournamentMatchReady) => {
+      if (!m?.roomId) return;
+      this.rememberTournament(m.tournamentId);
+      this.set({ tournamentMatch: { ...m, preparationDeadline: null } });
+      if (this.state.phase !== "room") this.toast(`比赛第 ${m.round} 轮已开房，对手 ${m.opponent}`, "info");
+    });
     // Banned, renamed, or its key changed elsewhere: this device's key no longer signs in, so it is forgotten.
     connection.on("Kicked", (m: { reason?: string }) => {
       if (this.connection !== connection) return;
@@ -543,6 +571,7 @@ export class GameClient {
       void this.checkAdmin();
       // Presence and chat sent while the connection was down are gone; read both again.
       void this.refreshLobby();
+      void this.checkTournament();
       this.signedInListeners.forEach((fn) => fn());
       const resume = loadSaved(this.ns);
       if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) {
@@ -573,6 +602,7 @@ export class GameClient {
     // A tab can come back from the browser's cache holding an older page than the server's.
     void checkForUpdate();
     void this.refreshLobby();
+    void this.checkTournament();
     this.signedInListeners.forEach((fn) => fn());
 
     if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
@@ -813,6 +843,109 @@ export class GameClient {
   /** Takes a published deck off the plaza (#1107); only its author or an admin may. */
   withdrawDeck(publishedId: string) {
     return this.connection?.invoke<{ accepted: boolean; message?: string | null }>("WithdrawDeck", publishedId).catch(() => null) ?? Promise.resolve(null);
+  }
+
+  /** Calls a tournament method; a refusal comes as an Error event, which the lobby shows, and the call gives null. */
+  private tournamentCall<T>(method: string, ...args: unknown[]): Promise<T | null> {
+    return this.connection?.invoke<T | null>(method, ...args).catch(() => null) ?? Promise.resolve(null);
+  }
+
+  /** Tournaments newest first, 20 at a time; `status` is Registration, Running or Finished, or every one when absent. */
+  listTournaments(status?: string, cursor?: string) {
+    return this.tournamentCall<TournamentList>("ListTournaments", status ?? null, cursor ?? null);
+  }
+
+  getTournament(id: string) {
+    return this.tournamentCall<TournamentDetail>("GetTournament", id);
+  }
+
+  createTournament(title: string, format: string, gameFormat: string, capacity: number) {
+    return this.tournamentCall<TournamentSummary>("CreateTournament", { title, format, gameFormat, capacity });
+  }
+
+  /** Enters with a deck the account stores; the server keeps a copy of it for the whole tournament. */
+  async registerTournament(id: string, deckId: string) {
+    const summary = await this.tournamentCall<TournamentSummary>("RegisterTournament", id, deckId);
+    if (summary) this.rememberTournament(id);
+    return summary;
+  }
+
+  async withdrawTournament(id: string) {
+    const summary = await this.tournamentCall<TournamentSummary>("WithdrawTournament", id);
+    if (summary && this.myTournament() === id) {
+      this.rememberTournament(null);
+      this.set({ tournamentMatch: null });
+    }
+    return summary;
+  }
+
+  startTournament(id: string) {
+    return this.tournamentCall<TournamentSummary>("StartTournament", id);
+  }
+
+  /** Takes this player's seat in their tournament room; the server sends Joined and the room's views as for any room. */
+  async joinTournamentMatch(target: TournamentMatchTarget) {
+    this.set({ snapshot: null, prompt: null, log: [], tally: {}, plays: null, roomId: target.roomId });
+    const { tournamentId, round, table, attempt, roomId } = target;
+    const seat = await this.tournamentCall<PlayerSession>("JoinTournamentMatch", { tournamentId, round, table, attempt, roomId });
+    if (!seat && this.state.phase !== "room") this.set({ roomId: "" });
+    if (seat) {
+      const rooms = readJson<Record<string, string>>(() => sessionStorage, TOURNAMENT_ROOMS_KEY) ?? {};
+      writeJson(() => sessionStorage, TOURNAMENT_ROOMS_KEY, { ...rooms, [roomId]: tournamentId });
+    }
+    return seat;
+  }
+
+  /** The tournament a room of this tab belongs to, when it was entered as a tournament table. */
+  tournamentOf(roomId: string): string | null {
+    return readJson<Record<string, string>>(() => sessionStorage, TOURNAMENT_ROOMS_KEY)?.[roomId] ?? null;
+  }
+
+  private tournamentPage: string | null = null;
+
+  /** Leaves a finished tournament room for that tournament's page (the lobby opens it as it mounts). */
+  backToTournament() {
+    this.tournamentPage = this.tournamentOf(this.state.roomId);
+    this.leaveRoom();
+  }
+
+  /** The tournament page the lobby should open, once; `take` clears it. */
+  pendingTournamentPage(take = false) {
+    const id = this.tournamentPage;
+    if (take) this.tournamentPage = null;
+    return id;
+  }
+
+  /** Subscribes to TournamentUpdated; returns the unsubscribe. */
+  onTournament(fn: (summary: TournamentSummary) => void) {
+    this.tournamentListeners.add(fn);
+    return () => void this.tournamentListeners.delete(fn);
+  }
+
+  private tournamentOwner() {
+    return this.state.handle ? `${this.state.handle}@${this.state.server.replace(/\/$/, "")}` : "";
+  }
+
+  /** The tournament this account last registered for or was paired in, on this device. */
+  myTournament(): string | null {
+    return readJson<Record<string, string>>(() => localStorage, TOURNAMENT_KEY)?.[this.tournamentOwner()] ?? null;
+  }
+
+  private rememberTournament(id: string | null) {
+    const owner = this.tournamentOwner();
+    if (!owner) return;
+    const { [owner]: _old, ...others } = readJson<Record<string, string>>(() => localStorage, TOURNAMENT_KEY) ?? {};
+    writeJson(() => localStorage, TOURNAMENT_KEY, id ? { ...others, [owner]: id } : others);
+  }
+
+  /** Reads this account's tournament again: the room to enter now, if any; a finished or left tournament is forgotten. */
+  async checkTournament() {
+    const id = this.myTournament();
+    if (!id || this.ns) return;
+    const detail = await this.getTournament(id);
+    if (!detail) return;
+    if (detail.tournament.status === "Finished" || !detail.isRegistered) this.rememberTournament(null);
+    this.set({ tournamentMatch: detail.myMatch ?? null });
   }
 
   async listRooms() {
