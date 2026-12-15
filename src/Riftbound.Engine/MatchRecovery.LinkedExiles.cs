@@ -9,9 +9,11 @@ public static partial class MatchRecoveryValidator
     private static void ValidateLinkedExileHistory(MatchState state, IReadOnlyList<RecoveredCommand> commands,
         IReadOnlyList<RecoveredEvent> events, List<string> errors)
     {
+        var boundary = CurrentGameAcceptedEventBoundary(state, commands, events);
+        var gameEvents = events.Where(entry => entry.Sequence > boundary).ToArray();
         var accepted = commands.Where(c => c.Accepted).ToLookup(c => c.CompletedTick);
         var expected = new Dictionary<(string Source, long Generation, string Instance), string>();
-        foreach (var entry in events.Where(e => e.Event.Kind == "LINKED_EXILE_CREATED"
+        foreach (var entry in gameEvents.Where(e => e.Event.Kind == "LINKED_EXILE_CREATED"
             && accepted[e.Tick].Any(c => c.StartedEventSequence < e.Sequence && e.Sequence <= c.CompletedEventSequence))
             .OrderBy(e => e.Sequence))
         {
