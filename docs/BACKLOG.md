@@ -1392,7 +1392,7 @@
   - [ ] 排位超时判负的局也写每局摘要 `gameSummaries`（Z 线，`z/ranked-timeout-summary`）。
   - [ ] 后续跟进（[#1099](https://github.com/DDDHL0704/riftbound/pull/1099)）正常命令广播的快照与排位倒计时来自不同时点，可能组合出不一致的界面状态。
   - [ ] 后续跟进（[#1099](https://github.com/DDDHL0704/riftbound/pull/1099)）行动期限以亚毫秒精度计算，避免整毫秒截断后与掉线期限比较受检查时刻影响。
-  - [ ] 后续跟进（[#1099](https://github.com/DDDHL0704/riftbound/pull/1099)）只调度接近到期的排位局，减少每秒为全部房间创建检查任务和争抢房间锁。
+  - [x] 排位时钟后台仅为到期房间、尚未登记的房间和有待推送连接变化的房间启动检查。定向回归覆盖行动期限、掉线和重连。
   - [ ] 后续跟进（[#1099](https://github.com/DDDHL0704/riftbound/pull/1099)）启动恢复区分坏存档和暂时数据库故障，允许后者重试单房恢复。
   - [ ] 覆盖排位超时、挂机及掉线判负的逐局摘要。定向回归检查双方快照、冷恢复和裁定重试。摘要逻辑已随 [#1145](https://github.com/DDDHL0704/riftbound/pull/1145) 合入。
 

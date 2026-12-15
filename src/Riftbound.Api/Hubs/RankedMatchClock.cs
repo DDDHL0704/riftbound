@@ -138,10 +138,10 @@ public sealed class RankedMatchClock : BackgroundService
     internal async Task CheckAsync(CancellationToken cancellationToken, bool awaitNotifications = true)
     {
         var roomChecks = new List<Task>();
-        foreach (var session in sessions.LiveRankedMatches().ToArray())
+        foreach (var session in sessions.LiveRankedMatches())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!checksInFlight.TryAdd(session.RoomId, 0)) continue;
+            if (!NeedsCheck(session) || !checksInFlight.TryAdd(session.RoomId, 0)) continue;
 
             // Start each room independently so an asynchronous journal or result write cannot hold up later rooms.
             var roomCheck = Task.Run(() => CheckRoomAndPublishAsync(session, cancellationToken), CancellationToken.None);
@@ -150,6 +150,10 @@ public sealed class RankedMatchClock : BackgroundService
 
         if (awaitNotifications) await Task.WhenAll(roomChecks).ConfigureAwait(false);
     }
+
+    internal bool NeedsCheck(MatchSession session) =>
+        connections.NeedsRankedRoomCheck(session.RoomId, clock.GetTimestamp())
+        || session.HasExpiredRankedActionDeadline(limits.Total, limits.Idle);
 
     private async Task CheckRoomAndPublishAsync(MatchSession session, CancellationToken cancellationToken)
     {

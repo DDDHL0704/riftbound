@@ -10,7 +10,8 @@ public sealed partial class MatchSession
     private readonly TimeProvider? timeProvider;
     private TimeProvider JournalTime => timeProvider ?? TimeProvider.System;
 
-    private sealed record ClockPosition(MatchClockDto Checkpoint, long MatchAnchor, long PlayerAnchor);
+    private sealed record ClockPosition(MatchClockDto Checkpoint, long MatchAnchor, long PlayerAnchor,
+        long? LongestIdleMsAtAnchor);
 
     // The snapshot reads this position together with the published rules state under seatGate.
     private ClockPosition? matchClock;
@@ -44,10 +45,11 @@ public sealed partial class MatchSession
         if (checkpoint is null) return;
         // A process-local timestamp starts a fresh interval at the last durable totals.
         var now = JournalTime.GetTimestamp();
-        matchClock = new(checkpoint, now, now);
         // A recovery keeps the total clock but grants a fresh wait for each pending action.
         foreach (var player in checkpoint.RunningPlayerIds)
             idleStartedAtPlayerMs[player] = checkpoint.PlayerElapsedMs[player];
+        Volatile.Write(ref matchClock, new(checkpoint, now, now,
+            checkpoint.RunningPlayerIds.Count == 0 ? null : 0));
     }
 
     private void PublishClock(MatchClockDto? checkpoint, long completedAt, string actor)
@@ -62,8 +64,45 @@ public sealed partial class MatchSession
             }
         }
         // A player can respond to the new position once the command has committed.
-        matchClock = checkpoint is null ? null : new(checkpoint, completedAt, JournalTime.GetTimestamp());
+        Volatile.Write(ref matchClock, checkpoint is null
+            ? null
+            : CreateClockPosition(checkpoint, completedAt, JournalTime.GetTimestamp()));
         clockCommandStartedAt = null;
+    }
+
+    private ClockPosition CreateClockPosition(MatchClockDto checkpoint, long matchAnchor, long playerAnchor)
+    {
+        long? longestIdle = null;
+        if (Mode == MatchModes.Ranked)
+        {
+            foreach (var player in checkpoint.RunningPlayerIds)
+            {
+                var idle = checkpoint.PlayerElapsedMs[player] - idleStartedAtPlayerMs.GetValueOrDefault(player);
+                longestIdle = Math.Max(longestIdle ?? 0, idle);
+            }
+        }
+        return new(checkpoint, matchAnchor, playerAnchor, longestIdle);
+    }
+
+    // This read only selects work. The worker takes its locks and reads a fresh
+    // clock before deciding, including any pause for a command still settling.
+    public bool HasExpiredRankedActionDeadline(TimeSpan total, TimeSpan idle)
+    {
+        if (Mode != MatchModes.Ranked
+            || Volatile.Read(ref matchClock) is not { Checkpoint.MatchRunning: true } position)
+            return false;
+
+        var elapsed = ElapsedMilliseconds(position.PlayerAnchor, JournalTime.GetTimestamp());
+        if (position.LongestIdleMsAtAnchor is { } longestIdle && longestIdle + elapsed >= idle.TotalMilliseconds)
+            return true;
+
+        var checkpoint = position.Checkpoint;
+        foreach (var (player, charged) in checkpoint.PlayerElapsedMs)
+        {
+            var accumulated = checkpoint.RunningPlayerIds.Contains(player) ? charged + elapsed : charged;
+            if (accumulated >= total.TotalMilliseconds) return true;
+        }
+        return false;
     }
 
     private MatchClockDto? CompleteClockCommand(ResolutionResult result, long completedAt, DateTimeOffset recordedAt)
@@ -119,8 +158,8 @@ public sealed partial class MatchSession
     private MatchClockDto AdvanceClock(ClockPosition position, long matchAt, long playersAt, DateTimeOffset asOfUtc)
     {
         var checkpoint = position.Checkpoint;
-        var playerDelta = JournalTime.GetElapsedTime(position.PlayerAnchor, playersAt).Ticks / TimeSpan.TicksPerMillisecond;
-        var matchDelta = JournalTime.GetElapsedTime(position.MatchAnchor, matchAt).Ticks / TimeSpan.TicksPerMillisecond;
+        var playerDelta = ElapsedMilliseconds(position.PlayerAnchor, playersAt);
+        var matchDelta = ElapsedMilliseconds(position.MatchAnchor, matchAt);
         return checkpoint with
         {
             PlayerElapsedMs = playerDelta == 0 || checkpoint.RunningPlayerIds.Count == 0
@@ -132,6 +171,9 @@ public sealed partial class MatchSession
             AsOfUtc = asOfUtc
         };
     }
+
+    private long ElapsedMilliseconds(long start, long end) =>
+        JournalTime.GetElapsedTime(start, end).Ticks / TimeSpan.TicksPerMillisecond;
 
     private static string[] ClockPlayers(IReadOnlyDictionary<string, ActionPromptDto> prompts)
         => prompts.Values.Where(prompt => prompt.Actionable).Select(prompt => prompt.PlayerId)
