@@ -22,6 +22,18 @@ public sealed class MysteriousWeaponRecallTests
         Assert.Equal(18, game.State.RunePools["P1"].Mana);
         await game.Replay();
 
+        var requirements = (ResolutionResult.BuildPrompts(game.State)["P1"].Candidates ?? [])
+            .Where(candidate => candidate.Action == CommandTypes.ActivateAbility
+                && candidate.Metadata?.GetValueOrDefault("sourceRequirements")
+                    is IEnumerable<IReadOnlyDictionary<string, object?>>)
+            .SelectMany(candidate => (IEnumerable<IReadOnlyDictionary<string, object?>>)
+                candidate.Metadata!["sourceRequirements"]!)
+            .Where(requirement => Equals(requirement.GetValueOrDefault("sourceObjectId"), "UNIT"))
+            .ToArray();
+        Assert.Collection(requirements, requirement =>
+            Assert.Equal(P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
+                requirement.GetValueOrDefault("abilityId")));
+
         var ability = Assert.Single(P4ActivatedAbilityCatalog.GetAll(),
             definition => P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(definition, Weapon));
         await game.Act("P1", new ActivateAbilityCommand("UNIT", ability.AbilityId, ["ALLY"],
@@ -34,8 +46,8 @@ public sealed class MysteriousWeaponRecallTests
         Assert.Equal("UNIT", skill.SourceObjectId);
         Assert.Equal(new[] { "ALLY" }, skill.TargetObjectIds);
         await game.Top();
-        Assert.Contains(game.State.CardObjects["ALLY"].UntilEndOfTurnEffects,
-            effect => effect.StartsWith(CoreRuleEngine.MysteriousWeaponRecallPrefix, StringComparison.Ordinal));
+        Assert.Single(game.State.UntilEndOfTurnEffects,
+            effect => effect.StartsWith(CoreRuleEngine.ActivatedPaidRecallGrantPrefix, StringComparison.Ordinal));
         Assert.Empty(game.State.StackItems);
         await game.Replay();
     }
@@ -60,8 +72,8 @@ public sealed class MysteriousWeaponRecallTests
         await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
             ["UNIT"], OptionalCosts: ["DISCARD_HAND_CARD:COST"]));
         await game.Top();
-        Assert.Contains(game.State.CardObjects["UNIT"].UntilEndOfTurnEffects,
-            effect => effect.StartsWith(CoreRuleEngine.MysteriousWeaponRecallPrefix, StringComparison.Ordinal));
+        Assert.Single(game.State.UntilEndOfTurnEffects,
+            effect => effect.StartsWith(CoreRuleEngine.ActivatedPaidRecallGrantPrefix, StringComparison.Ordinal));
 
         await game.Act("P1", new EndTurnCommand());
         await game.Top();
@@ -75,14 +87,14 @@ public sealed class MysteriousWeaponRecallTests
         Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
         Assert.Equal(0, game.State.CardObjects["UNIT"].Damage);
         var payment = Assert.Single(game.Events().Skip(eventsBeforePayment), entry => entry.Event.Kind == "COST_PAID"
-            && Equals(entry.Event.Payload.GetValueOrDefault("reason"), P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId));
+            && Equals(entry.Event.Payload.GetValueOrDefault("reason"), "PAID_RECALL"));
         Assert.Equal(1, payment.Event.Payload["power"]);
         Assert.Equal(new Dictionary<string, int> { [RuneTrait.Red] = 1 },
             Assert.IsType<Dictionary<string, int>>(payment.Event.Payload["powerByTrait"]));
         Assert.DoesNotContain(game.State.CardObjects["UNIT"].UntilEndOfTurnEffects,
             effect => effect.StartsWith(CoreRuleEngine.TimeAssassinDestructionPrefix, StringComparison.Ordinal));
-        Assert.DoesNotContain(game.State.CardObjects["UNIT"].UntilEndOfTurnEffects,
-            effect => effect.StartsWith(CoreRuleEngine.MysteriousWeaponRecallPrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain(game.State.UntilEndOfTurnEffects,
+            effect => effect.StartsWith(CoreRuleEngine.ActivatedPaidRecallGrantPrefix, StringComparison.Ordinal));
 
         var eventsBeforeLaterTurn = game.Events().Length;
         await game.Act("P2", new EndTurnCommand());

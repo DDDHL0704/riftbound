@@ -61,8 +61,8 @@ public sealed class EquipmentUnitPrintedActivationTests
         if (costs.Length > 0) Assert.Contains("COST", game.State.PlayerZones["P1"].Graveyard);
         await game.Top();
         if (no == "OGN·023/298")
-            Assert.Contains(game.State.CardObjects["ALLY"].UntilEndOfTurnEffects,
-                effect => effect.StartsWith(CoreRuleEngine.MysteriousWeaponRecallPrefix, StringComparison.Ordinal));
+            Assert.Single(game.State.UntilEndOfTurnEffects,
+                effect => effect.StartsWith(CoreRuleEngine.ActivatedPaidRecallGrantPrefix, StringComparison.Ordinal));
         else {
             await game.Act("P1", new PlayCardCommand("NEXT", "OGN·001/298", [], Destination: "BASE"));
             Assert.False(game.State.CardObjects["NEXT"].IsExhausted);
