@@ -890,11 +890,22 @@ public interface IMatchSessionRegistry
             ?? throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
 
     async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> ReconnectAsync(
-        string roomId, string playerId, string reconnectToken, CancellationToken cancellationToken)
+        string roomId, string playerId, string reconnectToken, CancellationToken cancellationToken,
+        Func<IMatchSession, CancellationToken, ValueTask>? beforeRotation = null)
     {
         var session = await RequirePlayerRoomAsync(roomId, playerId, cancellationToken).ConfigureAwait(false);
-        var player = await session.ReconnectPlayerAsync(playerId, reconnectToken, cancellationToken).ConfigureAwait(false);
-        return (session, player);
+        return (session, await ReconnectLiveSessionAsync(session, playerId, reconnectToken, cancellationToken, beforeRotation)
+            .ConfigureAwait(false));
+    }
+
+    internal static async ValueTask<PlayerSessionDto> ReconnectLiveSessionAsync(IMatchSession session,
+        string playerId, string reconnectToken, CancellationToken cancellationToken,
+        Func<IMatchSession, CancellationToken, ValueTask>? beforeRotation)
+    {
+        if (session is MatchSession match)
+            return await match.ReconnectPlayerAsync(playerId, reconnectToken, cancellationToken, beforeRotation).ConfigureAwait(false);
+        if (beforeRotation is not null) await beforeRotation(session, cancellationToken).ConfigureAwait(false);
+        return await session.ReconnectPlayerAsync(playerId, reconnectToken, cancellationToken).ConfigureAwait(false);
     }
 
     ValueTask<IMatchSession> GetOrCreateAsync(string roomId, CancellationToken cancellationToken);
@@ -1298,13 +1309,15 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     }
 
     public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> ReconnectAsync(
-        string roomId, string playerId, string reconnectToken, CancellationToken cancellationToken)
+        string roomId, string playerId, string reconnectToken, CancellationToken cancellationToken,
+        Func<IMatchSession, CancellationToken, ValueTask>? beforeRotation = null)
     {
         var canonicalRoomId = RoomIdentifiers.Canonicalize(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, canonicalRoomId).ConfigureAwait(false);
         if (sessions.TryGetValue(canonicalRoomId, out var live)
             || sessions.TryGetValue(roomId, out live))
-            return (live, await live.ReconnectPlayerAsync(playerId, reconnectToken, cancellationToken).ConfigureAwait(false));
+            return (live, await IMatchSessionRegistry.ReconnectLiveSessionAsync(
+                live, playerId, reconnectToken, cancellationToken, beforeRotation).ConfigureAwait(false));
 
         var recovery = await LoadPlayerRecoveryAsync(roomId, playerId, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(reconnectToken)
@@ -1314,6 +1327,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
         // Verify the seat and token before replay. Publish the room once the new token is saved.
         var session = await CreateSessionAsync(roomId, sessionOptions, recovery, cancellationToken).ConfigureAwait(false);
+        if (beforeRotation is not null) await beforeRotation(session, cancellationToken).ConfigureAwait(false);
         var seat = await session.RotateVerifiedReconnectTokenAsync(playerId, cancellationToken).ConfigureAwait(false);
         lock (capacityGate) PublishSession(roomId, session);
         return (session, seat);
