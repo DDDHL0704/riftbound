@@ -7,8 +7,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Http.Connections.Features;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -262,6 +264,8 @@ public sealed class AntiCheatRateLimiterTests
         upgrade.Request.Headers.SecWebSocketKey = Convert.ToBase64String(new byte[16]);
         upgrade.Request.QueryString = new QueryString("?id=negotiated-token");
         Assert.True(hubLimiter.AttemptAcquire(upgrade).IsAcquired);
+        Assert.True(hubLimiter.AttemptAcquire(negotiate).IsAcquired);
+        Assert.True(hubLimiter.AttemptAcquire(negotiate).IsAcquired);
         Assert.False(hubLimiter.AttemptAcquire(negotiate).IsAcquired);
 
         var anotherIp = new DefaultHttpContext();
@@ -386,12 +390,16 @@ public sealed class AntiCheatRateLimiterTests
     [Fact]
     public async Task SignalRNegotiationIsRejectedWithHttp429AndRetryAfterAtTheIpLimit()
     {
-        var (app, address) = await StartSignalRRateLimitAppAsync(hubConnectionsPerMinute: 1);
+        var (app, address) = await StartSignalRRateLimitAppAsync(hubConnectionsPerMinute: 1,
+            rateLimitClock: new RateLimitClock());
         await using (app)
         using (var client = new HttpClient())
         {
-            using var first = await client.PostAsync($"{address}/hubs/game/negotiate?negotiateVersion=1", null);
-            Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                using var accepted = await client.PostAsync($"{address}/hubs/game/negotiate?negotiateVersion=1", null);
+                Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+            }
 
             using var rejected = await client.PostAsync($"{address}/hubs/game/negotiate?negotiateVersion=1", null);
             Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
@@ -400,6 +408,68 @@ public sealed class AntiCheatRateLimiterTests
             Assert.Equal(ErrorCodes.RateLimited, body.RootElement.GetProperty("code").GetString());
             Assert.Equal((int)rejected.Headers.RetryAfter!.Delta!.Value.TotalSeconds,
                 body.RootElement.GetProperty("retryAfterSeconds").GetInt32());
+        }
+    }
+
+    [Fact]
+    public async Task OfficialSignalRMessagePackClientReceivesHubMethodRetryAfter()
+    {
+        var (app, address) = await StartSignalRRateLimitAppAsync(hubConnectionsPerMinute: 30,
+            hubMethodsPerSecond: 1, rateLimitClock: new RateLimitClock());
+        await using var server = app;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await using var connection = new HubConnectionBuilder()
+            .WithUrl($"{address}/hubs/game").AddMessagePackProtocol().Build();
+        await connection.StartAsync(timeout.Token);
+        Assert.Empty(await connection.InvokeAsync<PublicMatchDto[]>("ListPublicMatches", timeout.Token));
+
+        var rejected = await Assert.ThrowsAsync<HubException>(() =>
+            connection.InvokeAsync<PublicMatchDto[]>("ListPublicMatches", timeout.Token));
+        Assert.Matches($@"{ErrorCodes.RateLimited}:[1-9]\d*\b", rejected.Message);
+    }
+
+    [Fact]
+    public async Task OfficialSignalRTransportFallbackUsesOnlyOneHubConnectionPermit()
+    {
+        var (app, address) = await StartSignalRRateLimitAppAsync(hubConnectionsPerMinute: 1,
+            rateLimitClock: new RateLimitClock());
+        await using var server = app;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var negotiations = new NegotiationObserver();
+        int webSocketAttempts = 0;
+        await using var connection = new HubConnectionBuilder()
+            .WithUrl($"{address}/hubs/game", options =>
+            {
+                options.Transports = HttpTransportType.WebSockets | HttpTransportType.LongPolling;
+                options.HttpMessageHandlerFactory = handler =>
+                {
+                    negotiations.InnerHandler = handler;
+                    return negotiations;
+                };
+                options.WebSocketFactory = (_, _) =>
+                {
+                    Interlocked.Increment(ref webSocketAttempts);
+                    return ValueTask.FromException<WebSocket>(new WebSocketException("WebSocket transport unavailable in this test."));
+                };
+            }).AddMessagePackProtocol().Build();
+        await connection.StartAsync(timeout.Token);
+        Assert.Empty(await connection.InvokeAsync<PublicMatchDto[]>("ListPublicMatches", timeout.Token));
+
+        Assert.Equal(1, webSocketAttempts);
+        Assert.Equal(2, negotiations.Count);
+        var limits = app.Services.GetRequiredService<InMemoryAntiCheatRateLimiter>();
+        Assert.True(limits.HubConnectionRetryAfterSeconds(IPAddress.Loopback.ToString()) > 0);
+    }
+
+    private sealed class NegotiationObserver : DelegatingHandler
+    {
+        public int Count { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath.EndsWith("/negotiate", StringComparison.Ordinal) == true)
+                Count++;
+            return base.SendAsync(request, cancellationToken);
         }
     }
 
@@ -487,7 +557,10 @@ public sealed class AntiCheatRateLimiterTests
         builder.Services.AddSingleton<IMatchSessionRegistry>(new InMemoryMatchSessionRegistry(
             new PlaceholderRuleEngine(), NoopMatchJournal.Instance));
         builder.Services.AddRateLimiter(options => AntiCheatHttpRateLimiting.Configure(options, settings, clock));
-        builder.Services.AddSignalR().AddHubOptions<GameHub>(options => options.AddFilter<AntiCheatHubFilter>());
+        builder.Services.AddSignalR().AddMessagePackProtocol(options =>
+                options.SerializerOptions = GameMessagePackResolver.Configure(
+                    options.SerializerOptions, System.Text.Json.JsonSerializerOptions.Web))
+            .AddHubOptions<GameHub>(options => options.AddFilter<AntiCheatHubFilter>());
 
         var app = builder.Build();
         app.UseRateLimiter();
