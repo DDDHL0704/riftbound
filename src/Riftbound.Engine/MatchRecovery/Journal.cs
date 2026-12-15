@@ -12,10 +12,11 @@ public static partial class MatchRecoveryValidator
         long? currentTick,
         long lastEventSequence,
         IReadOnlyList<RecoveredEvent> events,
+        RecoveredEventSequenceIndex eventIndex,
         List<string> errors)
     {
-        var orderedEvents = events.OrderBy(gameEvent => gameEvent.Sequence).ToArray();
-        if (orderedEvents.Length == 0)
+        var orderedEvents = eventIndex.OrderedEvents;
+        if (orderedEvents.Count == 0)
         {
             if (lastEventSequence != 0)
             {
@@ -104,7 +105,7 @@ public static partial class MatchRecoveryValidator
         long? currentTick,
         long lastEventSequence,
         IReadOnlyList<RecoveredCommand> commands,
-        IReadOnlyList<RecoveredEvent> events,
+        RecoveredEventSequenceIndex eventIndex,
         IEnumerable<string> recoveredPlayerIds,
         string recoveredPlayerScopeLabel,
         List<string> errors,
@@ -273,9 +274,8 @@ public static partial class MatchRecoveryValidator
             }
 
             var expectedEventCount = command.CompletedEventSequence - command.StartedEventSequence;
-            var actualEventCount = events.Count(gameEvent =>
-                gameEvent.Sequence > command.StartedEventSequence
-                && gameEvent.Sequence <= command.CompletedEventSequence);
+            var commandEvents = eventIndex.Between(command.StartedEventSequence, command.CompletedEventSequence);
+            var actualEventCount = commandEvents.Count;
             if (command.Accepted && command.ErrorMessage is not null)
             {
                 errors.Add($"accepted command {command.ClientIntentId} has error message");
@@ -317,19 +317,13 @@ public static partial class MatchRecoveryValidator
 
             if (command.Accepted)
             {
-                var commandEvents = events
-                    .Where(gameEvent =>
-                        gameEvent.Sequence > command.StartedEventSequence
-                        && gameEvent.Sequence <= command.CompletedEventSequence)
-                    .OrderBy(gameEvent => gameEvent.Sequence)
-                    .ToArray();
-                for (var eventIndex = 0; eventIndex < commandEvents.Length; eventIndex++)
+                for (var eventOffset = 0; eventOffset < commandEvents.Count; eventOffset++)
                 {
-                    var gameEvent = commandEvents[eventIndex];
-                    if (gameEvent.Order != eventIndex)
+                    var gameEvent = commandEvents[eventOffset];
+                    if (gameEvent.Order != eventOffset)
                     {
                         errors.Add(
-                            $"event sequence {gameEvent.Sequence} has order {gameEvent.Order} but command {command.ClientIntentId} expects order {eventIndex}");
+                            $"event sequence {gameEvent.Sequence} has order {gameEvent.Order} but command {command.ClientIntentId} expects order {eventOffset}");
                     }
 
                     if (gameEvent.Tick < command.StartedTick || gameEvent.Tick > command.CompletedTick)
@@ -345,7 +339,7 @@ public static partial class MatchRecoveryValidator
                     }
                 }
 
-                if (commandEvents.Length > 0)
+                if (commandEvents.Count > 0)
                 {
                     var lastCoveredEventTick = commandEvents.Max(gameEvent => gameEvent.Tick);
                     if (lastCoveredEventTick != command.CompletedTick)
@@ -384,7 +378,7 @@ public static partial class MatchRecoveryValidator
                 $"command tick tail {previousFrameCompletedTick} does not match recovery tick {frameCurrentTick}");
         }
 
-        foreach (var gameEvent in events.OrderBy(gameEvent => gameEvent.Sequence))
+        foreach (var gameEvent in eventIndex.OrderedEvents)
         {
             if (!acceptedEventOwners.ContainsKey(gameEvent.Sequence))
             {

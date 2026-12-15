@@ -734,6 +734,7 @@ public static class MatchActionLogReplayer
                 MatchStateHasher.Hash(expectedFinalState), ["action-log rule input identity is missing or differs from running inputs"]);
         var session = new MatchSession(initialState, ruleEngine, NoopMatchJournal.Instance);
         var replayedState = initialState;
+        var eventIndex = events is null ? null : new RecoveredEventSequenceIndex(events);
         foreach (var command in commands
             .OrderBy(command => command.StartedEventSequence)
             .ThenBy(command => command.CompletedEventSequence)
@@ -807,12 +808,9 @@ public static class MatchActionLogReplayer
                     $"command {command.ClientIntentId} replayed {result.Events.Count} event(s) but recovered span expects {expectedEventCount}");
             }
 
-            if (events is not null)
+            if (eventIndex is not null)
             {
-                var recoveredEvents = events
-                    .Where(gameEvent =>
-                        gameEvent.Sequence > command.StartedEventSequence
-                        && gameEvent.Sequence <= command.CompletedEventSequence)
+                var recoveredEvents = eventIndex.Between(command.StartedEventSequence, command.CompletedEventSequence)
                     .OrderBy(gameEvent => gameEvent.Sequence)
                     .ThenBy(gameEvent => gameEvent.Order)
                     .ToArray();
@@ -1369,12 +1367,13 @@ public static partial class MatchRecoveryValidator
             commandPlayerScopeLabel = "authoritative state seats";
         }
 
-        ValidateEvents(currentTick, lastEventSequence, events, errors);
+        var eventIndex = new RecoveredEventSequenceIndex(events);
+        ValidateEvents(currentTick, lastEventSequence, events, eventIndex, errors);
         ValidateCommands(
             currentTick,
             lastEventSequence,
             commands,
-            events,
+            eventIndex,
             commandPlayerIds,
             commandPlayerScopeLabel,
             errors,
