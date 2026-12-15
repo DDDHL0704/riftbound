@@ -375,6 +375,7 @@ internal sealed class HttpFixedWindowRateLimiter(int permitLimit, TimeSpan windo
 {
     private readonly object gate = new();
     private readonly long startedAt = clock.GetTimestamp();
+    private readonly int limit = permitLimit;
     private long? lastAttempt;
     private long currentWindow;
     private int available = permitLimit;
@@ -405,7 +406,7 @@ internal sealed class HttpFixedWindowRateLimiter(int permitLimit, TimeSpan windo
             if (currentWindow != windowIndex)
             {
                 currentWindow = windowIndex;
-                available = permitLimit;
+                available = limit;
             }
 
             if (available != 0 && available >= permitCount)
