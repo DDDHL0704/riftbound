@@ -1935,7 +1935,7 @@ public sealed partial class GameHub(
             if (rankedRoom is not null && result.Accepted && !result.IsDuplicate)
             {
                 if (result.State.Status == MatchStatuses.Finished) rankedClock!.ForgetRoom(roomId);
-                else clockView = rankedClock!.ViewFor(session);
+                else clockView = rankedClock!.ViewFor(session, result.CommittedRankedClock);
             }
         }
         catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException)
@@ -2062,7 +2062,11 @@ public sealed partial class GameHub(
             await clients.Group(PlayerGroup(message.RoomId, message.PlayerId)).Events(message);
 
         foreach (var (player, snapshot) in result.Snapshots)
-            await PublishSnapshotAsync(clients, roomId, player, snapshot with { RankedClock = clockView });
+            await PublishSnapshotAsync(clients, roomId, player, clockView is null ? snapshot : snapshot with
+            {
+                Clock = result.CommittedRankedClock!.Clock,
+                RankedClock = clockView
+            });
 
         foreach (var (player, prompt) in result.Prompts)
             await clients.Group(PlayerGroup(roomId, player)).Prompt(new WsServerMessage(

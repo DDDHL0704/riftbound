@@ -83,6 +83,62 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task RankedCommandBroadcastClocksShareTheCommittedPositionAfterASlowWrite()
+    {
+        const string roomId = "RANKED-COMMAND-CLOCK";
+        const string intentId = "mulligan-clock";
+        var clock = new LadderTests.TestClock(DateTimeOffset.Parse("2026-12-11T00:00:00Z"));
+        var journal = new MatchClockTests.Journal((entry, _) =>
+        {
+            if (entry.ClientIntentId == intentId) clock.Advance(TimeSpan.FromSeconds(2));
+            return Task.CompletedTask;
+        });
+        var engine = new CoreRuleEngine();
+        var registry = new InMemoryMatchSessionRegistry(engine, journal, NoopMatchRecoveryStore.Instance,
+            NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: clock);
+        var session = (MatchSession)await registry.GetOrCreateAsync(roomId,
+            MatchSessionOptions.ForRanked("alice", "bob"), default);
+        var opening = await MatchClockTests.OpenAsync(engine, clock, journal, session,
+            OfficialDeckFormat.ChinaStandard20260724);
+        var actor = opening.Started.State.ActivePlayerId;
+        var nextActor = session.Players.Single(player => player != actor);
+        var connections = new PlayerConnections(clock);
+        connections.Register(actor, actor);
+        connections.EnterRoom(nextActor, nextActor, roomId);
+        var clients = new RecordingHubClients();
+        var rankedClock = new RankedMatchClock(registry, connections, clock,
+            new(TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(2)),
+            new MatchTournamentAdjudicationService(new InMemoryMatchResultStore(), clock),
+            clients, NullLogger<RankedMatchClock>.Instance);
+        var hub = CreateHub(clients, new RecordingGroupManager(), actor, registry,
+            authenticatedHandle: actor, playerConnections: connections, clock: clock, rankedClock: rankedClock);
+        await hub.JoinRoom(roomId, actor);
+        clients.GroupClient.Snapshots.Clear();
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var receipt = await hub.SubmitIntent(roomId, actor, intentId, CityRaw(new MulliganCommand([])));
+
+        Assert.True(receipt.Accepted, receipt.Message);
+        var recorded = journal.Entries[^1].Clock!;
+        Assert.Equal(clock.GetUtcNow().AddSeconds(-2), recorded.AsOfUtc);
+        Assert.Equal(session.Players.Order(), clients.GroupClient.Snapshots.Select(message => message.PlayerId).Order());
+        Assert.All(clients.GroupClient.Snapshots, message =>
+        {
+            var snapshot = Assert.IsType<SnapshotDto>(message.Payload);
+            var matchClock = Assert.IsType<MatchClockDto>(snapshot.Clock);
+            var countdown = Assert.IsType<RankedClockDto>(snapshot.RankedClock);
+            Assert.Equal(receipt.ServerTick, snapshot.Tick);
+            Assert.Equal(clock.GetUtcNow(), matchClock.AsOfUtc);
+            Assert.Equal(matchClock.AsOfUtc, countdown.AsOfUtc);
+            Assert.Equal(new[] { nextActor }, matchClock.RunningPlayerIds);
+            Assert.Equal(nextActor, Assert.Single(countdown.IdleRemainingMs).Key);
+            Assert.Equal(180_000, countdown.IdleRemainingMs[nextActor]);
+            Assert.Equal(1_799_000, countdown.TotalRemainingMs[actor]);
+            Assert.Equal(1_800_000, countdown.TotalRemainingMs[nextActor]);
+        });
+    }
+
+    [Fact]
     public async Task RankedHubSettlesBothPlayersOnceAndQuickMatchDoesNotChangeRating()
     {
         var clock = new LadderTests.TestClock(DateTimeOffset.Parse("2026-12-11T00:00:00Z"));
