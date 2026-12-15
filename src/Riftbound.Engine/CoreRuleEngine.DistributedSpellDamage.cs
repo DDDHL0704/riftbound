@@ -29,6 +29,14 @@ public sealed partial class CoreRuleEngine
         => !HasDistributedDamage(behavior)
             || DistributedDamageTargets(behavior, targets).Count() <= DistributedSpellDamage(state, player, behavior, targets, item);
 
+    internal static bool CanUseFirstTargetForMinimumDistribution(
+        MatchState state, string player, CardBehaviorDefinition behavior, string firstTarget, int minimumTargetCount)
+    {
+        if (!behavior.DamageDistributionUsesFirstTargetMight) return true;
+        var might = DistributedUnitDamageMight(state, player, [firstTarget], null);
+        return might is not null && might.Value >= Math.Max(0, minimumTargetCount - 1);
+    }
+
     // CN 355.14: targets and their taxes are declared with the spell. Only
     // the positive integer allocation is chosen during its resolution.
     // Rule choices keep that allocation inside the ordinary resolution, so

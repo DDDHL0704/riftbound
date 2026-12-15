@@ -16463,9 +16463,17 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && !legalTargets;
         if (!incompleteTargets && !legalTargets)
         {
+            var allTargetsIndividuallyValid = targetObjectIds.Select((id, index) =>
+                IsLegalChosenCardTarget(state, intent.PlayerId, id, index, targetObjectIds, targetScope, behavior))
+                .All(valid => valid);
+            var totalPowerExceeded = allTargetsIndividuallyValid
+                && ValidateTargetGroup(state, behavior, targetObjectIds) == TargetGroupValidationFailure.TotalPowerExceeded;
+            var errorMessage = totalPowerExceeded
+                ? $"所选单位总战力不能超过 {behavior.MaxTotalTargetPower}。"
+                : $"{behavior.DisplayName}需要选择 {DescribeTargetCount(state, intent.PlayerId, behavior, command.SourceObjectId)} {DescribeTargetScope(targetScope)}。";
             rejection = Reject(
                 state,
-                $"{behavior.DisplayName}需要选择 {DescribeTargetCount(state, intent.PlayerId, behavior, command.SourceObjectId)} {DescribeTargetScope(targetScope)}。",
+                errorMessage,
                 ErrorCodes.InvalidTarget);
             return false;
         }

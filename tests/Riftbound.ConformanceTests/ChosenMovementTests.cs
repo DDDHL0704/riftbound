@@ -71,6 +71,25 @@ public sealed class ChosenMovementTests
     { Assert.Equal(valid, Quote(Board(2, power), "BATTLEFIELD:BF2", "D", "D2").IsValid); }
 
     [Fact]
+    public async Task OverLimitQuoteAndRejectionNameTheTotalPowerLimit()
+    {
+        var state = Board(2, 5);
+        const string message = "所选单位总战力不能超过 8。";
+
+        var quote = Quote(state, "BATTLEFIELD:BF2", "D", "D2");
+        Assert.False(quote.IsValid);
+        Assert.Equal(message, quote.Message);
+
+        var rejected = await new CoreRuleEngine().ResolveAsync(state,
+            new("over-limit-power", "P1", CommandTypes.PlayCard),
+            Command("BATTLEFIELD:BF2", "D", "D2"), default);
+        Assert.False(rejected.Accepted);
+        Assert.Equal(message, rejected.ErrorMessage);
+        Assert.Empty(rejected.Events);
+        Assert.Equal(MatchStateHasher.Hash(state), MatchStateHasher.Hash(rejected.State));
+    }
+
+    [Fact]
     public async Task WardStillChargesForEveryChosenEnemy()
     {
         var s = Board(); s = s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) { ["D"] = s.CardObjects["D"] with { Tags = [CardObjectTags.UnitCard, "法盾2"] } } };
