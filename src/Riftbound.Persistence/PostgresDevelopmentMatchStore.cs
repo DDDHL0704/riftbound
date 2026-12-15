@@ -13,6 +13,8 @@ public interface IDevelopmentMatchStore
     ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListUnfinishedForPlayerAsync(string playerId,
         CancellationToken cancellationToken);
     ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId, CancellationToken cancellationToken);
+    ValueTask<string?> FindResumedRoomAsync(string sourceRoomId, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<string?>(null);
     ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
@@ -28,6 +30,8 @@ public interface IDevelopmentMatchStore
     ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
     ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken);
+    ValueTask CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
+        CancellationToken cancellationToken) => CreateResumeBaselineAsync(state, cancellationToken);
 }
 
 public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) : IDevelopmentMatchStore
@@ -44,6 +48,14 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
     public async ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId,
         CancellationToken cancellationToken)
         => (await LoadAsync(null, roomId, unfinishedOnly: true, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+
+    public async ValueTask<string?> FindResumedRoomAsync(string sourceRoomId, CancellationToken cancellationToken)
+    {
+        const string sql = "select resumed_room_id from development_resume_links where source_room_id=@source_room_id";
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("source_room_id", RoomIdentifiers.Canonicalize(sourceRoomId));
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string;
+    }
 
     public async ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId,
         CancellationToken cancellationToken)
@@ -309,7 +321,14 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         return true;
     }
 
-    public async ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken)
+    public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
+        CreateResumeBaselineCoreAsync(null, state, cancellationToken);
+
+    public ValueTask CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
+        CancellationToken cancellationToken) => CreateResumeBaselineCoreAsync(sourceRoomId, state, cancellationToken);
+
+    private async ValueTask CreateResumeBaselineCoreAsync(string? sourceRoomId, MatchState state,
+        CancellationToken cancellationToken)
     {
         var identity = RuleInputIdentity.Current;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -399,6 +418,16 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 command.Parameters.AddWithValue("payload", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(playerPrompts[player], JsonOptions));
                 await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
+        }
+        if (sourceRoomId is not null)
+        {
+            await using var link = new NpgsqlCommand("""
+                insert into development_resume_links (source_room_id, resumed_room_id)
+                values (@source_room_id, @resumed_room_id);
+                """, connection, transaction);
+            link.Parameters.AddWithValue("source_room_id", RoomIdentifiers.Canonicalize(sourceRoomId));
+            link.Parameters.AddWithValue("resumed_room_id", RoomIdentifiers.Canonicalize(state.RoomId));
+            await link.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }

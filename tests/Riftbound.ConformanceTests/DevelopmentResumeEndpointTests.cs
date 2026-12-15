@@ -1,8 +1,10 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Riftbound.Api;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -120,6 +122,48 @@ public sealed class DevelopmentResumeEndpointTests
     }
 
     [Fact]
+    public async Task ConcurrentParticipantsResumeTheSameSourceIntoOneSharedRoom()
+    {
+        var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        await identity.AuthenticateAsync("alice", OwnerKey, default);
+        await identity.AuthenticateAsync("bob", VisitorKey, default);
+        var engine = new CoreRuleEngine();
+        var registry = new InMemoryMatchSessionRegistry(engine, NoopMatchJournal.Instance);
+        var sourceSession = await registry.GetOrCreatePlayerRoomAsync("resume-source", default);
+        await sourceSession.EnsurePlayerAsync("alice", default);
+        await sourceSession.EnsurePlayerAsync("bob", default);
+        var seeded = await sourceSession.SeedScenarioAsync("alice", "resume-seed", "basic-play",
+            JsonSerializer.SerializeToElement(new { cmdType = "DEV_SEED_SCENARIO", scenarioId = "basic-play" }), default);
+        Assert.True(seeded.Accepted, seeded.ErrorMessage);
+
+        var source = new DevelopmentMatchCandidate("RESUME-SOURCE", seeded.State.Status, DateTimeOffset.UtcNow,
+            seeded.State with { RoomId = "RESUME-SOURCE" },
+            [new("alice", "P1"), new("bob", "P2")], null) { UsesCurrentRuleInputs = true };
+        var store = new ConcurrentResumeStore(source);
+        var cleanup = new DevelopmentMatchCleanup(store, registry, new PlayerConnections(),
+            NullLogger<DevelopmentMatchCleanup>.Instance);
+        using var services = new ServiceCollection()
+            .AddSingleton<IDevelopmentMatchStore>(store)
+            .AddSingleton(cleanup)
+            .BuildServiceProvider();
+
+        var first = DevelopmentMatchEndpoints.ResumeAsync("resume-source", new("alice"), Request(OwnerKey),
+            Development, ResumeConfiguration(), identity, services, registry, engine, default);
+        var second = DevelopmentMatchEndpoints.ResumeAsync("resume-source", new("bob"), Request(VisitorKey),
+            Development, ResumeConfiguration(), identity, services, registry, engine, default);
+        var responses = await Task.WhenAll(first, second);
+
+        var resumed = responses.Select(response => Assert.IsType<ResumeDevelopmentMatchResponse>(
+            Assert.IsAssignableFrom<IValueHttpResult>(response).Value)).ToArray();
+        Assert.Equal(resumed[0].RoomId, resumed[1].RoomId);
+        Assert.Equal(1, store.BaselineWrites);
+        Assert.Equal(1, store.SourceRemovalAttempts);
+        Assert.Equal("P1", resumed.Single(response => response.PlayerSession.PlayerId == "alice").PlayerSession.Seat);
+        Assert.Equal("P2", resumed.Single(response => response.PlayerSession.PlayerId == "bob").PlayerSession.Seat);
+        Assert.Equal(resumed[0].RoomId, await store.FindResumedRoomAsync("RESUME-SOURCE", default));
+    }
+
+    [Fact]
     public async Task ManualRemovalRejectsAnOfflineRankedRoomUsingStoredMode()
     {
         var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
@@ -210,6 +254,57 @@ public sealed class DevelopmentResumeEndpointTests
 
         public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Rejected requests cannot create a baseline.");
+    }
+
+    private sealed class ConcurrentResumeStore(DevelopmentMatchCandidate source) : IDevelopmentMatchStore
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> resumedRooms = new(StringComparer.Ordinal);
+        private int baselineWrites;
+        private int sourceRemovalAttempts;
+
+        public int BaselineWrites => Volatile.Read(ref baselineWrites);
+        public int SourceRemovalAttempts => Volatile.Read(ref sourceRemovalAttempts);
+
+        public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListUnfinishedForPlayerAsync(string playerId,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public ValueTask<DevelopmentMatchCandidate?> FindUnfinishedAsync(string roomId,
+            CancellationToken cancellationToken) => ValueTask.FromResult<DevelopmentMatchCandidate?>(
+                roomId == source.RoomId ? source : null);
+
+        public ValueTask<string?> FindResumedRoomAsync(string sourceRoomId, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(resumedRooms.GetValueOrDefault(sourceRoomId));
+
+        public ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId,
+            CancellationToken cancellationToken) => ValueTask.FromResult<DevelopmentMatchCandidate?>(source);
+
+        public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListCleanupCandidatesAsync(
+            DateTimeOffset emptyBefore, DateTimeOffset staleBefore, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt,
+            CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref sourceRemovalAttempts);
+            return ValueTask.FromResult(false);
+        }
+
+        public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Resume source room is required for the baseline.");
+
+        public async ValueTask CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
+            CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref baselineWrites);
+            await Task.Yield();
+            resumedRooms.TryAdd(sourceRoomId, state.RoomId);
+        }
     }
 
     private sealed class InconsistentRecoveryStore : IMatchRecoveryStore
