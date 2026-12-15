@@ -13,6 +13,7 @@ public static class PersistenceServiceCollectionExtensions
         IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("Riftbound");
+        services.AddSingleton<TournamentService>();
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             services.AddSingleton<IAdminAuditStore, InMemoryAdminAuditStore>();
@@ -30,6 +31,7 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<IIssueReportStore, InMemoryIssueReportStore>();
             services.AddSingleton<ISocialStore, InMemorySocialStore>();
             services.AddSingleton<IAccountDeckStore, InMemoryAccountDeckStore>();
+            services.AddSingleton<ITournamentStore, InMemoryTournamentStore>();
             return services;
         }
 
@@ -51,6 +53,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<IPlayerIdentityStore, PostgresPlayerIdentityStore>();
         services.AddSingleton<ISocialStore, PostgresSocialStore>();
         services.AddSingleton<IAccountDeckStore, PostgresAccountDeckStore>();
+        services.AddSingleton<ITournamentStore, PostgresTournamentStore>();
         services.AddHostedService<PostgresSchemaInitializer>();
         return services;
     }

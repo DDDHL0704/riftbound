@@ -82,7 +82,8 @@ public sealed partial class GameHub(
     RankedMatchClock? rankedClock = null,
     InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null,
     IDeckPlazaStore? deckPlaza = null,
-    IAdminAuditStore? adminAudit = null) : Hub<IGameClient>
+    IAdminAuditStore? adminAudit = null,
+    ITournamentStore? tournamentStore = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
 
@@ -213,6 +214,8 @@ public sealed partial class GameHub(
                 await socialStore.RenamePlayerAsync(oldName, newName, CancellationToken.None);
             if (accountDeckStore is InMemoryAccountDeckStore memoryDecks)
                 memoryDecks.RenameAccount(oldName, newName);
+            if (tournamentStore is InMemoryTournamentStore memoryTournaments)
+                memoryTournaments.RenameAccount(oldName, newName);
             disconnected = await ClearQueuesAndRevokeAsync(oldName);
         }
 
