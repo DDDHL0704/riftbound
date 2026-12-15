@@ -9,6 +9,8 @@ namespace Riftbound.Persistence;
 
 public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IMatchRecoveryStore
 {
+    public bool SupportsFinishedSessionEviction => true;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
