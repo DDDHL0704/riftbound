@@ -9916,6 +9916,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         int totalManaCost,
         RunePool currentPool,
         IReadOnlyList<string> sourceObjectIds,
+        IReadOnlyDictionary<string, int>? manaSourceSelection,
         out int generatedMana,
         out int consumedMana,
         out int remainingMana,
@@ -9943,10 +9944,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         generatedMana = checked(sourceObjectIds.Count * P4ActivatedAbilityCatalog.LuxGeneratedMana);
-        var afterDuelMana = totalManaCost - (PaymentCostRules.IsSpellDuel(state)
-            ? Math.Min(currentPool.DuelOnlyMana, totalManaCost) : 0);
-        var restrictedSpent = Math.Min(currentPool.SpellOnlyMana + generatedMana, afterDuelMana);
-        consumedMana = Math.Max(0, restrictedSpent - currentPool.SpellOnlyMana);
+        if (manaSourceSelection is not null)
+        {
+            var spellOnlySpent = manaSourceSelection.GetValueOrDefault("SPELL_ONLY");
+            consumedMana = Math.Min(generatedMana, Math.Max(0, spellOnlySpent - currentPool.SpellOnlyMana));
+        }
+        else
+        {
+            var afterDuelMana = totalManaCost - (PaymentCostRules.IsSpellDuel(state)
+                ? Math.Min(currentPool.DuelOnlyMana, totalManaCost) : 0);
+            var restrictedSpent = Math.Min(currentPool.SpellOnlyMana + generatedMana, afterDuelMana);
+            consumedMana = Math.Max(0, restrictedSpent - currentPool.SpellOnlyMana);
+        }
         remainingMana = generatedMana - consumedMana;
         return true;
     }
@@ -17030,6 +17039,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 totalManaCost,
                 paymentAdjustedPool,
                 luxSpellOnlyResourceSourceObjectIds,
+                manaSpend,
                 out var luxSpellOnlyGeneratedMana,
                 out var luxSpellOnlyConsumedMana,
                 out var luxSpellOnlyRemainingMana,
