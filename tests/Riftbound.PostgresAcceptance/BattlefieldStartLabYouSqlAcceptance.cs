@@ -71,6 +71,7 @@ internal static class BattlefieldStartLabYouSqlAcceptance
                 "Two original atomic seats, the declared existing controlled Lab scenario, one end turn and the original optional cost, from EMPTY and its unchanged private seed.");
 
             var rejected = false;
+            var incompatiblePlayerRecoveryChecked = false;
             if (branch == "normal")
             {
                 await Submit(item.ControllerId, new PassPriorityCommand());
@@ -147,6 +148,29 @@ internal static class BattlefieldStartLabYouSqlAcceptance
                         Check(await command.ExecuteNonQueryAsync() > 0, "Each deliberate SQL tamper must alter actual rows.");
                     }
                 }
+                if (branch == "wrong-inputs")
+                {
+                    var light = (await store.LoadForPlayerAsync(room, default))!;
+                    Check(light.RecoverySeats?.Keys.Order(StringComparer.Ordinal).SequenceEqual(["alice", "bob"]) == true
+                        && light.Commands.Count == 0 && light.Events.Count == 0 && light.PlayerViews.Count == 0
+                        && light.AuthoritativeState is null && light.ValidationErrors.Any(error => error.Contains("rule input identity", StringComparison.Ordinal)),
+                        "An incompatible player restore must retain original seat verification while skipping full history and views.");
+
+                    var fastRegistry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal, store, players);
+                    var absentSeat = await AssertReconnectError(fastRegistry, "mallory", "bad-token");
+                    var invalidToken = await AssertReconnectError(fastRegistry, "alice", "bad-token");
+                    var validToken = await AssertReconnectError(fastRegistry, "alice", tokens["alice"]);
+                    Check(absentSeat == ErrorCodes.PlayerNotInRoom && invalidToken == ErrorCodes.InvalidReconnectToken
+                        && validToken == ErrorCodes.RecoveryInconsistent,
+                        "Player restore must preserve seat then token checks before returning the incompatible-rule error.");
+                    incompatiblePlayerRecoveryChecked = true;
+
+                    async Task<string?> AssertReconnectError(IMatchSessionRegistry registry, string player, string token)
+                    {
+                        try { await registry.ReconnectAsync(room, player, token, default); return null; }
+                        catch (MatchSessionException error) { return error.Code; }
+                    }
+                }
                 var bad = (await store.LoadAsync(room, default))!;
                 await Save("actual-rejected-frame-after-deliberate-tamper.json.gz", bad);
                 await SaveRows("actual-all-seven-tables-after-deliberate-tamper.json.gz");
@@ -162,6 +186,7 @@ internal static class BattlefieldStartLabYouSqlAcceptance
             await File.WriteAllTextAsync(Path.Combine(folder, "receipt.json"), JsonSerializer.Serialize(new {
                 status = "REAL_SQL_LAB_YOU_CAPTURED_CONTROLLER_ORIGINAL_BIRTH_AND_INPUT_IDENTITY",
                 room, branch, originalAcceptedInputs = journal.Entries.Count, coldRecoveries = cold, deliberateTamperRecoveryRejected = rejected,
+                incompatiblePlayerRecoveryChecked,
                 originalPrivateSeed = original.OpeningSeed, actualRuleInputs = RuleInputIdentity.Current,
                 controlledScenarioExplicitlyRecordedNotAnOrdinaryMatch = true, noOldGameMigrationOrHistoryRewriteForPassing = true,
                 wholePrintingOrNativeVisibleCertification = false }, Json));

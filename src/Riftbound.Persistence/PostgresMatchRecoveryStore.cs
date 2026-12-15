@@ -51,13 +51,32 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         return rooms;
     }
 
-    public async ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken)
+    public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken) =>
+        LoadCoreAsync(roomId, cancellationToken, playerRecovery: false);
+
+    public ValueTask<MatchRecoveryFrame?> LoadForPlayerAsync(string roomId, CancellationToken cancellationToken) =>
+        LoadCoreAsync(roomId, cancellationToken, playerRecovery: true);
+
+    private async ValueTask<MatchRecoveryFrame?> LoadCoreAsync(string roomId, CancellationToken cancellationToken,
+        bool playerRecovery)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var metadata = await LoadMetadataAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
         if (metadata is null)
         {
             return null;
+        }
+
+        if (playerRecovery && RuleInputIdentityError(metadata) is { } identityError)
+        {
+            var seats = await LoadRecoverySeatsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
+            return new MatchRecoveryFrame(roomId, metadata.CurrentTick, metadata.LastEventSequence,
+                [], [], new Dictionary<string, RecoveredPlayerView>(StringComparer.Ordinal), [identityError])
+            {
+                OpeningSeed = long.TryParse(metadata.Seed, NumberStyles.Integer, CultureInfo.InvariantCulture,
+                    out var seed) ? seed : 0,
+                RecoverySeats = seats
+            };
         }
 
         var commands = await LoadCommandsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
@@ -69,10 +88,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             ? parsedSeed : null;
         if (openingSeed is null)
             inputErrors.Add("stored match opening seed is missing or invalid");
-        if (!RuleInputIdentity.IsCurrent(metadata.RuleInputs)
-            || metadata.RulesetVersion != metadata.RuleInputs?.IdentitySha256
-            || metadata.FaqVersion != metadata.RuleInputs?.AuthoritySha256)
-            inputErrors.Add("stored match rule input identity/version is missing or differs from running inputs");
+        if (RuleInputIdentityError(metadata) is { } ruleInputError)
+            inputErrors.Add(ruleInputError);
         await ValidateStoredRuleInputsAsync(connection, roomId, inputErrors, cancellationToken).ConfigureAwait(false);
         MatchState? authoritativeState = null;
         try
@@ -153,6 +170,30 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             CurrentPlayerHandles = authoritativeState?.Status == MatchStatuses.Finished
                 ? await LoadCurrentPlayerHandlesAsync(connection, roomId, cancellationToken).ConfigureAwait(false) : null
         };
+    }
+
+    private static string? RuleInputIdentityError(MatchRecoveryMetadata metadata) =>
+        !RuleInputIdentity.IsCurrent(metadata.RuleInputs)
+        || metadata.RulesetVersion != metadata.RuleInputs?.IdentitySha256
+        || metadata.FaqVersion != metadata.RuleInputs?.AuthoritySha256
+            ? "stored match rule input identity/version is missing or differs from running inputs"
+            : null;
+
+    private static async Task<IReadOnlyDictionary<string, string>> LoadRecoverySeatsAsync(
+        NpgsqlConnection connection, string roomId, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            select coalesce(replay_player_id, player_id), seat
+            from match_players where match_id=@match_id
+            order by case seat when 'P1' then 0 when 'P2' then 1 else 10 end, joined_at, player_id;
+            """;
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("match_id", roomId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var seats = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            seats[reader.GetString(0)] = reader.GetString(1);
+        return seats;
     }
 
     private static async Task<IReadOnlyList<string>> LoadEnteredMatchmakingSeatsAsync(

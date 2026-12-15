@@ -66,6 +66,8 @@ public sealed record MatchRecoveryFrame(
     MatchState? ReplayInitialState = null,
     MatchReplayFrame? SpectatorReplayFrame = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? RecoverySeats { get; init; }
     public bool IsDevelopmentResume { get; init; }
 
     // Account handles are transport names. Replay continues to use its original seat IDs.
@@ -1142,6 +1144,9 @@ public static class MatchStateHasher
 public interface IMatchRecoveryStore
 {
     ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken);
+
+    ValueTask<MatchRecoveryFrame?> LoadForPlayerAsync(string roomId, CancellationToken cancellationToken) =>
+        LoadAsync(roomId, cancellationToken);
 
     ValueTask<bool> IsRemovedAsync(string roomId, CancellationToken cancellationToken) => ValueTask.FromResult(false);
 
