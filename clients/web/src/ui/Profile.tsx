@@ -12,7 +12,7 @@ const get = <T,>(server: string, path: string) =>
 const TIERS = ["黑铁", "青铜", "白银", "黄金", "铂金", "钻石", "大师", "王者"];
 export const tierClass = (tier: string) => `tier tier--${Math.max(0, TIERS.indexOf(tier))}`;
 
-export const MODE_NAME: Record<string, string> = { ranked: "排位", quick: "快速", friend: "好友", sealed: "现开", practice: "人机练习" };
+export const MODE_NAME: Record<string, string> = { ranked: "排位", quick: "快速", friend: "好友", sealed: "现开", practice: "人机练习", tournament: "小比赛" };
 
 /** "2026-12" → "12 月". */
 export const seasonName = (id: string) => `${Number(id.slice(5)) || id} 月`;
