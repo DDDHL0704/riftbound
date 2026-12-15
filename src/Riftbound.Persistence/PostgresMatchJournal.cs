@@ -233,7 +233,8 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
             entry.FaqVersion,
             entry.RuleInputs,
             entry.RulesAuditStatus,
-            entry.Clock
+            entry.Clock,
+            entry.RankedPlayerElapsedTicks
         });
     }
 
