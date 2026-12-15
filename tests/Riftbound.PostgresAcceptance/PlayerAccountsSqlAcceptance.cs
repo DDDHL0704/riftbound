@@ -210,7 +210,7 @@ internal static class PlayerAccountsSqlAcceptance
 
     private static async Task CheckReportedMatchClosureAsync(NpgsqlDataSource dataSource)
     {
-        var room = $"AUD-015-{Guid.NewGuid():N}";
+        var room = $"AUD-015-{Guid.NewGuid():N}".ToUpperInvariant();
         var reporter = $"aud-015-player-{Guid.NewGuid():N}";
         var engine = new CoreRuleEngine();
         var journal = new PostgresMatchJournal(dataSource);
