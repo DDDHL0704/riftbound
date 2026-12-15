@@ -270,15 +270,16 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
         Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null)
     {
         playerId = NormalizeQueuedPlayer(playerId);
-        using var account = await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
+        using var account = IsWaiting(playerId)
+            ? await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false)
+            : null;
         if (isCurrentConnection?.Invoke() == false)
             return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.AuthenticationRequired, Message: "匹配需要先完成身份认证。");
-        var cancelled = RemoveWaiting(playerId, MatchmakingStates.Cancelled);
-        if (cancelled is null && sessions.FindActiveMatchmaking(playerId, MatchModes.Quick) is { } match)
-            return match;
-        var result = cancelled ?? new(MatchmakingStates.Idle, playerId);
-        if (apply is not null) await apply(result, null).ConfigureAwait(false);
-        return result;
+        var cancelled = account is null ? null : RemoveWaiting(playerId, MatchmakingStates.Cancelled);
+        if (cancelled is null)
+            return sessions.FindActiveMatchmaking(playerId, MatchModes.Quick) ?? new(MatchmakingStates.Idle, playerId);
+        if (apply is not null) await apply(cancelled, null).ConfigureAwait(false);
+        return cancelled;
     }
 
     public bool LeaveWaitingConnection(string playerId, string connectionId)

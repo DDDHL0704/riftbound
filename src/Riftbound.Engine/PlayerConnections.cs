@@ -235,6 +235,12 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
             return connections.Values.Any(connection => connection.PlayerId == playerId && connection.RoomId == roomId);
         }
     }
+
+    public bool IsConnectionInRoom(string connectionId, string roomId)
+    {
+        lock (gate)
+            return connections.TryGetValue(connectionId, out var connection) && connection.RoomId == roomId;
+    }
     public string[] ConnectedPlayers()
     {
         lock (gate) return connections.Values.Select(value => value.PlayerId).Distinct(StringComparer.Ordinal).ToArray();
