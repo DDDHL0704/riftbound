@@ -44,8 +44,11 @@ internal static class TournamentPairingRules
         var ranked = SwissStandings(state).Where(standing => active.Contains(standing.EntryId)).ToArray();
         var met = new HashSet<(Guid, Guid)>();
         var hadBye = new HashSet<Guid>();
+        var interrupted = state.Results.Where(result => result.Decision.Outcome == TournamentOutcome.Interrupted)
+            .Select(result => result.PairingId).ToHashSet();
         foreach (var pairing in state.Pairings)
         {
+            if (interrupted.Contains(pairing.Id)) continue;
             if (pairing.FirstEntryId is { } first && pairing.SecondEntryId is { } second)
             {
                 met.Add((first, second));
@@ -151,7 +154,7 @@ internal static class TournamentPairingRules
         public void Record(TournamentResult result, Guid entryId, Guid? opponent, bool firstSeat)
         {
             Points += firstSeat ? result.FirstPoints : result.SecondPoints;
-            if (opponent is not { } opponentId) return;
+            if (opponent is not { } opponentId || result.Decision.Outcome == TournamentOutcome.Interrupted) return;
 
             opponents.Add(opponentId);
             if (result.Decision.WinnerEntryId == entryId) matchWins++;

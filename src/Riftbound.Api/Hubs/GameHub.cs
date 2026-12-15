@@ -51,6 +51,10 @@ public interface IGameClient
 
     Task DirectMessage(DirectMessageDto message);
 
+    Task TournamentUpdated(TournamentUpdatedDto message) => Task.CompletedTask;
+
+    Task TournamentMatchReady(TournamentMatchReadyDto message) => Task.CompletedTask;
+
 }
 
 public sealed partial class GameHub(
@@ -83,7 +87,9 @@ public sealed partial class GameHub(
     InMemoryAntiCheatRateLimiter? antiCheatRateLimiter = null,
     IDeckPlazaStore? deckPlaza = null,
     IAdminAuditStore? adminAudit = null,
-    ITournamentStore? tournamentStore = null) : Hub<IGameClient>
+    ITournamentStore? tournamentStore = null,
+    TournamentHubService? tournamentHub = null,
+    TournamentService? tournamentService = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
 
@@ -694,6 +700,9 @@ public sealed partial class GameHub(
             return new(false, ErrorCodes.MatchNotFound);
         }
 
+        if (live?.Mode == MatchModes.Tournament || saved?.IsTournament == true)
+            return new(false, ErrorCodes.PhaseNotAllowed);
+
         roomId = canonicalRoomId;
         var result = await sessions.CloseUnfinishedRoomAsync(roomId, async token =>
             developmentMatchStore is null
@@ -1001,7 +1010,8 @@ public sealed partial class GameHub(
         }
     }
 
-    private async Task<T> SwitchRoomAsync<T>(string roomId, string playerId, Func<ValueTask<T>> enter)
+    private async Task<T> SwitchRoomAsync<T>(string roomId, string playerId, Func<ValueTask<T>> enter,
+        Func<ValueTask>? validate = null)
     {
         List<RoomSwitchNotice> notices = [];
         string? lobbyHandle = null;
@@ -1012,6 +1022,7 @@ public sealed partial class GameHub(
             if (RoomIdentityError(playerId) is { } error)
                 throw new MatchSessionException(error.Code, error.Message);
 
+            if (validate is not null) await validate();
             lobbyHandle = AccountHandle;
             foreach (var previousRoom in previousRooms)
                 await LeavePreviousRoomAsync(previousRoom, playerId, notices);
@@ -1184,6 +1195,14 @@ public sealed partial class GameHub(
             return result;
         }
 
+        if (tournamentStore is not null
+            && await TournamentQueueRules.HasPendingMatchAsync(tournamentStore, normalizedPlayerId, Context.ConnectionAborted))
+        {
+            var pending = RejectedMatchmakingStatus(normalizedPlayerId, ErrorCodes.PlayerBusy, TournamentQueueRules.PendingMatchMessage);
+            await SendMatchmakingError(normalizedPlayerId, pending);
+            return pending;
+        }
+
         var (snapshot, deckError) = await ValidateQueuedDeckAsync(deck, Context.ConnectionAborted);
         if (snapshot is null)
         {
@@ -1194,8 +1213,8 @@ public sealed partial class GameHub(
 
         if (ranked && matchResultStore is not null)
         {
-            var stats = await matchResultStore.GetPlayerMatchStatsAsync(normalizedPlayerId, Context.ConnectionAborted);
-            var remaining = Math.Max(0, 3 - stats.TotalMatches);
+            var completed = await matchResultStore.CountCompletedMatchesAsync(normalizedPlayerId, Context.ConnectionAborted);
+            var remaining = Math.Max(0, 3 - completed);
             if (remaining > 0)
             {
                 var busy = await sessions.FindActiveRoomForPlayerAsync(normalizedPlayerId, Context.ConnectionAborted) is not null;
@@ -1568,6 +1587,12 @@ public sealed partial class GameHub(
                 using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
                 var (destination, seat) = await sessions.ReconnectAsync(
                     roomId, normalizedPlayerId, reconnectToken, Context.ConnectionAborted);
+                if (destination is MatchSession { Mode: MatchModes.Tournament, IsUnfinished: true } tournamentMatch)
+                {
+                    if (tournamentHub is null || AccountHandle != normalizedPlayerId)
+                        throw new MatchSessionException(ErrorCodes.AccountRequired, "需要注册账号。");
+                    await tournamentHub.RequireReconnectAsync(tournamentMatch, seat.Seat == "P1", Context.ConnectionAborted);
+                }
                 await ApplyRoomEntryAsync(normalizedPlayerId, destination);
                 return (destination, seat);
             });
@@ -1919,6 +1944,12 @@ public sealed partial class GameHub(
         RankedMatchCheck? rankedClockCheck = null;
         try
         {
+            using var tournamentRoom = tournamentHub is not null && session.Mode == MatchModes.Tournament
+                ? await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId)
+                : null;
+            if (tournamentRoom is not null && session is MatchSession tournamentMatch)
+                await tournamentHub!.RequirePlayableAsync(tournamentMatch, Context.ConnectionId, Context.ConnectionAborted);
+
             using var rankedRoom = rankedClock is not null && session.Mode == MatchModes.Ranked
                 ? await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId)
                 : null;
@@ -2029,6 +2060,10 @@ public sealed partial class GameHub(
         }
         if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
             await PublishResolutionAsync(Clients, result, clockView);
+        if (session.Mode == MatchModes.Tournament && tournamentHub is not null
+            && (result.State.Status == MatchStatuses.Finished
+                || !result.IsDuplicate && result.Events.Any(item => item.Kind == "SERIES_GAME_COMPLETED")))
+            await tournamentHub.HandleResolutionAsync(result, CancellationToken.None);
 
         return CommandReceipt(
             roomId,
@@ -2327,6 +2362,14 @@ public sealed partial class GameHub(
         return ex switch
         {
             MatchSessionException matchSessionException => matchSessionException.Code,
+            TournamentException tournament => tournament.Code switch
+            {
+                TournamentError.NotFound => ErrorCodes.MatchNotFound,
+                TournamentError.NotOrganizer => ErrorCodes.AdminOnly,
+                TournamentError.AlreadyEnrolled => ErrorCodes.PlayerBusy,
+                TournamentError.Full => ErrorCodes.RoomFull,
+                _ => ErrorCodes.InvalidPayload
+            },
             System.Data.Common.DbException => ErrorCodes.ServerBusy,
             _ => ErrorCodes.UnsupportedCommand
         };

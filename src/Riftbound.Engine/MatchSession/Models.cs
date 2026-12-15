@@ -1343,11 +1343,13 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.TryGetValue(roomId, out var live))
         {
+            RequireNonTournamentRoom(live);
             CheckExplicitRoomRules(live, creationOptions, options is not null);
             return (live, await live.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
         }
         var recovery = await LoadNewRoomRecoveryAsync(roomId, roomId, cancellationToken).ConfigureAwait(false);
         var session = await CreateSessionAsync(roomId, creationOptions, recovery, cancellationToken).ConfigureAwait(false);
+        RequireNonTournamentRoom(session);
         CheckExplicitRoomRules(session, creationOptions, options is not null);
         var reserved = recovery is null;
         if (reserved) ReserveRoomCapacity();
@@ -1369,6 +1371,12 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             }
             throw;
         }
+    }
+
+    private static void RequireNonTournamentRoom(IMatchSession session)
+    {
+        if (session.Mode == MatchModes.Tournament)
+            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面领取席位。");
     }
 
     public ValueTask<PairedRoom> CreateQuickPairAsync(string roomId, string firstPlayer, string secondPlayer,
