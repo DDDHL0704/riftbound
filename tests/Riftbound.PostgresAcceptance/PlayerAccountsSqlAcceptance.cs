@@ -24,6 +24,7 @@ internal static class PlayerAccountsSqlAcceptance
             await CheckSocialEligibilityAsync(dataSource, signInHandle, practiceHandle, preMigrationHandle);
             await CheckRenameTransactionAsync(dataSource);
             await CheckIssueReportsAsync(dataSource);
+            await CheckReportedMatchClosureAsync(dataSource);
         }
         finally
         {
@@ -42,7 +43,8 @@ internal static class PlayerAccountsSqlAcceptance
         await File.WriteAllTextAsync(Path.Combine(output, "receipt.json"), JsonSerializer.Serialize(new
         {
             registration = "PASSED",
-            signIn = "PASSED"
+            signIn = "PASSED",
+            reportedMatchClosure = "PASSED"
         }));
     }
 
@@ -152,17 +154,25 @@ internal static class PlayerAccountsSqlAcceptance
     private static async Task CheckIssueReportsAsync(NpgsqlDataSource dataSource)
     {
         var reporter = $"report-{Guid.NewGuid():N}";
+        var room = $"report-room-{Guid.NewGuid():N}";
         var store = new PostgresIssueReportStore(dataSource);
+        await using (var connection = await dataSource.OpenConnectionAsync())
+        await using (var command = new NpgsqlCommand(
+            "insert into matches(match_id,status) values(@room,'IN_PROGRESS')", connection))
+        {
+            command.Parameters.AddWithValue("room", room);
+            await command.ExecuteNonQueryAsync();
+        }
         try
         {
-            var first = await store.AddAsync("report-room", reporter, 4, "{}", "reported issue", "v1", "client-report-1", DateTimeOffset.UtcNow.AddHours(-1), default);
-            var retry = await store.AddAsync("report-room", reporter, 99, "{}", "changed retry", "v2", "client-report-1", DateTimeOffset.UtcNow.AddHours(-1), default);
+            var first = await store.AddAsync(room, reporter, 4, "{}", "reported issue", "v1", "client-report-1", DateTimeOffset.UtcNow.AddHours(-1), default);
+            var retry = await store.AddAsync(room, reporter, 99, "{}", "changed retry", "v2", "client-report-1", DateTimeOffset.UtcNow.AddHours(-1), default);
             Check(!first.RateLimited && !retry.RateLimited && first.Report!.Id == retry.Report!.Id,
                 "PostgreSQL report retry did not return its original report.");
             Check(await store.CountRecentAsync(reporter, DateTimeOffset.UtcNow.AddHours(-1), default) == 1,
                 "PostgreSQL report retry inserted a duplicate row.");
             var reportId = first.Report!.Id;
-            var second = await store.AddAsync("report-room", reporter, 5, "{}", "another issue", "v1", "client-report-2",
+            var second = await store.AddAsync(room, reporter, 5, "{}", "another issue", "v1", "client-report-2",
                 DateTimeOffset.UtcNow.AddHours(-1), default);
             await using (var tie = dataSource.CreateCommand(
                 "update issue_reports set created_at = now() + interval '1 minute' where reporter = @reporter"))
@@ -188,8 +198,88 @@ internal static class PlayerAccountsSqlAcceptance
         finally
         {
             await using var connection = await dataSource.OpenConnectionAsync();
-            await using var command = new NpgsqlCommand("delete from issue_reports where reporter=@reporter", connection);
+            await using var command = new NpgsqlCommand("""
+                delete from issue_reports where reporter=@reporter;
+                delete from matches where match_id=@room;
+                """, connection);
             command.Parameters.AddWithValue("reporter", reporter);
+            command.Parameters.AddWithValue("room", room);
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task CheckReportedMatchClosureAsync(NpgsqlDataSource dataSource)
+    {
+        var room = $"AUD-015-{Guid.NewGuid():N}".ToUpperInvariant();
+        var reporter = $"aud-015-player-{Guid.NewGuid():N}";
+        var engine = new CoreRuleEngine();
+        var journal = new PostgresMatchJournal(dataSource);
+        var players = new PostgresMatchPlayerStore(dataSource);
+        var registry = new InMemoryMatchSessionRegistry(engine, journal,
+            new PostgresMatchRecoveryStore(dataSource), players);
+        try
+        {
+            var session = await registry.GetOrCreateAsync(room, default);
+            await session.EnsurePlayerAsync(reporter, default);
+            await session.EnsurePlayerAsync($"aud-015-opponent-{Guid.NewGuid():N}", default);
+            var report = await new PostgresIssueReportStore(dataSource).AddAsync(
+                room, reporter, session.EventSequence, "{\"prompt\":true}", "keep this replay", "acceptance", "aud-015-report",
+                DateTimeOffset.UtcNow.AddHours(-1), default);
+            Check(report.Report is not null, "Could not create the AUD-015 issue report.");
+
+            var store = new PostgresDevelopmentMatchStore(dataSource);
+            Check(await registry.CloseUnfinishedRoomAsync(room,
+                    token => store.DeleteUnfinishedAsync(room, null, token), default)
+                == DevelopmentMatchRemoval.Removed, "Reported match was not closed by administrative removal.");
+            Check(!session.IsUnfinished && registry.ActiveCount == 0,
+                "Closing a reported match did not release the active-room slot.");
+            await using var connection = await dataSource.OpenConnectionAsync();
+            await using var state = new NpgsqlCommand(
+                "select status from matches where match_id=@room", connection);
+            state.Parameters.AddWithValue("room", room);
+            Check((string?)await state.ExecuteScalarAsync() == "FINISHED",
+                "A reported match was deleted instead of marked closed.");
+            await using var history = new NpgsqlCommand("""
+                select (select count(*) from command_log where match_id=@room),
+                       (select count(*) from game_events where match_id=@room),
+                       (select count(*) from state_snapshots where match_id=@room)
+                """, connection);
+            history.Parameters.AddWithValue("room", room);
+            await using (var reader = await history.ExecuteReaderAsync())
+            {
+                Check(await reader.ReadAsync() && reader.GetInt64(0) > 0 && reader.GetInt64(1) > 0 && reader.GetInt64(2) > 0,
+                    "A reported match did not retain commands, events, and state snapshots.");
+            }
+            await using var preserved = new NpgsqlCommand(
+                "select count(*) from issue_reports where room_id=@room", connection);
+            preserved.Parameters.AddWithValue("room", room);
+            Check(Convert.ToInt32(await preserved.ExecuteScalarAsync()) == 1,
+                "The issue report was removed with its reported match.");
+            await using var result = new NpgsqlCommand(
+                "select count(*) from match_results where match_id=@room", connection);
+            result.Parameters.AddWithValue("room", room);
+            Check(Convert.ToInt32(await result.ExecuteScalarAsync()) == 0,
+                "Closing a reported match recorded a result or settlement.");
+            Check((await store.ListActiveRoomsAsync(default)).All(item => item.RoomId != room),
+                "A closed reported match remained in the active-room list.");
+            Check(await new PostgresMatchRecoveryStore(dataSource).IsRemovedAsync(room, default),
+                "A closed reported match did not get a removal tombstone.");
+            try
+            {
+                await new PostgresMatchRecoveryStore(dataSource).LoadAsync(room, default);
+                throw new InvalidOperationException("A closed reported match could be re-entered after restart.");
+            }
+            catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
+        }
+        finally
+        {
+            await using var cleanup = await dataSource.OpenConnectionAsync();
+            await using var command = new NpgsqlCommand("""
+                delete from issue_reports where room_id=@room;
+                delete from matches where match_id=@room;
+                delete from development_removed_rooms where room_id=@room;
+                """, cleanup);
+            command.Parameters.AddWithValue("room", room);
             await command.ExecuteNonQueryAsync();
         }
     }
