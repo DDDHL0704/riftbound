@@ -1921,6 +1921,7 @@ public sealed partial record ResolutionResult(
             ["effectKind"] = hiddenSource ? "HIDDEN" : item.EffectKind,
             ["cardNo"] = hiddenSource ? "HIDDEN" : item.CardNo,
             ["targetObjectIds"] = VisibleObjectIdsForViewer(state, item.TargetObjectIds, viewerPlayerId),
+            ["targetValidity"] = CurrentTargetValidityForViewer(state, item, viewerPlayerId),
             ["damageAmount"] = item.DamageAmount
         };
         if (item.HeldContext?.Kind == CoreRuleEngine.LinkedExileHeldKind) {
@@ -1939,7 +1940,15 @@ public sealed partial record ResolutionResult(
             view["completedModeExecutions"] = item.CompletedModeExecutions;
             view["modeExecutions"] = modes.Select((mode, index) => new Dictionary<string, object?> {
                 ["index"] = index, ["mode"] = mode.Mode, ["effectKind"] = mode.Execution.EffectKind,
-                ["targetObjectIds"] = VisibleObjectIdsForViewer(state, mode.Execution.TargetObjectIds, viewerPlayerId)
+                ["targetObjectIds"] = VisibleObjectIdsForViewer(state, mode.Execution.TargetObjectIds, viewerPlayerId),
+                ["targetValidity"] = CurrentTargetValidityForViewer(state, item with
+                {
+                    EffectKind = mode.Execution.EffectKind,
+                    TargetObjectIds = mode.Execution.TargetObjectIds,
+                    TargetGenerations = mode.Execution.TargetGenerations,
+                    ModeExecutions = null,
+                    RepeatExecutions = null
+                }, viewerPlayerId)
             }).ToArray();
         }
         if (item.RepeatExecutions is { } executions && !hiddenSource)
@@ -1948,6 +1957,14 @@ public sealed partial record ResolutionResult(
                 var row = new Dictionary<string, object?> {
                     ["index"] = index, ["effectKind"] = execution.EffectKind,
                     ["targetObjectIds"] = VisibleObjectIdsForViewer(state, execution.TargetObjectIds, viewerPlayerId),
+                    ["targetValidity"] = CurrentTargetValidityForViewer(state, item with
+                    {
+                        EffectKind = execution.EffectKind,
+                        TargetObjectIds = execution.TargetObjectIds,
+                        TargetGenerations = execution.TargetGenerations,
+                        ModeExecutions = null,
+                        RepeatExecutions = null
+                    }, viewerPlayerId),
                     ["movementDestinations"] = execution.MovementDestinations, ["destination"] = execution.Destination };
                 if (execution.MovementDeclarationPlayerId is not null)
                     row["movementDeclarationPlayerId"] = execution.MovementDeclarationPlayerId;
@@ -2110,6 +2127,18 @@ public sealed partial record ResolutionResult(
         }
 
         return view;
+    }
+
+    private static IReadOnlyList<bool?> CurrentTargetValidityForViewer(
+        MatchState state,
+        StackItemState item,
+        string viewerPlayerId)
+    {
+        var validity = CoreRuleEngine.CurrentTargetValidity(state, item);
+        return item.TargetObjectIds.Select((objectId, index) =>
+            VisibleObjectIdForViewer(state, objectId, viewerPlayerId) == "HIDDEN"
+                ? null
+                : (bool?)validity[index]).ToArray();
     }
 
     private static Dictionary<string, object?> PublicBombRebuildView(BombRebuildContext context)
