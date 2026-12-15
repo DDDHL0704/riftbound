@@ -236,17 +236,18 @@ public sealed class RankedMatchClock : BackgroundService
         var roomId = session.RoomId;
         var players = session.Players;
         var presence = connections.WatchRoom(roomId, players, limits.DisconnectGrace, publishPresence);
-        var nowTimestamp = clock.GetTimestamp();
-        var expiredDisconnects = presence.Absent
-            .Where(pair => clock.GetElapsedTime(pair.Value.Timestamp, nowTimestamp) >= limits.DisconnectGrace).ToArray();
-        var total = sample.Clock.PlayerElapsedMs.Where(pair => pair.Value >= limits.Total.TotalMilliseconds)
+        // Compare all three limits at the same monotonic instant. Signed remaining
+        // ticks put the earliest deadline first even when several deadlines have passed.
+        var total = sample.PlayerElapsedTicks.Where(pair => pair.Value >= limits.Total.Ticks)
             .Select(pair => (Player: pair.Key, Reason: RankedFinishReasons.Timeout,
-                Deadline: sample.Clock.AsOfUtc.AddMilliseconds(limits.Total.TotalMilliseconds - pair.Value)));
-        var idle = sample.IdleElapsedMs.Where(pair => pair.Value >= limits.Idle.TotalMilliseconds)
+                Deadline: limits.Total.Ticks - pair.Value));
+        var idle = sample.IdleElapsedTicks.Where(pair => pair.Value >= limits.Idle.Ticks)
             .Select(pair => (Player: pair.Key, Reason: RankedFinishReasons.Idle,
-                Deadline: sample.Clock.AsOfUtc.AddMilliseconds(limits.Idle.TotalMilliseconds - pair.Value)));
-        var disconnect = expiredDisconnects.Select(pair => (Player: pair.Key, Reason: RankedFinishReasons.Abandoned,
-            Deadline: pair.Value.SinceUtc.Add(limits.DisconnectGrace)));
+                Deadline: limits.Idle.Ticks - pair.Value));
+        var disconnect = presence.Absent.Select(pair =>
+            (Player: pair.Key, Reason: RankedFinishReasons.Abandoned,
+                Deadline: limits.DisconnectGrace.Ticks - clock.GetElapsedTime(pair.Value.Timestamp, sample.Timestamp).Ticks))
+            .Where(candidate => candidate.Deadline <= 0).ToArray();
 
         var expired = total.Concat(idle).Concat(disconnect).ToArray();
         if (expired.Length > 0)
@@ -257,8 +258,8 @@ public sealed class RankedMatchClock : BackgroundService
                 .Distinct(StringComparer.Ordinal).ToArray();
             if (earliestPlayers.Length > 1)
             {
-                var bothDisconnectedAtDeadline = players.All(player => expiredDisconnects.Any(pair =>
-                    pair.Key == player && pair.Value.SinceUtc.Add(limits.DisconnectGrace) == earliestDeadline));
+                var bothDisconnectedAtDeadline = players.All(player => disconnect.Any(candidate =>
+                    candidate.Player == player && candidate.Deadline == earliestDeadline));
                 var reasonCode = bothDisconnectedAtDeadline
                     ? RankedFinishReasons.BothDisconnected
                     : RankedFinishReasons.SimultaneousDeadline;
@@ -344,12 +345,13 @@ public sealed class RankedMatchClock : BackgroundService
         RankedClockSample sample,
         IReadOnlyDictionary<string, PlayerConnections.Disconnection> absent) =>
         new(sample.Clock.AsOfUtc,
-            Remaining(sample.Clock.PlayerElapsedMs, limits.Total),
-            Remaining(sample.IdleElapsedMs, limits.Idle),
+            Remaining(sample.PlayerElapsedTicks, limits.Total),
+            Remaining(sample.IdleElapsedTicks, limits.Idle),
             absent.ToDictionary(pair => pair.Key, pair => pair.Value.SinceUtc, StringComparer.Ordinal),
             (long)limits.DisconnectGrace.TotalMilliseconds);
 
     private static IReadOnlyDictionary<string, long> Remaining(IReadOnlyDictionary<string, long> elapsed, TimeSpan limit) =>
-        elapsed.ToDictionary(pair => pair.Key, pair => Math.Max(0, (long)limit.TotalMilliseconds - pair.Value),
+        elapsed.ToDictionary(pair => pair.Key,
+            pair => Math.Max(0, (long)Math.Ceiling((limit.Ticks - pair.Value) / (double)TimeSpan.TicksPerMillisecond)),
             StringComparer.Ordinal);
 }

@@ -155,7 +155,9 @@ public sealed partial class MatchSession
 
         var completedAt = JournalTime.GetTimestamp();
         var recordedAt = JournalTime.GetUtcNow();
-        var clock = result.Accepted ? CompleteClockCommand(result, completedAt, recordedAt) : matchClock?.Checkpoint;
+        var (clock, rankedPlayerElapsedTicks) = result.Accepted
+            ? CompleteClockCommand(result, completedAt, recordedAt)
+            : (matchClock?.Checkpoint, null);
         var stored = ProjectRewindResult(result, next, includeTargets: false);
         var eventMessages = BuildEventMessages(commandType, stored, startedSequence + 1);
         stored = stored with { Snapshots = WithClock(stored.Snapshots, clock) };
@@ -166,7 +168,8 @@ public sealed partial class MatchSession
                 OpeningSeed = openingSeed,
                 ErrorCode = stored.ErrorCode,
                 TypedCommand = raw is null ? typed : null,
-                Clock = result.Accepted ? clock : null
+                Clock = result.Accepted ? clock : null,
+                RankedPlayerElapsedTicks = rankedPlayerElapsedTicks
             },
             cancellationToken).ConfigureAwait(false);
 
@@ -176,7 +179,7 @@ public sealed partial class MatchSession
             RecordEventMessages(eventMessages, result.State);
             lock (seatGate)
             {
-                PublishClock(clock, completedAt, playerId);
+                PublishClock(clock, rankedPlayerElapsedTicks, completedAt, JournalTime.GetTimestamp(), playerId);
                 state = result.State;
                 Volatile.Write(ref rewindFrame, next);
             }
