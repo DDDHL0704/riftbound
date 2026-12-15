@@ -13,10 +13,12 @@ internal static class DevelopmentResumeSqlAcceptance
         Directory.CreateDirectory(output);
         var originalRoom = "N-RESUME-SOURCE-" + Guid.NewGuid().ToString("N");
         var resumedRoom = "N-RESUME-NEW-" + Guid.NewGuid().ToString("N");
+        var evictionRoom = "N-FINISHED-EVICTION-" + Guid.NewGuid().ToString("N");
         var engine = new CoreRuleEngine();
         var journal = new PostgresMatchJournal(dataSource);
         var players = new PostgresMatchPlayerStore(dataSource);
         var recoveries = new PostgresMatchRecoveryStore(dataSource);
+        var results = new PostgresMatchResultStore(dataSource);
         var store = new PostgresDevelopmentMatchStore(dataSource);
         try
         {
@@ -75,20 +77,68 @@ internal static class DevelopmentResumeSqlAcceptance
 
             var oldHistoryAfter = await ReadHistoryFingerprint(originalRoom);
             Check(oldHistoryAfter == oldHistoryBefore, "Creating a new room changed the original room's event history.");
+            var evictionState = baseline with { RoomId = evictionRoom };
+            await store.CreateResumeBaselineAsync(evictionState, default);
+            var evictionRegistry = NewRegistry();
+            var finishedSession = await evictionRegistry.CreateDevelopmentResumeAsync(evictionRoom, evictionState, default);
+            var evictionPlayer = await finishedSession.EnsurePlayerAsync("dhl", default);
+            await finishedSession.EnsurePlayerAsync("zzy", default);
+            const string terminalIntent = "finished-session-eviction-terminal";
+            var surrender = new SurrenderCommand();
+            var terminal = await finishedSession.SubmitAsync("dhl", terminalIntent, surrender,
+                JsonSerializer.SerializeToElement(surrender, new JsonSerializerOptions(JsonSerializerDefaults.Web)), default);
+            Check(terminal.Accepted && terminal.State.Status == MatchStatuses.Finished,
+                terminal.ErrorMessage ?? "The eviction fixture did not finish.");
+            var savedResult = MatchResultRecords.FromFinishedState(terminal.State, DateTimeOffset.UtcNow, terminal.Events);
+            await results.RecordFinalMatchResultAsync(savedResult, default);
+            var historyBeforeEviction = await ReadHistoryFingerprint(evictionRoom);
+            var resultBeforeEviction = await results.GetMatchResultAsync(evictionRoom, default);
+            Check(resultBeforeEviction is not null, "The finished result was not persisted before eviction.");
+
+            Check(await evictionRegistry.EvictExpiredFinishedSessionsAsync(default) == 1,
+                "The persisted, offline finished session was not evicted.");
+            Check(await evictionRegistry.FindAsync(evictionRoom, default) is null,
+                "The evicted finished session remained in the in-memory registry.");
+            Check(await ReadHistoryFingerprint(evictionRoom) == historyBeforeEviction,
+                "Eviction changed persisted journal history.");
+            Check(await results.GetMatchResultAsync(evictionRoom, default) == resultBeforeEviction,
+                "Eviction changed the persisted final result.");
+
+            var recoveredRegistry = NewRegistry();
+            var recovered = await recoveredRegistry.GetOrCreateAsync(evictionRoom, default);
+            Check(recovered.Status == MatchStatuses.Finished,
+                "A finished session could not be loaded from PostgreSQL after eviction.");
+            var reconnected = await recovered.ReconnectPlayerAsync("dhl", evictionPlayer.ReconnectToken, default);
+            Check(reconnected.ReconnectToken != evictionPlayer.ReconnectToken,
+                "A participant could not reconnect to the PostgreSQL-recovered finished session.");
+            var retry = await recovered.SubmitAsync("dhl", terminalIntent, surrender,
+                JsonSerializer.SerializeToElement(surrender, new JsonSerializerOptions(JsonSerializerDefaults.Web)), default);
+            Check(retry.Accepted && retry.IsDuplicate && retry.SuppressDuplicateReplay,
+                "A terminal retry after eviction did not return the persisted duplicate receipt.");
+            await MatchResultRecords.RecordFinishedRetryAsync(results, retry, TimeProvider.System, default);
+            Check(await ReadHistoryFingerprint(evictionRoom) == historyBeforeEviction,
+                "Reconnect or terminal retry changed the persisted journal history.");
+            Check(await results.GetMatchResultAsync(evictionRoom, default) == resultBeforeEviction,
+                "Reconnect or terminal retry changed the persisted final result.");
             await VerifyCleanupAsync(dataSource, store, originalRoom, resumedRoom);
             await File.WriteAllTextAsync(Path.Combine(output, "receipt.json"), JsonSerializer.Serialize(new
             {
-                status = "PASS_DEVELOPMENT_RESUME_SNAPSHOT_PRIVACY_CONTINUATION_AND_COLD_RECOVERY",
+                status = "PASS_DEVELOPMENT_RESUME_AND_FINISHED_SESSION_EVICTION_RECOVERY",
                 originalRoom,
                 resumedRoom,
+                evictionRoom,
                 sourceHistoryFingerprint = oldHistoryAfter,
                 sourceHistoryUnchanged = oldHistoryAfter == oldHistoryBefore,
+                finishedSessionEvicted = true,
+                journalAndResultPreserved = true,
+                reconnectAndTerminalRetryRecovered = true,
                 promptIdsAreNewRoomScoped = true,
                 currentRuleInputs = RuleInputIdentity.Current
             }, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
 
             IMatchSessionRegistry NewRegistry() => new InMemoryMatchSessionRegistry(engine, journal, recoveries,
-                players, MatchSessionOptions.Default);
+                players, MatchSessionOptions.Default, matchResultStore: results, isRoomInUse: _ => false,
+                finishedSessionRetention: TimeSpan.Zero);
             async Task Execute(string sql)
             {
                 await using var connection = await dataSource.OpenConnectionAsync();
@@ -112,7 +162,7 @@ internal static class DevelopmentResumeSqlAcceptance
         {
             await using var connection = await dataSource.OpenConnectionAsync();
             await using var command = new NpgsqlCommand("delete from matches where match_id = any(@rooms)", connection);
-            command.Parameters.AddWithValue("rooms", new[] { originalRoom, resumedRoom });
+            command.Parameters.AddWithValue("rooms", new[] { originalRoom, resumedRoom, evictionRoom });
             await command.ExecuteNonQueryAsync();
         }
 
