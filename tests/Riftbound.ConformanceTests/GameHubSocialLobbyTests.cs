@@ -695,6 +695,47 @@ public sealed partial class GameHubJoinTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task CancellationWaitsForOtherTabToFinishQueueAdmission(bool ranked)
+    {
+        var pause = new PausedStoreOperation();
+        var fixture = new SocialLobbyFixture(canCreateSession: () =>
+        {
+            pause.WaitAsync(default).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            return true;
+        });
+        await fixture.CompleteRecordedMatchesAsync("alice");
+        var (alice, _) = await fixture.Register("alice");
+        var otherTab = fixture.Connect("alice-cancelling");
+        Assert.True((await otherTab.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        var deck = await QueueDeckAsync();
+
+        var enqueue = Task.Run(() => ranked
+            ? alice.EnqueueRankedMatchmaking("alice", deck)
+            : alice.EnqueueMatchmaking("alice", deck));
+        Task<MatchmakingStatusDto> cancel;
+        try
+        {
+            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cancel = ranked
+                ? otherTab.Hub.CancelRankedMatchmaking("alice")
+                : otherTab.Hub.CancelMatchmaking("alice");
+            Assert.False(cancel.IsCompleted);
+        }
+        finally { pause.Continue.TrySetResult(); }
+
+        Assert.Equal(MatchmakingStates.Cancelled, (await cancel.WaitAsync(TimeSpan.FromSeconds(5))).State);
+        await enqueue.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("LOBBY", Assert.Single((await otherTab.Hub.ListOnlinePlayers()).Players).Status);
+        Assert.Equal(MatchmakingStates.Idle, (await (ranked
+            ? otherTab.Hub.CancelRankedMatchmaking("alice")
+            : otherTab.Hub.CancelMatchmaking("alice"))).State);
+        Assert.Equal(MatchmakingStates.Cancelled, Assert.IsType<MatchmakingStatusDto>(
+            Assert.Single(otherTab.Clients.CallerClient.MatchmakingMessages).Payload).State);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task EarlierEnqueueReturnsMatchWithoutSendingSecondMatchedPush(bool ranked)
     {
         var deck = await QueueDeckAsync();

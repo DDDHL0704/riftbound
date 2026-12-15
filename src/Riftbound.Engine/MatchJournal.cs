@@ -57,6 +57,9 @@ public sealed record MatchJournalEntry(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public MatchClockDto? Clock { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, long>? RankedPlayerElapsedTicks { get; init; }
+
     public void ValidateRuleInputs()
     {
         RuleInputIdentity.RequireCurrentState(AuthoritativeState);

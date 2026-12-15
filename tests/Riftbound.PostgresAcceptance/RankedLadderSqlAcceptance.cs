@@ -279,10 +279,12 @@ internal static class RankedLadderSqlAcceptance
                     { Rating: LadderRules.StartingRating, Games: 0, Rank: null },
                 "void and rename left a stale old-name ladder adjustment");
 
-            var timeout = await OpenRankedAsync(timeoutRoom);
+            var timeout = (MatchSession)await OpenRankedAsync(timeoutRoom);
+            var actor = timeout.ReadRankedClock()!.Clock.RunningPlayerIds.Single();
+            clock.Advance(TimeSpan.FromTicks(4_000));
             var decision = new TournamentGameLossDecision(1, timeoutLoser, RankedFinishReasons.Timeout);
             var timeoutId = $"timeout:{timeoutRoom}:{timeoutLoser}:{RankedFinishReasons.Timeout}";
-            var loss = await ((MatchSession)timeout).ApplyGameLossAsync(timeoutId, decision, default);
+            var loss = await timeout.ApplyGameLossAsync(timeoutId, decision, default);
             Check(loss.Accepted && loss.State.WinnerPlayerId == timeoutWinner,
                 "ranked timeout decision did not finish the room");
             // Verify the journal transaction itself recorded the reason and settled the ladder.
@@ -290,6 +292,9 @@ internal static class RankedLadderSqlAcceptance
             Check(timeoutResult?.FinishReason == RankedFinishReasons.Timeout
                 && timeoutResult.Players.Single(player => player.PlayerId == timeoutWinner).RatingChange?.Delta == 16,
                 "ranked timeout result or rating was not stored");
+            var timeoutFrame = await new PostgresMatchRecoveryStore(dataSource).LoadAsync(timeoutRoom, default);
+            Check(timeoutFrame?.Commands.Last().RankedPlayerElapsedTicks?.GetValueOrDefault(actor) == 4_000,
+                "ranked timeout did not round-trip the fractional clock through PostgreSQL");
             var restoredTimeout = (MatchSession)await Registry().GetOrCreateAsync(timeoutRoom, default);
             var retriedLoss = await new MatchTournamentAdjudicationService(secondStore, clock)
                 .ApplyGameLossAsync(restoredTimeout, timeoutId, decision, default);
@@ -469,6 +474,8 @@ internal static class RankedLadderSqlAcceptance
     {
         private DateTimeOffset now = initial;
         public override DateTimeOffset GetUtcNow() => now;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => now.UtcTicks;
         public void Advance(TimeSpan elapsed) => now += elapsed;
     }
 }
