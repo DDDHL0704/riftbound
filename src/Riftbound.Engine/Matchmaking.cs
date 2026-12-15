@@ -87,6 +87,7 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
     private readonly Func<string> roomIdFactory;
     private readonly Func<bool>? canCreateSession;
     private readonly PlayerConnections? playerConnections;
+    private readonly ITournamentStore? tournaments;
     private readonly List<MatchmakingQueueEntry> waiting = [];
     private readonly object gate = new();
     private readonly Dictionary<string, int> enqueuing = new(StringComparer.Ordinal);
@@ -97,12 +98,14 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
     }
 
     public InMemoryMatchmakingQueue(IMatchSessionRegistry sessions, Func<string> roomIdFactory,
-        Func<bool>? canCreateSession = null, PlayerConnections? playerConnections = null)
+        Func<bool>? canCreateSession = null, PlayerConnections? playerConnections = null,
+        ITournamentStore? tournaments = null)
     {
         this.sessions = sessions;
         this.roomIdFactory = roomIdFactory;
         this.canCreateSession = canCreateSession;
         this.playerConnections = playerConnections;
+        this.tournaments = tournaments;
     }
 
     public async ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, string connectionId,
@@ -127,6 +130,10 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
                 if (isCurrentConnection?.Invoke() == false)
                     return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.AuthenticationRequired, Message: "匹配需要先完成身份认证。");
                 if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
+                if (tournaments is not null
+                    && await TournamentQueueRules.HasPendingMatchAsync(tournaments, playerId, cancellationToken).ConfigureAwait(false))
+                    return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.PlayerBusy,
+                        Message: TournamentQueueRules.PendingMatchMessage);
                 if (await sessions.FindActiveRoomForPlayerAsync(playerId, cancellationToken).ConfigureAwait(false) is not null)
                     return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.PlayerBusy, Message: "请先离开当前房间。");
                 if (cancellationToken.IsCancellationRequested) return new(MatchmakingStates.Idle, playerId);
@@ -195,23 +202,28 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
         {
             using var accounts = sessions.AccountOperations.TryBegin(player.PlayerId, opponent.PlayerId);
             if (accounts is null) continue;
-            bool playerOffline;
-            bool opponentOffline;
+            bool playerUnavailable;
+            bool opponentUnavailable;
             lock (gate)
             {
                 if (!waiting.Contains(player) || !waiting.Contains(opponent)) continue;
                 // The transport may cancel a waiting page before the Hub runs disconnect cleanup.
-                playerOffline = !player.HasLiveWaitingConnections || playerConnections?.IsConnected(player.PlayerId) == false;
-                opponentOffline = !opponent.HasLiveWaitingConnections || playerConnections?.IsConnected(opponent.PlayerId) == false;
+                playerUnavailable = !player.HasLiveWaitingConnections || playerConnections?.IsConnected(player.PlayerId) == false;
+                opponentUnavailable = !opponent.HasLiveWaitingConnections || playerConnections?.IsConnected(opponent.PlayerId) == false;
             }
 
-            if (playerOffline || opponentOffline)
+            if (tournaments is not null)
             {
-                var playerIdle = playerOffline ? RemoveWaiting(player.PlayerId, MatchmakingStates.Idle) : null;
-                var opponentIdle = opponentOffline ? RemoveWaiting(opponent.PlayerId, MatchmakingStates.Idle) : null;
+                playerUnavailable |= await TournamentQueueRules.HasPendingMatchAsync(tournaments, player.PlayerId, cancellationToken).ConfigureAwait(false);
+                opponentUnavailable |= await TournamentQueueRules.HasPendingMatchAsync(tournaments, opponent.PlayerId, cancellationToken).ConfigureAwait(false);
+            }
+            if (playerUnavailable || opponentUnavailable)
+            {
+                var playerIdle = playerUnavailable ? RemoveWaiting(player.PlayerId, MatchmakingStates.Idle) : null;
+                var opponentIdle = opponentUnavailable ? RemoveWaiting(opponent.PlayerId, MatchmakingStates.Idle) : null;
                 if (apply is not null && playerIdle is not null) await apply(playerIdle, null).ConfigureAwait(false);
                 if (apply is not null && opponentIdle is not null) await apply(opponentIdle, null).ConfigureAwait(false);
-                if (playerOffline) return null;
+                if (playerUnavailable) return null;
                 continue;
             }
 

@@ -197,7 +197,18 @@ internal static class TournamentStoreSqlAcceptance
             var rooms = new TournamentRoomService(store, new InMemoryMatchSessionRegistry(engine, journal, recovery, players));
             var opened = await rooms.OpenConstructedAsync(tournament.Id, pairing.Id, 1, default);
             var reopened = new TournamentRoomService(store, new InMemoryMatchSessionRegistry(engine, journal, recovery, players));
-            var session = await reopened.OpenConstructedAsync(tournament.Id, pairing.Id, 1, default);
+            var claimed = await Task.WhenAll(opened.Players.Select(handle =>
+                reopened.ClaimAsync(tournament.Id, pairing.Id, 1, handle, default).AsTask()));
+            var session = claimed[0].Session;
+            Require(claimed.All(claim => ReferenceEquals(claim.Session, session))
+                && claimed.Select(claim => claim.Seat.Seat).Order().SequenceEqual(new[] { "P1", "P2" }),
+                "Both entrants should claim their existing cold seats without a token.");
+            var afterClaim = new InMemoryMatchSessionRegistry(engine, journal, recovery, players);
+            foreach (var (_, seat) in claimed)
+            {
+                var resumed = await afterClaim.ReconnectAsync(roomId, seat.PlayerId, seat.ReconnectToken, default);
+                Require(resumed.Player.Seat == seat.Seat, "Cold claim did not persist an entrant's reconnect token.");
+            }
             Require(opened.EventSequence == 2 && session.EventSequence == 2 && session.Players.SequenceEqual(opened.Players),
                 "Cold open must preserve both seats without another seat write.");
             Require((await resumes.FindUnfinishedAsync(roomId, default))?.ResumeErrorFor(session.Players[0]) == "TOURNAMENT_ROOM"
@@ -211,6 +222,10 @@ internal static class TournamentStoreSqlAcceptance
             Require(result is { Mode: MatchModes.Tournament, FinishReason: "TOURNAMENT_NO_SHOW" }
                 && result.WinnerPlayerId == session.Players[0] && result.Players.All(player => player.RatingChange is null),
                 "The terminal journal command must settle tournament history without rating changes.");
+            foreach (var handle in session.Players)
+                Require(await results.CountCompletedMatchesAsync(handle, default) == 0
+                    && (await results.ListMatchResultsForPlayerAsync(handle, 10, default)).Any(match => match.RoomId == roomId),
+                    "A no-show must stay in match history without counting toward ranked qualification.");
             var frame = await recovery.LoadAsync(roomId, default) ?? throw new InvalidOperationException("Missing recovery frame.");
             Require(frame.IsConsistent && (await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default)).Count == 0,
                 "The terminal tournament journal could not be replayed.");

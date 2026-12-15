@@ -180,6 +180,8 @@ public sealed partial class MatchSession
             lock (seatGate)
             {
                 PublishClock(clock, rankedPlayerElapsedTicks, completedAt, JournalTime.GetTimestamp(), playerId);
+                if (MatchResultRecords.IsTournamentFinish(result.State, result.Events))
+                    tournamentFinish = MatchResultRecords.FromFinishedState(result.State, recordedAt, result.Events);
                 state = result.State;
                 Volatile.Write(ref rewindFrame, next);
                 // The next player can act after the journal commits. Capture that clock

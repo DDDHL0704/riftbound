@@ -8,22 +8,24 @@ public sealed record TournamentGameLossDecision(
     [property: JsonRequired] int GameNumber,
     [property: JsonRequired] string LoserPlayerId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TournamentResultReason? ForfeitReason = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TournamentResultReason? ForfeitReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool BothPlayers = false)
 {
     public const string RankedClockIdPrefix = "timeout:";
     internal const string TournamentDecisionIdPrefix = "tournament-decision:";
     public const string CommandType = "TOURNAMENT_GAME_LOSS";
+    public const string NoShowCode = "TOURNAMENT_NO_SHOW";
 
     internal static string ForfeitCode(TournamentResultReason reason) => reason switch
     {
-        TournamentResultReason.NoShow => "TOURNAMENT_NO_SHOW",
+        TournamentResultReason.NoShow => NoShowCode,
         TournamentResultReason.Withdrawal => "TOURNAMENT_WITHDRAWAL",
         TournamentResultReason.Disconnect => "TOURNAMENT_DISCONNECT",
         _ => throw new ArgumentOutOfRangeException(nameof(reason))
     };
 
     internal static bool IsForfeitCode(string? reason) =>
-        reason is "TOURNAMENT_NO_SHOW" or "TOURNAMENT_WITHDRAWAL" or "TOURNAMENT_DISCONNECT";
+        reason is NoShowCode or "TOURNAMENT_WITHDRAWAL" or "TOURNAMENT_DISCONNECT";
 }
 
 public interface IMatchTournamentAdjudicator
@@ -59,7 +61,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             ResolutionResult result;
             var series = RoomMatchSeries.Current(state);
             if (decision.ForfeitReason is { } forfeitReason)
-                result = ApplyTournamentForfeit(decision.GameNumber, playerId, forfeitReason, series);
+                result = ApplyTournamentForfeit(decision.GameNumber, playerId, forfeitReason, series, decision.BothPlayers);
             else if (MatchMode == MatchModes.Ranked || MatchMode == MatchModes.Tournament && series is null)
                 result = ApplySingleGameLoss(decision, playerId);
             else if (series is null || decision.Reason is not null)
@@ -100,15 +102,22 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
         }
     }
 
-    private ResolutionResult ApplyTournamentForfeit(int gameNumber, string loser, TournamentResultReason reason, MatchSeries? series)
+    private ResolutionResult ApplyTournamentForfeit(int gameNumber, string loser, TournamentResultReason reason, MatchSeries? series, bool bothPlayers)
     {
         if (MatchMode != MatchModes.Tournament || state.Status is not (MatchStatuses.Seating or MatchStatuses.InProgress)
             || state.Seats.Count != 2 || gameNumber != (series?.GameNumber ?? 1))
             return ResolutionResult.Rejected(state, "当前房间无法裁定整场弃权。", ErrorCodes.PhaseNotAllowed);
 
-        var winner = state.Seats.Keys.Single(player => player != loser);
-        var terminal = BuildGameLossTerminalState(winner) with { SeriesState = series?.Forfeit(loser).State };
-        return new(true, null, terminal, [LossEvent(winner, loser, TournamentGameLossDecision.ForfeitCode(reason))],
+        var winner = bothPlayers ? null : state.Seats.Keys.Single(player => player != loser);
+        var terminal = BuildGameLossTerminalState(winner) with
+        {
+            SeriesState = (bothPlayers ? series?.ForfeitBoth() : series?.Forfeit(loser))?.State
+        };
+        var code = TournamentGameLossDecision.ForfeitCode(reason);
+        var outcome = bothPlayers
+            ? DoubleLossEvent(code)
+            : LossEvent(winner!, loser, code);
+        return new(true, null, terminal, [outcome],
             ResolutionResult.BuildSnapshots(terminal), ResolutionResult.BuildPrompts(terminal));
     }
 
@@ -123,13 +132,16 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             ResolutionResult.BuildSnapshots(terminal), ResolutionResult.BuildPrompts(terminal));
     }
 
-    private MatchState BuildGameLossTerminalState(string winnerPlayerId) => state with
+    private MatchState BuildGameLossTerminalState(string? winnerPlayerId) => state with
     {
         Tick = state.Tick + 1,
         Status = MatchStatuses.Finished,
         WinnerPlayerId = winnerPlayerId,
         PendingRuleChoice = null
     };
+    private static GameEvent DoubleLossEvent(string reason) =>
+        new("MATCH_DRAWN", "双方被判负", new Dictionary<string, object?> { ["reason"] = reason });
+
     private static GameEvent LossEvent(string winner, string loser, string? reason) =>
         new("MATCH_WON", TournamentGameLossDecision.IsForfeitCode(reason) ? "对手被判整场负" : "对手被判本局负", new Dictionary<string, object?>
         {

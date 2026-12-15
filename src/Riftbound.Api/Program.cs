@@ -101,6 +101,13 @@ builder.Services.AddSingleton(services => new MatchTournamentAdjudicationService
     services.GetRequiredService<TimeProvider>(),
     result => GameHub.PublishRankedResultAsync(services.GetRequiredService<IHubContext<GameHub, IGameClient>>().Clients,
         services.GetRequiredService<ILogger<MatchTournamentAdjudicationService>>(), result)));
+builder.Services.AddSingleton<TournamentService>(services => new(
+    services.GetRequiredService<ITournamentStore>(),
+    services.GetRequiredService<IPlayerIdentityStore>(),
+    services.GetRequiredService<IAccountDeckStore>(),
+    services.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<TournamentHubService>();
+builder.Services.AddHostedService<TournamentDeadlineService>();
 builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMatchSessionRegistry(
     services.GetRequiredService<IRuleEngine>(),
     services.GetRequiredService<IMatchJournal>(),
@@ -115,13 +122,15 @@ builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMat
     () => CanCreateRoom(services)));
 builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), RoomCodeGenerator.NewRoomId,
-    () => CanCreateRoom(services), services.GetRequiredService<PlayerConnections>()));
+    () => CanCreateRoom(services), services.GetRequiredService<PlayerConnections>(),
+    services.GetRequiredService<ITournamentStore>()));
 builder.Services.AddHostedService<QuickMatchmakingService>();
 builder.Services.AddSingleton<RankedMatchmakingQueue>(services => new RankedMatchmakingQueue(
     services.GetRequiredService<IMatchSessionRegistry>(), services.GetRequiredService<ILadderStore>(),
     services.GetRequiredService<TimeProvider>(),
     canCreateSession: () => CanCreateRoom(services),
-    playerConnections: services.GetRequiredService<PlayerConnections>()));
+    playerConnections: services.GetRequiredService<PlayerConnections>(),
+    tournaments: services.GetRequiredService<ITournamentStore>()));
 builder.Services.AddHostedService<RankedMatchmakingService>();
 builder.Services.AddSingleton(services =>
 {
