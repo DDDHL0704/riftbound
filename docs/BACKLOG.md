@@ -17,7 +17,7 @@
   - [ ] 封禁、作废和审计分开提交，中途失败可能留下已生效却没有审计的操作。位置在 `GameHub.cs:273-285,306-315`、`PostgresAdminAuditStore.cs:11-19`。
   - [ ] 合入后更新跨赛季排位积分缓存。`RankedMatchmakingQueue.TryMatchAsync` 读到新赛季积分后未更新队列项，玩家持续配不上对时每轮扫描都会重复查库。
 
-- [ ] **排位防刷分**。限制同一对手每日加减分，增加排位门槛、管理员作废和封禁。见 [#1100](https://github.com/DDDHL0704/riftbound/pull/1100)。
+- [x] **排位防刷分**。限制同一对手每日加减分，增加排位门槛、管理员作废和封禁（12-15 上线）。 [#1100](https://github.com/DDDHL0704/riftbound/pull/1100)
   - [x] 管理员封禁时关闭该账号在内存和 PostgreSQL 中的全部未开局排位房。服务重启后未进入旧房的对手可直接重新排队。
 
 ## 大厅服务端（Y 线）
@@ -37,12 +37,12 @@
 ## 排位防作弊（Z 线）
 
 - [x] 登录、注册、Hub 和公开 HTTP 频率限制（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)，已合入，12-15 随 9ec16c101 上线）。
-  - [ ] 后续跟进：`AntiCheatRateLimiterTests.SignalRClientParsesHubMethodRateLimitFromServerException` 在 CI 偶发失败，断言已过、收尾 `CloseAsync` 时服务端已断开（Z 线，`z/rate-limit-test-close`）。
+  - [x] 修复 `SignalRClientParsesHubMethodRateLimitFromServerException` 在断言通过后偶发的关闭握手失败。 [#1157](https://github.com/DDDHL0704/riftbound/pull/1157)
   - [x] 重复离房和取消匹配在连接已离开或队列已空时直接返回，无需等待账号或房间锁，也不发送重复状态。
-  - [ ] 同账号两个页面并发入队和取消时，`CancelAsync` 可能在锁外读到 `IsWaiting == false` 并返回 `IDLE`，随后另一页面的入队才完成。快速匹配和排位均受影响。
+  - [x] 快速匹配和排位在同账号另一页面入队尚未写进队列时，取消会等入队处理完成，再按当前状态返回。
   - [x] HTTP `Retry-After` 使用拒绝请求的限流窗口剩余时间，响应跨越窗口边界时仍沿用该次拒绝的结果。
   - [x] 通过官方 SignalR .NET 客户端和 MessagePack 协议验证 Hub 限流错误中的 `RATE_LIMITED:<秒>`。
-  - [ ] 稳定 SignalR 限频错误格式测试。断言结束后直接释放 WebSocket，避免等待关闭握手时服务端已断开。 [失败分片](https://github.com/DDDHL0704/riftbound/actions/runs/49390614477)
+  - [x] 稳定 SignalR 限频错误格式测试。断言结束后直接释放 WebSocket，避免等待关闭握手时服务端已断开。 [#1157](https://github.com/DDDHL0704/riftbound/pull/1157)
   - [x] SignalR 客户端传输回退后重新协商时，按实际进入 Hub 的连接计一次额度，并保留 HTTP 握手限流。
 
 ## 账号卡组和卡组广场（D 线）
@@ -1381,7 +1381,7 @@
 
 ## 开发试玩（N 线）
 
-- [ ] **玩家账号（B 线）**。服务端新增注册和登录。试玩服通过 `ConnectionStrings__Riftbound` 配置 PostgreSQL，账号写入现有账号表。接口和状态见账号 PR，待统筹审阅。 [#1073](https://github.com/DDDHL0704/riftbound/pull/1073)
+- [x] **玩家账号（B 线）**。服务端新增注册和登录。试玩服通过 `ConnectionStrings__Riftbound` 配置 PostgreSQL，账号写入现有账号表。 [#1073](https://github.com/DDDHL0704/riftbound/pull/1073)
 
 - [x] **便携传送门的游走移动提示（Y 线，12-10 试玩）**。移动提示直接调用规则执行的游走判断，同一份路线供来源、目的地和费用使用。补测重置后三名友军按提示同时移动，以及同处敌军、其他战场友军、换控制者和对手据守摧毁后的反例。冷恢复和回放一致。清理无调用方的壁垒／后排旧判断，补测舒瑞娅的安魂曲的游走提示，核对狩猎掩体、征服之旗和德邦军旗。277 项定向回归、1,377 项守卫及相关测试通过，九个规则分片和 `L2 required` 全绿。网页需要配合的地方没有。 [#1066](https://github.com/DDDHL0704/riftbound/pull/1066)
 

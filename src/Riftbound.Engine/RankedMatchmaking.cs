@@ -16,6 +16,7 @@ public sealed class RankedMatchmakingQueue(
 
     private readonly List<Entry> waiting = [];
     private readonly object gate = new();
+    private readonly Dictionary<string, int> enqueuing = new(StringComparer.Ordinal);
 
     public async ValueTask<MatchmakingQueueResult> EnqueueAsync(string playerId, string connectionId,
         CancellationToken cancellationToken,
@@ -28,7 +29,14 @@ public sealed class RankedMatchmakingQueue(
         Entry? entry = null;
         try
         {
-            using (await sessions.AccountOperations.BeginAsync(CancellationToken.None, playerId).ConfigureAwait(false))
+            ValueTask<IDisposable> admission;
+            lock (gate)
+            {
+                enqueuing[playerId] = enqueuing.GetValueOrDefault(playerId) + 1;
+                // Reserve the account before a cancellation can observe the unfinished enqueue.
+                admission = sessions.AccountOperations.BeginAsync(CancellationToken.None, playerId);
+            }
+            using (await admission.ConfigureAwait(false))
             {
                 if (isCurrentConnection?.Invoke() == false)
                     return new(MatchmakingStates.Rejected, playerId, ErrorCode: ErrorCodes.AuthenticationRequired, Message: "匹配需要先完成身份认证。");
@@ -75,6 +83,14 @@ public sealed class RankedMatchmakingQueue(
             if (entry.Current.State == MatchmakingStates.Matched) return entry.Current;
             throw;
         }
+        finally
+        {
+            lock (gate)
+            {
+                if (enqueuing[playerId] == 1) enqueuing.Remove(playerId);
+                else enqueuing[playerId]--;
+            }
+        }
     }
 
     public async ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(CancellationToken cancellationToken,
@@ -91,7 +107,7 @@ public sealed class RankedMatchmakingQueue(
         Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null)
     {
         playerId = PlayerIdentityService.NormalizeHandle(playerId);
-        using var account = IsWaiting(playerId)
+        using var account = IsWaitingOrEnqueuing(playerId)
             ? await sessions.AccountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false)
             : null;
         if (isCurrentConnection?.Invoke() == false)
@@ -135,6 +151,11 @@ public sealed class RankedMatchmakingQueue(
     public bool IsWaiting(string playerId)
     {
         lock (gate) return waiting.Any(entry => entry.PlayerId == playerId);
+    }
+
+    private bool IsWaitingOrEnqueuing(string playerId)
+    {
+        lock (gate) return enqueuing.ContainsKey(playerId) || waiting.Any(entry => entry.PlayerId == playerId);
     }
 
     private MatchmakingQueueResult? RemoveWaiting(string playerId, string state)
