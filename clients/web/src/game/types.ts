@@ -479,3 +479,89 @@ export type AccountDecks = { decks: AccountDeck[]; errorCode?: string | null; me
 export type SaveDecksResult = AccountDecks & { accepted: boolean };
 
 export type RatingChange = { roomId: string; playerId: string; before: number; after: number; delta: number; tierBefore: string; tierAfter: string; season: string };
+
+/*
+ * Small tournaments (TournamentContracts.cs). Enum values come as the server's names: format Swiss or
+ * SingleElimination; gameFormat Constructed, ConstructedBestOfThree or Sealed; status Registration, Running or
+ * Finished. Times are UTC ISO strings.
+ */
+export type TournamentSummary = {
+  id: string;
+  title: string;
+  organizer: string;
+  format: string;
+  gameFormat: string;
+  status: string;
+  capacity: number;
+  entrants: number;
+  currentRound: number;
+  totalRounds: number;
+  createdAt: string;
+  finishedAt?: string | null;
+  version: number;
+};
+export type TournamentList = { tournaments: TournamentSummary[]; nextCursor?: string | null };
+/** One table of one round. A bye has no second player; `outcome` is empty until the result is in. */
+export type TournamentPairing = {
+  round: number;
+  table: number;
+  firstPlayer?: string | null;
+  secondPlayer?: string | null;
+  roomId?: string | null;
+  arrivalDeadline?: string | null;
+  preparationDeadline?: string | null;
+  firstEntered: boolean;
+  secondEntered: boolean;
+  /** Win, Draw, DoubleLoss, Bye, Vacant or Interrupted. */
+  outcome?: string | null;
+  winner?: string | null;
+  /** Played, NoShow, Withdrawal, Disconnect, Bye, Vacant or RecoveryIncompatible. */
+  reason?: string | null;
+  firstPoints: number;
+  secondPoints: number;
+  firstGameWins: number;
+  secondGameWins: number;
+  drawnGames: number;
+};
+/** Win rates are shares of 1 (tournament 409.2–3). */
+export type TournamentStanding = {
+  entryId: string;
+  player: string;
+  place: number;
+  points: number;
+  opponentsMatchWinRate: number;
+  gameWinRate: number;
+  opponentsGameWinRate: number;
+};
+/** The room this player may enter now; the four ids together are what JoinTournamentMatch takes. */
+export type TournamentMatchTarget = {
+  tournamentId: string;
+  round: number;
+  table: number;
+  attempt: number;
+  roomId: string;
+  opponent?: string | null;
+  arrivalDeadline?: string | null;
+  preparationDeadline?: string | null;
+};
+export type TournamentDetail = {
+  tournament: TournamentSummary;
+  pairings: TournamentPairing[];
+  standings: TournamentStanding[];
+  isOrganizer: boolean;
+  isRegistered: boolean;
+  canStart: boolean;
+  myMatch?: TournamentMatchTarget | null;
+  /** Players entered and not withdrawn, in the order they entered. */
+  entrants?: string[];
+};
+/** TournamentMatchReady, sent to both players of a table once its room opens. */
+export type TournamentMatchReady = {
+  tournamentId: string;
+  round: number;
+  table: number;
+  attempt: number;
+  roomId: string;
+  opponent: string;
+  arrivalDeadline: string;
+};

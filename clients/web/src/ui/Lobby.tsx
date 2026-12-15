@@ -27,6 +27,7 @@ import { LegendMeta, LobbyNotices } from "./Notices";
 import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile } from "../game/types";
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel } from "./Social";
+import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
@@ -35,7 +36,7 @@ const vars = (v: Record<string, string | number>) => v as CSSProperties;
 // Quick and ranked matches use the standard opening, whose only compensation is the second player's extra rune.
 const SECOND_PLAYER_RULE = "后手补偿：第一个回合召出 3 张符文，平时 2 张";
 
-type Mode = "ranked" | "quick" | "friend" | "practice" | "sealed";
+type Mode = "ranked" | "quick" | "friend" | "practice" | "sealed" | "tournament";
 
 /**
  * Each way to play is a card showing a full-art legend print, zoomed in on the illustration; `origin` is the
@@ -47,6 +48,7 @@ const MODES: { id: Mode; name: string; art: string; origin: string }[] = [
   { id: "friend", name: "好友对战", art: "SFD·224/221", origin: "36% 16%" },
   { id: "practice", name: "人机练习", art: "UNL-231/219", origin: "55% 18%" },
   { id: "sealed", name: "现开赛", art: "UNL-237/219", origin: "58% 18%" },
+  { id: "tournament", name: "小比赛", art: "UNL-234/219", origin: "55% 18%" },
 ];
 const MODE_KEY = "riftbound.web.lobbyMode";
 const savedMode = (): Mode => {
@@ -80,7 +82,10 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [deckId, setDeckId] = useState(chosenDeckId);
   const [editing, setEditing] = useState<CustomDeck | null>(null);
   // The card gallery, the deck library, the plaza and the admin page replace the lobby while open; settings open over it.
-  const [view, setView] = useState<"lobby" | "gallery" | "decks" | "plaza" | "admin">("lobby");
+  // Back from a tournament table, the lobby opens on that tournament's page.
+  const [tournamentId, setTournamentId] = useState<string | null>(() => client.pendingTournamentPage());
+  const [view, setView] = useState<"lobby" | "gallery" | "decks" | "plaza" | "admin" | "tournament">(() => (client.pendingTournamentPage() ? "tournament" : "lobby"));
+  useEffect(() => void client.pendingTournamentPage(true), []);
   const shown = useRef(view);
   useEffect(() => {
     // Back from the gallery or the decks, ranked games may have finished meanwhile.
@@ -175,6 +180,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   if (view === "gallery") return <Gallery onClose={() => setView("lobby")} />;
   if (view === "plaza") return <DeckPlaza server={state.server} handle={state.handle} onClose={() => setView("lobby")} />;
   if (view === "admin" && state.admin) return <AdminPage onClose={() => setView("lobby")} />;
+  if (view === "tournament" && tournamentId)
+    return <TournamentPage id={tournamentId} state={state} deck={deck} onClose={() => setView("lobby")} />;
   if (view === "decks")
     return (
       <DeckLibrary
@@ -218,6 +225,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
         </header>
         <LobbyNotices server={state.server} />
+        {state.tournamentMatch && <TournamentCall target={state.tournamentMatch} disabled={matching} className="tcall--lobby" />}
         <Unfinished handle={state.handle} disabled={matching} />
         {rooms.length > 0 && (
           <ul className="rooms">
@@ -369,6 +377,14 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               )}
             </div>
           )}
+          <TournamentTray
+            hidden={mode !== "tournament"}
+            disabled={matching}
+            onOpen={(id) => {
+              setTournamentId(id);
+              setView("tournament");
+            }}
+          />
           {mode !== "sealed" && (
             <section className="tray__decks" aria-label="卡组">
               <DeckGrid decks={decks} selected={deck?.id} disabled={matching} compact onPick={choose} />
