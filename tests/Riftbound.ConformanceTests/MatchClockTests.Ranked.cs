@@ -66,12 +66,17 @@ public sealed partial class MatchClockTests
         var fixture = await RankedFixture.OpenAsync(total, idle);
         var loser = fixture.Started.State.ActivePlayerId;
         var winner = fixture.Started.State.OpeningSecondActionPlayerId!;
-        if (reason == RankedFinishReasons.Abandoned) fixture.Connections.Disconnect(loser);
+        if (reason == RankedFinishReasons.Abandoned)
+        {
+            fixture.Connections.Disconnect(loser);
+            await fixture.Service.CheckAsync(default);
+        }
         var limit = reason == RankedFinishReasons.Abandoned ? 120_000 : 20_000;
 
         fixture.Time.Advance(limit - 1);
         var rejection = await fixture.Session.SubmitAsync(winner, "early", new MulliganCommand([]), null, default);
         Assert.False(rejection.Accepted);
+        Assert.False(fixture.Service.NeedsCheck(fixture.Session));
         await fixture.Service.CheckAsync(default);
         Assert.Equal(MatchStatuses.InProgress, fixture.Session.Status);
         var view = fixture.Service.ViewFor(fixture.Session)!;
@@ -84,6 +89,7 @@ public sealed partial class MatchClockTests
         }
 
         fixture.Time.Advance(1);
+        Assert.True(fixture.Service.NeedsCheck(fixture.Session));
         await fixture.Service.CheckAsync(default);
         await fixture.Service.CheckAsync(default);
         var saved = (await fixture.Results.GetMatchResultAsync(fixture.Session.RoomId, default))!;
@@ -128,6 +134,30 @@ public sealed partial class MatchClockTests
         }
         Assert.Equal(2, fixture.Clients.GroupClient.Ratings.Count);
         Assert.Same(terminal, fixture.Journal.Entries[^1]);
+    }
+
+    [Fact]
+    public async Task WorkerSchedulesPresenceChangesAndSkipsStableRankedRooms()
+    {
+        var fixture = await RankedFixture.OpenAsync();
+        var roomId = fixture.Session.RoomId;
+        Assert.False(fixture.Service.NeedsCheck(fixture.Session));
+
+        fixture.Connections.Disconnect("alice");
+        Assert.True(fixture.Service.NeedsCheck(fixture.Session));
+        await fixture.Service.CheckAsync(default);
+        Assert.False(fixture.Service.NeedsCheck(fixture.Session));
+        Assert.Equal(2, fixture.Clients.GroupClient.Snapshots.Count);
+        Assert.All(fixture.Clients.GroupClient.Snapshots, message =>
+            Assert.Contains("alice", Assert.IsType<SnapshotDto>(message.Payload).RankedClock!.DisconnectedSinceUtc.Keys));
+
+        fixture.Connections.EnterRoom("alice-new-tab", "alice", roomId);
+        Assert.True(fixture.Service.NeedsCheck(fixture.Session));
+        await fixture.Service.CheckAsync(default);
+        Assert.False(fixture.Service.NeedsCheck(fixture.Session));
+        Assert.Equal(4, fixture.Clients.GroupClient.Snapshots.Count);
+        Assert.All(fixture.Clients.GroupClient.Snapshots.Skip(2), message =>
+            Assert.Empty(Assert.IsType<SnapshotDto>(message.Payload).RankedClock!.DisconnectedSinceUtc));
     }
 
     [Fact]
