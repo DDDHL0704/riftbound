@@ -360,76 +360,79 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
         new($"{ErrorCodes.RateLimited}:{Math.Max(1, retryAfterSeconds)}");
 }
 
-public sealed class AntiCheatRateLimitCleanupService(InMemoryAntiCheatRateLimiter limits,
-    PublicHttpRateLimitWindowTracker windows, TimeProvider clock)
+public sealed class AntiCheatRateLimitCleanupService(InMemoryAntiCheatRateLimiter limits, TimeProvider clock)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), clock);
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
-        {
             limits.SweepExpiredCounters();
-            windows.SweepExpired();
-        }
     }
 }
 
-public sealed class PublicHttpRateLimitWindowTracker(TimeProvider clock)
+internal sealed class HttpFixedWindowRateLimiter(int permitLimit, TimeSpan window, TimeProvider clock) : RateLimiter
 {
-    private sealed record Window(long StartedAt, long LastSeen, TimeSpan Length);
-
     private readonly object gate = new();
-    private readonly Dictionary<string, Window> windowsByIp = new(StringComparer.Ordinal);
+    private readonly long startedAt = clock.GetTimestamp();
+    private readonly int limit = permitLimit;
+    private long? lastAttempt;
+    private long currentWindow;
+    private int available = permitLimit;
 
-    internal void Touch(string ip)
+    public override TimeSpan? IdleDuration
     {
-        lock (gate)
+        get
         {
-            if (windowsByIp.TryGetValue(ip, out var window))
-                windowsByIp[ip] = window with { LastSeen = clock.GetTimestamp() };
-        }
-    }
-
-    internal void StartWindow(string ip, TimeSpan length)
-    {
-        lock (gate)
-        {
-            var now = clock.GetTimestamp();
-            windowsByIp[ip] = new(now, now, length);
-        }
-    }
-
-    internal int RetryAfterSeconds(string ip, TimeSpan fallback)
-    {
-        lock (gate)
-        {
-            var now = clock.GetTimestamp();
-            if (!windowsByIp.TryGetValue(ip, out var window))
-                return Math.Max(1, (int)Math.Ceiling(fallback.TotalSeconds));
-
-            var elapsed = clock.GetElapsedTime(window.StartedAt, now);
-            if (elapsed >= window.Length)
+            lock (gate)
             {
-                var elapsedWindows = elapsed.Ticks / window.Length.Ticks;
-                var windowTicks = (long)(window.Length.TotalSeconds * clock.TimestampFrequency);
-                window = window with { StartedAt = window.StartedAt + elapsedWindows * windowTicks };
+                var idle = clock.GetElapsedTime(lastAttempt ?? startedAt);
+                // A partition may be evicted only when all permits would be available.
+                return idle >= window ? idle : null;
             }
-            windowsByIp[ip] = window with { LastSeen = now };
-            var remaining = window.Length - clock.GetElapsedTime(window.StartedAt, now);
-            return Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
         }
     }
 
-    internal void SweepExpired()
+    public override RateLimiterStatistics? GetStatistics() => null;
+
+    protected override RateLimitLease AttemptAcquireCore(int permitCount)
     {
         lock (gate)
         {
             var now = clock.GetTimestamp();
-            foreach (var ip in windowsByIp.Where(pair =>
-                         clock.GetElapsedTime(pair.Value.LastSeen, now) >= TimeSpan.FromTicks(pair.Value.Length.Ticks * 2))
-                     .Select(pair => pair.Key).ToArray())
-                windowsByIp.Remove(ip);
+            lastAttempt = now;
+            var elapsedTicks = clock.GetElapsedTime(startedAt, now).Ticks;
+            var windowIndex = elapsedTicks / window.Ticks;
+            if (currentWindow != windowIndex)
+            {
+                currentWindow = windowIndex;
+                available = limit;
+            }
+
+            if (available != 0 && available >= permitCount)
+            {
+                available -= permitCount;
+                return HttpLease.Acquired;
+            }
+
+            return new HttpLease(TimeSpan.FromTicks(window.Ticks - elapsedTicks % window.Ticks));
+        }
+    }
+
+    protected override ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(AttemptAcquireCore(permitCount));
+
+    private sealed class HttpLease(TimeSpan? remaining) : RateLimitLease
+    {
+        internal static readonly HttpLease Acquired = new(null);
+        public override bool IsAcquired => remaining is null;
+        public override IEnumerable<string> MetadataNames =>
+            IsAcquired ? [] : [MetadataName.RetryAfter.Name];
+
+        public override bool TryGetMetadata(string metadataName, out object? metadata)
+        {
+            metadata = metadataName == MetadataName.RetryAfter.Name ? remaining : null;
+            return metadata is not null;
         }
     }
 }
@@ -441,7 +444,7 @@ public static class AntiCheatHttpRateLimiting
     private const string HubConnectionPartition = "hub-connect";
 
     public static void Configure(RateLimiterOptions options, AntiCheatRateLimitSettings settings,
-        PublicHttpRateLimitWindowTracker windows)
+        TimeProvider clock)
     {
         options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         {
@@ -449,37 +452,15 @@ public static class AntiCheatHttpRateLimiting
             if (IsHubConnectionRequest(context))
             {
                 // Negotiation and WebSocket upgrade share this IP partition so transport changes do not bypass the cap.
-                var key = PartitionKey(HubConnectionPartition, ip);
-                windows.Touch(key);
-                return RateLimitPartition.GetFixedWindowLimiter(key, partitionKey =>
-                {
-                    windows.StartWindow(partitionKey, settings.HubConnectionWindow);
-                    return new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = settings.HubConnectionsPerMinute,
-                        Window = settings.HubConnectionWindow,
-                        QueueLimit = 0,
-                        AutoReplenishment = false
-                    };
-                });
+                return RateLimitPartition.Get(PartitionKey(HubConnectionPartition, ip), _ =>
+                    new HttpFixedWindowRateLimiter(settings.HubConnectionsPerMinute, settings.HubConnectionWindow, clock));
             }
 
             if (context.Request.Path.StartsWithSegments(SignalRPath))
                 return RateLimitPartition.GetNoLimiter("signalr");
 
-            var publicKey = PartitionKey(PublicHttpPartition, ip);
-            windows.Touch(publicKey);
-            return RateLimitPartition.GetFixedWindowLimiter(publicKey, partitionKey =>
-            {
-                windows.StartWindow(partitionKey, settings.PublicRequestWindow);
-                return new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = settings.PublicRequestsPerMinute,
-                    Window = settings.PublicRequestWindow,
-                    QueueLimit = 0,
-                    AutoReplenishment = false
-                };
-            });
+            return RateLimitPartition.Get(PartitionKey(PublicHttpPartition, ip), _ =>
+                new HttpFixedWindowRateLimiter(settings.PublicRequestsPerMinute, settings.PublicRequestWindow, clock));
         });
         options.OnRejected = async (context, cancellationToken) =>
         {
@@ -490,7 +471,8 @@ public static class AntiCheatHttpRateLimiting
             context.HttpContext.RequestServices.GetRequiredService<InMemoryAntiCheatRateLimiter>()
                 .LogLimited(partition, ip, "IP");
             context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-            var retryAfterSeconds = windows.RetryAfterSeconds(PartitionKey(partition, ip), window);
+            var remaining = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? retryAfter : window;
+            var retryAfterSeconds = Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
             context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
             await context.HttpContext.Response.WriteAsJsonAsync(new
             {
