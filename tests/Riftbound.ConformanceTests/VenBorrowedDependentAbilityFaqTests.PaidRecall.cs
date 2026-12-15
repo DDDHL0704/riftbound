@@ -8,7 +8,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class VenBorrowedDependentAbilityFaqTests
 {
-    private const string PaidRecallAbility = "SMUGGLED_WEAPON_DISCARD_GRANT_PAID_RECALL";
+    private const string PaidRecallAbility = P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId;
     private const string PaidRecallPrefix = "ACTIVATED_PAID_RECALL:";
 
     private static MatchState SmuggledWeaponPosition(bool borrowed, string mode = "pay")
@@ -18,7 +18,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         foreach (var id in new[] { "KILL-ONE", "KILL-TWO" })
             state = AttackDamageDistributionTests.Spell(state, id, "OGN·229/298", "P1");
         var traits = new Dictionary<string, int> { [RuneTrait.Yellow] = 4, [RuneTrait.Blue] = 2 };
-        if (mode is not ("no-red" or "rune")) traits[RuneTrait.Red] = 2;
+        if (mode is not ("no-red" or "rune" or "gold")) traits[RuneTrait.Red] = 2;
         state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
                 ["UNIT"] = state.CardObjects["UNIT"] with { IsExhausted = borrowed },
                 ["ALLY"] = state.CardObjects["ALLY"] with { Damage = 1, DamageMarkedByPlayerIds = ["P2"] } },
@@ -29,11 +29,13 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
             state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
                 ["RECALL-RUNE"] = state.CardObjects["RECALL-RUNE"] with { IsExhausted = true } } };
         }
+        if (mode == "gold")
+            state = HandDiscardObserverTests.Put(state, "RECALL-GOLD", P4ActivatedAbilityCatalog.GoldTokenUnlCardNo, "P1", "BASE");
         return state;
     }
 
-    private static ActivateAbilityCommand SmuggledWeapon(MatchState state, bool borrowed)
-        => new(borrowed ? "HOST" : "UNIT", borrowed ? TemplateId(state, "下次被摧毁") : PaidRecallAbility,
+    private static ActivateAbilityCommand SmuggledWeapon(MatchState state, bool borrowed, string borrowedSource = "HOST")
+        => new(borrowed ? borrowedSource : "UNIT", borrowed ? TemplateId(state, "下次被摧毁", borrowedSource) : PaidRecallAbility,
             ["ALLY"], ["DISCARD_HAND_CARD:RECALL-COST"]);
 
     private static string[] PaidRecallGrants(MatchState state)
@@ -53,7 +55,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
     [InlineData(false, "pay")] [InlineData(true, "pay")]
     [InlineData(false, "decline")] [InlineData(true, "decline")]
     [InlineData(false, "no-red")] [InlineData(true, "no-red")]
-    [InlineData(true, "rune")]
+    [InlineData(false, "rune")] [InlineData(true, "rune")]
     public async Task SmuggledWeaponPaysAnIndependentOptionalRedCostAndPreservesDamage(bool borrowed, string mode)
     {
         var initial = SmuggledWeaponPosition(borrowed, mode);
@@ -212,6 +214,48 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.Equal(MatchStateHasher.HashValue(initial.RunePools["P2"]), MatchStateHasher.HashValue(game.State.RunePools["P2"]));
         Assert.Equal(pay, game.State.PlayerZones["P2"].Base.Contains("HOST"));
         Assert.Equal(!pay, game.State.PlayerZones["P1"].Graveyard.Contains("HOST"));
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SmuggledWeaponCanUseGoldToPayForRecallAfterTheTargetChangesController(bool borrowed)
+    {
+        var initial = HandDiscardObserverTests.Put(SmuggledWeaponPosition(borrowed, "gold"),
+            "DONATION", "VEN·133", "P1", "BASE");
+        if (borrowed)
+            initial = HandDiscardObserverTests.Put(initial, "HOST2", "OGN·111/298", "P1", "BASE");
+        initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["HOST"] = initial.CardObjects["HOST"] with { IsEmpowered = true, Damage = 1, DamageMarkedByPlayerIds = ["P2"] },
+            ["DONATION"] = initial.CardObjects["DONATION"] with { IsExhausted = true } } };
+        var game = new Driver(initial);
+
+        await game.Act("P1", SmuggledWeapon(initial, borrowed, "HOST2") with { TargetObjectIds = ["HOST"] });
+        await game.Top();
+        await game.Act("P1", new ActivateAbilityCommand("HOST", TemplateId(game.State, "获得此牌控制权"), ["P2"]));
+        await game.Top();
+        Assert.Equal("P2", game.State.CardObjects["HOST"].ControllerId);
+        await game.Act("P1", new PlayCardCommand("KILL-ONE", "OGN·229/298", ["HOST"]));
+        await game.Top();
+
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal("P2", request.PlayerId);
+        var recall = Assert.Single(request.Options, option => option.Id.StartsWith("PAID_RECALL:HOST:", StringComparison.Ordinal));
+        await game.Act("P2", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [recall.Id]));
+
+        request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal("P1", request.PlayerId);
+        var gold = Assert.Single(request.Options, option => option.Id.StartsWith("RESOURCE:RECALL-GOLD:", StringComparison.Ordinal));
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [gold.Id]));
+
+        request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Contains(request.Options, option => option.Id == "PAY");
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["PAY"]));
+        Assert.Contains("HOST", game.State.PlayerZones["P2"].Base);
+        Assert.True(game.State.CardObjects["HOST"].IsExhausted);
+        Assert.Equal(1, game.State.CardObjects["HOST"].Damage);
+        Assert.Empty(PaidRecallGrants(game.State));
         await game.Replay();
     }
     // CN RAD judge FAQ DOC-17 p.1: an end-of-turn destruction replaced

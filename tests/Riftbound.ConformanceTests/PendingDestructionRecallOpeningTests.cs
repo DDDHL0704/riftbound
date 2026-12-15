@@ -91,12 +91,13 @@ public sealed class PendingDestructionRecallOpeningTests
         await game.Act("P1", new PassPriorityCommand());
         await game.Act("P2", new PassPriorityCommand());
         var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
-        var pay = Assert.Single(choice.Options, option => option.Id.StartsWith($"PAID_RECALL:{target}:", StringComparison.Ordinal));
+        var pay = Assert.Single(choice.Options, option => option.Id.StartsWith($"PAID_RECALL:{target}:", StringComparison.Ordinal)
+            && !option.Id.Contains(":RUNE:", StringComparison.Ordinal));
         await game.Act("P1", new PayCostCommand(choice.Id, "RULE_REPLACEMENT", [pay.Id]), verifyColdRetry: true);
 
         AssertRecalled(game, target, generation);
         Assert.Contains(game.Events, evt => evt.Kind == "COST_PAID"
-            && Equals(evt.Payload.GetValueOrDefault("reason"), ability) && Equals(evt.Payload.GetValueOrDefault("power"), 1));
+            && Equals(evt.Payload.GetValueOrDefault("reason"), "PAID_RECALL") && Equals(evt.Payload.GetValueOrDefault("power"), 1));
         await game.Replay();
     }
 

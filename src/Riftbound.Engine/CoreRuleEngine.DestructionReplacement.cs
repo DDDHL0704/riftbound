@@ -27,7 +27,7 @@ public sealed partial class CoreRuleEngine
     private sealed record DestructionOption(RuleChoiceOption Choice, string Target, string Source, string Kind,
         string EffectKey, string SourceCardNo, bool Optional = false, string Payment = "", int GenericPowerCost = 0,
         string? ResponsiblePlayerId = null, SacrificeRecallCost? SacrificeCost = null,
-        string? RecallMarker = null, ActivatedPlayGrant? PaidRecall = null);
+        ActivatedPlayGrant? PaidRecall = null);
 
     // Replacement instructions happen before the unreplaced simultaneous deaths (CN 373).
     private sealed class DestructionReplacementScope(RuleChoiceFrame frame) : IDisposable
@@ -304,15 +304,6 @@ public sealed partial class CoreRuleEngine
             Add("GEAR", source, $"由中娅沙漏（{source}）替换，摧毁沙漏并休眠召回");
         }
         if (declinedOptional) return options;
-        foreach (var grant in MysteriousWeaponRecalls(state with { PlayerZones = zones, CardObjects = cards }, unit))
-        {
-            optionalAvailable = true;
-            if (pool.PowerByTrait.GetValueOrDefault(RuneTrait.Red) <= 0) continue;
-            var index = Array.IndexOf(unit.UntilEndOfTurnEffects.ToArray(), grant.Marker);
-            options.Add(new(new($"PAID_RECALL:{target}:{index}", $"{label}（{target}）：支付1点红色符能，移除伤害并休眠召回", [target]),
-                target, target, "PAID_RECALL", grant.Marker, grant.Context.CardNo, true,
-                RecallMarker: grant.Marker));
-        }
         AddPaidRecallOptions(state, zones, cards, pools, target, player, options, ref optionalAvailable);
         options.AddRange(SourceSacrificeRecallOptions(zones, cards, unit, player));
         var field = ResolveDestroyedSourceBattlefieldObjectId(locations, target, battlefieldId);
@@ -354,7 +345,6 @@ public sealed partial class CoreRuleEngine
         if (option.Kind == "SETT") { ApplySettDestructionOption(zones, cards, pools, player, option, events); return; }
         var target = cards[option.Target];
         var paidRecall = option.PaidRecall is not null;
-        var legacyPaidRecall = option.Kind == "PAID_RECALL" && !paidRecall;
         if (paidRecall) PayActivatedRecall(state, zones, cards, pools, option, events);
         var attachedGear = option.Kind == "ATTACHED_GEAR";
         var effectSource = attachedGear ? option.Target : option.Source;
@@ -385,16 +375,6 @@ public sealed partial class CoreRuleEngine
                 ["playerId"] = player, ["mana"] = 0, ["power"] = option.GenericPowerCost,
                 ["reason"] = BattlefieldDestroyedInBattleRecallEffectId }));
         }
-        if (legacyPaidRecall)
-        {
-            var currentPool = pools.GetValueOrDefault(player, RunePool.Empty);
-            var paidPower = PayPowerCost(currentPool, 0, new Dictionary<string, int> { [RuneTrait.Red] = 1 });
-            pools[player] = paidPower;
-            events.Add(new("COST_PAID", "支付本回合召回替换的红色符能费用", new Dictionary<string, object?> {
-                ["playerId"] = player, ["mana"] = 0, ["power"] = 1,
-                ["powerByTrait"] = new Dictionary<string, int> { [RuneTrait.Red] = 1 },
-                ["reason"] = P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId }));
-        }
         // Nested replacement instructions may already have removed this incarnation.
         if (!cards.TryGetValue(option.Target, out var current) || current.ObjectGeneration != target.ObjectGeneration
             || !IsObjectOnField(zones, option.Target)) return;
@@ -411,7 +391,6 @@ public sealed partial class CoreRuleEngine
         cards[option.Target] = ExhaustForInstruction(zones, cards, current) with { Damage = paidRecall ? current.Damage : 0,
             DamageMarkedByPlayerIds = paidRecall ? current.DamageMarkedByPlayerIds : null, IsExhausted = true, IsAttacking = false, IsDefending = false, ControllerId = player,
             UntilEndOfTurnEffects = option.Kind == "RECALL" ? current.UntilEndOfTurnEffects.Where(e => e != RecallToBaseExhaustedIfDestroyedThisTurnEffectId).ToArray()
-                : legacyPaidRecall ? current.UntilEndOfTurnEffects.Where(e => e != option.RecallMarker).ToArray()
                 : current.UntilEndOfTurnEffects };
         events.Add(new("UNIT_RECALLED_TO_BASE", paidRecall ? "保留伤害并休眠召回" : "移除伤害并休眠召回", new Dictionary<string, object?> {
             ["sourceObjectId"] = paidRecall ? ResolutionResult.VisibleObjectIdForViewer(
@@ -420,7 +399,7 @@ public sealed partial class CoreRuleEngine
             ["targetObjectId"] = option.Target, ["ownerPlayerId"] = current.OwnerId ?? player,
             ["controllerId"] = player, ["destinationZone"] = "BASE", ["isExhausted"] = true, ["damage"] = paidRecall ? current.Damage : 0,
             ["destroyReason"] = destructionReason,
-            ["replacementEffectId"] = paidRecall ? PaidRecallKind : legacyPaidRecall ? P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId
+            ["replacementEffectId"] = paidRecall ? PaidRecallKind
                 : option.Kind is "GEAR" or "ATTACHED_GEAR" ? gearReplacementEffect
                 : option.Kind == "ALTAR" ? BattlefieldDestroyedInBattleRecallEffectId
                 : option.Kind == "LOCAL_RECALL" ? ReplacementKinds.OtherFriendlyLowerPowerUnitHereDestroyedRecallExhausted
