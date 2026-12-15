@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using Microsoft.AspNetCore.SignalR;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -93,7 +94,7 @@ public sealed class RankedMatchClock : BackgroundService
                 {
                     return;
                 }
-                delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
+                delay = NextRestoreDelay(delay);
             }
         }
     }
@@ -105,35 +106,60 @@ public sealed class RankedMatchClock : BackgroundService
         try
         {
             if (initialized) return;
-            // A cold process has no in-memory index. Hydrate only the unfinished ranked rooms once.
             if (store is not null)
             {
+                // Only the initial scan queries the room index. Retries keep individual room IDs.
                 var roomIds = await store.ListUnfinishedRankedRoomIdsAsync(cancellationToken).ConfigureAwait(false);
-                // Seats without a disconnection record share one grace-period origin for this batch.
-                var initialDisconnection = new PlayerConnections.Disconnection(clock.GetUtcNow(), clock.GetTimestamp());
-                foreach (var roomId in roomIds)
-                {
-                    try
-                    {
-                        var match = await sessions.GetOrCreateAsync(roomId, cancellationToken).ConfigureAwait(false);
-                        connections.WatchRoom(match.RoomId, match.Players, limits.DisconnectGrace,
-                            initialDisconnection: initialDisconnection);
-                    }
-                    catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-                    {
-                        logger.LogWarning(exception, "Could not restore ranked room {RoomId} for clock checks", roomId);
-                    }
-                }
-                // A broken saved room is logged and skipped. The successful index query is not repeated.
-                initialized = true;
+                await RestoreRoomsAsync(roomIds, cancellationToken).ConfigureAwait(false);
             }
-            else initialized = true;
+            initialized = true;
         }
         finally
         {
             initializationGate.Release();
         }
     }
+
+    private async Task RestoreRoomsAsync(IReadOnlyList<string> remaining, CancellationToken cancellationToken)
+    {
+        // Keep a common grace-period origin even if a room needs another database read.
+        var initialDisconnection = new PlayerConnections.Disconnection(clock.GetUtcNow(), clock.GetTimestamp());
+        var delay = TimeSpan.FromSeconds(1);
+        while (remaining.Count > 0)
+        {
+            var retryRooms = new List<string>();
+            foreach (var roomId in remaining)
+            {
+                try
+                {
+                    var match = await sessions.GetOrCreateAsync(roomId, cancellationToken).ConfigureAwait(false);
+                    if (match is { Mode: MatchModes.Ranked, Status: MatchStatuses.InProgress, IsUnfinished: true })
+                        connections.WatchRoom(match.RoomId, match.Players, limits.DisconnectGrace,
+                            initialDisconnection: initialDisconnection);
+                }
+                catch (DbException exception) when (exception.IsTransient && !cancellationToken.IsCancellationRequested)
+                {
+                    retryRooms.Add(roomId);
+                    logger.LogWarning(exception, "Could not restore ranked room {RoomId}; retrying in {DelaySeconds} seconds",
+                        roomId, delay.TotalSeconds);
+                }
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogWarning(exception, "Could not restore ranked room {RoomId} for clock checks", roomId);
+                }
+            }
+
+            remaining = retryRooms;
+            if (remaining.Count > 0)
+            {
+                await Task.Delay(delay, clock, cancellationToken).ConfigureAwait(false);
+                delay = NextRestoreDelay(delay);
+            }
+        }
+    }
+
+    private static TimeSpan NextRestoreDelay(TimeSpan delay) =>
+        TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
 
     internal async Task CheckAsync(CancellationToken cancellationToken, bool awaitNotifications = true)
     {
