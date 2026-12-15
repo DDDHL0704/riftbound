@@ -140,7 +140,12 @@ public sealed partial class MatchSession
                     description = $"撤销回到第 {points[request.TargetStep].Target.TurnNumber} 回合的回退";
                 else if (command is not null && !isControl)
                     (description, actorDescription) = DescribeRewindCommand(state, playerId, command, result.Events, description);
-                var target = new RewindTargetDto(step, gameNumber, state.TurnNumber, playerId, description);
+                var target = new RewindTargetDto(step, gameNumber, state.TurnNumber, playerId, description)
+                {
+                    Kind = command is AcceptRewindCommand
+                        ? RewindTargetKinds.UndoRewind
+                        : RewindTargetKinds.Action
+                };
                 points = points.Add(step, new RewindPoint(target, state,
                     !isControl || commandType == CommandTypes.AcceptRewind, actorDescription));
             }

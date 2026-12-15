@@ -64,11 +64,12 @@ internal static class BattleLimitedPrivacyAssertions
             else Assert.Contains(current.CardNo, new[] { "SFD·110/221", "SFD·110a/221" });
             // Exact existing public row. No current private object, source stat,
             // extra context or unknown field inherits the historical allowance.
-            Keys(row, "stackItemId", "controllerId", "sourceObjectId", "sourceVisibility", "effectKind", "cardNo", "targetObjectIds", "damageAmount");
+            Keys(row, "stackItemId", "controllerId", "sourceObjectId", "sourceVisibility", "effectKind", "cardNo", "targetObjectIds", "targetValidity", "damageAmount");
             Assert.Equal(item.StackItemId, row["stackItemId"]!.GetValue<string>()); Assert.Equal(item.ControllerId, row["controllerId"]!.GetValue<string>());
             Assert.Equal(item.SourceObjectId, row["sourceObjectId"]!.GetValue<string>()); Assert.Equal("VISIBLE", row["sourceVisibility"]!.GetValue<string>());
             Assert.Equal(item.EffectKind, row["effectKind"]!.GetValue<string>()); Assert.Equal(item.CardNo, row["cardNo"]!.GetValue<string>());
-            Assert.Empty(row["targetObjectIds"]!.AsArray()); Assert.Equal(0, row["damageAmount"]!.GetValue<int>());
+            Assert.Empty(row["targetObjectIds"]!.AsArray()); Assert.Empty(row["targetValidity"]!.AsArray());
+            Assert.Equal(0, row["damageAmount"]!.GetValue<int>());
             Assert.False(snapshot["players"]![privateOwner]!["objects"]!.AsObject().ContainsKey(item.SourceObjectId));
             row["sourceObjectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
         }

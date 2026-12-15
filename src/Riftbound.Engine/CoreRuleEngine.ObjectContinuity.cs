@@ -136,6 +136,17 @@ public sealed partial class CoreRuleEngine
                 ? id : string.Empty).ToArray() };
     }
 
+    internal static IReadOnlyList<bool> CurrentTargetValidity(MatchState state, StackItemState item)
+    {
+        var effective = MaskTargetsFromPreviousGenerations(state, item);
+        if (CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior))
+            effective = MaskTargetsNoLongerLegal(state, effective, behavior);
+
+        return item.TargetObjectIds.Select((objectId, index) =>
+            !string.IsNullOrWhiteSpace(objectId)
+            && string.Equals(effective.TargetObjectIds[index], objectId, StringComparison.Ordinal)).ToArray();
+    }
+
     private static bool IsLegalChosenCardTarget(MatchState state, string playerId, string objectId, int index,
         IReadOnlyList<string> targets, string scope, CardBehaviorDefinition behavior, bool allowUnavailableReference = false)
         => !string.IsNullOrWhiteSpace(objectId)

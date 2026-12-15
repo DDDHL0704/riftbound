@@ -239,7 +239,15 @@ export type RankedClock = {
 };
 
 /** Mirrors RewindTargetDto: `step` is the room event sequence of that command's first event. */
-export type RewindTarget = { step: number; gameNumber: number; turnNumber: number; playerId: string; description: string };
+export type RewindTarget = {
+  step: number;
+  gameNumber: number;
+  turnNumber: number;
+  playerId: string;
+  description: string;
+  /** ACTION, or UNDO_REWIND for taking back the last accepted rewind (see game/rewind.ts). */
+  kind?: string;
+};
 /** Mirrors RewindRequestDto. */
 export type RewindRequest = { requestStep: number; requesterPlayerId: string; targetStep: number };
 /** Mirrors RewindCandidateDto: REQUEST_REWIND, or ACCEPT/REJECT/CANCEL_REWIND for a pending request. */
