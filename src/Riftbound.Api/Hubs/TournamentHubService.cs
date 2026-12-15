@@ -19,7 +19,7 @@ public sealed class TournamentHubService(
 {
     private static readonly TimeSpan ArrivalLimit = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ConstructedPreparationLimit = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan DisconnectGrace = TimeSpan.FromMinutes(2);
+    internal static readonly TimeSpan DisconnectGrace = TimeSpan.FromMinutes(2);
 
     public async Task<TournamentState> StartAsync(Guid id, string handle, Func<bool> authenticated, CancellationToken cancellationToken)
     {
@@ -179,8 +179,7 @@ public sealed class TournamentHubService(
         if (room.RoomId != lockedRoomId)
             throw new MatchSessionException(ErrorCodes.MatchNotFound, "该赛事房间不可加入。");
         var match = (MatchSession)await rooms.OpenConstructedAsync(request.TournamentId, room.PairingId, room.Attempt, cancellationToken);
-        if (DeadlineDecision(room, match.TournamentProgress()) is not null)
-            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事期限已过，等待服务端结算。");
+        RequireEntryBeforeDeadline(room, match.TournamentProgress(), handle);
         var claimed = await rooms.ClaimAsync(request.TournamentId, room.PairingId, room.Attempt, handle, cancellationToken);
         return (claimed.Session, claimed.Seat, room);
     }
@@ -198,14 +197,21 @@ public sealed class TournamentHubService(
         return updated == room ? null : await tournaments.SaveRoomAsync(id, updated, CancellationToken.None, room);
     }
 
-    internal async ValueTask<TournamentRoom> RequireReconnectAsync(MatchSession match, bool first, CancellationToken cancellationToken)
+    internal async ValueTask<TournamentRoom> RequireReconnectAsync(MatchSession match, string handle, CancellationToken cancellationToken)
     {
         var (room, progress) = await PendingRoomForAsync(match, cancellationToken);
-        if ((first ? room.FirstEnteredAt : room.SecondEnteredAt) is null)
+        if ((handle == progress.Players[0] ? room.FirstEnteredAt : room.SecondEnteredAt) is null)
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面领取席位。");
-        if (DeadlineDecision(room, progress) is not null)
-            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事期限已过，等待服务端结算。");
+        RequireEntryBeforeDeadline(room, progress, handle);
         return room;
+    }
+
+    private void RequireEntryBeforeDeadline(TournamentRoom room, TournamentRoomProgress progress, string handle)
+    {
+        var observed = WithDisconnectDeadlines(room, progress);
+        var ownDeadline = handle == progress.Players[0] ? observed.FirstDisconnectDeadline : observed.SecondDisconnectDeadline;
+        if (ownDeadline <= clock.GetUtcNow() || DeadlineDecision(observed, progress) is not null)
+            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事期限已过，等待服务端结算。");
     }
 
     internal async ValueTask RequirePlayableAsync(MatchSession match, string connectionId, CancellationToken cancellationToken)
@@ -214,7 +220,7 @@ public sealed class TournamentHubService(
         var (room, progress) = await PendingRoomForAsync(match, cancellationToken);
         if (room.FirstEnteredAt is null || room.SecondEnteredAt is null || !connections.IsConnectionInRoom(connectionId, room.RoomId))
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面进房并等待双方到场。");
-        if (DeadlineDecision(room, progress) is not null)
+        if (DeadlineDecision(WithDisconnectDeadlines(room, progress), progress) is not null)
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事期限已过，等待服务端结算。");
     }
 
@@ -344,7 +350,6 @@ public sealed class TournamentHubService(
                 room.FirstEnteredAt is null && room.SecondEnteredAt is null);
         }
 
-        room = WithDisconnectDeadlines(room, progress);
         var firstExpired = room.FirstDisconnectDeadline <= now;
         var secondExpired = room.SecondDisconnectDeadline <= now;
         if (firstExpired || secondExpired)
@@ -376,15 +381,18 @@ public sealed class TournamentHubService(
 
     private TournamentRoom WithDisconnectDeadlines(TournamentRoom room, TournamentRoomProgress progress)
     {
-        if (room.FirstEnteredAt is null || room.SecondEnteredAt is null) return room;
+        var first = room.FirstEnteredAt is not null;
+        var second = room.SecondEnteredAt is not null;
+        if (!first && !second) return room;
+        var arrived = first && second ? progress.Players : [progress.Players[first ? 0 : 1]];
         // After a cold start both seats get the same observation time. Otherwise
         // the order in which we inspect the seats could decide a double disconnect.
         var startup = new PlayerConnections.Disconnection(clock.GetUtcNow(), clock.GetTimestamp());
-        var absent = connections.WatchRoom(room.RoomId, progress.Players, DisconnectGrace, initialDisconnection: startup).Absent;
+        var absent = connections.WatchRoom(room.RoomId, arrived, DisconnectGrace, initialDisconnection: startup).Absent;
         return room with
         {
-            FirstDisconnectDeadline = Deadline(progress.Players[0], room.FirstDisconnectDeadline),
-            SecondDisconnectDeadline = Deadline(progress.Players[1], room.SecondDisconnectDeadline)
+            FirstDisconnectDeadline = first ? Deadline(progress.Players[0], room.FirstDisconnectDeadline) : null,
+            SecondDisconnectDeadline = second ? Deadline(progress.Players[1], room.SecondDisconnectDeadline) : null
         };
 
         DateTimeOffset? Deadline(string player, DateTimeOffset? saved)

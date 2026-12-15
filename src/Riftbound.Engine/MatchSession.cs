@@ -6387,10 +6387,13 @@ public sealed partial class MatchSession : IMatchSession
         }
     }
 
-    public async ValueTask<PlayerSessionDto> ReconnectPlayerAsync(
-        string playerId,
-        string reconnectToken,
-        CancellationToken cancellationToken)
+    public ValueTask<PlayerSessionDto> ReconnectPlayerAsync(
+        string playerId, string reconnectToken, CancellationToken cancellationToken) =>
+        ReconnectPlayerAsync(playerId, reconnectToken, cancellationToken, beforeRotation: null);
+
+    internal async ValueTask<PlayerSessionDto> ReconnectPlayerAsync(
+        string playerId, string reconnectToken, CancellationToken cancellationToken,
+        Func<IMatchSession, CancellationToken, ValueTask>? beforeRotation)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         var normalizedToken = reconnectToken?.Trim() ?? string.Empty;
@@ -6424,6 +6427,7 @@ public sealed partial class MatchSession : IMatchSession
             throw new MatchSessionException(ErrorCodes.InvalidReconnectToken, "重连令牌无效。");
         }
 
+        if (beforeRotation is not null) await beforeRotation(this, cancellationToken).ConfigureAwait(false);
         return await RotateVerifiedReconnectTokenAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false);
     }
 
