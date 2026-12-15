@@ -479,6 +479,7 @@ public sealed partial class GameHub(
             return new(false, null, ErrorCodes.AuthenticationRequired, "请先登录。");
         if (issueReports is null)
             return new(false, null, ErrorCodes.UnsupportedCommand, "问题反馈未配置。");
+        using var roomOperation = await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId);
         if (string.IsNullOrWhiteSpace(clientReportId))
             return new(false, null, ErrorCodes.InvalidPayload, "反馈编号不能为空。");
         var previousReport = await issueReports.FindByClientIdAsync(reporter, clientReportId, Context.ConnectionAborted);
