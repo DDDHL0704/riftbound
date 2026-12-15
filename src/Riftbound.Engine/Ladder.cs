@@ -92,10 +92,19 @@ public sealed record LadderStanding(string Season, string PlayerId, int Rating, 
         new(Rank!.Value, PlayerId, Rating, LadderRules.Tier(Rating, Rank), Wins, Losses, AvatarCardNo);
 }
 
+public sealed record PlayerProfileDataRecord(PlayerMatchStatsRecord MatchStats, LadderStanding Standing);
+
 public interface ILadderStore
 {
     // Closed season standings remain queryable by season, including their final rank and tier.
     ValueTask<LadderStanding> GetStandingAsync(string season, string playerId, CancellationToken cancellationToken);
+    async ValueTask<PlayerProfileDataRecord> GetPlayerProfileDataAsync(string season, string playerId,
+        IMatchResultStore matchResults, CancellationToken cancellationToken)
+    {
+        var stats = await matchResults.GetPlayerMatchStatsAsync(playerId, cancellationToken).ConfigureAwait(false);
+        var standing = await GetStandingAsync(season, playerId, cancellationToken).ConfigureAwait(false);
+        return new(stats, standing);
+    }
     ValueTask<IReadOnlyDictionary<string, LadderStanding>> GetStandingsAsync(
         string season, IReadOnlyList<string> playerIds, CancellationToken cancellationToken);
     ValueTask<LadderDto> GetLadderAsync(LadderSeasonDto season, int limit, string? playerId, CancellationToken cancellationToken);

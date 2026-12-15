@@ -95,6 +95,38 @@ public sealed partial class PostgresMatchResultStore
         return await FindStandingAsync(connection, null, season, playerId, cancellationToken).ConfigureAwait(false);
     }
 
+    public async ValueTask<PlayerProfileDataRecord> GetPlayerProfileDataAsync(string season, string playerId,
+        IMatchResultStore matchResults, CancellationToken cancellationToken)
+    {
+        playerId = NormalizeRequired(playerId, nameof(playerId));
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
+            .ConfigureAwait(false);
+
+        await using var command = new NpgsqlCommand("""
+            select count(*)::int, count(*) filter (where p.won)::int
+            from match_result_players p
+            join match_results r on r.match_id=p.match_id
+            where p.player_id=@player and r.voided=false;
+            """, connection, transaction);
+        command.Parameters.AddWithValue("player", playerId);
+        int totalMatches;
+        int wins;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            totalMatches = reader.GetInt32(0);
+            wins = reader.GetInt32(1);
+        }
+
+        var stats = new PlayerMatchStatsRecord(playerId, totalMatches, wins, totalMatches - wins,
+            totalMatches == 0 ? 0 : (double)wins / totalMatches);
+        var standing = await FindStandingAsync(connection, transaction, season, playerId, cancellationToken)
+            .ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new(stats, standing);
+    }
+
     public async ValueTask<LadderDto> GetLadderAsync(LadderSeasonDto season, int limit, string? playerId,
         CancellationToken cancellationToken)
     {
