@@ -227,9 +227,9 @@ public sealed class AntiCheatRateLimiterTests
     public void PublicHttpLimiterReturnsLeasesAtTheConfiguredPerIpThreshold()
     {
         var settings = Settings(publicRequestsPerMinute: 2);
-        var windows = new PublicHttpRateLimitWindowTracker(new RateLimitClock());
+        var clock = new RateLimitClock();
         var options = new RateLimiterOptions();
-        AntiCheatHttpRateLimiting.Configure(options, settings, windows);
+        AntiCheatHttpRateLimiting.Configure(options, settings, clock);
         using var limiter = options.GlobalLimiter!;
         var firstIp = new DefaultHttpContext();
         firstIp.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.1");
@@ -244,9 +244,8 @@ public sealed class AntiCheatRateLimiterTests
         Assert.True(limiter.AttemptAcquire(otherIp).IsAcquired);
 
         var hubSettings = Settings(hubConnectionsPerMinute: 1, publicRequestsPerMinute: 2);
-        var hubWindows = new PublicHttpRateLimitWindowTracker(TimeProvider.System);
         var hubOptions = new RateLimiterOptions();
-        AntiCheatHttpRateLimiting.Configure(hubOptions, hubSettings, hubWindows);
+        AntiCheatHttpRateLimiting.Configure(hubOptions, hubSettings, clock);
         using var hubLimiter = hubOptions.GlobalLimiter!;
         var negotiate = new DefaultHttpContext();
         negotiate.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.7");
@@ -275,12 +274,12 @@ public sealed class AntiCheatRateLimiterTests
     }
 
     [Fact]
-    public async Task PublicHttpLimiterReplenishesAtTheConfiguredWindowBoundary()
+    public void PublicHttpLimiterReplenishesAtTheConfiguredWindowBoundary()
     {
         var settings = Settings(publicRequestsPerMinute: 1, publicRequestWindow: TimeSpan.FromMilliseconds(100));
-        var windows = new PublicHttpRateLimitWindowTracker(TimeProvider.System);
+        var clock = new RateLimitClock();
         var options = new RateLimiterOptions();
-        AntiCheatHttpRateLimiting.Configure(options, settings, windows);
+        AntiCheatHttpRateLimiting.Configure(options, settings, clock);
         using var limiter = options.GlobalLimiter!;
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.3");
@@ -288,7 +287,12 @@ public sealed class AntiCheatRateLimiterTests
 
         Assert.True(limiter.AttemptAcquire(context).IsAcquired);
         Assert.False(limiter.AttemptAcquire(context).IsAcquired);
-        await Task.Delay(TimeSpan.FromMilliseconds(250));
+        clock.Advance(TimeSpan.FromMilliseconds(99));
+        using var lastLease = limiter.AttemptAcquire(context);
+        Assert.False(lastLease.IsAcquired);
+        Assert.True(lastLease.TryGetMetadata(MetadataName.RetryAfter, out var remaining));
+        Assert.Equal(TimeSpan.FromMilliseconds(1), remaining);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
         Assert.True(limiter.AttemptAcquire(context).IsAcquired);
     }
 
@@ -350,19 +354,20 @@ public sealed class AntiCheatRateLimiterTests
         var clock = new RateLimitClock();
         var limiter = CreateLimiter(clock);
         using var services = new ServiceCollection().AddSingleton(limiter).BuildServiceProvider();
-        var windows = new PublicHttpRateLimitWindowTracker(clock);
         var context = new DefaultHttpContext { RequestServices = services };
         context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.10");
         context.Request.Path = "/ladder";
         context.Response.Body = new MemoryStream();
         var options = new RateLimiterOptions();
-        AntiCheatHttpRateLimiting.Configure(options, Settings(publicRequestsPerMinute: 2), windows);
+        AntiCheatHttpRateLimiting.Configure(options, Settings(publicRequestsPerMinute: 2), clock);
         using var partitionedLimiter = options.GlobalLimiter!;
         Assert.True(partitionedLimiter.AttemptAcquire(context).IsAcquired);
         Assert.True(partitionedLimiter.AttemptAcquire(context).IsAcquired);
+        clock.Advance(TimeSpan.FromMilliseconds(59_500));
         using var failedLease = partitionedLimiter.AttemptAcquire(context);
         Assert.False(failedLease.IsAcquired);
-        clock.Advance(TimeSpan.FromMilliseconds(49_500));
+        // The response can cross the boundary after admission has made its decision.
+        clock.Advance(TimeSpan.FromMilliseconds(500));
         var rejection = new OnRejectedContext
         {
             HttpContext = context,
@@ -371,11 +376,11 @@ public sealed class AntiCheatRateLimiterTests
 
         await options.OnRejected!(rejection, default);
 
-        Assert.Equal("11", context.Response.Headers.RetryAfter);
+        Assert.Equal("1", context.Response.Headers.RetryAfter);
         context.Response.Body.Position = 0;
         using var body = await System.Text.Json.JsonDocument.ParseAsync(context.Response.Body);
         Assert.Equal(ErrorCodes.RateLimited, body.RootElement.GetProperty("code").GetString());
-        Assert.Equal(11, body.RootElement.GetProperty("retryAfterSeconds").GetInt32());
+        Assert.Equal(1, body.RootElement.GetProperty("retryAfterSeconds").GetInt32());
     }
 
     [Fact]
@@ -476,14 +481,12 @@ public sealed class AntiCheatRateLimiterTests
         var settings = Settings(hubConnectionsPerMinute: hubConnectionsPerMinute,
             hubMethodsPerSecond: hubMethodsPerSecond, hubMethodsPerTenSeconds: hubMethodsPerTenSeconds);
         var clock = rateLimitClock ?? TimeProvider.System;
-        var windows = new PublicHttpRateLimitWindowTracker(clock);
         builder.Services.AddSingleton(settings);
-        builder.Services.AddSingleton(windows);
         builder.Services.AddSingleton(new InMemoryAntiCheatRateLimiter(clock, settings,
             NullLogger<InMemoryAntiCheatRateLimiter>.Instance));
         builder.Services.AddSingleton<IMatchSessionRegistry>(new InMemoryMatchSessionRegistry(
             new PlaceholderRuleEngine(), NoopMatchJournal.Instance));
-        builder.Services.AddRateLimiter(options => AntiCheatHttpRateLimiting.Configure(options, settings, windows));
+        builder.Services.AddRateLimiter(options => AntiCheatHttpRateLimiting.Configure(options, settings, clock));
         builder.Services.AddSignalR().AddHubOptions<GameHub>(options => options.AddFilter<AntiCheatHubFilter>());
 
         var app = builder.Build();

@@ -52,13 +52,11 @@ builder.Services.AddCors(options =>
 
 var signalR = builder.Services.AddSignalR();
 var antiCheatRateLimitSettings = AntiCheatRateLimitSettings.From(builder.Configuration);
-var publicHttpRateLimitWindows = new PublicHttpRateLimitWindowTracker(TimeProvider.System);
 builder.Services.AddSingleton(antiCheatRateLimitSettings);
-builder.Services.AddSingleton(publicHttpRateLimitWindows);
 builder.Services.AddSingleton<InMemoryAntiCheatRateLimiter>();
 builder.Services.AddHostedService<AntiCheatRateLimitCleanupService>();
 builder.Services.AddRateLimiter(options => AntiCheatHttpRateLimiting.Configure(
-    options, antiCheatRateLimitSettings, publicHttpRateLimitWindows));
+    options, antiCheatRateLimitSettings, TimeProvider.System));
 signalR.AddHubOptions<GameHub>(options => options.AddFilter<AntiCheatHubFilter>());
 var redisBackplaneConnectionString = RiftboundOperationalStatus.ResolveRedisBackplaneConnectionString(builder.Configuration);
 var redisBackplaneEnabled = !string.IsNullOrWhiteSpace(redisBackplaneConnectionString);
