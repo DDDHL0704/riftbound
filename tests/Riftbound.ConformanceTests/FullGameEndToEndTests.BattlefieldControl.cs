@@ -8,6 +8,18 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class FullGameEndToEndTests
 {
+    [Fact]
+    public async Task NoRewindColdRecoveryPreservesBothEventHistoriesAndContinuesPlaying()
+    {
+        var game = await BattlefieldOpening.Start("cold-history-registry", "OGN·276/298", "OGN·294/298");
+        await game.PlayUnitToBase();
+        await game.RestoreFromJournal();
+
+        await game.Round();
+        await game.PlayUnitToBase();
+        Assert.Equal(MatchPhases.Main, game.State.Phase);
+    }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, true)]
@@ -139,13 +151,31 @@ public sealed partial class FullGameEndToEndTests
             Assert.Empty(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands,
                 frame.Events, views, frame.AuthoritativeState, frame.CurrentTick));
             Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default));
-            var restored = MatchSession.Restore(frame, engine, journal);
+            var restored = await new InMemoryMatchSessionRegistry(engine, journal,
+                new SingleFrameRecoveryStore(frame)).GetOrCreateAsync(session.RoomId, default);
             foreach (var player in State.Seats.Keys)
             {
+                long afterStep = 0;
+                EventHistoryPageDto originalPage;
+                do
+                {
+                    originalPage = await session.ReadEventHistoryAsync(player, afterStep, 7, default);
+                    var restoredPage = await restored.ReadEventHistoryAsync(player, afterStep, 7, default);
+                    Assert.NotEmpty(originalPage.Batches);
+                    Assert.Equal(JsonSerializer.Serialize(originalPage), JsonSerializer.Serialize(restoredPage));
+                    afterStep = originalPage.NextAfterStep ?? afterStep;
+                } while (originalPage.NextAfterStep is not null);
                 Assert.Equal(JsonSerializer.Serialize(session.PromptFor(player)),
                     JsonSerializer.Serialize(restored.PromptFor(player)));
             }
-            session = restored;
+            session = Assert.IsType<MatchSession>(restored);
+        }
+
+        private sealed class SingleFrameRecoveryStore(MatchRecoveryFrame frame) : IMatchRecoveryStore
+        {
+            public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken) =>
+                ValueTask.FromResult<MatchRecoveryFrame?>(string.Equals(roomId, frame.RoomId, StringComparison.Ordinal)
+                    ? frame : null);
         }
 
         public async Task Act(string player, GameCommand command, bool verifyColdRetry = false)
