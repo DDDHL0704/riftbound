@@ -141,11 +141,13 @@ public sealed class TournamentHubService(
             standing.EntryId, state.Entries.Single(candidate => candidate.Id == standing.EntryId).Handle,
             standing.Place, standing.Points, standing.OpponentsMatchWinRate, standing.GameWinRate,
             standing.OpponentsGameWinRate)).ToArray();
+        var entrants = state.Entries.Where(candidate => candidate.WithdrawnAt is null)
+            .Select(candidate => candidate.Handle).ToArray();
         return new(Summary(state), pairings, standings, state.Organizer == handle, entry is { WithdrawnAt: null },
             state.Status == TournamentStatus.Registration
                 && state.Organizer == handle
-                && state.Entries.Count(candidate => candidate.WithdrawnAt is null) >= 4,
-            target);
+                && entrants.Length >= 4,
+            target, entrants);
     }
 
     internal async ValueTask<TournamentRoom> ResolveTargetAsync(TournamentMatchTargetRequest request, string handle,
