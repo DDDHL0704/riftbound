@@ -75,6 +75,7 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
     private readonly Dictionary<string, FailureBucket> loginByAccount = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FailureBucket> loginByIp = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegistrationBucket> registrationsByIp = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HttpFixedWindowRateLimiter> hubAdmissionsByIp = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HubConnectionBucket> methodsByConnection = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> lastLogByKey = new(StringComparer.Ordinal);
     private long lastCleanup;
@@ -191,6 +192,21 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
         }
     }
 
+    internal int HubConnectionRetryAfterSeconds(string ip)
+    {
+        lock (gate)
+        {
+            CleanupIfDue(clock.GetTimestamp());
+            if (!hubAdmissionsByIp.TryGetValue(ip, out var limiter))
+                hubAdmissionsByIp.Add(ip, limiter = new(settings.HubConnectionsPerMinute, settings.HubConnectionWindow, clock));
+            using var lease = limiter.AttemptAcquire(1);
+            if (lease.IsAcquired) return 0;
+            lease.TryGetMetadata(MetadataName.RetryAfter, out var remaining);
+            LogLimited("hub-connect", ip, "IP");
+            return Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+        }
+    }
+
     internal void RemoveConnection(string connectionId)
     {
         lock (gate) methodsByConnection.Remove(connectionId);
@@ -259,6 +275,14 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
             Prune(pair.Value.Daily, settings.RegistrationDay, now);
             if (pair.Value.Hourly.Count == 0 && pair.Value.Daily.Count == 0 && pair.Value.Pending == 0)
                 registrationsByIp.Remove(pair.Key);
+        }
+        foreach (var pair in hubAdmissionsByIp.ToArray())
+        {
+            if (pair.Value.IdleDuration is not null)
+            {
+                hubAdmissionsByIp.Remove(pair.Key);
+                pair.Value.Dispose();
+            }
         }
         foreach (var pair in methodsByConnection.ToArray())
         {
@@ -339,7 +363,14 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
         return await next(invocation).ConfigureAwait(false);
     }
 
-    public Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next) => next(context);
+    public Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
+    {
+        // SignalR may negotiate again when an earlier transport never reached the Hub handshake.
+        var ip = ClientIp(context.Context.GetHttpContext()?.Connection.RemoteIpAddress);
+        var retryAfter = limits.HubConnectionRetryAfterSeconds(ip);
+        if (retryAfter > 0) throw RateLimited(retryAfter);
+        return next(context);
+    }
 
     public async Task OnDisconnectedAsync(HubLifetimeContext context, Exception? exception,
         Func<HubLifetimeContext, Exception?, Task> next)
@@ -441,19 +472,20 @@ public static class AntiCheatHttpRateLimiting
 {
     private const string SignalRPath = "/hubs/game";
     private const string PublicHttpPartition = "http-public";
-    private const string HubConnectionPartition = "hub-connect";
+    private const string HubHandshakePartition = "hub-handshake";
 
     public static void Configure(RateLimiterOptions options, AntiCheatRateLimitSettings settings,
         TimeProvider clock)
     {
+        // Protect the HTTP endpoints separately and allow retries across SignalR's three transports.
+        var handshakeLimit = (int)Math.Min(int.MaxValue, 3L * settings.HubConnectionsPerMinute);
         options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         {
             var ip = AntiCheatHubFilter.ClientIp(context.Connection.RemoteIpAddress);
             if (IsHubConnectionRequest(context))
             {
-                // Negotiation and WebSocket upgrade share this IP partition so transport changes do not bypass the cap.
-                return RateLimitPartition.Get(PartitionKey(HubConnectionPartition, ip), _ =>
-                    new HttpFixedWindowRateLimiter(settings.HubConnectionsPerMinute, settings.HubConnectionWindow, clock));
+                return RateLimitPartition.Get(PartitionKey(HubHandshakePartition, ip), _ =>
+                    new HttpFixedWindowRateLimiter(handshakeLimit, settings.HubConnectionWindow, clock));
             }
 
             if (context.Request.Path.StartsWithSegments(SignalRPath))
@@ -466,7 +498,7 @@ public static class AntiCheatHttpRateLimiting
         {
             var ip = AntiCheatHubFilter.ClientIp(context.HttpContext.Connection.RemoteIpAddress);
             var hubConnection = IsHubConnectionRequest(context.HttpContext);
-            var partition = hubConnection ? HubConnectionPartition : PublicHttpPartition;
+            var partition = hubConnection ? HubHandshakePartition : PublicHttpPartition;
             var window = hubConnection ? settings.HubConnectionWindow : settings.PublicRequestWindow;
             context.HttpContext.RequestServices.GetRequiredService<InMemoryAntiCheatRateLimiter>()
                 .LogLimited(partition, ip, "IP");
@@ -494,7 +526,6 @@ public static class AntiCheatHttpRateLimiting
         && string.Equals(context.Request.Headers.Upgrade, "websocket", StringComparison.OrdinalIgnoreCase)
         && context.Request.Headers.Connection.ToString().Split(',').Any(value =>
             string.Equals(value.Trim(), "Upgrade", StringComparison.OrdinalIgnoreCase))
-        // A negotiated SignalR WebSocket already consumed one permit at /negotiate.
-        // Direct WebSocket connections have no id and consume their own permit here.
+        // The negotiation already counted this transport's HTTP handshake.
         && !context.Request.Query.ContainsKey("id");
 }
