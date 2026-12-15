@@ -83,7 +83,11 @@ internal static class TournamentPairingRules
             var candidates = Enumerable.Range(0, ranked.Length).Reverse().ToArray();
             var firstByes = candidates.Where(index => !hadBye.Contains(ranked[index].EntryId)).ToArray();
             byeIndex = (firstByes.Length > 0 ? firstByes : candidates)
-                .MinBy(index => Solve(available ^ (1 << index)).Repeats);
+                .MinBy(index =>
+                {
+                    var solution = Solve(available ^ (1 << index));
+                    return (solution.Repeats, solution.PointGap);
+                });
             available ^= 1 << byeIndex;
         }
 

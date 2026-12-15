@@ -92,6 +92,33 @@ internal static class TournamentStoreSqlAcceptance
             Require(await reopened.FindActiveTournamentAsync(renamed, default) is null
                 && (await reopened.ListAsync(TournamentStatus.Finished, default)).Any(state => state.Id == first),
                 "Finishing did not release membership or list the tournament.");
+
+            var withdrawal = (await recoveredService.CreateAsync(renamedOrganizer, settings, default)).Id;
+            tournamentIds.Add(withdrawal);
+            foreach (var handle in new[] { renamed, handles[2], handles[3], handles[4] })
+                await recoveredService.RegisterAsync(withdrawal, handle, null, default);
+            var started = await recoveredService.StartAsync(withdrawal, renamedOrganizer, default);
+            var withdrawnPair = started.Pairings[0];
+            var remainingPair = started.Pairings[1];
+            var dropped = started.Entries.Single(entry => entry.Id == withdrawnPair.FirstEntryId);
+            await recoveredService.WithdrawAsync(withdrawal, dropped.Handle, default);
+            var committed = (await postgres.FindAsync(withdrawal, default))!;
+            var forfeit = committed.Results.Single();
+            Require(committed.Version == started.Version + 1 && forfeit.PairingId == withdrawnPair.Id
+                && forfeit.Decision == new TournamentDecision(TournamentOutcome.Win, withdrawnPair.SecondEntryId,
+                    TournamentResultReason.Withdrawal) && forfeit is { FirstPoints: 0, SecondPoints: 3 }
+                && committed.Entries.Single(entry => entry.Id == dropped.Id).WithdrawnAt == forfeit.RecordedAt
+                && await postgres.FindActiveTournamentAsync(dropped.Handle, default) is null,
+                "Withdrawal must commit the dropped entry and its opponent's win together.");
+            await recoveredService.RecordResultAsync(withdrawal, remainingPair.Id,
+                new(TournamentOutcome.Win, remainingPair.FirstEntryId, FirstGameWins: 1), default);
+            var following = (await postgres.FindAsync(withdrawal, default))!;
+            var nextPairs = following.Pairings.Where(pair => pair.Id.Round == 2).ToArray();
+            Require(following.CurrentRound == 2 && following.Rounds[0].FinishedAt is not null
+                && nextPairs.All(pair => !pair.Contains(dropped.Id))
+                && nextPairs.Any(pair => pair.Contains(withdrawnPair.SecondEntryId!.Value)),
+                "Round one did not finish and advance after a player withdrew.");
+
             Directory.CreateDirectory(output);
             await File.WriteAllTextAsync(Path.Combine(output, "tournament-store.json"), JsonSerializer.Serialize(new
             {

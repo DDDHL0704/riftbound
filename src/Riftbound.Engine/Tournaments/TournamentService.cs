@@ -97,9 +97,21 @@ public sealed class TournamentService(
                 throw new TournamentException(TournamentError.InvalidRound, "比赛已结束。");
             var entry = state.Entries.LastOrDefault(item => item.Handle == handle)
                 ?? throw new TournamentException(TournamentError.InvalidInput, "你尚未报名此比赛。");
-            return entry.WithdrawnAt is null
-                ? state with { Entries = state.Entries.Replace(entry, entry with { WithdrawnAt = clock.GetUtcNow() }) }
-                : state;
+            if (entry.WithdrawnAt is not null) return state;
+
+            var now = clock.GetUtcNow();
+            var pairing = state.Status == TournamentStatus.Running
+                ? state.Pairings.SingleOrDefault(pair => pair.Id.Round == state.CurrentRound && pair.Contains(entry.Id)
+                    && state.Results.All(result => result.PairingId != pair.Id))
+                : null;
+            if (pairing is not null)
+            {
+                var opponent = pairing.FirstEntryId == entry.Id ? pairing.SecondEntryId : pairing.FirstEntryId;
+                return TournamentRounds.Record(state, pairing.Id,
+                    new(TournamentOutcome.Win, opponent, TournamentResultReason.Withdrawal), now);
+            }
+
+            return state with { Entries = state.Entries.Replace(entry, entry with { WithdrawnAt = now }) };
         }, cancellationToken);
     }
 
