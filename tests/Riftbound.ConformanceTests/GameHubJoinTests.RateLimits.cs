@@ -165,6 +165,42 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task RepeatedRoomAndQueueExitsReturnWithoutAcquiringLocksOrSendingUpdates()
+    {
+        const string roomId = "EXIT-NO-OP";
+        const string connectionId = "alice-connection";
+        var clock = new RateLimitTestClock();
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var connections = new PlayerConnections();
+        connections.Register(connectionId, "alice");
+        var clients = new RecordingHubClients();
+        var groups = new RecordingGroupManager();
+        var hub = CreateHub(clients, groups, connectionId, registry,
+            matchmakingQueue: new InMemoryMatchmakingQueue(registry),
+            rankedQueue: new RankedMatchmakingQueue(registry, new InMemoryMatchResultStore(), clock),
+            playerConnections: connections, authenticatedHandle: "alice");
+        var deck = await QueueDeckAsync();
+        Assert.Equal(MatchmakingStates.Queued, (await hub.EnqueueMatchmaking("alice", deck)).State);
+        Assert.Equal(MatchmakingStates.Cancelled, (await hub.CancelMatchmaking("alice")).State);
+        Assert.Equal(MatchmakingStates.Queued, (await hub.EnqueueRankedMatchmaking("alice", deck)).State);
+        Assert.Equal(MatchmakingStates.Cancelled, (await hub.CancelRankedMatchmaking("alice")).State);
+        await hub.JoinRoom(roomId, "alice");
+        Assert.True(connections.LeaveRoom(connectionId, roomId));
+        var sent = clients.CallerClient.MatchmakingMessages.Count;
+        var groupRemovals = groups.Removed.Count;
+
+        using var account = await registry.AccountOperations.BeginAsync(default, "alice");
+        using var room = await registry.RoomOperations.BeginAsync(default, roomId);
+        Assert.Equal(MatchmakingStates.Idle, (await hub.CancelMatchmaking("alice").WaitAsync(TimeSpan.FromSeconds(5))).State);
+        Assert.Equal(MatchmakingStates.Idle, (await hub.CancelRankedMatchmaking("alice").WaitAsync(TimeSpan.FromSeconds(5))).State);
+        await hub.LeaveRoom().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(sent, clients.CallerClient.MatchmakingMessages.Count);
+        Assert.Equal(groupRemovals, groups.Removed.Count);
+        Assert.Empty(clients.GroupClient.RoomClosedMessages);
+    }
+
+    [Fact]
     public async Task SigningOutOneTabKeepsAnotherTabsQueueEntryAndItCanStillMatch()
     {
         var clock = new RateLimitTestClock();

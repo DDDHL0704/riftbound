@@ -918,12 +918,14 @@ public sealed partial class GameHub(
     public async Task LeaveRoom()
     {
         if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined) || joined is not RoomMembership room
-            || !IsCurrentConnectionAuthenticated(out var playerId) || playerId != room.PlayerId)
+            || !IsCurrentConnectionAuthenticated(out var playerId) || playerId != room.PlayerId
+            || playerConnections?.IsConnectionInRoom(Context.ConnectionId, room.RoomId) == false)
             return;
 
         try
         {
             using var roomOperation = await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, room.RoomId);
+            if (playerConnections?.IsConnectionInRoom(Context.ConnectionId, room.RoomId) == false) return;
             await LeavePreviousRoomAsync(room.RoomId, playerId);
         }
         catch (Exception exception) when (exception is MatchSessionException or ArgumentException
@@ -1316,7 +1318,7 @@ public sealed partial class GameHub(
             return RejectedMatchmakingStatus(normalizedPlayerId, queueResult.ErrorCode!, queueResult.Message!);
 
         // If pairing won the account lock, its notification still needs this group.
-        if (queueResult.State == MatchmakingStates.Matched)
+        if (queueResult.State is MatchmakingStates.Matched or MatchmakingStates.Idle)
             return MatchmakingStatusFor(queueResult, normalizedPlayerId);
 
         await Groups.RemoveFromGroupAsync(
