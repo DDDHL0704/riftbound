@@ -22,7 +22,7 @@ public sealed record TournamentMatchTargetDto(Guid TournamentId, int Round, int 
 
 public sealed record TournamentDetailDto(TournamentSummaryDto Tournament, IReadOnlyList<TournamentPairingDto> Pairings,
     IReadOnlyList<TournamentStandingDto> Standings, bool IsOrganizer, bool IsRegistered, bool CanStart,
-    TournamentMatchTargetDto? MyMatch);
+    TournamentMatchTargetDto? MyMatch, IReadOnlyList<string> Entrants);
 
 public sealed record TournamentUpdatedDto(TournamentSummaryDto Tournament);
 

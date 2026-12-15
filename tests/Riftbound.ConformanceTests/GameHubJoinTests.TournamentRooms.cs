@@ -227,6 +227,40 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
+    public async Task TournamentDetailsListEntrantsInRegistrationOrderAndOmitWithdrawals()
+    {
+        var store = new InMemoryTournamentStore();
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var accounts = new InMemoryPlayerIdentityStore();
+        var decks = new InMemoryAccountDeckStore();
+        var tournament = new TournamentHubRun(store, registry, accounts, decks, new InMemoryMatchResultStore());
+        var (deck, _) = await CityDeck();
+        var saved = new DeckDto("registration", "报名卡组", deck.LegendCardNo, deck.ChampionCardNo, deck.Battlefields,
+            deck.RuneDeck, deck.MainDeck, [], deck.AdditionalLegendCardNos);
+        foreach (var handle in new[] { "alice", "bob" })
+        {
+            Assert.Equal(PlayerIdentityStatus.Registered, await accounts.RegisterAsync(handle, "test-hash", default));
+            Assert.True((await decks.SaveAsync(handle, [saved], tournament.Clock.GetUtcNow(), default)).Accepted);
+        }
+        var alice = tournament.Hub("alice");
+        var bob = tournament.Hub("bob");
+        var created = Assert.IsType<TournamentSummaryDto>(
+            await alice.CreateTournament(new("报名名单", "Swiss", "Constructed", 4)));
+        Assert.NotNull(await bob.RegisterTournament(created.Id, saved.Id));
+        Assert.NotNull(await alice.RegisterTournament(created.Id, saved.Id));
+
+        var details = Assert.IsType<TournamentDetailDto>(await alice.GetTournament(created.Id));
+        Assert.Empty(details.Standings);
+        Assert.Equal(new[] { "bob", "alice" }, details.Entrants);
+        var json = JsonSerializer.SerializeToElement(details, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(new[] { "bob", "alice" }, json.GetProperty("entrants").Deserialize<string[]>());
+
+        Assert.NotNull(await bob.WithdrawTournament(created.Id));
+        var afterWithdrawal = Assert.IsType<TournamentDetailDto>(await alice.GetTournament(created.Id));
+        Assert.Equal("alice", Assert.Single(afterWithdrawal.Entrants));
+    }
+
+    [Fact]
     public async Task TournamentHubCompletesTwoRoundsWithPreparationTimeoutAndReconnect()
     {
         var journal = new TournamentRoomJournal();
@@ -298,19 +332,25 @@ public sealed partial class GameHubJoinTests
 
     private sealed class TournamentHubRun
     {
-        private readonly TournamentRoomRun run;
+        private readonly InMemoryTournamentStore store;
         private readonly IMatchSessionRegistry registry;
         private readonly TournamentService tournaments;
         private readonly InMemoryMatchResultStore results;
 
         public TournamentHubRun(TournamentRoomRun run, IMatchSessionRegistry registry, InMemoryMatchResultStore results)
+            : this(run.Store, registry, run.Accounts, run.Decks, results)
         {
-            this.run = run;
+        }
+
+        public TournamentHubRun(InMemoryTournamentStore store, IMatchSessionRegistry registry,
+            InMemoryPlayerIdentityStore accounts, InMemoryAccountDeckStore decks, InMemoryMatchResultStore results)
+        {
+            this.store = store;
             this.registry = registry;
             this.results = results;
             Connections = new PlayerConnections(Clock);
-            tournaments = new TournamentService(run.Store, run.Accounts, run.Decks, Clock);
-            Service = new TournamentHubService(run.Store, tournaments, new TournamentRoomService(run.Store, registry),
+            tournaments = new TournamentService(store, accounts, decks, Clock);
+            Service = new TournamentHubService(store, tournaments, new TournamentRoomService(store, registry),
                 registry, results, new MatchTournamentAdjudicationService(results, Clock), Connections,
                 new TournamentHubContext(), Clock, NullLogger<TournamentHubService>.Instance);
         }
@@ -326,7 +366,7 @@ public sealed partial class GameHubJoinTests
             var context = new TestHubCallerContext(connectionId, handle);
             context.Items["riftbound:registeredAccount"] = true;
             return new GameHub(registry, matchResultStore: results, playerConnections: Connections,
-                clock: Clock, tournamentStore: run.Store, tournamentHub: Service, tournamentService: tournaments)
+                clock: Clock, tournamentStore: store, tournamentHub: Service, tournamentService: tournaments)
             {
                 Context = context,
                 Groups = new RecordingGroupManager(),
