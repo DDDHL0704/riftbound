@@ -4,8 +4,8 @@ import { RoomCode } from "./RoomCode";
 import { useCards } from "../game/cards";
 import { PackOpening } from "./PackOpening";
 import { SealedBuilder } from "./sealed/SealedBuilder";
-import { deckLock, draftFromSamePool, fieldUsesLeft, packMixLabel, poolCounts, readDraft, rememberPool, writeDraft } from "../game/sealed";
-import type { Prompt, SealedSet, Snapshot } from "../game/types";
+import { deckLock, draftFromSamePool, fieldUsesLeft, packMixLabel, poolCounts, readDraft, rememberPool, writeDraft, type SealedDeck } from "../game/sealed";
+import type { OpeningDeck, Prompt, SealedSet, Snapshot } from "../game/types";
 import { PlayOrder, SeriesScore } from "./Series";
 import { Seat } from "./Lobby";
 
@@ -16,6 +16,14 @@ export function sealedSetupOpen(snapshot: Snapshot) {
   if (phase === "choosing_play_order" || phase === "submitting_decks") return true;
   return phase !== "finished" && snapshot.timing.roomStatus !== "IN_PROGRESS" && !snapshot.timing.winnerPlayerId;
 }
+
+const asSealed = (d: OpeningDeck): SealedDeck => ({
+  legendCardNo: d.legendCardNo,
+  championCardNo: d.championCardNo,
+  mainDeck: d.mainDeck,
+  runeDeck: d.runeDeck,
+  battlefields: d.battlefields,
+});
 
 export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot; prompt: Prompt | null }) {
   useCards();
@@ -40,6 +48,9 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
   const lock = deckLock(series, state.handle);
   // The server's copy wins, so a reconnect on another device needs nothing from this browser.
   const lockedDeck = series?.lockedDeck;
+  // The deck this seat already submitted for this game, sent back by the server (#1138), so a seat that moved to
+  // another browser can ready with it instead of building it again (AUD-082).
+  const registered = snapshot.openingSetup?.ownDeck?.mainDeck.length ? asSealed(snapshot.openingSetup.ownDeck) : null;
   const deck = lockedDeck ? { ...lockedDeck, battlefields: lock === "all" || !draft.deck.battlefields.length ? lockedDeck.battlefields : draft.deck.battlefields } : draft.deck;
 
   const update = (next: typeof draft) => {
@@ -55,7 +66,11 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
     if (draft.forGame === gameNumber) return;
     if (lock !== "none") return update({ ...draft, forGame: gameNumber, packsOpened: pool.packs.length, deck });
     // A room opened with the pools of an earlier one (ADR 0009) starts from the deck built there.
-    const base = draft.deck.mainDeck.length ? draft : (draftFromSamePool(state.roomId, state.handle, pool) ?? draft);
+    const base = draft.deck.mainDeck.length
+      ? draft
+      : registered
+        ? { deck: registered, packsOpened: pool.packs.length }
+        : (draftFromSamePool(state.roomId, state.handle, pool) ?? draft);
     const owned = poolCounts(pool);
     const left = new Map<string, number>();
     const battlefields = base.deck.battlefields.filter((no) => {
@@ -66,6 +81,15 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
     update({ ...base, forGame: gameNumber, deck: { ...base.deck, battlefields } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameNumber, pool]);
+
+  // A submission made on another device after this page opened fills an empty draft here; edits stay as they are.
+  // Keyed on the deck's content, so emptying the draft by hand does not bring it back.
+  const registeredKey = registered ? JSON.stringify(registered) : "";
+  useEffect(() => {
+    if (!pool || lock !== "none" || !registered || draft.forGame !== gameNumber || draft.deck.mainDeck.length) return;
+    update({ ...draft, deck: registered, packsOpened: pool.packs.length });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registeredKey]);
 
   let body;
   if (series?.phase === "choosing_play_order") body = <PlayOrder series={series} meId={state.handle} prompt={prompt} pending={state.pending} drawn={lock === "all"} />;
@@ -96,6 +120,7 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
         prompt={prompt}
         pending={state.pending}
         submitted={Boolean(me?.deckSubmitted)}
+        submittedDeck={lock === "none" ? registered : null}
         usedBefore={series?.usedBattlefields[state.handle]}
         opponentSideboard={opponent ? snapshot.sideboardCounts?.[opponent.id] : undefined}
         gameNumber={gameNumber}
