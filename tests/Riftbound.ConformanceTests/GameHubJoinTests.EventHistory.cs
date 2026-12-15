@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -54,7 +55,9 @@ public sealed partial class GameHubJoinTests
     {
         var state = MatchReplayInitialStateBuilder.FromSeats("event-history-long",
             new Dictionary<string, string> { ["alice"] = "P1", ["bob"] = "P2" });
-        var session = new MatchSession(state, new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var journal = new RecordingMatchJournal();
+        var engine = new PlaceholderRuleEngine();
+        var session = new MatchSession(state, engine, journal);
         await session.ReadyAsync("alice", "ready-a", null, default);
         await session.ReadyAsync("bob", "ready-b", null, default);
 
@@ -73,6 +76,53 @@ public sealed partial class GameHubJoinTests
         var tail = await session.ReadEventHistoryAsync("alice", step - 1, 1, default);
         Assert.Same(live, Assert.Single(tail.Batches));
         Assert.Null(tail.NextAfterStep);
+
+        var lastEntry = journal.Entries[^1];
+        var commands = journal.Entries.Select(entry => new RecoveredCommand(entry.PlayerId, entry.ClientIntentId,
+            entry.CommandType, entry.RawCommand, entry.StartedTick, entry.CompletedTick,
+            entry.StartedEventSequence, entry.CompletedEventSequence, entry.Accepted, entry.ErrorMessage)
+            { ErrorCode = entry.ErrorCode, TypedCommand = entry.TypedCommand }).ToArray();
+        var events = journal.Entries.SelectMany(entry => entry.Events.Select((gameEvent, index) =>
+            new RecoveredEvent(entry.StartedEventSequence + index + 1, entry.CompletedTick, index, gameEvent))).ToArray();
+        var views = lastEntry.Snapshots.ToDictionary(view => view.Key, view => new RecoveredPlayerView(view.Key,
+            lastEntry.CompletedTick, lastEntry.CompletedEventSequence, view.Value, lastEntry.CompletedTick,
+            lastEntry.CompletedEventSequence, lastEntry.Prompts[view.Key]));
+        var frame = new MatchRecoveryFrame(state.RoomId, lastEntry.CompletedTick, lastEntry.CompletedEventSequence,
+            commands, events, views, [], lastEntry.AuthoritativeState, state) { OpeningSeed = state.Seed };
+        var start = Stopwatch.GetTimestamp();
+        var errors = MatchRecoveryValidator.Validate(state.RoomId, lastEntry.CompletedEventSequence, commands, events,
+            views, lastEntry.AuthoritativeState, lastEntry.CompletedTick);
+        var validated = Stopwatch.GetTimestamp();
+        Assert.Empty(errors);
+        var replayResult = await MatchActionLogReplayer.VerifyFinalStateAsync(state, commands,
+            lastEntry.AuthoritativeState, engine, default, events);
+        var replayedDirectly = Stopwatch.GetTimestamp();
+        Assert.True(replayResult.IsMatch, string.Join("; ", replayResult.Errors));
+        MatchSession? replayedSession = null;
+        var replayErrors = await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default,
+            replayed => replayedSession = replayed);
+        var replayAuditCompleted = Stopwatch.GetTimestamp();
+        Assert.Empty(replayErrors);
+        var restored = MatchSession.Restore(frame, engine, NoopMatchJournal.Instance, NoopMatchPlayerStore.Instance,
+            MatchSessionOptions.Default, replayedSession, null);
+        var restoredAt = Stopwatch.GetTimestamp();
+        foreach (var (player, view) in views)
+            Assert.Equal(MatchStateHasher.HashValue(view.Snapshot), MatchStateHasher.HashValue(restored.SnapshotFor(player)));
+        var restoredTail = await restored.ReadEventHistoryAsync("alice", step - 1, 1, default);
+        var checkedViews = Stopwatch.GetTimestamp();
+        Assert.Single(restoredTail.Batches);
+        Assert.Null(restoredTail.NextAfterStep);
+        if (Environment.GetEnvironmentVariable("RIFTBOUND_LONG_RECOVERY_TIMINGS") is { Length: > 0 } path)
+            await File.AppendAllTextAsync(path, JsonSerializer.Serialize(new
+            {
+                commands = commands.Length,
+                events = events.Length,
+                validationMilliseconds = Stopwatch.GetElapsedTime(start, validated).TotalMilliseconds,
+                replayMilliseconds = Stopwatch.GetElapsedTime(validated, replayedDirectly).TotalMilliseconds,
+                fullRecoveryAuditMilliseconds = Stopwatch.GetElapsedTime(validated, replayAuditCompleted).TotalMilliseconds,
+                sessionRestoreMilliseconds = Stopwatch.GetElapsedTime(replayAuditCompleted, restoredAt).TotalMilliseconds,
+                restoredHistoryMilliseconds = Stopwatch.GetElapsedTime(restoredAt, checkedViews).TotalMilliseconds
+            }) + Environment.NewLine);
     }
 
     [Fact]
