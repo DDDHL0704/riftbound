@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
 using Riftbound.Api;
@@ -383,6 +384,35 @@ public sealed partial class MatchClockTests
     }
 
     [Fact]
+    public async Task StartupRetriesOnlyTheRankedRoomWithATransientDatabaseFailure()
+    {
+        var first = await RankedFixture.OpenAsync();
+        var second = await RankedFixture.OpenAsync(roomId: "SECOND-RANKED");
+        var firstFrame = Frame(first.Journal, first.Started.State);
+        var secondFrame = Frame(second.Journal, second.Started.State);
+        var recovery = new RetryOnceRankedRoomRecoveryStore(firstFrame, secondFrame, () => first.Time.Advance(30_000));
+        var store = new RankedRoomsStore([firstFrame.RoomId, secondFrame.RoomId]);
+        var registry = new InMemoryMatchSessionRegistry(first.Engine, first.Journal, recovery,
+            NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: first.Time);
+        var restarted = first.NewClockService(registry, new PlayerConnections(first.Time), store);
+        var startupTime = first.Time.GetUtcNow();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await restarted.InitializeAsync(timeout.Token);
+        await restarted.InitializeAsync(timeout.Token);
+
+        Assert.Equal(1, store.ListCalls);
+        Assert.Equal(new[] { firstFrame.RoomId, secondFrame.RoomId, firstFrame.RoomId }, recovery.Loads);
+        foreach (var room in registry.LiveRankedMatches())
+        {
+            var clock = restarted.ViewFor(room)!;
+            Assert.Equal(2, clock.DisconnectedSinceUtc.Count);
+            Assert.All(clock.DisconnectedSinceUtc.Values, since => Assert.Equal(startupTime, since));
+        }
+        Assert.Equal(2, registry.LiveRankedMatches().Count());
+    }
+
+    [Fact]
     public async Task BrokenSavedRankedRoomIsLoggedOnceAndSkippedAfterTheStartupScan()
     {
         var clock = new TestClock();
@@ -584,11 +614,12 @@ public sealed partial class MatchClockTests
             Service = NewClockService(Registry, Connections);
         }
 
-        public static async Task<RankedFixture> OpenAsync(int total = 1800, int idle = 180, bool ranked = true)
+        public static async Task<RankedFixture> OpenAsync(int total = 1800, int idle = 180, bool ranked = true,
+            string roomId = "CLOCK-RANKED")
         {
             var fixture = new RankedFixture(total, idle);
             var options = ranked ? MatchSessionOptions.ForRanked("alice", "bob") : MatchSessionOptions.Default;
-            fixture.Session = (MatchSession)await fixture.Registry.GetOrCreateAsync("CLOCK-RANKED", options, default);
+            fixture.Session = (MatchSession)await fixture.Registry.GetOrCreateAsync(roomId, options, default);
             foreach (var player in new[] { "alice", "bob" })
                 fixture.Connections.EnterRoom(player, player, fixture.Session.RoomId);
             var opening = await MatchClockTests.OpenAsync(fixture.Engine, fixture.Time, fixture.Journal, fixture.Session,
@@ -651,8 +682,10 @@ public sealed partial class MatchClockTests
                 store: store);
     }
 
-    private sealed class RankedRoomsStore(string roomId, bool failListOnce = false) : IDevelopmentMatchStore
+    private sealed class RankedRoomsStore(IReadOnlyList<string> roomIds, bool failListOnce = false) : IDevelopmentMatchStore
     {
+        public RankedRoomsStore(string roomId, bool failListOnce = false) : this([roomId], failListOnce) { }
+
         public int ListCalls { get; private set; }
         public string? VoidReason { get; private set; }
 
@@ -664,7 +697,7 @@ public sealed partial class MatchClockTests
             ListCalls++;
             if (failListOnce && ListCalls == 1)
                 throw new InvalidOperationException("Ranked room index is temporarily unavailable.");
-            return ValueTask.FromResult<IReadOnlyList<string>>([roomId]);
+            return ValueTask.FromResult(roomIds);
         }
 
         public ValueTask<IReadOnlyList<DevelopmentMatchCandidate>> ListUnfinishedForPlayerAsync(string playerId,
@@ -689,7 +722,7 @@ public sealed partial class MatchClockTests
         public ValueTask<bool> VoidUnfinishedRankedAsync(string requestedRoomId, string reasonCode,
             CancellationToken cancellationToken)
         {
-            if (requestedRoomId != roomId) return ValueTask.FromResult(false);
+            if (!roomIds.Contains(requestedRoomId)) return ValueTask.FromResult(false);
             VoidReason = reasonCode;
             return ValueTask.FromResult(true);
         }
@@ -706,6 +739,28 @@ public sealed partial class MatchClockTests
             await Task.Delay(TimeSpan.FromMilliseconds(10));
         }
         throw new TimeoutException($"Ranked result for {roomId} was not recorded.");
+    }
+
+    private sealed class RetryOnceRankedRoomRecoveryStore(
+        MatchRecoveryFrame first, MatchRecoveryFrame second, Action onFirstFailure) : IMatchRecoveryStore
+    {
+        public List<string> Loads { get; } = [];
+
+        public ValueTask<MatchRecoveryFrame?> LoadAsync(string roomId, CancellationToken cancellationToken)
+        {
+            Loads.Add(roomId);
+            if (Loads.Count == 1)
+            {
+                onFirstFailure();
+                return ValueTask.FromException<MatchRecoveryFrame?>(new TransientRecoveryException());
+            }
+            return ValueTask.FromResult<MatchRecoveryFrame?>(roomId == first.RoomId ? first : second);
+        }
+    }
+
+    private sealed class TransientRecoveryException() : DbException("The database connection dropped.")
+    {
+        public override bool IsTransient => true;
     }
 
     private sealed class ThrowingRecoveryStore : IMatchRecoveryStore
