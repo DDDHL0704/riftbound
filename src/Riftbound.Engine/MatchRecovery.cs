@@ -27,6 +27,9 @@ public sealed record RecoveredCommand(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public MatchClockDto? Clock { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, long>? RankedPlayerElapsedTicks { get; init; }
+
     [System.Text.Json.Serialization.JsonRequired]
     public RuleInputIdentity? RuleInputs { get; init; } = RuleInputIdentity.Current;
 }
@@ -758,7 +761,7 @@ public static class MatchActionLogReplayer
             ResolutionResult result;
             try
             {
-                session.SetReplayClock(command.Clock);
+                session.SetReplayClock(command);
                 result = await ReplayCommandAsync(session, command, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException or JsonException)

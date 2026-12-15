@@ -2,7 +2,8 @@ using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
-public sealed record RankedClockSample(MatchClockDto Clock, IReadOnlyDictionary<string, long> IdleElapsedMs);
+public sealed record RankedClockSample(MatchClockDto Clock, long Timestamp,
+    IReadOnlyDictionary<string, long> PlayerElapsedTicks, IReadOnlyDictionary<string, long> IdleElapsedTicks);
 
 public sealed partial class MatchSession
 {
@@ -11,14 +12,15 @@ public sealed partial class MatchSession
     private TimeProvider JournalTime => timeProvider ?? TimeProvider.System;
 
     private sealed record ClockPosition(MatchClockDto Checkpoint, long MatchAnchor, long PlayerAnchor,
-        long? LongestIdleMsAtAnchor);
+        IReadOnlyDictionary<string, long>? RankedPlayerElapsedTicks, long? LongestIdleTicksAtAnchor);
 
     // The snapshot reads this position together with the published rules state under seatGate.
     private ClockPosition? matchClock;
     private long? clockCommandStartedAt;
-    private readonly Dictionary<string, long> idleStartedAtPlayerMs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> idleStartedAtPlayerTicks = new(StringComparer.Ordinal);
     private bool replayingClock;
     private MatchClockDto? replayClock;
+    private IReadOnlyDictionary<string, long>? replayRankedPlayerElapsedTicks;
 
     private void BeginClockCommand()
     {
@@ -34,146 +36,151 @@ public sealed partial class MatchSession
             clockCommandStartedAt = null;
     }
 
-    internal void SetReplayClock(MatchClockDto? checkpoint)
+    internal void SetReplayClock(RecoveredCommand command)
     {
         replayingClock = true;
-        replayClock = checkpoint;
+        replayClock = command.Clock;
+        replayRankedPlayerElapsedTicks = command.RankedPlayerElapsedTicks;
     }
 
-    private void RestoreClock(MatchClockDto? checkpoint)
+    private void RestoreClock(MatchClockDto? checkpoint, IReadOnlyDictionary<string, long>? rankedPlayerElapsedTicks)
     {
         if (checkpoint is null) return;
-        // A process-local timestamp starts a fresh interval at the last durable totals.
+        // Restart from the durable totals and grant a fresh wait to each pending action.
         var now = JournalTime.GetTimestamp();
-        // A recovery keeps the total clock but grants a fresh wait for each pending action.
-        foreach (var player in checkpoint.RunningPlayerIds)
-            idleStartedAtPlayerMs[player] = checkpoint.PlayerElapsedMs[player];
-        Volatile.Write(ref matchClock, new(checkpoint, now, now,
-            checkpoint.RunningPlayerIds.Count == 0 ? null : 0));
+        PublishClock(checkpoint, rankedPlayerElapsedTicks, now, now, actor: null);
     }
 
-    private void PublishClock(MatchClockDto? checkpoint, long completedAt, string actor)
-    {
-        if (checkpoint is not null && Mode == MatchModes.Ranked)
-        {
-            foreach (var player in checkpoint.RunningPlayerIds)
-            {
-                // One player's command cannot reset the other's simultaneous wait.
-                if (player == actor || matchClock?.Checkpoint.RunningPlayerIds.Contains(player) != true)
-                    idleStartedAtPlayerMs[player] = checkpoint.PlayerElapsedMs[player];
-            }
-        }
-        // A player can respond to the new position once the command has committed.
-        Volatile.Write(ref matchClock, checkpoint is null
-            ? null
-            : CreateClockPosition(checkpoint, completedAt, JournalTime.GetTimestamp()));
-        clockCommandStartedAt = null;
-    }
-
-    private ClockPosition CreateClockPosition(MatchClockDto checkpoint, long matchAnchor, long playerAnchor)
+    private void PublishClock(MatchClockDto? checkpoint, IReadOnlyDictionary<string, long>? rankedPlayerElapsedTicks,
+        long matchAnchor, long playerAnchor, string? actor)
     {
         long? longestIdle = null;
-        if (Mode == MatchModes.Ranked)
+        if (checkpoint is not null && Mode == MatchModes.Ranked)
         {
+            // Older journal entries have only the public millisecond totals.
+            rankedPlayerElapsedTicks ??= ToPlayerTicks(checkpoint);
             foreach (var player in checkpoint.RunningPlayerIds)
             {
-                var idle = checkpoint.PlayerElapsedMs[player] - idleStartedAtPlayerMs.GetValueOrDefault(player);
+                // An accepted command resets only its actor and players becoming actionable.
+                if (actor is null || player == actor || matchClock?.Checkpoint.RunningPlayerIds.Contains(player) != true)
+                    idleStartedAtPlayerTicks[player] = rankedPlayerElapsedTicks[player];
+                var idle = rankedPlayerElapsedTicks[player] - idleStartedAtPlayerTicks[player];
                 longestIdle = Math.Max(longestIdle ?? 0, idle);
             }
         }
-        return new(checkpoint, matchAnchor, playerAnchor, longestIdle);
+        Volatile.Write(ref matchClock, checkpoint is null
+            ? null
+            : new(checkpoint, matchAnchor, playerAnchor, rankedPlayerElapsedTicks, longestIdle));
+        clockCommandStartedAt = null;
     }
 
-    // This read only selects work. The worker takes its locks and reads a fresh
-    // clock before deciding, including any pause for a command still settling.
+    // This read only selects work. The worker takes its locks and samples again before deciding.
     public bool HasExpiredRankedActionDeadline(TimeSpan total, TimeSpan idle)
     {
-        if (Mode != MatchModes.Ranked
-            || Volatile.Read(ref matchClock) is not { Checkpoint.MatchRunning: true } position)
+        if (Volatile.Read(ref matchClock) is not
+            { Checkpoint.MatchRunning: true, RankedPlayerElapsedTicks: { } playerTicks } position)
             return false;
 
-        var elapsed = ElapsedMilliseconds(position.PlayerAnchor, JournalTime.GetTimestamp());
-        if (position.LongestIdleMsAtAnchor is { } longestIdle && longestIdle + elapsed >= idle.TotalMilliseconds)
+        var elapsed = JournalTime.GetElapsedTime(position.PlayerAnchor, JournalTime.GetTimestamp()).Ticks;
+        if (position.LongestIdleTicksAtAnchor is { } longestIdle && longestIdle + elapsed >= idle.Ticks)
             return true;
 
-        var checkpoint = position.Checkpoint;
-        foreach (var (player, charged) in checkpoint.PlayerElapsedMs)
+        foreach (var (player, charged) in playerTicks)
         {
-            var accumulated = checkpoint.RunningPlayerIds.Contains(player) ? charged + elapsed : charged;
-            if (accumulated >= total.TotalMilliseconds) return true;
+            var accumulated = position.Checkpoint.RunningPlayerIds.Contains(player) ? charged + elapsed : charged;
+            if (accumulated >= total.Ticks) return true;
         }
         return false;
     }
 
-    private MatchClockDto? CompleteClockCommand(ResolutionResult result, long completedAt, DateTimeOffset recordedAt)
+    private (MatchClockDto? Clock, IReadOnlyDictionary<string, long>? RankedPlayerElapsedTicks)
+        CompleteClockCommand(ResolutionResult result, long completedAt, DateTimeOffset recordedAt)
     {
-        if (replayingClock) return replayClock;
-        if (timeProvider is null) return null;
+        if (replayingClock) return (replayClock, replayRankedPlayerElapsedTicks);
+        if (timeProvider is null) return default;
         var running = result.State.Status == MatchStatuses.InProgress;
-        var previous = matchClock?.Checkpoint;
-        if (previous?.MatchRunning != true)
+        var previous = matchClock;
+        if (previous?.Checkpoint.MatchRunning != true)
         {
-            if (!running || result.State.Phase != MatchPhases.Mulligan) return previous;
+            if (!running || result.State.Phase != MatchPhases.Mulligan)
+                return (previous?.Checkpoint, previous?.RankedPlayerElapsedTicks);
             // Each game in a series starts a new clock when its mulligan opens.
-            return new(result.State.Seats.Keys.ToDictionary(id => id, _ => 0L, StringComparer.Ordinal),
-                ClockPlayers(result.Prompts), 0, true, recordedAt);
+            return (new(result.State.Seats.Keys.ToDictionary(id => id, _ => 0L, StringComparer.Ordinal),
+                ClockPlayers(result.Prompts), 0, true, recordedAt), null);
         }
 
-        return AdvanceClock(matchClock!, completedAt, clockCommandStartedAt ?? completedAt, recordedAt) with
+        var (clock, playerTicks) = AdvanceClock(previous, completedAt, clockCommandStartedAt ?? completedAt, recordedAt);
+        return (clock with
         {
             RunningPlayerIds = running ? ClockPlayers(result.Prompts) : [],
             MatchRunning = running
-        };
+        }, playerTicks);
     }
 
     public RankedClockSample? ReadRankedClock()
     {
         lock (seatGate)
         {
-            return RankedClockSampleFor(ReadMatchClock());
+            ReadMatchClock(out var sample);
+            return sample;
         }
     }
 
-    private RankedClockSample? RankedClockSampleFor(MatchClockDto? clock)
+    private MatchClockDto? ReadMatchClock(out RankedClockSample? rankedClock)
     {
-        if (Mode != MatchModes.Ranked || !IsUnfinished || clock is not { MatchRunning: true }) return null;
-        return new(clock, clock.RunningPlayerIds.ToDictionary(player => player,
-            player => clock.PlayerElapsedMs[player] - idleStartedAtPlayerMs.GetValueOrDefault(player),
-            StringComparer.Ordinal));
-    }
-
-    internal RankedClockSample? RankedClockSampleForSnapshot(MatchClockDto? clock) => RankedClockSampleFor(clock);
-
-    private MatchClockDto? ReadMatchClock()
-    {
+        rankedClock = null;
         if (matchClock is not { } position) return null;
         if (replayingClock || !position.Checkpoint.MatchRunning) return position.Checkpoint;
 
         var now = JournalTime.GetTimestamp();
-        var projection = AdvanceClock(position, now, clockCommandStartedAt ?? now, JournalTime.GetUtcNow());
+        var (projection, playerTicks) = AdvanceClock(position, now, clockCommandStartedAt ?? now, JournalTime.GetUtcNow());
         // The rules may resolve for a while before publishing the next decision.
-        return clockCommandStartedAt is null ? projection : projection with { RunningPlayerIds = [] };
+        if (clockCommandStartedAt is not null) projection = projection with { RunningPlayerIds = [] };
+        if (playerTicks is not null && IsUnfinished)
+            rankedClock = new(projection, now, playerTicks, projection.RunningPlayerIds.ToDictionary(player => player,
+                player => playerTicks[player] - idleStartedAtPlayerTicks[player], StringComparer.Ordinal));
+        return projection;
     }
 
-    private MatchClockDto AdvanceClock(ClockPosition position, long matchAt, long playersAt, DateTimeOffset asOfUtc)
+    private (MatchClockDto Clock, IReadOnlyDictionary<string, long>? RankedPlayerElapsedTicks)
+        AdvanceClock(ClockPosition position, long matchAt, long playersAt, DateTimeOffset asOfUtc)
     {
         var checkpoint = position.Checkpoint;
-        var playerDelta = ElapsedMilliseconds(position.PlayerAnchor, playersAt);
-        var matchDelta = ElapsedMilliseconds(position.MatchAnchor, matchAt);
-        return checkpoint with
+        var playerDelta = JournalTime.GetElapsedTime(position.PlayerAnchor, playersAt).Ticks;
+        var playerTicks = position.RankedPlayerElapsedTicks;
+        var playerMs = checkpoint.PlayerElapsedMs;
+        if (playerDelta != 0 && checkpoint.RunningPlayerIds.Count > 0)
         {
-            PlayerElapsedMs = playerDelta == 0 || checkpoint.RunningPlayerIds.Count == 0
-                ? checkpoint.PlayerElapsedMs
-                : checkpoint.PlayerElapsedMs.ToDictionary(pair => pair.Key,
+            if (playerTicks is not null)
+            {
+                playerTicks = playerTicks.ToDictionary(pair => pair.Key,
                     pair => pair.Value + (checkpoint.RunningPlayerIds.Contains(pair.Key) ? playerDelta : 0),
-                    StringComparer.Ordinal),
-            MatchElapsedMs = checkpoint.MatchElapsedMs + matchDelta,
+                    StringComparer.Ordinal);
+                playerMs = playerTicks.ToDictionary(pair => pair.Key,
+                    pair => pair.Value / TimeSpan.TicksPerMillisecond, StringComparer.Ordinal);
+            }
+            else
+            {
+                var deltaMs = playerDelta / TimeSpan.TicksPerMillisecond;
+                if (deltaMs != 0)
+                    playerMs = playerMs.ToDictionary(pair => pair.Key,
+                        pair => pair.Value + (checkpoint.RunningPlayerIds.Contains(pair.Key) ? deltaMs : 0),
+                        StringComparer.Ordinal);
+            }
+        }
+
+        return (checkpoint with
+        {
+            PlayerElapsedMs = playerMs,
+            MatchElapsedMs = checkpoint.MatchElapsedMs
+                + JournalTime.GetElapsedTime(position.MatchAnchor, matchAt).Ticks / TimeSpan.TicksPerMillisecond,
             AsOfUtc = asOfUtc
-        };
+        }, playerTicks);
     }
 
-    private long ElapsedMilliseconds(long start, long end) =>
-        JournalTime.GetElapsedTime(start, end).Ticks / TimeSpan.TicksPerMillisecond;
+    private static IReadOnlyDictionary<string, long> ToPlayerTicks(MatchClockDto checkpoint) =>
+        checkpoint.PlayerElapsedMs.ToDictionary(pair => pair.Key,
+            pair => pair.Value * TimeSpan.TicksPerMillisecond, StringComparer.Ordinal);
 
     private static string[] ClockPlayers(IReadOnlyDictionary<string, ActionPromptDto> prompts)
         => prompts.Values.Where(prompt => prompt.Actionable).Select(prompt => prompt.PlayerId)
