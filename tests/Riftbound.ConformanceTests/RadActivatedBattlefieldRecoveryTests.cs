@@ -95,6 +95,37 @@ public sealed class RadActivatedBattlefieldRecoveryTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(MatchStatuses.Seating, "SERIES_GAME_COMPLETED")]
+    [InlineData(MatchStatuses.InProgress, "MATCH_STARTED")]
+    public async Task RecoveryIgnoresBlackMarketUsesFromThePreviousSeriesGame(string status, string boundaryKind)
+    {
+        var game = new Driver(Create(P4ActivatedAbilityCatalog.BlackMarketCardNo));
+        await game.Act("P1", new ActivateAbilityCommand("BF", P4ActivatedAbilityCatalog.BlackMarketAbilityId, []));
+        await game.Top();
+        var commands = game.Commands();
+        var events = game.Events();
+        var previous = commands[^1];
+        var boundary = new RecoveredCommand("P1", "next-series-game", CommandTypes.Ready, null,
+            previous.CompletedTick, previous.CompletedTick + 1, previous.CompletedEventSequence,
+            previous.CompletedEventSequence + 1, true, null);
+        var boundaryEvent = new RecoveredEvent(boundary.CompletedEventSequence, boundary.CompletedTick, 0,
+            new GameEvent(boundaryKind, "", new Dictionary<string, object?>()));
+        var secondGameState = game.State with
+        {
+            Status = status,
+            Tick = boundary.CompletedTick,
+            UntilEndOfTurnEffects = []
+        };
+
+        var errors = MatchRecoveryValidator.Validate(secondGameState.RoomId, boundary.CompletedEventSequence,
+            [.. commands, boundary], [.. events, boundaryEvent],
+            new Dictionary<string, RecoveredPlayerView>(), secondGameState, secondGameState.Tick);
+
+        Assert.DoesNotContain(errors, error => error.Contains("per-player activation use history", StringComparison.Ordinal));
+        await game.Replay();
+    }
+
     private static IReadOnlyList<string> Errors(Driver game, MatchState state)
     {
         var commands = game.Commands();

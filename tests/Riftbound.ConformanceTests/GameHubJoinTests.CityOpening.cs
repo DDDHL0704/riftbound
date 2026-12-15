@@ -369,15 +369,17 @@ public sealed partial class GameHubJoinTests
     {
         public SealedSubmittedOpeningTests.Journal Journal { get; } = new();
         private readonly CityPlayers players = new(); private readonly Dictionary<string, string> tokens = [];
+        public IRuleEngine RuleEngine { get; private set; } = new CoreRuleEngine();
         public InMemoryMatchSessionRegistry Registry { get; private set; } = null!;
         public IMatchSession Live { get; private set; } = null!;
         public string Other { get; private set; } = "bob";
         public MatchState State => Journal.Entries[^1].AuthoritativeState;
         public static async Task<CityRun> Create(string rule, bool practice, bool legacyCreate = false, int bestOf = 1,
-            string? opponent = null)
+            string? opponent = null, IRuleEngine? ruleEngine = null)
         {
             var run = new CityRun { Other = opponent ?? (practice ? "practice_bot" : "bob") };
-            run.Registry = new(new CoreRuleEngine(), run.Journal, NoopMatchRecoveryStore.Instance, run.players);
+            run.RuleEngine = ruleEngine ?? new CoreRuleEngine();
+            run.Registry = new(run.RuleEngine, run.Journal, NoopMatchRecoveryStore.Instance, run.players);
             var directory = new InMemoryPublicMatchDirectory();
             var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "city-host", run.Registry,
                 publicMatches: directory, authenticatedHandle: "alice");
@@ -426,7 +428,7 @@ public sealed partial class GameHubJoinTests
         {
             var frame = Frame();
             var liveTargets = tokens.Keys.ToDictionary(player => player, player => Live.SnapshotFor(player).RewindTargets?.ToArray());
-            Registry = new(new CoreRuleEngine(), Journal, new CityRecovery(frame), players);
+            Registry = new(RuleEngine, Journal, new CityRecovery(frame), players);
             Live = await Registry.GetOrCreateAsync(frame.RoomId, default);
             foreach (var player in tokens.Keys.ToArray())
             {
