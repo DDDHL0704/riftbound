@@ -476,3 +476,8 @@ body:has(.chainview) .arrows {
   color: var(--muted);
   font-size: 13px;
 }
+/* A target that no longer counts (back in hand, gone from play) stays listed as it was chosen, struck through. */
+.chainview__targets .cardref.is-void {
+  text-decoration: line-through;
+  opacity: 0.45;
+}

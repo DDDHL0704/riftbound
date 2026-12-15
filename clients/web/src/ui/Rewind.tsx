@@ -1,4 +1,5 @@
 import { client } from "../net/client";
+import { isUndoRewind, restoredText, undoText } from "../game/rewind";
 import type { Prompt, RewindTarget, Snapshot } from "../game/types";
 
 /*
@@ -15,6 +16,17 @@ export function where(t: RewindTarget | undefined, meId: string) {
   return `第 ${t.turnNumber} 回合 · ${t.playerId === meId ? "你" : "对手"}${t.description}`;
 }
 
+/** What a request for this target asks: going back before a step, or undoing the last rewind. */
+function asked(t: RewindTarget | undefined, meId: string) {
+  if (!t) return "";
+  return isUndoRewind(t) ? undoText(t.turnNumber) : `回到 ${where(t, meId)} 之前`;
+}
+
+/** What an agreed rewind to this target did, for the line over the board. */
+export function rewoundTo(t: RewindTarget, meId: string) {
+  return isUndoRewind(t) ? restoredText(t.turnNumber) : `回到${where(t, meId)}之前`;
+}
+
 /** The pending request: the asker can take it back, the other player answers it. */
 export function RewindRequestBar({ snapshot, prompt, meId }: { snapshot: Snapshot; prompt: Prompt | null; meId: string }) {
   const req = snapshot.rewindRequest;
@@ -25,7 +37,7 @@ export function RewindRequestBar({ snapshot, prompt, meId }: { snapshot: Snapsho
   return (
     <div className="panel rewind-bar">
       <p className="panel__title">{mine ? "等待对手同意回退" : "对手请求回退"}</p>
-      <p className="rewind-bar__to">回到 {where(target, meId)} 之前</p>
+      <p className="rewind-bar__to">{asked(target, meId)}</p>
       <div className="tempo">
         {mine
           ? offered(prompt, "CANCEL_REWIND") && (
@@ -68,17 +80,26 @@ export function RewindPicker({ snapshot, meId, onClose }: { snapshot: Snapshot; 
     <div className="settings rewind" role="dialog" aria-label="回退到">
       <h3>回到哪一步之前</h3>
       <ol className="rewind__list">
-        {targets.map((t) => (
-          <li key={t.step}>
-            <button className={`rewind__step${t.playerId === meId ? " is-mine" : ""}`} onClick={() => ask(t.step)}>
-              <span className="rewind__turn">第 {t.turnNumber} 回合</span>
-              <span>
-                {t.playerId === meId ? "你" : "对手"}
-                {t.description}
-              </span>
-            </button>
-          </li>
-        ))}
+        {targets.map((t) =>
+          isUndoRewind(t) ? (
+            <li key={t.step}>
+              <button className="rewind__step is-undo" onClick={() => ask(t.step)}>
+                <span className="rewind__turn">第 {t.turnNumber} 回合</span>
+                <span>撤销上次回退</span>
+              </button>
+            </li>
+          ) : (
+            <li key={t.step}>
+              <button className={`rewind__step${t.playerId === meId ? " is-mine" : ""}`} onClick={() => ask(t.step)}>
+                <span className="rewind__turn">第 {t.turnNumber} 回合</span>
+                <span>
+                  {t.playerId === meId ? "你" : "对手"}
+                  {t.description}
+                </span>
+              </button>
+            </li>
+          ),
+        )}
       </ol>
       <div className="guide__actions">
         <button className="btn btn--ghost btn--small" onClick={onClose}>

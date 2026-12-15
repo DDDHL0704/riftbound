@@ -7,7 +7,8 @@ import { client } from "../net/client";
 import { enabledCandidate } from "../game/actions";
 import type { Prompt, Snapshot } from "../game/types";
 import { cue } from "../game/sound";
-import { where } from "./Rewind";
+import { rewoundTo } from "./Rewind";
+import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
 
 const TEMPO: { action: string; label: string }[] = [
@@ -110,10 +111,11 @@ export function ChainArrows({ snapshot, meId }: { snapshot: Snapshot; meId: stri
       for (const [i, item] of stack.entries()) {
         const id = String(item.stackItemId ?? "");
         if (i !== stack.length - 1 && id !== hovered) continue;
-        const targets = (item.targetObjectIds as string[] | undefined) ?? [];
+        // A target that no longer counts (back in hand, gone from play) gets no line (AUD-054).
+        const targets = chainTargets(item).filter((t) => t.valid);
         const from = document.querySelector(`[data-stack="${CSS.escape(id)}"]`)?.getBoundingClientRect();
         if (!from || !targets.length) continue;
-        for (const t of new Set(targets)) {
+        for (const { id: t } of targets) {
           const to = document.querySelector(`[data-oid="${CSS.escape(t)}"]`)?.getBoundingClientRect();
           if (!to) continue;
           const x1 = from.left;
@@ -434,7 +436,7 @@ export function RewindFx({ meId }: { meId: string }) {
         const p = e.payload ?? {};
         // The events come before the snapshot that goes back, so the current snapshot still lists the undone step.
         const target = client.state.snapshot?.rewindTargets?.find((t) => t.step === p.targetStep);
-        const text = target ? `回到${where(target, meId)}之前` : typeof p.turnNumber === "number" ? `回到第 ${p.turnNumber} 回合` : "回到之前的局面";
+        const text = target ? rewoundTo(target, meId) : typeof p.turnNumber === "number" ? `回到第 ${p.turnNumber} 回合` : "回到之前的局面";
         setShown({ id: ++spotSeq, text });
         cue("rewind");
         clearTimeout(timer);
