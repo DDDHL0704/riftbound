@@ -228,7 +228,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             select coalesce(replay_player_id, player_id), client_intent_id, command_type,
                    started_tick, completed_tick,
                    started_event_sequence, completed_event_sequence,
-                   accepted, error_message, payload::text, rule_inputs::text, payload->>'clock' as clock
+                   accepted, error_message, payload::text, rule_inputs::text, payload->>'clock' as clock,
+                   payload->>'rankedPlayerElapsedTicks' as ranked_elapsed_ticks
             from command_log
             where match_id = @match_id
             order by started_event_sequence, completed_event_sequence, id;
@@ -257,7 +258,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                 ErrorCode = errorCode,
                 TypedCommand = ReadTypedCommand(reader.GetString(9)),
                 RuleInputs = reader.IsDBNull(10) ? null : ReadRuleInputs(reader.GetString(10)),
-                Clock = reader.IsDBNull(11) ? null : Deserialize<MatchClockDto>(reader.GetString(11))
+                Clock = reader.IsDBNull(11) ? null : Deserialize<MatchClockDto>(reader.GetString(11)),
+                RankedPlayerElapsedTicks = reader.IsDBNull(12) ? null : Deserialize<Dictionary<string, long>>(reader.GetString(12))
             });
         }
 

@@ -247,7 +247,8 @@ public sealed partial class MatchClockTests
             TypedCommand = entry.TypedCommand,
             ErrorCode = entry.ErrorCode,
             RuleInputs = entry.RuleInputs,
-            Clock = entry.Clock
+            Clock = entry.Clock,
+            RankedPlayerElapsedTicks = entry.RankedPlayerElapsedTicks
         }).ToArray();
         commands = JsonSerializer.Deserialize<RecoveredCommand[]>(JsonSerializer.Serialize(commands, Json), Json)!;
         var events = journal.Entries.SelectMany(entry => entry.Events.Select((gameEvent, index) =>
@@ -336,7 +337,8 @@ public sealed partial class MatchClockTests
             ticks += ReadStepTicks;
             return DateTimeOffset.UnixEpoch.AddTicks(current);
         }
-        public void Advance(long milliseconds) => ticks += TimeSpan.FromMilliseconds(milliseconds).Ticks;
+        public void Advance(long milliseconds) => AdvanceTicks(TimeSpan.FromMilliseconds(milliseconds).Ticks);
+        public void AdvanceTicks(long duration) => ticks += duration;
     }
 
     private sealed class PromptEngine : IRuleEngine
