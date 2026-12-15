@@ -19,6 +19,7 @@ internal static class RankedLadderSqlAcceptance
         var timeoutLoser = "loser-" + suffix;
         var rewindRoom = "SQL-REWIND-RENAME-" + roomSuffix;
         var legacyRoom = "SQL-LEGACY-" + roomSuffix;
+        var tournamentHistoryRoom = "SQL-TOURNAMENT-RECENT-" + roomSuffix;
         var voidRoom = "SQL-VOID-" + roomSuffix;
         var drawVoidRoom = "SQL-DRAW-VOID-" + roomSuffix;
         var drawKeepRoom = "SQL-DRAW-KEEP-" + roomSuffix;
@@ -78,6 +79,10 @@ internal static class RankedLadderSqlAcceptance
             Check(standings[alice] is { Rating: 1016, Rank: 1 } && standings[alice].AvatarCardNo == deck.LegendCardNo
                 && standings[bob] is { Rating: 984, Rank: 2 }
                 && standings[unranked] is { Rating: LadderRules.StartingRating, Rank: null }, "incorrect batched standings");
+            var profile = await results.GetPlayerProfileDataAsync(december.Id, alice, results, default);
+            Check(profile.MatchStats is { TotalMatches: 1, Wins: 1, Losses: 0 }
+                && profile.Standing is { Rating: 1016, Rank: 1, Wins: 1, Losses: 0 },
+                "PostgreSQL profile did not read career and current-season results from one snapshot");
 
             clock.Advance(TimeSpan.FromSeconds(1));
             var restored = await Registry().GetOrCreateAsync(room, default);
@@ -100,6 +105,8 @@ internal static class RankedLadderSqlAcceptance
             var recent = await results.ListMatchResultsForPlayerAsync(alice, 10, default);
             Check(recent.Count == 2 && recent[0].Mode is null && recent[0].Players.All(player => player.LegendCardNo is null
                 && player.RatingChange is null), "legacy fields changed");
+            Check(recent.All(match => match.Players.Count == 2 && match.Players.Any(player => player.PlayerId == alice)),
+                "The one-query recent match read did not return both participant rows.");
             var legends = await results.ListPlayerLegendsAsync(alice, default);
             Check(legends is [{ Matches: 1, Wins: 1 }] && legends[0].LegendCardNo == deck.LegendCardNo,
                 "legend stats counted legacy nulls");
@@ -143,6 +150,29 @@ internal static class RankedLadderSqlAcceptance
             var renamed = alice + "-renamed";
             Check(await identities.RenameAsync(alice, renamed, default) == PlayerIdentityStatus.Verified,
                 "could not rename after the match finished");
+            var renamedHistory = await results.ListMatchResultsForPlayerAsync(renamed, 20, default);
+            Check(renamedHistory.Count == 3 && renamedHistory.Any(match => match.RoomId == room
+                    && match.Players.Any(player => player.PlayerId == renamed && player.RatingChange?.Delta == 16)
+                    && match.Players.Any(player => player.PlayerId == bob))
+                && renamedHistory.Any(match => match.RoomId == legacyRoom
+                    && match.Players.Any(player => player.PlayerId == renamed)
+                    && match.Players.Any(player => player.PlayerId == bob))
+                && renamedHistory.Any(match => match.RoomId == rewindRoom
+                    && match.Players.Any(player => player.PlayerId == renamed)
+                    && match.Players.Any(player => player.PlayerId == bob))
+                && (await results.ListMatchResultsForPlayerAsync(alice, 20, default)).Count == 0,
+                "The single-query recent history did not follow the committed account rename: "
+                    + JsonSerializer.Serialize(renamedHistory));
+            var renamedProfile = await results.GetPlayerProfileDataAsync(december.Id, renamed, results, default);
+            Check(renamedProfile.MatchStats is { TotalMatches: 3, Wins: 3 }
+                && renamedProfile.Standing is { Rating: 1016, Rank: 1 },
+                "PostgreSQL profile mixed renamed career results and current-season standings.");
+            await results.RecordMatchResultAsync(new MatchResultRecord(tournamentHistoryRoom,
+                [new(renamed, "P1", 1, false), new(bob, "P2", 0, true)], bob, clock.GetUtcNow(), MatchModes.Tournament)
+                { TournamentGameCompleted = false }, default);
+            Check((await results.ListMatchResultsForPlayerAsync(renamed, 20, default))
+                    .Single(match => match.RoomId == tournamentHistoryRoom) is { TournamentGameCompleted: false },
+                "The one-query recent history did not preserve tournament completion metadata.");
             var renamedResult = await results.GetMatchResultAsync(room, default);
             Check(renamedResult?.WinnerPlayerId == renamed
                 && renamedResult.Players.Any(player => player.PlayerId == renamed && player.RatingChange?.PlayerId == renamed),
@@ -371,7 +401,7 @@ internal static class RankedLadderSqlAcceptance
         {
             await using var cleanup = dataSource.CreateCommand("""
                 delete from development_removed_rooms where room_id in (@deadline_void, @ban_room);
-                delete from matches where match_id in (@room, @legacy, @rewind, @timeout, @deadline_void, @ban_room, @void, @draw_void, @draw_keep, @after_draw, @rename_race)
+                delete from matches where match_id in (@room, @legacy, @rewind, @timeout, @deadline_void, @ban_room, @void, @draw_void, @draw_keep, @after_draw, @rename_race, @tournament_history)
                     or match_id = any(@boost_rooms);
                 delete from ladder_standings where player_id in (@alice, @bob, @renamed, @void_alice, @void_bob,
                     @draw_alice, @draw_bob, @draw_carol, @rename_loser, @rename_loser_after, @rename_winner,
@@ -388,6 +418,7 @@ internal static class RankedLadderSqlAcceptance
             cleanup.Parameters.AddWithValue("timeout_winner", timeoutWinner);
             cleanup.Parameters.AddWithValue("timeout_loser", timeoutLoser);
             cleanup.Parameters.AddWithValue("legacy", legacyRoom);
+            cleanup.Parameters.AddWithValue("tournament_history", tournamentHistoryRoom);
             cleanup.Parameters.AddWithValue("alice", alice);
             cleanup.Parameters.AddWithValue("bob", bob);
             cleanup.Parameters.AddWithValue("renamed", alice + "-renamed");
