@@ -1172,3 +1172,7 @@ body:has(.decide .decide__body > *) .rail__title {
 .coach p {
   margin: 0;
 }
+/* Undoing the last rewind restores a later position rather than going back before a step. */
+.rewind__step.is-undo {
+  color: var(--glacier);
+}
