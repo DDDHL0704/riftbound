@@ -877,6 +877,10 @@ public interface IMatchSessionRegistry
         string secondPlayer, CancellationToken cancellationToken) =>
         throw new InvalidOperationException("This registry does not support paired room creation.");
 
+    ValueTask<IMatchSession> OpenTournamentPairAsync(string roomId, MatchSessionOptions options,
+        string firstPlayer, string secondPlayer, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("This registry does not support tournament rooms.");
+
     ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken);
     AccountOperations AccountOperations { get; }
     RoomOperations RoomOperations { get; }
@@ -955,6 +959,9 @@ public sealed record MatchSessionOptions(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? PrivatePlayerIds { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TournamentId { get; init; }
 
     // Seat registration and replay install these same private lists.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1041,6 +1048,7 @@ public sealed record MatchSessionOptions(
         && Mode == other.Mode
         && (RankedPlayerIds ?? []).SequenceEqual(other.RankedPlayerIds ?? [], StringComparer.Ordinal)
         && (PrivatePlayerIds ?? []).SequenceEqual(other.PrivatePlayerIds ?? [], StringComparer.Ordinal)
+        && TournamentId == other.TournamentId
         && (ReferenceEquals(MatchmakingDecks, other.MatchmakingDecks)
             || MatchStateHasher.HashValue(MatchmakingDecks) == MatchStateHasher.HashValue(other.MatchmakingDecks))
         && SealedSetCode == other.SealedSetCode
@@ -1061,6 +1069,7 @@ public sealed record MatchSessionOptions(
         hash.Add(Mode, StringComparer.Ordinal);
         foreach (var player in RankedPlayerIds ?? []) hash.Add(player, StringComparer.Ordinal);
         foreach (var player in PrivatePlayerIds ?? []) hash.Add(player, StringComparer.Ordinal);
+        hash.Add(TournamentId);
         if (MatchmakingDecks is not null) hash.Add(MatchStateHasher.HashValue(MatchmakingDecks), StringComparer.Ordinal);
         hash.Add(SealedSetCode, StringComparer.Ordinal);
         hash.Add(SealedBestOf);
@@ -1383,7 +1392,41 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (removedRooms.ContainsKey(roomId) || sessions.ContainsKey(roomId)
             || await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false) is not null)
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
+        return await CommitNewPairAsync(roomId, options, firstPlayer, secondPlayer, cancellationToken).ConfigureAwait(false);
+    }
 
+    public async ValueTask<IMatchSession> OpenTournamentPairAsync(string roomId, MatchSessionOptions options,
+        string firstPlayer, string secondPlayer, CancellationToken cancellationToken)
+    {
+        if (options.Mode != MatchModes.Tournament || options.TournamentId is null)
+            throw new ArgumentException("赛事房间需要比赛 ID。", nameof(options));
+        roomId = RoomIdentifiers.Normalize(roomId);
+        RequireRoomOptions(options);
+        using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
+        if (removedRooms.ContainsKey(roomId))
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
+        if (sessions.TryGetValue(roomId, out var existing))
+        {
+            if (existing is not MatchSession live || !live.IsTournamentPair(options, firstPlayer, secondPlayer))
+                throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
+            return existing;
+        }
+        if (await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false) is { } recovery)
+        {
+            if (recovery.AuthoritativeState?.SessionOptions?.TournamentId != options.TournamentId)
+                throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
+            var restored = await CreateSessionAsync(roomId, options, recovery, cancellationToken).ConfigureAwait(false);
+            if (!restored.IsTournamentPair(options, firstPlayer, secondPlayer))
+                throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "恢复的赛事房间与原对阵不一致。");
+            lock (capacityGate) PublishSession(roomId, restored);
+            return restored;
+        }
+        return (await CommitNewPairAsync(roomId, options, firstPlayer, secondPlayer, cancellationToken).ConfigureAwait(false)).Session;
+    }
+
+    private async ValueTask<PairedRoom> CommitNewPairAsync(string roomId, MatchSessionOptions options, string firstPlayer,
+        string secondPlayer, CancellationToken cancellationToken)
+    {
         // Reserve capacity before storage. The room becomes visible only after both seats commit.
         ReserveRoomCapacity();
         MatchSession? committed = null;

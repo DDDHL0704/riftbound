@@ -40,7 +40,9 @@ public sealed partial class MatchSession
         // The command journal also stores server adjudications under the loser's seat.
         if (normalized.StartsWith("room-seat:", StringComparison.Ordinal)
             || !trustedDecision && Mode == MatchModes.Ranked
-                && normalized.StartsWith(TournamentGameLossDecision.RankedClockIdPrefix, StringComparison.Ordinal))
+                && normalized.StartsWith(TournamentGameLossDecision.RankedClockIdPrefix, StringComparison.Ordinal)
+            || !trustedDecision && Mode == MatchModes.Tournament
+                && normalized.StartsWith(TournamentGameLossDecision.TournamentDecisionIdPrefix, StringComparison.Ordinal))
             throw new MatchSessionException(ErrorCodes.ClientIntentConflict, ClientIntentConflictMessage);
         return normalized;
     }

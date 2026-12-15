@@ -7,10 +7,23 @@ namespace Riftbound.Engine;
 public sealed record TournamentGameLossDecision(
     [property: JsonRequired] int GameNumber,
     [property: JsonRequired] string LoserPlayerId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TournamentResultReason? ForfeitReason = null)
 {
     public const string RankedClockIdPrefix = "timeout:";
+    internal const string TournamentDecisionIdPrefix = "tournament-decision:";
     public const string CommandType = "TOURNAMENT_GAME_LOSS";
+
+    internal static string ForfeitCode(TournamentResultReason reason) => reason switch
+    {
+        TournamentResultReason.NoShow => "TOURNAMENT_NO_SHOW",
+        TournamentResultReason.Withdrawal => "TOURNAMENT_WITHDRAWAL",
+        TournamentResultReason.Disconnect => "TOURNAMENT_DISCONNECT",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason))
+    };
+
+    internal static bool IsForfeitCode(string? reason) =>
+        reason is "TOURNAMENT_NO_SHOW" or "TOURNAMENT_WITHDRAWAL" or "TOURNAMENT_DISCONNECT";
 }
 
 public interface IMatchTournamentAdjudicator
@@ -30,6 +43,8 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
         var playerId = NormalizePlayerId(decision.LoserPlayerId);
         RequirePlayer(playerId);
         var intentId = NormalizeClientIntentId(decisionId, trustedDecision: true);
+        if (MatchMode == MatchModes.Tournament && !intentId.StartsWith(TournamentGameLossDecision.TournamentDecisionIdPrefix, StringComparison.Ordinal))
+            intentId = TournamentGameLossDecision.TournamentDecisionIdPrefix + intentId;
         var input = TypedCommandInput.CaptureGameLoss(decision);
         var fingerprint = InputFingerprint(null, input);
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
@@ -39,12 +54,14 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             if (tournamentDecisions.TryGetValue(intentId, out var cached))
                 return IntentConflicts(cached, TournamentGameLossDecision.CommandType, fingerprint)
                     ? ResolutionResult.Rejected(state, ClientIntentConflictMessage, ErrorCodes.ClientIntentConflict)
-                    : MatchMode == MatchModes.Ranked ? cached.Result with { IsDuplicate = true } : cached.Result;
+                    : MatchMode is MatchModes.Ranked or MatchModes.Tournament ? cached.Result with { IsDuplicate = true } : cached.Result;
 
             ResolutionResult result;
             var series = RoomMatchSeries.Current(state);
-            if (MatchMode == MatchModes.Ranked)
-                result = ApplyRankedGameLoss(decision, playerId);
+            if (decision.ForfeitReason is { } forfeitReason)
+                result = ApplyTournamentForfeit(decision.GameNumber, playerId, forfeitReason, series);
+            else if (MatchMode == MatchModes.Ranked || MatchMode == MatchModes.Tournament && series is null)
+                result = ApplySingleGameLoss(decision, playerId);
             else if (series is null || decision.Reason is not null)
                 result = ResolutionResult.Rejected(state, "当前房间未开放比赛裁定。", ErrorCodes.PhaseNotAllowed);
             else if (series.Phase == MatchSeriesPhase.Finished)
@@ -68,7 +85,8 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
                     new Dictionary<string, SnapshotDto>(), new Dictionary<string, ActionPromptDto>()));
                 result = FinalizeSeriesGame(scored, series, completed);
             }
-            if (MatchMode == MatchModes.Ranked)
+            if (MatchMode == MatchModes.Ranked || MatchMode == MatchModes.Tournament && series is null
+                && (decision.ForfeitReason is null || state.Status == MatchStatuses.InProgress))
                 result = GameSummaryRules.Record(state, result);
             result = await RecordCommandAsync(playerId, intentId, TournamentGameLossDecision.CommandType,
                 null, input, result, cancellationToken).ConfigureAwait(false);
@@ -82,13 +100,26 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
         }
     }
 
-    private ResolutionResult ApplyRankedGameLoss(TournamentGameLossDecision decision, string playerId)
+    private ResolutionResult ApplyTournamentForfeit(int gameNumber, string loser, TournamentResultReason reason, MatchSeries? series)
     {
-        if (state.Status != MatchStatuses.InProgress || decision.GameNumber != 1)
-            return ResolutionResult.Rejected(state, "当前排位赛无法裁定单局判负。", ErrorCodes.PhaseNotAllowed);
+        if (MatchMode != MatchModes.Tournament || state.Status is not (MatchStatuses.Seating or MatchStatuses.InProgress)
+            || state.Seats.Count != 2 || gameNumber != (series?.GameNumber ?? 1))
+            return ResolutionResult.Rejected(state, "当前房间无法裁定整场弃权。", ErrorCodes.PhaseNotAllowed);
+
+        var winner = state.Seats.Keys.Single(player => player != loser);
+        var terminal = BuildGameLossTerminalState(winner) with { SeriesState = series?.Forfeit(loser).State };
+        return new(true, null, terminal, [LossEvent(winner, loser, TournamentGameLossDecision.ForfeitCode(reason))],
+            ResolutionResult.BuildSnapshots(terminal), ResolutionResult.BuildPrompts(terminal));
+    }
+
+    private ResolutionResult ApplySingleGameLoss(TournamentGameLossDecision decision, string playerId)
+    {
+        if (state.Status != MatchStatuses.InProgress || decision.GameNumber != 1
+            || MatchMode == MatchModes.Tournament && decision.Reason is not null)
+            return ResolutionResult.Rejected(state, "当前房间无法裁定单局判负。", ErrorCodes.PhaseNotAllowed);
         var winner = state.Seats.Keys.Single(id => id != playerId);
         var terminal = BuildGameLossTerminalState(winner);
-        return new(true, null, terminal, [RankedLossEvent(winner, playerId, decision.Reason)],
+        return new(true, null, terminal, [LossEvent(winner, playerId, decision.Reason)],
             ResolutionResult.BuildSnapshots(terminal), ResolutionResult.BuildPrompts(terminal));
     }
 
@@ -99,8 +130,8 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
         WinnerPlayerId = winnerPlayerId,
         PendingRuleChoice = null
     };
-    private static GameEvent RankedLossEvent(string winner, string loser, string? reason) =>
-        new("MATCH_WON", "对手被判本局负", new Dictionary<string, object?>
+    private static GameEvent LossEvent(string winner, string loser, string? reason) =>
+        new("MATCH_WON", TournamentGameLossDecision.IsForfeitCode(reason) ? "对手被判整场负" : "对手被判本局负", new Dictionary<string, object?>
         {
             ["winnerPlayerId"] = winner,
             ["loserPlayerId"] = loser,
