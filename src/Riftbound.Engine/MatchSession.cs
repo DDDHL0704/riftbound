@@ -1709,8 +1709,12 @@ public sealed partial record ResolutionResult(
         if (trigger.DravenBattleWinScore is not null) return "本回合首次赢得战斗：获得1分；双方响应后结算。";
         if (IsHiddenTriggerSourceForViewer(state, trigger, viewerPlayerId))
         {
-            return $"隐藏来源触发 ({trigger.TriggerId})";
+            return "隐藏来源触发";
         }
+
+        if (trigger.SourceUnitTokens is { Timing: "HOLD" }) return "打出随从";
+        if (trigger.HeldContext is { Kind: "EXPERIENCE", Amount: > 0 } heldExperience)
+            return $"获得 {heldExperience.Amount} 经验";
 
         if (trigger.UnitConquestReturn is not null) return trigger.UnitConquestReturn.OriginZone == "GRAVEYARD"
             ? "征服：弃置手牌后取回废牌堆卡牌" : "征服：支付费用后返回手牌";
@@ -1744,9 +1748,9 @@ public sealed partial record ResolutionResult(
         if (trigger.SourceReadied is not null) return "活跃后选择本回合关键词。";
         if (trigger.ReadyObjectTrigger is not null) return "活跃除来源之外的一个休眠物体。";
         if (trigger.DeathObserver is { } death) return CoreRuleEngine.DeathObserverLabel(death);
-        return string.IsNullOrWhiteSpace(trigger.EffectKind)
-            ? trigger.TriggerId
-            : $"{trigger.EffectKind} ({trigger.TriggerId})";
+        var sourceCardNo = trigger.SourceCardNo ?? trigger.HeldContext?.CardNo
+            ?? (state.CardObjects.TryGetValue(trigger.SourceObjectId, out var source) ? source.CardNo : null);
+        return OfficialCardSourceIdentityGroups.KnownDisplayName(sourceCardNo) ?? "未知卡牌";
     }
 
     internal static string OrderTriggerVisibleText(
@@ -2871,8 +2875,9 @@ internal static partial class ActionPromptBuilder
                 .Where(objectId => IsPromptHandCardControlledByPlayerOrLegacyOwned(state, playerId, objectId))
                 .Select(objectId => ObjectChoice(state, objectId, "起手调整候选"))
                 .ToArray(),
-            "PLAY_CARD" => CoreRuleEngine.EffectPlaySources(state, playerId)
-                .Where(objectId => IsImplementedPlayableHandSource(state, playerId, objectId))
+            "PLAY_CARD" => PlayCardChoices(state, playerId)
+                .Select(choice => choice.SourceObjectId)
+                .Distinct(StringComparer.Ordinal)
                 .Select(objectId => ObjectChoice(state, objectId, "implemented payable PLAY_CARD source"))
                 .ToArray(),
             "REVEAL_CARD" => RevealCardSourceRequirements(state, playerId)
@@ -4100,9 +4105,16 @@ internal static partial class ActionPromptBuilder
             return PromptFriendlyMainDeckLookTargetChoices(state, playerId, behavior);
         }
 
+        var requiredTargetCount = behavior.DamageDistributionUsesFirstTargetMight && targetIndex == 0
+            ? PromptMinTargetCount(state, playerId, behavior,
+                PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId), sourceObjectId)
+            : 0;
+
         return PromptTargetCandidateIds(state, playerId, targetScope, targetIndex)
             .Where(objectId => IsPromptTargetObjectInScope(state, playerId, objectId, targetScope, targetIndex, behavior.CanCounterAbilities)
                 && IsPromptPlayCardTargetAllowed(state, playerId, behavior, objectId, targetIndex)
+                && (requiredTargetCount == 0 || CoreRuleEngine.CanUseFirstTargetForMinimumDistribution(
+                    state, playerId, behavior, objectId, requiredTargetCount))
                 && CoreRuleEngine.IsTargetManaCostAllowed(state, playerId, objectId, behavior)
                 && CoreRuleEngine.EffectPlayPermanentTargetAllowed(state, objectId, behavior)
                 && CoreRuleEngine.StandbyTargetAllowed(state, behavior, objectId, targetIndex)
