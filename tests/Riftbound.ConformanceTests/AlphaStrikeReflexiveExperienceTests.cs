@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -8,6 +9,7 @@ namespace Riftbound.ConformanceTests;
 public sealed class AlphaStrikeReflexiveExperienceTests
 {
     internal const string Alpha = "UNL-192/219";
+    private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
     internal static MatchState Position(int power = 3, int enemies = 2)
     {
         var state = RadGearTestPosition.Put(RadGearTestPosition.Create("OGN·275/298"), "SPELL", Alpha, "P1", "HAND");
@@ -36,6 +38,78 @@ public sealed class AlphaStrikeReflexiveExperienceTests
             new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
     }
     private static int Experience(Driver game) => game.State.PlayerExperience.GetValueOrDefault("P1");
+
+    [Fact]
+    public void ZeroMightOnlyFriendlyUnitIsExcludedAndExplainedAsHavingNoLegalTargets()
+    {
+        var state = WithoutDefaultFriendly(Position(power: 0, enemies: 1));
+        var play = PlayCandidate(state);
+        Assert.DoesNotContain(play.Sources ?? [], source => source.Id == "SPELL");
+        var reason = Assert.Single(JsonSerializer.SerializeToElement(play.Metadata!, Wire)
+            .GetProperty("unplayableSources").EnumerateArray(), row => row.GetProperty("objectId").GetString() == "SPELL");
+        Assert.Equal("NO_TARGET", reason.GetProperty("code").GetString());
+        Assert.Contains("没有合法目标", reason.GetProperty("message").GetString());
+
+        var command = new PlayCardCommand("SPELL", Alpha, ["SOURCE", "E0"]);
+        var quote = new CoreRuleEngine().PreviewPlayCard(state, "P1", PlayCostPreviewTests.Request(state, command));
+        Assert.False(quote.IsValid);
+        Assert.Equal(ErrorCodes.InvalidTarget, quote.ErrorCode);
+    }
+
+    [Fact]
+    public void OneMightOnTheFirstTargetMakesAlphaStrikePlayable()
+    {
+        var state = WithObjectPower(WithoutDefaultFriendly(Position(power: 0, enemies: 1)), "SOURCE", 1);
+        var play = PlayCandidate(state);
+        Assert.Contains(play.Sources ?? [], source => source.Id == "SPELL");
+        var command = new PlayCardCommand("SPELL", Alpha, ["SOURCE", "E0"]);
+        Assert.True(new CoreRuleEngine().PreviewPlayCard(state, "P1", PlayCostPreviewTests.Request(state, command)).IsValid);
+    }
+
+    [Fact]
+    public void AnotherLegalFriendlyIsAvailableWhenTheZeroMightUnitCannotBeFirstTarget()
+    {
+        var state = RadGearTestPosition.Put(WithoutDefaultFriendly(Position(power: 0, enemies: 1)),
+            "OTHER-FRIEND", "OGN·219/298", "P1", "BASE");
+        state = WithObjectPower(state, "OTHER-FRIEND", 1);
+        var play = PlayCandidate(state);
+        Assert.Contains(play.Sources ?? [], source => source.Id == "SPELL");
+        var requirements = JsonSerializer.SerializeToElement(play.Metadata!, Wire).GetProperty("sourceRequirements");
+        var spell = Assert.Single(requirements.EnumerateArray(), row => row.GetProperty("sourceObjectId").GetString() == "SPELL");
+        var firstTargets = spell.GetProperty("targetChoicesByIndex").GetProperty("0").EnumerateArray()
+            .Select(choice => choice.GetProperty("id").GetString()).ToArray();
+        Assert.Contains("OTHER-FRIEND", firstTargets);
+        Assert.DoesNotContain("SOURCE", firstTargets);
+    }
+
+    private static ActionPromptCandidateDto PlayCandidate(MatchState state)
+        => Assert.Single(ResolutionResult.BuildPrompts(state)["P1"].Candidates!,
+            candidate => candidate.Action == CommandTypes.PlayCard);
+
+    private static MatchState WithoutDefaultFriendly(MatchState state)
+    {
+        var zones = new Dictionary<string, PlayerZones>(state.PlayerZones)
+        {
+            ["P1"] = state.PlayerZones["P1"] with
+            {
+                Base = state.PlayerZones["P1"].Base.Where(id => id != "ALLY").ToArray()
+            }
+        };
+        var cards = new Dictionary<string, CardObjectState>(state.CardObjects);
+        cards.Remove("ALLY");
+        var locations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations);
+        locations.Remove("ALLY");
+        return state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations };
+    }
+
+    private static MatchState WithObjectPower(MatchState state, string id, int power)
+        => state with
+        {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects)
+            {
+                [id] = state.CardObjects[id] with { Power = power }
+            }
+        };
 
     [Fact]
     public async Task MultipleEnemiesTakeDistributedUnitDamageAndEachActualDeathEarnsOneIndependentExperienceSkill()
