@@ -5,6 +5,7 @@ import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
+import { isUndoRewind, restoredText } from "../game/rewind";
 import type {
   AccountDeck,
   AccountDecks,
@@ -340,6 +341,17 @@ export class GameClient {
     this.listeners.forEach((fn) => fn());
   }
 
+  /**
+   * The log line for an event: the server's words, except an agreed undo of the last rewind (AUD-047), whose line
+   * says where it restored to. Events come before the snapshot they lead to, so the current one still lists the
+   * target.
+   */
+  private eventText(e: GameEvent) {
+    if (e.kind !== "MATCH_REWOUND") return e.description;
+    const target = this.state.snapshot?.rewindTargets?.find((t) => t.step === e.payload?.targetStep);
+    return target && isUndoRewind(target) ? restoredText(target.turnNumber) : e.description;
+  }
+
   private pushLog(entries: Omit<LogEntry, "id">[]) {
     if (!entries.length) return;
     const log = [...this.state.log, ...entries.map((e) => ({ ...e, id: ++seq }))].slice(-300);
@@ -473,7 +485,7 @@ export class GameClient {
       this.pushLog(
         events.map((e, i) => {
           const cards = revealedCards(e);
-          return { tick: m.serverTick, kind: e.kind, text: e.description, tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i] };
+          return { tick: m.serverTick, kind: e.kind, text: this.eventText(e), tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i] };
         }),
       );
     });
