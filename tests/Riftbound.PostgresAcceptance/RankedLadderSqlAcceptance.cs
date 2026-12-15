@@ -154,7 +154,8 @@ internal static class RankedLadderSqlAcceptance
                     && match.Players.Any(player => player.PlayerId == renamed && player.RatingChange?.Delta == 16)
                     && match.Players.Any(player => player.PlayerId == bob))
                 && (await results.ListMatchResultsForPlayerAsync(alice, 20, default)).Count == 0,
-                "The single-query recent history did not follow the committed account rename.");
+                "The single-query recent history did not follow the committed account rename: "
+                    + JsonSerializer.Serialize(renamedHistory));
             var renamedProfile = await results.GetPlayerProfileDataAsync(december.Id, renamed, results, default);
             Check(renamedProfile.MatchStats is { TotalMatches: 2, Wins: 2 }
                 && renamedProfile.Standing is { Rating: 1016, Rank: 1 },
