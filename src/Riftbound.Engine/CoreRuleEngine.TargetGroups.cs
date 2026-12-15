@@ -1,5 +1,12 @@
 namespace Riftbound.Engine;
 
+internal enum TargetGroupValidationFailure
+{
+    None,
+    TotalPowerExceeded,
+    Other
+}
+
 public sealed partial class CoreRuleEngine
 {
     internal static int AnyNumberTargetCount(MatchState state, string playerId, CardBehaviorDefinition behavior)
@@ -14,20 +21,42 @@ public sealed partial class CoreRuleEngine
             || behavior.TargetsShareBattlefield || behavior.TargetsShareLocation;
 
     internal static bool HasValidTargetGroup(MatchState state, CardBehaviorDefinition behavior, IReadOnlyList<string> targets)
+        => ValidateTargetGroup(state, behavior, targets) == TargetGroupValidationFailure.None;
+
+    internal static TargetGroupValidationFailure ValidateTargetGroup(MatchState state,
+        CardBehaviorDefinition behavior, IReadOnlyList<string> targets)
     {
-        if (!HasValidTotalTargetPower(state, behavior, targets)) return false;
-        if (targets.Count < 2) return true;
-        if (behavior.TargetsShareController && targets.Select(id =>
+        if (targets.Count >= 2 && behavior.TargetsShareController && targets.Select(id =>
             FindFieldObjectLocation(state.PlayerZones, id)?.PlayerId).Distinct(StringComparer.Ordinal).Count() != 1)
-            return false;
-        if (!behavior.TargetsShareBattlefield && !behavior.TargetsShareLocation) return true;
-        if (!state.ObjectLocations.TryGetValue(targets[0], out var first)) return false;
-        if (first.Zone == "BATTLEFIELD" && !string.IsNullOrWhiteSpace(first.BattlefieldObjectId))
-            return targets.All(id => state.ObjectLocations.TryGetValue(id, out var location)
-                && location.Zone == "BATTLEFIELD" && location.BattlefieldObjectId == first.BattlefieldObjectId);
-        return behavior.TargetsShareLocation && first.Zone == "BASE"
-            && targets.All(id => state.ObjectLocations.TryGetValue(id, out var location)
-                && location.Zone == "BASE" && location.PlayerId == first.PlayerId);
+            return TargetGroupValidationFailure.Other;
+
+        if (targets.Count >= 2 && (behavior.TargetsShareBattlefield || behavior.TargetsShareLocation))
+        {
+            if (!state.ObjectLocations.TryGetValue(targets[0], out var first))
+                return TargetGroupValidationFailure.Other;
+            if (first.Zone == "BATTLEFIELD" && !string.IsNullOrWhiteSpace(first.BattlefieldObjectId))
+            {
+                if (!targets.All(id => state.ObjectLocations.TryGetValue(id, out var location)
+                        && location.Zone == "BATTLEFIELD" && location.BattlefieldObjectId == first.BattlefieldObjectId))
+                    return TargetGroupValidationFailure.Other;
+            }
+            else if (behavior.TargetsShareLocation && first.Zone == "BASE")
+            {
+                if (!targets.All(id => state.ObjectLocations.TryGetValue(id, out var location)
+                        && location.Zone == "BASE" && location.PlayerId == first.PlayerId))
+                    return TargetGroupValidationFailure.Other;
+            }
+            else
+            {
+                return TargetGroupValidationFailure.Other;
+            }
+        }
+
+        if (HasValidTotalTargetPower(state, behavior, targets))
+            return TargetGroupValidationFailure.None;
+        return behavior.MaxTotalTargetPower > 0 && targets.All(state.CardObjects.ContainsKey)
+            ? TargetGroupValidationFailure.TotalPowerExceeded
+            : TargetGroupValidationFailure.Other;
     }
 
     private static StackItemState ResolveTargetGroup(MatchState state, StackItemState item, CardBehaviorDefinition behavior)
