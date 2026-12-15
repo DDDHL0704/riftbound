@@ -1,0 +1,446 @@
+/* ---------- small tournaments (src/ui/Tournament.tsx) ---------- */
+
+/* The lobby tray: open tournaments as rows, then the form that starts one. */
+.tlist {
+  flex-basis: 100%;
+}
+.tlist li {
+  padding: 0;
+}
+.tlist__open {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  padding: 10px 14px 10px 20px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tlist__open:hover .tlist__title {
+  color: var(--brass-hi);
+}
+.tlist__open .small {
+  margin-left: auto;
+}
+.tlist__title {
+  font-size: 15px;
+}
+.tform {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.tform .input {
+  text-transform: none;
+  width: min(220px, 100%);
+}
+
+/* The room this player is due in, over the lobby and at the top of the tournament page. */
+.tcall {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px 12px 20px;
+  border: 1px solid var(--brass-deep);
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(240, 181, 74, 0.16), rgba(30, 24, 48, 0.9) 60%);
+}
+.tcall .btn {
+  margin-left: auto;
+}
+.tcall__round {
+  color: var(--brass-hi);
+  font-weight: 700;
+}
+.tcall__left {
+  font-family: var(--font-num);
+  font-size: 16px;
+  color: var(--muted);
+}
+.tcall__left.is-late {
+  color: var(--ember);
+}
+.tcall--page {
+  margin-bottom: 4px;
+}
+
+/* The page: actions and rounds on the left, entrants or standings on the right. */
+.tpage__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+.tpage__main {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+.tpage__deck {
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+.tpage__in {
+  color: var(--brass);
+}
+.tround h2,
+.tstand h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.tround__tables {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.tpair {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto minmax(0, 1fr) minmax(90px, auto);
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(30, 24, 48, 0.88);
+}
+.tpair__table {
+  font-family: var(--font-num);
+  color: var(--muted);
+}
+.tpair__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tpair__who:nth-of-type(2) {
+  justify-content: flex-start;
+}
+.tpair__who.is-me {
+  color: var(--brass-hi);
+}
+.tpair__who.is-won {
+  font-weight: 700;
+}
+.tpair__who.is-lost {
+  color: var(--muted);
+}
+.tpair__here {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--glacier);
+  box-shadow: 0 0 6px var(--glacier);
+}
+.tpair__vs {
+  color: var(--muted);
+  font-size: 12px;
+}
+.tpair__result {
+  justify-self: end;
+  font-family: var(--font-num);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tpair.is-done .tpair__result {
+  color: var(--text);
+}
+
+.tstand__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.tstand__table th {
+  padding: 0 6px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: right;
+}
+.tstand__table td {
+  padding: 7px 6px;
+  border-top: 1px solid var(--line);
+}
+.tstand__table tr.is-me td {
+  color: var(--brass-hi);
+}
+.tstand__place {
+  width: 28px;
+  font-family: var(--font-num);
+  color: var(--muted);
+}
+.tstand__num {
+  text-align: right;
+  font-family: var(--font-num);
+}
+.tlist li.is-over {
+  opacity: 0.62;
+}
+.tlist li.is-over::before {
+  background: var(--line-strong);
+}
+.tstand__entrants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0;
+  counter-reset: entrant;
+}
+.tstand__entrants li {
+  counter-increment: entrant;
+  display: flex;
+  gap: 14px;
+  padding: 7px 6px;
+  border-top: 1px solid var(--line);
+}
+.tstand__entrants li::before {
+  content: counter(entrant);
+  width: 22px;
+  font-family: var(--font-num);
+  color: var(--muted);
+}
+.tstand__entrants li.is-me {
+  color: var(--brass-hi);
+}
+
+/* Marks for the player's own tournament and table. */
+.tlist li.is-mine::before {
+  background: var(--brass);
+}
+.tlist__in {
+  padding: 1px 8px;
+  border: 1px solid var(--brass-deep);
+  border-radius: 999px;
+  color: var(--brass);
+  font-size: 12px;
+}
+.tpair.is-mine {
+  border-color: var(--brass-deep);
+}
+.tpair.is-live .tpair__result {
+  color: var(--glacier);
+}
+
+/* Entering: own decks as short rows, then the button. */
+.tentry {
+  display: grid;
+  gap: 12px;
+}
+.tentry .decks--compact {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.tentry__none {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* A knockout takes the page's full width: the bracket has no standings beside it. */
+.library__body.tpage__body--wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- knockout bracket ---------- */
+.bracket {
+  --gap: 34px;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(150px, 220px));
+  grid-template-rows: auto 1fr;
+  column-gap: var(--gap);
+  row-gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+.bracket h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.bracket h3.is-now {
+  color: var(--brass-hi);
+}
+.bracket__round {
+  display: flex;
+  flex-direction: column;
+}
+/* Each slot takes an equal share of the column, so a table sits midway between the two feeding it. */
+.bracket__slot {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 6px 0;
+}
+.bracket__slot > .bmatch {
+  width: 100%;
+}
+/* Connectors: from each table right to the midpoint of its pair, then on into the next round's table. */
+.bracket__round:not(.bracket__round--end) .bracket__slot::after {
+  content: "";
+  position: absolute;
+  right: calc(var(--gap) / -2);
+  width: calc(var(--gap) / 2);
+  border-right: 1px solid var(--line-strong);
+}
+.bracket__round:not(.bracket__round--end) .bracket__slot:nth-child(odd)::after {
+  top: 50%;
+  bottom: 0;
+  border-top: 1px solid var(--line-strong);
+}
+.bracket__round:not(.bracket__round--end) .bracket__slot:nth-child(even)::after {
+  top: 0;
+  bottom: 50%;
+  border-bottom: 1px solid var(--line-strong);
+}
+/* The final feeds the champion alone: a straight line. */
+.bracket__round:nth-last-child(2) .bracket__slot::after {
+  top: 50% !important;
+  bottom: auto !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  width: var(--gap) !important;
+  right: calc(var(--gap) * -1) !important;
+}
+.bracket__round + .bracket__round .bracket__slot::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(var(--gap) / -2);
+  width: calc(var(--gap) / 2);
+  border-top: 1px solid var(--line-strong);
+}
+.bracket__round--end .bracket__slot::before {
+  content: none !important;
+}
+
+.bmatch {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(30, 24, 48, 0.92);
+  overflow: hidden;
+}
+.bmatch.is-mine {
+  border-color: var(--brass-deep);
+}
+.bmatch.is-live {
+  border-color: var(--glacier);
+  box-shadow: 0 0 0 1px rgba(111, 208, 238, 0.25);
+}
+.bmatch.is-empty {
+  border-style: dashed;
+  background: transparent;
+}
+.bmatch__p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+.bmatch__p + .bmatch__p {
+  border-top: 1px solid var(--line);
+}
+.bmatch__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bmatch__score {
+  font-family: var(--font-num);
+  font-weight: 600;
+  font-size: 15px;
+}
+.bmatch__p.is-won {
+  font-weight: 700;
+}
+.bmatch__p.is-won .bmatch__score {
+  color: var(--brass-hi);
+}
+.bmatch__p.is-lost {
+  color: var(--muted);
+}
+.bmatch__p.is-lost .bmatch__score {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 400;
+}
+.bmatch__p.is-me .bmatch__name {
+  color: var(--brass-hi);
+}
+.bmatch--champ {
+  border-color: var(--brass);
+  background: linear-gradient(135deg, rgba(240, 181, 74, 0.22), rgba(30, 24, 48, 0.92));
+}
+.bmatch--champ .bmatch__p {
+  min-height: 44px;
+  font-size: 16px;
+  color: var(--brass-hi);
+}
+.bmatch--champ.is-empty {
+  border-color: var(--brass-deep);
+  background: transparent;
+}
+
+/* ---------- a finished tournament's first three ---------- */
+.podium {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.podium__p {
+  display: grid;
+  gap: 4px;
+  min-width: 150px;
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(30, 24, 48, 0.88);
+}
+.podium__p b {
+  font-size: 18px;
+}
+.podium__place {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+}
+.podium__p--1 {
+  border-color: var(--brass);
+  background: linear-gradient(135deg, rgba(240, 181, 74, 0.24), rgba(30, 24, 48, 0.9));
+}
+.podium__p--1 .podium__place,
+.podium__p--1 b {
+  color: var(--brass-hi);
+}
+.podium__p.is-me {
+  box-shadow: 0 0 0 1px var(--brass-deep);
+}
+/* Many tournaments scroll inside the tray rather than pushing the decks far down. */
+.tlist {
+  max-height: 290px;
+  overflow-y: auto;
+}
