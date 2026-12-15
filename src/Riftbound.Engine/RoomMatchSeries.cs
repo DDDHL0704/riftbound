@@ -100,6 +100,8 @@ public static class RoomMatchSeries
             var players = state.Seats.OrderBy(entry => entry.Value, StringComparer.Ordinal).Select(entry => entry.Key);
             if (series.State.BestOf != state.SessionOptions!.MatchBestOf || !players.SequenceEqual(series.State.PlayerIds))
                 return ["match series disagrees with room configuration or seats"];
+            if (series.State.ForfeitWinnerPlayerId is not null && state.SessionOptions.Mode != MatchModes.Tournament)
+                return ["forfeit outside a tournament room"];
             if (series.Phase == MatchSeriesPhase.Playing && state.Status != MatchStatuses.InProgress
                 || series.Phase == MatchSeriesPhase.Finished && (state.Status != MatchStatuses.Finished || state.WinnerPlayerId != series.WinnerPlayerId)
                 || series.Phase is MatchSeriesPhase.ChoosingPlayOrder or MatchSeriesPhase.SubmittingDecks
@@ -124,7 +126,7 @@ public static class RoomMatchSeries
                     || !core.Seats.OrderBy(pair => pair.Key).SequenceEqual(state.Seats.OrderBy(pair => pair.Key)))
                     return ["invalid completed core game frame"];
                 // The archive keeps the deck actually played even when the live deck is exchanged.
-                var deckLocked = series.Phase == MatchSeriesPhase.Finished
+                var deckLocked = series.Phase == MatchSeriesPhase.Finished && series.State.ForfeitWinnerPlayerId is null
                     || !CityOpeningRules.MaySideboardInSeries(state)
                     || state.Status == MatchStatuses.Seating && !ConstructedSeriesDecks.BothSelected(state);
                 if (ConstructedSeriesDecks.Enabled(state) && deckLocked && core.PlayerDecklists.Any(entry =>

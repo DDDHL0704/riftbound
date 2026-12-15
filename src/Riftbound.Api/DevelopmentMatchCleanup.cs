@@ -49,7 +49,7 @@ internal sealed class DevelopmentMatchCleanup(
     private static string? CleanupReason(DevelopmentMatchCandidate candidate, DateTimeOffset emptyBefore,
         DateTimeOffset staleBefore)
     {
-        if (candidate.Status == MatchStatuses.Finished) return null;
+        if (candidate.Status == MatchStatuses.Finished || candidate.IsTournament) return null;
         if (candidate.UpdatedAt < staleBefore) return "stale";
         if (candidate.Status == MatchStatuses.Seating && candidate.Players.Count <= 1
             && candidate.UpdatedAt < emptyBefore) return "empty";

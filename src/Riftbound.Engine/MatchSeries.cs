@@ -28,7 +28,11 @@ public sealed record MatchSeriesState(
     int BestOf,
     IReadOnlyList<string> PlayerIds,
     string InitialPlayOrderChooserPlayerId,
-    IReadOnlyList<MatchSeriesGameState> Games);
+    IReadOnlyList<MatchSeriesGameState> Games)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ForfeitWinnerPlayerId { get; init; }
+}
 
 /// <summary>
 /// Shared, immutable match orchestration under tournament rules 404 and 407.
@@ -57,8 +61,8 @@ public sealed class MatchSeries
     public IReadOnlyDictionary<string, int> Wins { get; }
     public int GameNumber => Current.GameNumber;
     public string? FirstPlayerId => Current.FirstPlayerId;
-    public string? WinnerPlayerId => Wins.FirstOrDefault(entry => entry.Value >= RequiredWins).Key;
-    public MatchSeriesPhase Phase => Current.Completed ? MatchSeriesPhase.Finished
+    public string? WinnerPlayerId => State.ForfeitWinnerPlayerId ?? Wins.FirstOrDefault(entry => entry.Value >= RequiredWins).Key;
+    public MatchSeriesPhase Phase => Current.Completed || State.ForfeitWinnerPlayerId is not null ? MatchSeriesPhase.Finished
         : Current.Started ? MatchSeriesPhase.Playing
         : Current.FirstPlayerId is not null ? MatchSeriesPhase.SubmittingDecks
         : MatchSeriesPhase.ChoosingPlayOrder;
@@ -116,6 +120,9 @@ public sealed class MatchSeries
         return CompleteGameResult(gameNumber, Opponent(loserPlayerId), allowUnstarted: true);
     }
 
+    internal MatchSeries Forfeit(string loserPlayerId) =>
+        new(State with { ForfeitWinnerPlayerId = Opponent(loserPlayerId) }, openingSeed);
+
     private MatchSeries CompleteGameResult(int gameNumber, string? winnerPlayerId, bool allowUnstarted)
     {
         if (winnerPlayerId is not null && !State.PlayerIds.Contains(winnerPlayerId, StringComparer.Ordinal))
@@ -128,7 +135,7 @@ public sealed class MatchSeries
             if (recorded.WinnerPlayerId == winnerPlayerId) return this;
             throw new InvalidOperationException("已记录的单局结果不能更改。");
         }
-        if (gameNumber != GameNumber || Phase != MatchSeriesPhase.Playing && !allowUnstarted)
+        if (gameNumber != GameNumber || Phase == MatchSeriesPhase.Finished || Phase != MatchSeriesPhase.Playing && !allowUnstarted)
             throw new InvalidOperationException("只有正在进行的对局可以结算结果。");
 
         var games = State.Games.ToArray();
@@ -173,6 +180,9 @@ public sealed class MatchSeries
         if (state.PlayerIds is null || state.Games is null || state.Games.Count == 0)
             throw new ArgumentException("多局比赛恢复数据缺少玩家或对局记录。");
         ValidatePlayers(state.PlayerIds);
+        if (state.ForfeitWinnerPlayerId is { } forfeitWinner
+            && (!state.PlayerIds.Contains(forfeitWinner, StringComparer.Ordinal) || state.Games[^1] is not { Completed: false }))
+            throw new ArgumentException("弃权结果必须对应仍未完成的比赛及有效的获胜玩家。");
         if (state.InitialPlayOrderChooserPlayerId != state.PlayerIds[InitialChooserIndex(seed)])
             throw new ArgumentException("首局指定玩家与记录的随机种子不一致。");
 

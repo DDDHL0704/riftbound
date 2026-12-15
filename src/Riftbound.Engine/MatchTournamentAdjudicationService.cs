@@ -18,6 +18,8 @@ public sealed class MatchTournamentAdjudicationService(IMatchResultStore results
             if (publishResult && !result.IsDuplicate && notifyRankedResult is not null)
                 await notifyRankedResult(ranked).ConfigureAwait(false);
         }
+        else if (result.State.SessionOptions?.Mode == MatchModes.Tournament)
+            await MatchResultRecords.RecordTournamentFinishAsync(results, result, clock ?? TimeProvider.System).ConfigureAwait(false);
         else
             await MatchResultRecords.RecordFinishedSeriesAsync(results, result, cancellationToken).ConfigureAwait(false);
         return result;

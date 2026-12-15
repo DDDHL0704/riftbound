@@ -6167,10 +6167,13 @@ public sealed partial class MatchSession : IMatchSession
 
         foreach (var command in restoredCommands)
         {
-            var events = command.Accepted && restoredState.SessionOptions?.Mode == MatchModes.Ranked
+            var events = command.Accepted && restoredState.SessionOptions?.Mode is MatchModes.Ranked or MatchModes.Tournament
                 && restoredState.WinnerPlayerId is { } winner && command.TypedCommand is { } input
                 && input.TryGameLoss(out var decision)
-                ? new[] { RankedLossEvent(winner, decision.LoserPlayerId, decision.Reason) } : [];
+                && (restoredState.SessionOptions.Mode == MatchModes.Ranked
+                    || command.CompletedEventSequence == restoredLastEventSequence)
+                ? new[] { LossEvent(winner, decision.LoserPlayerId, decision.ForfeitReason is { } reason
+                    ? TournamentGameLossDecision.ForfeitCode(reason) : decision.Reason) } : [];
             var result = new ResolutionResult(
                 command.Accepted,
                 command.ErrorMessage,
@@ -6488,6 +6491,8 @@ public sealed partial class MatchSession : IMatchSession
         var normalizedScenarioId = NormalizeScenarioId(scenarioId);
         if (MatchMode == MatchModes.Ranked)
             throw new MatchSessionException(ErrorCodes.UnsupportedCommand, "排位房间不能载入开发测试场景。");
+        if (MatchMode == MatchModes.Tournament)
+            throw new MatchSessionException(ErrorCodes.UnsupportedCommand, "赛事房间不能载入开发测试场景。");
         if (RoomMatchSeries.Enabled(options))
             throw new MatchSessionException(ErrorCodes.UnsupportedCommand, options.DeckFormat == OfficialDeckFormat.Sealed
                 ? "现开房间不能载入开发测试场景。" : "多局比赛房间不能载入开发测试场景。");
@@ -6617,9 +6622,11 @@ public sealed partial class MatchSession : IMatchSession
                     "对局已经结束，不能提交卡组。",
                     ErrorCodes.MatchFinished);
             }
-            else if (options.MatchmakingDecks?.ContainsKey(normalizedPlayerId) == true)
+            else if (options.MatchmakingDecks?.ContainsKey(normalizedPlayerId) == true
+                && !ConstructedSeriesDecks.Enabled(state))
             {
-                result = Rejected(state, "本局使用入队时的卡组。", ErrorCodes.DeckLocked);
+                result = Rejected(state, MatchMode == MatchModes.Tournament ? "本局使用比赛报名时的卡组。" : "本局使用入队时的卡组。",
+                    ErrorCodes.DeckLocked);
             }
             else if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
             {
@@ -6959,7 +6966,7 @@ public sealed partial class MatchSession : IMatchSession
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
                 var renamed = CacheContainsRenamedPlayer(cached.Result);
-                return RewindAllowed || MatchMode == MatchModes.Ranked || command is UnreadyCommand || renamed
+                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand || renamed
                     ? cached.Result with
                     {
                         IsDuplicate = true,

@@ -12,6 +12,17 @@ public sealed partial class MatchSession
 
     private static string RoomSeatIntentId(string seat) => "room-seat:" + seat;
 
+    internal bool IsTournamentPair(MatchSessionOptions expected, string firstPlayer, string secondPlayer)
+    {
+        var current = Volatile.Read(ref state);
+        return MatchMode == MatchModes.Tournament && options.TournamentId == expected.TournamentId
+            && options.DeckFormat == expected.DeckFormat && options.MatchBestOf == expected.MatchBestOf
+            && current.Seats.Count == 2
+            && current.Seats.OrderBy(entry => entry.Value, StringComparer.Ordinal)
+                .Select(entry => renamedHandles.GetValueOrDefault(entry.Key, entry.Key))
+                .SequenceEqual([firstPlayer, secondPlayer], StringComparer.Ordinal);
+    }
+
     public async ValueTask MarkMatchmakingSeatEnteredAsync(string playerId, CancellationToken cancellationToken = default)
     {
         if (MatchMode is MatchModes.Quick or MatchModes.Ranked)
@@ -82,7 +93,8 @@ public sealed partial class MatchSession
         if (options.RankedPlayerIds is { } roster && !roster.Contains(normalizedPlayerId, StringComparer.Ordinal))
             throw new MatchSessionException(ErrorCodes.PlayerNotInRoom, "排位房间只允许配对的玩家加入。");
         if (options.PrivatePlayerIds is { } participants && !participants.Contains(normalizedPlayerId, StringComparer.Ordinal))
-            throw new MatchSessionException(ErrorCodes.PlayerNotInRoom, "邀请房间只允许受邀双方加入。");
+            throw new MatchSessionException(ErrorCodes.PlayerNotInRoom, MatchMode == MatchModes.Tournament
+                ? "赛事房间只允许该对阵的玩家入座。" : "邀请房间只允许受邀双方加入。");
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -188,7 +200,10 @@ public sealed partial class MatchSession
         var payload = new Dictionary<string, object?> { ["playerId"] = player.PlayerId, ["seat"] = player.Seat };
         if (CityOpeningRules.Enabled(nextState))
             payload["openingRule"] = CityOpeningRules.Rule(nextState);
-        var events = new[] { new GameEvent("PLAYER_SEATED", "玩家加入房间", payload) };
+        var events = new List<GameEvent> { new("PLAYER_SEATED", "玩家加入房间", payload) };
+        if (ConstructedSeriesDecks.Enabled(nextState) && options.MatchmakingDecks?.GetValueOrDefault(player.PlayerId) is { } registered)
+            nextState = RecordConstructedRegistration(nextState, player.PlayerId, nextState.PlayerDecklists[player.PlayerId],
+                registered.Sideboard ?? [], events);
         return new ResolutionResult(true, null, nextState, events,
             ResolutionResult.BuildSnapshots(nextState), ResolutionResult.BuildPrompts(nextState));
     }

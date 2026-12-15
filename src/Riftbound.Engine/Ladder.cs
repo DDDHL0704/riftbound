@@ -10,6 +10,7 @@ public static class MatchModes
     public const string Friend = "friend";
     public const string Practice = "practice";
     public const string Sealed = "sealed";
+    public const string Tournament = "tournament";
 }
 
 public static class LadderRules
