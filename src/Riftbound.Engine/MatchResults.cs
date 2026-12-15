@@ -69,6 +69,16 @@ public static class MatchResultRecords
             .ConfigureAwait(false);
     }
 
+    public static async ValueTask RecordTournamentFinishAsync(IMatchResultStore results, ResolutionResult result,
+        TimeProvider clock)
+    {
+        if (IsFinishedResultRetry(result))
+            await RecordFinishedRetryAsync(results, result, clock, CancellationToken.None).ConfigureAwait(false);
+        else if (result.Accepted && IsTournamentFinish(result.State, result.Events))
+            await results.RecordFinalMatchResultAsync(FromFinishedState(result.State, clock.GetUtcNow(), result.Events),
+                CancellationToken.None).ConfigureAwait(false);
+    }
+
     // Compatibility for injected stores. Production stores implement atomic
     // admission in their own storage; adapters sharing one store serialize here.
     internal static async ValueTask RecordFinalWithGateAsync(
@@ -147,6 +157,10 @@ public static class MatchResultRecords
         state.SessionOptions?.Mode == MatchModes.Quick && state.Status == MatchStatuses.Finished
         && HasMatchOutcome(events);
 
+    public static bool IsTournamentFinish(MatchState state, IReadOnlyList<GameEvent> events) =>
+        state.SessionOptions?.Mode == MatchModes.Tournament && state.Status == MatchStatuses.Finished
+        && HasMatchOutcome(events);
+
     public static MatchResultRecord FromFinishedState(MatchState state, DateTimeOffset finishedAtUtc,
         IReadOnlyList<GameEvent>? events = null)
     {
@@ -160,12 +174,18 @@ public static class MatchResultRecords
                 state.PlayerDecklists.GetValueOrDefault(entry.Key)?.LegendCardNo))
             .OrderBy(player => player.Seat == "P1" ? "0" : player.Seat == "P2" ? "1" : $"2:{player.Seat}", StringComparer.Ordinal)
             .ThenBy(player => player.PlayerId, StringComparer.Ordinal).ToArray();
-        var mode = state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed
-            ? MatchModes.Sealed : state.SessionOptions?.Mode ?? MatchModes.Friend;
+        var mode = state.SessionOptions switch
+        {
+            { Mode: MatchModes.Tournament } => MatchModes.Tournament,
+            { DeckFormat: OfficialDeckFormat.Sealed } => MatchModes.Sealed,
+            { Mode: { } explicitMode } => explicitMode,
+            _ => MatchModes.Friend
+        };
         var reason = events?.FirstOrDefault(gameEvent => gameEvent.Kind == "MATCH_WON")
             ?.Payload.GetValueOrDefault("reason") as string;
         var result = new MatchResultRecord(state.RoomId, players, winner, finishedAtUtc, mode,
-            RankedFinishReasons.IsGameLoss(reason) ? reason : null);
+            RankedFinishReasons.IsGameLoss(reason) || mode == MatchModes.Tournament
+                && TournamentGameLossDecision.IsForfeitCode(reason) ? reason : null);
         if (mode is not (MatchModes.Quick or MatchModes.Ranked) || state.SeriesState is not null)
             return result;
 
