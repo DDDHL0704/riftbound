@@ -40,9 +40,9 @@
   - [ ] 后续跟进：`AntiCheatRateLimiterTests.SignalRClientParsesHubMethodRateLimitFromServerException` 在 CI 偶发失败，断言已过、收尾 `CloseAsync` 时服务端已断开（Z 线，`z/rate-limit-test-close`）。
   - [x] 重复离房和取消匹配在连接已离开或队列已空时直接返回，无需等待账号或房间锁，也不发送重复状态。
   - [x] HTTP `Retry-After` 使用拒绝请求的限流窗口剩余时间，响应跨越窗口边界时仍沿用该次拒绝的结果。
-  - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）用官方 SignalR 客户端和 MessagePack 协议验证限流错误格式。
+  - [x] 通过官方 SignalR .NET 客户端和 MessagePack 协议验证 Hub 限流错误中的 `RATE_LIMITED:<秒>`。
   - [ ] 稳定 SignalR 限频错误格式测试。断言结束后直接释放 WebSocket，避免等待关闭握手时服务端已断开。 [失败分片](https://github.com/DDDHL0704/riftbound/actions/runs/49390614477)
-  - [ ] 后续跟进（[#1101](https://github.com/DDDHL0704/riftbound/pull/1101)）检查客户端从一种传输回退后重新协商是否重复占用 Hub 连接额度。
+  - [x] SignalR 客户端传输回退后重新协商时，按实际进入 Hub 的连接计一次额度，并保留 HTTP 握手限流。
 
 ## 账号卡组和卡组广场（D 线）
 
