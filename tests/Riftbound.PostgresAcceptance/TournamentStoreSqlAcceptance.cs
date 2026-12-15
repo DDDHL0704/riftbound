@@ -94,6 +94,7 @@ internal static class TournamentStoreSqlAcceptance
             Require(await reopened.FindActiveTournamentAsync(renamed, default) is null
                 && (await reopened.ListAsync(TournamentStatus.Finished, default)).Any(state => state.Id == first),
                 "Finishing did not release membership or list the tournament.");
+
             var withdrawal = (await recoveredService.CreateAsync(renamedOrganizer, settings, default)).Id;
             tournamentIds.Add(withdrawal);
             foreach (var handle in new[] { renamed, handles[2], handles[3], handles[4] })
@@ -119,6 +120,11 @@ internal static class TournamentStoreSqlAcceptance
                 && nextPairs.All(pair => !pair.Contains(dropped.Id))
                 && nextPairs.Any(pair => pair.Contains(withdrawnPair.SecondEntryId!.Value)),
                 "Round one did not finish and advance after a player withdrew.");
+            var finalPair = nextPairs.Single(pair => pair.SecondEntryId is not null);
+            var completed = await recoveredService.RecordResultAsync(withdrawal, finalPair.Id,
+                new(TournamentOutcome.Draw, null, DrawnGames: 1), default);
+            Require(completed.Status == TournamentStatus.Finished, "Withdrawal fixture did not release its entrants.");
+
             await VerifyConstructedRoomsAsync(dataSource, reopened, recoveredService, renamedOrganizer,
                 [renamed, .. handles.Skip(2).Take(3)], suffix, tournamentIds, matchIds);
             Directory.CreateDirectory(output);
