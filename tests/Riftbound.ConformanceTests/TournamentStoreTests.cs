@@ -104,6 +104,73 @@ public sealed class TournamentStoreTests
     }
 
     [Fact]
+    public async Task SwissByeMinimizesTotalPointGapAfterAvoidingRematches()
+    {
+        var fixture = await Fixture.Create(5);
+        var state = await fixture.Start();
+        var seeds = state.Entries.ToDictionary(entry => entry.Id, entry => entry.Seed!.Value);
+        var meetings = new HashSet<(Guid First, Guid Second)>();
+        for (var round = 1; round <= 2; round++)
+        {
+            var pairs = state.Pairings.Where(pair => pair.Id.Round == round).ToArray();
+            Assert.Equal(6 - round, seeds[Assert.Single(pairs, pair => pair.SecondEntryId is null).FirstEntryId!.Value]);
+            foreach (var pair in pairs.Where(pair => pair.SecondEntryId is not null))
+            {
+                var first = pair.FirstEntryId!.Value;
+                var second = pair.SecondEntryId!.Value;
+                meetings.Add((first, second));
+                meetings.Add((second, first));
+                state = await fixture.Service.RecordResultAsync(state.Id, pair.Id,
+                    new(TournamentOutcome.Draw, null, DrawnGames: 1), default);
+            }
+        }
+
+        var thirdRound = state.Pairings.Where(pair => pair.Id.Round == 3).ToArray();
+        var bye = Assert.Single(thirdRound, pair => pair.SecondEntryId is null);
+        Assert.Equal(2, seeds[bye.FirstEntryId!.Value]);
+        var points = TournamentService.Standings(state).ToDictionary(standing => standing.EntryId, standing => standing.Points);
+        var played = thirdRound.Where(pair => pair.SecondEntryId is not null).ToArray();
+        Assert.Equal(2, played.Length);
+        Assert.Equal(new[] { 2, 4 }, played.Select(pair => points[pair.FirstEntryId!.Value]).Order());
+        Assert.All(played, pair =>
+        {
+            var first = pair.FirstEntryId!.Value;
+            var second = pair.SecondEntryId!.Value;
+            Assert.Equal(points[first], points[second]);
+            Assert.DoesNotContain((first, second), meetings);
+        });
+    }
+
+    [Theory]
+    [InlineData(TournamentFormat.Swiss)]
+    [InlineData(TournamentFormat.SingleElimination)]
+    public async Task MidRoundWithdrawalAwardsTheOpponentAndAllowsNextRound(TournamentFormat format)
+    {
+        var fixture = await Fixture.Create(4, format);
+        var state = await fixture.Start();
+        var first = state.Pairings[0];
+        var other = state.Pairings[1];
+        var loser = state.Entries.Single(entry => entry.Id == first.FirstEntryId);
+        var withdrawn = await fixture.Service.WithdrawAsync(state.Id, loser.Handle, default);
+        Assert.Equal(state.Version + 1, withdrawn.Version);
+        var loss = Assert.Single(withdrawn.Results);
+        Assert.Equal(first.Id, loss.PairingId);
+        Assert.Equal(new TournamentDecision(TournamentOutcome.Win, first.SecondEntryId, TournamentResultReason.Withdrawal), loss.Decision);
+        Assert.Equal((0, 3), (loss.FirstPoints, loss.SecondPoints));
+        Assert.Equal(loss.RecordedAt, withdrawn.Entries.Single(entry => entry.Id == loser.Id).WithdrawnAt);
+        Assert.Null(await fixture.Store.FindActiveTournamentAsync(loser.Handle, default));
+        Assert.Equal(withdrawn.Version, (await fixture.Service.WithdrawAsync(state.Id, loser.Handle, default)).Version);
+
+        var next = await fixture.Service.RecordResultAsync(state.Id, other.Id,
+            new(TournamentOutcome.Win, other.FirstEntryId, FirstGameWins: 1), default);
+        Assert.NotNull(next.Rounds[0].FinishedAt);
+        Assert.Equal(2, next.CurrentRound);
+        var nextPairs = next.Pairings.Where(pair => pair.Id.Round == 2);
+        Assert.DoesNotContain(nextPairs, pair => pair.Contains(loser.Id));
+        Assert.Contains(nextPairs, pair => pair.Contains(first.SecondEntryId!.Value));
+    }
+
+    [Fact]
     public async Task RegistrationAndCapacityAreAtomicAndWithdrawalFreesMembership()
     {
         var fixture = await Fixture.Create(3, capacity: 4);
