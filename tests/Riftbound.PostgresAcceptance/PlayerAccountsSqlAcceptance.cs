@@ -221,6 +221,7 @@ internal static class PlayerAccountsSqlAcceptance
         {
             var session = await registry.GetOrCreateAsync(room, default);
             await session.EnsurePlayerAsync(reporter, default);
+            await session.EnsurePlayerAsync($"aud-015-opponent-{Guid.NewGuid():N}", default);
             var seeded = await session.SeedScenarioAsync(reporter, "aud-015-seed", "basic-play",
                 JsonSerializer.SerializeToElement(new { cmdType = "DEV_SEED_SCENARIO", scenarioId = "basic-play" }), default);
             Check(seeded.Accepted, "Could not seed the AUD-015 issue-report match.");
