@@ -896,6 +896,16 @@ public sealed partial class GameHubJoinTests
             return true;
         }
 
+        public ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode,
+            CancellationToken cancellationToken)
+        {
+            if (!Matches.TryGetValue(roomId, out var room) || room is not { IsRanked: true, Status: MatchStatuses.Seating })
+                return ValueTask.FromResult(false);
+            Matches[roomId] = room with { Status = MatchStatuses.Finished };
+            Removed.Add(roomId);
+            return ValueTask.FromResult(true);
+        }
+
         public ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken)
         {
             Matches.Add(state.RoomId, Candidate(state.RoomId, DateTimeOffset.UtcNow) with { State = state });
