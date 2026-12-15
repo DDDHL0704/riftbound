@@ -202,6 +202,15 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
+        // Serialize report submission with room removal. A report that commits first keeps
+        // the journal below, while a removal that wins first prevents a new report.
+        await using (var guard = new NpgsqlCommand(
+            "select pg_advisory_xact_lock(hashtextextended(@room_id, 1))", connection, transaction))
+        {
+            guard.Parameters.AddWithValue("room_id", roomId);
+            await guard.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         // A result's foreign key also locks this row. Take the lock before checking for results
         // so the delete sees any result that committed while it was waiting.
         await using (var lockRoom = new NpgsqlCommand(
@@ -211,22 +220,56 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             if (await lockRoom.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null) return false;
         }
 
-        const string sql = """
-            with removed as (
-                delete from matches m
-                where m.match_id = @room_id and m.status <> 'FINISHED'
-                  and (@updated_at::timestamptz is null or m.updated_at = @updated_at)
-                  and not exists (select 1 from match_results r where r.match_id = m.match_id)
-                returning m.match_id
-            )
-            insert into development_removed_rooms (room_id)
-            select match_id from removed
-            on conflict (room_id) do update set room_id = excluded.room_id;
-            """;
-        await using var command = new NpgsqlCommand(sql, connection, transaction);
-        command.Parameters.AddWithValue("room_id", roomId);
-        command.Parameters.AddWithValue("updated_at", NpgsqlDbType.TimestampTz, (object?)expectedUpdatedAt ?? DBNull.Value);
-        if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0) return false;
+        await using var reportCheck = new NpgsqlCommand(
+            "select exists (select 1 from issue_reports where room_id=@room_id)", connection, transaction);
+        reportCheck.Parameters.AddWithValue("room_id", roomId);
+        var hasReports = (bool)(await reportCheck.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
+        int changed;
+        if (hasReports)
+        {
+            await using var close = new NpgsqlCommand("""
+                update matches set status='FINISHED', updated_at=now()
+                where match_id=@room_id and status <> 'FINISHED'
+                  and (@updated_at::timestamptz is null or updated_at=@updated_at)
+                  and not exists (select 1 from match_results where match_id=@room_id)
+                """, connection, transaction);
+            close.Parameters.AddWithValue("room_id", roomId);
+            close.Parameters.AddWithValue("updated_at", NpgsqlDbType.TimestampTz, (object?)expectedUpdatedAt ?? DBNull.Value);
+            changed = await close.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (changed > 0)
+            {
+                await using var tombstone = new NpgsqlCommand("""
+                    insert into development_removed_rooms(room_id, reason)
+                    values(@room_id, 'CLOSED_WITH_ISSUES')
+                    on conflict(room_id) do update set reason=excluded.reason
+                    """, connection, transaction);
+                tombstone.Parameters.AddWithValue("room_id", roomId);
+                await tombstone.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            await using var remove = new NpgsqlCommand("""
+                delete from matches
+                where match_id=@room_id and status <> 'FINISHED'
+                  and (@updated_at::timestamptz is null or updated_at=@updated_at)
+                  and not exists (select 1 from match_results where match_id=@room_id)
+                """, connection, transaction);
+            remove.Parameters.AddWithValue("room_id", roomId);
+            remove.Parameters.AddWithValue("updated_at", NpgsqlDbType.TimestampTz, (object?)expectedUpdatedAt ?? DBNull.Value);
+            changed = await remove.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (changed > 0)
+            {
+                await using var tombstone = new NpgsqlCommand("""
+                    insert into development_removed_rooms(room_id)
+                    values(@room_id)
+                    on conflict(room_id) do nothing
+                    """, connection, transaction);
+                tombstone.Parameters.AddWithValue("room_id", roomId);
+                await tombstone.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        if (changed == 0) return false;
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }

@@ -25,6 +25,14 @@ public sealed class PostgresIssueReportStore(NpgsqlDataSource dataSource) : IIss
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
+        // Room removal takes this same lock before deciding whether to keep its journal.
+        await using (var roomGuard = new NpgsqlCommand(
+            "select pg_advisory_xact_lock(hashtextextended(@room, 1))", connection, transaction))
+        {
+            roomGuard.Parameters.AddWithValue("room", roomId);
+            await roomGuard.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         // Serialize a reporter's duplicate and hourly-limit checks with their insert.
         await using (var guard = new NpgsqlCommand(
             "select pg_advisory_xact_lock(hashtextextended(@reporter, 0))", connection, transaction))
@@ -39,6 +47,23 @@ public sealed class PostgresIssueReportStore(NpgsqlDataSource dataSource) : IIss
         {
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return new(existing, false);
+        }
+
+        await using (var roomStatus = new NpgsqlCommand("""
+            select exists (
+                select 1 from matches m
+                where m.match_id = @room and m.status <> 'FINISHED'
+                  and not exists (select 1 from development_removed_rooms removed where removed.room_id = m.match_id)
+                  and not exists (select 1 from match_results result where result.match_id = m.match_id)
+            )
+            """, connection, transaction))
+        {
+            roomStatus.Parameters.AddWithValue("room", roomId);
+            if (await roomStatus.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not true)
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return new(null, false);
+            }
         }
 
         await using (var count = new NpgsqlCommand(
