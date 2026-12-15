@@ -1403,6 +1403,8 @@
   - [x] 排位启动恢复遇到暂时数据库故障时只重试受影响房间，按 1 秒至 30 秒退避。坏存档单次记录房间号后跳过。
   - [x] 排位超时、挂机及掉线判负写入逐局摘要 `gameSummaries`。回归覆盖双方快照、冷恢复和裁定重试。 [#1145](https://github.com/DDDHL0704/riftbound/pull/1145) · [#1158](https://github.com/DDDHL0704/riftbound/pull/1158)
 
+- [x] **AUD-025：构筑三局两胜换局后的历史恢复边界**。黑市限次和石棺关联放逐校验按当前局事件边界核对，保留原始整房日志。覆盖局间及第二局调度的冷恢复、回放和 PostgreSQL 验收。 [#1178](https://github.com/DDDHL0704/riftbound/pull/1178) 已合入 `cbf0340b5`。
+
 - [x] **天崩地裂、战争集结无法打出（X 线，12-03 试玩）**。天崩地裂的提示、报价和结算按敌方单位是否占领战场判断。战争集结在红色符能不可取得时从可打出列表移除，所有带颜色符能费用的牌共用此检查。RB-XDWJCH 第 34、35 步复验通过，第 53、55 步的实际报价参数和提交费用在试玩版及主干的隔离副本均通过。核心 170.11.a、355.9.b、131.3、135.2.e.4–6、356.4、357.1–357.1.a。服务端 [#868](https://github.com/DDDHL0704/riftbound/pull/868)、[#874](https://github.com/DDDHL0704/riftbound/pull/874) 和网页缺色提示 [#873](https://github.com/DDDHL0704/riftbound/pull/873) 均已合入。
 
 - [x] **从旧局续开**。`Development` 下可列出本人未结束的对局，区分直接返回原房和从快照开新房。后者检查已登记的玩家密钥，沿用双方原局面，保存独立恢复基线。真实 PostgreSQL 分区 2 通过断线重连和续开后冷恢复。见 [ADR 0008](adr/0008-development-match-resume.md)、[续开 #736](https://github.com/DDDHL0704/riftbound/pull/736)、[身份与恢复 #758](https://github.com/DDDHL0704/riftbound/pull/758)及[实库验收](https://github.com/DDDHL0704/riftbound/actions/runs/46405889977)。
