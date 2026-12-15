@@ -124,9 +124,6 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             ) build
             left join lateral (
                 select payload from state_snapshots where match_id = m.match_id
-                  and (@stale_before::timestamptz is null or (not build.is_current
-                       and m.updated_at >= @stale_before
-                       and not (m.status = 'SEATING' and seats.player_count <= 1 and m.updated_at < @empty_before)))
                 order by state_tick desc, last_event_sequence desc, id desc limit 1
             ) s on true
             where (not @unfinished_only or (m.status <> 'FINISHED'
@@ -370,12 +367,14 @@ public sealed record DevelopmentMatchCandidate(string RoomId, string Status, Dat
     public bool UsesCurrentRuleInputs { get; init; }
     public string? StoredMode { get; init; }
     public bool IsRanked => (StoredMode ?? State?.SessionOptions?.Mode) == MatchModes.Ranked;
+    public bool IsTournament => (StoredMode ?? State?.SessionOptions?.Mode) == MatchModes.Tournament;
 
     public bool HasParticipant(string playerId) => Players.Any(player => player.PlayerId == playerId);
 
     public string? ResumeErrorFor(string playerId)
     {
         if (IsRanked) return "RANKED_ROOM";
+        if (IsTournament) return "TOURNAMENT_ROOM";
         if (ResumeError is not null) return ResumeError;
         if (State is null) return "SNAPSHOT_MISSING";
         if (!HasParticipant(playerId)) return "NOT_A_PARTICIPANT";

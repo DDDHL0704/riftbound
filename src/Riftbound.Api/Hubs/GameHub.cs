@@ -1980,6 +1980,7 @@ public sealed partial class GameHub(
         // move a client back to an earlier game or undo a later readiness update.
         var suppressDuplicateViews = result.IsDuplicate && (result.SuppressDuplicateReplay
             || rankedClock is not null && session.Mode == MatchModes.Ranked
+            || session.Mode == MatchModes.Tournament
             || result.State.SessionOptions?.ConstructedBestOf == 3
             || command is SubmitDeckCommand && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed);
         var receiptEvents = !suppressDuplicateViews
@@ -1995,7 +1996,9 @@ public sealed partial class GameHub(
             {
                 // Settlement may outlive the rule command. Keep the same players
                 // reserved until the write completes, then publish outside it.
-                if (MatchResultRecords.IsFinishedResultRetry(result))
+                if (session.Mode == MatchModes.Tournament)
+                    await MatchResultRecords.RecordTournamentFinishAsync(matchResultStore, result, time);
+                else if (MatchResultRecords.IsFinishedResultRetry(result))
                     await MatchResultRecords.RecordFinishedRetryAsync(matchResultStore, result, time, CancellationToken.None);
                 else if (MatchResultRecords.IsRankedFinish(state, result.Events))
                     rankedResult = await MatchResultRecords.RecordRankedFinishAsync(matchResultStore, result, time);

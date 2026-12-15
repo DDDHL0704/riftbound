@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Npgsql;
 using Riftbound.CardCatalog;
+using Riftbound.Contracts;
 using Riftbound.Engine;
 using Riftbound.Persistence;
 
@@ -18,6 +19,7 @@ internal static class TournamentStoreSqlAcceptance
         var settings = new TournamentSettings("SQL fixture", TournamentFormat.Swiss, TournamentGameFormat.Sealed, 6,
             SealedSetCatalog.Available[0].SetCode);
         var tournamentIds = new List<Guid>();
+        var matchIds = new List<string>();
         try
         {
             foreach (var handle in handles)
@@ -92,7 +94,6 @@ internal static class TournamentStoreSqlAcceptance
             Require(await reopened.FindActiveTournamentAsync(renamed, default) is null
                 && (await reopened.ListAsync(TournamentStatus.Finished, default)).Any(state => state.Id == first),
                 "Finishing did not release membership or list the tournament.");
-
             var withdrawal = (await recoveredService.CreateAsync(renamedOrganizer, settings, default)).Id;
             tournamentIds.Add(withdrawal);
             foreach (var handle in new[] { renamed, handles[2], handles[3], handles[4] })
@@ -118,7 +119,8 @@ internal static class TournamentStoreSqlAcceptance
                 && nextPairs.All(pair => !pair.Contains(dropped.Id))
                 && nextPairs.Any(pair => pair.Contains(withdrawnPair.SecondEntryId!.Value)),
                 "Round one did not finish and advance after a player withdrew.");
-
+            await VerifyConstructedRoomsAsync(dataSource, reopened, recoveredService, renamedOrganizer,
+                [renamed, .. handles.Skip(2).Take(3)], suffix, tournamentIds, matchIds);
             Directory.CreateDirectory(output);
             await File.WriteAllTextAsync(Path.Combine(output, "tournament-store.json"), JsonSerializer.Serialize(new
             {
@@ -127,7 +129,7 @@ internal static class TournamentStoreSqlAcceptance
                 rounds = finished.Rounds.Length,
                 results = finished.Results.Length
             }));
-            Console.WriteLine("Tournament SQL store preserved enrollment, rename, room, results and standings.");
+            Console.WriteLine("Tournament SQL preserved enrollment, rename, room reservations, results, standings and constructed rooms.");
 
             async Task<bool> Enroll(Guid id)
             {
@@ -145,12 +147,81 @@ internal static class TournamentStoreSqlAcceptance
         finally
         {
             await using var cleanup = dataSource.CreateCommand("""
+                delete from matches where match_id = any(@matches);
                 delete from tournaments where id = any(@tournaments);
                 delete from player_identity where handle = any(@handles);
                 """);
             cleanup.Parameters.AddWithValue("tournaments", tournamentIds.ToArray());
+            cleanup.Parameters.AddWithValue("matches", matchIds.ToArray());
             cleanup.Parameters.AddWithValue("handles", handles.Append(renamed).Append(renamedOrganizer).ToArray());
             await cleanup.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task VerifyConstructedRoomsAsync(NpgsqlDataSource dataSource, ITournamentStore store,
+        TournamentService tournaments, string organizer, string[] handles, string suffix, List<Guid> tournamentIds,
+        List<string> matchIds)
+    {
+        var accounts = new PostgresAccountDeckStore(dataSource);
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        var deck = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)
+            .Single(item => item.Id == "lillia-lowcurve").Decklist;
+        var registration = new DeckDto("tournament-deck", "Tournament deck", deck.LegendCardNo, deck.ChampionCardNo,
+            deck.Battlefields, deck.RuneDeck, deck.MainDeck, [], deck.AdditionalLegendCardNos);
+        foreach (var handle in handles)
+            Require((await accounts.SaveAsync(handle, [registration], DateTimeOffset.UtcNow, default)).Accepted, "Saving fixture deck failed.");
+
+        var journal = new PostgresMatchJournal(dataSource);
+        var recovery = new PostgresMatchRecoveryStore(dataSource);
+        var players = new PostgresMatchPlayerStore(dataSource);
+        var results = new PostgresMatchResultStore(dataSource);
+        var resumes = new PostgresDevelopmentMatchStore(dataSource);
+        var engine = new CoreRuleEngine();
+        foreach (var format in new[] { TournamentGameFormat.Constructed, TournamentGameFormat.ConstructedBestOfThree })
+        {
+            var tournament = await tournaments.CreateAsync(organizer, new("Constructed SQL", TournamentFormat.Swiss, format, 4), default);
+            tournamentIds.Add(tournament.Id);
+            foreach (var handle in handles)
+                await tournaments.RegisterAsync(tournament.Id, handle, registration.Id, default);
+            tournament = await tournaments.StartAsync(tournament.Id, organizer, default);
+            var pairing = tournament.Pairings[0];
+            var roomId = $"RB-TOUR-{suffix.ToUpperInvariant()}-{(int)format}";
+            matchIds.Add(roomId);
+            await tournaments.SaveRoomAsync(tournament.Id, new(pairing.Id, 1, roomId), default);
+            var rooms = new TournamentRoomService(store, new InMemoryMatchSessionRegistry(engine, journal, recovery, players));
+            var opened = await rooms.OpenConstructedAsync(tournament.Id, pairing.Id, 1, default);
+            var reopened = new TournamentRoomService(store, new InMemoryMatchSessionRegistry(engine, journal, recovery, players));
+            var session = await reopened.OpenConstructedAsync(tournament.Id, pairing.Id, 1, default);
+            Require(opened.EventSequence == 2 && session.EventSequence == 2 && session.Players.SequenceEqual(opened.Players),
+                "Cold open must preserve both seats without another seat write.");
+            Require((await resumes.FindUnfinishedAsync(roomId, default))?.ResumeErrorFor(session.Players[0]) == "TOURNAMENT_ROOM"
+                && (await resumes.FindRemovalCandidateAsync(roomId, default))?.IsTournament == true,
+                "Tournament rooms must remain under tournament control.");
+
+            var decision = new TournamentGameLossDecision(1, session.Players[1], ForfeitReason: TournamentResultReason.NoShow);
+            var finish = await ((IMatchTournamentAdjudicator)session).ApplyGameLossAsync("no-show", decision, default);
+            Require(finish.Accepted, finish.ErrorMessage ?? "Tournament forfeit was rejected.");
+            var result = await results.GetMatchResultAsync(roomId, default);
+            Require(result is { Mode: MatchModes.Tournament, FinishReason: "TOURNAMENT_NO_SHOW" }
+                && result.WinnerPlayerId == session.Players[0] && result.Players.All(player => player.RatingChange is null),
+                "The terminal journal command must settle tournament history without rating changes.");
+            var frame = await recovery.LoadAsync(roomId, default) ?? throw new InvalidOperationException("Missing recovery frame.");
+            Require(frame.IsConsistent && (await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default)).Count == 0,
+                "The terminal tournament journal could not be replayed.");
+            Require((await results.GetLadderAsync(LadderRules.SeasonAt(result!.FinishedAtUtc), 10, null, default)).Entries
+                .All(entry => !session.Players.Contains(entry.PlayerId)), "Tournament result changed the ladder.");
+
+            var winner = tournament.Entries.Single(entry => entry.Handle == result.WinnerPlayerId);
+            tournament = await tournaments.RecordResultAsync(tournament.Id, pairing.Id,
+                new(TournamentOutcome.Win, winner.Id, TournamentResultReason.NoShow, RoomId: roomId, EventSequence: frame.LastEventSequence),
+                default);
+            while (tournament.Status == TournamentStatus.Running)
+            {
+                var unplayed = tournament.Pairings.First(match => match.Id.Round == tournament.CurrentRound
+                    && tournament.Results.All(saved => saved.PairingId != match.Id));
+                tournament = await tournaments.RecordResultAsync(tournament.Id, unplayed.Id,
+                    new(TournamentOutcome.DoubleLoss, null, TournamentResultReason.NoShow), default);
+            }
         }
     }
 

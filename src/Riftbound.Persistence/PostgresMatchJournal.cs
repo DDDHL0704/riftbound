@@ -25,7 +25,8 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
 
         await RecordInTransactionAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
         if (entry.Accepted && (MatchResultRecords.IsRankedFinish(entry.AuthoritativeState, entry.Events)
-            || MatchResultRecords.IsQuickFinish(entry.AuthoritativeState, entry.Events)))
+            || MatchResultRecords.IsQuickFinish(entry.AuthoritativeState, entry.Events)
+            || MatchResultRecords.IsTournamentFinish(entry.AuthoritativeState, entry.Events)))
         {
             // A restart after the terminal command cannot leave the queue result or usage behind.
             var result = MatchResultRecords.FromFinishedState(entry.AuthoritativeState, entry.RecordedAt, entry.Events);

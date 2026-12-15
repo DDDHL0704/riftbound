@@ -66,6 +66,8 @@ public sealed record TypedCommandInput(
             if (restored is null || restored.GameNumber < 1 || string.IsNullOrWhiteSpace(restored.LoserPlayerId)
                 || restored.LoserPlayerId != restored.LoserPlayerId.Trim()
                 || restored.Reason is not null && !RankedFinishReasons.IsGameLoss(restored.Reason)
+                || restored.ForfeitReason is { } reason && (restored.Reason is not null || reason is not (
+                    TournamentResultReason.NoShow or TournamentResultReason.Withdrawal or TournamentResultReason.Disconnect))
                 || MatchStateHasher.HashValue(Value) != MatchStateHasher.HashValue(JsonSerializer.SerializeToElement(restored, Json))) return false;
             decision = restored;
             return true;

@@ -58,9 +58,12 @@ public static class DevelopmentMatchEndpoints
         if (!source.HasParticipant(playerId))
             return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以续开。");
         if (source.ResumeErrorFor(playerId) is { } resumeError)
-            return resumeError == "RANKED_ROOM"
-                ? Error(409, resumeError, "排位对局不能续开，请按排位规则处理未结束的对局。")
-                : Error(409, resumeError, "该对局快照无法续开。");
+            return Error(409, resumeError, resumeError switch
+            {
+                "RANKED_ROOM" => "排位对局不能续开，请按排位规则处理未结束的对局。",
+                "TOURNAMENT_ROOM" => "赛事对局请回到原房间。",
+                _ => "该对局快照无法续开。"
+            });
 
         var newRoomId = RoomCodeGenerator.NewRoomId();
         var state = source.State! with
@@ -138,6 +141,8 @@ public static class DevelopmentMatchEndpoints
             return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以移除。");
         if (match.IsRanked)
             return Error(409, "RANKED_ROOM", "排位对局不能手动移除，请按排位规则处理未结束的对局。");
+        if (match.IsTournament)
+            return Error(409, "TOURNAMENT_ROOM", "赛事对局由比赛流程管理。");
 
         var result = await services.GetRequiredService<DevelopmentMatchCleanup>()
             .RemoveAsync(match, "manual", cancellationToken).ConfigureAwait(false);
