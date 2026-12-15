@@ -66,12 +66,14 @@ type BuilderProps = {
   prompt: Prompt | null;
   pending: boolean;
   submitted: boolean;
+  /** The deck the server holds for this seat, offered back when the deck on screen has moved away from it. */
+  submittedDeck?: SealedDeck | null;
   usedBefore?: string[];
   opponentSideboard?: number;
   gameNumber: number;
 };
 
-export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pending, submitted, usedBefore, opponentSideboard, gameNumber }: BuilderProps) {
+export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pending, submitted, submittedDeck, usedBefore, opponentSideboard, gameNumber }: BuilderProps) {
   const cards = useCards();
   const [chosenKind, setKind] = useState<PoolKind>("all");
   // A deck locked after a skipped opening can only change its battlefield.
@@ -428,6 +430,11 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
         {canSubmit && lock !== "all" && changed && (
           <button className="btn btn--primary" disabled={pending || problems.length > 0} onClick={submit}>
             {submitted ? "重新提交" : gameNumber > 1 ? `用这副牌打第 ${gameNumber} 局` : "提交卡组"}
+          </button>
+        )}
+        {submitted && changed && submittedDeck && editable && (
+          <button className="btn btn--ghost" disabled={pending} onClick={() => history.commit(submittedDeck)}>
+            改回已交的卡组
           </button>
         )}
         {canReady && !changed && (
