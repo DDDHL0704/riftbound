@@ -235,7 +235,7 @@ public sealed class TournamentHubService(
         if (resolution.State.SessionOptions?.TournamentId is not { } id) return;
         try { await UpdateTablesAsync(id, cancellationToken); }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        { logger.LogWarning(exception, "Could not advance tournament {TournamentId} after match completion", id); }
+        { logger.LogWarning(exception, "Could not update tournament {TournamentId} after game completion", id); }
     }
 
     internal async Task SweepAsync(CancellationToken cancellationToken)
@@ -309,7 +309,7 @@ public sealed class TournamentHubService(
                 if (match.IsUnfinished)
                 {
                     var progress = match.TournamentProgress();
-                    var observed = WithDisconnectDeadlines(room, progress);
+                    var observed = WithPreparationDeadline(WithDisconnectDeadlines(room, progress), progress);
                     if (observed != room)
                     {
                         changed = await tournaments.SaveRoomAsync(state.Id, observed, cancellationToken, room);
@@ -353,9 +353,25 @@ public sealed class TournamentHubService(
             var loser = firstExpired && (!secondExpired || room.FirstDisconnectDeadline <= room.SecondDisconnectDeadline) ? first : second;
             return (loser, TournamentResultReason.Disconnect, both);
         }
-        if (room.PreparationDeadline <= now && progress.Status == MatchStatuses.Seating && progress.GameNumber == 1)
-            return (progress.ReadyPlayers.Contains(first) ? second : first, TournamentResultReason.NoShow, progress.ReadyPlayers.Count == 0);
+        if (progress is { Status: MatchStatuses.Seating, PendingPreparationPlayers.Count: > 0 }
+            && WithPreparationDeadline(room, progress).PreparationDeadline <= now)
+        {
+            var pending = progress.PendingPreparationPlayers;
+            return (pending[0], TournamentResultReason.NoShow, pending.Count == 2);
+        }
         return null;
+    }
+
+    private TournamentRoom WithPreparationDeadline(TournamentRoom room, TournamentRoomProgress progress)
+    {
+        if (room.FirstEnteredAt is null || room.SecondEnteredAt is null
+            || progress.Status != MatchStatuses.Seating || progress.GameNumber <= room.PreparationGameNumber)
+            return room;
+        return room with
+        {
+            PreparationGameNumber = progress.GameNumber,
+            PreparationDeadline = (progress.PreparationStartedAt ?? clock.GetUtcNow()) + ConstructedPreparationLimit
+        };
     }
 
     private TournamentRoom WithDisconnectDeadlines(TournamentRoom room, TournamentRoomProgress progress)
@@ -402,8 +418,8 @@ public sealed class TournamentHubService(
         var reason = record.FinishReason switch
         {
             TournamentGameLossDecision.NoShowCode => TournamentResultReason.NoShow,
-            "TOURNAMENT_WITHDRAWAL" => TournamentResultReason.Withdrawal,
-            "TOURNAMENT_DISCONNECT" => TournamentResultReason.Disconnect,
+            TournamentGameLossDecision.WithdrawalCode => TournamentResultReason.Withdrawal,
+            TournamentGameLossDecision.DisconnectCode => TournamentResultReason.Disconnect,
             _ => TournamentResultReason.Played
         };
         var winningSeat = record.Players.SingleOrDefault(player => player.Won)?.Seat;

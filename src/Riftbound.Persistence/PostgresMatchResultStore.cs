@@ -141,10 +141,12 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
             from match_result_players p
             join match_results r on r.match_id = p.match_id
             where p.player_id = @player_id and not r.voided
-              and r.finish_reason is distinct from @no_show;
+              and (r.mode is distinct from @tournament_mode or
+                   coalesce(r.tournament_game_completed, r.finish_reason is null or r.finish_reason <> all(@forfeit_codes)));
             """);
         command.Parameters.AddWithValue("player_id", NormalizeRequired(playerId, nameof(playerId)));
-        command.Parameters.AddWithValue("no_show", TournamentGameLossDecision.NoShowCode);
+        command.Parameters.AddWithValue("tournament_mode", MatchModes.Tournament);
+        command.Parameters.AddWithValue("forfeit_codes", TournamentGameLossDecision.ForfeitCodes.ToArray());
         return (int)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
     }
 
@@ -155,7 +157,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
     {
         const string sql = """
             select mr.match_id, mr.winner_player_id, mr.finished_at, mr.mode, mr.finish_reason, mr.rating_suppressed_reason,
-                   mr.voided, mr.void_reason, mr.voided_by, mr.voided_at
+                   mr.voided, mr.void_reason, mr.voided_by, mr.voided_at, mr.tournament_game_completed
             from match_results mr
             join match_result_players mrp on mrp.match_id = mr.match_id
             where mrp.player_id = @player_id
@@ -290,9 +292,9 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
     {
         const string sql = """
             insert into match_results (match_id, winner_player_id, finished_at, mode, finish_reason, rating_suppressed_reason,
-                                       voided, void_reason, voided_by, voided_at, updated_at)
+                                       voided, void_reason, voided_by, voided_at, updated_at, tournament_game_completed)
             values (@match_id, @winner_player_id, @finished_at, @mode, @finish_reason, @rating_suppressed_reason,
-                    @voided, @void_reason, @voided_by, @voided_at, now())
+                    @voided, @void_reason, @voided_by, @voided_at, now(), @tournament_game_completed)
             on conflict (match_id) do update
             set winner_player_id = excluded.winner_player_id,
                 finished_at = excluded.finished_at,
@@ -303,6 +305,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
                 void_reason = excluded.void_reason,
                 voided_by = excluded.voided_by,
                 voided_at = excluded.voided_at,
+                tournament_game_completed = excluded.tournament_game_completed,
                 updated_at = now();
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
@@ -312,6 +315,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         command.Parameters.AddWithValue("mode", NpgsqlDbType.Text, (object?)result.Mode ?? DBNull.Value);
         command.Parameters.AddWithValue("finish_reason", NpgsqlDbType.Text, (object?)result.FinishReason ?? DBNull.Value);
         command.Parameters.AddWithValue("rating_suppressed_reason", NpgsqlDbType.Text, (object?)result.RatingSuppressedReason ?? DBNull.Value);
+        command.Parameters.AddWithValue("tournament_game_completed", NpgsqlDbType.Boolean, (object?)result.TournamentGameCompleted ?? DBNull.Value);
         command.Parameters.AddWithValue("voided", result.Voided);
         command.Parameters.AddWithValue("void_reason", NpgsqlDbType.Text, (object?)result.VoidReason ?? DBNull.Value);
         command.Parameters.AddWithValue("voided_by", NpgsqlDbType.Text, (object?)result.VoidedBy ?? DBNull.Value);
@@ -361,7 +365,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
     {
         const string sql = """
             select match_id, winner_player_id, finished_at, mode, finish_reason, rating_suppressed_reason,
-                   voided, void_reason, voided_by, voided_at
+                   voided, void_reason, voided_by, voided_at, tournament_game_completed
             from match_results
             where match_id = @match_id;
             """;
@@ -415,7 +419,10 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
             NullableText(reader, 5),
             !reader.IsDBNull(6) && reader.GetBoolean(6),
             NullableText(reader, 7), NullableText(reader, 8),
-            reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9));
+            reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9))
+        {
+            TournamentGameCompleted = reader.IsDBNull(10) ? null : reader.GetBoolean(10)
+        };
     }
 
     private static string? NullableText(NpgsqlDataReader reader, int ordinal) =>

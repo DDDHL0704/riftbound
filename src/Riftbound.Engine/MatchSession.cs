@@ -6214,8 +6214,21 @@ public sealed partial class MatchSession : IMatchSession
     {
         var current = Volatile.Read(ref state);
         var games = current.SeriesState?.Games;
-        return new(current.SessionOptions?.TournamentId, current.Status, EventSequence, games?[^1].GameNumber ?? 1,
-            current.ReadyPlayerIds.ToArray(), current.Seats.OrderBy(pair => pair.Value, StringComparer.Ordinal).Select(pair => pair.Key).ToArray(),
+        var gameNumber = games?[^1].GameNumber ?? 1;
+        var players = current.Seats.OrderBy(pair => pair.Value, StringComparer.Ordinal).Select(pair => pair.Key).ToArray();
+        string[] pending = [];
+        DateTimeOffset? preparationStartedAt = null;
+        if (current.Status == MatchStatuses.Seating)
+        {
+            var prompts = ResolutionResult.BuildPrompts(current);
+            pending = players.Where(player => prompts[player].Actionable && !current.ReadyPlayerIds.Contains(player)).ToArray();
+            // The previous game's clock stops on the command that opens the next
+            // preparation phase. Its timestamp is also available after recovery.
+            if (gameNumber > 1 && matchClock?.Checkpoint is { MatchRunning: false } checkpoint)
+                preparationStartedAt = checkpoint.AsOfUtc;
+        }
+        return new(current.SessionOptions?.TournamentId, current.Status, EventSequence, gameNumber,
+            players, pending, preparationStartedAt,
             games?.Count(game => game.Completed && !game.Skipped && game.WinnerPlayerId == current.SeriesState!.PlayerIds[0]) ?? 0,
             games?.Count(game => game.Completed && !game.Skipped && game.WinnerPlayerId == current.SeriesState!.PlayerIds[1]) ?? 0,
             games?.Count(game => game.Completed && !game.Skipped && game.WinnerPlayerId is null) ?? 0);
