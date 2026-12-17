@@ -1,4 +1,4 @@
-import { nameCardNumbers } from "./cards";
+import { cardInfo, nameCardNumbers } from "./cards";
 import type { Candidate, Choice, Prompt } from "./types";
 
 /**
@@ -42,6 +42,12 @@ export type ObjectAction = {
   powerShortfall: number;
   /** Taps and recycles preselected to cover the shortfalls (the player may change the recycles). */
   presetCosts: string[];
+  /** Legend payments on offer (雷克顿), at most one per play; the ordinary taps stay the other way to pay. */
+  legends: LegendPay[];
+  /** The ordinary way cannot cover the mana, so one of `legends` must pay. */
+  legendNeeded: boolean;
+  /** The only legend payment there is, as the server worked it out: its runes, then the legend. */
+  presetLegend?: string[];
   /** Modes chosen for a modal spell, each with its own targets (sent as `modeChoices`). */
   modes?: string[];
   /** Prefix of a declared extra power amount the player may add (e.g. "ADDITIONAL_POWER:"). */
@@ -61,6 +67,23 @@ export const traitColor = (trait: string) => `${TRAIT_LABEL[trait] ?? trait}色`
 
 export const isRecycle = (id: string) => id.startsWith("RECYCLE_RUNE:");
 export const isTap = (id: string) => id.startsWith("TAP_RUNE:");
+export const isLegendPay = (id: string) => id.startsWith("LEGEND_RESOURCE:");
+
+/**
+ * A legend that pays part of a unit's mana (雷克顿 VEN·141/190): it spends 2 power, some or all of it from runes
+ * recycled for it, and gives 2 mana that only a unit or a unit's ability may use.
+ */
+export type LegendPay = {
+  id: string;
+  /** What it takes and gives, in the server's words. */
+  label: string;
+  /** Any this many runes, picked by the player: the runes' colors are the power it spends. */
+  runeCount: number;
+  /** Runes of these colors recycled for it, by count, before the legend pays. */
+  runesByTrait: Record<string, number>;
+  /** The legend card on the table. */
+  sourceObjectId?: string;
+};
 
 /** Power gained by the given payment choices that can pay a cost of the given traits. */
 export function powerFrom(req: Record<string, any> | undefined, chosen: string[]) {
@@ -160,7 +183,46 @@ export type Selection = {
   optionalCosts: string[];
   /** Targets per chosen mode of a modal spell. */
   modeTargets?: Record<string, string[]>;
+  /** The legend payment chosen: the runes recycled for it, then the legend's id. */
+  legend?: string[];
 };
+
+/** A fresh selection for an action: its preset rune payments, and the legend payment when only one is possible. */
+export function initialSelection(action: ObjectAction): Selection {
+  const sel: Selection = { targets: [], optionalCosts: [...action.presetCosts] };
+  if (action.presetLegend) return withLegend(action, sel, [...action.presetLegend]);
+  if (action.legendNeeded && action.legends.length === 1) return withLegend(action, sel, legendRunes(action, sel, action.legends[0]));
+  return sel;
+}
+
+/**
+ * The selection paying with the given legend payment (its runes, then its id), or with none. A legend the play does
+ * not need stands in for up to two of the automatic taps (its 2 mana); the server's quote adds a tap back if the play
+ * still lacks mana. A ready rune recycled for the legend is tapped first, so its mana is not lost, in place of
+ * another tap.
+ */
+export function withLegend(action: ObjectAction, sel: Selection, legend: string[] | undefined): Selection {
+  const others = sel.optionalCosts.filter((c) => !isTap(c));
+  const preset = action.presetCosts.filter(isTap);
+  if (!legend) return { ...sel, optionalCosts: [...others, ...preset], legend: undefined };
+  const base = action.legendNeeded ? preset : preset.slice(0, Math.max(0, preset.length - 2));
+  const runeOf = (id: string) => id.split(":").pop();
+  const own = legend.filter(isRecycle).flatMap((r) => action.taps.filter((t) => runeOf(t) === runeOf(r)));
+  const rest = base.filter((t) => !own.includes(t)).slice(0, Math.max(0, base.length - own.length));
+  return { ...sel, optionalCosts: [...others, ...rest, ...own], legend };
+}
+
+/**
+ * The runes a legend payment recycles, then its id. Runes of a named color are taken already exhausted first, as
+ * for any payment; runes the player picks (`runeCount`) start empty. Runes the play already recycles are not reused.
+ */
+export function legendRunes(action: ObjectAction, sel: Selection, pay: LegendPay): string[] {
+  const byChoice: PowerByChoice = action.requirement?.paymentResourcePowerByChoice ?? {};
+  const free = recyclesByLoss(action.recycles.map((c) => c.id), action.taps).filter((id) => !sel.optionalCosts.includes(id));
+  const runes: string[] = [];
+  for (const [trait, n] of Object.entries(pay.runesByTrait)) runes.push(...free.filter((id) => byChoice[id]?.trait === trait).slice(0, n));
+  return [...runes, pay.id];
+}
 
 const ONE_OF_COST_PREFIXES = ["RECYCLE_GRAVEYARD_CARD:", "CONVERT_MANA_TO_GENERIC_POWER:", "CONVERT_GENERIC_POWER_TO_MANA:"];
 
@@ -324,7 +386,22 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
   const resources = uniqueChoices([...costChoices, ...(req.paymentResourceChoices ?? [])]);
   const taps = resources.filter((c) => isTap(c.id)).map((c) => c.id);
   const recycles = resources.filter((c) => isRecycle(c.id));
-  const extras = costChoices.filter((c) => !isTap(c.id) && !isRecycle(c.id));
+  const extras = costChoices.filter((c) => !isTap(c.id) && !isRecycle(c.id) && !isLegendPay(c.id));
+  // The legend's mana is for units only: its payments never go on a spell's or a gear's play.
+  const payMeta: Record<string, any> = req.paymentResourcePowerByChoice ?? {};
+  const category = action === "PLAY_CARD" ? cardInfo(req.cardNo)?.category : undefined;
+  const legends: LegendPay[] = resources
+    .filter((c) => isLegendPay(c.id) && !(category && !category.includes("单位") && payMeta[c.id]?.unitPlayOrUnitAbilityOnly))
+    .map((c) => ({
+      id: c.id,
+      label: c.label,
+      runeCount: Number(payMeta[c.id]?.requiredRecycleRuneCount ?? 0),
+      runesByTrait: payMeta[c.id]?.requiredRecycleRunePowerByTrait ?? {},
+      sourceObjectId: payMeta[c.id]?.sourceObjectId,
+    }));
+  // When the legend is the only way to pay and the server knows its runes, it lists them in order: runes, then legend.
+  const serverRequired: string[] = req.requiredOptionalCosts ?? [];
+  const presetLegend = legends.length && serverRequired.some(isLegendPay) ? serverRequired.filter((c) => isRecycle(c) || isLegendPay(c)) : undefined;
   // Mandatory additional costs: the player picks exactly this many of the listed options.
   const mandatory: Choice[] = uniqueChoices(req.additionalCostChoices ?? []);
   const mandatoryCount = Number(req.requiredAdditionalCostChoiceCount ?? 0);
@@ -353,7 +430,7 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     const oneOf = ONE_OF_COST_PREFIXES.find((p) => extras.length > 0 && extras.every((c) => c.id.startsWith(p)));
     const pickOne = Number(req.requiredOptionalCostChoiceCount) === 1 || (action === "ACTIVATE_ABILITY" && Boolean(oneOf));
     if (pickOne && extras.length > 1) steps.push({ key: "cost", role: "cost", label: costLabelOf(extras), required: true, choices: extras });
-    required = pickOne && extras.length === 1 ? [extras[0].id] : req.requiredOptionalCosts ?? [];
+    required = pickOne && extras.length === 1 ? [extras[0].id] : serverRequired.filter((c) => !presetLegend?.includes(c));
     optional = pickOne ? [] : extras;
   }
   required = [...variant, ...required];
@@ -363,6 +440,7 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
   const manaShortfall = !perOption && typeof req.availableMana === "number" ? Math.min(taps.length, Math.max(0, manaCost - req.availableMana)) : 0;
   const shortfall = perOption ? 0 : Math.max(0, Number(req.minimumPrintedPowerShortfall ?? (typeof req.availablePower === "number" && req.powerCost ? req.powerCost - req.availablePower : 0)));
   if (manaShortfall > 0) detail = `${detail ? `${detail} · ` : ""}自动横置 ${manaShortfall} 枚符文`;
+  const legendNeeded = legends.length > 0 && (Boolean(presetLegend) || (!perOption && Number(req.availableMana ?? 0) + taps.length < manaCost));
   if (action === "REFUSE_PLAY_PAYMENT") detail = undefined;
   return {
     key: `${action}:${sourceObjectId}:${index}`,
@@ -380,6 +458,9 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
     manaShortfall,
     powerShortfall: shortfall,
     presetCosts: [...taps.slice(0, manaShortfall), ...(shortfall > 0 ? presetRecycles(req, recycles, taps, shortfall) : [])],
+    legends,
+    legendNeeded,
+    presetLegend,
     variablePower: req.variableAdditionalPowerCost?.choicePrefix,
   };
 }
@@ -443,6 +524,8 @@ export function objectActions(prompt: Prompt | null): Map<string, ObjectAction[]
           manaShortfall: 0,
           powerShortfall: 0,
           presetCosts: [],
+          legends: [],
+          legendNeeded: false,
         });
       }
     }
@@ -476,9 +559,11 @@ export function buildCommand(action: ObjectAction, sel: Selection): Record<strin
         value = req.mode ?? undefined;
         break;
       case "selectedOptionalCosts": {
-        // A rune may be tapped and then recycled for one payment, never the other way round.
-        const costs = [...action.requiredCosts, ...sel.optionalCosts];
-        value = [...costs.filter((c) => !isRecycle(c)), ...costs.filter(isRecycle)];
+        // The server pays in this order: a rune may be tapped and then recycled, never the other way round. A legend
+        // payment comes after the taps, its own runes right before it, and the runes recycled for the play after it.
+        const legend = sel.legend ?? [];
+        const costs = [...new Set([...action.requiredCosts, ...sel.optionalCosts])].filter((c) => !legend.includes(c));
+        value = [...costs.filter((c) => !isRecycle(c)), ...legend, ...costs.filter(isRecycle)];
         break;
       }
       case "requirementMetadata":

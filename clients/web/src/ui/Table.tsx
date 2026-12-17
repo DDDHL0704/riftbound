@@ -6,6 +6,7 @@ import {
   buildCommand,
   choiceObjectIds,
   enabledCandidate,
+  initialSelection,
   isRecycle,
   isTap,
   objectActions,
@@ -49,7 +50,29 @@ import {
 import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
 import { OpeningReveal, useOpening } from "./table/OpeningReveal";
-import { applyChoice, boonSteppers, carryPick, GROUP, offeredCosts, offeredSelection, placeFiltered, quoteStale, rewind, sharedPlaces, skipDeadTargets, skipped, targetOptions, targetTaken, toggleCost, withQuote, type Pick } from "./table/pick";
+import {
+  applyChoice,
+  boonSteppers,
+  carryPick,
+  chooseLegend,
+  chosenLegend,
+  GROUP,
+  legendRuneChoices,
+  offeredCosts,
+  offeredSelection,
+  placeFiltered,
+  quoteStale,
+  rewind,
+  sharedPlaces,
+  skipDeadTargets,
+  skipped,
+  targetOptions,
+  targetTaken,
+  toggleCost,
+  toggleLegendRune,
+  withQuote,
+  type Pick,
+} from "./table/pick";
 import { PickBar } from "./table/PickBar";
 import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
@@ -307,7 +330,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const tapBeforeRecycle = (action: ObjectAction, sel: Selection): Selection => {
     const objectOf = (id: string) => id.split(":").pop() ?? id;
     const tappedByPay = new Set(sel.optionalCosts.filter(isTap).map(objectOf));
-    const ready = sel.optionalCosts
+    const ready = [...(sel.legend ?? []), ...sel.optionalCosts]
       .filter(isRecycle)
       .map(objectOf)
       .filter((id) => tapIds.has(id) && !objects[id]?.isExhausted && !tappedByPay.has(id));
@@ -362,7 +385,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const costUnits = useMemo(() => {
     const map = new Map<string, string>();
     if (!pick || currentStep) return map;
-    for (const c of offeredCosts(pick)) for (const id of choiceObjectIds(c)) if (objects[id]) map.set(id, c.id);
+    for (const c of [...offeredCosts(pick), ...legendRuneChoices(pick)]) for (const id of choiceObjectIds(c)) if (objects[id]) map.set(id, c.id);
     return map;
   }, [pick, currentStep, objects]);
   const legal = useMemo(() => {
@@ -469,6 +492,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       sel.optionalCosts.every((c) => p.action.presetCosts.includes(c)) &&
       p.action.powerShortfall === 0 &&
       !p.action.variablePower &&
+      !sel.legend &&
       !p.action.requirement?.costsByChoice;
     if (plain) {
       void client.submit(buildCommand(p.action, sel), p.action.promptId);
@@ -497,7 +521,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const advance = (next: Pick) => {
     const p = skipDeadTargets(next);
     if (p.step >= p.action.steps.length) {
-      if (offeredCosts(p).length || boonSteppers(p.action).length || p.action.powerShortfall > 0 || p.action.variablePower) setPick(p);
+      // A legend the play cannot do without is shown once, with what it takes and gives, before anything is sent.
+      if (offeredCosts(p).length || boonSteppers(p.action).length || p.action.powerShortfall > 0 || p.action.variablePower || p.action.legendNeeded) setPick(p);
       else submitPick(p);
       return;
     }
@@ -505,6 +530,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   };
 
   const choose = (choiceId: string) => {
+    if (pick && !currentStep && legendRuneChoices(pick).some((c) => c.id === choiceId)) {
+      setPick(toggleLegendRune(pick, choiceId));
+      return;
+    }
     if (pick && !currentStep && [...costUnits.values()].includes(choiceId)) {
       setPick({ ...pick, sel: { ...pick.sel, optionalCosts: toggleCost(pick, choiceId) } });
       return;
@@ -527,7 +556,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const start = (action: ObjectAction, dropIds: string[] = []) => {
     setMenuFor(null);
     setRuneSel([]);
-    let p: Pick = { action, sel: { targets: [], optionalCosts: [...action.presetCosts] }, step: 0, group: [] };
+    let p: Pick = { action, sel: initialSelection(action), step: 0, group: [] };
     const first = action.steps[0];
     if (first && dropIds.length) {
       const hit = first.choices.find((c) => choiceObjectIds(c).some((id) => dropIds.includes(id)));
@@ -643,11 +672,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const payPlan = useMemo(() => {
     const runeOf = (cost: string) => cost.split(":").pop() ?? cost;
     let costs: string[] = [];
-    if (pick) costs = [...pick.action.requiredCosts, ...pick.sel.optionalCosts];
+    if (pick) costs = [...pick.action.requiredCosts, ...pick.sel.optionalCosts, ...(pick.sel.legend ?? [])];
     else {
       const id = drag?.active ? drag.id : hover?.object?.objectId;
       const play = id && me.zones.hand.includes(id) ? actions.get(id)?.find((a) => a.cmdType === "PLAY_CARD") : undefined;
-      if (play) costs = play.presetCosts;
+      if (play) costs = [...play.presetCosts, ...(play.presetLegend ?? [])];
     }
     return { tap: new Set(costs.filter(isTap).map(runeOf)), recycle: new Set(costs.filter(isRecycle).map(runeOf)) };
   }, [pick, hover, drag?.active, drag?.id, actions, me.zones.hand]);
@@ -667,6 +696,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     // Units a play's costs use (chosen, or the only legal one taken automatically) show as picked.
     if (pick && [...pick.action.requiredCosts, ...pick.sel.optionalCosts].some((c) => !isTap(c) && !isRecycle(c) && c.split(":").pop() === id))
       marks.push("selected");
+    if (pick && chosenLegend(pick)?.sourceObjectId === id) marks.push("selected");
     if (!pick && committed.includes(id)) marks.push("selected");
     if (quantity?.purpose === id) marks.push("selected");
     if (!pick && actions.has(id)) marks.push(autoTapOf(id) != null ? "autopay" : "playable");
@@ -1029,6 +1059,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 onSkip={skipAllowed ? skipStep : undefined}
                 onToggleCost={(id) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: toggleCost(pick, id) } })}
                 onSetCosts={(costs) => setPick({ ...pick, sel: { ...pick.sel, optionalCosts: costs } })}
+                onLegend={(id) => setPick(chooseLegend(pick, id))}
+                onLegendRune={(id) => setPick(toggleLegendRune(pick, id))}
                 onConfirm={() => submitPick(pick)}
                 onBack={(k) => setPick(rewind(pick, k))}
                 onCancel={() => setPick(null)}

@@ -1,4 +1,4 @@
-import { buildCommand, enabledCandidate, isRecycle, isTap, objectActions, powerFrom, type ObjectAction, type Selection } from "../game/actions";
+import { buildCommand, enabledCandidate, initialSelection, isRecycle, isTap, objectActions, powerFrom, type ObjectAction, type Selection } from "../game/actions";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
@@ -92,7 +92,7 @@ function sourceText(ctx: Ctx, action: ObjectAction) {
 
 /** Fills every required step; optional ones are left empty. Returns null when a required step has no choice. */
 function select(ctx: Ctx, action: ObjectAction): Selection | null {
-  const sel: Selection = { targets: [], optionalCosts: [...action.presetCosts] };
+  const sel: Selection = initialSelection(action);
   const text = sourceText(ctx, action);
   const might = ctx.objects[action.sourceObjectId]?.effectivePower ?? 0;
   for (const step of action.steps) {
