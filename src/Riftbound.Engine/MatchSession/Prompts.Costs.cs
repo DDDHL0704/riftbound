@@ -17,11 +17,13 @@ internal static partial class ActionPromptBuilder
 
     private readonly record struct PromptSourceKey(string PlayerId, string SourceObjectId);
     private readonly record struct PromptPlayCostKey(
-        string PlayerId, string SourceObjectId, CardBehaviorDefinition Behavior);
+        string PlayerId, string? SourceObjectId, CardBehaviorDefinition Behavior);
 
     private sealed class PromptBuildCache(MatchState state)
     {
         internal MatchState State { get; } = state;
+        internal readonly Dictionary<string, IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice>> LegendPayments = new(StringComparer.Ordinal);
+        internal readonly Dictionary<PromptPlayCostKey, IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice>> PlayLegendPayments = [];
         internal readonly Dictionary<PromptPlayCostKey, bool> PlayCosts = [];
         internal readonly Dictionary<PromptSourceKey, IReadOnlyList<CardBehaviorDefinition>> PlayBehaviors = [];
         internal readonly Dictionary<string, IReadOnlyList<ActivateAbilityPromptRequirement>> ActivateAbilitySources = new(StringComparer.Ordinal);
@@ -1577,6 +1579,8 @@ internal static partial class ActionPromptBuilder
             && PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, requiredMana: minimumMana) < minimumMana)
             return false;
 
+        // A validated legend route may have made room for another recycle.
+        if (PlayLegendPayments(state, playerId, behavior, sourceObjectId).Count > 0) return true;
         var cost = PrintedPowerCostRules.ForPlay(behavior);
         if (cost.Amount == 0 || cost.Traits.Count == 0)
             return true;
@@ -1603,14 +1607,19 @@ internal static partial class ActionPromptBuilder
             targets: targets, manaCost: manaCost, availableMana: availableMana);
     }
 
-    private static bool CanPayHasteReadyPowerCost(
-        MatchState state,
-        string playerId,
-        RunePool runePool,
-        IReadOnlyDictionary<string, int> paymentResourcePowerByTrait,
-        CardBehaviorDefinition behavior)
-        => CanPayPlayPowerCosts(state, playerId, runePool, paymentResourcePowerByTrait, behavior,
-            behavior.HasteReadyPowerCost, HasteReadyPowerTrait(behavior));
+    private static bool CanPayHasteReadyCost(MatchState state, string playerId, RunePool pool,
+        IReadOnlyDictionary<string, int> resources, CardBehaviorDefinition behavior, string? source, string trait)
+    {
+        var mana = PromptMinimumManaCost(state, playerId, behavior, source, behavior.HasteReadyManaCost);
+        if (PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source, requiredMana: mana) < mana)
+            return false;
+        // Check the extra power against the same wallet that supplied the mana.
+        return AbilityAvailableManaWithRuneTaps(state, playerId, pool, ManaPaymentPurpose.PlayUnit) >= mana
+                && CanPayPlayPowerCosts(state, playerId, pool, resources, behavior, behavior.HasteReadyPowerCost, trait)
+            || PlayLegendPayments(state, playerId, behavior, source).Any(c =>
+                CanPayPlayPowerCosts(state, playerId, c.RemainingPool, c.RemainingRunePower, behavior,
+                    behavior.HasteReadyPowerCost, trait, c.RemainingRuneCapacity));
+    }
 
     private static bool CanPaySourceDrawOptionalPowerCost(
         MatchState state,
@@ -1786,7 +1795,7 @@ internal static partial class ActionPromptBuilder
             || behavior.HasteReadyPowerCost > 0
             || CanPromptSourceReadyOptionalCost(state, playerId, behavior)
             || PlayCardLuxSpellOnlyResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId).Count > 0
-            || PromptRenektonPaymentChoices(state, playerId).Count > 0;
+            || OptionalManaCostsThatMayBePaid(state, playerId, behavior, sourceObjectId).Any();
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> PlayCardLuxSpellOnlyResourceChoicesForBehavior(

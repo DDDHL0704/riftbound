@@ -21,75 +21,102 @@ internal static partial class ActionPromptBuilder
         return checked(available + gain);
     }
 
-    private sealed record AbilityPaymentWallet(int Mana, RunePaymentReachability Power);
-
-    private static IReadOnlyList<AbilityPaymentWallet> SharedAbilityPaymentWallets(
-        MatchState state, string playerId, string sourceObjectId, P4ActivatedAbilityDefinition ability)
+    private static bool CanPaySharedAbilityFee(MatchState state, string playerId, string sourceObjectId,
+        P4ActivatedAbilityDefinition ability, int genericPower, IReadOnlyDictionary<string, int> typedPower)
     {
         var manaPurpose = CoreRuleEngine.ManaPurposeForActivatedAbility(state, sourceObjectId);
         var powerPurpose = CoreRuleEngine.PowerPurposeForActivatedAbility(ability);
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
-        var wallets = new List<AbilityPaymentWallet> {
-            new(AbilityAvailableManaWithRuneTaps(state, playerId, pool, manaPurpose),
-                new(PaymentCostRules.PowerPoolForPurpose(pool, powerPurpose),
-                    ActivateAbilityPaymentResourcePowerByTrait(state, playerId, ability))) };
-        if (ability.ManaCost == 0 && ability.PowerCost == 0
-            && P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability).Values.All(amount => amount == 0)) return wallets;
-        // Consider the legend even when ordinary mana is sufficient: paying
-        // its own cost may free rune-pool capacity for a later recycle.
-        foreach (var choice in PromptRenektonPaymentChoices(state, playerId))
-        {
-            var remaining = choice.RemainingPool with {
-                UnitPlayOrUnitAbilityOnlyMana = choice.RemainingPool.UnitPlayOrUnitAbilityOnlyMana + 2 };
-            wallets.Add(new(AbilityAvailableManaWithRuneTaps(state, playerId, remaining, manaPurpose),
-                new(PaymentCostRules.PowerPoolForPurpose(remaining, powerPurpose),
-                    choice.RemainingRunePower, choice.RemainingRuneCapacity)));
-        }
-        return wallets;
+        var mana = AbilityAvailableManaWithRuneTaps(state, playerId, pool, manaPurpose);
+        return mana >= ability.ManaCost && new RunePaymentReachability(
+                PaymentCostRules.PowerPoolForPurpose(pool, powerPurpose),
+                ActivateAbilityPaymentResourcePowerByTrait(state, playerId, ability)).CanPay(genericPower, typedPower)
+            || manaPurpose == ManaPaymentPurpose.UnitAbility && mana + 2L >= ability.ManaCost
+                && PromptRenektonPaymentChoices(state, playerId).Any(c =>
+                    RemainingPower(c, powerPurpose).CanPay(genericPower, typedPower));
     }
 
-    private static bool CanPaySharedAbilityFee(MatchState state, string playerId, string sourceObjectId,
-        P4ActivatedAbilityDefinition ability, int genericPower, IReadOnlyDictionary<string, int> typedPower)
-        => SharedAbilityPaymentWallets(state, playerId, sourceObjectId, ability)
-            .Any(wallet => wallet.Mana >= ability.ManaCost && wallet.Power.CanPay(genericPower, typedPower));
+    private static PowerPaymentPurpose AbilityPowerPurpose(MatchState state, ActivateAbilityPromptRequirement requirement)
+        => P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var ability)
+            ? CoreRuleEngine.PowerPurposeForActivatedAbility(ability)
+            : requirement.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
+                && state.CardObjects.TryGetValue(requirement.SourceObjectId, out var source)
+                ? CoreRuleEngine.BorrowedPowerPurpose(source) : PowerPaymentPurpose.Other;
 
-    private static ActivateAbilityPromptRequirement WithAbilityRunePaymentResources(
+    private static int MinimumAbilityPower(ActivateAbilityPromptRequirement requirement)
+        => requirement.PowerCost + (requirement.MinTargetCount == 1
+            && requirement.SpellshieldTaxPowerByTargetObjectId is { Count: > 0 } taxes ? taxes.Values.Min() : 0);
+
+    private static bool CanPayActivateAbilityRequirement(
         MatchState state, string playerId, ActivateAbilityPromptRequirement requirement)
     {
+        // Check the ordinary route independently. The legend must never
+        // supply a second copy of the power already counted here.
+        var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
+        var power = PaymentCostRules.PowerPoolForPurpose(pool, AbilityPowerPurpose(state, requirement));
+        return requirement.AvailableManaWithPaymentResources >= requirement.ManaCost
+            && new RunePaymentReachability(power, CandidatePowerByTrait(requirement.PaymentResourcePowerByChoice))
+                .CanPay(MinimumAbilityPower(requirement), requirement.PowerCostByTrait);
+    }
+
+    private static ActivateAbilityPromptRequirement? WithAbilityRunePaymentResources(
+        MatchState state, string playerId, ActivateAbilityPromptRequirement requirement)
+    {
+        if (state.PlayerExperience.GetValueOrDefault(playerId) < requirement.ExperienceCost) return null;
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         var purpose = CoreRuleEngine.ManaPurposeForActivatedAbility(state, requirement.SourceObjectId);
         var availableMana = PaymentCostRules.AvailableMana(pool, purpose, state);
         var taps = requirement.ManaCost > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
         var taxed = requirement.SpellshieldTaxPowerByTargetObjectId?.Values.Any(amount => amount > 0) == true;
         var recycles = taxed ? RecycleRunePaymentResourceChoices(state, playerId, "支付目标的法盾费用") : [];
-        var choices = requirement.PaymentResourceChoices.Concat(taps).Concat(recycles)
-            .DistinctBy(choice => choice.Id, StringComparer.Ordinal).ToArray();
-        var powerPool = P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var ability)
-            ? PaymentCostRules.PowerPoolForPurpose(pool, CoreRuleEngine.PowerPurposeForActivatedAbility(ability))
-            : PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Other);
-        var powerByTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, choices);
-        var result = requirement with {
-            OptionalCostChoices = requirement.OptionalCostChoices.Concat(taps).Concat(recycles)
-                .DistinctBy(choice => choice.Id, StringComparer.Ordinal).ToArray(),
-            PaymentResourceChoices = choices,
-            PaymentResourcePowerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, playerId, choices),
-            AvailablePowerWithPaymentResources = new RunePaymentReachability(powerPool, powerByTrait).MaximumTotal,
-            AvailablePowerByTraitWithPaymentResources = PlayCardAvailablePowerByTrait(powerPool, powerByTrait),
-            AvailableMana = PaymentCostRules.AvailableMana(pool, purpose, state),
-            AvailableManaWithPaymentResources = AbilityAvailableManaWithRuneTaps(state, playerId, pool, purpose)
+        var powerPurpose = AbilityPowerPurpose(state, requirement);
+        var mana = AbilityAvailableManaWithRuneTaps(state, playerId, pool, purpose);
+        var powerPool = PaymentCostRules.PowerPoolForPurpose(pool, powerPurpose);
+        var ordinary = requirement with {
+            AvailableManaWithPaymentResources = mana,
+            PaymentResourcePowerByChoice = taxed ? ActivateAbilityPaymentResourcePowerByChoice(state,
+                requirement.PaymentResourceChoices.Concat(recycles).DistinctBy(c => c.Id).ToArray())
+                : requirement.PaymentResourcePowerByChoice
         };
-        if (ability is not { UsesSharedPayment: true }) return result;
-        ability = CoreRuleEngine.BattlefieldAdjustedAbility(state, playerId, requirement.SourceObjectId, ability);
-        var wallets = SharedAbilityPaymentWallets(state, playerId, requirement.SourceObjectId, ability);
-        var payable = wallets.Where(wallet => wallet.Mana >= requirement.ManaCost).ToArray();
-        return result with {
-            AvailableManaWithPaymentResources = wallets.Max(wallet => wallet.Mana),
-            AvailablePowerWithPaymentResources = payable.Select(wallet => wallet.Power.MaximumTotal).DefaultIfEmpty(0).Max(),
-            AvailablePowerByTraitWithPaymentResources = payable.SelectMany(wallet => wallet.Power.TraitUpperBounds())
-                .GroupBy(pair => pair.Key, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.Max(pair => pair.Value), StringComparer.Ordinal)
+        var normal = CanPayActivateAbilityRequirement(state, playerId, ordinary);
+        var generic = MinimumAbilityPower(requirement);
+        var typed = requirement.PowerCostByTrait;
+        var supportsLegend = P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var ability)
+                && ability.UsesSharedPayment
+            || requirement.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
+            || requirement.AbilityId.StartsWith("EMPOWER:", StringComparison.Ordinal)
+            || requirement.AbilityId.StartsWith("SELF-MIGHT:", StringComparison.Ordinal)
+            || requirement.AbilityId.StartsWith("NAMED-UNIT-SWAP:", StringComparison.Ordinal);
+        var legendMana = (int)Math.Min(mana + 2L, (long)availableMana + int.MaxValue - pool.TotalStoredMana);
+        var funded = supportsLegend && purpose == ManaPaymentPurpose.UnitAbility && legendMana >= requirement.ManaCost
+            && (requirement.ManaCost > 0 || !normal && (generic > 0 || typed.Count > 0))
+                ? PromptRenektonPaymentChoices(state, playerId)
+                    .Where(c => RemainingPower(c, powerPurpose).CanPay(generic, typed)).ToArray() : [];
+        if (!normal && funded.Length == 0) return null;
+        var legends = LegendPaymentOptions(funded, powerPurpose, generic, typed);
+        if (funded.Length > 0)
+            recycles = RecycleRunePaymentResourceChoices(state, playerId, "回收符文支付传奇或技能费用", afterLegend: true);
+        var resources = taps.Concat(recycles).Concat(legends).ToArray();
+        var choices = requirement.PaymentResourceChoices.Concat(resources).DistinctBy(c => c.Id).ToArray();
+        var balances = funded.Select(c => RemainingPower(c, powerPurpose)).ToList();
+        if (normal) balances.Add(new(powerPool, CandidatePowerByTrait(ordinary.PaymentResourcePowerByChoice)));
+        return requirement with {
+            OptionalCostChoices = requirement.OptionalCostChoices.Concat(resources).DistinctBy(c => c.Id).ToArray(),
+            PaymentResourceChoices = choices,
+            RequiredOptionalCosts = normal ? requirement.RequiredOptionalCosts
+                : [.. requirement.RequiredOptionalCosts, .. RequiredLegendCosts(state, playerId, choices)],
+            PaymentResourcePowerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, playerId, choices),
+            AvailableMana = availableMana,
+            AvailableManaWithPaymentResources = funded.Length == 0 ? mana : legendMana,
+            AvailablePowerWithPaymentResources = balances.Max(wallet => wallet.MaximumTotal),
+            AvailablePowerByTraitWithPaymentResources = MaximumPowerByTrait(balances)
         };
     }
+
+    private static IReadOnlyDictionary<string, int> MaximumPowerByTrait(IEnumerable<RunePaymentReachability> balances)
+        => balances.SelectMany(wallet => wallet.TraitUpperBounds())
+            .GroupBy(pair => pair.Key, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Max(pair => pair.Value), StringComparer.Ordinal);
 
     private static LegendActionPromptRequirement WithLegendRunePaymentResources(
         MatchState state, string playerId, LegendActionPromptRequirement requirement)

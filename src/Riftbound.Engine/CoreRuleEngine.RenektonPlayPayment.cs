@@ -8,7 +8,10 @@ public sealed partial class CoreRuleEngine
     internal sealed record RenektonPaymentChoice(
         string Id, string Label, string SourceObjectId, string PowerSpend, RunePool RemainingPool,
         IReadOnlyDictionary<string, int> RequiredRunePower, IReadOnlyDictionary<string, int> RemainingRunePower,
-        int RemainingRuneCapacity);
+        int RemainingRuneCapacity)
+    {
+        internal string AutomaticId => $"{RenektonPaymentPrefix}{SourceObjectId}:{RenektonLegendAbilityId}";
+    }
 
     internal static IReadOnlyList<string> RenektonRecyclableRuneActionIds(MatchState state, string player)
         => state.RunePools.GetValueOrDefault(player, RunePool.Empty).HasSupportedAmounts
@@ -41,7 +44,9 @@ public sealed partial class CoreRuleEngine
         var candidates = possibleRunes ?? new Dictionary<string, int>(StringComparer.Ordinal);
         if (candidates.Any(pair => pair.Value < 0)) return [];
         var capacity = int.MaxValue - pool.TotalStoredPower;
-        var keys = new[] { "A", "blue", "green", "orange", "purple", "red", "yellow" };
+        var keys = new[] { "A", "blue", "green", "orange", "purple", "red", "yellow" }
+            .Where(key => key == "A" ? pool.Power > 0
+                : pool.PowerByTrait.GetValueOrDefault(key) > 0 || candidates.GetValueOrDefault(key) > 0).ToArray();
         var result = new List<RenektonPaymentChoice>();
         foreach (var sourceId in zones.LegendZone.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
@@ -73,10 +78,16 @@ public sealed partial class CoreRuleEngine
                 var remaining = PaymentCostRules.PayPowerCost(augmented, spend.Wildcard, spend.ByTrait, PowerPaymentPurpose.Other);
                 var remainingRunes = candidates.ToDictionary(pair => pair.Key,
                     pair => pair.Value - required.GetValueOrDefault(pair.Key), StringComparer.Ordinal);
-                var description = string.Join("、", choice[PlayPowerSpendSelectionRules.ChoicePrefix.Length..].Split(',')
-                    .Select(part => part.Split(':')).Select(pair => pair[1] + " 点" + (pair[0] == "A" ? "任意" : RuneTraitLabel(pair[0])) + "符能"));
+                var costs = new List<string>();
+                foreach (var (trait, amount) in amounts)
+                {
+                    var color = trait == "A" ? "彩虹" : RuneTraitLabel(trait);
+                    var recycle = required.GetValueOrDefault(trait);
+                    if (recycle > 0) costs.Add($"回收 {recycle} 枚{color}符文");
+                    if (amount > recycle) costs.Add($"支付 {amount - recycle} 点{color}符能");
+                }
                 result.Add(new($"{RenektonPaymentPrefix}{sourceId}:{RenektonLegendAbilityId}:{choice}",
-                    $"支付{description}并横置传奇：获得 2 点单位专用法力", sourceId, choice, remaining,
+                    $"{string.Join("、", costs)}并横置传奇，获得 2 点单位专用法力", sourceId, choice, remaining,
                     required, remainingRunes, int.MaxValue - remaining.TotalStoredPower));
             }
         }
@@ -161,8 +172,11 @@ public sealed partial class CoreRuleEngine
     {
         result = default!;
         var pool = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
-        var selected = RenektonPlayPaymentChoices(state, player, pool)
-            .SingleOrDefault(candidate => candidate.Id == choice);
+        var choices = RenektonPlayPaymentChoices(state, player, pool);
+        // CN 135.2.e.5.a: when the chosen runes already determine both colors,
+        // there is no second allocation decision. Never guess between balances.
+        var selected = choices.Count == 1 && choice == choices[0].AutomaticId
+            ? choices[0] : choices.SingleOrDefault(candidate => candidate.Id == choice);
         if (selected is null) return false;
         // The resource ability is resolved in the card's payment window, not
         // as a second player turn or a separately committed command.
