@@ -1,4 +1,4 @@
-import { anyPowerFrom, detailAt, isRecycle, isTap, powerFrom, powerTraitLabel, recyclesByLoss, traitColor, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
+import { anyPowerFrom, detailAt, initialSelection, isRecycle, isTap, legendRunes, powerFrom, powerTraitLabel, recyclesByLoss, traitColor, withLegend, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
 import type { Choice, PlayCostQuote } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
@@ -252,7 +252,7 @@ export function skipDeadTargets(pick: Pick): Pick {
  * selection is rebuilt from the start, so costs and quotes that depended on the old targets go too.
  */
 export function rewind(pick: Pick, k: number): Pick {
-  let p: Pick = { action: pick.action, sel: { targets: [], optionalCosts: [...pick.action.presetCosts] }, step: 0, group: pick.group, trail: [] };
+  let p: Pick = { action: pick.action, sel: initialSelection(pick.action), step: 0, group: pick.group, trail: [] };
   for (const id of (pick.trail ?? []).slice(0, k)) p = typeof id === "string" ? applyChoice(p, p.action.steps[p.step], id) : skipped(p, id === false);
   return p;
 }
@@ -296,7 +296,12 @@ export function withQuote(pick: Pick, quote: PlayCostQuote | null): Pick {
 
 /** The bar's cost line: the quote's whole cost once there is one, else the printed cost at the chosen place. */
 export function pickDetail(pick: Pick) {
-  const detail = detailAt(pick.action, pick.sel.destination);
+  let detail = detailAt(pick.action, pick.sel.destination);
+  // The legend's mana stands in for some of the automatic taps.
+  if (detail && pick.sel.legend) {
+    const taps = pick.sel.optionalCosts.filter(isTap).length;
+    detail = [...detail.split(" · ").filter((p) => !p.startsWith("自动横置")), ...(taps ? [`自动横置 ${taps} 枚符文`] : [])].join(" · ");
+  }
   if (!pick.costText || !detail) return detail;
   // The printed figure and its automatic taps give way to what the server counted.
   return [pick.costText, ...detail.split(" · ").slice(1).filter((p) => !p.startsWith("自动横置"))].join(" · ");
@@ -327,6 +332,41 @@ export function neededPowerColor(pick: Pick) {
  * (an orange rune cannot pay a red cost, so it is not offered). One already chosen stays listed so it can be undone.
  */
 export function payingRecycles(pick: Pick): Choice[] {
-  if (pick.powerNeed != null) return pick.action.recycles;
-  return pick.action.recycles.filter((c) => pick.sel.optionalCosts.includes(c.id) || powerFrom(pick.action.requirement, [c.id]) > 0);
+  // Runes recycled for the legend pay the legend, not the play.
+  const recycles = pick.action.recycles.filter((c) => !pick.sel.legend?.includes(c.id));
+  if (pick.powerNeed != null) return recycles;
+  return recycles.filter((c) => pick.sel.optionalCosts.includes(c.id) || powerFrom(pick.action.requirement, [c.id]) > 0);
+}
+
+/** The legend payment chosen, if any. */
+export function chosenLegend(pick: Pick) {
+  const id = pick.sel.legend?.[pick.sel.legend.length - 1];
+  return pick.action.legends.find((l) => l.id === id);
+}
+
+/** Chooses a legend payment, or none for the ordinary taps. */
+export function chooseLegend(pick: Pick, id: string | null): Pick {
+  const pay = pick.action.legends.find((l) => l.id === id);
+  return { ...pick, sel: withLegend(pick.action, pick.sel, pay && legendRunes(pick.action, pick.sel, pay)) };
+}
+
+/** The runes the player may pick for a legend payment that takes any runes; none for one that names its colors. */
+export function legendRuneChoices(pick: Pick): Choice[] {
+  return chosenLegend(pick)?.runeCount ? pick.action.recycles.filter((c) => !pick.sel.optionalCosts.includes(c.id)) : [];
+}
+
+/** Picks or drops a rune for the legend; past the count it takes, the first one picked gives way. */
+export function toggleLegendRune(pick: Pick, id: string): Pick {
+  const pay = chosenLegend(pick);
+  if (!pay?.runeCount) return pick;
+  const runes = (pick.sel.legend ?? []).filter((c) => c !== pay.id);
+  const next = runes.includes(id) ? runes.filter((c) => c !== id) : [...runes, id].slice(-pay.runeCount);
+  return { ...pick, sel: withLegend(pick.action, pick.sel, [...next, pay.id]) };
+}
+
+/** The legend side of the payment is settled: none needed and none chosen, or one chosen with all its runes. */
+export function legendReady(pick: Pick) {
+  const pay = chosenLegend(pick);
+  if (!pay) return !pick.action.legendNeeded;
+  return (pick.sel.legend?.length ?? 1) - 1 >= pay.runeCount;
 }
