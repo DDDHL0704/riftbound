@@ -5,7 +5,22 @@ import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import type { PointedLink } from "./hooks";
 import { Coach, useFirstTip } from "../Guide";
-import { boonSteppers, isReductionChoice, neededPower, neededPowerColor, offeredCosts, payingRecycles, pickDetail, providedPower, targetTaken, type BoonCostGroup, type Pick } from "./pick";
+import {
+  boonSteppers,
+  chosenLegend,
+  isReductionChoice,
+  legendReady,
+  legendRuneChoices,
+  neededPower,
+  neededPowerColor,
+  offeredCosts,
+  payingRecycles,
+  pickDetail,
+  providedPower,
+  targetTaken,
+  type BoonCostGroup,
+  type Pick,
+} from "./pick";
 
 type PickBarProps = {
   pick: Pick;
@@ -23,6 +38,9 @@ type PickBarProps = {
   onSkip?: () => void;
   onToggleCost: (id: string) => void;
   onSetCosts: (costs: string[]) => void;
+  /** Chooses a legend payment, or none for the ordinary taps. */
+  onLegend: (id: string | null) => void;
+  onLegendRune: (id: string) => void;
   onConfirm: () => void;
   /** Takes back the answer to step k and every later one. */
   onBack: (k: number) => void;
@@ -88,6 +106,60 @@ function BoonStepper({ group, chosen, objects, onChange }: { group: BoonCostGrou
 }
 
 /**
+ * The legend's payment (雷克顿): one sentence each for what it takes and gives. One the play cannot do without reads
+ * as a plain line; otherwise the options exclude each other, and leaving them all off keeps the ordinary taps. One
+ * that takes any runes lists them to pick, as clicking the runes on the board does.
+ */
+function LegendPayment({
+  pick,
+  objects,
+  badges,
+  onLegend,
+  onLegendRune,
+}: {
+  pick: Pick;
+  objects: Record<string, GameObject>;
+  badges: Map<string, number>;
+  onLegend: (id: string | null) => void;
+  onLegendRune: (id: string) => void;
+}) {
+  const { legends, legendNeeded } = pick.action;
+  const chosen = chosenLegend(pick);
+  const runes = legendRuneChoices(pick);
+  const picked = pick.sel.legend ?? [];
+  return (
+    <>
+      {legendNeeded && legends.length === 1 ? (
+        <p className="pickbar__hint">{legends[0].label}</p>
+      ) : (
+        <div className="pickbar__choices">
+          {legends.map((l) => (
+            <label key={l.id} className="chip chip--toggle">
+              <input type={legendNeeded ? "radio" : "checkbox"} checked={chosen?.id === l.id} onChange={() => onLegend(chosen?.id === l.id ? null : l.id)} />
+              {l.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {runes.length > 0 && (
+        <div className="pickbar__choices">
+          {runes.map((c) => {
+            const oid = c.id.split(":").pop() ?? c.id;
+            return (
+              <label key={c.id} className="chip chip--toggle" data-link-id={oid} {...cardRefAttrs(c.id, objects)}>
+                <input type="checkbox" checked={picked.includes(c.id)} onChange={() => onLegendRune(c.id)} />
+                {choiceName(c.id, c.label, objects)}
+                {badges.has(oid) && <span className="chip__badge">{badges.get(oid)}</span>}
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
  * Every step of the action in a row: answered steps show their answer and take it back on click, the current one
  * says what to pick, later ones what is still to come. A later step that says the same as the one before it is
  * left out (阿尔法突袭's second and third enemy). A single-step action shows just its step.
@@ -128,7 +200,7 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
   );
 }
 
-export function PickBar({ pick, step, choices, otherActions, onOtherAction, extraPower, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onConfirm, onBack, onCancel }: PickBarProps) {
+export function PickBar({ pick, step, choices, otherActions, onOtherAction, extraPower, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onLegend, onLegendRune, onConfirm, onBack, onCancel }: PickBarProps) {
   const src = objects[pick.action.sourceObjectId];
   const info = cardInfo(src?.cardNo);
   const moving = pick.action.cmdType === "MOVE_UNIT";
@@ -223,6 +295,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
           </>
         ) : (
           <>
+            {pick.action.legends.length > 0 && <LegendPayment pick={pick} objects={objects} badges={badges} onLegend={onLegend} onLegendRune={onLegendRune} />}
             {needPower > 0 ? (
               <p className={`pickbar__hint${havePower < needPower ? " pickbar__hint--warn" : ""}`}>
                 {recycles.length === 0
@@ -265,7 +338,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
               </button>
             )
           : (
-            <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={havePower < needPower}>
+            <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={havePower < needPower || !legendReady(pick)}>
               确认{pick.action.label}
             </button>
           )}
