@@ -1166,29 +1166,19 @@ internal static partial class ActionPromptBuilder
         P4ActivatedAbilityDefinition ability)
     {
         var powerCostByTrait = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
-        var acceptsLegend = SupportsInlineRenektonAbilityPayment(ability) && (ability.ManaCost > 0 || ability.PowerCost > 0);
-        var legendChoices = acceptsLegend ? PromptRenektonPaymentChoices(state, playerId) : [];
-        var hasLegend = legendChoices.Count > 0;
-        var runes = ability.PowerCost > 0 || powerCostByTrait.Count > 0 || ability.AppliesSpellshieldTargetTax
+        return ability.PowerCost > 0 || powerCostByTrait.Count > 0 || ability.AppliesSpellshieldTargetTax
             || ability.Kind == ActivatedAbilityKinds.UnitPowerModifierUntilEndOfTurn
             || P4ActivatedAbilityCatalog.IsOrdinaryTargetedExhaustAbility(ability)
-            || hasLegend
-                ? (hasLegend ? RenektonAwareRecycleRuneChoices(state, playerId,
-                    "payment resource action: recycle rune while activating ability")
-                : RecycleRunePaymentResourceChoices(state, playerId,
-                    "payment resource action: recycle rune while activating ability")) : [];
-        var legends = legendChoices.Select(choice => new ActionPromptChoiceDto(choice.Id, choice.Label,
-            "传奇支付资源行动；其符能费用与技能费用分别核对"));
-        return runes.Concat(legends).ToArray();
+                ? RecycleRunePaymentResourceChoices(state, playerId, "回收符文支付技能费用") : [];
     }
 
-    private static bool SupportsInlineRenektonAbilityPayment(P4ActivatedAbilityDefinition ability)
-        => ability.UsesSharedPayment;
-
     private static IReadOnlyList<ActionPromptChoiceDto> RecycleRunePaymentResourceChoices(
-        MatchState state, string playerId, string reason)
+        MatchState state, string playerId, string reason, bool afterLegend = false)
     {
-        return CoreRuleEngine.RecycleRunePaymentResourceActionIds(state, playerId)
+        // Paying the legend can free storage for a subsequent recycle.
+        var runes = afterLegend ? CoreRuleEngine.RenektonRecyclableRuneActionIds(state, playerId)
+            : CoreRuleEngine.RecycleRunePaymentResourceActionIds(state, playerId);
+        return runes
             .Select(actionId =>
             {
                 var objectId = actionId[RecycleRunePaymentOptionalCostPrefix.Length..];
@@ -1196,19 +1186,6 @@ internal static partial class ActionPromptBuilder
                 return new ActionPromptChoiceDto(actionId, $"回收符文支付：{choice.Label}", choice.Reason);
             })
             .ToArray();
-    }
-
-    private static IReadOnlyList<ActionPromptChoiceDto> RenektonAwareRecycleRuneChoices(
-        MatchState state, string playerId, string reason)
-    {
-        var current = RecycleRunePaymentResourceChoices(state, playerId, reason);
-        if (PromptRenektonPaymentChoices(state, playerId).Count == 0) return current;
-        return current.Concat(CoreRuleEngine.RenektonRecyclableRuneActionIds(state, playerId).Select(actionId =>
-        {
-            var objectId = actionId[RecycleRunePaymentOptionalCostPrefix.Length..];
-            var choice = ObjectChoice(state, objectId, reason);
-            return new ActionPromptChoiceDto(actionId, $"回收符文支付：{choice.Label}", choice.Reason);
-        })).DistinctBy(choice => choice.Id, StringComparer.Ordinal).ToArray();
     }
 
     private static IReadOnlyDictionary<string, int> ActivateAbilityPaymentResourcePowerByTrait(
@@ -1249,30 +1226,12 @@ internal static partial class ActionPromptBuilder
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, object?>> ActivateAbilityPaymentResourcePowerByChoice(
-        MatchState state,
-        string playerId,
-        P4ActivatedAbilityDefinition ability)
-    {
-        var choices = ActivateAbilityPaymentResourceChoices(state, playerId, ability);
-        return ActivateAbilityPaymentResourcePowerByChoice(state, playerId, choices);
-    }
-
-    private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, object?>> ActivateAbilityPaymentResourcePowerByChoice(
         MatchState state, string playerId, IReadOnlyList<ActionPromptChoiceDto> choices)
     {
         var metadata = ActivateAbilityPaymentResourcePowerByChoice(state, choices)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        foreach (var legend in PromptRenektonPaymentChoices(state, playerId))
-        {
-            if (!metadata.ContainsKey(legend.Id)) continue;
-            metadata[legend.Id] = new Dictionary<string, object?>(StringComparer.Ordinal)
-            {
-                ["mana"] = 2, ["unitPlayOrUnitAbilityOnly"] = true, ["powerCost"] = 2,
-                ["powerSpend"] = legend.PowerSpend, ["sourceObjectId"] = legend.SourceObjectId,
-                ["requiredRecycleRunePowerByTrait"] = legend.RequiredRunePower,
-                ["resourceLifecycle"] = "rune-pool"
-            };
-        }
+        foreach (var choice in choices.Where(c => c.Id.StartsWith("LEGEND_RESOURCE:", StringComparison.Ordinal)))
+            metadata[choice.Id] = LegendPaymentMetadata(PromptRenektonPaymentChoices(state, playerId), choice.Id);
         return metadata;
     }
 

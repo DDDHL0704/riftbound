@@ -3128,11 +3128,9 @@ internal static partial class ActionPromptBuilder
                     .Where(id => NamedUnitSwapRules.IsTarget(state, playerId, sourceObjectId, id, ability.Spec))
                     .Order(StringComparer.Ordinal).Select(id => ObjectChoice(state, id, "交换位置")).ToArray();
                 if (targets.Length == 0) continue;
-                var choices = RenektonAwareRecycleRuneChoices(state, playerId, "支付迅捷技能费用")
-                    .Concat(PromptRenektonPaymentChoices(state, playerId).Select(choice =>
-                        new ActionPromptChoiceDto(choice.Id, choice.Label, "传奇支付资源行动"))).ToArray();
+                var choices = RecycleRunePaymentResourceChoices(state, playerId, "支付迅捷技能费用");
                 var byTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, choices);
-                var byChoice = ActivateAbilityPaymentResourcePowerByChoice(state, playerId, choices);
+                var byChoice = ActivateAbilityPaymentResourcePowerByChoice(state, choices);
                 var typed = new Dictionary<string, int> { [ability.Spec.PowerCostTrait!] = ability.Spec.PowerCost!.Value };
                 requirements.Add(new(sourceObjectId, ability.Instance.CardNo, ability.Id, "迅捷移动",
                     $"支付 {ability.Spec.ManaCost} 法力与 {ability.Spec.PowerCost} {RuneTraitLabel(ability.Spec.PowerCostTrait!)}符能：与受控的{ability.Spec.TargetUnitName}交换位置",
@@ -3170,13 +3168,9 @@ internal static partial class ActionPromptBuilder
                 if (cost.Exhaust) costLabels.Add("横置");
                 if (requiresAdditional) costLabels.Add(cost.AdditionalCost);
                 var label = $"强化（{(costLabels.Count == 0 ? "0" : string.Join("＋", costLabels))}）";
-                var choices = RenektonAwareRecycleRuneChoices(state, playerId, "payment resource action: recycle rune for empower")
-                    .Concat(PromptRenektonPaymentChoices(state, playerId)
-                        .Select(choice => new ActionPromptChoiceDto(choice.Id, choice.Label,
-                            "传奇支付资源行动；其符能费用与强化费用分别核对")))
-                    .ToArray();
+                var choices = RecycleRunePaymentResourceChoices(state, playerId, "payment resource action: recycle rune for empower");
                 var byTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, choices);
-                var byChoice = ActivateAbilityPaymentResourcePowerByChoice(state, playerId, choices);
+                var byChoice = ActivateAbilityPaymentResourcePowerByChoice(state, choices);
                 requirements.Add(new(sourceObjectId, ability.Instance.CardNo, ability.Id, "强化", label,
                     mana, cost.Power, 0, cost.TypedPower, 0, 0, "无目标",
                     new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(), additionalCosts, choices, byChoice,
@@ -3193,15 +3187,13 @@ internal static partial class ActionPromptBuilder
             foreach (var grant in CoreRuleEngine.TemporaryActivations(state, playerId, cardObject))
             {
                 var definition = CoreRuleEngine.TemporaryActivationDefinition(grant)!;
-                var choices = RenektonAwareRecycleRuneChoices(state, playerId, "支付本回合获得的技能")
-                    .Concat(PromptRenektonPaymentChoices(state, playerId)
-                        .Select(choice => new ActionPromptChoiceDto(choice.Id, choice.Label))).ToArray();
+                var choices = RecycleRunePaymentResourceChoices(state, playerId, "支付本回合获得的技能");
                 var byTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, choices);
                 requirements.Add(new(sourceObjectId, AttachedRuleTextRules.Face(cardObject)!,
                     CoreRuleEngine.TemporaryActivationId(grant), "本回合获得的技能", $"{definition.GenericPowerCost}任意符能：让我变为活跃状态",
                     0, definition.GenericPowerCost, 0, new Dictionary<string, int>(), 0, 0, "无目标",
                     new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(), [], choices,
-                    ActivateAbilityPaymentResourcePowerByChoice(state, playerId, choices),
+                    ActivateAbilityPaymentResourcePowerByChoice(state, choices),
                     pool.TotalPower, PlayCardAvailablePowerByTrait(pool, new Dictionary<string, int>()),
                     new RunePaymentReachability(pool, byTrait).MaximumTotal, PlayCardAvailablePowerByTrait(pool, byTrait),
                     [], false, false, true, null));
@@ -3212,11 +3204,9 @@ internal static partial class ActionPromptBuilder
             var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
             foreach (var ability in SelfMightRules.Abilities(state, cardObject))
             {
-                var choices = RenektonAwareRecycleRuneChoices(state, playerId, "支付技能费用")
-                    .Concat(PromptRenektonPaymentChoices(state, playerId).Select(choice =>
-                        new ActionPromptChoiceDto(choice.Id, choice.Label, "传奇支付资源行动"))).ToArray();
+                var choices = RecycleRunePaymentResourceChoices(state, playerId, "支付技能费用");
                 var byTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, choices);
-                var byChoice = ActivateAbilityPaymentResourcePowerByChoice(state, playerId, choices);
+                var byChoice = ActivateAbilityPaymentResourcePowerByChoice(state, choices);
                 requirements.Add(new(sourceObjectId, ability.Instance.CardNo, ability.Id, "战力",
                     $"支付 {ability.Spec.ManaCost} 法力：本回合战力 +{ability.Spec.PowerModifierAmount}",
                     ability.Spec.ManaCost!.Value, 0, 0, new Dictionary<string, int>(), 0, 0, "无目标",
@@ -3288,8 +3278,8 @@ internal static partial class ActionPromptBuilder
                 ? currentPool
                 : RunePool.Empty;
             var paymentResourceChoices = ActivateAbilityPaymentResourceChoices(state, playerId, ability);
-            var paymentResourcePowerByTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, ability);
-            var paymentResourcePowerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, playerId, ability);
+            var paymentResourcePowerByTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, paymentResourceChoices);
+            var paymentResourcePowerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, paymentResourceChoices);
             var conversionOptionalCostChoices = ActivateAbilityConversionOptionalCostChoices(state, playerId, ability);
             var isResourceConversionAbility = P4ActivatedAbilityCatalog.IsResourceConversionEquipmentAbility(ability.AbilityId);
 
@@ -3421,7 +3411,7 @@ internal static partial class ActionPromptBuilder
 
         return requirements
             .Select(requirement => WithAbilityRunePaymentResources(state, playerId, requirement))
-            .Where(requirement => CanPayActivateAbilityRequirement(state, playerId, requirement))
+            .OfType<ActivateAbilityPromptRequirement>()
             .ToArray();
     }
 
@@ -3976,56 +3966,6 @@ internal static partial class ActionPromptBuilder
             && !string.IsNullOrWhiteSpace(location.BattlefieldObjectId);
     }
 
-    private static bool CanPayActivateAbilityRequirement(
-        MatchState state,
-        string playerId,
-        ActivateAbilityPromptRequirement requirement)
-    {
-        var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
-            ? currentPool
-            : RunePool.Empty;
-        var experience = state.PlayerExperience.TryGetValue(playerId, out var currentExperience)
-            ? currentExperience
-            : 0;
-        if (experience < requirement.ExperienceCost)
-        {
-            return false;
-        }
-
-        var hasAbility = P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var ability);
-        if (hasAbility && ability.UsesSharedPayment)
-            return CanPaySharedAbilityFee(state, playerId, requirement.SourceObjectId,
-                CoreRuleEngine.BattlefieldAdjustedAbility(state, playerId, requirement.SourceObjectId, ability),
-                requirement.PowerCost, requirement.PowerCostByTrait);
-        var manaPurpose = CoreRuleEngine.ManaPurposeForActivatedAbility(state, requirement.SourceObjectId);
-        if (AbilityAvailableManaWithRuneTaps(state, playerId, runePool, manaPurpose) < requirement.ManaCost)
-        {
-            var supportsLegend = requirement.AbilityId.StartsWith("EMPOWER:", StringComparison.Ordinal)
-                || requirement.AbilityId.StartsWith("SELF-MIGHT:", StringComparison.Ordinal)
-                || requirement.AbilityId.StartsWith("NAMED-UNIT-SWAP:", StringComparison.Ordinal)
-                || requirement.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
-                || hasAbility && SupportsInlineRenektonAbilityPayment(ability);
-            if (manaPurpose != ManaPaymentPurpose.UnitAbility || !supportsLegend) return false;
-            return PromptRenektonPaymentChoices(state, playerId).Any(choice =>
-            {
-                var remaining = choice.RemainingPool with {
-                    UnitPlayOrUnitAbilityOnlyMana = choice.RemainingPool.UnitPlayOrUnitAbilityOnlyMana + 2 };
-                var purpose = hasAbility ? CoreRuleEngine.PowerPurposeForActivatedAbility(ability) : PowerPaymentPurpose.Other;
-                var payablePower = PaymentCostRules.PowerPoolForPurpose(remaining, purpose);
-                return AbilityAvailableManaWithRuneTaps(state, playerId, remaining, manaPurpose) >= requirement.ManaCost
-                    && new RunePaymentReachability(payablePower, choice.RemainingRunePower, choice.RemainingRuneCapacity)
-                        .CanPay(requirement.PowerCost, requirement.PowerCostByTrait);
-            });
-        }
-        var powerPool = requirement.AbilityId.StartsWith("BORROWED:", StringComparison.Ordinal)
-            && state.CardObjects.TryGetValue(requirement.SourceObjectId, out var borrower)
-            ? PaymentCostRules.PowerPoolForPurpose(runePool, CoreRuleEngine.BorrowedPowerPurpose(borrower)) : hasAbility
-            ? PaymentCostRules.PowerPoolForPurpose(runePool, CoreRuleEngine.PowerPurposeForActivatedAbility(ability)) : requirement.AbilityId.StartsWith("GRANTED:", StringComparison.Ordinal)
-                ? PaymentCostRules.PowerPoolForPurpose(runePool, PowerPaymentPurpose.Other) : runePool;
-        return new RunePaymentReachability(powerPool, CandidatePowerByTrait(requirement.PaymentResourcePowerByChoice))
-            .CanPay(requirement.PowerCost, requirement.PowerCostByTrait);
-    }
-
     private static int PromptMinimumManaCost(
         MatchState state, string playerId, CardBehaviorDefinition behavior,
         string? sourceObjectId = null, int additionalMana = 0, bool mostExpensiveDestination = false)
@@ -4065,8 +4005,16 @@ internal static partial class ActionPromptBuilder
             ? PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source,
                 requiredMana: prices.Max(price => price.Mana.Total))
             : int.MaxValue;
+        var legends = PlayLegendPayments(state, playerId, behavior, source);
+        if (legends.Count == 0)
+            return prices.Where(cost => availableMana >= cost.Mana.Total
+                && reachability.CanPay(cost.GenericPower, cost.TypedPower)).ToArray();
+
+        var ordinaryMana = AbilityAvailableManaWithRuneTaps(state, playerId, pool, ManaPaymentPurpose.PlayUnit);
         return prices.Where(cost => availableMana >= cost.Mana.Total
-            && reachability.CanPay(cost.GenericPower, cost.TypedPower)).ToArray();
+            && ((!checkMana || ordinaryMana >= cost.Mana.Total) && reachability.CanPay(cost.GenericPower, cost.TypedPower)
+                || legends.Any(c => RemainingPower(c, PowerPaymentPurpose.PlayUnit)
+                    .CanPay(cost.GenericPower, cost.TypedPower)))).ToArray();
     }
 
     private static bool PromptCardObjectHasTags(
@@ -4564,9 +4512,8 @@ internal static partial class ActionPromptBuilder
             if (!ignoresAllCosts && !reduced && (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior)
                 ? AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId,
                     behavior.HasteReadyManaCost, behavior.HasteReadyPowerCost, hasteReadyPowerTrait).Count == 0
-                : PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, behavior.HasteReadyManaCost) < PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, behavior.HasteReadyManaCost)
-                || !CanPayHasteReadyPowerCost(state, playerId, runePool, paymentResourcePowerByTrait,
-                    behavior with { HasteReadyPowerTrait = hasteReadyPowerTrait }))) continue;
+                : !CanPayHasteReadyCost(state, playerId, runePool, paymentResourcePowerByTrait,
+                    behavior, sourceObjectId, hasteReadyPowerTrait))) continue;
             var powerLabel = string.IsNullOrWhiteSpace(hasteReadyPowerTrait)
                 ? $"{behavior.HasteReadyPowerCost} 符能"
                 : $"{behavior.HasteReadyPowerCost} {RuneTraitLabel(hasteReadyPowerTrait)}符能";
@@ -4710,11 +4657,42 @@ internal static partial class ActionPromptBuilder
             .ToArray();
     }
 
-    private static IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice> PromptRenektonPaymentChoices(
-        MatchState state, string playerId)
-        => CoreRuleEngine.RenektonPlayPaymentChoices(state, playerId,
-            state.RunePools.GetValueOrDefault(playerId, RunePool.Empty),
-            CoreRuleEngine.RenektonRecyclablePower(state, playerId));
+    private static IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice> PlayLegendPayments(
+        MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId)
+    {
+        if (CoreRuleEngine.ManaPurposeForPlay(behavior) != ManaPaymentPurpose.PlayUnit) return [];
+        var legends = PromptRenektonPaymentChoices(state, playerId);
+        if (legends.Count == 0) return [];
+        var cache = BuildCacheFor(state)?.PlayLegendPayments;
+        var key = new PromptPlayCostKey(playerId, sourceObjectId, behavior);
+        if (cache is not null && cache.TryGetValue(key, out var cached)) return cached;
+        var result = FundedPlayLegendPayments(state, playerId, behavior, sourceObjectId, legends);
+        cache?.Add(key, result);
+        return result;
+    }
+
+    private static IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice> FundedPlayLegendPayments(
+        MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId,
+        IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice> legends)
+    {
+        var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
+        var mana = PromptMinimumManaCost(state, playerId, behavior, sourceObjectId);
+        if (mana == 0 && !OptionalManaCostsThatMayBePaid(state, playerId, behavior, sourceObjectId).Any()
+            && pool.TotalStoredPower < int.MaxValue) return [];
+        var maximumMana = AvailablePlayMana(state, pool, behavior)
+            + Math.Min(2L + CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count,
+                int.MaxValue - pool.TotalStoredMana);
+        if (maximumMana < mana) return [];
+        if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
+        {
+            var prices = CoreRuleEngine.OptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId,
+                destination: PromptPlayManaDestination(state, playerId, behavior));
+            return legends.Where(choice => prices.Any(cost => maximumMana >= cost.Mana.Total
+                && RemainingPower(choice, PowerPaymentPurpose.PlayUnit).CanPay(cost.GenericPower, cost.TypedPower))).ToArray();
+        }
+        return legends.Where(choice => CanPayPlayPowerCosts(state, playerId, choice.RemainingPool,
+            choice.RemainingRunePower, behavior, 0, "", choice.RemainingRuneCapacity)).ToArray();
+    }
 
     private static int PromptAvailableManaWithLuxSpellOnlyResource(
         MatchState state,
@@ -4729,12 +4707,12 @@ internal static partial class ActionPromptBuilder
             : RunePool.Empty;
         var manaToPay = requiredMana ?? PromptMinimumManaCost(state, playerId, behavior, sourceObjectId, extraManaCost);
         var available = PromptAvailableManaBeforeTap(state, playerId, behavior, sourceObjectId, manaToPay);
-        // A ready rune is a payment resource only when the cost still has a
-        // mana shortfall after the other available resource actions.  Keeping
-        // it out when the pool already covers the cost prevents unrelated
-        // payment prompts from advertising every ready rune.
+        // CN 164.2.a, 445.2.c: a voluntary legend activation must not
+        // suppress the ordinary tap route, even if both cover the whole price.
         if (available < manaToPay)
             available += CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count;
+        if (PlayLegendPayments(state, playerId, behavior, sourceObjectId).Count > 0)
+            available += 2;
         // All acquired mana shares the stored-mana capacity, including pools
         // restricted to a different purpose.
         return (int)Math.Min(available, (long)AvailablePlayMana(state, runePool, behavior)
@@ -4749,13 +4727,8 @@ internal static partial class ActionPromptBuilder
         int requiredMana)
     {
         var runePool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
-        var available = (long)AvailablePlayMana(state, runePool, behavior)
+        return (long)AvailablePlayMana(state, runePool, behavior)
             + PromptLuxSpellOnlyGeneratedMana(state, playerId, behavior, sourceObjectId, requiredMana);
-        if (behavior.PlaysSourceToBaseAsUnit && PromptRenektonPaymentChoices(state, playerId).Any(choice =>
-                CanPayPlayPowerCosts(state, playerId, choice.RemainingPool, choice.RemainingRunePower,
-                    behavior, 0, "", choice.RemainingRuneCapacity)))
-            available += 2;
-        return available;
     }
 
     private static bool ShouldOfferTapRunePaymentResource(
@@ -4884,15 +4857,19 @@ internal static partial class ActionPromptBuilder
             })
             .ToArray()
             : [];
-        return tapChoices
-            .Concat(RenektonAwareRecycleRuneChoices(state, playerId,
-                "payment resource action: recycle rune while playing card")
-            )
-            .Concat(PlayCardLuxSpellOnlyResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId))
-            .Concat(PromptRenektonPaymentChoices(state, playerId)
-                .Select(choice => new ActionPromptChoiceDto(choice.Id, choice.Label,
-                    "传奇支付资源行动；其符能费用与打出牌的费用分别核对")))
-            .ToArray();
+        var legends = PlayLegendPayments(state, playerId, behavior, sourceObjectId);
+        var recycles = RecycleRunePaymentResourceChoices(state, playerId, "回收符文获得符能", afterLegend: legends.Count > 0);
+        var resources = tapChoices.Concat(recycles)
+            .Concat(PlayCardLuxSpellOnlyResourceChoicesForBehavior(state, playerId, behavior, sourceObjectId));
+        if (legends.Count == 0) return resources.ToArray();
+
+        var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
+        CoreRuleEngine.TrySelectPlayPowerCost(state, playerId, behavior, null,
+            PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.PlayUnit),
+            CoreRuleEngine.SourceReplayPowerCost(state, playerId), new Dictionary<string, int>(),
+            out var generic, out var typed,
+            optionalPlayReduction: CoreRuleEngine.AvailableOptionalPlayPowerReduction(state, playerId, behavior));
+        return resources.Concat(LegendPaymentOptions(legends, PowerPaymentPurpose.PlayUnit, generic, typed)).ToArray();
     }
 
     private static IReadOnlyDictionary<string, int> PlayCardPaymentResourcePowerByTraitForBehavior(
@@ -5811,7 +5788,17 @@ internal static partial class ActionPromptBuilder
             requirement["targetDependentCosts"] = true;
         }
         if (paymentResourceChoices.Any(choice => choice.Id.StartsWith("LEGEND_RESOURCE:", StringComparison.Ordinal)))
+        {
             requirement["paymentResourceOrderMatters"] = true;
+            if (AvailablePlayMana(state, runePool, behavior) + (long)CoreRuleEngine.TapRunePaymentResourceActionIds(state, playerId).Count < minimumManaCost)
+            {
+                var balances = PlayLegendPayments(state, playerId, behavior, sourceObjectId)
+                    .Select(choice => RemainingPower(choice, powerPurpose)).ToArray();
+                requirement["availablePowerWithPaymentResources"] = balances.Max(wallet => wallet.MaximumTotal);
+                requirement["availablePowerByTraitWithPaymentResources"] = MaximumPowerByTrait(balances);
+                requirement["requiredOptionalCosts"] = RequiredLegendCosts(state, playerId, paymentResourceChoices);
+            }
+        }
         if (manaCost.EmpoweredSpellReduction > 0) requirement["empoweredSpellCostReductionMana"] = manaCost.EmpoweredSpellReduction;
         if (manaCost.CombatSpellReduction > 0) requirement["combatSpellCostReductionMana"] = manaCost.CombatSpellReduction;
         if (showPowerSources) requirement["availableWildcardSources"] = sourceBalances;
@@ -5879,22 +5866,11 @@ internal static partial class ActionPromptBuilder
             }
         }
 
-        var legendChoices = PromptRenektonPaymentChoices(state, playerId);
         foreach (var choice in paymentResourceChoices)
         {
-            var legend = legendChoices.SingleOrDefault(candidate => candidate.Id == choice.Id);
-            if (legend is not null)
+            if (choice.Id.StartsWith("LEGEND_RESOURCE:", StringComparison.Ordinal))
             {
-                metadata[choice.Id] = new Dictionary<string, object?>(StringComparer.Ordinal)
-                {
-                    ["mana"] = 2,
-                    ["unitPlayOrUnitAbilityOnly"] = true,
-                    ["powerCost"] = 2,
-                    ["powerSpend"] = legend.PowerSpend,
-                    ["sourceObjectId"] = legend.SourceObjectId,
-                    ["requiredRecycleRunePowerByTrait"] = legend.RequiredRunePower,
-                    ["resourceLifecycle"] = "rune-pool"
-                };
+                metadata[choice.Id] = LegendPaymentMetadata(PromptRenektonPaymentChoices(state, playerId), choice.Id);
                 continue;
             }
             if (!TryParseLuxSpellOnlyResourceActionId(choice.Id, out var luxSourceObjectId))
