@@ -28,7 +28,7 @@ public sealed class LegacyDeathHistoryTests
     {
         foreach (var enabled in new[] { false, true })
         {
-            using var scope = enabled ? History() : null;
+            using var scope = enabled ? MadChemistPreview.Open() : null;
             var game = new Driver(Hand(VenUnitEntryBasicTests.Position(card), "KILL", spell));
             await Cast(game, "KILL", spell, target);
             await game.Act("P1", new PlayCardCommand("UNIT", card, []));
@@ -39,15 +39,33 @@ public sealed class LegacyDeathHistoryTests
         }
     }
 
-    // Only the test scope gives this existing legend the LGC 205/252 condition.
-    private const string Legend = "SFD·201/221", Bot = "SFD·T01", Scrap = "LGC·T06";
-    private const string Body = "OGN·219/298";
-    private static TurnDeathScope History(string timing = TurnDeathScope.FriendlyTokenEnd)
-        => new((Legend, new UnitEventAbilitySpec(timing, MightCounterRules.PutOnFriendly, 1, SourceInLegendZone: true)));
-
-    private static MatchState WithLegend(MatchState state, string player)
+    // All accepted events through the turn change, recorded without a scope on cb658c63e.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RenataKeepsHerFullTokenDeathAndEndStepEventStream(bool preview)
     {
-        Assert.True(PrintedCardFactory.TryCreate("LEGEND", player, Legend, out var legend));
+        using var scope = preview ? MadChemistPreview.Open() : null;
+        Assert.True(PrintedCardFactory.TryCreate("LEGEND", "P1", "SFD·201/221", out var renata));
+        var initial = WithToken(WithLegend("P1", renata), "BOT", Bot, "P1");
+        var game = new Driver(Hand(initial, "KILL", KillUnit));
+        await Cast(game, "KILL", KillUnit, "BOT");
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Equal("P2", game.State.TurnPlayerId);
+        Assert.Null(game.State.PendingCardChoice);
+        Assert.Equal("0e3abc42037ad78c86204a3b21678bf99060a08c47c4c9a62641be6ca8d79311",
+            MatchStateHasher.HashValue(game.Events()));
+        await game.Replay();
+    }
+
+    private const string Bot = "SFD·T01", Scrap = "LGC·T06", Body = "OGN·219/298";
+
+    private static async Task<MatchState> WithChemist(string player = "P1", string print = MadChemistPreview.Original)
+        => WithLegend(player, PrintedCardFactory.Create("LEGEND", player, await MadChemistPreview.Print(print)));
+
+    private static MatchState WithLegend(string player, CardObjectState legend)
+    {
+        var state = VenUnitEntryBasicTests.Position(Body);
         return state with {
             CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) { ["LEGEND"] = legend },
             ObjectLocations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations) { ["LEGEND"] = new(player, "LEGEND") },
@@ -70,13 +88,15 @@ public sealed class LegacyDeathHistoryTests
         => CoreRuleEngine.FriendlyDeathsThisTurn(state, player).ToArray();
 
     [Theory]
-    [InlineData("P1")]
-    [InlineData("P2")]
-    public async Task FriendlyTokenDeathUsesItsControllerOnEitherPlayersEndStep(string player)
+    [InlineData("P1", MadChemistPreview.Original)]
+    [InlineData("P1", MadChemistPreview.Alternate)]
+    [InlineData("P2", MadChemistPreview.Original)]
+    [InlineData("P2", MadChemistPreview.Alternate)]
+    public async Task FriendlyTokenDeathUsesItsControllerOnEitherPlayersEndStep(string player, string print)
     {
-        using var scope = History();
+        using var scope = MadChemistPreview.Open();
         var owner = player == "P1" ? "P2" : "P1";
-        var initial = WithToken(WithLegend(VenUnitEntryBasicTests.Position(Body), player), "BOT", Bot, player, owner);
+        var initial = WithToken(await WithChemist(player, print), "BOT", Bot, player, owner);
         var game = new Driver(Hand(initial, "KILL", KillUnit));
         var turn = game.State.TurnNumber;
         await Cast(game, "KILL", KillUnit, "BOT");
@@ -106,6 +126,11 @@ public sealed class LegacyDeathHistoryTests
         await game.Act(player, new ChooseCardsCommand(window.ChoiceId, window.ChoiceWindow, [target]));
         Assert.Equal(0, game.State.CardObjects[target].MightCounterCount);
         await game.ColdCheckpoint();
+        var stack = Assert.Single(game.State.StackItems);
+        Assert.Equal("LEGEND", stack.SourceObjectId);
+        var context = Assert.IsType<UnitEventContext>(stack.UnitEvent);
+        Assert.Equal(print, context.CardNo);
+        Assert.Same(MadChemistPreview.Skill, CoreRuleEngine.UnitEventSpecForContext(context));
         await game.Top();
         Assert.Equal(1, game.State.CardObjects[target].MightCounterCount);
         Assert.Equal(turn + 1, game.State.TurnNumber);
@@ -118,9 +143,9 @@ public sealed class LegacyDeathHistoryTests
     [Fact]
     public async Task PaymentAndTokenCleanupRecordOneGearDeathEachAndOneEndSkill()
     {
-        using var scope = History();
+        using var scope = MadChemistPreview.Open();
         using var creation = new TokenCreationScope(new CreateTokenInstruction(Body, CoreRuleEngine.UnitEventEffect, Scrap));
-        var initial = WithLegend(VenUnitEntryBasicTests.Position(Body), "P1");
+        var initial = WithToken(await WithChemist(print: MadChemistPreview.Alternate), "BOT", Bot, "P1");
         var game = new Driver(WithToken(WithToken(initial, "A", Scrap, "P1"), "B", Scrap, "P1"));
         foreach (var id in new[] { "A", "B" })
         {
@@ -135,8 +160,14 @@ public sealed class LegacyDeathHistoryTests
         Assert.Equal(2, game.Events().Count(e => e.Event.Kind == "TOKEN_CEASED_TO_EXIST"));
         await game.Act("P1", new EndTurnCommand());
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
-        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
+        Assert.Equal(1, choice.RequiredCount);
+        Assert.Equal(1, choice.MaxCount);
+        Assert.Equal(["ALLY", "BOT"], choice.LegalObjectIds.Order());
+        await game.ColdCheckpoint();
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["BOT"]));
         await game.Top();
+        Assert.Equal(1, game.State.CardObjects["BOT"].MightCounterCount);
+        Assert.Equal(0, game.State.CardObjects["ALLY"].MightCounterCount);
         Assert.Single(game.Events(), e => e.Event.Kind == "MIGHT_COUNTERS_PLACED");
         Assert.Empty(Deaths(game.State));
         await game.Replay();
@@ -147,7 +178,7 @@ public sealed class LegacyDeathHistoryTests
     [InlineData(false)]
     public async Task ConfirmedScrapPaymentSurvivesPendingReplacementWithoutRecounting(bool replace)
     {
-        using var scope = History();
+        using var scope = MadChemistPreview.Open();
         using var creation = new TokenCreationScope(new CreateTokenInstruction(Body, CoreRuleEngine.UnitEventEffect, Scrap));
         var initial = ReplacementResourceTests.AddResource(OfficialSettReplacementTests.Position(), Scrap);
         var opened = await OfficialSettReplacementTests.Open(initial);
@@ -166,7 +197,7 @@ public sealed class LegacyDeathHistoryTests
     [Fact]
     public async Task OneEquipmentUnitDeathCountsOnceForEachType()
     {
-        using var scope = History();
+        using var scope = MadChemistPreview.Open();
         var game = new Driver(Hand(OriannaLegendEquipmentUnitTests.Position(), "KILL", KillGear));
         await OriannaLegendEquipmentUnitTests.BeginMain(game);
         await OriannaLegendEquipmentUnitTests.Select(game, "GEAR");
@@ -183,10 +214,26 @@ public sealed class LegacyDeathHistoryTests
     }
 
     [Fact]
+    public async Task FriendlyTokenDeathWithNoSurvivingFriendlyUnitDoesNotBlockTurnChange()
+    {
+        using var scope = MadChemistPreview.Open();
+        var initial = WithToken(await WithChemist(), "BOT", Bot, "P1");
+        var game = new Driver(Hand(Hand(initial, "FIRST", KillUnit), "SECOND", KillUnit));
+        await Cast(game, "FIRST", KillUnit, "ALLY");
+        await Cast(game, "SECOND", KillUnit, "BOT");
+        Assert.Contains(Deaths(game.State), d => d.WasToken);
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Null(game.State.PendingCardChoice);
+        Assert.Equal("P2", game.State.TurnPlayerId);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "MIGHT_COUNTERS_PLACED");
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task EndSkillCannotPlaceCounterOnTargetReturnedToHandInResponse()
     {
-        using var scope = History();
-        var initial = WithToken(WithLegend(VenUnitEntryBasicTests.Position(Body), "P1"), "BOT", Bot, "P1");
+        using var scope = MadChemistPreview.Open();
+        var initial = WithToken(await WithChemist(), "BOT", Bot, "P1");
         var game = new Driver(Hand(Hand(initial, "KILL", KillUnit), "RETURN", "OGN·104/298"));
         await Cast(game, "KILL", KillUnit, "BOT");
         await game.Act("P1", new EndTurnCommand());
@@ -203,7 +250,7 @@ public sealed class LegacyDeathHistoryTests
     [Fact]
     public async Task SimultaneousDeathsAreDistinctAndDuplicateOccurrencesCannotBeRestored()
     {
-        using var scope = History();
+        using var scope = MadChemistPreview.Open();
         var initial = Hand(VenUnitEntryBasicTests.Position(Body), "AOE", "OGN·133/298");
         foreach (var id in new[] { "A", "B" })
             initial = LocalDestructionRecallTests.At(WithToken(initial, id, P6TokenFactoryCatalog.WarhawkTokenCardNo, "P1"),
@@ -225,8 +272,8 @@ public sealed class LegacyDeathHistoryTests
     [Fact]
     public async Task ReplayedUnitDiesTwiceButNeitherDeathQualifiesAsAToken()
     {
-        using var scope = History();
-        var initial = WithLegend(VenUnitEntryBasicTests.Position(Body), "P1");
+        using var scope = MadChemistPreview.Open();
+        var initial = await WithChemist();
         var game = new Driver(Hand(Hand(Hand(initial, "FIRST", KillUnit), "PLAY", "OGN·198/298"), "SECOND", KillUnit));
         await Cast(game, "FIRST", KillUnit, "ALLY");
         await Cast(game, "PLAY", "OGN·198/298", "ALLY");
@@ -247,8 +294,9 @@ public sealed class LegacyDeathHistoryTests
     [InlineData(TurnDeathScope.FriendlyTokenEnd, "P1", "OGN·104/298")]
     public async Task UnmarkedAbilityEnemyDeathAndReturnNeverTrigger(string timing, string controller, string spell)
     {
-        using var scope = History(timing);
-        var initial = WithToken(WithLegend(VenUnitEntryBasicTests.Position(Body), "P1"), "BOT", Bot, controller);
+        using var scope = timing == TurnDeathScope.FriendlyTokenEnd ? MadChemistPreview.Open()
+            : new TurnDeathScope((MadChemistPreview.Original, MadChemistPreview.Skill with { Timing = timing }));
+        var initial = WithToken(await WithChemist(), "BOT", Bot, controller);
         var game = new Driver(Hand(initial, "SPELL", spell));
         await Cast(game, "SPELL", spell, "BOT");
         Assert.Single(game.Events(), e => e.Event.Kind == "TOKEN_CEASED_TO_EXIST");
