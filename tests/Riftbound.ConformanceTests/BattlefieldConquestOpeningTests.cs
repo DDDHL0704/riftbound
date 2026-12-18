@@ -151,24 +151,37 @@ public sealed class BattlefieldConquestOpeningTests
         var stack = Assert.Single(game.State.StackItems);
         Assert.Equal(draw ? TriggerKinds.BattlefieldConquerDiscardDraw : TriggerKinds.BattlefieldConquerDiscardCallRune, stack.EffectKind);
         Assert.Equal(field, stack.SourceObjectId);
+        if (!draw)
+        {
+            var confirmation = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(confirmation.ChoiceId, confirmation.ChoiceWindow, discard ? [field] : []));
+            if (!discard)
+            {
+                Assert.Empty(game.State.StackItems);
+                Assert.Equal(before.Hand, game.State.PlayerZones["P1"].Hand);
+                Assert.Equal(before.RuneDeck, game.State.PlayerZones["P1"].RuneDeck);
+                await game.Replay();
+                return;
+            }
+        }
         Assert.Null(game.State.PendingHandChoice);
         await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
         Assert.Null(game.State.PendingHandChoice);
         await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
 
         var choice = Assert.IsType<PendingHandChoiceState>(game.State.PendingHandChoice);
-        Assert.Equal(draw ? 1 : 0, choice.RequiredCount);
+        Assert.Equal(1, choice.RequiredCount);
         Assert.Equal(1, choice.MaxCount);
         Assert.Equal(before.Hand, choice.LegalObjectIds);
         Assert.Equal(before.Hand, game.State.PlayerZones["P1"].Hand);
         var selected = choice.LegalObjectIds[0];
-        await game.Act("P1", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, discard ? [selected] : []));
+        await game.Act("P1", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [selected]));
 
         var after = game.State.PlayerZones["P1"];
-        Assert.Equal(discard ? before.Graveyard.Append(selected) : before.Graveyard, after.Graveyard);
+        Assert.Equal(before.Graveyard.Append(selected), after.Graveyard);
         Assert.Equal(draw ? before.MainDeck.Skip(1) : before.MainDeck, after.MainDeck);
-        Assert.Equal(draw ? before.Hand.Skip(1).Append(before.MainDeck[0]) : discard ? before.Hand.Skip(1) : before.Hand, after.Hand);
-        if (!draw && discard)
+        Assert.Equal(draw ? before.Hand.Skip(1).Append(before.MainDeck[0]) : before.Hand.Skip(1), after.Hand);
+        if (!draw)
         {
             Assert.Equal(before.RuneDeck.Skip(1), after.RuneDeck);
             Assert.Contains(before.RuneDeck[0], after.Base);

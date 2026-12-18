@@ -33,7 +33,7 @@ public sealed class RadBattlefieldBoundaryTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RuinedMonasteryWithAnEmptyHandNeverCallsARune(bool hasRune)
+    public async Task RuinedMonasteryWithAnEmptyHandCallsAnAvailableRune(bool hasRune)
     {
         var initial = ConquestLifecycleRegressionTests.State("RAD·166/167", 0);
         if (hasRune) initial = Put(initial, "P1-MONASTERY-RUNE", "OGN·007/298", "P1", "RUNE_DECK");
@@ -41,10 +41,12 @@ public sealed class RadBattlefieldBoundaryTests
         await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
         await game.Act("P1", new PassFocusCommand());
         await game.Act("P2", new PassFocusCommand());
+        await RadBattlefieldEffectTests.ConfirmMonastery(game);
         await game.Top();
         Assert.Null(game.State.PendingHandChoice);
-        Assert.Equal(hasRune ? 1 : 0, game.State.PlayerZones["P1"].RuneDeck.Count);
-        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "RUNES_CALLED");
+        Assert.Empty(game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Equal(hasRune, game.State.PlayerZones["P1"].Base.Contains("P1-MONASTERY-RUNE"));
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "CARD_DISCARDED");
         await game.Replay();
     }
 
@@ -55,6 +57,7 @@ public sealed class RadBattlefieldBoundaryTests
         await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
         await game.Act("P1", new PassFocusCommand());
         await game.Act("P2", new PassFocusCommand());
+        await RadBattlefieldEffectTests.ConfirmMonastery(game);
         await game.Top();
         var choice = Assert.IsType<PendingHandChoiceState>(game.State.PendingHandChoice);
         await game.Act("P1", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["H1"]));
@@ -74,6 +77,7 @@ public sealed class RadBattlefieldBoundaryTests
         await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
         await game.Act("P1", new PassFocusCommand());
         await game.Act("P2", new PassFocusCommand());
+        if (no == "RAD·166/167") await RadBattlefieldEffectTests.ConfirmMonastery(game);
         await game.Top();
         var choice = Assert.IsType<PendingHandChoiceState>(game.State.PendingHandChoice);
         var forged = game.State with { PendingHandChoice = choice with { RequiredCount = required } };

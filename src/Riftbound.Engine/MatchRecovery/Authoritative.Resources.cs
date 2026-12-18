@@ -411,9 +411,7 @@ public static partial class MatchRecoveryValidator
             effectKind,
             errors);
 
-        if (pendingHandChoice.RequiredCount < 0
-            || pendingHandChoice.RequiredCount == 0
-                && !CoreRuleEngine.IsOptionalBattlefieldConquestDiscardChoice(pendingHandChoice))
+        if (pendingHandChoice.RequiredCount <= 0)
         {
             errors.Add(
                 $"authoritative state pending hand choice {choiceLabel} required count {pendingHandChoice.RequiredCount} is invalid");

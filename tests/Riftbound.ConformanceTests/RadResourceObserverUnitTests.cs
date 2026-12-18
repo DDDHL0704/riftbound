@@ -273,7 +273,7 @@ public sealed class RadResourceObserverUnitTests
 
     [Theory]
     [InlineData("CREATE_GOLD", true)] [InlineData("PAY_DRAW", true)] [InlineData("PAY_DRAW", false)]
-    public async Task InventorChoosesAModeAndPaysBeforeResponsesButResolvesItsEffectAfterResponses(string mode, bool pay)
+    public async Task InventorChoosesAModeBeforeResponsesAndPaysForTheDrawDuringResolution(string mode, bool pay)
     {
         var game = new Driver(ObserverPosition(Inventor));
         await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF"));
@@ -281,16 +281,18 @@ public sealed class RadResourceObserverUnitTests
         Assert.Empty(game.State.PlayerZones["P1"].Hand);
         Assert.DoesNotContain(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is not null);
         await ChooseInventorMode(game, mode);
+        Assert.Null(game.State.PendingPayment);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.NotNull(game.State.PriorityPlayerId);
+        await game.Top();
         if (mode == "PAY_DRAW") {
-            var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+            var payment = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
             Assert.Equal(0, payment.ManaCost); Assert.Equal(1, payment.PowerCost);
-            Assert.Equal(1, payment.PowerCostByTrait[RuneTrait.Purple]);
-            Assert.Null(game.State.PriorityPlayerId);
-            await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [pay ? "PAY" : "DECLINE"]));
+            Assert.Contains("紫色", payment.Reason);
+            Assert.Empty(game.State.PlayerZones["P1"].Hand);
+            await game.Act("P1", new PayCostCommand(payment.Id, "RULE_REPLACEMENT", [pay ? "PAY" : "DECLINE"]));
             Assert.Equal(before.TotalPower - (pay ? 1 : 0), game.State.RunePools["P1"].TotalPower);
         }
-        Assert.Empty(game.State.PlayerZones["P1"].Hand);
-        if (mode == "CREATE_GOLD" || pay) await game.Top();
         if (mode == "CREATE_GOLD") {
             var token = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is not null);
             Assert.Contains(CardObjectTags.EquipmentCard, token.Tags); Assert.Contains("金币", token.Tags);
@@ -312,28 +314,31 @@ public sealed class RadResourceObserverUnitTests
             trait == "none" ? null : new Dictionary<string, int> { [trait] = 1 });
         var game = new Driver(initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) { ["P1"] = pool } });
         await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF"));
-        await ChooseInventorMode(game, "PAY_DRAW"); var payment = game.State.PendingPayment!;
-        await Reject(game.State, "P2", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
-        if (!canPay) await Reject(game.State, "P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
-        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [canPay ? "PAY" : "DECLINE"]));
-        if (canPay) await game.Top();
+        await ChooseInventorMode(game, "PAY_DRAW");
+        await game.Top();
+        var payment = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal(canPay, payment.Options.Any(o => o.Id == "PAY"));
+        var command = new PayCostCommand(payment.Id, "RULE_REPLACEMENT", ["PAY"]);
+        await Reject(game.State, "P2", command);
+        if (!canPay) await Reject(game.State, "P1", command);
+        await game.Act("P1", new PayCostCommand(payment.Id, "RULE_REPLACEMENT", [canPay ? "PAY" : "DECLINE"]));
         Assert.Equal(canPay ? new[] { "P1-DRAW-1" } : [], game.State.PlayerZones["P1"].Hand);
         Assert.Equal(canPay ? 0 : pool.TotalPower, game.State.RunePools["P1"].TotalPower); await game.Replay();
     }
 
     [Theory]
     [InlineData("CREATE_GOLD")] [InlineData("PAY_DRAW")]
-    public async Task InventorLeavingDuringResponseKeepsTheConfirmedModeAndPaidCost(string mode)
+    public async Task InventorLeavingDuringResponseKeepsTheConfirmedModeAndStillOffersPayment(string mode)
     {
         var game = new Driver(OfficialCopyIdentityTests.AddSpell(ObserverPosition(Inventor), "RETURN", "OGN·104/298"));
         await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF")); await ChooseInventorMode(game, mode);
-        if (mode == "PAY_DRAW") {
-            var payment = game.State.PendingPayment!;
-            await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
-        }
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["UNIT"])); await game.Top();
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand); await game.Top();
-        if (mode == "PAY_DRAW") Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Hand);
+        if (mode == "PAY_DRAW") {
+            var payment = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+            await game.Act("P1", new PayCostCommand(payment.Id, "RULE_REPLACEMENT", ["PAY"]));
+            Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Hand);
+        }
         else Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is not null && c.Tags.Contains("金币"));
         await game.Replay();
     }

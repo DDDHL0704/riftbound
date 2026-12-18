@@ -1,0 +1,18 @@
+来源：符文战场官网新闻接口 POST https://lol-api.playloltcg.com/xcx/information/page {"pageNum":1,"pageSize":30}。
+原页以浏览器 User-Agent 抓取，gzip 无损压缩。正文沿用已提取文本，与原页逐字核对（忽略空白）。
+
+ningbo.html.gz  关于《符文战场：英雄联盟对战卡牌》第五赛季区域公开赛（宁波）赛后判例
+  官网标题：区域公开赛宁波站赛后判例  发布：2026-11-25  抓取：2026-12-18T07:13:45Z
+  https://mp.weixin.qq.com/s/cBHYowex9nn_OB-cyszWvw
+7fc38e914be60ecff59720e5c4e9214b8599fa5155db596e4fe571a9688c125c  ningbo.html（解压后）
+
+qingdao.html.gz  第五赛季区域公开赛 青岛赛后判例
+  官网标题：第五赛季区域公开赛 青岛赛后判例  发布：2026-12-10  抓取：2026-12-18T07:14:03Z
+  https://mp.weixin.qq.com/s/KiR0izrkjCU5jxWxERZ9Gw
+4eb509f481be7e7763e87cb5285b9dc2a19de7fe6a6be6e0a680aba7ff2b54b1  qingdao.html（解压后）
+
+SHA-256
+a60c67904a31215f62f77d787ab0aa8e5b38dc187030c277981e6aea2774421a  ningbo.html.gz
+2a60f761c1b654f3b18915ff10986b096f928c1ee2e304990945214ddd2831f2  ningbo.txt
+f290f77a8b9c0083364e61660e3799711b19cf8c723c9d5d74fd8a34dcb5e9f6  qingdao.html.gz
+c0cb2271aa28d6cd16800eed098ae7a0ab0830287f4caee3623905d76da07bae  qingdao.txt
