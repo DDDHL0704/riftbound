@@ -360,7 +360,19 @@ export type PublicMatch = {
   openingRule?: string;
   /** "practice" for a room the player opened to play the computer (#1144); absent otherwise. */
   mode?: string | null;
+  /** When the room opened (ISO 8601 UTC); older servers leave it out. */
+  createdAt?: string | null;
 };
+
+/** GET /lobby/stats: how many search, play and wait in each way to play, numbers only. Older servers answer 404. */
+export type LobbyStats = {
+  modes?: Partial<Record<"ranked" | "quick" | "friend" | "sealed" | "practice", { queued?: number; playing?: number; waiting?: number }>>;
+  tournament?: { registering?: number };
+  updatedAt?: string;
+};
+
+/** GET /lobby/matches: games being played, to watch from the lobby; public facts only, practice games left out. */
+export type LobbyMatch = { roomId: string; mode: string; players: { handle: string; score: number }[]; turn: number; startedAt?: string };
 
 export type SealedSet = { setCode: string; name: string };
 /** Mirrors SealedPackChoiceDto: one entry of a custom pack mix. */
