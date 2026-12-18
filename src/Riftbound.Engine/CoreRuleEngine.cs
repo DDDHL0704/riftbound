@@ -11876,6 +11876,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         PendingHandChoiceState? pendingHandChoice = null;
         IReadOnlyList<TriggerQueueItemState> conquestTriggers = state.TriggerQueue;
         var conquestObjectLocations = state.ObjectLocations;
+        var cleanupStart = combatEvents.Count;
         var lethalCleanup = RunStateBasedCleanupLoop(state,
             playerZones,
             cardObjects,
@@ -11884,22 +11885,22 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             battlefieldId,
             damageTriggeredDestroyTargetObjectIds,
             objectLocations: state.ObjectLocations.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal),
-            destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
+            destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn,
+            specialCleanup: FinishBattleCleanup);
         runePools = lethalCleanup.RunePools.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         combatEvents.AddRange(lethalCleanup.Events);
-        if (!string.IsNullOrWhiteSpace(battlefieldDefenderMoveObjectId))
+
+        void FinishBattleCleanup(List<GameEvent> events)
         {
-            TryResolveBattlefieldDefenderMoveToBaseTrigger(
-                state,
-                playerZones,
-                cardObjects,
-                defendingPlayerId ?? string.Empty,
-                battlefieldId,
-                attackerObjectId,
-                battlefieldDefenderMoveObjectId,
-                battlefieldDefenderMoveObjectSourceId,
-                battlefieldDefenderMoveCardNo,
-                combatEvents);
+            if (!string.IsNullOrWhiteSpace(battlefieldDefenderMoveObjectId))
+                TryResolveBattlefieldDefenderMoveToBaseTrigger(state, playerZones, cardObjects,
+                    defendingPlayerId ?? string.Empty, battlefieldId, attackerObjectId, battlefieldDefenderMoveObjectId,
+                    battlefieldDefenderMoveObjectSourceId, battlefieldDefenderMoveCardNo, events);
+
+            var locations = ReconcileObjectLocations(state.ObjectLocations, playerZones);
+            ApplyBattleCleanup(playerZones, cardObjects, locations, battlefieldId, attackerObjectIds, defenderObjectIds, events,
+                beforeAttackerRecall: () => CaptureAttackingBattleDraw(state with { PlayerZones = playerZones, CardObjects = cardObjects },
+                    battlefieldId, intent.PlayerId, defendingPlayerId ?? string.Empty, events));
         }
 
         var resultState = state with { Tick = state.Tick + 1, PlayerZones = playerZones, CardObjects = cardObjects,
@@ -11908,7 +11909,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             DestroyedUnitOwnerIdsThisTurn = MergeDestroyedUnitOwnerIds(state.DestroyedUnitOwnerIdsThisTurn, lethalCleanup.DestroyedUnitOwnerIds) };
         if (TryBeginBattleResultContinuation(resultState, battlefieldId, intent.PlayerId, defendingPlayerId,
             attackerObjectIds, defenderObjectIds, assignedOverkillDamageToEnemyUnits, combatEvents, out var pendingResult,
-            CaptureBattlePublicBindings(state, attackerObjectIds.Concat(defenderObjectIds))))
+            CaptureBattlePublicBindings(state, attackerObjectIds.Concat(defenderObjectIds)), cleanupStart))
         {
             combatEvents.Insert(0, new GameEvent("BATTLE_DECLARED", $"{intent.PlayerId} 声明战斗",
                 new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["battlefieldId"] = battlefieldId,
@@ -12056,14 +12057,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 defendingPlayerId));
         }
 
-        ApplyBattleCleanup(
-            playerZones,
-            cardObjects,
-            resultState.ObjectLocations,
-            battlefieldId,
-            attackerObjectIds,
-            defenderObjectIds,
-            combatEvents);
         var objectLocations = ReconcileObjectLocations(conquestObjectLocations, playerZones);
         CloseResolvedBattle(playerZones, cardObjects, objectLocations, battlefieldId, attackerObjectIds, defenderObjectIds, combatEvents);
         combatEvents.AddRange(ResolveBattlefieldControlAfterBattle(
@@ -30082,7 +30075,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         Dictionary<string, ObjectLocationState>? objectLocations = null,
         IEnumerable<string>? destroyedUnitOwnerIdsAlreadyThisTurn = null,
         IReadOnlyDictionary<string, StackItemState>? destructionSources = null,
-        string explicitDestroyReason = "DESTROY_COST")
+        string explicitDestroyReason = "DESTROY_COST",
+        Action<List<GameEvent>>? specialCleanup = null)
     {
         var events = new List<GameEvent>();
         var destroyedObjectIds = new List<string>();
@@ -30097,9 +30091,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         for (var pass = 0; pass < 32; pass++)
         {
-            var controlEvents = events.Count;
+            var passStart = events.Count;
             ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
-            var controlChanged = events.Count != controlEvents;
             EndDetachedUnitCopies(state, playerZones, cardObjects, events);
             var layered = RecomputeRuleDerivedKeywords(state with { PlayerZones = playerZones, CardObjects = cardObjects,
                 ObjectLocations = objectLocations ?? ReconcileObjectLocations(state.ObjectLocations, playerZones) });
@@ -30116,13 +30109,21 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 nextRunePools,
                 battlefieldId,
                 objectLocations, destructionSources: pass == 0 ? destructionSources : null);
+            events.AddRange(cleanup.Events);
+            // CN 322, 323.4, 324.2, 468.1.a: finish 3c/3d after the first lethal batch (3a),
+            // before a lost aura can cause another ordinary lethal check.
+            if (pass == 0 && specialCleanup is not null)
+            {
+                specialCleanup(events);
+                objectLocations = ReconcileObjectLocations(objectLocations ?? state.ObjectLocations, playerZones);
+            }
             var illegalStandbyCleanup = objectLocations is null
                 ? IllegalStandbyCleanupResult.Empty
                 : ApplyIllegalStandbyCleanup(playerZones, cardObjects, objectLocations);
             var unattachedEquipmentCleanup = objectLocations is null
                 ? RecalledEquipmentCleanupResult.Empty
                 : ApplyUnattachedEquipmentCleanup(playerZones, cardObjects, objectLocations);
-            if (!controlChanged && cleanup.Events.Count == 0
+            if (events.Count == passStart
                 && cleanup.DestroyedObjectIds.Count == 0
                 && cleanup.TriggerQueue.Count == 0
                 && illegalStandbyCleanup.Events.Count == 0
@@ -30133,7 +30134,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 break;
             }
 
-            events.AddRange(cleanup.Events);
             events.AddRange(illegalStandbyCleanup.Events);
             events.AddRange(unattachedEquipmentCleanup.Events);
             destroyedObjectIds.AddRange(cleanup.DestroyedObjectIds);

@@ -110,7 +110,7 @@ public sealed partial class CoreRuleEngine
         string battlefield, string attacker, string? defender,
         IReadOnlyList<string> attackers, IReadOnlyList<string> defenders,
         int overkill, List<GameEvent> events, out MatchState pending,
-        IReadOnlyList<ObjectBinding>? combatBindings = null)
+        IReadOnlyList<ObjectBinding>? combatBindings = null, int? completedCleanupStart = null)
     {
         resultState = resultState with { Tick = RuleChoices.Value?.CompletionTick ?? resultState.Tick };
         pending = resultState;
@@ -118,10 +118,11 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(resultState);
         var cards = resultState.CardObjects.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
         var locations = resultState.ObjectLocations;
-        var cleanupStart = events.Count;
-        ApplyBattleCleanup(zones, cards, locations, battlefield, attackers, defenders, events,
-            beforeAttackerRecall: () => CaptureAttackingBattleDraw(resultState with { PlayerZones = zones, CardObjects = cards },
-                battlefield, attacker, defender, events));
+        var cleanupStart = completedCleanupStart ?? events.Count;
+        if (completedCleanupStart is null)
+            ApplyBattleCleanup(zones, cards, locations, battlefield, attackers, defenders, events,
+                beforeAttackerRecall: () => CaptureAttackingBattleDraw(resultState with { PlayerZones = zones, CardObjects = cards },
+                    battlefield, attacker, defender, events));
         // A response can remove an earlier role unit before the actual damage participants are declared.
         var bindings = TryReadBattleResponseDeclarationContext(resultState, battlefield, out var declaration)
             ? declaration.PublicObjectBindings?.Where(b => attackers.Contains(b.ObjectId) || defenders.Contains(b.ObjectId)).ToArray()
