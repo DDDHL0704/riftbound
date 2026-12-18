@@ -102,6 +102,27 @@ public sealed class ArmamentConditionalMightTests
         Assert.Equal(5, Might(game)); Assert.Contains("SECOND", game.State.PlayerZones["P1"].Hand); await game.Replay();
     }
 
+    [Theory]
+    [InlineData("VEN·027", "OGN·049/298", 3, 5, 3)]
+    [InlineData("VEN·027", "VEN·118", 4, 5, 3)]
+    [InlineData("UNL-039/219", "OGN·049/298", 3, 4, 4)]
+    [InlineData("SFD·042/221", "VEN·104", 2, 3, 3)]
+    public async Task EquippedDefenderSurvivesItsOnlyCompanionsDeath(string gear, string attacker,
+        int incoming, int defendingMight, int finalMight)
+    {
+        var initial = RadGearTestPosition.Put(Position(gear, 3), "FRIEND", "OGN·176/298", "P1", "BATTLEFIELD", "BF");
+        initial = RadGearTestPosition.Put(initial, "ENEMY", attacker, "P2", "BASE");
+        var game = new Driver(initial) { RecoverAfterEveryCommand = false };
+        await Attach(game, gear);
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
+        await CloseFocus(game);
+        Assert.Equal(gear == "SFD·042/221" ? 5 : defendingMight, Might(game));
+
+        await BattleConditionalMightCleanupTests.Defend(game, 2, incoming, defendingMight, finalMight);
+        Assert.Equal(2, game.State.CardObjects["ALLY"].Power);
+        Assert.Equal("ALLY", game.State.CardObjects["UNIT"].AttachedToObjectId);
+    }
+
     [Fact]
     public async Task SpendingRealExperienceImmediatelyDisablesTheLevelBonus()
     {
