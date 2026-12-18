@@ -1359,6 +1359,7 @@ public static partial class MatchRecoveryValidator
     private static bool SpectatorFaceDownObjectExposesPrivateMetadata(object? objectPayload)
     {
         return TryReadObjectValue(objectPayload, "boonCount", out _)
+            || TryReadObjectValue(objectPayload, "mightCounterCount", out _)
             || TryReadObjectValue(objectPayload, "damage", out _)
             || TryReadObjectValue(objectPayload, "power", out _)
             || TryReadObjectValue(objectPayload, "basePower", out _)

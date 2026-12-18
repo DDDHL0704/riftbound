@@ -53,6 +53,7 @@ public sealed partial class CoreRuleEngine
     internal static UnitEventAbilitySpec? UnitEventSpecForContext(UnitEventContext context)
         => context.FinalizedPlay is { } play ? PlayFinalizationScope.Current?.Find(context, play.AbilityId)
             : context.Timing == EntryTimingScope.WhenEnter ? EntryTimingScope.Current?.Trigger(context.CardNo)
+            : context.Timing == BattlefieldSurvivalScope.Timing ? BattlefieldSurvivalScope.Current?.Find(context.CardNo)
             : context.Timing == AgilePlayTiming ? AgilePlaySpec
             : UnitEventSpecs(context.CardNo).SingleOrDefault(spec => spec.Timing == context.Timing);
 
@@ -419,6 +420,9 @@ public sealed partial class CoreRuleEngine
         if (!result.Accepted || RuleChoices.Value is not { } frame || frame.InstructionUnitEvents.Count <= start) return result;
         var queue = result.State.TriggerQueue.ToList(); var events = result.Events.ToList();
         foreach (var observation in frame.InstructionUnitEvents.Skip(start)) {
+            if (observation.Context.Timing == BattlefieldSurvivalScope.Timing
+                && CombatMightSourceLocation(result.State, observation.Source, observation.Context.SourceGeneration)?.Zone != "BATTLEFIELD")
+                continue;
             var trigger = UnitEventTrigger(observation, result.State.Tick, frame.UnitEventOrdinal++, observation.InstructionEventKind,
                 before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : before.StackItems.LastOrDefault()?.TimingContext);
             queue.Add(trigger);
@@ -707,6 +711,7 @@ public sealed partial class CoreRuleEngine
         if (spec.Effect == DetachOriginDamageSourceEffect) return ResolveDetachOriginDamageSource(state, item, spec);
         if (spec.Effect == RuneDomainRevealEffect && context.RevealedRune is null) return ResolveRuneDomainReveal(state, item);
         if (spec.Modes is not null) throw new InvalidOperationException("Unconfirmed unit event mode.");
+        if (spec.Effect == MightCounterRules.PutOnSelf) return ResolveSelfMightCounters(state, item, spec.Amount);
         if (spec.Effect == UnitEventTurnPlayGrantEffect) return ResolveUnitEventTurnPlayGrant(state, item);
         if (IsFriendlyObservedUnitSpec(spec)) return ResolveObservedFriendlyUnit(state, item, spec);
         if (spec.Effect == ReadySelectedEventUnit) return ResolveSelectedEventUnitReady(state, item);

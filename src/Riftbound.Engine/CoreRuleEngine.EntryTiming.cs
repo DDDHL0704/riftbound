@@ -4,7 +4,7 @@ namespace Riftbound.Engine;
 
 // As I enter changes the initial object. Only When I enter earns a skill.
 // Test definitions are local to the async game, including restore and replay.
-internal sealed record EntryAdjustment(int MightBonus = 0, bool? IsExhausted = null);
+internal sealed record EntryAdjustment(int MightBonus = 0, bool? IsExhausted = null, int MightCounters = 0);
 internal sealed record EntryDefinition(string CardNo, EntryAdjustment? AsIEnter = null, UnitEventAbilitySpec? Trigger = null);
 
 internal sealed class EntryTimingScope : IDisposable
@@ -30,10 +30,13 @@ internal sealed class EntryTimingScope : IDisposable
         => item.PlayedFromStandby is null ? Adjust(entering, item.CardNo) : entering;
 
     internal CardObjectState Adjust(CardObjectState entering, string cardNo)
-        => definitions.GetValueOrDefault(cardNo)?.AsIEnter is { } change
-            ? entering with { Power = entering.Power + change.MightBonus,
-                IsExhausted = change.IsExhausted ?? entering.IsExhausted }
-            : entering;
+    {
+        if (definitions.GetValueOrDefault(cardNo)?.AsIEnter is not { } change) return entering;
+        var adjusted = entering with { Power = entering.Power + change.MightBonus,
+            IsExhausted = change.IsExhausted ?? entering.IsExhausted };
+        return change.MightCounters > 0 && adjusted.Tags.Contains(CardObjectTags.UnitCard)
+            ? MightCounterRules.Put(adjusted, change.MightCounters) : adjusted;
+    }
 }
 
 public sealed partial class CoreRuleEngine
@@ -42,6 +45,8 @@ public sealed partial class CoreRuleEngine
     // Standby reveals and token creation are separate instructions.
     private static GameEvent CaptureWhenEntered(EntryTimingScope scope, GameEvent ev, StackItemState item, CardObjectState entered)
     {
+        if (entered.MightCounterCount > 0)
+            ev = ev with { Payload = new Dictionary<string, object?>(ev.Payload) { ["mightCounterCount"] = entered.MightCounterCount } };
         if (item.PlayedFromStandby is not null || scope.Trigger(item.CardNo) is null)
             return ev;
         var here = IsStackItemBattlefieldDestination(item)
