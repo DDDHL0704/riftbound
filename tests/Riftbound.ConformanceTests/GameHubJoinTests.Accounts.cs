@@ -298,6 +298,78 @@ public sealed partial class GameHubJoinTests
         Assert.True((await new PlayerIdentityService(identityStore).SignInAsync("alice", key, default)).Authenticated);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task LobbyReportRequiresAuthenticationAndAppearsWithoutRoomContext(string? roomId)
+    {
+        var accounts = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
+        var reports = new InMemoryIssueReportStore();
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Riftbound:Admin:Handles:0"] = "admin" }).Build();
+        GameHub Connect(string id) => CreateHub(new RecordingHubClients(), new RecordingGroupManager(), id,
+            registry, configuration: config, playerIdentity: accounts, issueReports: reports);
+
+        var player = Connect("player");
+        Assert.Equal(ErrorCodes.AuthenticationRequired,
+            (await player.ReportIssue(roomId, "feedback", "before login", "v1")).ErrorCode);
+        Assert.True((await player.Register("alice", Guid.NewGuid().ToString("N"))).Authenticated);
+        Assert.Equal(ErrorCodes.InvalidPayload, (await player.ReportIssue(roomId, "", "text", "v1")).ErrorCode);
+        Assert.Equal(ErrorCodes.InvalidPayload, (await player.ReportIssue(roomId, "blank", "   ", "v1")).ErrorCode);
+        var text = new string('字', 499) + "😀";
+        Assert.Equal(ErrorCodes.InvalidPayload, (await player.ReportIssue(roomId, "long", text + "!", "v1")).ErrorCode);
+        var receipt = await player.ReportIssue(roomId, "feedback", $" {text} ", " v1 ");
+        Assert.True(receipt.Accepted);
+        Assert.Equal(receipt, await player.ReportIssue(roomId, "feedback", "retry", "v2"));
+        Assert.Equal(0, registry.ActiveCount);
+        var id = Assert.IsType<long>(receipt.ReportId);
+        Assert.Null((await reports.GetAsync(id, default))!.PromptJson);
+
+        var admin = Connect("admin");
+        Assert.True((await admin.Register("admin", Guid.NewGuid().ToString("N"))).Authenticated);
+        var summary = Assert.Single((await admin.AdminListReports(true)).Value!);
+        Assert.Equal(id, summary.Id);
+        Assert.Equal("alice", summary.Reporter);
+        Assert.Equal(text, summary.Text);
+        Assert.Equal("v1", summary.ClientVersion);
+        Assert.Null(summary.RoomId);
+        Assert.Null(summary.EventSequence);
+        Assert.Null(summary.Prompt);
+        Assert.Equal(summary, Assert.Single((await admin.AdminListReportsPage(false, 0, 1)).Value!));
+        Assert.Equal(summary, (await admin.AdminGetReport(id)).Value);
+    }
+
+    [Fact]
+    public async Task LobbyReportsShareRoomLimitAndRetryReceiptsWithoutCapturingAJoinedRoom()
+    {
+        var reports = new InMemoryIssueReportStore();
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        var player = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "player", registry,
+            playerIdentity: new PlayerIdentityService(new InMemoryPlayerIdentityStore()), issueReports: reports);
+        Assert.True((await player.Register("alice", Guid.NewGuid().ToString("N"))).Authenticated);
+        await player.JoinRoom("report-room", "alice");
+        var room = await player.ReportIssue("report-room", "room", "in game", "v1");
+        Assert.True(room.Accepted);
+        var stored = await reports.GetAsync(room.ReportId!.Value, default);
+        Assert.Equal("REPORT-ROOM", stored!.RoomId);
+        Assert.NotNull(stored.EventSequence);
+        Assert.NotNull(stored.PromptJson);
+
+        for (var i = 1; i <= 9; i++)
+            Assert.True((await player.ReportIssue("", $"lobby-{i}", "in lobby", "v1")).Accepted);
+        var lobby = await reports.FindByClientIdAsync("alice", "lobby-1", default);
+        Assert.NotNull(lobby);
+        Assert.Null(lobby.RoomId);
+        Assert.Null(lobby.EventSequence);
+        Assert.Null(lobby.PromptJson);
+        Assert.Equal(ErrorCodes.RateLimited, (await player.ReportIssue("", "extra", "extra", "v1")).ErrorCode);
+        Assert.Equal(ErrorCodes.RateLimited, (await player.ReportIssue("report-room", "another", "extra", "v1")).ErrorCode);
+        Assert.Equal(room, await player.ReportIssue(null, "room", "retry", "v2"));
+        Assert.Equal(lobby.Id, (await player.ReportIssue(null, "lobby-1", "retry", "v2")).ReportId);
+        Assert.Equal(10, (await reports.ListAsync(false, 0, 50, default)).Count);
+    }
+
     [Fact]
     public async Task ReportIssueRequiresRoomSeatAndDeduplicatesClientId()
     {

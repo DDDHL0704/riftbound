@@ -194,6 +194,28 @@ internal static class PlayerAccountsSqlAcceptance
             var resolved = await store.GetAsync(second.Report!.Id, default);
             Check(resolved is { Resolved: true, ResolvedBy: "admin", Resolution: "handled", PromptJson: "{}" },
                 "PostgreSQL report resolution was not persisted.");
+
+            // The two room reports and the lobby reports share one reporter's hourly allowance.
+            var since = DateTimeOffset.UtcNow.AddHours(-1);
+            var lobby = await store.AddAsync(null, reporter, null, null, "lobby issue", "web", "lobby-1", since, default);
+            Check(lobby.Report is not null, "PostgreSQL rejected a lobby report without a match.");
+            var lobbyId = lobby.Report!.Id;
+            var reopened = new PostgresIssueReportStore(dataSource);
+            var detail = await reopened.GetAsync(lobbyId, default);
+            Check(detail is { RoomId: null, EventSequence: null, PromptJson: null, Text: "lobby issue" },
+                "PostgreSQL did not persist SQL nulls for the lobby report.");
+            var summary = (await reopened.ListAsync(true, 0, 100, default)).Single(item => item.Id == lobbyId);
+            Check(summary == detail && await reopened.FindByClientIdAsync(reporter, "lobby-1", default) == detail,
+                "Lobby report summary, detail and client ID lookup disagree.");
+            for (var i = 2; i <= 8; i++)
+                Check((await store.AddAsync(null, reporter, null, null, $"issue {i}", "web", $"lobby-{i}", since, default))
+                    .Report is not null, "PostgreSQL rejected lobby feedback before the shared limit.");
+            var duplicate = await reopened.AddAsync(null, reporter, null, null, "retry", "web", "lobby-1", since, default);
+            Check(!duplicate.RateLimited && duplicate.Report == detail,
+                "PostgreSQL lost the original lobby receipt at the limit.");
+            var excess = await reopened.AddAsync(null, reporter, null, null, "extra", "web", "lobby-9", since, default);
+            Check(excess.RateLimited && await store.CountRecentAsync(reporter, since, default) == 10,
+                "PostgreSQL did not share the room and lobby feedback limit.");
         }
         finally
         {

@@ -2,9 +2,9 @@ namespace Riftbound.Engine;
 
 public sealed record IssueReportRecord(
     long Id,
-    string RoomId,
+    string? RoomId,
     string Reporter,
-    long EventSequence,
+    long? EventSequence,
     string? PromptJson,
     string Text,
     string ClientVersion,
@@ -18,10 +18,10 @@ public sealed record IssueReportSubmission(IssueReportRecord? Report, bool RateL
 public interface IIssueReportStore
 {
     ValueTask<IssueReportSubmission> AddAsync(
-        string roomId,
+        string? roomId,
         string reporter,
-        long eventSequence,
-        string promptJson,
+        long? eventSequence,
+        string? promptJson,
         string text,
         string clientVersion,
         string clientReportId,
@@ -50,10 +50,10 @@ public sealed class InMemoryIssueReportStore : IIssueReportStore
     private long nextId;
 
     public ValueTask<IssueReportSubmission> AddAsync(
-        string roomId,
+        string? roomId,
         string reporter,
-        long eventSequence,
-        string promptJson,
+        long? eventSequence,
+        string? promptJson,
         string text,
         string clientVersion,
         string clientReportId,
