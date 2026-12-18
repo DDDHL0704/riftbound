@@ -28,7 +28,8 @@ public sealed partial class CoreRuleEngine
 
     internal static bool RequiresUnitEventTargetHistory(StackItemState item)
         => IsUnitEventGraveyardPlay(item) || item.UnitEvent is { } context
-            && item.EffectKind == UnitEventEffect && SelectedUnitEventSpec(context)?.Effect == UnitEventGraveyardReturnEffect;
+            && item.EffectKind == UnitEventEffect
+            && SelectedUnitEventSpec(context)?.Effect is UnitEventGraveyardReturnEffect or UnitEventDomainReturnEffect;
 
     private static bool TryGetUnitEventGraveyardPlayDefinition(StackItemState parent, out CardBehaviorDefinition definition)
     {

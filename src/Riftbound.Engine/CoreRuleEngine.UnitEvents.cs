@@ -52,6 +52,7 @@ public sealed partial class CoreRuleEngine
 
     internal static UnitEventAbilitySpec? UnitEventSpecForContext(UnitEventContext context)
         => context.FinalizedPlay is { } play ? PlayFinalizationScope.Current?.Find(context, play.AbilityId)
+            : context.Timing == EntryTimingScope.WhenEnter ? EntryTimingScope.Current?.Trigger(context.CardNo)
             : context.Timing == AgilePlayTiming ? AgilePlaySpec
             : UnitEventSpecs(context.CardNo).SingleOrDefault(spec => spec.Timing == context.Timing);
 
@@ -312,7 +313,8 @@ public sealed partial class CoreRuleEngine
         UnitEventContext? Update(string id, UnitEventContext? c) {
             // Current-here token instructions read the source directly when
             // resolving. Their original movement capture remains immutable.
-            if (c is null || SelectedUnitEventSpec(c) is { CreatesUnitTokenHere: true } or { RequiresMoveToBattlefield: true } or { PreservesMovementCapture: true }
+            if (c is null || c.Timing == EntryTimingScope.WhenEnter
+                || SelectedUnitEventSpec(c) is { CreatesUnitTokenHere: true } or { RequiresMoveToBattlefield: true } or { PreservesMovementCapture: true }
                 || c.LastKnownPower is null && c.Here is null) return c;
             var current = CombatMightSourceLocation(result.State, id, c.SourceGeneration) is not null ? result.State
                 : CombatMightSourceLocation(before, id, c.SourceGeneration) is not null ? before : null;
@@ -385,7 +387,7 @@ public sealed partial class CoreRuleEngine
                     timing = before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : null;
                 var captured = observation;
                 var enteredId = ev.Payload.GetValueOrDefault("unitObjectId") as string ?? ev.Payload.GetValueOrDefault("tokenObjectId") as string;
-                if (((UnitEventTimingMatches(captured.Context.Timing, "PLAY") || captured.Context.Timing == AgilePlayTiming)
+                if (((UnitEventTimingMatches(captured.Context.Timing, "PLAY") || captured.Context.Timing is AgilePlayTiming or EntryTimingScope.WhenEnter)
                         && (ev.Kind is "EQUIPMENT_PLAYED_TO_BASE" or "EQUIPMENT_PLAYED_TO_BATTLEFIELD" || captured.Source == enteredId)
                         || captured.Context.Timing == "FRIENDLY_UNIT_PLAYED" && captured.Source == enteredId)
                     && before.CardObjects.TryGetValue(captured.Source, out var entering) && !IsObjectOnField(before.PlayerZones, entering.ObjectId))
@@ -493,19 +495,23 @@ public sealed partial class CoreRuleEngine
                     && PredictBindingMatches(state, a.Binding, a.CardNo, a.FaceRevision, c.CapturedTick, a.TokenFactoryCardNo))
                 && c.Attackers.Select(a => a.Binding.ObjectId).Distinct(StringComparer.Ordinal).Count() == c.Attackers.Count
                 : c.Attackers is null)
-            && (spec.Effect is "MATCH_POWER_THEN_BUFF" or "MOVE_ENEMIES_TO_BASE" || UnitEventTimingMatches(spec.Timing, "MOVE") ? c.Here is { } here && state.Seats.ContainsKey(here.PlayerId)
+            && (spec.Effect is "MATCH_POWER_THEN_BUFF" or "MOVE_ENEMIES_TO_BASE" || UnitEventTimingMatches(spec.Timing, "MOVE")
+                || spec.Timing == EntryTimingScope.WhenEnter ? c.Here is { } here && state.Seats.ContainsKey(here.PlayerId)
+                && (spec.Timing != EntryTimingScope.WhenEnter || controller is null || here.PlayerId == controller)
                 && (here.Zone == "BASE" && here.BattlefieldObjectId is null
                     || here.Zone == "BATTLEFIELD" && BattlefieldLocalRules.Battlefield(state, here.BattlefieldObjectId) is not null)
                 : c.Here is null)
             && (CombatMightSourceLocation(state, source, c.SourceGeneration) is not { } current
                 || (c.LastKnownPower is null || c.LastKnownPower == ResolveCurrentFieldUnitPower(state, state.CardObjects[source]))
-                    && (c.Here is null || spec.CreatesUnitTokenHere || spec.RequiresMoveToBattlefield || spec.PreservesMovementCapture || c.Here == current))
+                    && (c.Here is null || spec.Timing == EntryTimingScope.WhenEnter || spec.CreatesUnitTokenHere
+                        || spec.RequiresMoveToBattlefield || spec.PreservesMovementCapture || c.Here == current))
             && (!spec.RequiresMoveToBattlefield || UnitEventTimingMatches(spec.Timing, "MOVE") && c.Here?.Zone == "BATTLEFIELD")
             && (c.Origin is { } origin ? AttachedRuleTextRules.ValidCaptured(state, origin, source, c.SourceGeneration, c.CardNo)
                 : PredictBindingMatches(state, new(source, c.SourceGeneration), c.CardNo, c.FaceRevision, c.CapturedTick, c.TokenFactoryCardNo));
 
     private static bool NeedsUnitEventTarget(StackItemState item) => item.UnitEvent is { } c
         && (SelectedUnitEventSpec(c)?.Effect is AgilePlayAttachEffect or UnitEventGraveyardPlayEffect or UnitEventGraveyardReturnEffect or UnitEventEnemyDamageEffect or ArmamentUnitEventRules.FixedDamageEffect or RuneDomainDamageEffect or PlayedUnitReadyRunes or "BANISH_LINKED_UNIT_HERE" or DeploymentPlayMoveEffect or MoveFriendlyToArrivalBattlefieldEffect or MoveEnemyToCapturedBattlefieldEffect or MoveEnemyToArrivalBattlefieldEffect or MoveWeakerEnemyHereToAnotherBattlefieldEffect or MoveFriendlyGroupToOpenBattlefieldEffect or "STUN_ENEMY" or "BOON_FRIENDLY" or "READY_HERE" or FriendlyUnitTokensMoveHere or "MOVE_ENEMY_HERE" or MoveEnemyHereToBaseEffect or "MOVE_ENEMY" or "READY_ANOTHER_FRIENDLY" or "MATCH_POWER_THEN_BUFF" or "DESTROY_CHEAPER_EQUIPMENT" or ConquestEquipmentBoon or "MOVE_ENEMIES_TO_BASE" or "MIGHT_FRIENDLY" or MightUnitHereEffect or "MIGHT_ATTACKERS" or EquipmentUnitTransformationEffect
+            or "DESTROY_EQUIPMENT" or UnitEventDomainReturnEffect
             || UnitEventSpecForContext(c)?.Effect == "BURN_MIGHT_FRIENDLY" && c.BurnedUnit is not null);
     internal static bool ValidUnitEventTargets(StackItemState item)
         => item.UnitEvent is { } grant && SelectedUnitEventSpec(grant)?.Effect == UnitEventTurnPlayGrantEffect
@@ -525,7 +531,7 @@ public sealed partial class CoreRuleEngine
             && item.TargetGenerations.Count == item.TargetObjectIds.Count
             && item.TargetObjectIds.All(id => item.TargetGenerations.TryGetValue(id, out var generation) && generation >= 0);
     private static string[] UnitEventTargets(MatchState state, StackItemState item)
-        => SelectedUnitEventSpec(item.UnitEvent!)?.Effect == UnitEventGraveyardReturnEffect
+        => SelectedUnitEventSpec(item.UnitEvent!)?.Effect is UnitEventGraveyardReturnEffect or UnitEventDomainReturnEffect
             ? state.PlayerZones[item.ControllerId].Graveyard.Where(id => IsUnitEventGraveyardReturnTarget(state, item, id))
                 .Order(StringComparer.Ordinal).ToArray()
             : IsUnitEventGraveyardPlay(item) ? state.PlayerZones[item.ControllerId].Graveyard
@@ -589,6 +595,7 @@ public sealed partial class CoreRuleEngine
                     && state.ObjectLocations.TryGetValue(c.ObjectId, out var loc) && loc.Zone == item.UnitEvent!.Here!.Zone
                     && (loc.Zone == "BASE" ? loc.PlayerId == item.UnitEvent.Here.PlayerId : loc.BattlefieldObjectId == item.UnitEvent.Here.BattlefieldObjectId),
                 "DESTROY_CHEAPER_EQUIPMENT" => c.Tags.Contains(CardObjectTags.EquipmentCard) && c.ManaCost <= UnitEventSourcePower(state, item),
+                "DESTROY_EQUIPMENT" => c.Tags.Contains(CardObjectTags.EquipmentCard),
                 "MOVE_ENEMIES_TO_BASE" => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != item.ControllerId
                     && state.ObjectLocations.TryGetValue(c.ObjectId, out var loc) && loc.Zone == item.UnitEvent!.Here!.Zone
@@ -685,7 +692,8 @@ public sealed partial class CoreRuleEngine
             return BeginEffectPlay(state, item, hand);
         }
         if (spec.Effect == EachPlayerDestroyUnitEffect) return ResolveEachPlayerDestroyUnit(state, item, spec);
-        if (spec.Effect == UnitEventGraveyardReturnEffect) return ResolveUnitEventGraveyardReturn(state, item);
+        if (spec.Effect is UnitEventGraveyardReturnEffect or UnitEventDomainReturnEffect)
+            return ResolveUnitEventGraveyardReturn(state, item);
         if (spec.Effect == AgilePlayAttachEffect) return ResolveAgilePlayAttachment(state, item);
         if (spec.Effect == BanishChosenOpponentHandEffect)
             return item.CompletedHandExecutions > 0 ? NoopStackResolutionResult(state)
@@ -805,7 +813,7 @@ public sealed partial class CoreRuleEngine
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, RunePools = pools,
                 ObjectLocations = ReconcileObjectLocations(locations, zones), Events = events };
         }
-        if (spec.Effect == "DESTROY_CHEAPER_EQUIPMENT" && item.TargetObjectIds.SingleOrDefault() is { } gear
+        if (spec.Effect is "DESTROY_CHEAPER_EQUIPMENT" or "DESTROY_EQUIPMENT" && item.TargetObjectIds.SingleOrDefault() is { } gear
             && StackObjectRules.ReferencesCurrentObject(state, item, gear) && UnitEventTargets(state, item).Contains(gear)) {
             var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(), state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(),
                 state.RunePools, objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { gear });
