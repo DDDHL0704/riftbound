@@ -186,9 +186,9 @@ export function TableGuide({ onClose }: { onClose: () => void }) {
 
 /** Small popover in the rail footer (and the lobby's bar): sound, volume and the keyboard shortcuts. The tour button needs a table. */
 /**
- * `onReport` (in a game) offers a problem report; `account` (in the lobby) offers a password change.
+ * `account` (in the lobby) offers a password change.
  */
-export function SettingsPanel({ onClose, onGuide, onReport, account }: { onClose: () => void; onGuide?: () => void; onReport?: () => void; account?: boolean }) {
+export function SettingsPanel({ onClose, onGuide, account }: { onClose: () => void; onGuide?: () => void; account?: boolean }) {
   useShortcutLayer(true, onClose);
   const on = useSoundEnabled();
   const volume = useSoundVolume();
@@ -254,11 +254,6 @@ export function SettingsPanel({ onClose, onGuide, onReport, account }: { onClose
         {account && (
           <button className="btn btn--small" onClick={() => setPassword(true)}>
             修改密码
-          </button>
-        )}
-        {onReport && (
-          <button className="btn btn--small" onClick={onReport}>
-            反馈问题
           </button>
         )}
         {onGuide && (
