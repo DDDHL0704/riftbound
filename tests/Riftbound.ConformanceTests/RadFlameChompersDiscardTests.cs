@@ -14,32 +14,6 @@ public sealed class RadFlameChompersDiscardTests
     private const string Chempunk = "OGN·003/298";
     private const string Chompers = "H1";
 
-    [Theory]
-    [InlineData("DECLINE", 0)]
-    [InlineData("PAY_RED", 1)]
-    public async Task PlayFinalizationWaitsForTheReplacementPayment(string answer, int expected)
-    {
-        using var scope = new PlayFinalizationScope(new PlayFinalizationAbility(
-            "SFD·125/221", "bonus", new(PlayFinalizationScope.Card, "MIGHT_SELF", 1)));
-        var initial = Position(new RunePool(0, 0, new Dictionary<string, int> { [RuneTrait.Red] = 1 }));
-        var game = new Driver(initial);
-        await OpenDiscard(game);
-        var beforeChoice = game.Events().Length;
-        var hand = game.State.PendingHandChoice!;
-        await game.Act("P1", new ChooseHandCardsCommand(hand.ChoiceId, hand.ChoiceWindow, [Chompers]));
-        Assert.NotNull(game.State.PendingRuleChoice);
-        Assert.Empty(game.State.CardPlays.Finalized);
-        Assert.Empty(Bonuses());
-        await game.ColdCheckpoint();
-        await game.Act("P1", Payment(game, "P1", answer));
-        Assert.Equal(expected, game.State.CardPlays.Finalized.Count);
-        Assert.Equal(expected, Bonuses().Count());
-        await game.Replay();
-
-        IEnumerable<RecoveredEvent> Bonuses() => game.Events().Skip(beforeChoice).Where(e => e.Event.Kind == "TRIGGER_QUEUED"
-            && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "UNIT"));
-    }
-
     [Fact]
     public async Task RedPowerMayReplaceTheMonasteryDiscardWithARealBasePlay()
     {

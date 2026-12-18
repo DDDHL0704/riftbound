@@ -5,7 +5,7 @@ public sealed partial class CoreRuleEngine
     // The original capture also determines which skills must still exist.
     // Checking only the surviving objects cannot detect an erased grant.
     internal static bool RequiresObservedUnitEventHistory(UnitEventContext? context)
-        => context?.FinalizedPlay is not null || context?.Timing is EntryTimingScope.WhenEnter or AgilePlayTiming || HasArmamentPlayAttachment(context)
+        => context?.Timing == AgilePlayTiming || HasArmamentPlayAttachment(context)
             || context?.Timing is UnitEventTimings.PrintedPowerCardPlayed or UnitEventTimings.BoonConsumed
                 or UnitEventTimings.PlayerDefend or UnitEventTimings.FriendlyUnitTargeted
                 or ArmamentLastBreathRules.Timing or FirstFriendlyStartPhaseDeathTiming or SpellInstructionReflexiveTiming or "FRIENDLY_UNIT_PLAYED" or "START" or OpponentScoringActionTiming or "FRIENDLY_EQUIPMENT_PLAYED"
@@ -29,8 +29,6 @@ public sealed partial class CoreRuleEngine
             context.TargetSelection, context.Other, context.Here, context.PlayedUnitDuringSpellDuel };
         var capture = context.SourcePlayCondition is null ? MatchStateHasher.HashValue(observation)
             : MatchStateHasher.HashValue(new { observation, context.SourcePlayCondition });
-        if (context.FinalizedPlay is not null)
-            capture = MatchStateHasher.HashValue(new { capture, context.FinalizedPlay });
         if (context.SourceConqueredBeforeEnd is not null)
             capture = MatchStateHasher.HashValue(new { capture, context.SourceConqueredBeforeEnd });
         if (context.ScoringAction is not null)
