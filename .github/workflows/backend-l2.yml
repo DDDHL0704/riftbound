@@ -3,7 +3,7 @@ run-name: ${{ inputs.scheduled_main && 'Scheduled main L2' || github.event.pull_
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'legacy/**']
   workflow_dispatch:
     inputs:
       scheduled_main:

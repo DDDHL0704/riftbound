@@ -116,6 +116,7 @@ class DailyWorkflowTests(unittest.TestCase):
         triggers = text.split('permissions:', 1)[0]
         for name in ['pull_request:', 'workflow_dispatch:']:
             self.assertIn(name, triggers)
+        self.assertIn("pull_request:\n    branches: [main, 'legacy/**']", triggers)
         self.assertNotIn('push:', triggers)
         self.assertNotIn('schedule:', triggers)
         self.assertIn('scheduled_main:', triggers)
@@ -132,7 +133,7 @@ class DailyWorkflowTests(unittest.TestCase):
         text = (ROOT / '.github/workflows/backend-l2-close.yml').read_text()
         triggers = text.split('permissions:', 1)[0]
         self.assertIn('pull_request:', triggers)
-        self.assertIn('branches: [main]', triggers)
+        self.assertIn("pull_request:\n    branches: [main, 'legacy/**']", triggers)
         self.assertIn('types: [closed]', triggers)
         self.assertNotIn('push:', triggers)
         self.assertNotIn('workflow_dispatch:', triggers)
