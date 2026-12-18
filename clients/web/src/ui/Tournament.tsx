@@ -1,16 +1,17 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { client, type ClientState } from "../net/client";
+import { client, type ClientState, type OnlinePlayer } from "../net/client";
 import { storeNow } from "../net/accountDecks";
 import { newDeckFrom, saveDeck, useCustomDecks } from "../game/decks";
 import { sideboardDeckProblem } from "../game/opening";
 import type { PreconstructedDeck, TournamentDetail, TournamentMatchTarget, TournamentPairing, TournamentStanding, TournamentSummary } from "../game/types";
 import { chosenDeckId, DeckGrid, deckProblem, rememberDeck } from "./DeckShelf";
 import { Seg } from "./Pickers";
+import { Avatar, tierClass } from "./Profile";
 
 /*
  * Small tournaments (D line, TournamentContracts.cs): any account starts one, players enter with a deck their
  * account stores, the organizer starts it, and the server pairs every round, opens the rooms and records the
- * results. The web lists them in the lobby tray, shows one on its own page and leads each player into their room.
+ * results. The web shows them as cards in the lobby tray, each on its own page, and leads each player into their room.
  */
 
 const FORMAT_NAME: Record<string, string> = { Swiss: "瑞士轮", SingleElimination: "单败淘汰" };
@@ -23,10 +24,13 @@ const TITLE_MAX = 40;
 
 export const tournamentRules = (t: TournamentSummary) => `${FORMAT_NAME[t.format] ?? t.format} · ${GAME_NAME[t.gameFormat] ?? t.gameFormat}`;
 
+/** A tournament its organizer called off before it began (the server's status for it starts with Cancel). */
+const cancelled = (t: TournamentSummary) => /^cancel/i.test(t.status);
+
 function stage(t: TournamentSummary) {
   if (t.status === "Registration") return `${t.entrants}/${t.capacity} 人报名`;
   if (t.status === "Running") return `第 ${t.currentRound}/${t.totalRounds} 轮`;
-  return "已结束";
+  return cancelled(t) ? "已取消" : "已结束";
 }
 
 /** Seconds left until `iso`, counted on this browser's clock; ticks once a second while mounted. */
@@ -59,100 +63,299 @@ export function TournamentCall({ target, disabled, className = "" }: { target: T
   );
 }
 
-/** The lobby tray's 小比赛 panel: tournaments still open or running, and a form to start one. */
-export function TournamentTray({ hidden, disabled, onOpen }: { hidden: boolean; disabled: boolean; onOpen: (id: string) => void }) {
+/** The lobby tray's 小比赛 panel: tournaments as a wall of cards, and a card that starts one. */
+export function TournamentTray({
+  hidden,
+  disabled,
+  deck,
+  online,
+  onOpen,
+}: {
+  hidden: boolean;
+  disabled: boolean;
+  /** The lobby's chosen deck, entered with when it is one of this account's own and fits the tournament. */
+  deck?: PreconstructedDeck;
+  online: OnlinePlayer[] | null;
+  onOpen: (id: string) => void;
+}) {
   const [list, setList] = useState<TournamentSummary[]>([]);
-  const [title, setTitle] = useState("");
-  const [format, setFormat] = useState("Swiss");
-  const [game, setGame] = useState("Constructed");
-  const [capacity, setCapacity] = useState(8);
-  const [busy, setBusy] = useState(false);
+  // Who entered and what this player may do, for the tournaments taking entries.
+  const [details, setDetails] = useState<Record<string, TournamentDetail>>({});
+  const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     if (hidden) return;
     let alive = true;
-    const read = () =>
+    const detail = (id: string) => void client.getTournament(id).then((d) => alive && d && setDetails((all) => ({ ...all, [id]: d })));
+    const read = (changed?: string) =>
       void client.listTournaments().then((r) => {
-        // Open and running ones, then the three latest finished, whose standings stay worth a look.
-        if (alive && r) setList([...r.tournaments.filter((t) => t.status !== "Finished"), ...r.tournaments.filter((t) => t.status === "Finished").slice(0, 3)]);
+        if (!alive || !r) return;
+        // Open and running ones, then the three latest finished, whose standings stay worth a look. A called-off
+        // tournament leaves the list.
+        const shown = [...r.tournaments.filter((t) => t.status === "Registration" || t.status === "Running"), ...r.tournaments.filter((t) => t.status === "Finished").slice(0, 3)];
+        setList(shown);
+        shown
+          .filter((t) => t.status === "Registration" && (!changed || t.id === changed))
+          .slice(0, OPEN_DETAILS)
+          .forEach((t) => detail(t.id));
       });
     read();
-    const off = client.onTournament(read);
+    const off = client.onTournament((summary) => read(summary.id));
     return () => {
       alive = false;
       off();
     };
   }, [hidden]);
 
-  // The tournament this account entered on this device, marked in the list.
-  const mine = client.myTournament();
+  const act = async (id: string, call: () => Promise<unknown>) => {
+    setBusy(id);
+    await call();
+    const d = await client.getTournament(id);
+    if (d) setDetails((all) => ({ ...all, [id]: d }));
+    setBusy(null);
+  };
+  // Entering from the card takes the lobby's deck when the server would take it; otherwise the page offers the
+  // player's own decks to pick from.
+  const enter = (t: TournamentSummary) => {
+    const own = deck && "custom" in deck ? deck : null;
+    if (!own || deckProblem(own) || ((t.gameFormat === "ConstructedBestOfThree" || own.sideboard?.length) && sideboardDeckProblem(own))) return onOpen(t.id);
+    void act(t.id, async () => {
+      if (!(await storeNow(own.id))) return client.toast("这套卡组还没存到账号，稍后再试。");
+      await client.registerTournament(t.id, own.id);
+    });
+  };
 
+  return (
+    <div id="tray-tournament" role="tabpanel" aria-labelledby="mode-tournament" className="tray__panel" hidden={hidden}>
+      <ul className="wall__grid twall">
+        {list.map((t) => (
+          <li key={t.id}>
+            <TournamentCard
+              t={t}
+              detail={details[t.id]}
+              online={online}
+              busy={busy === t.id}
+              disabled={disabled}
+              onOpen={() => onOpen(t.id)}
+              onEnter={() => enter(t)}
+              onLeave={() => void act(t.id, () => client.withdrawTournament(t.id))}
+              onStart={() => void act(t.id, () => client.startTournament(t.id))}
+              onCancel={() => void act(t.id, () => client.cancelTournament(t.id))}
+            />
+          </li>
+        ))}
+        <li>
+          <NewTournament disabled={disabled} onMade={onOpen} />
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+// Details are read for this many tournaments taking entries at most, within the hub's call limits.
+const OPEN_DETAILS = 8;
+// Entrants drawn as pictures on a card; more show as a count.
+const FACES = 8;
+
+const stageTag = (t: TournamentSummary) =>
+  t.status === "Registration" ? "报名中" : t.status === "Running" ? `第 ${t.currentRound}/${t.totalRounds} 轮` : cancelled(t) ? "已取消" : "已结束";
+
+/** One tournament: its name and terms, its organizer, who entered, and what this player can do from here. */
+function TournamentCard({
+  t,
+  detail,
+  online,
+  busy,
+  disabled,
+  onOpen,
+  onEnter,
+  onLeave,
+  onStart,
+  onCancel,
+}: {
+  t: TournamentSummary;
+  detail?: TournamentDetail;
+  online: OnlinePlayer[] | null;
+  busy: boolean;
+  disabled: boolean;
+  onOpen: () => void;
+  onEnter: () => void;
+  onLeave: () => void;
+  onStart: () => void;
+  onCancel: () => void;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const who = (handle: string) => online?.find((p) => p.handle === handle);
+  const host = who(t.organizer);
+  const open = t.status === "Registration";
+  const entered = detail ? detail.isRegistered : client.myTournament() === t.id;
+  const entrants = detail?.entrants ?? [];
+  const full = t.entrants >= t.capacity;
+  const organizer = open && detail?.isOrganizer;
+  return (
+    <article className={`rcard tcard tcard--${t.status.toLowerCase()}${entered && t.status !== "Finished" ? " is-mine" : ""}`}>
+      <header className="tcard__head">
+        {/* The name opens the tournament; its hit area covers the card, under the card's own buttons. */}
+        <button className="tcard__open" onClick={onOpen}>
+          {t.title}
+        </button>
+        <span className={`rcard__seats${full || !open ? " is-full" : ""}`} aria-label={`${t.entrants} 人，共 ${t.capacity} 人`}>
+          {t.entrants}
+          <i>/{t.capacity}</i>
+        </span>
+      </header>
+      <div className="tcard__host">
+        <Avatar cardNo={host?.avatarCardNo} name={t.organizer} size={24} />
+        <span>{t.organizer}</span>
+        {host?.tier && (
+          <span className="muted">
+            <span className={tierClass(host.tier)}>{host.tier}</span> {host.rating}
+          </span>
+        )}
+      </div>
+      <div className="rcard__terms">
+        <span>{FORMAT_NAME[t.format] ?? t.format}</span>
+        <span>{GAME_NAME[t.gameFormat]?.replace("构筑", "") ?? t.gameFormat}</span>
+        <span className={`tcard__stage${t.status === "Running" ? " is-live" : ""}`}>
+          {t.status === "Running" && <span className="live" aria-hidden />}
+          {stageTag(t)}
+        </span>
+      </div>
+      {open && entrants.length > 0 && (
+        <div className="tcard__faces" aria-label={`已报名：${entrants.join("、")}`}>
+          {entrants.slice(0, FACES).map((name) => (
+            <span key={name} title={name}>
+              <Avatar cardNo={who(name)?.avatarCardNo} name={name} size={26} />
+            </span>
+          ))}
+          {entrants.length > FACES && <span className="tcard__more">+{entrants.length - FACES}</span>}
+        </div>
+      )}
+      {open &&
+        (confirm ? (
+          <footer className="rcard__foot tcard__confirm">
+            <span>取消这场比赛？</span>
+            <span className="tcard__actions">
+              <button
+                className="btn btn--danger btn--small"
+                disabled={busy}
+                onClick={() => {
+                  setConfirm(false);
+                  onCancel();
+                }}
+              >
+                取消比赛
+              </button>
+              <button className="btn btn--ghost btn--small" onClick={() => setConfirm(false)}>
+                不取消
+              </button>
+            </span>
+          </footer>
+        ) : (
+          <footer className="rcard__foot">
+            <span className="tcard__actions">
+              {entered ? (
+                <button className="btn btn--ghost btn--small" disabled={busy} onClick={onLeave}>
+                  退出
+                </button>
+              ) : (
+                <button className="btn btn--primary btn--small" disabled={busy || disabled || full} onClick={onEnter}>
+                  {full ? "已满员" : "报名"}
+                </button>
+              )}
+              {organizer && (
+                <button
+                  className={`btn btn--small${detail.canStart ? " btn--primary" : " btn--ghost"}`}
+                  disabled={busy || !detail.canStart}
+                  title={detail.canStart ? undefined : `至少 ${MIN_PLAYERS} 人才能开赛`}
+                  onClick={onStart}
+                >
+                  开始
+                </button>
+              )}
+              {organizer && detail.canCancel && (
+                <button className="btn btn--ghost btn--small" disabled={busy} onClick={() => setConfirm(true)}>
+                  取消
+                </button>
+              )}
+            </span>
+          </footer>
+        ))}
+    </article>
+  );
+}
+
+/** The wall's last card: 发起一场, which opens into the form that starts a tournament. */
+function NewTournament({ disabled, onMade }: { disabled: boolean; onMade: (id: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState("");
+  const [format, setFormat] = useState("Swiss");
+  const [game, setGame] = useState("Constructed");
+  const [capacity, setCapacity] = useState(8);
+  const [busy, setBusy] = useState(false);
   const create = async () => {
     setBusy(true);
     const made = await client.createTournament(title.trim(), format, game, capacity);
     setBusy(false);
     if (!made) return;
     setTitle("");
-    onOpen(made.id);
+    setEditing(false);
+    onMade(made.id);
   };
-
+  if (!editing)
+    return (
+      <button className="tcard tcard--new" disabled={disabled} onClick={() => setEditing(true)}>
+        <span aria-hidden>＋</span>
+        发起一场
+      </button>
+    );
   return (
-    <div id="tray-tournament" role="tabpanel" aria-labelledby="mode-tournament" className="tray__panel" hidden={hidden}>
-      {list.length > 0 && (
-        <ul className="rooms tlist">
-          {list.map((t) => (
-            <li key={t.id} className={t.status === "Finished" ? "is-over" : mine === t.id ? "is-mine" : undefined}>
-              <button className="tlist__open" onClick={() => onOpen(t.id)}>
-                <b className="tlist__title">{t.title}</b>
-                {mine === t.id && t.status !== "Finished" && <span className="tlist__in">已报名</span>}
-                <span className="rooms__rules">{tournamentRules(t)}</span>
-                <span className="muted">{stage(t)}</span>
-                <span className="muted small">{t.organizer}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="tray__join tform"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (title.trim()) void create();
-        }}
-      >
-        <input className="input" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder="比赛名称" aria-label="比赛名称" />
-        <Seg
-          label="赛制"
-          value={format}
-          options={[
-            ["Swiss", "瑞士轮", "按积分配对，打满固定轮数"],
-            ["SingleElimination", "单败淘汰", "输一场即出局"],
-          ]}
-          onChange={setFormat}
-        />
-        <Seg
-          label="对局"
-          value={game}
-          options={[
-            ["Constructed", "单局"],
-            ["ConstructedBestOfThree", "三局两胜"],
-          ]}
-          onChange={setGame}
-        />
-        <span className="mix mix--on mix--count" aria-label="人数上限">
-          <button type="button" className="mix__step" aria-label="少一人" disabled={capacity <= CAPACITY[0]} onClick={() => setCapacity((n) => n - 1)}>
-            −
+    <form
+      className="rcard tcard tform"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (title.trim()) void create();
+      }}
+    >
+      <input className="input" autoFocus value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder="比赛名称" aria-label="比赛名称" />
+      <Seg
+        label="赛制"
+        value={format}
+        options={[
+          ["Swiss", "瑞士轮", "按积分配对，打满固定轮数"],
+          ["SingleElimination", "单败淘汰", "输一场即出局"],
+        ]}
+        onChange={setFormat}
+      />
+      <Seg
+        label="对局"
+        value={game}
+        options={[
+          ["Constructed", "单局"],
+          ["ConstructedBestOfThree", "三局两胜"],
+        ]}
+        onChange={setGame}
+      />
+      <span className="mix mix--on mix--count" aria-label="人数上限">
+        <button type="button" className="mix__step" aria-label="少一人" disabled={capacity <= CAPACITY[0]} onClick={() => setCapacity((n) => n - 1)}>
+          −
+        </button>
+        <b>{capacity}</b> 人
+        <button type="button" className="mix__step" aria-label="多一人" disabled={capacity >= CAPACITY[1]} onClick={() => setCapacity((n) => n + 1)}>
+          ＋
+        </button>
+      </span>
+      <footer className="rcard__foot">
+        <span className="tcard__actions">
+          <button className="btn btn--primary btn--small" type="submit" disabled={disabled || busy || !title.trim()}>
+            发起
           </button>
-          <b>{capacity}</b> 人
-          <button type="button" className="mix__step" aria-label="多一人" disabled={capacity >= CAPACITY[1]} onClick={() => setCapacity((n) => n + 1)}>
-            ＋
+          <button className="btn btn--ghost btn--small" type="button" onClick={() => setEditing(false)}>
+            收起
           </button>
         </span>
-        <button className="btn btn--primary tray__go" type="submit" disabled={disabled || busy || !title.trim()}>
-          发起比赛
-        </button>
-      </form>
-    </div>
+      </footer>
+    </form>
   );
 }
 
@@ -373,6 +576,7 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [calling, setCalling] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -419,12 +623,29 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
   const open = t?.status === "Registration";
   // Who has entered so far (TournamentDetailDto.Entrants); standings list only seeded players, from the start on.
   const entrants = detail?.entrants ?? [];
+  // Calling it off asks once more; the page then goes back to the lobby, where it has left the list.
+  const callOff = async () => {
+    if (!calling) return setCalling(true);
+    setCalling(false);
+    setBusy(true);
+    const done = await client.cancelTournament(id);
+    setBusy(false);
+    if (done) {
+      client.toast("比赛已取消。", "info");
+      onClose();
+    }
+  };
   const start = detail?.isOrganizer && open && (
     <>
       <button className="btn btn--primary" disabled={busy || !detail.canStart} onClick={() => void act(() => client.startTournament(id))}>
         开始比赛
       </button>
       {!detail.canStart && <span className="muted small">至少 {MIN_PLAYERS} 人才能开赛</span>}
+      {detail.canCancel && (
+        <button className={`btn ${calling ? "btn--danger" : "btn--ghost"}`} disabled={busy} onClick={() => void callOff()} onBlur={() => setCalling(false)}>
+          {calling ? "确认取消比赛" : "取消比赛"}
+        </button>
+      )}
     </>
   );
 
@@ -444,7 +665,8 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
         </button>
       </header>
       {failed && !detail && <p className="muted">这场比赛打不开了。</p>}
-      {detail && t && (
+      {t && cancelled(t) && <p className="muted">发起人取消了这场比赛。</p>}
+      {detail && t && !cancelled(t) && (
         <section className={`library__body${open || swiss ? "" : " tpage__body--wide"}`}>
           <div className="tpage__main">
             {t.status === "Finished" && <Podium standings={detail.standings} me={me} />}

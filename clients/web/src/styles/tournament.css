@@ -1,42 +1,151 @@
 /* ---------- small tournaments (src/ui/Tournament.tsx) ---------- */
 
-/* The lobby tray: open tournaments as rows, then the form that starts one. */
-.tlist {
+/* The lobby tray: tournaments as a wall of cards (the room cards' look, hall.css), the last one starting a new one. */
+.twall {
   flex-basis: 100%;
 }
-.tlist li {
-  padding: 0;
-}
-.tlist__open {
-  flex: 1;
+/* A column, so the buttons sit at the foot of every card in a row whatever lies above them. */
+.tcard {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+}
+.tcard > footer {
+  margin-top: auto;
+}
+.tcard:hover {
+  border-color: rgba(255, 210, 122, 0.5);
+}
+.tcard__head {
+  display: flex;
   align-items: baseline;
-  gap: 6px 14px;
-  padding: 10px 14px 10px 20px;
+  gap: 10px;
+}
+.tcard__open {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--text);
   font: inherit;
+  font-size: 16px;
+  font-weight: 600;
   text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
-.tlist__open:hover .tlist__title {
+/* The name's hit area covers the whole card; the card's buttons sit above it. */
+.tcard__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.tcard__open:focus-visible {
+  outline: none;
+}
+.tcard__open:focus-visible::after {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+.tcard:hover .tcard__open {
   color: var(--brass-hi);
 }
-.tlist__open .small {
-  margin-left: auto;
+.tcard__host {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
 }
-.tlist__title {
-  font-size: 15px;
+.tcard__host > span:not(.avatar) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.tform {
-  flex-wrap: wrap;
+.tcard__host .muted {
+  font-size: 12px;
+}
+.tcard__stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tcard--registration .tcard__stage {
+  background: rgba(91, 228, 155, 0.14);
+  color: #8ff0bb;
+}
+.tcard__faces {
+  display: flex;
   align-items: center;
 }
+.tcard__faces > span {
+  display: inline-flex;
+  margin-right: -6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--felt);
+}
+.tcard__more {
+  margin-left: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tcard__actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.tcard__confirm > span:first-child {
+  position: relative;
+  z-index: 1;
+  font-size: 13px;
+}
+.tcard--finished {
+  opacity: 0.62;
+}
+.tcard.is-mine {
+  border-color: var(--brass-deep);
+}
+/* 发起一场: an outlined place for a new card. */
+.tcard--new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 132px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+.tcard--new:hover:not(:disabled) {
+  border-color: var(--brass);
+  color: var(--brass-hi);
+}
+.tcard--new:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
 .tform .input {
-  text-transform: none;
-  width: min(220px, 100%);
+  width: 100%;
+  min-width: 0;
+}
+.tform .seg,
+.tform .mix {
+  justify-self: start;
 }
 
 /* The room this player is due in, over the lobby and at the top of the tournament page. */
@@ -188,12 +297,6 @@
   text-align: right;
   font-family: var(--font-num);
 }
-.tlist li.is-over {
-  opacity: 0.62;
-}
-.tlist li.is-over::before {
-  background: var(--line-strong);
-}
 .tstand__entrants {
   margin: 0;
   padding: 0;
@@ -219,17 +322,7 @@
   color: var(--brass-hi);
 }
 
-/* Marks for the player's own tournament and table. */
-.tlist li.is-mine::before {
-  background: var(--brass);
-}
-.tlist__in {
-  padding: 1px 8px;
-  border: 1px solid var(--brass-deep);
-  border-radius: 999px;
-  color: var(--brass);
-  font-size: 12px;
-}
+/* Marks for the player's own table. */
 .tpair.is-mine {
   border-color: var(--brass-deep);
 }
@@ -440,7 +533,7 @@
   box-shadow: 0 0 0 1px var(--brass-deep);
 }
 /* Many tournaments scroll inside the tray rather than pushing the decks far down. */
-.tlist {
-  max-height: 290px;
+.twall {
+  max-height: 460px;
   overflow-y: auto;
 }

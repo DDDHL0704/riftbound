@@ -399,6 +399,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <TournamentTray
             hidden={mode !== "tournament"}
             disabled={matching}
+            deck={deck}
+            online={state.online}
             onOpen={(id) => {
               setTournamentId(id);
               setView("tournament");
