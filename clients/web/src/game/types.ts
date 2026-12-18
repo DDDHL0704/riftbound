@@ -571,6 +571,8 @@ export type TournamentDetail = {
   isOrganizer: boolean;
   isRegistered: boolean;
   canStart: boolean;
+  /** The organizer may still call it off (registration only); servers without CancelTournament leave it out. */
+  canCancel?: boolean;
   myMatch?: TournamentMatchTarget | null;
   /** Players entered and not withdrawn, in the order they entered. */
   entrants?: string[];

@@ -250,22 +250,6 @@
   align-items: center;
   gap: 8px;
 }
-.tray__join {
-  flex-basis: 100%;
-  display: flex;
-  gap: 10px;
-  margin-top: 6px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-.tray__join .input {
-  width: min(300px, 100%);
-  min-width: 0;
-  text-transform: uppercase;
-}
-.tray__join .btn {
-  flex: none;
-}
 .tray__note {
   flex-basis: 100%;
   margin: 0;
