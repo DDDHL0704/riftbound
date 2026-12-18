@@ -171,6 +171,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             completed = RecordUnitControlHistory(state, completed);
             completed = RecordLevelTargetHistory(state, completed);
             completed = RecordUnitEventTurnPlayHistory(state, completed);
+            if (completed.Accepted && RuleChoices.Value?.TurnDeaths is { Count: > 0 } deaths)
+                completed = CommitTurnDeaths(state, completed, deaths);
             return ValueTask.FromResult(RecordPaidPermanentPlayHistory(state, completed));
         }
 
@@ -29356,7 +29358,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             RuleChoices.Value!.StartPhaseDestroyedUnitControllers.Add((state.TurnNumber, startPlayer));
         if (removed && removal.WasDestroyed && before is { IsFaceDown: false }
             && (before.Tags.Contains(CardObjectTags.UnitCard) || before.Tags.Contains(CardObjectTags.EquipmentCard)))
+        {
             RuleChoices.Value!.DestroyedPermanentControllers.Add((state.TurnNumber, controller));
+            if (RuleChoices.Value.TurnDeaths is { } deaths)
+                deaths.Add((state.TurnNumber, new(RuleChoices.Value.Origin.Tick, deaths.Count,
+                    new(id, before.ObjectGeneration), controller, removal.WasUnit, removal.WasEquipment,
+                    TokenObjectRules.IsToken(before))));
+        }
         return removed;
     }
 
