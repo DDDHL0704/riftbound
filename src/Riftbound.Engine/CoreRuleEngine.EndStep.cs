@@ -84,6 +84,8 @@ public sealed partial class CoreRuleEngine
             }
         }
         result.AddRange(CaptureConditionalEndUnitEvents(state));
+        if (TurnDeathScope.Current is { } deaths)
+            result.AddRange(CaptureTokenDeathEndAbilities(state, deaths));
         result.AddRange(CaptureDelayedEmpowerEndAbilities(state));
         result.AddRange(CaptureControlLossEndAbilities(state));
         result.AddRange(CaptureBombRebuildEndAbilities(state));

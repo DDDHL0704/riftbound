@@ -54,6 +54,7 @@ public sealed partial class CoreRuleEngine
         => context.FinalizedPlay is { } play ? PlayFinalizationScope.Current?.Find(context, play.AbilityId)
             : context.Timing == EntryTimingScope.WhenEnter ? EntryTimingScope.Current?.Trigger(context.CardNo)
             : context.Timing == BattlefieldSurvivalScope.Timing ? BattlefieldSurvivalScope.Current?.Find(context.CardNo)
+            : context.Timing == TurnDeathScope.FriendlyTokenEnd ? TurnDeathScope.Current?.Find(context.CardNo)
             : context.Timing == AgilePlayTiming ? AgilePlaySpec
             : UnitEventSpecs(context.CardNo).SingleOrDefault(spec => spec.Timing == context.Timing);
 
@@ -515,7 +516,7 @@ public sealed partial class CoreRuleEngine
 
     private static bool NeedsUnitEventTarget(StackItemState item) => item.UnitEvent is { } c
         && (SelectedUnitEventSpec(c)?.Effect is AgilePlayAttachEffect or UnitEventGraveyardPlayEffect or UnitEventGraveyardReturnEffect or UnitEventEnemyDamageEffect or ArmamentUnitEventRules.FixedDamageEffect or RuneDomainDamageEffect or PlayedUnitReadyRunes or "BANISH_LINKED_UNIT_HERE" or DeploymentPlayMoveEffect or MoveFriendlyToArrivalBattlefieldEffect or MoveEnemyToCapturedBattlefieldEffect or MoveEnemyToArrivalBattlefieldEffect or MoveWeakerEnemyHereToAnotherBattlefieldEffect or MoveFriendlyGroupToOpenBattlefieldEffect or "STUN_ENEMY" or "BOON_FRIENDLY" or "READY_HERE" or FriendlyUnitTokensMoveHere or "MOVE_ENEMY_HERE" or MoveEnemyHereToBaseEffect or "MOVE_ENEMY" or "READY_ANOTHER_FRIENDLY" or "MATCH_POWER_THEN_BUFF" or "DESTROY_CHEAPER_EQUIPMENT" or ConquestEquipmentBoon or "MOVE_ENEMIES_TO_BASE" or "MIGHT_FRIENDLY" or MightUnitHereEffect or "MIGHT_ATTACKERS" or EquipmentUnitTransformationEffect
-            or "DESTROY_EQUIPMENT" or UnitEventDomainReturnEffect
+            or "DESTROY_EQUIPMENT" or UnitEventDomainReturnEffect or MightCounterRules.PutOnFriendly
             || UnitEventSpecForContext(c)?.Effect == "BURN_MIGHT_FRIENDLY" && c.BurnedUnit is not null);
     internal static bool ValidUnitEventTargets(StackItemState item)
         => item.UnitEvent is { } grant && SelectedUnitEventSpec(grant)?.Effect == UnitEventTurnPlayGrantEffect
@@ -590,7 +591,7 @@ public sealed partial class CoreRuleEngine
                 "READY_ANOTHER_FRIENDLY" => c.ObjectId != item.SourceObjectId && IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId,
                 MightUnitHereEffect => IsFaceUpNonStandbyUnit(c),
-                "MIGHT_FRIENDLY" or "BURN_MIGHT_FRIENDLY" => IsFaceUpNonStandbyUnit(c)
+                "MIGHT_FRIENDLY" or "BURN_MIGHT_FRIENDLY" or MightCounterRules.PutOnFriendly => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId,
                 "MIGHT_ATTACKERS" => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId
@@ -711,7 +712,8 @@ public sealed partial class CoreRuleEngine
         if (spec.Effect == DetachOriginDamageSourceEffect) return ResolveDetachOriginDamageSource(state, item, spec);
         if (spec.Effect == RuneDomainRevealEffect && context.RevealedRune is null) return ResolveRuneDomainReveal(state, item);
         if (spec.Modes is not null) throw new InvalidOperationException("Unconfirmed unit event mode.");
-        if (spec.Effect == MightCounterRules.PutOnSelf) return ResolveSelfMightCounters(state, item, spec.Amount);
+        if (spec.Effect is MightCounterRules.PutOnSelf or MightCounterRules.PutOnFriendly)
+            return ResolveMightCounters(state, item, spec);
         if (spec.Effect == UnitEventTurnPlayGrantEffect) return ResolveUnitEventTurnPlayGrant(state, item);
         if (IsFriendlyObservedUnitSpec(spec)) return ResolveObservedFriendlyUnit(state, item, spec);
         if (spec.Effect == ReadySelectedEventUnit) return ResolveSelectedEventUnitReady(state, item);

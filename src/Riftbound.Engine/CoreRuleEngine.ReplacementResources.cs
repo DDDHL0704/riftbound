@@ -203,6 +203,8 @@ public sealed partial class CoreRuleEngine
         ReplacementResourceAction action, List<GameEvent> events)
     {
         context = RuleChoiceResourceContext(context);
+        var frame = RuleChoices.Value!;
+        var firstDeath = frame.TurnDeaths?.Count ?? 0;
         var beforeMight = CapturePublicMightFrame(context, context.PlayerZones, context.CardObjects);
         var capture = BeginRuleChoiceResourceStep(context, player, action.Choice.Id);
         var intent = new PlayerIntent("replacement-resource", player, action.Command.CmdType);
@@ -222,9 +224,13 @@ public sealed partial class CoreRuleEngine
         if (!result.Accepted) throw new InvalidOperationException("Invalid generated resource choice: " + result.ErrorMessage);
         result = FinalizeTokenDepartures(context, result);
         result = CompleteRuleChoiceResourceEffects(context, result, capture?.ExhaustEventStart ?? 0, beforeMight);
+        if (frame.TurnDeaths is { } deaths && deaths.Count > firstDeath)
+        {
+            result = CommitTurnDeaths(context, result, deaths, firstDeath);
+            frame.ResourceDeathLedger = result.State.DeathLedger;
+        }
         Replace(zones, result.State.PlayerZones); Replace(cards, result.State.CardObjects); Replace(pools, result.State.RunePools);
         events.AddRange(result.Events);
-        var frame = RuleChoices.Value!;
         frame.NestedTriggers.AddRange(result.State.TriggerQueue.Where(t => !context.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)));
         frame.NestedDestroyedOwners.UnionWith(result.State.DestroyedUnitOwnerIdsThisTurn.Except(context.DestroyedUnitOwnerIdsThisTurn));
         CompleteRuleChoiceResourceStep(capture, result.State, result.Events);

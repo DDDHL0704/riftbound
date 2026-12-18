@@ -4516,6 +4516,14 @@ public static partial class MatchRecoveryValidator
             || state.DeathLedger.PermanentControllers.Distinct(StringComparer.Ordinal).Count() != state.DeathLedger.PermanentControllers.Count
             || state.DeathLedger.PermanentControllers.Count > 0 && state.DeathLedger.TurnNumber != state.TurnNumber) errors.Add("invalid death ledger");
         ValidateStartPhaseUnitDeathLedgerShape(state, errors);
+        if (state.DeathLedger?.Permanents is { } deaths && (deaths.Count == 0
+            || state.DeathLedger.TurnNumber != state.TurnNumber
+            || deaths.Any(d => d is null || d.OriginTick < 0 || d.OriginTick >= state.Tick || d.Ordinal < 0
+                || d.Permanent is null || string.IsNullOrWhiteSpace(d.Permanent.ObjectId) || d.Permanent.Generation < 0
+                || string.IsNullOrWhiteSpace(d.ControllerId) || !state.Seats.ContainsKey(d.ControllerId)
+                || !d.WasUnit && !d.WasEquipment)
+            || deaths.DistinctBy(d => (d.OriginTick, d.Ordinal)).Count() != deaths.Count))
+            errors.Add("invalid turn permanent death history");
         if (!CoreRuleEngine.ValidCurrentScheduledUnitEvents(state)) errors.Add("invalid pending scheduled unit events");
         foreach (var trigger in state.TriggerQueue)
             if (trigger.DeathObserver is null && IsUncapturedDeathObserver(trigger.EffectKind, trigger.TriggerId))
