@@ -20,7 +20,7 @@ public sealed partial class CoreRuleEngine
             JsonElement { ValueKind: JsonValueKind.String } json => json.GetString() ?? "",
             _ => ""
         };
-        if (Text(ev, "destinationZone") != "BATTLEFIELD") return false;
+        if (Text(ev, "destinationZone") != "BATTLEFIELD" || IsTokenCreation(ev)) return false;
         player = Text(ev, "playerId");
         battlefield = Text(ev, "battlefieldObjectId");
         if (battlefield.Length == 0) battlefield = Text(ev, "battlefieldId");
