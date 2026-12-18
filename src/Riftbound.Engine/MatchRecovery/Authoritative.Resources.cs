@@ -236,6 +236,15 @@ public static partial class MatchRecoveryValidator
         MatchState authoritativeState,
         List<string> errors)
     {
+        if (authoritativeState.UnitedOpening is { } opening
+            && (authoritativeState.Seats.Count != 2 || authoritativeState.Status != MatchStatuses.InProgress
+                || string.IsNullOrWhiteSpace(opening.BattlefieldId)
+                || BattlefieldTaskMarkers.ActiveSpellDuelBattlefieldId(authoritativeState) != opening.BattlefieldId
+                || !authoritativeState.SpellDuelState.IsActive
+                || opening.ControllerIds is null
+                || opening.ControllerIds.Any(id => string.IsNullOrWhiteSpace(id) || !authoritativeState.Seats.ContainsKey(id))
+                || opening.ControllerIds.Distinct(StringComparer.Ordinal).Count() != opening.ControllerIds.Count))
+            errors.Add("invalid United opening");
         if (authoritativeState.DuelChainFocus is { } suspended)
         {
             if (string.IsNullOrWhiteSpace(suspended.FocusPlayerId)
