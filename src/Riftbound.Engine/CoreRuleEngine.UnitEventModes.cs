@@ -6,8 +6,8 @@ public sealed partial class CoreRuleEngine
 {
     internal const string UnitEventModeWindow = "UNIT_EVENT_MODE_CONFIRMATION";
 
-    // Modes are fixed during trigger confirmation (CN403.2), before leading
-    // instruction costs and before any player receives response priority.
+    // Ningbo Q5, CN 403.2 / 383.3.b: selecting a mode does not turn its
+    // instruction cost into a leading cost of the whole trigger.
     private static UnitEventAbilitySpec? SelectedUnitEventSpec(UnitEventContext context)
     {
         var spec = UnitEventSpecForContext(context);
@@ -24,8 +24,7 @@ public sealed partial class CoreRuleEngine
         if (context.Mode is null) return spec;
         if (spec?.Modes?.SingleOrDefault(m => m.Id == context.Mode) is not { } mode) return null;
         return spec with { Effect = mode.Effect, Amount = mode.Amount, Modes = null, Optional = false,
-            LeadingPowerCost = mode.LeadingPowerCost, LeadingPowerTrait = mode.LeadingPowerTrait,
-            LeadingManaCost = mode.LeadingManaCost, CreatedTokenFactoryCardNo = mode.CreatedTokenFactoryCardNo,
+            CreatedTokenFactoryCardNo = mode.CreatedTokenFactoryCardNo,
             ConsumesSourceBoonDuringResolution = mode.ConsumesSourceBoonDuringResolution,
             OtherEnemyDamageAmount = mode.OtherEnemyDamageAmount };
     }

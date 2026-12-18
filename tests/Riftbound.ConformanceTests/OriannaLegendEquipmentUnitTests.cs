@@ -12,7 +12,7 @@ public sealed class OriannaLegendEquipmentUnitTests
 {
     private const string RetiredActivation = "LEGEND_PAY_1_EXHAUST_TURN_EQUIPMENT_INTO_UNIT";
 
-    private static MatchState Position(string legendNo = "RAD·145/167")
+    internal static MatchState Position(string legendNo = "RAD·145/167")
     {
         var state = Put(Create(), "GEAR", "SFD·022/221", "P1", "BASE");
         state = Put(state, "SECOND", "SFD·033/221", "P1", "BASE");
@@ -28,7 +28,7 @@ public sealed class OriannaLegendEquipmentUnitTests
             ObjectLocations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations) { ["LEGEND"] = new("P1", "LEGEND") } };
     }
 
-    private static async Task BeginMain(Driver game)
+    internal static async Task BeginMain(Driver game)
     {
         await game.Act("P2", new EndTurnCommand());
         Assert.Equal(MatchPhases.Main, game.State.Phase);
@@ -36,7 +36,7 @@ public sealed class OriannaLegendEquipmentUnitTests
         Assert.NotNull(game.State.PendingCardChoice);
     }
 
-    private static async Task Select(Driver game, string target)
+    internal static async Task Select(Driver game, string target)
     {
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
@@ -45,7 +45,7 @@ public sealed class OriannaLegendEquipmentUnitTests
         Assert.Equal(0, payment.PowerCost);
     }
 
-    private static async Task Pay(Driver game)
+    internal static async Task Pay(Driver game)
     {
         await game.TapRunes("P1", ["RUNE-0"]);
         var payment = game.State.PendingPayment!;
@@ -69,7 +69,7 @@ public sealed class OriannaLegendEquipmentUnitTests
         ArmamentMightTests.PublicRecovery(game.State);
     }
 
-    private static async Task NextOwnMain(Driver game)
+    internal static async Task NextOwnMain(Driver game)
     {
         await game.Act("P1", new EndTurnCommand());
         Assert.DoesNotContain(game.State.StackItems, item => item.UnitEvent?.Timing == "MAIN");

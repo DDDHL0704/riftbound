@@ -32,7 +32,7 @@ public static class UnitEventTimings
     public const string FriendlyUnitTargeted = "FRIENDLY_UNIT_TARGETED";
 }
 public sealed record UnitEventModeSpec(string Id, string Label, string Effect, int Amount = 0,
-    int LeadingPowerCost = 0, string? LeadingPowerTrait = null, int LeadingManaCost = 0,
+    int InstructionPowerCost = 0, string? InstructionPowerTrait = null,
     string? CreatedTokenFactoryCardNo = null, bool ConsumesSourceBoonDuringResolution = false,
     string? RequiredRevealedRuneTrait = null, int OtherEnemyDamageAmount = 0);
 public sealed record EmpowerInteractionSpec(string Timing, string Effect, int MinimumRunes = 0,
@@ -10227,7 +10227,7 @@ public static class CardBehaviorRegistry
                 new("CREATE_GOLD", "打出一个休眠的金币装备指示物", "CREATE_EQUIPMENT_TOKEN", 1,
                     CreatedTokenFactoryCardNo: "UNL·T05"),
                 new("PAY_DRAW", "支付 1 紫色符能，以此抽一张牌", "DRAW", 1,
-                    LeadingPowerCost: 1, LeadingPowerTrait: "purple") ])),
+                    InstructionPowerCost: 1, InstructionPowerTrait: RuneTrait.Purple) ])),
         new("RAD·053/167", "翼之神谕者", 2, "EXHAUST_INSIGHT_UNIT", 0, 0,
             PlaysSourceToBaseAsUnit: true, SourceUnitPower: 2, SourceUnitTags: "鸟类",
             UnitEventAbility: new("BECAME_EXHAUSTED", "INSIGHT", 1)),

@@ -1144,8 +1144,8 @@
       "text": "当我变为休眠状态时，选择一个效果 —",
       "scope": "当我变为休眠状态时，选择一个效果 —",
       "status": "route",
-      "reason": "实际从活跃变为休眠时赚得一次独立模式技能，确认创建休眠金币或可选支付1紫符能抽1；先确认模式和费用再提供响应，入场即休眠不算变为休眠，来源离场不取消已确认指示",
-      "rules": "核心383 状态转变触发、355.3 模式与405 费用；RAD·105 官方中文牌面",
+      "reason": "由活跃变为休眠时触发，确认时选择休眠金币或付费抽牌。双方响应后，抽牌模式在结算时支付 1 紫色符能。休眠进场不触发，来源离场不取消已选效果。",
+      "rules": "宁波站第 5 问，核心规则 403.2、383.3.b、204.3.a、740.4.a.2.a，RAD·105 官方中文牌面",
       "runtime": {
         "unitEventAbility": {
           "timing": "BECAME_EXHAUSTED",
@@ -1161,8 +1161,8 @@
               "id": "PAY_DRAW",
               "effect": "DRAW",
               "amount": 1,
-              "leadingPowerCost": 1,
-              "leadingPowerTrait": "purple"
+              "instructionPowerCost": 1,
+              "instructionPowerTrait": "purple"
             }
           ]
         }
@@ -1179,15 +1179,30 @@
           "contains": [
             "if (NeedsUnitEventMode(item)) return PrepareUnitEventMode(result, item);"
           ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.InstructionPowerPayment.cs",
+          "member": "ResolvePaidMode",
+          "contains": [
+            "ChooseWithInstructionResources(",
+            "PaymentCostRules.TryCommitPayment(",
+            "ResolveUnitEventInstruction(current with { RunePools = paid.RunePools }, item)"
+          ]
         }
       ],
       "tests": [
         {
+          "path": "tests/Riftbound.ConformanceTests/PostEventRulingTests.cs",
+          "methods": [
+            "Ningbo5InventorConfirmsOnlyTheModeAndPaysWhenResolving"
+          ]
+        },
+        {
           "path": "tests/Riftbound.ConformanceTests/RadResourceObserverUnitTests.cs",
           "methods": [
-            "InventorChoosesAModeAndPaysBeforeResponsesButResolvesItsEffectAfterResponses",
+            "InventorChoosesAModeBeforeResponsesAndPaysForTheDrawDuringResolution",
             "InventorDrawRequiresItsOwnTraitOrWildcardPowerAndRejectedPaymentsChangeNothing",
-            "InventorLeavingDuringResponseKeepsTheConfirmedModeAndPaidCost",
+            "InventorLeavingDuringResponseKeepsTheConfirmedModeAndStillOffersPayment",
             "InventorHastePaysThePrintedOptionalCostAndNeitherEntryStateCountsAsExhausting"
           ]
         }
@@ -1200,8 +1215,8 @@
       "text": "- 打出一个休眠的“金币”装备指示物。（其具有“{{反应>}} 摧毁此牌，{{T}}：{{获得}}{{A}}。”）",
       "scope": "当我变为休眠状态时，选择一个效果 —",
       "status": "route",
-      "reason": "实际从活跃变为休眠时赚得一次独立模式技能，确认创建休眠金币或可选支付1紫符能抽1；先确认模式和费用再提供响应，入场即休眠不算变为休眠，来源离场不取消已确认指示",
-      "rules": "核心383 状态转变触发、355.3 模式与405 费用；RAD·105 官方中文牌面",
+      "reason": "由活跃变为休眠时触发，确认时选择休眠金币或付费抽牌。双方响应后，抽牌模式在结算时支付 1 紫色符能。休眠进场不触发，来源离场不取消已选效果。",
+      "rules": "宁波站第 5 问，核心规则 403.2、383.3.b、204.3.a、740.4.a.2.a，RAD·105 官方中文牌面",
       "runtime": {
         "unitEventAbility": {
           "timing": "BECAME_EXHAUSTED",
@@ -1217,8 +1232,8 @@
               "id": "PAY_DRAW",
               "effect": "DRAW",
               "amount": 1,
-              "leadingPowerCost": 1,
-              "leadingPowerTrait": "purple"
+              "instructionPowerCost": 1,
+              "instructionPowerTrait": "purple"
             }
           ]
         }
@@ -1235,15 +1250,30 @@
           "contains": [
             "if (NeedsUnitEventMode(item)) return PrepareUnitEventMode(result, item);"
           ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.InstructionPowerPayment.cs",
+          "member": "ResolvePaidMode",
+          "contains": [
+            "ChooseWithInstructionResources(",
+            "PaymentCostRules.TryCommitPayment(",
+            "ResolveUnitEventInstruction(current with { RunePools = paid.RunePools }, item)"
+          ]
         }
       ],
       "tests": [
         {
+          "path": "tests/Riftbound.ConformanceTests/PostEventRulingTests.cs",
+          "methods": [
+            "Ningbo5InventorConfirmsOnlyTheModeAndPaysWhenResolving"
+          ]
+        },
+        {
           "path": "tests/Riftbound.ConformanceTests/RadResourceObserverUnitTests.cs",
           "methods": [
-            "InventorChoosesAModeAndPaysBeforeResponsesButResolvesItsEffectAfterResponses",
+            "InventorChoosesAModeBeforeResponsesAndPaysForTheDrawDuringResolution",
             "InventorDrawRequiresItsOwnTraitOrWildcardPowerAndRejectedPaymentsChangeNothing",
-            "InventorLeavingDuringResponseKeepsTheConfirmedModeAndPaidCost",
+            "InventorLeavingDuringResponseKeepsTheConfirmedModeAndStillOffersPayment",
             "InventorHastePaysThePrintedOptionalCostAndNeitherEntryStateCountsAsExhausting"
           ]
         }
@@ -1256,8 +1286,8 @@
       "text": "- 支付{{C}}，以此抽一张牌。",
       "scope": "当我变为休眠状态时，选择一个效果 —",
       "status": "route",
-      "reason": "实际从活跃变为休眠时赚得一次独立模式技能，确认创建休眠金币或可选支付1紫符能抽1；先确认模式和费用再提供响应，入场即休眠不算变为休眠，来源离场不取消已确认指示",
-      "rules": "核心383 状态转变触发、355.3 模式与405 费用；RAD·105 官方中文牌面",
+      "reason": "由活跃变为休眠时触发，确认时选择休眠金币或付费抽牌。双方响应后，抽牌模式在结算时支付 1 紫色符能。休眠进场不触发，来源离场不取消已选效果。",
+      "rules": "宁波站第 5 问，核心规则 403.2、383.3.b、204.3.a、740.4.a.2.a，RAD·105 官方中文牌面",
       "runtime": {
         "unitEventAbility": {
           "timing": "BECAME_EXHAUSTED",
@@ -1273,8 +1303,8 @@
               "id": "PAY_DRAW",
               "effect": "DRAW",
               "amount": 1,
-              "leadingPowerCost": 1,
-              "leadingPowerTrait": "purple"
+              "instructionPowerCost": 1,
+              "instructionPowerTrait": "purple"
             }
           ]
         }
@@ -1291,15 +1321,30 @@
           "contains": [
             "if (NeedsUnitEventMode(item)) return PrepareUnitEventMode(result, item);"
           ]
+        },
+        {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.InstructionPowerPayment.cs",
+          "member": "ResolvePaidMode",
+          "contains": [
+            "ChooseWithInstructionResources(",
+            "PaymentCostRules.TryCommitPayment(",
+            "ResolveUnitEventInstruction(current with { RunePools = paid.RunePools }, item)"
+          ]
         }
       ],
       "tests": [
         {
+          "path": "tests/Riftbound.ConformanceTests/PostEventRulingTests.cs",
+          "methods": [
+            "Ningbo5InventorConfirmsOnlyTheModeAndPaysWhenResolving"
+          ]
+        },
+        {
           "path": "tests/Riftbound.ConformanceTests/RadResourceObserverUnitTests.cs",
           "methods": [
-            "InventorChoosesAModeAndPaysBeforeResponsesButResolvesItsEffectAfterResponses",
+            "InventorChoosesAModeBeforeResponsesAndPaysForTheDrawDuringResolution",
             "InventorDrawRequiresItsOwnTraitOrWildcardPowerAndRejectedPaymentsChangeNothing",
-            "InventorLeavingDuringResponseKeepsTheConfirmedModeAndPaidCost",
+            "InventorLeavingDuringResponseKeepsTheConfirmedModeAndStillOffersPayment",
             "InventorHastePaysThePrintedOptionalCostAndNeitherEntryStateCountsAsExhausting"
           ]
         }
