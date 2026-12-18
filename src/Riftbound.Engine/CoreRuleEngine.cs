@@ -4953,9 +4953,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return ResolveImmediateResourceSkill(state, intent, command, ability);
         }
 
-        if (P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId))
+        if (P4ActivatedAbilityCatalog.IsSelfDestroyingTokenResource(ability.AbilityId))
         {
-            return ResolveGoldTokenResourceSkill(state, intent, command, ability);
+            return ResolveTokenResourceSkill(state, intent, command, ability);
         }
 
         if (string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.XerathDamageAbilityId, StringComparison.Ordinal))
