@@ -235,6 +235,7 @@ public sealed class SealedDeckValidationTests
         var token = catalog.Cards.First(OfficialRuleDomainBehaviorCatalog.IsTokenCard);
         Invalid(Validate(catalog, Deck() with { MainDeck = Deck(24).MainDeck.Append(token.CardNo).ToArray() }), "不能使用指示物");
         Invalid(Validate(catalog, Deck() with { MainDeck = Deck(24).MainDeck.Append("unknown").ToArray() }), "未知牌号");
+        Invalid(Validate(catalog, Deck() with { MainDeck = Deck(24).MainDeck.Append("LGC·041/239").ToArray() }), "未知牌号");
         Invalid(Validate(catalog, Deck() with { LegendCardNo = Common }), "必须指向一张传奇");
         Invalid(Validate(catalog, Deck() with { ChampionCardNo = Common }), "必须指向一张英雄单位");
         Invalid(Validate(catalog, Deck() with { Battlefields = [Common, Blank, Blank] }), "必须是战场牌");
