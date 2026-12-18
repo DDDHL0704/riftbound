@@ -1,0 +1,592 @@
+SFD-206/221  Riposte
+[Reaction] (Play any time, even before spells and abilities resolve.) Choose a friendly unit and a spell. Counter that spell and give that unit +:rb_might: equal to that spell's Energy cost this turn.
+
+UNL-214/219  Ripper's Bay
+When a unit here is returned to a player's hand, that player may pay :rb_energy_1: to channel 1 rune exhausted.
+
+RAD-058/167  Riptide Mage
+[Accelerate] (You may pay :rb_energy_1::rb_rune_mind: as an additional cost to have me enter ready.) When you play me, give an enemy unit -3 :rb_might: this turn.
+
+OGN-092/298  Riptide Rex
+When you play me, deal 6 to an enemy unit at a battlefield.
+
+VEN-163/166  Risen Altar
+[Empower] costs of your units here cost :rb_energy_1: or :rb_rune_rainbow: less.
+
+RAD-114/167  Riven
+When another friendly unit becomes exhausted, give me +1 :rb_might: this turn. Exhaust a friendly unit: Ready a unit. Use this ability only once each turn.
+
+RAD-114a/167  Riven
+When another friendly unit is exhausted, give me +1 :rb_might: this turn. Exhaust a friendly unit: Ready a unit. Use this ability only once each turn.
+
+RAD-043a/167  Riven
+When I become exhausted, choose one that hasn't been chosen this turn — [Buff] me. Spend my buff to [Stun] an enemy unit. Spend my buff to ready me.
+
+RAD-043/167  Riven
+When I become exhausted, choose one that hasn't been chosen this turn — [Buff] me. (Give me a +1 :rb_might: buff if I don't have one.) Spend my buff to [Stun] an enemy unit. (It doesn't deal combat damage this turn.) Spend my buff to ready me.
+
+VEN-041/166  Riven
+[Weaponmaster] (When you play me, you may [Equip] one of your Equipment to me for :rb_rune_rainbow: less, even if it's already attached.) When I attack, choose an enemy unit here. Deal 2 to it for each Equipment attached to me.
+
+VEN-171/166  Riven
+[Weaponmaster] When I attack, choose an enemy unit here. Deal 2 to it for each Equipment attached to me.
+
+SFD-077/221  Rocket Barrage
+[Repeat] :rb_energy_4::rb_rune_mind: (You may pay the additional cost to repeat this spell's effect, and may make different choices.) Choose one — Deal 4 to a unit in a base. Kill a gear.
+
+SFD-216/221  Rockfall Path
+Units can't be played here.
+
+VEN-139/166  Rogue Assassin
+[Empower] :rb_energy_3::rb_rune_rainbow: (:rb_energy_3::rb_rune_rainbow:: Empower this. Use only if not Empowered.) [Action][>] :rb_exhaust:: If it's your turn, move a friendly unit in a showdown to base and if I'm [Empowered], ready it.
+
+VEN-189/166  Rogue Assassin
+[Empower] :rb_energy_3::rb_rune_rainbow: [Action][>] :rb_exhaust:: If it's your turn, move a friendly unit in a showdown to base and if I'm [Empowered], ready it.
+
+VEN-189*/166  Rogue Assassin
+[Empower] :rb_energy_3::rb_rune_rainbow: [Action][>] :rb_exhaust:: If it's your turn, move a friendly unit in a showdown to base and if I'm [Empowered], ready it.
+
+RAD-127/167  Rousing Display
+[Show Off] a card with Energy cost :rb_energy_7: or more. (As you play this, you may reveal such a card from hand or pick a friendly one.) Play two 1 :rb_might: Recruit unit tokens to your base. If you showed off, play four to your base instead.
+
+SFD-039/221  Royal Entourage
+When you play me, ready or exhaust a legend.
+
+SFD-157/221  Royal Guard
+When you play me, play a 2 :rb_might: Sand Soldier unit token here.
+
+SFD-105/221  Ruin Runner
+I can't be chosen by enemy spells and abilities.
+
+RAD-166/167  Ruined Monastery
+When you conquer here, you may discard 1 and channel 1 rune exhausted.
+
+UNL-067/219  Ruined Rex
+[Deathknell][>] Deal 4 to an enemy unit. (When I die, get the effect.)
+
+SFD-026/221  Rumble
+Your Mechs each have [Assault]. (+1 :rb_might: while we're attackers.) When I conquer, you may recycle another friendly unit to play a Mech from your trash. Reduce its Energy cost by the Might of the unit you recycled.
+
+SFD-026a/221  Rumble
+Your Mechs each have [Assault]. (+1 :rb_might: while we're attackers.) When I conquer, you may recycle another friendly unit to play a Mech from your trash. Reduce its Energy cost by the Might of the unit you recycled.
+
+SFD-089a/221  Rumble
+Your Mechs have +1 :rb_might: (including me). When I hold, play a 3 :rb_might: Mech unit token to your base.
+
+SFD-089/221  Rumble
+Your Mechs have +1 :rb_might: (including me). When I hold, play a 3 :rb_might: Mech unit token to your base.
+
+OGN-050/298  Rune Prison
+[Action] (Play on your turn or in showdowns.) Stun a unit. (It doesn't deal combat damage this turn.)
+
+RAD-012/167  Runeblade Anvil
+When you play this or when this leaves the board, banish the top card of your Main Deck. Until your next Ending Phase, you may play that card. (You still pay its costs.) :rb_energy_2::rb_rune_fury:, :rb_exhaust:: Kill this.
+
+VEN-008/166  Ruthless Strike
+[Action] (Play on your turn or in showdowns.) As an additional cost to play this, you may discard 1. Deal 3 to a unit at a battlefield. If you paid the additional cost, deal 5 to it instead.
+
+OGN-156/298  Sabotage
+Choose an opponent. They reveal their hand. Choose a non-unit card from it, and recycle that card.
+
+VEN-129/166  Sacred Protector
+I don't deal combat damage unless I'm at a battlefield with exactly one other unit you control.
+
+SFD-172/221  Sacred Shears
+[Equip] :rb_rune_order: (:rb_rune_order:: Attach this to a unit you control.)
+
+UNL-173/219  Sacrifice
+[Reaction] (Play any time, even before spells and abilities resolve.) As an additional cost to play this, kill a friendly [Mighty] unit. (A unit is Mighty while it has 5+ :rb_might:.) Draw 2 and channel 1 rune exhausted.
+
+UNL-164/219  Safety Inspector
+You may spend 3 XP as an additional cost to play me. When you play me, each player must kill one of their units. If you paid my additional cost, you don't kill a unit this way.
+
+OGN-174/298  Sai Scout
+[Vision] (When you play me, look at the top card of your Main Deck. You may recycle it.) You may play me to an open battlefield.
+
+OGN-224/298  Salvage
+[Action] (Play on your turn or in showdowns.) You may kill a gear. Draw 1.
+
+VEN-035/166  Sanction
+[Reaction] (Play any time, even before spells and abilities resolve.) Choose one — Empower a unit. Disempower it at end of turn. Disempower a unit that's [Empowered]. Empower it at end of turn.
+
+RAD-030/167  Sanctum Conservator
+When you play a card with Energy cost :rb_energy_7: or more, ready me.
+
+SFD-158/221  Sandshifter
+When you play me, kill an enemy unit with 3 :rb_might: or less.
+
+VEN-036/166  Sandstone Chimera
+While I'm at a battlefield, players only channel 1 rune at the start of their Channel Phase.
+
+VEN-164/166  Sandswept Tomb
+Each spell that chooses one or more units here that are friendly to it costs :rb_rune_rainbow: less.
+
+RAD-096/167  Satchel Charge
+[Action] (Play on your turn or in showdowns.) Move a friendly unit, then play a Bomb gear token to a battlefield. (It has [Deploy]. When it dies, deal 2 to an enemy there and kill your other Bombs there.)
+
+UNL-016/219  Scorchclaw
+[Hunt 2] (When I conquer or hold, gain 2 XP.) [Level 3][>] I have +1 :rb_might: and enter ready. (While you have 3+ XP, get the effect.)
+
+RAD-006/167  Scorched Earth
+[Action] (Play on your turn or in showdowns.) Deal 5 damage split among units at a single battlefield.
+
+UNL-197/219  Scorn of the Moon
+[Reaction][>] :rb_exhaust:: [Add] :rb_energy_1:. Spend this Energy only during showdowns. (Abilities that add resources can't be reacted to.)
+
+UNL-234*/219  Scorn of the Moon
+[Reaction][>] :rb_exhaust:: [Add] :rb_energy_1:. Spend this Energy only during showdowns.
+
+UNL-234/219  Scorn of the Moon
+[Reaction][>] :rb_exhaust:: [Add] :rb_energy_1:. Spend this Energy only during showdowns.
+
+OGN-182/298  Scrapheap
+When this is played, discarded, or killed, draw 1.
+
+OGN-020/298  Scrapyard Champion
+[Legion] — When you play me, discard 2, then draw 2. (Get the effect if you've played another card this turn.)
+
+RAD-064/167  Scrutinizing Scope
+:rb_energy_1:, :rb_exhaust:: Choose an opponent. They guess a card type. Reveal the top card of your Main Deck. If it has that type, recycle it. Otherwise, draw it. (Unit, gear, and spell are types.)
+
+UNL-157/219  Scrutinizing Sergeant
+When you play me, gain 1 XP for each friendly unit.
+
+UNL-136/219  Scryer's Bloom
+This enters exhausted. Kill this, :rb_energy_1:, :rb_exhaust:: [Predict 2], then draw 1. Gain 1 XP. (To Predict 2, look at the top two cards of your Main Deck. Recycle any of them and put the rest back in any order.)
+
+UNL-053/219  Scuttle Crab
+(Units with 0 :rb_might: can conquer and hold.) When you play me, draw 1. [Deathknell][>] Choose an opponent. They reveal their hand. You can look at their facedown cards this turn. Gain 1 XP. (When I die, get the effects.)
+
+SFD-098/221  Sea Monkey
+You may pay :rb_energy_1: as an additional cost to play me. When you play me, if you paid the additional cost, buff me. (Give me a +1 :rb_might: buff if I don't already have one.)
+
+OGN-204/298  Seal of Discord
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_chaos:. (Abilities that add resources can't be reacted to.)
+
+SFD-234/221  Seal of Discord
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_chaos:. (Abilities that add resources can't be reacted to.)
+
+OGN-081/298  Seal of Focus
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_calm:. (Abilities that add resources can't be reacted to.)
+
+SFD-226/221  Seal of Focus
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_calm:. (Abilities that add resources can't be reacted to.)
+
+OGN-120/298  Seal of Insight
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_mind:. (Abilities that add resources can't be reacted to.)
+
+SFD-229/221  Seal of Insight
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_mind:. (Abilities that add resources can't be reacted to.)
+
+OGN-040/298  Seal of Rage
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_fury:. (Abilities that add resources can't be reacted to.)
+
+SFD-222/221  Seal of Rage
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_fury:. (Abilities that add resources can't be reacted to.)
+
+OGN-163/298  Seal of Strength
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_body:. (Abilities that add resources can't be reacted to.)
+
+SFD-231/221  Seal of Strength
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_body:. (Abilities that add resources can't be reacted to.)
+
+OGN-245/298  Seal of Unity
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_order:. (Abilities that add resources can't be reacted to.)
+
+SFD-238/221  Seal of Unity
+:rb_exhaust:: [Reaction] — [Add] :rb_rune_order:. (Abilities that add resources can't be reacted to.)
+
+SFD-217/221  Seat of Power
+When you conquer here, draw 1 for each other battlefield you or allies control.
+
+SFD-008/221  Sentinel Adept
+[Weaponmaster] (When you play me, you may [Equip] one of your Equipment to me for :rb_rune_rainbow: less, even if it's already attached.)
+
+RAD-092/167  Seraphic Wyvern
+If you would channel runes, channel that many runes plus 1 exhausted rune instead.
+
+RAD-065a/167  Seraphine
+[Disarm 2] Once each turn, when you exhaust three or more friendly units at the same time, you may draw 1.
+
+RAD-138/167  Seraphine
+When you play me or when I become exhausted, play a 1 :rb_might: Recruit unit token to your base. I have +1 :rb_might: for each other exhausted unit you control.
+
+RAD-SP5/005  Seraphine
+When you play me or when I become exhausted, play a 1 :rb_might: Recruit unit token to your base. I have +1 :rb_might: for each other exhausted unit you control.
+
+RAD-065/167  Seraphine
+[Disarm 2] (When I attack, give an enemy unit here -2 :rb_might: this turn.) Once each turn, when you exhaust three or more friendly units at the same time, you may draw 1.
+
+RAD-138a/167  Seraphine
+When you play me or when I become exhausted, play a 1 :rb_might: Recruit unit token to your base. I have +1 :rb_might: for each other exhausted unit you control.
+
+VEN-030/166  Serene Ascetic
+[Empower] :rb_energy_3: (:rb_energy_3:: Empower me. Use only if not Empowered.) [Empowered][>] I have [Deflect] and [Shield 3]. (Opponents must pay :rb_rune_rainbow: to choose me with a spell or ability.+3 :rb_might: while I'm a defender.)
+
+SFD-009/221  Serrated Dirk
+[Equip] :rb_rune_fury: (:rb_rune_fury:: Attach this to a unit you control.)
+
+OGN-164/298  Sett
+When I'm played and when I conquer, buff me. (If I don't have a buff, I get a +1 :rb_might: buff.) Spend my buff: Give me +4 :rb_might: this turn.
+
+OGN-164a/298  Sett
+When I'm played and when I conquer, buff me. (If I don't have a buff, I get a +1 :rb_might: buff.) Spend my buff: Give me +4 :rb_might: this turn.
+
+OGN-240a/298  Sett
+[Tank] (I must be assigned combat damage first.) I get +1 :rb_might: for each buffed friendly unit at my battlefield.
+
+OGN-240/298  Sett
+[Tank] (I must be assigned combat damage first.) I get +1 :rb_might: for each buffed friendly unit at my battlefield.
+
+RAD-183/167  Sett
+[Tank] I get +1 :rb_might: for each buffed friendly unit at my battlefield.
+
+SFD-232*/221  Sett
+When I'm played and when I conquer, buff me. (If I don't have a buff, I get a +1 :rb_might: buff.) Spend my buff: Give me +4 :rb_might: this turn.
+
+SFD-232/221  Sett
+When I'm played and when I conquer, buff me. (If I don't have a buff, I get a +1 :rb_might: buff.) Spend my buff: Give me +4 :rb_might: this turn.
+
+VEN-SP4/006  Sett
+When you play me or when I conquer, buff me. Spend my buff: Give me +4 :rb_might: this turn.
+
+UNL-194/219  Shadow
+If you play me to a battlefield, I enter ready. [Action][>] :rb_energy_1::rb_rune_rainbow:, :rb_exhaust:: [Stun] an enemy unit attacking here. (It doesn't deal combat damage this turn.)
+
+VEN-013/166  Shadow Assassin
+I enter ready if you have a card with my name in your trash.
+
+VEN-148/166  Shadow Dash
+Move an enemy unit to a battlefield where you have units. If you have exactly two units there, they each get +1 :rb_might: this turn. [Flow] :rb_energy_5::rb_rune_rainbow::rb_rune_rainbow: (You may play this from your trash for its Flow cost. Then banish it.)
+
+VEN-014/166  Shadow Fiend
+[Empower] :rb_energy_2::rb_rune_fury: (:rb_energy_2::rb_rune_fury:: Empower me. Use only if not Empowered.) [Empowered][>] I have [Assault 3]. (+3 :rb_might: while I'm an attacker.)
+
+VEN-095/166  Shadow Order Disciple
+When I move, you may [Burn 1] to give me +1 :rb_might: this turn. (To Burn 1, put the top card of your Main Deck into your trash.)
+
+VEN-165/166  Shadow Temple
+When you hold here, [Burn 3]. (Put the top 3 cards of your Main Deck into your trash.)
+
+UNL-037/219  Shadow Watcher
+If a friendly unit died during your Beginning Phase this turn, I enter ready.
+
+UNL-165/219  Shadow's Call
+Choose a friendly unit without [Temporary]. Give it [Temporary]. Draw 2. (Kill it at the start of its controller's Beginning Phase, before scoring.)
+
+VEN-096/166  Shadowblade Lurker
+I cost :rb_energy_2: less for each card with my name in your trash.
+
+VEN-103/166  Shadows of the Past
+Return up to 2 units from trashes to their owners' hands.
+
+VEN-137/166  Shady Spectacles
+[Equip] :rb_energy_1::rb_rune_order: (:rb_energy_1::rb_rune_order:: Attach this to a unit you control.) As this is attached to a unit, choose another friendly unit. The equipped unit becomes a copy of that unit for as long as this is attached to it.
+
+OGN-033/298  Shakedown
+[Reaction] (Play any time, even before spells and abilities resolve.) Choose an enemy unit. Deal 6 to it unless its controller has you draw 2.
+
+UNL-174/219  Shard of Undoing
+The first time a friendly unit dies during your Beginning Phase each turn, each opponent must kill one of their units.
+
+UNL-006/219  Sharkling
+[Accelerate] (You may pay :rb_energy_1::rb_rune_fury: as an additional cost to have me enter ready.) [Assault 4] (+4 :rb_might: while I'm an attacker.)
+
+OGN-241/298  Shen
+[Reaction] (Play any time, even before spells and abilities resolve, including to a battlefield you control.) [Shield 2] (+2 :rb_might: while I'm a defender.) [Tank] (I must be assigned combat damage first.)
+
+VEN-138a/166  Shen
+[Shield] When I hold, if there is exactly one other unit you control here, you score 1 point.
+
+VEN-170/166  Shen
+When I hold, if there is exactly one other unit you control here, draw 1.
+
+VEN-138/166  Shen
+[Shield] (+1 :rb_might: while I'm a defender.) When I hold, if there is exactly one other unit you control here, you score 1 point.
+
+VEN-042a/166  Shen
+When I hold, if there is exactly one other unit you control here, draw 1.
+
+VEN-042/166  Shen
+When I hold, if there is exactly one other unit you control here, draw 1.
+
+UNL-158/219  Shepherd's Heirloom
+When you play this, gain 1 XP. [Equip] — Spend 1 XP (Pay the cost: Attach this to a unit you control.)
+
+RAD-014/167  Shimmering Swimmer
+You may kill a friendly unit or gear as an additional cost to play me. When you play me, if you paid the additional cost, deal 2 to a unit.
+
+OGN-175/298  Shipyard Skulker
+
+VEN-059/166  Shock Blast
+[Action] (Play on your turn or in showdowns.) This costs :rb_energy_2: less if you control something that's [Empowered]. Deal 4 to a unit at a battlefield.
+
+SFD-106/221  Show of Strength
+[Reaction] (Play any time, even before spells and abilities resolve.) Draw 1 for each of your [Mighty] units. (A unit is Mighty while it has 5+ :rb_might:.)
+
+OGN-270/298  Showstopper
+Buff a friendly unit in your base, then move it to a battlefield. (If it doesn't have a buff, it gets a +1 :rb_might: buff.)
+
+SFD-192/221  Shurelya's Requiem
+[Unique] (Your deck can have only 1 card with this name.) [Equip] :rb_rune_rainbow: (:rb_rune_rainbow:: Attach this to a unit you control.) When you play this, ready your units.
+
+VEN-140/166  Shuriken Flip
+Deal 2 to up to one enemy unit at a battlefield, then move a friendly unit. [Flow] :rb_energy_3::rb_rune_rainbow: (You may play this from your trash for its Flow cost. Then banish it.)
+
+OGN-287/298  Sigil of the Storm
+When you conquer here, recycle one of your runes.
+
+SFD-047/221  Simian Ancestor
+When you buff me, ready me.
+
+OGN-105/298  Singularity
+Deal 6 to each of up to two units.
+
+UNL-137/219  Sinister Poro
+When I attack, you may pay :rb_energy_1: to move an enemy unit here to its base.
+
+OGN-266/298  Siphon Power
+[Reaction] (Play any time, even before spells and abilities resolve.) Choose a battlefield. Give friendly units there +1 :rb_might: this turn and enemy units there -1 :rb_might: this turn, to a minimum of 1 :rb_might:.
+
+VEN-146/166  Siphoning Strike
+Deal 4 to a unit at a battlefield. If you control 7 or more runes, deal 7 to it instead. When it dies this turn, channel 1 rune exhausted.
+
+RAD-097/167  Siren of the Shallows
+[Disarm] (When I attack, give an enemy unit here -1 :rb_might: this turn.) [Ganking] (I can move from battlefield to battlefield.)
+
+RAD-098/167  Siren's Song
+[Reaction] (Play any time, even before spells and abilities resolve.) Move an enemy unit that moved this turn.
+
+SFD-120a/221  Sivir
+[Deflect 2] (Opponents must pay :rb_rune_rainbow::rb_rune_rainbow: to choose me with a spell or Ability.) When I conquer after an attack, if you assigned 5 or more excess damage to enemy units, you may deal that much to an enemy unit.
+
+SFD-120/221  Sivir
+[Deflect 2] (Opponents must pay :rb_rune_rainbow::rb_rune_rainbow: to choose me with a spell or Ability.) When I conquer after an attack, if you assigned 5 or more excess damage to enemy units, you may deal that much to an enemy unit.
+
+SFD-143/221  Sivir
+[Accelerate] (You may pay :rb_energy_1::rb_rune_chaos: as an additional cost to have me enter ready.) If you've spent at least :rb_rune_rainbow::rb_rune_rainbow: this turn, I have +2 :rb_might: and [Ganking]. (I can move from battlefield to battlefield.)
+
+SFD-143a/221  Sivir
+[Accelerate] (You may pay :rb_energy_1::rb_rune_chaos: as an additional cost to have me enter ready.) If you've spent at least :rb_rune_rainbow::rb_rune_rainbow: this turn, I have +2 :rb_might: and [Ganking]. (I can move from battlefield to battlefield.)
+
+VEN-060/166  Sky Cruiser
+Discard a gear, :rb_energy_1:, :rb_exhaust:: Deal 4 to a unit at a battlefield.
+
+OGN-014/298  Sky Splitter
+[Action] (Play on your turn or in showdowns.) This spell's Energy cost is reduced by the highest Might among units you control. Deal 5 to a unit at a battlefield.
+
+SFD-030/221  Skyfall of Areion
+[Equip] :rb_energy_1::rb_rune_fury: (:rb_energy_1::rb_rune_fury:: Attach this to a unit you control.)
+
+RAD-075/167  Skystrike Squadron
+You may return a friendly gear to its owner's hand as an additional cost to play me. If you do, I cost :rb_energy_2: less. [Deflect] (Opponents must pay :rb_rune_rainbow: to choose me with a spell or ability.)
+
+UNL-038/219  Skyward Strike
+Move an enemy unit. [Level 6][>] [Stun] an enemy unit. (While you have 6+ XP, get the effect. A stunned unit doesn't deal combat damage this turn.)
+
+UNL-007/219  Smite
+[Action] (Play on your turn or in showdowns.) Deal 3 to a unit at a battlefield. If it would die this turn, banish it instead.
+
+OGN-093/298  Smoke Screen
+[Reaction] (Play any time, even before spells and abilities resolve.) Give a unit -4 :rb_might: this turn, to a minimum of 1 :rb_might:.
+
+UNL-083/219  Smoke and Mirrors
+[Hidden] (Hide now for :rb_rune_rainbow: to react with later for :rb_energy_0:.) [Action] (Play on your turn or in showdowns.) Choose a unit you control and another unit you control at a different location. If at least one of them has [Temporary], move each to the other's location. Draw 1.
+
+OGN-176/298  Sneaky Deckhand
+You may play me to an open battlefield.
+
+RAD-076/167  Sneaky Zeebles
+When I conquer, [Add] :rb_rune_rainbow:. (Abilities that add resources can't be reacted to.)
+
+OGN-216/298  Soaring Scout
+[Deathknell] — Channel 1 rune exhausted. (When I die, get the effect.)
+
+OGN-225/298  Solari Chief
+When you play me, choose an enemy unit. If it is stunned, kill it. Otherwise, stun it. (It doesn't deal combat damage this turn.)
+
+OGN-051/298  Solari Shieldbearer
+When you play me, stun a unit. (It doesn't deal combat damage this turn.)
+
+OGN-072/298  Solari Shrine
+When you kill a stunned enemy unit, you may exhaust this to draw 1.
+
+VEN-122/166  Solari Sunhawk
+[Empower] :rb_energy_2: (:rb_energy_2:: Empower me. Use only if not Empowered.) [Empowered][>] I have +1 :rb_might: and [Deflect 2]. (Opponents must pay :rb_rune_rainbow::rb_rune_rainbow: to choose me with a spell or ability.)
+
+OGN-073/298  Sona
+While I'm at a battlefield, ready 4 friendly runes at the end of your turn.
+
+VEN-SP2/006  Sona
+At the end of your turn, if I'm at a battlefield, ready up to 4 friendly runes.
+
+SFD-173/221  Soraka
+I must be assigned combat damage last. If another unit you control here would die, if it has less Might than me, instead heal it, exhaust it, and recall it. (Send it to base. This isn't a move.)
+
+SFD-239/221  Soraka
+I must be assigned combat damage last. If another unit you control here would die, if it has less Might than me, instead heal it, exhaust it, and recall it. (Send it to base. This isn't a move.)
+
+SFD-239*/221  Soraka
+I must be assigned combat damage last. If another unit you control here would die, if it has less Might than me, instead heal it, exhaust it, and recall it. (Send it to base. This isn't a move.)
+
+UNL-159/219  Soul Harvest
+Kill a unit at a battlefield with 3 :rb_might: or less.
+
+UNL-077/219  Soul Shepherd
+Your token units have +1 :rb_might:.
+
+UNL-039/219  Soul Sword
+[Equip] :rb_rune_calm: (:rb_rune_calm:: Attach this to a unit you control.)
+
+VEN-195/166  Soul's Reflection
+When you empower something else, empower me. Disempower me, :rb_exhaust:: Give a unit at a battlefield -2 :rb_might: this turn.
+
+VEN-195*/166  Soul's Reflection
+When you empower something else, empower me. Disempower me, :rb_exhaust:: Give a unit at a battlefield -2 :rb_might: this turn.
+
+VEN-151/166  Soul's Reflection
+When you empower something else, empower me. (I become Empowered if I'm not already.) Disempower me, :rb_exhaust:: Give a unit at a battlefield -2 :rb_might: this turn.
+
+OGN-196/298  Soulgorger
+When you play me, you may play a unit from your trash, ignoring its Energy cost. (You must still pay its Power cost.)
+
+VEN-123/166  Soulspinner
+[Ambush] (You may play me as a [Reaction] to a battlefield where you have units.)
+
+UNL-068/219  Spectral Centaur
+When another friendly unit dies, give me +2 :rb_might: this turn.
+
+OGN-226/298  Spectral Matron
+When you play me, you may play a unit costing no more than :rb_energy_3: and no more than :rb_rune_rainbow: from your trash, ignoring its cost.
+
+VEN-097/166  Spiderling
+[Hidden] (Hide now for :rb_rune_rainbow: to react with later for :rb_energy_0:.) I have +1 :rb_might: for each other unit you control here with my name. Your deck can have any number of cards named Spiderling.
+
+SFD-186/221  Spinning Axe
+[Quick-Draw] (This has [Reaction]. When you play it, attach it to a unit you control.) [Equip] :rb_rune_rainbow: (:rb_rune_rainbow:: Attach this to a unit you control.) [Temporary] (If this is unattached, kill it at the start of its controller's Beginning Phase, before scoring.)
+
+SFD-144/221  Spirit Wheel
+When you choose a friendly unit, you may pay :rb_energy_1: and exhaust this to draw 1.
+
+RAD-066/167  Spirit of the Forge
+You may return a friendly gear to its owner's hand as an additional cost to play me. When you play me, if you paid the additional cost, ready me and give me +:rb_might: this turn equal to the Energy cost of the gear you returned.
+
+OGN-063/298  Spirit's Refuge
+When you play this, buff a friendly unit. (If it doesn't have a buff, it gets a +1 :rb_might: buff.) Friendly buffed units have [Deflect] if they didn't already. (Opponents must pay :rb_rune_rainbow: to choose those units with a spell or ability.)
+
+OGN-144/298  Spoils of War
+[Reaction] (Play any time, even before spells and abilities resolve.) If an enemy unit has died this turn, this costs :rb_energy_2: less. Draw 2.
+
+OGN-274/298  Sprite
+[Temporary] (Kill me at the start of your Beginning Phase, before scoring.)
+
+UNL-T07  Sprite
+[Temporary] (Kill me at the start of your Beginning Phase, before scoring.)
+
+UNL-069/219  Sprite Burst
+Play two ready 3 :rb_might: Sprite unit tokens with [Temporary]. (Kill each at the start of its controller's Beginning Phase, before scoring.)
+
+OGN-094/298  Sprite Call
+[Hidden] (Hide now for :rb_rune_rainbow: to react with later for :rb_energy_0:.) [Action] (Play on your turn or in showdowns.) Play a ready 3 :rb_might: Sprite unit token with [Temporary]. (Kill it at the start of its controller's Beginning Phase, before scoring.)
+
+UNL-078/219  Sprite Fountain
+[Temporary] (Kill this at the start of its controller's Beginning Phase, before scoring.) When you play this, play a ready 3 :rb_might: Sprite unit token with [Temporary] to your base. [Deathknell][>] Repeat this gear's play effect. (When this dies, get the effect.)
+
+OGN-106/298  Sprite Mother
+When you play me, play a ready 3 :rb_might: Sprite unit token with [Temporary] here. (Kill it at the start of its controller's Beginning Phase, before scoring.)
+
+UNL-084/219  Sprite Queen
+When you play me or at the start of your Beginning Phase, play a ready 3 :rb_might: Sprite unit token with [Temporary] to your base. (Kill them at the start of their controller's next Beginning Phase, before scoring.)
+
+UNL-017/219  Square Up
+[Repeat] — Discard 1 (You may pay the additional cost to repeat this spell's effect.) Give a unit [Assault 4] this turn. (+4 :rb_might: while it's an attacker.)
+
+OGN-183/298  Stacked Deck
+[Action] (Play on your turn or in showdowns.) Look at the top 3 cards of your Main Deck. Put 1 into your hand and recycle the rest.
+
+UNL-166/219  Stalking Wolf
+[Ambush] (You may play me as a [Reaction] to a battlefield where you have units.) As an additional cost to play me, kill a Bird, Cat, Dog, or Poro you control. You may play me to its battlefield (even if you don't have other units there).
+
+RAD-083/167  Stalwart Goatherd
+[Shield 2] (+2 :rb_might: while I'm a defender.) When you play me, you may kill a gear with Energy cost :rb_energy_4: or less.
+
+OGN-052/298  Stalwart Poro
+[Shield] (+1 :rb_might: while I'm a defender.)
+
+OGN-053/298  Stand United
+[Hidden] (Hide now for :rb_rune_rainbow: to react with later for :rb_energy_0:.) [Action] (Play on your turn or in showdowns.) Buff a friendly unit. Buffs give an additional +1 :rb_might: to friendly units this turn. (To buff a unit, give it a +1 :rb_might: buff if it doesn't already have one.)
+
+UNL-215/219  Star Spring
+The first time a player plays a non-token unit here each turn, they may move another unit they control here to its base.
+
+UNL-128/219  Star-Crossed
+[Reaction] (Play any time, even before spells and abilities resolve.) Return a friendly unit and an enemy unit to their owners' hands.
+
+UNL-107/219  Stare Down
+Choose a friendly unit and a battlefield. Move all enemy units at that battlefield with less Might than the chosen unit to their base. Gain 1 XP.
+
+VEN-098/166  Stargazer
+Spells with [Flow] you play from your trash cost :rb_energy_2: less, to a minimum of :rb_energy_1:.
+
+UNL-167/219  Starhound
+When you play me, return a Bird, Cat, Dog, or Poro from your trash to your hand.
+
+RAD-174/167  Starry-Eyed Songstress
+As an additional cost to play a spell, you may exhaust me and three friendly units to reduce the cost of that spell by :rb_energy_2:.
+
+RAD-151/167  Starry-Eyed Songstress
+As an additional cost to play a spell, you may exhaust me and three friendly units to reduce the cost of that spell by :rb_energy_2:.
+
+OGN-288/298  Startipped Peak
+When you hold here, you may channel 1 rune exhausted.
+
+RAD-088/167  Staunch Survivor
+[Assault 2], [Shield 2] (+2 :rb_might: while I'm an attacker or defender.)
+
+RAD-128/167  Steadfast Outrider
+[Tank] (I must be assigned combat damage first.) While there are 2 or more other friendly units and/or gear at my battlefield, I have +2 :rb_might:.
+
+OGN-177/298  Stealthy Pursuer
+When a friendly unit moves from my location, I may be moved with it.
+
+VEN-043/166  Steel Paws
+[Deflect] (Opponents must pay :rb_rune_rainbow: to choose me with a spell or ability.) [Empower] :rb_energy_7: (:rb_energy_7:: Empower me. Use only if not Empowered.) [Empowered][>] I have +7 :rb_might:.
+
+SFD-048/221  Stellacorn Herder
+When I move, draw 1.
+
+SFD-056/221  Sterak's Gage
+[Quick-Draw] (This has [Reaction]. When you play it, attach it to a unit you control.) [Equip] :rb_rune_calm: (:rb_rune_calm:: Attach this to a unit you control.)
+
+RAD-031/167  Stoic Ferryman
+[Shield 3] (+3 :rb_might: while I'm a defender.) When you play me to a battlefield, you may move another unit you control here to your base.
+
+RAD-036/167  Storm Raptor
+[Deflect] (Opponents must pay :rb_rune_rainbow: to choose me with a spell or ability.) When a stunned enemy unit here dies, draw 1.
+
+OGN-250/298  Stormbringer
+Choose a friendly unit in your base. Deal damage equal to its Might to all enemy units at a battlefield, then move your unit there.
+
+OGN-137/298  Stormclaw Ursine
+[Tank] (I must be assigned combat damage first.) When you play me, channel 1 rune exhausted.
+
+RAD-053/167  Strigian Oracle
+When I become exhausted, [Predict]. (Look at the top card of your Main Deck. You may recycle it.)
+
+SFD-107/221  Strike Down
+Choose an equipped friendly unit. It deals damage equal to its Might to an enemy unit. Then detach an Equipment from it.
+
+OGN-095/298  Stupefy
+[Reaction] (Play any time, even before spells and abilities resolve.) Give a unit -1 :rb_might: this turn, to a minimum of 1 :rb_might:. Draw 1.
+
+RAD-099/167  Suave Negotiator
+When you play me, choose an opponent. You and that player each draw 1.
+
+SFD-017/221  Sudden Storm
+[Hidden] (Hide now for :rb_rune_rainbow: to react with later for :rb_energy_0:.) [Action] (Play on your turn or in showdowns.) Deal 2 to a unit at a battlefield. If it's attacking, deal 4 to it instead.
+
+UNL-085/219  Sumpworks Map
+[Reaction] (Play any time, even before spells and abilities resolve.) [Temporary] (Kill this at the start of its controller's Beginning Phase, before scoring.) When an opponent scores, draw 1.
+
+OGN-021/298  Sun Disc
+:rb_exhaust:: [Legion] — The next unit you play this turn enters ready. (Get the effect if you've played another card this turn.)

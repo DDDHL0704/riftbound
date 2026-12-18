@@ -1,0 +1,4 @@
+LGC 029/239 EN | Tryndamere, Wrathful | Champion Unit · Tryndamere · Freljord | 7 [Fury] | 8 [Might]
+[Ganking] (I can move from battlefield to battlefield.)
+When I’m dealt damage and survive, if I’m at a battlefield → Put a +1 [Might] counter on me. Then, if this is the third time you’ve played this ability this turn, you gain 1 point.
+“Now they die!”
