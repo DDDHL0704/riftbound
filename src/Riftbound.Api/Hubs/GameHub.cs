@@ -478,22 +478,23 @@ public sealed partial class GameHub(
     }
 
     public async Task<ReportReceiptDto> ReportIssue(
-        string roomId, string clientReportId, string text, string clientVersion)
+        string? roomId, string clientReportId, string text, string clientVersion)
     {
-        roomId = NormalizeRoomId(roomId);
+        roomId = string.IsNullOrEmpty(roomId) ? null : NormalizeRoomId(roomId);
         if (!IsCurrentConnectionAuthenticated(out var reporter))
             return new(false, null, ErrorCodes.AuthenticationRequired, "请先登录。");
         if (issueReports is null)
             return new(false, null, ErrorCodes.UnsupportedCommand, "问题反馈未配置。");
-        using var roomOperation = await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId);
+        using var roomOperation = roomId is null ? null
+            : await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId);
         if (string.IsNullOrWhiteSpace(clientReportId))
             return new(false, null, ErrorCodes.InvalidPayload, "反馈编号不能为空。");
         var previousReport = await issueReports.FindByClientIdAsync(reporter, clientReportId, Context.ConnectionAborted);
         if (previousReport is not null) return new(true, previousReport.Id);
-        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+        if (roomId is not null && (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
             || joined is not RoomMembership membership
             || membership.RoomId != roomId
-            || membership.PlayerId != reporter)
+            || membership.PlayerId != reporter))
             return new(false, null, ErrorCodes.PlayerNotInRoom, "只有本房间玩家可以反馈问题。");
 
         var normalizedText = (text ?? string.Empty).Trim();
@@ -501,16 +502,24 @@ public sealed partial class GameHub(
         if (textLength is < 1 or > 500)
             return new(false, null, ErrorCodes.InvalidPayload, "反馈内容长度必须为 1 到 500 字。");
 
-        var session = await sessions.FindAsync(roomId, Context.ConnectionAborted);
-        var capture = session is null ? null : await session.CaptureIssuePromptAsync(reporter, Context.ConnectionAborted);
-        if (capture is not { } projection)
-            return new(false, null, ErrorCodes.PlayerNotInRoom, "只有本房间玩家可以反馈问题。");
+        // The requested scope wins even if this connection still has a room membership.
+        long? eventSequence = null;
+        string? promptJson = null;
+        if (roomId is not null)
+        {
+            var session = await sessions.FindAsync(roomId, Context.ConnectionAborted);
+            var capture = session is null ? null : await session.CaptureIssuePromptAsync(reporter, Context.ConnectionAborted);
+            if (capture is not { } projection)
+                return new(false, null, ErrorCodes.PlayerNotInRoom, "只有本房间玩家可以反馈问题。");
 
-        var promptJson = JsonSerializer.Serialize(projection.Prompt, ReportPromptJsonOptions);
+            eventSequence = projection.EventSequence;
+            promptJson = JsonSerializer.Serialize(projection.Prompt, ReportPromptJsonOptions);
+        }
+
         var submission = await issueReports.AddAsync(
             roomId,
             reporter,
-            projection.EventSequence,
+            eventSequence,
             promptJson,
             normalizedText,
             (clientVersion ?? string.Empty).Trim(),
