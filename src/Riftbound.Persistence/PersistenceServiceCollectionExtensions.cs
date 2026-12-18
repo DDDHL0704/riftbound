@@ -53,13 +53,14 @@ public static class PersistenceServiceCollectionExtensions
         services.AddSingleton<IPlayerIdentityStore, PostgresPlayerIdentityStore>();
         services.AddSingleton<ISocialStore, PostgresSocialStore>();
         services.AddSingleton<IAccountDeckStore, PostgresAccountDeckStore>();
-        services.AddSingleton<ITournamentStore, PostgresTournamentStore>();
+        services.AddSingleton<PostgresTournamentStore>();
+        services.AddSingleton<ITournamentStore>(provider => provider.GetRequiredService<PostgresTournamentStore>());
         services.AddHostedService<PostgresSchemaInitializer>();
         return services;
     }
 }
 
-internal sealed class PostgresSchemaInitializer(NpgsqlDataSource dataSource) : IHostedService
+internal sealed class PostgresSchemaInitializer(NpgsqlDataSource dataSource, PostgresTournamentStore tournaments) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -82,6 +83,7 @@ internal sealed class PostgresSchemaInitializer(NpgsqlDataSource dataSource) : I
             await using var command = new NpgsqlCommand(sql, connection);
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+        await tournaments.LoadRegisteringCountAsync(connection, cancellationToken).ConfigureAwait(false);
     }
 
     public Task StopAsync(CancellationToken cancellationToken)

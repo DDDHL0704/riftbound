@@ -9,6 +9,17 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    private int registeringCount;
+    public int RegisteringCount => Volatile.Read(ref registeringCount);
+
+    // Seed once after schema initialization. Lobby polling never loads tournament records.
+    internal async Task LoadRegisteringCountAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("select count(*)::int from tournaments where status = @status", connection);
+        command.Parameters.AddWithValue("status", (int)TournamentStatus.Registration);
+        registeringCount = (int)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+    }
+
     // Read one statement snapshot, including when a round is being settled concurrently.
     private const string ReadSql = """
         select jsonb_build_object(
@@ -41,6 +52,7 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
         try
         {
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (state.Status == TournamentStatus.Registration) Interlocked.Increment(ref registeringCount);
             return state;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
@@ -119,6 +131,8 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
         {
             await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            if (original.Status == TournamentStatus.Registration && next.Status != TournamentStatus.Registration)
+                Interlocked.Decrement(ref registeringCount);
             return next;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation

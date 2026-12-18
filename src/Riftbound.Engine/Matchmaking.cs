@@ -74,6 +74,7 @@ public interface IMatchmakingQueue
         Func<MatchmakingQueueResult, IMatchSession?, ValueTask>? apply = null, Func<bool>? isCurrentConnection = null);
     // The caller owns the account while revoking its previous queue entry.
     void ForgetWaiting(string playerId);
+    int QueuedCount => 0;
     bool IsWaiting(string playerId);
     // The caller owns the account while removing a connection and updating its queue status.
     bool LeaveWaitingConnection(string playerId, string connectionId);
@@ -334,6 +335,12 @@ public sealed class InMemoryMatchmakingQueue : IMatchmakingQueue
     }
 
     public void ForgetWaiting(string playerId) => RemoveWaiting(playerId, MatchmakingStates.Idle);
+
+    public int QueuedCount
+    {
+        // One entry per account, even if several pages are waiting for the same match.
+        get { lock (gate) return waiting.Count(entry => entry.HasLiveWaitingConnections); }
+    }
 
     public bool IsWaiting(string playerId)
     {
