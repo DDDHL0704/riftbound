@@ -8,6 +8,8 @@ public sealed record TurnDeathLedger(int TurnNumber, IReadOnlyDictionary<string,
     public IReadOnlyList<string> PermanentControllers { get; init; } = [];
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? StartPhaseUnitControllers { get; init; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal IReadOnlyList<PermanentDeath>? Permanents { get; init; }
 }
 public sealed record DestroyedUnitFact(string ObjectId, string CardNo, string OwnerId, string ControllerId, long Generation, bool WasMinion,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool WasStunned = false,
@@ -373,6 +375,7 @@ public sealed partial class CoreRuleEngine
         }
         QueueFirstStartPhaseDeathUnitEvents(before, state, ledger, deaths, queue, events);
         state=state with { DeathLedger=new(state.TurnNumber,counts) { PermanentControllers = permanentControllers,
+            Permanents = ledger.TurnNumber == state.TurnNumber ? ledger.Permanents : null,
             StartPhaseUnitControllers = startPhaseUnitControllers.Length == 0 ? null : startPhaseUnitControllers },
             TriggerQueue=queue,UntilEndOfTurnEffects=effects };
         return result with { State=state,Events=events,Snapshots=ResolutionResult.BuildSnapshots(state),Prompts=BuildCorePrompts(state) };
