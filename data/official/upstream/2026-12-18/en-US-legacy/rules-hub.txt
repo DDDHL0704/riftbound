@@ -1,0 +1,89 @@
+Rules Hub
+One page for easy access to the current rules of Riftbound
+Announcements
+2026-07-17T00:30:00.000Z
+Below is a collection of Riftbound’s latest rules documents. If you’re ever curious about Riftbounds current rules, regulations, systems and practices, let the below documents be your guide.
+Are you wanting to learn Riftbound? Go here instead (https://riftbound.leagueoflegends.com/en-us/news/rules-and-releases/how-to-play-get-started/). The below documents are useful in the way that a car manual is useful when you’re learning to drive. Which is to say, it is useful for some, but probably not yet useful for others.
+Constructed Format Legality
+Last updated: November 23, 2026
+All sets currently produced for Riftbound are legal to be played in sanctioned tournaments at your local game store as well as at larger tournaments. Starting in 2028, we intend to introduce rotation of legal sets for play in Standard Constructed (our primary constructed format.)
+The following are banned from play in sanctioned Constructed tournaments:
+Cards
+Called Shot
+Ekko, Recurrent
+Draven, Vanquisher
+Fight or Flight
+Scrapheap
+Stealthy Pursuer
+Stacked Deck
+Riven, Broken Blade
+Zhonya’s Hourglass
+Stellacorn Herder
+Nocturne, Horrifying
+Rhasa the Sunderer
+Brynhir Thundersong
+Dazzling Aurora
+Baited Hook
+| Battlefields
+The Arena’s Greatest
+Aspirant’s Climb
+Dreaming Tree
+Obelisk of Power
+Reaver’s Row
+Star Spring
+Emperor’s Dais
+|
+2v2 Constructed Legality
+Last updated: November 23, 2026
+As above, all sets currently produced for Riftbound are legal to be played in sanctioned tournaments.
+Legends
+Master Yi, Wuju Bladesman
+| Cards
+Called Shot
+Ekko, Recurrent
+Draven Vanquisher
+Fight or Flight
+Scrapheap
+Stealthy Pursuer
+Stacked Deck
+Riven, Broken Blade
+Zhonya’s Hourglass
+Stellacorn Herder
+Nocturne, Horrifying
+Rhasa the Sunderer
+Brynhir Thundersong
+Dazzling Aurora
+Baited Hook
+| Battlefields
+The Arena’s Greatest
+Aspirant’s Climb
+Dreaming Tree
+Obelisk of Power
+Reaver’s Row
+Star Spring
+Emperor’s Dais
+|
+Core Rules
+The Core Rules are the engine that drives a Riftbound game. This document covers deckbuilding rules, timing and resolution of cards and abilities, order of effects, and all the other little rules that define the flow of a game.
+Core Rules (https://cmsassets.rgpub.io/sanity/files/dsfx7636/news_live/5c7946f7c3b8c6e0faff85ab6dadc6d2e721ea94.pdf) (last updated: October 9, 2026)
+Tournament Rules
+The Tournament Rules outline the guidelines for running Riftbound tournaments and deckbuilding guidelines to the Riftbound experience that occur when taking part in an official event.
+The Tournament Rules also provide additional guidance for running tournaments and adjudicating issues that arise during play.
+Tournament Rules (https://cmsassets.rgpub.io/sanity/files/dsfx7636/news_live/861752822d217edf37d9febaeaf77a7d924c1bb6.pdf) (https://cmsassets.rgpub.io/sanity/files/dsfx7636/news_live/861752822d217edf37d9febaeaf77a7d924c1bb6.pdf)(last updated: October 9, 2026)
+Patch Notes
+Patch Note articles answer questions and explain the rules and interactions you’ll commonly encounter.
+Core Rules Patch Notes (https://riftbound.leagueoflegends.com/en-us/news/rules-and-releases/riftbound-core-rules-patch-notes/)
+Spiritforged Patch Notes (https://riftbound.leagueoflegends.com/en-us/news/rules-and-releases/riftbound-core-rules-spiritforged-patch-notes/)
+Unleashed Patch Notes (https://riftbound.leagueoflegends.com/en-us/news/rules-and-releases/riftbound-core-rules-unleashed-patch-notes/)
+Vendetta Patch Notes (https://playriftbound.com/en-us/news/announcements/core-rules-vendetta-patch-notes)
+Radiance Patch Notes (https://playriftbound.com/en-us/news/announcements/core-rules-radiance-patch-notes-effective-october-16-2026/)
+Errata
+With new sets, we issue updates to the rules text on Riftbound cards, called ‘errata.’ Here are the past updates to the rules text for the printed cards.
+Origins Errata (https://riftbound.leagueoflegends.com/en-us/news/rules-and-releases/riftbound-origins-card-errata/)
+Spiritforged Errata (https://riftbound.leagueoflegends.com/en-us/news/rules-and-releases/riftbound-spiritforged-errata/)
+Unleashed Errata (https://playriftbound.com/en-us/news/rules-and-releases/unleashed-errata-updates/)
+Vendetta Errata (https://playriftbound.com/en-us/news/announcements/vendetta-errata-updates)
+Radiance Errata (https://playriftbound.com/en-us/news/announcements/radiance-errata-updates)
+Judges
+Are you interested in becoming a Riftbound judge and helping grow the Riftbound community? Judges are one of the backbones of a TCG community helping run events at store and Regional levels.
+Take UVS’s judge test (https://locator.riftbound.uvsgames.com/settings/account-management) and get certified!

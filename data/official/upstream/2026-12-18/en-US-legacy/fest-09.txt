@@ -1,0 +1,7 @@
+ALT RUNES
+LGC R03a EN | Mind Rune
+LGC R01a EN | Fury Rune
+LGC R02a EN | Calm Rune
+LGC R05a EN | Chaos Rune
+LGC R04a EN | Body Rune
+LGC R06a EN | Order Rune
