@@ -142,6 +142,8 @@ public sealed partial class CoreRuleEngine
         if (readyWithMovementProhibition)
             unitState = unitState with { UntilEndOfTurnEffects = unitState.UntilEndOfTurnEffects
                 .Concat(playerZones.Keys.Select(MovementRestrictionRules.ForPlayer)).Distinct().Order(StringComparer.Ordinal).ToArray() };
+        if (countsAsPlay && EntryTimingScope.Current is { } entryScope)
+            unitState = entryScope.Adjust(unitState, stackItem);
         return new(unitState, hasteReadyOptionalCostPaid, sourceReadyOptionalCostPaid,
             friendlyEquipmentPowerBonus, appliedEntryStaticAbility,
             appliedEntryStaticAbilitySourceObjectId, appliedEntryStaticAbilitySourceCardNo);
