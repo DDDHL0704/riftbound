@@ -6,7 +6,7 @@ namespace Riftbound.Engine;
 
 public enum TournamentFormat { Swiss, SingleElimination }
 public enum TournamentGameFormat { Constructed, ConstructedBestOfThree, Sealed }
-public enum TournamentStatus { Registration, Running, Finished }
+public enum TournamentStatus { Registration, Running, Finished, Cancelled }
 public enum TournamentOutcome { Win, Draw, DoubleLoss, Bye, Vacant, Interrupted }
 public enum TournamentResultReason { Played, NoShow, Withdrawal, Disconnect, Bye, Vacant, RecoveryIncompatible }
 public enum TournamentError
@@ -62,7 +62,9 @@ public sealed record TournamentState(
 {
     public int CurrentRound => Rounds.IsEmpty ? 0 : Rounds[^1].Number;
 
-    public bool HasActiveEntry(string handle) => Status != TournamentStatus.Finished
+    public bool IsActive => Status is TournamentStatus.Registration or TournamentStatus.Running;
+
+    public bool HasActiveEntry(string handle) => IsActive
         && Entries.Any(entry => entry.Handle == handle && entry.WithdrawnAt is null);
 }
 
