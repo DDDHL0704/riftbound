@@ -18,7 +18,7 @@ const DOMAIN_WORDS: Record<string, string> = {
   neutral: "无色",
 };
 
-type Entry = { no: string; name: string; sub: string; kind: string; text: string; info: CardInfo };
+type Entry = { no: string; nos: string[]; name: string; sub: string; kind: string; text: string; info: CardInfo };
 
 /** Effect text as words: {{法盾}} reads 法盾, {{S}} 战力, {{A}} 符能. */
 const plainEffect = (effect: string) =>
@@ -47,6 +47,7 @@ function entries(cards: Record<string, CardInfo>) {
     const c = cards[no];
     return {
       no,
+      nos,
       name: c.name.toLowerCase(),
       sub: (c.sub ?? "").toLowerCase(),
       kind: [c.category, c.tag, c.hero, ...c.colors.map((x) => DOMAIN_WORDS[x]), ...nos].filter(Boolean).join(" ").toLowerCase(),
@@ -66,6 +67,11 @@ function rank(e: Entry, term: string) {
   if (e.kind.includes(term)) return 3;
   if (e.text.includes(term)) return 4;
   return -1;
+}
+
+/** Every printing of each card (alternate arts and reprints), by the printing that stands for the card. */
+export function cardPrintings(cards: Record<string, CardInfo>): Map<string, string[]> {
+  return new Map(entries(cards).map((e) => [e.no, e.nos]));
 }
 
 /** Every card once (alternate arts share one entry) in catalog order, set by set, for browsing without a query. */
