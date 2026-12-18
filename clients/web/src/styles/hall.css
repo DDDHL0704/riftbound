@@ -1,0 +1,187 @@
+/* ---------- the rooms of one way to play, as a wall of room cards inside its tray ---------- */
+
+.tray__rooms {
+  flex-basis: 100%;
+  margin-top: 6px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+/* A mode card's live line: how busy it is right now. */
+.mode__live {
+  position: absolute;
+  z-index: 1;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 9px;
+  border-radius: 999px;
+  background: rgba(21, 17, 31, 0.72);
+  backdrop-filter: blur(6px);
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.mode__live::before,
+.live {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5be49b;
+  box-shadow: 0 0 8px rgba(91, 228, 155, 0.7);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+
+.wall {
+  display: grid;
+  gap: 14px;
+}
+.wall__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+/* Joining by a room code a friend sent, just before the room's own button. */
+.tray__code {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.tray__code + .tray__go {
+  margin-left: 0;
+}
+.tray__code .input {
+  width: 150px;
+  height: 38px;
+  font-family: var(--font-num);
+  letter-spacing: 0.06em;
+}
+.wall__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.rcard {
+  display: grid;
+  gap: 12px;
+  height: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(180deg, var(--glass-hi), var(--glass));
+  transition:
+    border-color 0.2s,
+    transform 0.2s var(--ease-out);
+}
+.rcard--open:hover {
+  border-color: rgba(255, 210, 122, 0.5);
+  transform: translateY(-2px);
+}
+.rcard--playing {
+  opacity: 0.66;
+}
+.rcard__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rcard__host {
+  display: grid;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.rcard__host strong {
+  font-size: 15px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rcard__seats {
+  margin-left: auto;
+  font-family: var(--font-num);
+  font-size: 22px;
+  font-weight: 600;
+  color: #5be49b;
+}
+.rcard__seats i {
+  font-style: normal;
+  font-size: 15px;
+  color: var(--muted);
+}
+.rcard__seats.is-full {
+  color: var(--muted);
+}
+.rcard__terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rcard__terms > span {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+  color: rgba(241, 235, 223, 0.85);
+}
+.rcard__terms .rcard__pack {
+  background: rgba(183, 139, 255, 0.16);
+}
+.rcard__pack b {
+  font-family: var(--font-num);
+  font-weight: 600;
+}
+.rcard__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  font-size: 12px;
+}
+.rcard__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.wall__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 96px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  color: var(--muted);
+}
+
+/* ---------- ranked and quick: how busy they are ---------- */
+
+.qpulse__nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.qpulse__nums b {
+  margin-right: 4px;
+  font-family: var(--font-num);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text);
+}
+.qpulse .wall__grid {
+  margin-top: 14px;
+}
