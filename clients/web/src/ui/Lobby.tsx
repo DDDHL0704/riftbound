@@ -4,7 +4,7 @@ import { client, isQuickRoom, readableError, type ClientState } from "../net/cli
 import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
 import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
-import { MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, packMixLabel, readPoolInfo } from "../game/sealed";
+import { MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, readPoolInfo } from "../game/sealed";
 import { deckProblems, newDeckFrom, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
 import { RoomCode } from "./RoomCode";
@@ -24,10 +24,12 @@ import { DeckLibrary } from "./DeckLibrary";
 import { DeckPlaza } from "./DeckPlaza";
 import { resetGuide, SettingsPanel } from "./Guide";
 import { LegendMeta, LobbyNotices } from "./Notices";
-import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile } from "../game/types";
+import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile, TournamentSummary } from "../game/types";
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel } from "./Social";
 import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
+import { hallRooms, modeLine, pulseOf } from "./lobby/hall";
+import { QueuePulse, RoomWall } from "./lobby/RoomWall";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
@@ -61,6 +63,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [picked, setPicked] = useState<Mode>(savedMode);
   const [code, setCode] = useState("");
   const [rooms, setRooms] = useState<PublicMatch[]>([]);
+  const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [roomRule, setRoomRule] = useState<OpeningRule>("STANDARD");
   const [roomBestOf, setRoomBestOf] = useState<1 | 3>(1);
   const [sets, setSets] = useState<SealedSet[]>([]);
@@ -122,6 +125,18 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     };
   }, [state.handle]);
 
+  // For the tournament card's count; the list itself is read by its tray.
+  useEffect(() => {
+    let alive = true;
+    const read = () => void client.listTournaments().then((r) => alive && r && setTournaments(r.tournaments));
+    read();
+    const off = client.onTournament(read);
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [state.server]);
+
   useEffect(() => {
     let alive = true;
     void client.listSealedSets().then((list) => {
@@ -146,10 +161,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     setPicked(m);
     localStorage.setItem(MODE_KEY, m);
   };
-  const roomRules = (r: PublicMatch) =>
-    r.format === "sealed"
-      ? `现开 · ${r.sealedPacks?.length ? packMixLabel(r.sealedPacks, sets) : (sets.find((s) => s.setCode === r.setCode)?.name ?? r.setCode)} · ${r.bestOf === 3 ? "三局两胜" : "单局"}`
-      : [openingTag(r.openingRule), r.bestOf === 3 ? "三局两胜" : null].filter(Boolean).join(" · ");
   const packs: SealedPackChoice[] = sets.flatMap((s) => ((mix[s.setCode] ?? 0) > 0 ? [{ setCode: s.setCode, count: mix[s.setCode] }] : []));
   const mixTotal = packs.reduce((a, p) => a + p.count, 0);
   const mixOk = mixTotal >= MIX_MIN_PACKS && mixTotal <= MIX_MAX_PACKS;
@@ -157,7 +168,23 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   // Six packs of one set stay the official room; any other count is sent as a one-set pack list.
   const singlePacks = packCount === OFFICIAL_PACKS ? undefined : [{ setCode: sealedSet, count: packCount }];
   const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
+  // Each way to play with rooms shows its own on a wall of room cards, and every mode card says how busy it is.
+  const hall = hallRooms(rooms, state.online, sets);
+  const pulse = pulseOf(state.online, hall);
+  const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf);
+  const createSealed = () => void (mixing ? client.createSealedRoom(null, bestOf, packs) : client.createSealedRoom(singlePacks ? null : sealedSet, bestOf, singlePacks));
+  const roomWall = (m: "friend" | "sealed", onCreate: () => void, canJoin: boolean) => (
+    <div className="tray__rooms">
+      <RoomWall rooms={hall.filter((r) => r.mode === m)} canJoin={canJoin} onJoin={(id) => void client.joinRoom(id)} onCreate={onCreate} />
+    </div>
+  );
   const editDeck = (d: PreconstructedDeck) => setEditing("custom" in d ? (d as CustomDeck) : newDeckFrom(d));
+  const queuePulse = (m: "ranked" | "quick") =>
+    pulse && (
+      <div className="tray__rooms">
+        <QueuePulse mode={m} pulse={pulse} />
+      </div>
+    );
 
   useEffect(() => {
     if (!settings) return;
@@ -227,25 +254,10 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         <LobbyNotices server={state.server} />
         {state.tournamentMatch && <TournamentCall target={state.tournamentMatch} disabled={matching} className="tcall--lobby" />}
         <Unfinished handle={state.handle} disabled={matching} />
-        {rooms.length > 0 && (
-          <ul className="rooms">
-            {rooms.map((r) => (
-              <li key={r.roomId}>
-                <RoomCode className="rooms__code" code={r.roomId} />
-                <span className="muted">
-                  {r.hostPlayerId}，{r.seatCount}/{r.capacity} 人
-                </span>
-                {roomRules(r) && <span className="rooms__rules">{roomRules(r)}</span>}
-                <button className="btn btn--small" disabled={matching} onClick={() => void client.joinRoom(r.roomId)}>
-                  加入
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
         <div className="modes" role="tablist" aria-label="玩法" style={vars({ "--n": modes.length })}>
           {modes.map((m, i) => {
             const art = cardInfo(m.art)?.image;
+            const line = modeLine(m.id, hall, pulse, tournaments);
             return (
               <button
                 key={m.id}
@@ -260,6 +272,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               >
                 {art && <img className="mode__art" src={art} alt="" draggable={false} />}
                 <span className="mode__name">{m.name}</span>
+                {line && <span className="mode__live">{line}</span>}
               </button>
             );
           })}
@@ -281,6 +294,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 开始排位
               </button>
             )}
+            {queuePulse("ranked")}
           </div>
           <div id="tray-quick" role="tabpanel" aria-labelledby="mode-quick" className="tray__panel" hidden={mode !== "quick"}>
             <p className="tray__rule">{SECOND_PLAYER_RULE}</p>
@@ -298,15 +312,14 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 开始匹配
               </button>
             )}
+            {queuePulse("quick")}
           </div>
           <div id="tray-friend" role="tabpanel" aria-labelledby="mode-friend" className="tray__panel" hidden={mode !== "friend"}>
             <RulePicker value={roomRule} onChange={setRoomRule} />
             <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
-            <button className="btn btn--primary tray__go" disabled={matching || blocked} onClick={() => void client.createRoom(roomRule, roomBestOf)}>
-              创建房间
-            </button>
+            {/* A code a friend sent joins their room directly, whatever it was opened with. */}
             <form
-              className="tray__join"
+              className="tray__code"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (code.trim() && !blocked) void client.joinRoom(code.trim().toUpperCase());
@@ -314,9 +327,13 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             >
               <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="房间号" aria-label="房间号" />
               <button className="btn" type="submit" disabled={matching || blocked || !code.trim()}>
-                加入房间
+                加入
               </button>
             </form>
+            <button className="btn btn--primary tray__go" disabled={matching || blocked} onClick={createFriendRoom}>
+              创建房间
+            </button>
+            {roomWall("friend", createFriendRoom, !matching && !blocked)}
           </div>
           <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} />
           {sets.length > 0 && (
@@ -366,7 +383,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               <button
                 className="btn btn--primary tray__go"
                 disabled={matching || (mixing ? !mixOk : !sealedSet)}
-                onClick={() => void (mixing ? client.createSealedRoom(null, bestOf, packs) : client.createSealedRoom(singlePacks ? null : sealedSet, bestOf, singlePacks))}
+                onClick={createSealed}
               >
                 创建现开房间
               </button>
@@ -375,6 +392,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                   非官方玩法，合计 {MIX_MIN_PACKS}–{MIX_MAX_PACKS} 包，双方相同
                 </p>
               )}
+              {roomWall("sealed", createSealed, !matching)}
             </div>
           )}
           <TournamentTray
