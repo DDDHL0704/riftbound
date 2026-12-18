@@ -69,11 +69,7 @@ public sealed class DariusSecondCardTriggerTests
         var game = new Driver(initial);
         await game.Act("P1", new PlayCardCommand("UNIT", dariusCardNo, [], Destination: "BASE"));
         await game.Act("P1", new PlayCardCommand("SPELL", "OGN·048/298", []));
-        var target = Assert.Single(game.State.StackItems).StackItemId;
-        await game.Act("P1", new PassPriorityCommand());
-        await game.Act("P2", new PlayCardCommand("COUNTER", "OGN·045/298", [target]));
-        await game.Top();
-        Assert.Empty(game.State.StackItems);
+        await CounterSpell(game);
         Assert.Equal(5, game.State.CardObjects["UNIT"].Power);
         Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
 
@@ -88,17 +84,25 @@ public sealed class DariusSecondCardTriggerTests
     }
 
     [Theory]
-    [InlineData("OGN·027/298")]
-    [InlineData("OGN·027a/298")]
-    public async Task OgnDariusItselfIsTheSecondCardWhenPlayedAfterTheSpell(string dariusCardNo)
+    [InlineData("OGN·027/298", false)]
+    [InlineData("OGN·027a/298", false)]
+    [InlineData("OGN·027/298", true)]
+    public async Task OgnDariusItselfIsTheSecondCardWhenPlayedAfterTheSpell(string dariusCardNo, bool counterFirst)
     {
-        var game = new Driver(Position(dariusCardNo, "OGN·048/298"));
+        var initial = Position(dariusCardNo, "OGN·048/298");
+        if (counterFirst)
+            initial = AttackDamageDistributionTests.Spell(initial, "COUNTER", "OGN·045/298", "P2");
+        var game = new Driver(initial);
         await game.Act("P1", new PlayCardCommand("SPELL", "OGN·048/298", []));
-        await ResolveTopAndQueuedTriggers(game);
+        if (counterFirst)
+            await CounterSpell(game);
+        else
+            await ResolveTopAndQueuedTriggers(game);
         Assert.Equal(1, game.State.PlayerCardsPlayedThisTurn["P1"]);
 
         await game.Act("P1", new PlayCardCommand("UNIT", dariusCardNo, [], Destination: "BASE"));
         Assert.Equal(2, game.State.PlayerCardsPlayedThisTurn["P1"]);
+        Assert.Equal("SECOND_CARD_PLAYED", Assert.Single(game.State.StackItems).UnitEvent!.Timing);
         await ResolveTopAndQueuedTriggers(game);
         Assert.Equal(7, game.State.CardObjects["UNIT"].Power);
         Assert.False(game.State.CardObjects["UNIT"].IsExhausted);
@@ -162,6 +166,17 @@ public sealed class DariusSecondCardTriggerTests
             && Equals(entry.Event.Payload.GetValueOrDefault("sourceObjectId"), "UNIT"));
         await afterSpell.Act("P1", new EndTurnCommand());
         await afterSpell.Replay();
+    }
+
+    private static async Task CounterSpell(Driver game)
+    {
+        var target = Assert.Single(game.State.StackItems).StackItemId;
+        await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new PlayCardCommand("COUNTER", "OGN·045/298", [target]));
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        Assert.Contains(game.State.CardPlays.Finalized, play => play.Source.ObjectId == "SPELL");
+        Assert.DoesNotContain(game.State.CardPlays.Resolved, play => play.Source.ObjectId == "SPELL");
     }
 
     private static async Task ResolveTopAndQueuedTriggers(Driver game)

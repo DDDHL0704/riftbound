@@ -84,6 +84,9 @@ public sealed class LilliaTokenPlayTriggerTests
         await game.PlaceTokensInBase();
         var tokens = game.State.CardObjects.Values.Where(TokenObjectRules.IsToken).ToArray();
         Assert.Equal(2, tokens.Length);
+        Assert.Equal("BURST", Assert.Single(game.State.CardPlays.Finalized).Source.ObjectId);
+        Assert.Equal("BURST", Assert.Single(game.State.CardPlays.Resolved).Source.ObjectId);
+        Assert.Equal(1, game.State.PlayerCardsPlayedThisTurn["P1"]);
         Assert.All(tokens, token => { Assert.Equal(3, token.Power); Assert.Contains(CardObjectTags.Ephemeral, token.Tags); });
         Assert.Equal(2, game.State.TriggerQueue.Count(t => t.UnitEvent?.Timing == "FRIENDLY_UNIT_PLAYED")
             + game.State.StackItems.Count(t => t.UnitEvent?.Timing == "FRIENDLY_UNIT_PLAYED"));
