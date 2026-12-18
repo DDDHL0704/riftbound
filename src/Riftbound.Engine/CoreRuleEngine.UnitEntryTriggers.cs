@@ -64,6 +64,12 @@ public sealed partial class CoreRuleEngine
         ev = CaptureGrantedPredict(ev, zones, cards, entered, player);
         if (entered.LastStandbyPlay is not null && ev.Kind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD")
             ev = CaptureStandbyPlayed(ev, zones, cards, player);
+        return CaptureEnemyUnitEntry(ev, zones, cards, entered, player);
+    }
+
+    private static GameEvent CaptureEnemyUnitEntry(GameEvent ev, IReadOnlyDictionary<string, PlayerZones> zones,
+        IReadOnlyDictionary<string, CardObjectState> cards, CardObjectState entered, string player)
+    {
         var sources = zones.Values.SelectMany(z => z.Battlefields).Distinct(StringComparer.Ordinal)
             .Where(cards.ContainsKey).Select(id => cards[id])
             .Where(c => HasEnemyEntryAbility(c.CardNo) && !c.IsFaceDown
@@ -71,7 +77,7 @@ public sealed partial class CoreRuleEngine
             .Select(c => new UnitEntryObserver(c.ObjectId, c.ControllerId!, c.CardNo!, c.ObjectGeneration)).ToArray();
         if (sources.Length == 0) return ev;
         return ev with { Payload = new Dictionary<string, object?>(ev.Payload) {
-            ["unitEntryObservation"] = new UnitEntryObservation(id, entered.ObjectGeneration, player, sources) } };
+            ["unitEntryObservation"] = new UnitEntryObservation(entered.ObjectId, entered.ObjectGeneration, player, sources) } };
     }
 
     private static ResolutionResult QueueUnitEntryTriggers(MatchState before, ResolutionResult result)

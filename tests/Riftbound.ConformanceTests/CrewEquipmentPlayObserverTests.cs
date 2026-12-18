@@ -10,7 +10,7 @@ public sealed class CrewEquipmentPlayObserverTests
     private const string Crew = "OGN·091/298";
     private const string Gear = "OGN·023/298";
 
-    private static MatchState Position()
+    internal static MatchState Position()
     {
         var state = VenConditionalPlayCostTests.Place(VenUnitEntryBasicTests.Position(Crew), "UNIT", Crew, "P1", "BASE");
         state = VenConditionalPlayCostTests.Place(state, "PLAY", Gear, "P1", "HAND");
@@ -74,6 +74,8 @@ public sealed class CrewEquipmentPlayObserverTests
         Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
         await Drain(game);
         Assert.False(game.State.CardObjects["UNIT"].IsExhausted);
+        // All accepted events, including order and payloads, on 5af63d0ed.
+        Assert.Equal("b5bf3ea657bca63763ff2feb4e9317b4129061d90d4bd207c5b2e2ffff692155", MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
 

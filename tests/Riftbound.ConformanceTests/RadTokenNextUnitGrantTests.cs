@@ -88,6 +88,22 @@ public sealed class RadTokenNextUnitGrantTests
     }
 
     [Fact]
+    public async Task LegacyTokenCreationPreservesTimeAssassinForTheNextPlayedUnit()
+    {
+        using var creation = LegacyTokenCreationTests.CreateFromSpell(Create, P6TokenFactoryCatalog.SandSoldierTokenCardNo);
+        var game = new Driver(VenConditionalPlayCostTests.Place(Position(), "NEXT", "OGN·219/298", "P1", "HAND"));
+        await Grant(game);
+        await Cast(game);
+        var token = Assert.Single(OfficialTokenReplacementTests.Tokens(game.State));
+        Assert.Empty(Markers(token));
+        Assert.Single(CoreRuleEngine.TimeAssassinNextUnitReductions(game.State, "P1"));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PlayCardCommand("NEXT", "OGN·219/298", []));
+        AssertMarked(game, game.State.CardObjects["NEXT"]);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task ASpellCreatedUnitTokenConsumesTheGrantAndActuallyDiesAtTurnEnd()
     {
         var game = new Driver(Position());
