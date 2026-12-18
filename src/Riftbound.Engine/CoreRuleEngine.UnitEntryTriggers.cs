@@ -51,8 +51,6 @@ public sealed partial class CoreRuleEngine
         ev = CaptureSourcePlayTokens(ev, zones, cards, entered, player);
         ev = CaptureUnitPlayMight(ev, zones, cards, entered, player);
         ev = CaptureOtherUnitPlayed(ev, zones, cards, entered, player, turnEffects, playedItem);
-        if (playedItem is not null && EntryTimingScope.Current is { } entryScope)
-            ev = CaptureWhenEntered(entryScope, ev, playedItem, entered);
         ev = CaptureInstructionPlayedUnitReflexive(ev, entered);
         ev = CapturePaidUnitPlayTriggers(ev, zones, cards, entered);
         if (ev.Kind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD")
