@@ -35,7 +35,7 @@ public sealed partial class CoreRuleEngine
     private sealed record CardPlayHistoryObservation(CardPlayHistoryEntry Entry, bool Resolved, string Zone,
         IReadOnlyList<UnitEventObservation> FirstCardObservers,
         OutsideHandPlayObserverCandidate[] Observers, HighCostPlayObserverCandidate[] HighCostObservers,
-        UnitEventObservation[] CardPlayObservers);
+        UnitEventObservation[] CardPlayObservers, FinalizationObserver[]? FinalizationObservers);
     private static readonly Lazy<IReadOnlyDictionary<string, int>> PrintedPlayTypes = new(() =>
         OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards.ToDictionary(c => c.CardNo,
             c => (c.CardCategoryNameList.Any(n => n.Contains("单位", StringComparison.Ordinal)) ? 1 : 0)
@@ -58,7 +58,11 @@ public sealed partial class CoreRuleEngine
             resolved && zones is not null && cards is not null ? CaptureOutsideHandPlayObservers(zones, cards, player) : [],
             resolved && zones is not null && cards is not null ? CaptureHighCostPlayObservers(zones, cards, player) : [],
             resolved && zones is not null && cards is not null
-                ? CaptureCardPlayUnitEvents(zones, cards, player, card.ObjectId, no) : []);
+                ? CaptureCardPlayUnitEvents(zones, cards, player, card.ObjectId, no) : [],
+            PlayFinalizationScope.Current is { } scope && (string.IsNullOrEmpty(playId)
+                || !resolved && Equals(ev.Payload.GetValueOrDefault("mode"), DiscardReplacementPlayMode))
+                && zones is not null && cards is not null
+                ? CapturePlayFinalization(scope, zones, cards, player, card.ObjectId, types, resolved ? null : 0) : null);
         return ev with { Payload = payload };
     }
 
@@ -92,6 +96,7 @@ public sealed partial class CoreRuleEngine
         var queue = result.State.TriggerQueue.ToList();
         var observers = new List<UnitEventObservation>();
         var cardPlayObservers = new List<UnitEventObservation>();
+        List<GameEvent>? finalizationEvents = null;
         var effects = result.State.UntilEndOfTurnEffects;
         var locations = IdentityLocations(before);
         foreach (var (ev, index) in result.Events.Select((e, i) => (e, i)))
@@ -143,6 +148,9 @@ public sealed partial class CoreRuleEngine
             if (!observation.Resolved || limited)
                 if (!finalized.Any(p => p.PlayId == entry.PlayId)) {
                     finalized.Add(entry);
+                    if (observation.FinalizationObservers is { Length: > 0 } captured
+                        && result.State.Status == MatchStatuses.InProgress)
+                        QueuePlayFinalization(result.State, entry, captured, queue, finalizationEvents ??= []);
                     effects = BindActivatedNextSpellDamage(effects, entry);
                     foreach (var reduction in SourceNextSpellCostReductionEffects(result.State with { UntilEndOfTurnEffects = effects }, entry.PlayerId)
                         .Where(r => r.AppliesToAllCards)) effects = RemoveUntilEndOfTurnEffect(effects, reduction.EffectId);
@@ -217,6 +225,8 @@ public sealed partial class CoreRuleEngine
                 }
             }
         }
+        // CARD_PLAYED precedes COST_PAID in the public log. Publish earned skills after payment.
+        if (finalizationEvents is not null) events.AddRange(finalizationEvents);
         var nextHistory = result.State.TurnNumber == before.TurnNumber
             ? new TurnCardPlayHistory(before.TurnNumber, finalized, resolved)
             : new TurnCardPlayHistory(result.State.TurnNumber, [], []);
