@@ -51,7 +51,8 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static UnitEventAbilitySpec? UnitEventSpecForContext(UnitEventContext context)
-        => context.Timing == AgilePlayTiming ? AgilePlaySpec
+        => context.FinalizedPlay is { } play ? PlayFinalizationScope.Current?.Find(context, play.AbilityId)
+            : context.Timing == AgilePlayTiming ? AgilePlaySpec
             : UnitEventSpecs(context.CardNo).SingleOrDefault(spec => spec.Timing == context.Timing);
 
     private static bool UnitEventTimingMatches(string? declared, string timing)
@@ -342,6 +343,9 @@ public sealed partial class CoreRuleEngine
         if (captured.Origin is { ArmamentGranted: true })
             id = "armament-unit-event-" + MatchStateHasher.HashValue(new {
                 tick, ordinal, observation.Source, captured.CardNo, captured.Origin });
+        if (captured.FinalizedPlay is { } play)
+            id = "unit-event-" + MatchStateHasher.HashValue(new {
+                play.PlayId, play.AbilityId, observation.Source, captured.SourceGeneration, captured.Origin });
         if (captured.Timing == EquipmentSkillCompletedTiming)
             captured = captured with { EquipmentSkillTriggerHash = MatchStateHasher.HashValue(id) };
         if (UnitEventSpecForContext(captured) is { Effect: "INSIGHT" } insight)
@@ -426,6 +430,7 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidUnitEvent(MatchState state, UnitEventContext? c, string effect, string source, string? no = null, string? controller = null)
         => c is null ? effect != UnitEventEffect : effect == UnitEventEffect && (no is null || no == c.CardNo)
             && UnitEventSpecForContext(c) is { } spec && c.SourceGeneration >= 0 && c.FaceRevision >= 0
+            && (c.FinalizedPlay is null || ValidFinalizedPlay(state, c, controller))
             && spec.GrantedByArmament == (c.Origin?.ArmamentGranted == true)
             && (!spec.GrantedByArmament || c.Origin!.CapturedTick == c.CapturedTick)
             && (spec.FirstConquestOfTurn ? c.FirstConquestTurn == state.TurnNumber : c.FirstConquestTurn is null)
