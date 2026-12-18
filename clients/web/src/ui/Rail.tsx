@@ -56,7 +56,9 @@ type RailProps = {
 function ruleChoiceLabel(prompt: Prompt | null, kind: string | null | undefined, objects: Record<string, GameObject>): { title: string; note?: string; stack?: boolean } | undefined {
   const pay = enabledCandidate(prompt, "PAY_COST");
   if (pay?.metadata?.paymentWindow !== "RULE_REPLACEMENT" || !pay.label) return undefined;
-  return ruleChoiceTitle(kind, prompt?.reason ?? undefined, objects) ?? { title: pay.label };
+  const t: { title: string; note?: string; stack?: boolean } = ruleChoiceTitle(kind, prompt?.reason ?? undefined, objects) ?? { title: pay.label };
+  // A note that only repeats a button (支付 1 紫色符能，以此抽一张牌, once the pool can pay it) is left out.
+  return t.note && pay.selectionSteps?.[0]?.choices.some((c) => c.label === t.note) ? { ...t, note: undefined } : t;
 }
 
 /**
@@ -76,6 +78,7 @@ const CHOICE_TITLE: Record<string, string> = {
   TRIGGER_CONFIRMATION: "选择目标",
   UNIT_EVENT_MODE_CONFIRMATION: "选择效果",
   TRIGGER_COST_CONFIRMATION: "是否发动",
+  TRIGGER_OPTIONAL_CONFIRMATION: "是否发动",
 };
 
 /** A choice naming something on the table (a battlefield, a unit) reads as that card; a base as 基地. */
