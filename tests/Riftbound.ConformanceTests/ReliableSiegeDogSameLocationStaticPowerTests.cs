@@ -52,6 +52,32 @@ public sealed class ReliableSiegeDogSameLocationStaticPowerTests
     }
 
     [Fact]
+    public async Task CombatClearsDamageBeforeRecheckingMightWithoutTheDefeatedAlly()
+    {
+        var initial = LocalDestructionRecallTests.At(VenUnitEntryBasicTests.Position(SourceCardNo), "ALLY", "P1", "BATTLEFIELD", "BF");
+        initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects)
+        {
+            ["ENEMY"] = OfficialGarenConquestBattlefieldCountTests.Printed("ENEMY", "VEN·118", "P2")
+        } };
+        var game = new VenBasicFlowSpellTests.Driver(initial) { RecoverAfterEveryCommand = false };
+        await game.Act("P1", new PlayCardCommand("UNIT", SourceCardNo, [], Destination: "BATTLEFIELD:BF"));
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        await BattleLimitedTestSupport.PassFocus(game);
+        var battle = game.State.BattleState;
+        await game.Act("P2", new DeclareBattleCommand("BF", battle.AttackerObjectIds, battle.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]));
+        var id = game.State.BattleState.BattleId!;
+        await game.Act("P2", new AssignCombatDamageCommand(id, "BF", [new("ENEMY", "ALLY", 4), new("ENEMY", "UNIT", 2)]));
+        await game.Act("P1", new AssignCombatDamageCommand(id, "BF", [new("ALLY", "ENEMY", 4), new("UNIT", "ENEMY", 3)]));
+
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Battlefields);
+        Assert.Equal(0, game.State.CardObjects["UNIT"].Damage);
+        Assert.Equal(2, Ven117PaidConditionalSteadfastConsumerTests.Might(game.State, "P1", "UNIT"));
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task ReliableSiegeDogCountsSameBattlefieldOtherFriendlyUnitForBattlePower()
     {
         var state = BuildBattleState(includeFriendlySameBattlefield: true);
