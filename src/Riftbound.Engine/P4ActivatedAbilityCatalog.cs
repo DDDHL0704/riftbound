@@ -257,6 +257,7 @@ public static class P4ActivatedAbilityCatalog
     public const string GoldTokenUnlResourceAbilityEffectKind = "GOLD_TOKEN_UNL_REACTION_RESOURCE_DESTROY_GAIN_GENERIC_POWER";
     public const string GoldTokenSfdResourceAbilityEffectKind = "GOLD_TOKEN_SFD_REACTION_RESOURCE_DESTROY_GAIN_GENERIC_POWER";
     public const int GoldTokenGeneratedPower = 1;
+    internal const string ScrapResourceAbilityId = "SCRAP_REACTION_EXHAUST_KILL_GAIN_MANA";
     public const string GoldTokenRenataBonusTag = "RENATA_GOLD_EXTRA_1_MANA";
     public const int GoldTokenRenataBonusMana = 1;
 
@@ -852,11 +853,24 @@ public static class P4ActivatedAbilityCatalog
             .ToArray();
     }
 
+    // Keep preview definitions out of the global catalog and its identity caches.
+    internal static IEnumerable<P4ActivatedAbilityDefinition> AvailableAbilities()
+    {
+        var prints = TokenCreationScope.ScrapPrints;
+        var abilities = GetAll();
+        if (prints.Count == 0) return abilities;
+        return abilities.Append(new P4ActivatedAbilityDefinition(
+            ScrapResourceAbilityId, prints[0], "SCRAP_GAIN_MANA", "废料", 0, 0, 0,
+            RequiresBattlefieldSource: false, ExhaustsSourceAsCost: true, DamageAmount: 0,
+            AppliesSpellshieldTargetTax: false, Reason: "LGC T06/T07: exhaust and kill this to add 1 mana.",
+            IsResourceSkill: true, ReactionSpeed: true, GeneratedMana: 1, RequiresBaseEquipmentSource: true));
+    }
+
     public static bool TryGetByAbilityId(
         string abilityId,
         out P4ActivatedAbilityDefinition definition)
     {
-        definition = GetAll().FirstOrDefault(candidate => string.Equals(
+        definition = AvailableAbilities().FirstOrDefault(candidate => string.Equals(
             candidate.AbilityId,
             abilityId,
             StringComparison.Ordinal))!;
@@ -867,7 +881,7 @@ public static class P4ActivatedAbilityCatalog
         string effectKind,
         out P4ActivatedAbilityDefinition definition)
     {
-        definition = GetAll().FirstOrDefault(candidate => string.Equals(
+        definition = AvailableAbilities().FirstOrDefault(candidate => string.Equals(
             candidate.EffectKind,
             effectKind,
             StringComparison.Ordinal))!;
@@ -902,6 +916,7 @@ public static class P4ActivatedAbilityCatalog
 
     public static IReadOnlyList<string> SourceCardNosForAbility(P4ActivatedAbilityDefinition definition)
     {
+        if (definition.AbilityId == ScrapResourceAbilityId) return TokenCreationScope.ScrapPrints;
         var sourceCardNo = OfficialCardSourceIdentityGroups.NormalizeCardNo(definition.SourceCardNo);
         if (definition.AbilityId == "RAD_021_SWIFT_DISCARD_BANISH_REPLAY")
             return ["RAD·021/167", "RAD·021a/167", "RAD·177/167"];
@@ -968,6 +983,9 @@ public static class P4ActivatedAbilityCatalog
             || string.Equals(abilityId, AncientSteleResourceAbilityId, StringComparison.Ordinal)
             || string.Equals(abilityId, HextechAnomalyResourceAbilityId, StringComparison.Ordinal);
     }
+
+    internal static bool IsSelfDestroyingTokenResource(string? abilityId)
+        => IsGoldTokenResourceAbility(abilityId) || abilityId == ScrapResourceAbilityId;
 
     public static bool IsGoldTokenResourceAbility(string? abilityId)
     {

@@ -3238,7 +3238,7 @@ internal static partial class ActionPromptBuilder
                         AdditionalCostChoices: choices, RequiredAdditionalCostChoiceCount: 1));
             }
         }
-        foreach (var ability in P4ActivatedAbilityCatalog.GetAll().Select(printed =>
+        foreach (var ability in P4ActivatedAbilityCatalog.AvailableAbilities().Select(printed =>
             CoreRuleEngine.BattlefieldAdjustedAbility(state, playerId, sourceObjectId, printed)))
         {
             if (!AttachedRuleTextRules.ActivatedInstances(state, cardObject, ability).Any()
@@ -5412,7 +5412,7 @@ internal static partial class ActionPromptBuilder
             view["generatedPowerByTrait"] = P4ActivatedAbilityCatalog.GeneratedPowerByTraitForAbility(resourceAbility);
             view["resourceLifecycle"] = "rune-pool";
             view["reactionPolicy"] = "resolves-immediately-without-passing-action-rights";
-            view["usesSourceAsDestroyCost"] = P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(requirement.AbilityId);
+            view["usesSourceAsDestroyCost"] = P4ActivatedAbilityCatalog.IsSelfDestroyingTokenResource(requirement.AbilityId);
             view["bonusMana"] = requirement.BonusMana;
         }
 

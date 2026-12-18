@@ -12,10 +12,14 @@ internal sealed class TokenCreationScope : IDisposable
     private static readonly AsyncLocal<TokenCreationScope?> Active = new();
     private readonly TokenCreationScope? previous = Active.Value;
     private readonly HashSet<CreateTokenInstruction> instructions;
+    private readonly string[] scrapPrints;
+    internal static IReadOnlyList<string> ScrapPrints => Active.Value?.scrapPrints ?? [];
 
     internal TokenCreationScope(params CreateTokenInstruction[] instructions)
     {
         this.instructions = instructions.ToHashSet();
+        scrapPrints = instructions.Select(i => i.FactoryCardNo).Where(P6TokenFactoryCatalog.IsScrapPrint)
+            .Distinct(StringComparer.Ordinal).ToArray();
         Active.Value = this;
     }
 
