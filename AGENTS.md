@@ -63,7 +63,7 @@ python3 -m unittest discover -s scripts/tests
 ## 规则依据
 
 - 官方来源快照在 `data/official/`：中文卡牌目录 `card-catalog.zh-CN.json`，以及 `upstream/` 下按日期保存的官方规则、FAQ 和勘误抓取。中国区官方中文规则、FAQ、勘误和禁卡表是依据；社区站点、TTS 和旧 Java 实现只能作参考。
-- 第六弹 Legacy（LGC）暂按拳头美服官方材料准备独立预览能力，缺原文标「待确认」，预览卡默认不上线，国服资料公布即按中文逐卡核对，国服新规则生效前不改已有卡行为（见 [ADR 0010](docs/adr/0010-legacy-preview-sources.md)）。
+- 第六弹 Legacy（LGC）暂按拳头美服官方材料准备独立预览能力，缺原文标「待确认」，预览卡默认不上线，国服资料公布即按中文逐卡核对，国服新规则生效前不改已有卡行为（见 [ADR 0010](docs/adr/0010-legacy-preview-sources.md)）。第六弹（LGC）的规则机制在 `legacy/set6` 分支开发，全面上线前不合入 `main`，`main` 上只放官方来源快照、预览数据和图鉴预览。
 - 拿不准的规则先查官方规则或 FAQ 原文，在 PR 描述里写明条款号。查不到依据时，在 BACKLOG 里标 `待确认`，不要凭猜测实现。
 - 关键词、时机、费用、区域、触发等通用机制必须在共享流程里实现，不要为单张卡写绕过逻辑。
 
