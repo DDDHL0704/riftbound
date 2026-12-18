@@ -1,0 +1,5 @@
+LGC 095/239 EN | Piltovan Demolisher | Gear Unit · Piltover | 13 | 13 [Might]
+You may play me to any battlefield.
+As I enter, put two +1 [Might] counters on me for each friendly gear that died this turn.
+[Deflect 3] (Opponents must pay [power icon] [power icon] [power icon] to choose me with a spell or ability.)
+I can’t move from battlefields.

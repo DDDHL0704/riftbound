@@ -1,0 +1,189 @@
+Card Gallery (en-US)  https://playriftbound.com/en-us/card-gallery/
+API totalItems=1416, returned=1408, LGC=0
+Counts cover visible records only. Preview only, never promoted.
+
+gallery.html  2026-12-18T09:29:12Z  https://playriftbound.com/en-us/card-gallery/
+sha256 bf78512c11d203be9cd56bf51763b7a0c2d4bf77b2efb333929d79689e6c4c48  gallery.html (uncompressed)
+sha256 c4983742165d9f29a616d51ee96a6aaa109a01774110bd9a84e65ac33a16f4c4  gallery.html.gz
+sha256 6f34d75de093c05837272a670b0f314cbe0c73fdf4040abbf4268a1a6ddd574a  gallery.txt
+
+gallery-0000.json  2026-12-18T09:31:58Z  https://content.publishing.riotgames.com/publishing-content/v2.0/public/channel/riftbound_website/list/riftbound_gallery_cards?locale=en_US&from=0&limit=200
+sha256 4cac2c29c0a8c71186a940ed45ca4b58357aa8eb717e1deb1c12e25618c22c99  gallery-0000.json (uncompressed)
+sha256 b2c2b39bf04cee202de2a1d92c5bddaa19bae82663080476229c68fbb22d2dd7  gallery-0000.json.gz
+sha256 06dbb9c587f34ee658059c74aa832cf74a7c56e3e2d6899d95272274cd9d5bc1  gallery-0000.txt
+
+gallery-0200.json  2026-12-18T09:32:26Z  https://content.publishing.riotgames.com/publishing-content/v2.0/public/channel/riftbound_website/list/riftbound_gallery_cards?locale=en_US&from=200&limit=200
+sha256 1a35eda957a6a6acb30bb2a83e44b1334dd9bc3c5324c567831c8c3d21e42b02  gallery-0200.json (uncompressed)
+sha256 e1d285dad193c2341aa10e3eabf41ca09a05da4e8d6b7254f2ac6f42604c2c9d  gallery-0200.json.gz
+sha256 ef3b9421afa188ae43b0108d3b44a2270467744114d77f71faac48b633027e6b  gallery-0200.txt
+
+gallery-0400.json  2026-12-18T09:32:32Z  https://content.publishing.riotgames.com/publishing-content/v2.0/public/channel/riftbound_website/list/riftbound_gallery_cards?locale=en_US&from=400&limit=200
+sha256 704f0d0358796935991991619549779681855d1b54dc21430442d0302054955b  gallery-0400.json (uncompressed)
+sha256 7b59405f38718577a10f0af5a8fe7b0d5434563342fafa04494e64a8f9249148  gallery-0400.json.gz
+sha256 3ea568cd83119e8dfd3c566023e43d6f83e993f2fe0ff434e9a591906fa86d8e  gallery-0400.txt
+
+gallery-0600.json  2026-12-18T09:32:37Z  https://content.publishing.riotgames.com/publishing-content/v2.0/public/channel/riftbound_website/list/riftbound_gallery_cards?locale=en_US&from=600&limit=200
+sha256 421fd89fa72a5479ad66fbceeda9a729d46b1eb8be664f9deeebd42ca101a48a  gallery-0600.json (uncompressed)
+sha256 a1140c1d1f74ced6f63ebb8956753deafd5bfbf09104f56daca1fdef4f33999a  gallery-0600.json.gz
+sha256 8f80bc7f145aa34a2dcc3000aa887444e72e84b2cc27990df46a0854e9c91315  gallery-0600.txt
+
+gallery-0800.json  2026-12-18T09:32:42Z  https://content.publishing.riotgames.com/publishing-content/v2.0/public/channel/riftbound_website/list/riftbound_gallery_cards?locale=en_US&from=800&limit=200
+sha256 40bf57e573ca4cf83886b44365dd64da3e3b73cfabb187c9ed582ea939fa1b87  gallery-0800.json (uncompressed)
+sha256 cee59b6d3b6efa001e7e116617f8b6ce3871133bbcb7ea9cd3feffd7937ad6f1  gallery-0800.json.gz
+sha256 9b66ecea009219f2dd49d8e7d9e903feed3791c23ef16d33e22e973b7c125554  gallery-0800.txt
+
+gallery-1000.json  2026-12-18T09:32:53Z  https://content.publishing.riotgames.com/publishing-content/v2.0/public/channel/riftbound_website/list/riftbound_gallery_cards?locale=en_US&from=1000&limit=200
+sha256 5c959e21794d117dbfab3218c67700d1f3a0cc52264e3dbe753db8248b0da928  gallery-1000.json (uncompressed)
+sha256 9486abf05caff1c2ae516964886758d2334ac6d81240c2b7668a4f4b44d55210  gallery-1000.json.gz
+sha256 6bbeab3afcdd4f4216ae033b2a7ee46d383ccdb8e589fa04c17efa9a056f0b54  gallery-1000.txt
+
+gallery-1200.json  2026-12-18T09:32:57Z  https://content.publishing.riotgames.com/publishing-content/v2.0/public/channel/riftbound_website/list/riftbound_gallery_cards?locale=en_US&from=1200&limit=200
+sha256 e5375d90858920290a2644077644cd7d3b7cfa157545fd3bff026fb37f12908b  gallery-1200.json (uncompressed)
+sha256 e722f4632cc83b4441d374b04b5b3e52472d4e164d8b667c9961693482e00a32  gallery-1200.json.gz
+sha256 ca2889051ea267565c06561831e80ea8ca913e0170a92f5f57db37e5367933be  gallery-1200.txt
+
+gallery-1400.json  2026-12-18T09:33:01Z  https://content.publishing.riotgames.com/publishing-content/v2.0/public/channel/riftbound_website/list/riftbound_gallery_cards?locale=en_US&from=1400&limit=200
+sha256 c09a244476417b8100492ac3f1038eaf230b1ce19e7a5d4863bfb41fc7c3a411  gallery-1400.json (uncompressed)
+sha256 2e1a2e644d2bec6275fbebdc1a430c21bf142921df9bad4472a3b3400905f075  gallery-1400.json.gz
+sha256 d9c247fefd41961e08a4d1299840365e9acac584b7c755de590a12c1f43a30f7  gallery-1400.txt
+
+sha256 8338c1c53ec31b647ca6ab083ac93ed051d0d7f172b9b3b3ded55b612b5d12cc  card-catalog.en-US.preview.json
+
+# Riot announcements and official preview images
+
+Times are UTC (download completed). SHA-256 covers the original bytes and each stored file.
+HTML/JSON originals use lossless gzip. Article text excludes navigation and related stories.
+gallery.txt lists sets and LGC matches. Each numbered API text lists visible print codes, names and abilities.
+The gallery API reports 1,416 items but serves 1,408 unique prints across all eight pages.
+All 1,408 match the page data, including their contents. The reason for the difference is unknown.
+The LGC set label is present, but none of the returned cards are LGC. No inference about hidden cards.
+Recheck on a new date with python3 scripts/sync-legacy-us.py --date YYYY-MM-DD (gallery only).
+
+Products and Sets into 2027 is the rules preview. The hub lists the October 9 rules, not a Legacy rules release.
+Radiance patch notes, the opening experiment and release announcements are context only.
+The official @playriftbound post is archived as the original first <article> element, excluding other users' replies.
+fest-01 through fest-14 are its images in order, downloaded from the linked media host.
+Image text is a manual reading of visible printed information. Square brackets denote icons or editorial notes.
+The images are authoritative for layout and symbols. Preview text is not a final ruling.
+
+products-and-sets-into-2027.html  2026-12-18T09:29:26Z  https://playriftbound.com/en-us/news/announcements/products-and-sets-into-2027/
+sha256 152d2fb19c63c4cfa893c556f30200e1e5c948ad5658e7084dd8801b1c21f7b4  products-and-sets-into-2027.html (uncompressed)
+sha256 c7b350748a62e04d7f69656f487122b53ac6b23c4b41b4599c13dd8ff500a3a6  products-and-sets-into-2027.html.gz
+sha256 8b9e345fac58fdcd554e645cc974141b36b7758f8420a06586bf980385a8af07  products-and-sets-into-2027.txt
+
+rules-hub.html  2026-12-18T09:29:31Z  https://playriftbound.com/en-us/rules-hub/
+sha256 5e128d717318512d368500cb871ab261e300659db4f3f3964221abb66870c190  rules-hub.html (uncompressed)
+sha256 313440a54dd926a5e4b07476c4e47bc49d53a47454fc799acc875a7303de3a0b  rules-hub.html.gz
+sha256 439a943d8362f4a5b0736852a4e08c37e5a3070e9e61cee3950b37ebd27af09d  rules-hub.txt
+
+radiance-patch-notes.html  2026-12-18T09:29:36Z  https://playriftbound.com/en-us/news/announcements/core-rules-radiance-patch-notes-effective-october-16-2026/
+sha256 cdedbfb571edfcce8117a6ee63c4e203b5045ba61e1c30f32ecbd80cc33817c7  radiance-patch-notes.html (uncompressed)
+sha256 486e8ca23a3fef2d8a7f87a189f8f09a96887eaf78a39cb528402c33d9155050  radiance-patch-notes.html.gz
+sha256 d08b197aabf603fbcb4fe270638a2fbea5e0fe99f875373439ed5473c9368eac  radiance-patch-notes.txt
+
+testing-start-of-game-rules.html  2026-12-18T09:29:43Z  https://playriftbound.com/en-us/news/organizedplay/testing-start-of-game-rules/
+sha256 0fd0dd97168532f3d1336bafede3298d1f9d24c00448b46ff5beb47d22e751b4  testing-start-of-game-rules.html (uncompressed)
+sha256 c258643111cd5a9755c5ea15aa4916f5fa3043ddbb2f6d07975b82e17928ec37  testing-start-of-game-rules.html.gz
+sha256 ec261e491078d9d166ada28f89fdacef442c38c5b5565055f1372d3bee8bbf7d  testing-start-of-game-rules.txt
+
+roadmap.html  2026-12-18T09:29:56Z  https://playriftbound.com/en-us/news/announcements/august-2026-roadmap/
+sha256 bedb7342eabc1c18d1195437ce911b54412f120c25ab7eea0e1cadc859806620  roadmap.html (uncompressed)
+sha256 8b5e30af3425bcd52e8e1463fdb406166462977e428193d13579880b49f0da33  roadmap.html.gz
+sha256 3c0abf1b8a7b08bc99b4b82c58f1d6546964be2d05e462568479c88f25a35a2d  roadmap.txt
+
+world-showcase.html  2026-12-18T09:29:52Z  https://playriftbound.com/en-us/news/organizedplay/riftbound-world-showcase/
+sha256 043181ed284cfe31c917b8b192cf3baad1427aead5e640dd215e8492c7effab3  world-showcase.html (uncompressed)
+sha256 3f7c3288198016d1e4ec276be6b0afb168c1af800493b0a1b9a028b64c230970  world-showcase.html.gz
+sha256 c57884e6315fcae4b504dbafd365e444731efc4a54d816c1211435f91fd31925  world-showcase.txt
+
+january-merch-store-update.html  2026-12-18T09:29:47Z  https://playriftbound.com/en-us/news/announcements/january-merch-store-update/
+sha256 0df99a67918454225b2917bff86052057de36c11cdf4a6d4522949fa723ab319  january-merch-store-update.html (uncompressed)
+sha256 4288d53abf66c3e3ad15dee131a91f9d52c1f307d95918657dd5d5bc448fdd49  january-merch-store-update.html.gz
+sha256 52a15b843a5b5e0be08140e81ecf9e0551dd9126c29e80e2db6faf6f82d9f02d  january-merch-store-update.txt
+
+state-of-the-game.html  2026-12-18T09:30:37Z  https://playriftbound.com/en-us/news/announcements/august-2026-state-of-the-game/
+sha256 3561114f7887060a1bbea7374674899436e779193ce72ae4885ee7d8c9cb408a  state-of-the-game.html (uncompressed)
+sha256 6a2b68d547fa36d9e9beb17af29df39122baf5e0d98836ec6bcf869e33a04cad  state-of-the-game.html.gz
+sha256 076ae2344c299d3997415af574d16b650035e3a259519aff772a94cce01e837f  state-of-the-game.txt
+
+championship.html  2026-12-18T09:30:33Z  https://playriftbound.com/en-us/news/announcements/best-ofs-for-the-north-american-championship/
+sha256 1faf50faceee77b84f504c7e6f8b457b94f36b424c6982463a453510779169e7  championship.html (uncompressed)
+sha256 825e1298dc51295c469ef57122a9c86c3353a63b3e6021f8f7ab5f3b2f8e0d16  championship.html.gz
+sha256 49883f3b5703653342e643406d198d024ee03347bcafc8e154f6d2eac17ed12c  championship.txt
+
+post.html  2026-12-18T09:30:47Z  https://x.com/playriftbound/status/2132230710819983479
+sha256 9e2435d571449b6186edacd09d36c8eab85b181a8d1ecec48da2fd939b2de189  post.html (uncompressed)
+sha256 6aedf2b8ed005ad4fb2dfb3583f909990a35b044da21c6a71801b2c07006d874  post.html.gz
+sha256 f06363554c4864807352756078c44e3bd5827999893b0f7ef9f33f379339b46e  post.txt
+
+unit-preview.jpg  2026-12-18T09:30:14Z  https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/4fbf5ca6f772a5c3086b0f9dd8f266a066048e2e-1039x489.jpg
+sha256 5f48680d2db3190a531486bab5d4347ea45bbd4997238e88425d512893f37cbf  unit-preview.jpg
+sha256 e06433c71050519964d95e0cb6ac997ff2bb79d541fd41ef4eb1cfac7ffdfd7f  unit-preview.txt
+
+draft-preview.jpg  2026-12-18T09:30:19Z  https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/7131350f67c8197ded14aab941c7c8de770693f4-1039x489.jpg
+sha256 633789cd2f7a9c71f8bdf269ad6e892662f0e4745f2d4c3dbd6a1199e18a99b6  draft-preview.jpg
+sha256 fe27a851a38171c9560b522c6862a9e7ca57387be33e461ac6d996830f1543af  draft-preview.txt
+
+target-preview.jpg  2026-12-18T09:30:23Z  https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/d07b21e10d2498e97340d8d8f05bf05beeca8928-1039x489.jpg
+sha256 c8adcc31800330f5018ef68f6356a5d7e6aec7a37ccdf9d75e13064bd9b49862  target-preview.jpg
+sha256 9471901e69d346dcbdfe364cc3823ff5a5187966fa02bcf2382f2e41d16cabd6  target-preview.txt
+
+arrow-preview.jpg  2026-12-18T09:30:27Z  https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/6ad0a8ae399c9332d4f09cf9ad8e92946227464c-1848x1039.jpg
+sha256 2358002c247ba47fac4150fdfad4eca6bae580ef27f5a7640107271625cb59c7  arrow-preview.jpg
+sha256 80bcb3d0e3cefcf5910c0c00fe9c939e024ed54ec26420d1e5a17f7c7a2ef2c7  arrow-preview.txt
+
+fest-01.jpg  2026-12-18T09:31:19Z  https://pbs.twimg.com/media/HZczVXubEAAph6D.jpg
+sha256 341a4bc1eae4e4f5d597a5b1d52a5f5ae65949d4d02e447cb2a19942e1f0b27c  fest-01.jpg
+sha256 305ec57e73d0ba6bc7fcf5e74ac29949efa64ab667f90c50df64e606c6314154  fest-01.txt
+
+fest-02.jpg  2026-12-18T09:31:25Z  https://pbs.twimg.com/media/HZczXeta4AAPTM9.jpg
+sha256 04a092c0b672e7bc44b0c47b7ea06b066a9409b10ad93937dc70fe7614f57002  fest-02.jpg
+sha256 028545f0be4b1f0850d71b659f50d6988ab40a36944fcf2a989f0693d7bf6a20  fest-02.txt
+
+fest-03.jpg  2026-12-18T09:31:38Z  https://pbs.twimg.com/media/HZczZNTa4AAFEu4.jpg
+sha256 f5d49a76472b2c9800a1715a7614a32e96017cef4548cc91fb91cf02e742dd4f  fest-03.jpg
+sha256 c5a3a28818ee5040e32141f8643876e9a75f57d9cb46c3689c0db5817bd72b7c  fest-03.txt
+
+fest-04.jpg  2026-12-18T09:31:50Z  https://pbs.twimg.com/media/HZczcUOagAAS8Ti.jpg
+sha256 8bda6e9023a087df7c3cefbf200aaa23255091c9051a00b3a0b3974f5abf51d4  fest-04.jpg
+sha256 c95a118acf41fe11dc362a30dd749af7e3eb12bc3f73925dcfd47e515885fe89  fest-04.txt
+
+fest-05.jpg  2026-12-18T09:31:55Z  https://pbs.twimg.com/media/HZczlCsa8AA9nJj.jpg
+sha256 98fd313d6f2c27b633ff32c5060d2ed5700bdb12163acf3fb134763f0bad08d4  fest-05.jpg
+sha256 5f8aa6d0bfc301c937e850dd6b937ace611ca95433b237834ff64d85e4f237ac  fest-05.txt
+
+fest-06.jpg  2026-12-18T09:32:01Z  https://pbs.twimg.com/media/HZczsvZbEAAga0L.jpg
+sha256 2ed19b4652a3ddeffb2d0e266d3406adacf1ad5e4471974064f28e5c95d3fa3b  fest-06.jpg
+sha256 f00e85eaefbf62a174e80b66367a87953ea5fe437dfde02112ed247cedf96e0d  fest-06.txt
+
+fest-07.jpg  2026-12-18T09:32:07Z  https://pbs.twimg.com/media/HZczwPIa8AA0KoH.jpg
+sha256 1c5e73af93d988df67db47de4128690847f4a40bf5da24a86ba513b2d322ee8c  fest-07.jpg
+sha256 4afec851311e53203921a67d3ad788a08e093bc4633fda22a3910b82cfb42b4f  fest-07.txt
+
+fest-08.jpg  2026-12-18T09:32:12Z  https://pbs.twimg.com/media/HZcz3ikaoAANMP3.jpg
+sha256 ca1195f74f7712ff1188f1531abafb92562d1fdc7875801f3818d393fc8eefc2  fest-08.jpg
+sha256 48e36a6cb40d9cd0bfecdddb5cb569a1a8d03cb98636fc07b6fef990061a32b1  fest-08.txt
+
+fest-09.jpg  2026-12-18T09:32:18Z  https://pbs.twimg.com/media/HZcz-IYbwAAp9CS.jpg
+sha256 0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097  fest-09.jpg
+sha256 201d59bdb41f13c370aabc2f5b41f771123a43a6c078d84f6edb632335d21e5e  fest-09.txt
+
+fest-10.jpg  2026-12-18T09:32:25Z  https://pbs.twimg.com/media/HZc0V-MbcAAxFdX.jpg
+sha256 352fa4095e6eb09b706fec13fec2fd3430379009ff98a85fddb22832656af00e  fest-10.jpg
+sha256 f9f3c51391286388cbd68b09f46a65b2f1eb3216dce12da984db6a97969b745c  fest-10.txt
+
+fest-11.jpg  2026-12-18T09:32:30Z  https://pbs.twimg.com/media/HZc0Z9ebwAAhV8H.jpg
+sha256 4f188830f3bdadcb5d1fcb08b0c58a147b9432892bc3e66f4d8f6ac23bdeb94b  fest-11.jpg
+sha256 9abc0a81011b05846e054c42e34f13feba83fb07fa3c5d923f530e9c053d12c5  fest-11.txt
+
+fest-12.jpg  2026-12-18T09:32:36Z  https://pbs.twimg.com/media/HZc0a0ragAADSsu.jpg
+sha256 cbffac903422d9127b09abec348b841fa90377032155e63de8f79255c6134575  fest-12.jpg
+sha256 58767d49ad51a1598ff5e5ff95b4ce22ec1cad7b22e3ff249a1b2962ff41a82f  fest-12.txt
+
+fest-13.jpg  2026-12-18T09:32:42Z  https://pbs.twimg.com/media/HZc0b5laIAAschq.jpg
+sha256 98739348772dbee0a8ef90804ebb48de924df844e8a796a3b5670e359c7eb9e3  fest-13.jpg
+sha256 cfa0fbd1be312223c3a6c57607b108e5383dbcafcf5d0187815aa95612621f04  fest-13.txt
+
+fest-14.jpg  2026-12-18T09:32:47Z  https://pbs.twimg.com/media/HZc0d-PbgAA0j1f.jpg
+sha256 44b03e27a8e72bc5c22240531a6e39c9299d6eafd3493b87aa0b92f419569a23  fest-14.jpg
+sha256 48e36a6cb40d9cd0bfecdddb5cb569a1a8d03cb98636fc07b6fef990061a32b1  fest-14.txt

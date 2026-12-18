@@ -1,0 +1,47 @@
+OGN-298/298  Zaun Warrens
+When you conquer here, discard 1, then draw 1.
+
+OGN-188/298  Zaunite Bouncer
+When you play me, return another unit at a battlefield to its owner's hand.
+
+VEN-112/166  Zed
+When I conquer, play a 0 :rb_might: Shadow Clone unit token to your base. (It has "When I attack, you may banish a unit from your trash. If you do, give me [Assault 4] this turn.") [Action][>] :rb_energy_1::rb_rune_chaos:: Move me and a Shadow Clone you control to each other's locations.
+
+VEN-023/166  Zed
+You may discard 1 as an additional cost to play me. When you play me, if you paid the additional cost, play a 0 :rb_might: Shadow Clone unit token. (It has "When I attack, you may banish a unit from your trash. If you do, give me [Assault 4] this turn.")
+
+VEN-023a/166  Zed
+You may discard 1 as an additional cost to play me. When you play me, if you paid the additional cost, play a 0 :rb_might: Shadow Clone unit token.
+
+VEN-169/166  Zed
+You may discard 1 as an additional cost to play me. When you play me, if you paid the additional cost, play a 0 :rb_might: Shadow Clone unit token.
+
+VEN-112a/166  Zed
+When I conquer, play a 0 :rb_might: Shadow Clone unit token to your base. [Action][>] :rb_energy_1::rb_rune_chaos:: Move me and a Shadow Clone you control to each other's locations.
+
+OGN-262/298  Zenith Blade
+[Action] (Play on your turn or in showdowns.) Stun an enemy unit at a battlefield. You may move a friendly unit to that enemy unit's battlefield. (A stunned unit doesn't deal combat damage this turn.)
+
+OGS-005/024  Zephyr Sage
+[Shield] (+1 :rb_might: while I'm a defender.)
+
+RAD-069/167  Zero Point Inflection
+When you play a card, draw 2. When you draw 1 or more cards with 9 or more other cards in your hand, discard your hand, kill this, and choose an opponent. They score 1 point.
+
+OGN-077/298  Zhonya's Hourglass
+[Hidden] (Hide now for :rb_rune_rainbow: to react with later for :rb_energy_0:.) The next time a friendly unit would die, kill this instead. Recall that unit exhausted. (Send it to base. This isn't a move.)
+
+RAD-023a/167  Ziggs
+When you play me, play a Bomb gear token to a battlefield. Abilities of friendly gear deal 1 Bonus Damage.
+
+RAD-112/167  Ziggs
+:rb_energy_1:, :rb_exhaust:: Play a Bomb gear token to a battlefield. (It has [Deploy]. When it dies, deal 2 to an enemy there and kill your other Bombs there.) When I defend, you may kill a friendly gear to give me +2 :rb_might: this turn.
+
+RAD-023/167  Ziggs
+When you play me, play a Bomb gear token to a battlefield. (It has [Deploy]. When it dies, deal 2 to an enemy there and kill your other Bombs there.) Abilities of friendly gear deal 1 Bonus Damage.
+
+RAD-112a/167  Ziggs
+:rb_energy_1:, :rb_exhaust:: Play a Bomb gear token to a battlefield. When I defend, you may kill a friendly gear to give me +2 :rb_might: this turn.
+
+UNL-086/219  Zilean
+Once each turn, if you would play a token unit while I'm at a battlefield, you may play that token and an additional copy of it instead.
