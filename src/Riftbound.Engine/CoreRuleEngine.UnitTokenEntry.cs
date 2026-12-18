@@ -17,6 +17,7 @@ public sealed partial class CoreRuleEngine
         var events = new List<GameEvent>();
         if (!P6TokenFactoryCatalog.TryGetByCardNo(factoryCardNo, out var factory))
             throw new InvalidOperationException($"Missing official unit token factory: {factoryCardNo}");
+        var create = TokenCreationScope.Creates(item, factory.CardNo);
         var visibleSource = ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator);
         if (battlefieldId is not null && !UnitPlayPermittedByFieldRules(zones, cards, item.ControllerId, "BATTLEFIELD:" + battlefieldId))
             return NoopStackResolutionResult(state) with { Events = [PreventedUnitPlay(item.ControllerId, visibleSource, "BATTLEFIELD:" + battlefieldId)] };
@@ -27,15 +28,15 @@ public sealed partial class CoreRuleEngine
             token = ApplyUnitTokenFactoryReplacement(item, i, token);
             var actualFactory = P6TokenFactoryCatalog.TryGetByCardNo(token.TokenFactoryCardNo ?? token.CardNo!, out var actual) ? actual : factory;
             token = token with { Tags = ApplyAzirSandSoldierTemperedTags(zones, cards, item.ControllerId, token.Tags) };
-            var hastePaid = ChooseTokenHaste(state, item.ControllerId, item.SourceObjectId, token, zones, cards, pools, events);
+            var hastePaid = !create && ChooseTokenHaste(state, item.ControllerId, item.SourceObjectId, token, zones, cards, pools, events);
             if (hastePaid) token = token with { IsExhausted = false };
             var entryField = battlefieldId;
-            if (entryField is null
+            if (!create && entryField is null
                 && (instructionAllowsLocationChoice ?? UnitTokenInstructionAllowsLocationChoice(item.CardNo, factory.TokenFamilyName)))
                 entryField = ChooseUnitTokenBattlefield(state, item.ControllerId, factory.TokenFamilyName,
                     zones, cards, locations, pools, state.UntilEndOfTurnEffects, token);
             token = ApplyUnitTokenEntryStaticAbility(zones, cards, item.ControllerId, id, token,
-                out var ready, out var staticSourceId, out var staticSource, out var staticAbility, entryField);
+                out var ready, out var staticSourceId, out var staticSource, out var staticAbility, entryField, countsAsPlay: !create);
             cards[id] = token;
             var destination = entryField is null ? "BASE" : "BATTLEFIELD";
             zones[item.ControllerId] = entryField is null
@@ -49,6 +50,11 @@ public sealed partial class CoreRuleEngine
                 ["tokenTags"] = token.Tags.ToArray(), ["isExhausted"] = token.IsExhausted, ["azirTempered"] = token.Tags.Contains(CardEquipmentKeywordNames.Tempered) };
             AddEntryStaticAbilityPayload(payload, ready ? staticAbility : null, staticSourceId, staticSource.CardNo);
             AddTokenHastePayload(payload, hastePaid);
+            if (create)
+            {
+                events.Add(CaptureTokenCreation(payload, token, locations[id], zones, cards));
+                continue;
+            }
             events.Add(CaptureUnitEntry(new("UNIT_TOKEN_CREATED", $"{GameEventText.ObjectName(state, item.SourceObjectId, "技能")}打出{actualFactory.TokenFamilyName}", payload), zones, cards, state.UntilEndOfTurnEffects));
         }
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, RunePools = pools,

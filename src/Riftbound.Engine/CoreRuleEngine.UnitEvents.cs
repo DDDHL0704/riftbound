@@ -774,10 +774,12 @@ public sealed partial class CoreRuleEngine
             if (!P6TokenFactoryCatalog.TryGetByCardNo(spec.CreatedTokenFactoryCardNo!, out var factory)
                 || !factory.Tags.Contains(CardObjectTags.EquipmentCard))
                 throw new InvalidOperationException("Invalid unit event equipment token factory.");
+            var creationFactory = TokenCreationScope.Creates(item, factory.CardNo) ? factory : null;
             for (var i = 0; i < spec.Amount; i++)
                 CreateLegendEquipmentToken(zones, cards, item.ControllerId, item.SourceObjectId, item.EffectKind,
                     factory.TokenFamilyName, factory.Tags, true, events, context.CardNo,
-                    tokenIdentitySeed: "equipment-token-" + MatchStateHasher.HashValue(item.StackItemId));
+                    tokenIdentitySeed: "equipment-token-" + MatchStateHasher.HashValue(item.StackItemId),
+                    creationFactory: creationFactory);
             var publicSource = ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator);
             for (var i = 0; i < events.Count; i++)
                 if (Equals(events[i].Payload.GetValueOrDefault("sourceObjectId"), item.SourceObjectId))

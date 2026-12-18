@@ -27,7 +27,10 @@ internal sealed class EntryTimingScope : IDisposable
         => definitions.GetValueOrDefault(no)?.Trigger is { Timing: WhenEnter } skill ? skill : null;
 
     internal CardObjectState Adjust(CardObjectState entering, StackItemState item)
-        => item.PlayedFromStandby is null && definitions.GetValueOrDefault(item.CardNo)?.AsIEnter is { } change
+        => item.PlayedFromStandby is null ? Adjust(entering, item.CardNo) : entering;
+
+    internal CardObjectState Adjust(CardObjectState entering, string cardNo)
+        => definitions.GetValueOrDefault(cardNo)?.AsIEnter is { } change
             ? entering with { Power = entering.Power + change.MightBonus,
                 IsExhausted = change.IsExhausted ?? entering.IsExhausted }
             : entering;
@@ -44,8 +47,13 @@ public sealed partial class CoreRuleEngine
         var here = IsStackItemBattlefieldDestination(item)
             ? new ObjectLocationState(item.ControllerId, "BATTLEFIELD", PreciseBattlefieldLocationObjectId(item.Destination))
             : new ObjectLocationState(item.ControllerId, "BASE");
-        var context = new UnitEventContext(item.CardNo, entered.ObjectGeneration,
-            entered.CopyFaceTransitions?.Count ?? 0, 0, EntryTimingScope.WhenEnter, Here: here);
-        return WithUnitEvents(ev, [new(entered.ObjectId, item.ControllerId, context)]);
+        return CaptureWhenEntered(ev, entered, item.CardNo, here);
+    }
+
+    private static GameEvent CaptureWhenEntered(GameEvent ev, CardObjectState entered, string cardNo, ObjectLocationState here)
+    {
+        var context = new UnitEventContext(cardNo, entered.ObjectGeneration,
+            entered.CopyFaceTransitions?.Count ?? 0, 0, EntryTimingScope.WhenEnter, entered.TokenFactoryCardNo, Here: here);
+        return WithUnitEvents(ev, [new(entered.ObjectId, here.PlayerId, context)]);
     }
 }

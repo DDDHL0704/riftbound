@@ -235,6 +235,7 @@ public sealed partial class CoreRuleEngine
                 if (ev.Kind is "UNIT_PLAYED_TO_BATTLEFIELD" or "EQUIPMENT_PLAYED_TO_BATTLEFIELD"
                         or "UNIT_TOKEN_CREATED" or "EQUIPMENT_TOKEN_CREATED"
                     && Equals(ev.Payload.GetValueOrDefault("destinationZone"), "BATTLEFIELD")
+                    && !IsTokenCreation(ev)
                     && ev.Payload.GetValueOrDefault("playerId") is string player && result.State.Seats.ContainsKey(player))
                     effects = AddUntilEndOfTurnEffect(effects, PlayedPermanentToBattlefieldPrefix + player);
         foreach (var (observer, index) in observers.DistinctBy(o => (o.Source, o.Context.SourceGeneration, o.Context.CardNo, o.Context.Origin))

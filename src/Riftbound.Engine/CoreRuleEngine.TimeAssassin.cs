@@ -255,6 +255,7 @@ public sealed partial class CoreRuleEngine
         {
             events.Add(ev);
             if (ev.Kind is not ("UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_TOKEN_CREATED")
+                || IsTokenCreation(ev)
                 || UnitObjectId(ev) is not { } objectId || !cards.TryGetValue(objectId, out var unit)
                 || !unit.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)) continue;
             var player = ev.Payload.GetValueOrDefault("playerId") as string ?? unit.ControllerId;
