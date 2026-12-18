@@ -68,6 +68,7 @@ public sealed record TournamentState(
 
 public interface ITournamentStore
 {
+    int RegisteringCount { get; }
     ValueTask<TournamentState> CreateAsync(TournamentState state, CancellationToken cancellationToken);
     ValueTask<TournamentState?> FindAsync(Guid id, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<TournamentState>> ListAsync(TournamentStatus status, CancellationToken cancellationToken);

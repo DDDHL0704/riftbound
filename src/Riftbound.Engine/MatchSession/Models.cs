@@ -848,6 +848,7 @@ public interface IMatchSessionRegistry
 {
     int ActiveCount => 0;
     ValueTask<bool> IsClosedRoomAsync(string roomId, CancellationToken cancellationToken) => ValueTask.FromResult(false);
+    IEnumerable<MatchSession> LiveMatches() => [];
     IEnumerable<MatchSession> LiveRankedMatches() => [];
     ValueTask<IReadOnlyList<AdminMatchState>> ListAdminMatchesAsync(CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
     ValueTask<string?> FindActiveRoomForPlayerAsync(string playerId, CancellationToken cancellationToken) => ValueTask.FromResult<string?>(null);
@@ -1135,6 +1136,13 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     }
 
     // Finished rooms remain cached for reads and retries. Keep them out of the worker's index.
+    public IEnumerable<MatchSession> LiveMatches()
+    {
+        foreach (var (_, session) in sessions)
+            if (session is MatchSession { Status: MatchStatuses.InProgress } live)
+                yield return live;
+    }
+
     public IEnumerable<MatchSession> LiveRankedMatches()
     {
         foreach (var (roomId, session) in rankedSessions)

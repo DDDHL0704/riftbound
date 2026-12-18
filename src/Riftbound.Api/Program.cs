@@ -92,6 +92,7 @@ builder.Services.AddSingleton<PlayerConnections>();
 builder.Services.AddSingleton<LobbyChat>();
 builder.Services.AddSingleton<DirectMessageChat>();
 builder.Services.AddSingleton<SocialLobby>();
+builder.Services.AddSingleton<LobbyActivity>();
 builder.Services.AddHostedService<InviteExpiryService>();
 builder.Services.AddSingleton<IRuleEngine, CoreRuleEngine>();
 builder.Services.TryAddSingleton<TimeProvider>(TimeProvider.System);
@@ -306,6 +307,8 @@ app.MapGet("/players/{handle}/matches", PlayerProfileEndpoints.GetPlayerMatchesA
 app.MapGet("/players/{handle}/legends", PlayerProfileEndpoints.GetPlayerLegendsAsync);
 app.MapPut("/players/{handle}/avatar", PlayerProfileEndpoints.SetPlayerAvatarAsync);
 app.MapGet("/lobby/summary", HomeEndpoints.GetSummaryAsync);
+app.MapGet("/lobby/stats", (LobbyActivity lobby, CancellationToken ct) => lobby.GetStatsAsync(ct));
+app.MapGet("/lobby/matches", (LobbyActivity lobby, CancellationToken ct) => lobby.GetMatchesAsync(ct));
 app.MapGet("/stats/legends", HomeEndpoints.GetLegendsAsync);
 app.MapGet("/stats/legend-matches", HomeEndpoints.GetLegendMatchesAsync);
 app.MapGet("/announcements", HomeEndpoints.GetAnnouncementsAsync);
