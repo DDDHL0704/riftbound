@@ -771,15 +771,17 @@ public sealed partial class CoreRuleEngine
         }
         if (spec.Effect == EachPlayerEquipmentTokenEffect) return ResolveEachPlayerEquipmentTokens(state, item, spec);
         if (spec.Effect == "CREATE_EQUIPMENT_TOKEN") {
+            var create = TokenCreationScope.Creates(item, spec.CreatedTokenFactoryCardNo!);
+            if (!create && P6TokenFactoryCatalog.IsScrapPrint(spec.CreatedTokenFactoryCardNo))
+                return NoopStackResolutionResult(state);
             if (!P6TokenFactoryCatalog.TryGetByCardNo(spec.CreatedTokenFactoryCardNo!, out var factory)
                 || !factory.Tags.Contains(CardObjectTags.EquipmentCard))
                 throw new InvalidOperationException("Invalid unit event equipment token factory.");
-            var creationFactory = TokenCreationScope.Creates(item, factory.CardNo) ? factory : null;
             for (var i = 0; i < spec.Amount; i++)
                 CreateLegendEquipmentToken(zones, cards, item.ControllerId, item.SourceObjectId, item.EffectKind,
-                    factory.TokenFamilyName, factory.Tags, true, events, context.CardNo,
+                    factory.TokenFamilyName, factory.Tags, !create || !spec.CreatedEquipmentTokenEntersReady, events, context.CardNo,
                     tokenIdentitySeed: "equipment-token-" + MatchStateHasher.HashValue(item.StackItemId),
-                    creationFactory: creationFactory);
+                    creationFactory: create ? factory : null);
             var publicSource = ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator);
             for (var i = 0; i < events.Count; i++)
                 if (Equals(events[i].Payload.GetValueOrDefault("sourceObjectId"), item.SourceObjectId))
