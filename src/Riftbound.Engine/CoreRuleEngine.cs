@@ -13219,6 +13219,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             + ArmamentMightContributions(state, zones, card).Sum(c => c.Delta)
             + ArmamentConditionalMightContributions(state, zones, card).Sum(c => c.Amount)
             + BoonAmplifiersFor(state, zones, card).Sum(c => c.Amount) * BoonRules.Count(card)
+            + card.MightCounterCount
             + EmpowerRules.Might(state, card)
             + ConditionalSourceUnitContributions(state, card).Sum(contribution => contribution.PowerDelta)
             + EmpoweredUnitAuraContributions(state, card).Sum(aura => aura.Delta)
@@ -26649,6 +26650,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var replacement = ReplaceDamage(targetState, cardObjects, damageAmount, preventDamage, preventionEffectId, replacementOrder);
         targetState = replacement.Target;
         var adjustedDamageAmount = replacement.Damage;
+        if (adjustedDamageAmount > 0 && BattlefieldSurvivalScope.Current is { } survival)
+            CaptureBattlefieldDamage(current, targetState, survival);
 
         cardObjects[targetObjectId] = targetState with
         {
