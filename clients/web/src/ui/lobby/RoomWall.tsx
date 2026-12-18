@@ -37,50 +37,50 @@ export function RoomWall({
   const someClosed = rooms.some((r) => r.state !== "open") && rooms.some((r) => r.state === "open");
   const bothFormats = rooms.some((r) => r.bestOf === 1) && rooms.some((r) => r.bestOf === 3);
   const timed = rooms.filter((r) => r.openedAt != null).length > 1;
-  // A filter that went away (its rooms left) stops narrowing the list.
-  const shown = sortRooms(rooms)
+  // A filter that went away (its rooms left) stops narrowing the list. Games being played, whose format is not
+  // known, stay under any format.
+  const shown = sortRooms(rooms, timed && order === "newest")
     .filter((r) => !(someClosed && show === "open") || r.state === "open")
-    .filter((r) => !(bothFormats && bestOf) || r.bestOf === bestOf)
-    .sort((a, b) => (timed && order === "newest" && a.state === b.state ? (b.openedAt ?? 0) - (a.openedAt ?? 0) : 0));
+    .filter((r) => !(bothFormats && bestOf) || r.bestOf == null || r.bestOf === bestOf);
   return (
     <div className="wall">
       {(someClosed || bothFormats || timed) && (
-      <div className="wall__bar">
-        {someClosed && (
-          <Seg
-            label="显示"
-            value={show}
-            options={[
-              ["all", "全部"],
-              ["open", "能加入"],
-            ]}
-            onChange={setShow}
-          />
-        )}
-        {bothFormats && (
-          <Seg<0 | 1 | 3>
-            label="赛制"
-            value={bestOf}
-            options={[
-              [0, "不限赛制"],
-              [1, "单局"],
-              [3, "三局两胜"],
-            ]}
-            onChange={setBestOf}
-          />
-        )}
-        {timed && (
-          <Seg
-            label="排序"
-            value={order}
-            options={[
-              ["longest", "等得最久"],
-              ["newest", "最新"],
-            ]}
-            onChange={setOrder}
-          />
-        )}
-      </div>
+        <div className="wall__bar">
+          {someClosed && (
+            <Seg
+              label="显示"
+              value={show}
+              options={[
+                ["all", "全部"],
+                ["open", "能加入"],
+              ]}
+              onChange={setShow}
+            />
+          )}
+          {bothFormats && (
+            <Seg<0 | 1 | 3>
+              label="赛制"
+              value={bestOf}
+              options={[
+                [0, "不限赛制"],
+                [1, "单局"],
+                [3, "三局两胜"],
+              ]}
+              onChange={setBestOf}
+            />
+          )}
+          {timed && (
+            <Seg
+              label="排序"
+              value={order}
+              options={[
+                ["longest", "等得最久"],
+                ["newest", "最新"],
+              ]}
+              onChange={setOrder}
+            />
+          )}
+        </div>
       )}
       {shown.length ? (
         <ul className="wall__grid">
@@ -124,15 +124,17 @@ function RoomCard({ room, canJoin, onJoin }: { room: HallRoom; canJoin: boolean;
           <i>/2</i>
         </span>
       </header>
-      <div className="rcard__terms">
-        {(room.packs ?? []).map((p) => (
-          <span key={p.name} className="rcard__pack">
-            {p.name} <b>{p.count}</b>
-          </span>
-        ))}
-        <span>{bestOfText(room.bestOf)}</span>
-        {room.opening && <span>{room.opening}</span>}
-      </div>
+      {room.state === "open" && (
+        <div className="rcard__terms">
+          {(room.packs ?? []).map((p) => (
+            <span key={p.name} className="rcard__pack">
+              {p.name} <b>{p.count}</b>
+            </span>
+          ))}
+          {room.bestOf != null && <span>{bestOfText(room.bestOf)}</span>}
+          {room.opening && <span>{room.opening}</span>}
+        </div>
+      )}
       <footer className="rcard__foot">
         {playing && room.game ? (
           <span className="rcard__live">
@@ -152,9 +154,12 @@ function RoomCard({ room, canJoin, onJoin }: { room: HallRoom; canJoin: boolean;
   );
 }
 
-/** Ranked and quick have no rooms: how busy the lobby is, and the games being played when the server lists them. */
-export function QueuePulse({ mode, pulse, games = [] }: { mode: "ranked" | "quick"; pulse: HallPulse; games?: HallRoom[] }) {
-  const own = pulse.perMode?.[mode];
+/**
+ * Ranked and quick have no rooms: how many play and search there (the whole lobby's numbers on a server that does
+ * not count them per mode), and the games being played when the server lists them.
+ */
+export function QueuePulse({ mode, pulse, games }: { mode: "ranked" | "quick"; pulse: HallPulse; games: HallRoom[] }) {
+  const own = pulse.stats?.modes?.[mode];
   const playing = own?.playing ?? pulse.playing;
   const queued = own?.queued ?? pulse.queued;
   return (
@@ -170,9 +175,11 @@ export function QueuePulse({ mode, pulse, games = [] }: { mode: "ranked" | "quic
             <b>{queued}</b> 人在排队
           </span>
         )}
-        <span>
-          <b>{pulse.online}</b> 人在线
-        </span>
+        {pulse.online != null && (
+          <span>
+            <b>{pulse.online}</b> 人在线
+          </span>
+        )}
       </div>
       {games.length > 0 && (
         <ul className="wall__grid">

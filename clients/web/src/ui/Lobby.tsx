@@ -28,7 +28,7 @@ import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile, TournamentSummary
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel } from "./Social";
 import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
-import { hallRooms, modeLine, pulseOf } from "./lobby/hall";
+import { hallRooms, matchRooms, modeLine, pulseOf, useLobbyFeed } from "./lobby/hall";
 import { QueuePulse, RoomWall } from "./lobby/RoomWall";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
@@ -169,8 +169,9 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const singlePacks = packCount === OFFICIAL_PACKS ? undefined : [{ setCode: sealedSet, count: packCount }];
   const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
   // Each way to play with rooms shows its own on a wall of room cards, and every mode card says how busy it is.
-  const hall = hallRooms(rooms, state.online, sets);
-  const pulse = pulseOf(state.online, hall);
+  const feed = useLobbyFeed(state.server);
+  const hall = [...hallRooms(rooms, state.online, sets), ...matchRooms(feed.matches, state.online)];
+  const pulse = pulseOf(state.online, hall, feed.stats);
   const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf);
   const createSealed = () => void (mixing ? client.createSealedRoom(null, bestOf, packs) : client.createSealedRoom(singlePacks ? null : sealedSet, bestOf, singlePacks));
   const roomWall = (m: "friend" | "sealed", onCreate: () => void, canJoin: boolean) => (
@@ -182,7 +183,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const queuePulse = (m: "ranked" | "quick") =>
     pulse && (
       <div className="tray__rooms">
-        <QueuePulse mode={m} pulse={pulse} />
+        <QueuePulse mode={m} pulse={pulse} games={hall.filter((r) => r.mode === m)} />
       </div>
     );
 
