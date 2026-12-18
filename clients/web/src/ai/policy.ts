@@ -214,9 +214,12 @@ function payOptions(ctx: Ctx): Option[] {
   const pay = (ids: string[]) => ({ ...base, paymentChoiceIds: [...taps.slice(0, missingMana), ...ids, ...recycles.slice(0, missingPower)] });
   const first = steps[0]?.choices ?? [];
   const decline = first.find((c) => /DECLINE/.test(c.id));
-  const accept = first.find((c) => !/DECLINE/.test(c.id));
+  // A rule choice may offer runes to tap or recycle before it can be paid (MODE_INSTRUCTION_PAYMENT); those only gain
+  // resources and ask again, so they are not an answer. With power of another colour floating, taking them would
+  // recycle rune after rune.
+  const accept = first.find((c) => !/DECLINE/.test(c.id) && !isTap(c.id) && !isRecycle(c.id));
   const out: Option[] = [];
-  if (canPay) out.push({ key: "pay", cmd: steps.length ? pay(accept ? [accept.id] : []) : pay(spend.map((c) => c.id)), pause: 500 });
+  if (canPay && (accept || !steps.length)) out.push({ key: "pay", cmd: steps.length ? pay([accept!.id]) : pay(spend.map((c) => c.id)), pause: 500 });
   if (decline) out.push({ key: "decline", cmd: { ...base, paymentChoiceIds: [decline.id] }, pause: 500 });
   return out;
 }
@@ -245,8 +248,10 @@ function promptOptions(ctx: Ctx): Option[] {
     for (const s of choose.selectionSteps ?? []) for (const c of s.choices) if (!seen.has(c.id)) seen.set(c.id, c);
     const min = Number(md.requiredCount ?? 0);
     const max = Number(md.maxCount ?? 1);
-    // An optional pick that gains a card is worth taking; anything else is left alone.
-    const wants = min === 0 && max > 0 && /加入|抽|获得|打出|返回你的手/.test(`${prompt.view?.message ?? ""}${prompt.view?.title ?? ""}`);
+    // An optional pick that gains a card or a rune is worth taking; anything else is left alone. An optional trigger's
+    // confirmation says what it does only in its reason (破败修道院: 弃置一张手牌并召出休眠符文).
+    const said = `${prompt.view?.message ?? ""}${prompt.view?.title ?? ""}${md.choiceWindow === "TRIGGER_OPTIONAL_CONFIRMATION" ? (md.reason ?? "") : ""}`;
+    const wants = min === 0 && max > 0 && /加入|抽|获得|打出|返回你的手|召出/.test(said);
     const picked = shuffle([...seen.keys()]).slice(0, Math.max(min, wants ? 1 : 0));
     add("choose", { cmdType: choose.action, choiceId: md.choiceId, choiceWindow: md.choiceWindow, chosenObjectIds: picked });
   }
