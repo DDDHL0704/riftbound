@@ -8,11 +8,88 @@ public sealed partial class CoreRuleEngine
     // CN 204.3.a / 740.4.a.1: choose and pay this instruction while resolving.
     // The synchronous journal keeps each Echo execution and resource decision
     // separate, without charging the play or introducing another continuation.
+    internal const string ModeInstructionPaymentKind = "MODE_INSTRUCTION_PAYMENT";
     internal const string InstructionPowerPaymentKind = "INSTRUCTION_POWER_PAYMENT";
     private const string AllocateInstructionPowerChoice = "SPEND_POWER:ALLOCATE";
     private const string ConfirmInstructionPowerAllocationChoice = "CONFIRM_INSTRUCTION_POWER_ALLOCATION";
     private const string CancelInstructionPowerAllocationChoice = "CANCEL_INSTRUCTION_POWER_ALLOCATION";
     private sealed record InstructionPowerAllocation(int Amount, int Wildcard, IReadOnlyDictionary<string, int> PowerByTrait);
+
+    // A resource action updates the preview and asks the caller to recompute its legal payments.
+    private static string? ChooseWithInstructionResources(MatchState context, string player,
+        Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards,
+        Dictionary<string, RunePool> pools, List<GameEvent> events, List<RuleChoiceOption> options,
+        string reason, string kind, int powerCost = 0)
+    {
+        var pool = pools.GetValueOrDefault(player) ?? RunePool.Empty;
+        foreach (var rune in zones[player].Base.Where(id => cards.TryGetValue(id, out var card)
+            && card.Tags.Contains(CardObjectTags.RuneCard) && !card.IsFaceDown
+            && SourceObjectControlledByPlayerOrLegacyOwned(card, player) && TryGetRuneTrait(card, out _))
+            .Order(StringComparer.Ordinal))
+        {
+            if (!cards[rune].IsExhausted && CanGainSpellOnlyMana(pool, 1))
+                options.Add(new("TAP_RUNE:" + rune, "横置符文获得 1 法力，之后继续选择", [rune]));
+            if (pool.HasSupportedAmounts && (long)pool.TotalStoredPower + 1 <= int.MaxValue)
+                options.Add(new("RECYCLE_RUNE:" + rune, "回收符文获得 1 符能，之后继续选择", [rune]));
+        }
+        var resources = ReplacementResourceActions(context, player);
+        options.AddRange(resources.Select(r => r.Choice));
+        var selected = RuleChoices.Value!.Choose(player, reason, options, powerCost: powerCost,
+            kind: kind, preview: context with { PendingPayment = null });
+        if (resources.FirstOrDefault(r => r.Choice.Id == selected) is { } resource)
+        {
+            ApplyReplacementResourceAction(context, zones, cards, pools, player, resource, events);
+            return null;
+        }
+        if (selected.StartsWith("TAP_RUNE:", StringComparison.Ordinal))
+        {
+            ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, player, selected[9..], events);
+            return null;
+        }
+        if (selected.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal))
+        {
+            ApplyRuleChoiceRecycleRuneResource(context, zones, cards, pools, player, selected[13..], events, kind);
+            return null;
+        }
+        return selected;
+    }
+
+    // Ningbo Q5, CN 204.3.a / 740.4.a.2.a: pay within the selected instruction,
+    // after responses. Declining skips that instruction without reopening priority.
+    private static StackResolutionResult ResolvePaidMode(MatchState state, StackItemState item, UnitEventModeSpec mode)
+    {
+        var player = item.ControllerId;
+        var zones = NormalizeZonesForSeats(state);
+        var cards = state.CardObjects.ToDictionary();
+        var pools = state.RunePools.ToDictionary();
+        var events = new List<GameEvent>();
+        var amount = mode.InstructionPowerCost;
+        var traits = new Dictionary<string, int>();
+        if (mode.InstructionPowerTrait is { } trait) traits[trait] = amount;
+        var plan = new PaymentCostRules.PaymentPlan(PaymentCostRules.BuildPaymentId(state.Tick, ModeInstructionPaymentKind, player, item.SourceObjectId),
+            ModeInstructionPaymentKind, player, genericPowerCost: traits.Count == 0 ? amount : 0, totalPowerCost: amount,
+            powerCostByTrait: traits, reason: mode.Label, sourceObjectId: item.SourceObjectId);
+        while (true)
+        {
+            var context = ReplacementResourceContext(state, zones, cards, pools, player);
+            var options = new List<RuleChoiceOption>();
+            if (PaymentCostRules.AuthorizePayment(plan, pools.GetValueOrDefault(player, RunePool.Empty), state: context).Accepted)
+                options.Add(new("PAY", mode.Label));
+            options.Add(new("DECLINE", "不支付，跳过此效果"));
+            var selected = ChooseWithInstructionResources(context, player, zones, cards, pools, events, options,
+                mode.Label, ModeInstructionPaymentKind, amount);
+            if (selected is null) continue;
+            var current = context with { PendingPayment = null };
+            if (selected == "DECLINE") return NoopStackResolutionResult(current) with { Events = events };
+            var paid = PaymentCostRules.TryCommitPayment(plan, pools, state: current);
+            if (!paid.Accepted) throw new InvalidOperationException(paid.ErrorMessage);
+            events.Add(new("COST_PAID", "支付所选效果的指示费用", PaymentCostRules.BuildCostPaidPayload(plan,
+                paid.RunePools, null, new Dictionary<string, object?> { ["sourceObjectId"] = item.SourceObjectId,
+                    ["stackItemId"] = item.StackItemId, ["power"] = amount, ["powerByTrait"] = traits })));
+            var result = ResolveUnitEventInstruction(current with { RunePools = paid.RunePools }, item);
+            return result with { Events = [..events, ..result.Events] };
+        }
+    }
 
     private static int ChooseInstructionPowerPayment(MatchState state, StackItemState item,
         Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards,
@@ -47,36 +124,9 @@ public sealed partial class CoreRuleEngine
                     payments.Add(id, (amount, trait, null)); options.Add(new(id, $"支付 {amount} 点{label}符能，造成等量伤害"));
                 }
             }
-            foreach (var rune in zones[player].Base.Where(id => cards.TryGetValue(id, out var card)
-                && card.Tags.Contains(CardObjectTags.RuneCard) && !card.IsFaceDown
-                && SourceObjectControlledByPlayerOrLegacyOwned(card, player) && TryGetRuneTrait(card, out _))
-                .Order(StringComparer.Ordinal))
-            {
-                if (!cards[rune].IsExhausted && CanGainSpellOnlyMana(pool, 1))
-                    options.Add(new("TAP_RUNE:" + rune, "横置符文获得 1 法力，之后继续选择", [rune]));
-                if (pool.HasSupportedAmounts && (long)pool.TotalStoredPower + 1 <= int.MaxValue)
-                    options.Add(new("RECYCLE_RUNE:" + rune, "回收符文获得 1 符能，之后继续选择", [rune]));
-            }
-            var resources = ReplacementResourceActions(context, player);
-            options.AddRange(resources.Select(r => r.Choice));
-            var selected = RuleChoices.Value!.Choose(player,
-                "结算此指令：支付任意数量的符能，随后造成等量伤害；可支付 0 或先获得资源。",
-                options, kind: InstructionPowerPaymentKind, preview: context with { PendingPayment = null });
-            if (resources.FirstOrDefault(r => r.Choice.Id == selected) is { } resource)
-            {
-                ApplyReplacementResourceAction(context, zones, cards, pools, player, resource, events);
-                continue;
-            }
-            if (selected.StartsWith("TAP_RUNE:", StringComparison.Ordinal))
-            {
-                ApplyRuleChoiceTapRuneResource(context, zones, cards, pools, player, selected[9..], events);
-                continue;
-            }
-            if (selected.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal))
-            {
-                ApplyRuleChoiceRecycleRuneResource(context, zones, cards, pools, player, selected[13..], events, InstructionPowerPaymentKind);
-                continue;
-            }
+            var selected = ChooseWithInstructionResources(context, player, zones, cards, pools, events, options,
+                "结算此指令：支付任意数量的符能，随后造成等量伤害；可支付 0 或先获得资源。", InstructionPowerPaymentKind);
+            if (selected is null) continue;
 
             var allocation = selected == AllocateInstructionPowerChoice
                 ? ChooseInstructionPowerAllocation(context, player, item, pool) : null;

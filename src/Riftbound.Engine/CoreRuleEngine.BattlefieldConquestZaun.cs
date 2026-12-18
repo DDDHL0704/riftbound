@@ -93,19 +93,17 @@ public sealed partial class CoreRuleEngine
         var discardCount = Math.Min(spec.DiscardCount.GetValueOrDefault(), legal.Length);
         var isCallRune = BattlefieldTriggerSpecRules.IsBattlefieldConquerDiscardCallRuneTrigger(spec);
         var drawCount = isCallRune ? 0 : spec.DrawCount.GetValueOrDefault();
-        // An optional discard followed by a rune call needs an actual hand card: with no hand card there is no legal way to
-        // choose the discard-and-call-rune mode, so it resolves without
-        // discarding or calling a rune.
-        if (isCallRune && discardCount == 0)
-            return NoopStackResolutionResult(state);
-        if (discardCount > 0 && (isCallRune ? legal.Length > 0 : legal.Length > discardCount))
+        // Ningbo Q1, CN 055 / 383.3.a: the whole skill is optional at confirmation.
+        // An impossible discard is not a cost and does not cancel the independent rune call.
+        if (discardCount > 0 && (isCallRune || legal.Length > discardCount))
         {
             var choice = new PendingHandChoiceState($"CONQUEST-HAND:{item.StackItemId}",
                 TriggerKinds.BattlefieldConquerDiscardDraw, item.ControllerId,
-                isCallRune ? 0 : discardCount, discardCount, legal,
+                discardCount, discardCount, legal,
                 TriggerKinds.BattlefieldConquerDiscardDraw, context.Source.ObjectId, item.EffectKind, drawCount)
                 { BattlefieldConquestDiscardDraw = new(context, item.StackItemId) };
-            var requested = new GameEvent("HAND_CHOICE_REQUESTED", "征服战场：选择要弃置的手牌，然后抽牌",
+            var requested = new GameEvent("HAND_CHOICE_REQUESTED", isCallRune
+                ? "征服战场，选择要弃置的手牌并召出休眠符文" : "征服战场：选择要弃置的手牌，然后抽牌",
                 new Dictionary<string, object?> { ["choiceId"] = choice.ChoiceId, ["choiceWindow"] = choice.ChoiceWindow,
                     ["playerId"] = item.ControllerId, ["sourceObjectId"] = context.Source.ObjectId,
                     ["effectKind"] = item.EffectKind, ["requiredCount"] = discardCount,
@@ -113,7 +111,8 @@ public sealed partial class CoreRuleEngine
             return NoopStackResolutionResult(state) with { PendingHandChoice = choice, Events = [requested] };
         }
 
-        var events = new List<GameEvent> { new("BATTLEFIELD_TRIGGER_RESOLVED", "征服战场：弃置手牌并抽牌",
+        var events = new List<GameEvent> { new("BATTLEFIELD_TRIGGER_RESOLVED", isCallRune
+            ? "征服战场，尽可能弃置手牌并召出休眠符文" : "征服战场：弃置手牌并抽牌",
             new Dictionary<string, object?> { ["playerId"] = item.ControllerId, ["battlefieldId"] = context.Source.ObjectId,
                 ["battlefieldObjectId"] = context.Source.ObjectId, ["battlefieldCardNo"] = context.CardNo,
                 ["trigger"] = item.EffectKind, ["sourceObjectId"] = VisibleZaunConquestSource(state, context.ConquestSourceObjectId),
@@ -164,17 +163,15 @@ public sealed partial class CoreRuleEngine
         var legal = zones.Hand.Where(id => IsCardObjectControlledByPlayerOrLegacyOwned(state.CardObjects, choice.PlayerId, id)).ToArray();
         var count = Math.Min(spec.DiscardCount.GetValueOrDefault(), legal.Length);
         var isCallRune = BattlefieldTriggerSpecRules.IsBattlefieldConquerDiscardCallRuneTrigger(spec);
-        var validShape = isCallRune
-            ? legal.Length > 0 && choice.RequiredCount == 0 && choice.MaxCount == count
-            : count > 0 && legal.Length > count && choice.RequiredCount == count && choice.MaxCount == count;
+        var validShape = count > 0 && (isCallRune || legal.Length > count)
+            && choice.RequiredCount == count && choice.MaxCount == count;
         return validShape && choice.ChoiceId == $"CONQUEST-HAND:{continuation.StackItemId}"
             && choice.ChoiceWindow == TriggerKinds.BattlefieldConquerDiscardDraw && choice.Reason == choice.ChoiceWindow
             && choice.DrawCount == (isCallRune ? 0 : spec.DrawCount.GetValueOrDefault())
             && choice.LegalObjectIds.SequenceEqual(legal);
     }
 
-    internal static bool IsOptionalBattlefieldConquestDiscardChoice(PendingHandChoiceState choice)
-        => choice.BattlefieldConquestDiscardDraw is not null
-            && choice.EffectKind == TriggerKinds.BattlefieldConquerDiscardCallRune
-            && choice.RequiredCount == 0;
+    private static bool IsOptionalConquestDiscard(StackItemState item)
+        => item.BattlefieldConquestDiscardDraw is not null
+            && item.EffectKind == TriggerKinds.BattlefieldConquerDiscardCallRune;
 }

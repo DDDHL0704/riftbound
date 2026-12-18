@@ -641,7 +641,10 @@ public sealed partial class CoreRuleEngine
 
     private static StackResolutionResult ResolveUnitEvent(MatchState state, StackItemState item)
     {
-        var result = ResolveConquestUnitEventInstruction(state, item) ?? ResolveUnitEventInstruction(state, item);
+        var mode = item.UnitEvent is { Mode: { } id } context
+            ? UnitEventSpecForContext(context)?.Modes?.SingleOrDefault(m => m.Id == id) : null;
+        var result = mode is { InstructionPowerCost: > 0 } ? ResolvePaidMode(state, item, mode)
+            : ResolveConquestUnitEventInstruction(state, item) ?? ResolveUnitEventInstruction(state, item);
         result = AppendIndependentUnitEventExperience(state, item, result);
         return result with { Events = RedactUnitEventSourceEvents(state, item, result.Events) };
     }
