@@ -7,6 +7,11 @@ public sealed class InMemoryTournamentStore : ITournamentStore
     private readonly object gate = new();
     private readonly Dictionary<Guid, TournamentState> tournaments = [];
 
+    public int RegisteringCount
+    {
+        get { lock (gate) return tournaments.Values.Count(t => t.Status == TournamentStatus.Registration); }
+    }
+
     public ValueTask<TournamentState> CreateAsync(TournamentState state, CancellationToken cancellationToken)
     {
         lock (gate)

@@ -6238,6 +6238,25 @@ public sealed partial class MatchSession : IMatchSession
     public DateTimeOffset CreatedAtUtc { get; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<string> Players => Volatile.Read(ref state).Seats.Keys.Order(StringComparer.Ordinal).ToArray();
 
+    private DateTimeOffset? gameStartedAt;
+
+    public LobbyMatchDto? LobbyMatch()
+    {
+        // Read one committed position without projecting hands, decks or prompts for the lobby.
+        MatchState current;
+        DateTimeOffset? startedAt;
+        lock (seatGate)
+        {
+            current = state;
+            startedAt = gameStartedAt;
+        }
+        if (current.Status != MatchStatuses.InProgress || Mode == MatchModes.Practice) return null;
+        current = CoreRuleEngine.VisibleRuleChoiceState(current);
+        var players = ResolutionResult.SnapshotSeats(current)
+            .Select(seat => new LobbyPlayerDto(seat.Key, current.PlayerScores.GetValueOrDefault(seat.Key))).ToArray();
+        return new(RoomId, Mode, players, current.TurnNumber, startedAt?.UtcDateTime);
+    }
+
     private MatchResultRecord? tournamentFinish;
 
     public MatchResultRecord? GetCommittedTournamentFinish() => Volatile.Read(ref tournamentFinish);
@@ -6351,6 +6370,16 @@ public sealed partial class MatchSession : IMatchSession
             lastAccepted?.Clock,
             recovery.MatchmakingSeatsEntered,
             lastAccepted?.RankedPlayerElapsedTicks);
+        // A new game in a series starts a fresh clock. Skip rejected commands with no checkpoint.
+        if (state.Status == MatchStatuses.InProgress)
+        {
+            foreach (var command in recovery.Commands.Reverse())
+            {
+                if (!command.Accepted) continue;
+                if (command.Clock is not { MatchRunning: true } clock) break;
+                restored.gameStartedAt = clock.AsOfUtc;
+            }
+        }
         if (state is { Status: MatchStatuses.Finished, SessionOptions.Mode: MatchModes.Tournament })
         {
             var terminal = recovery.Events.LastOrDefault(item => item.Event.Kind is "MATCH_WON" or "MATCH_DRAWN");
