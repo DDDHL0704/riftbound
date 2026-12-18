@@ -2034,7 +2034,10 @@ public sealed partial record ResolutionResult(
         if (!hiddenSource && item.UnitConquest is not null) view["abilityLabel"] = "征服未受控制战场：战力伤害";
         if (!hiddenSource && item.UnitConquestReturn is not null) view["abilityLabel"] = item.UnitConquestReturn.OriginZone == "GRAVEYARD"
             ? "征服：弃置手牌后取回废牌堆卡牌" : "征服：支付费用后返回手牌";
-        if (!hiddenSource && item.BattlefieldConquestDiscardDraw is not null) view["abilityLabel"] = "征服：弃一张牌，然后抽一张牌";
+        if (!hiddenSource && item.BattlefieldConquestDiscardDraw is not null)
+            view["abilityLabel"] = item.EffectKind == TriggerKinds.BattlefieldConquerDiscardCallRune
+                ? "征服：弃一张手牌，召出一枚休眠符文"
+                : "征服：弃一张牌，然后抽一张牌";
         if (!hiddenSource && item.BattlefieldConquestReadyEquipment is not null) view["abilityLabel"] = "征服：活跃友方装备";
         if (!hiddenSource && item.BattlefieldConquestConsumeBoon is not null) view["abilityLabel"] = "征服：消耗增益后抽牌";
         if (!hiddenSource && item.LegendConquest is { } conquest) view["abilityLabel"] = conquest.Kind == "EXHAUST_DECK_PLAY" ? "征服展示并打出" : conquest.Kind == "EXHAUST_READY_UNIT" ? "征服活跃单位" : conquest.Kind == CoreRuleEngine.LegendConquestDrawKind ? "征服条件抽牌" : "征服活跃传奇";

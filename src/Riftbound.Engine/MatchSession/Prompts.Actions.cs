@@ -1066,9 +1066,12 @@ internal static partial class ActionPromptBuilder
         string reason)
     {
         if (type == PromptTypes.HandChoice && state.PendingHandChoice is { } choice)
-            return choice.PlayerId == playerId
-                ? $"请选择 {choice.RequiredCount} 张手牌弃置，随后抽 {choice.DrawCount} 张牌。"
-                : "等待对手选择要弃置的手牌。";
+        {
+            if (choice.PlayerId != playerId) return "等待对手选择要弃置的手牌。";
+            return choice.EffectKind == TriggerKinds.BattlefieldConquerDiscardCallRune
+                ? $"请选择 {choice.RequiredCount} 张手牌弃置，随后召出一枚休眠符文。"
+                : $"请选择 {choice.RequiredCount} 张手牌弃置，随后抽 {choice.DrawCount} 张牌。";
+        }
         if (string.Equals(type, PromptTypes.MatchResult, StringComparison.Ordinal))
         {
             if (string.Equals(state.WinnerPlayerId, playerId, StringComparison.Ordinal))
