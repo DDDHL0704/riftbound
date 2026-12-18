@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cardInfo, loadCards, useCards, useCatalogStatus } from "../game/cards";
-import { catalogCards, searchCards } from "../game/cardSearch";
+import { cardPrintings, catalogCards, searchCards } from "../game/cardSearch";
 import type { CardInfo } from "../game/types";
 import { PeekImage } from "./Card";
 import { DomainFilter, fitsDomains } from "./DomainFilter";
@@ -8,9 +8,25 @@ import { CardText } from "./table/CardSearch";
 import { Art } from "./Art";
 
 /*
- * The card gallery opened from the lobby: every card in the public catalog once, narrowed by words, type and
+ * The card gallery opened from the lobby: every card in the public catalog once, narrowed by words, set, type and
  * domain, with the chosen card large beside the grid together with its text and keyword reminders.
  */
+
+/** The sets in release order, by the prefix of the card number (OGN·001/298, UNL-001/219). */
+const MAIN_SETS: [string, string][] = [
+  ["OGN", "起源"],
+  ["SFD", "铸魂淬炼"],
+  ["UNL", "破限"],
+  ["VEN", "化神争锋"],
+  ["RAD", "辉耀群星"],
+];
+const setOf = (no: string) => /^[A-Za-z0-9]+/.exec(no)?.[0] ?? "";
+// 其他 holds the rest: the trial decks (OGS), gift boxes and event cards.
+const SETS: [string, (no: string) => boolean, string?][] = [
+  ["全部", () => true],
+  ...MAIN_SETS.map(([prefix, name], i): [string, (no: string) => boolean, string] => [name, (no) => setOf(no) === prefix, `第 ${i + 1} 弹`]),
+  ["其他", (no) => !MAIN_SETS.some(([prefix]) => setOf(no) === prefix)],
+];
 
 const KINDS: [string, (c: CardInfo) => boolean][] = [
   ["全部", () => true],
@@ -29,24 +45,35 @@ export function Gallery({ onClose }: { onClose: () => void }) {
   const cards = useCards();
   const catalog = useCatalogStatus();
   const [query, setQuery] = useState("");
+  const [set, setSet] = useState(0);
   const [kind, setKind] = useState(0);
   const [domains, setDomains] = useState<string[]>([]);
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
 
+  const printings = useMemo(() => cardPrintings(cards), [cards]);
   const list = useMemo(() => {
-    const base = query.trim() ? searchCards(cards, query, Number.MAX_SAFE_INTEGER).hits : catalogCards(cards);
+    const searched = query.trim() !== "";
+    const base = searched ? searchCards(cards, query, Number.MAX_SAFE_INTEGER).hits : catalogCards(cards);
+    const sort = (no: string) => cards[no]?.sort ?? 1e9;
     // A domain shows the cards of that colour, multicoloured ones included.
-    return base.filter((no) => {
+    const fits = base.filter((no) => {
       const c = cards[no];
       return c && KINDS[kind][1](c) && fitsDomains(c, domains, true);
     });
-  }, [cards, query, kind, domains]);
+    if (!set) return fits;
+    // A card printed again in the chosen set shows that printing, in the set's own order unless searched.
+    const inSet = fits.flatMap((no) => {
+      const own = (printings.get(no) ?? [no]).filter(SETS[set][1]);
+      return own.length ? [own.reduce((a, b) => (sort(b) < sort(a) ? b : a))] : [];
+    });
+    return searched ? inSet : inSet.sort((a, b) => sort(a) - sort(b));
+  }, [cards, printings, query, set, kind, domains]);
 
   useEffect(() => {
     setShown(PAGE);
     setOpen(null);
-  }, [query, kind, domains]);
+  }, [query, set, kind, domains]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -75,6 +102,13 @@ export function Gallery({ onClose }: { onClose: () => void }) {
         </button>
       </header>
       <div className="gallery__filters">
+        <div className="gallery__kinds" role="radiogroup" aria-label="系列">
+          {SETS.map(([label, , order], i) => (
+            <button key={label} role="radio" aria-checked={set === i} title={order} className={`chip${set === i ? " chip--on" : ""}`} onClick={() => setSet(i)}>
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="gallery__kinds" role="radiogroup" aria-label="类型">
           {KINDS.map(([label], i) => (
             <button key={label} role="radio" aria-checked={kind === i} className={`chip${kind === i ? " chip--on" : ""}`} onClick={() => setKind(i)}>
