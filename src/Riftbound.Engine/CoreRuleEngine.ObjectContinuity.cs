@@ -32,6 +32,12 @@ public sealed partial class CoreRuleEngine
                 && !(oldLocation.Zone == "STACK" && newLocation.Zone == "STACK")
                 && (!IsIdentityFieldZone(oldLocation.Zone) || !IsIdentityFieldZone(newLocation.Zone));
             var generation = Math.Max(card.ObjectGeneration, checked(previous.ObjectGeneration + (crossedZone ? 1 : 0)));
+            // Entering may already have placed counters on the new incarnation.
+            // Moving between field locations keeps the same object.
+            var counters = card.MightCounterCount;
+            if (counters != 0 && (!IsObjectOnField(after.PlayerZones, id)
+                || previous.ObjectGeneration != generation && IsObjectOnField(before.PlayerZones, id)))
+                counters = 0;
             var movementCount = nextLocations.TryGetValue(id, out var nextLocation) && nextLocation.Zone is "BASE" or "BATTLEFIELD"
                 ? card.MovementCountThisTurn : 0;
             var damageMarkers = crossedZone || card.Damage == 0 || !IsObjectOnField(after.PlayerZones, id)
@@ -41,9 +47,10 @@ public sealed partial class CoreRuleEngine
             var placement = card.IsFaceDown && nextLocations.GetValueOrDefault(id)?.Zone == "BATTLEFIELD" ? card.StandbyPlacement : null;
             var lastStandby = card.LastStandbyPlay?.SourceGeneration + 1 == generation ? card.LastStandbyPlay : null;
             if ((!crossedZone || card.CopyFaceTransitions is null) && card.GrantedTags == grantedTags && card.UnitControl == unitControl
-                && card.ObjectGeneration == generation && card.MovementCountThisTurn == movementCount
+                && card.ObjectGeneration == generation && card.MovementCountThisTurn == movementCount && card.MightCounterCount == counters
                 && card.DamageMarkedByPlayerIds == damageMarkers && card.StandbyPlacement == placement && card.LastStandbyPlay == lastStandby) continue;
             cards[id] = card with { CopyFaceTransitions = crossedZone ? null : card.CopyFaceTransitions, UnitControl = unitControl,
+                MightCounterCount = counters,
                 StandbyPlacement = placement, LastStandbyPlay = lastStandby, GrantedTags = grantedTags, ObjectGeneration = generation, MovementCountThisTurn = movementCount, DamageMarkedByPlayerIds = damageMarkers };
             changed = true;
         }
