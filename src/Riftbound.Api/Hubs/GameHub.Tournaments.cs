@@ -31,6 +31,10 @@ public sealed partial class GameHub
         RunTournamentAsync(async (handle, token) => TournamentHubService.Summary(
             await tournamentHub!.StartAsync(tournamentId, handle, () => AccountHandle == handle, token)));
 
+    public Task<TournamentSummaryDto?> CancelTournament(Guid tournamentId) =>
+        RunTournamentAsync(async (handle, token) => TournamentHubService.Summary(
+            await tournamentHub!.CancelAsync(tournamentId, handle, () => AccountHandle == handle, token)));
+
     public Task<TournamentSummaryDto?> WithdrawTournament(Guid tournamentId) =>
         RunTournamentAsync(async (handle, token) => TournamentHubService.Summary(
             await tournamentHub!.WithdrawAsync(tournamentId, handle, () => AccountHandle == handle, token)));

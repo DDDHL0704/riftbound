@@ -14,7 +14,7 @@ internal static class ProcessRestartAcceptance
     private sealed record Peer(string Actor, string Key, string Token, JsonElement Snapshot);
     private sealed record Checkpoint(string Room, Peer[] Peers);
     private sealed record MatchedLobbyCheckpoint(string Room, string EnteredPlayer, string EnteredKey,
-        string EnteredToken, string UnenteredPlayer, string UnenteredKey);
+        string EnteredToken, string UnenteredPlayer, string UnenteredKey, Guid? CancelledTournament);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -178,6 +178,10 @@ internal static class ProcessRestartAcceptance
         await Authenticate(unentered, "Register", unenteredPlayer, unenteredKey, ct);
         await Authenticate(entered, "Register", enteredPlayer, enteredKey, ct);
 
+        Guid? cancelledTournament = null;
+        if (mode == "quick")
+            cancelledTournament = await VerifyTournamentCancellationAsync(entered, unentered, deck, ct);
+
         if (mode == "ranked")
         {
             // Keep this restart test focused on the two committed seats and their receipts.
@@ -212,8 +216,33 @@ internal static class ProcessRestartAcceptance
         var token = await ReadJoinedTokenAsync(enteredMessages, room, enteredPlayer, MessageType.JOIN, ct);
 
         // Only the entered player keeps a room credential across the API restart.
-        var checkpoint = new MatchedLobbyCheckpoint(room, enteredPlayer, enteredKey, token, unenteredPlayer, unenteredKey);
+        var checkpoint = new MatchedLobbyCheckpoint(room, enteredPlayer, enteredKey, token, unenteredPlayer, unenteredKey, cancelledTournament);
         await File.WriteAllTextAsync(checkpointPath, JsonSerializer.Serialize(checkpoint, Json), ct);
+    }
+
+    private static async Task<Guid> VerifyTournamentCancellationAsync(HubConnection organizer, HubConnection entrant,
+        MatchmakingDeckDto deck, CancellationToken ct)
+    {
+        var saved = new DeckDto("registration", "报名卡组", deck.LegendCardNo, deck.ChampionCardNo,
+            deck.Battlefields, deck.RuneDeck, deck.MainDeck, [], deck.AdditionalLegendCardNos);
+        Check((await entrant.InvokeAsync<SaveDecksResultDto>("SaveDecks", new[] { saved }, ct)).Accepted,
+            "Could not save the tournament deck.");
+        var created = await organizer.InvokeAsync<TournamentSummaryDto>("CreateTournament",
+            new TournamentCreateRequest("取消比赛", "Swiss", "Constructed", 4), ct);
+        var registration = await entrant.InvokeAsync<TournamentSummaryDto>("RegisterTournament", created.Id, saved.Id, ct);
+        Check(registration is { Entrants: 1 }, "Tournament registration failed.");
+
+        var notification = new TaskCompletionSource<TournamentSummaryDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = entrant.On<TournamentUpdatedDto>("TournamentUpdated", update =>
+        {
+            if (update.Tournament.Id == created.Id && update.Tournament.Status == "Cancelled")
+                notification.TrySetResult(update.Tournament);
+        });
+        var cancelled = await organizer.InvokeAsync<TournamentSummaryDto>("CancelTournament", created.Id, ct);
+        Check(cancelled is { Status: "Cancelled", Entrants: 0 }, "Tournament cancellation failed.");
+        Check(await notification.Task.WaitAsync(TimeSpan.FromSeconds(10), ct) == cancelled,
+            "The entrant received a different cancellation summary.");
+        return created.Id;
     }
 
     private static async Task RecoverMatchedLobbySeatAsync(string url, string checkpointPath, CancellationToken ct)
@@ -224,6 +253,12 @@ internal static class ProcessRestartAcceptance
         {
             var unenteredMessages = Listen(unentered);
             await Authenticate(unentered, "SignIn", checkpoint.UnenteredPlayer, checkpoint.UnenteredKey, ct);
+            if (checkpoint.CancelledTournament is { } id)
+            {
+                var detail = await unentered.InvokeAsync<TournamentDetailDto>("GetTournament", id, ct);
+                Check(detail is { Tournament.Status: "Cancelled", IsRegistered: false, Entrants.Count: 0 },
+                    "API restart restored a cancelled tournament or its registration.");
+            }
             var replay = await ReadMatchedAsync(unenteredMessages, ct);
             Check(replay.RoomId == checkpoint.Room && replay.OpponentPlayerId == checkpoint.EnteredPlayer
                 && replay.PlayerSession?.PlayerId == checkpoint.UnenteredPlayer,

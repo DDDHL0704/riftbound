@@ -40,6 +40,19 @@ internal static class TournamentStoreSqlAcceptance
             await service.WithdrawAsync(booked!.Value, handles[^1], default);
             Require(await postgres.FindActiveTournamentAsync(handles[^1], default) is null, "Withdrawal retained membership.");
 
+            await service.RegisterAsync(second, handles[^1], null, default);
+            var cancelled = await service.CancelAsync(second, handles[0], default);
+            var restored = new PostgresTournamentStore(dataSource);
+            var restoredCancellation = (await restored.FindAsync(second, default))!;
+            Require(restoredCancellation.Status == TournamentStatus.Cancelled
+                && restoredCancellation.Entries.Length > 0 && restoredCancellation.Entries.All(entry => entry.WithdrawnAt is not null)
+                && restoredCancellation.Results.IsEmpty && await restored.FindActiveTournamentAsync(handles[^1], default) is null
+                && (await restored.ListAsync(TournamentStatus.Registration, default)).All(state => state.Id != second),
+                "Cancelled tournament or active registration came back after recovery.");
+            var retry = await service.CancelAsync(second, handles[0], default);
+            Require(retry.Status == TournamentStatus.Cancelled && retry.Version == cancelled.Version,
+                "Retrying cancellation changed the saved tournament.");
+
             var starts = await Task.WhenAll(service.StartAsync(first, handles[0], default).AsTask(),
                 service.StartAsync(first, handles[0], default).AsTask());
             Require(starts[0].Seed == starts[1].Seed && starts[0].Version == starts[1].Version, "Concurrent start reseeded.");

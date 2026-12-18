@@ -154,8 +154,8 @@ public sealed class PostgresTournamentStore(NpgsqlDataSource dataSource) : ITour
         {
             var entry = next.Entries[index];
             var previous = existing.GetValueOrDefault(entry.Id);
-            var active = entry.WithdrawnAt is null && next.Status != TournamentStatus.Finished;
-            var wasActive = previous is { WithdrawnAt: null } && original.Status != TournamentStatus.Finished;
+            var active = entry.WithdrawnAt is null && next.IsActive;
+            var wasActive = previous is { WithdrawnAt: null } && original.IsActive;
             if (entry == previous && active == wasActive) continue;
 
             var command = AddRow(batch, next.Id, entry, previous is null
