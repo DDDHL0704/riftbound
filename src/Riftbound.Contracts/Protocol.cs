@@ -228,7 +228,7 @@ public sealed record AdminVoidMatchDto(string RoomId, string Reason, string? Voi
 public sealed record AdminResultDto<T>(bool Success, T? Value, string? ErrorCode = null);
 public sealed record PasswordChangeResult(bool Accepted, string Status);
 public sealed record ReportReceiptDto(bool Accepted, long? ReportId, string? ErrorCode = null, string? Message = null);
-public sealed record IssueReportDto(long Id, string RoomId, string Reporter, long EventSequence, string Text,
+public sealed record IssueReportDto(long Id, string? RoomId, string Reporter, long? EventSequence, string Text,
     string ClientVersion, DateTimeOffset CreatedAtUtc, bool Resolved, string? ResolvedBy, string? Resolution,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Prompt = null);
 
