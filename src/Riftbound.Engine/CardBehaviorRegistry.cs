@@ -10265,14 +10265,15 @@ public static class CardBehaviorRegistry
     private static readonly ILookup<string, CardBehaviorDefinition> DefinitionsByCardNo =
         Definitions.ToLookup(behavior => behavior.CardNo, StringComparer.Ordinal);
 
-    internal static IEnumerable<CardBehaviorDefinition> ForCardNo(string cardNo) => DefinitionsByCardNo[cardNo];
+    internal static IEnumerable<CardBehaviorDefinition> ForCardNo(string cardNo)
+        => PreviewSpellScope.ForCard(cardNo)?.Spell is { } spell ? [spell] : DefinitionsByCardNo[cardNo];
 
     public static bool TryGetByCardNo(string cardNo, out CardBehaviorDefinition definition)
     {
         var candidate = Definitions.FirstOrDefault(candidate => string.Equals(
             candidate.CardNo,
             cardNo,
-            StringComparison.Ordinal));
+            StringComparison.Ordinal)) ?? PreviewSpellScope.ForCard(cardNo)?.Spell;
         if (candidate is null)
         {
             definition = default!;
@@ -10344,6 +10345,8 @@ public static class CardBehaviorRegistry
         var candidate = Definitions.FirstOrDefault(candidate =>
             string.Equals(candidate.CardNo, cardNo, StringComparison.Ordinal)
             && string.Equals(NormalizeMode(candidate.Mode), normalizedMode, StringComparison.Ordinal));
+        if (candidate is null && PreviewSpellScope.ForCard(cardNo)?.Spell is { } spell && NormalizeMode(spell.Mode) == normalizedMode)
+            candidate = spell;
         if (candidate is null)
         {
             definition = default!;
@@ -10360,6 +10363,8 @@ public static class CardBehaviorRegistry
             candidate.EffectKind,
             effectKind,
             StringComparison.Ordinal));
+        if (candidate is null && PreviewSpellScope.Current?.Spell is { } spell && spell.EffectKind == effectKind)
+            candidate = spell;
         if (candidate is null)
         {
             definition = default!;

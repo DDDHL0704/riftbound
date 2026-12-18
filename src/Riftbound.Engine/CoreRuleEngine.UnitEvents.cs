@@ -516,8 +516,12 @@ public sealed partial class CoreRuleEngine
 
     private static bool NeedsUnitEventTarget(StackItemState item) => item.UnitEvent is { } c
         && (SelectedUnitEventSpec(c)?.Effect is AgilePlayAttachEffect or UnitEventGraveyardPlayEffect or UnitEventGraveyardReturnEffect or UnitEventEnemyDamageEffect or ArmamentUnitEventRules.FixedDamageEffect or RuneDomainDamageEffect or PlayedUnitReadyRunes or "BANISH_LINKED_UNIT_HERE" or DeploymentPlayMoveEffect or MoveFriendlyToArrivalBattlefieldEffect or MoveEnemyToCapturedBattlefieldEffect or MoveEnemyToArrivalBattlefieldEffect or MoveWeakerEnemyHereToAnotherBattlefieldEffect or MoveFriendlyGroupToOpenBattlefieldEffect or "STUN_ENEMY" or "BOON_FRIENDLY" or "READY_HERE" or FriendlyUnitTokensMoveHere or "MOVE_ENEMY_HERE" or MoveEnemyHereToBaseEffect or "MOVE_ENEMY" or "READY_ANOTHER_FRIENDLY" or "MATCH_POWER_THEN_BUFF" or "DESTROY_CHEAPER_EQUIPMENT" or ConquestEquipmentBoon or "MOVE_ENEMIES_TO_BASE" or "MIGHT_FRIENDLY" or MightUnitHereEffect or "MIGHT_ATTACKERS" or EquipmentUnitTransformationEffect
-            or "DESTROY_EQUIPMENT" or UnitEventDomainReturnEffect or MightCounterRules.PutOnFriendly
+            or "DESTROY_EQUIPMENT" or UnitEventDomainReturnEffect or MightCounterRules.PutOnFriendly or TemporaryEquipmentUnitEffect
             || UnitEventSpecForContext(c)?.Effect == "BURN_MIGHT_FRIENDLY" && c.BurnedUnit is not null);
+    // Choosing zero targets still confirms a mandatory "any number" instruction.
+    private static bool CanConfirmEmptyUnitTargets(UnitEventContext context)
+        => UnitEventSpecForContext(context)!.Effect is PlayedUnitReadyRunes or TemporaryEquipmentUnitEffect;
+
     internal static bool ValidUnitEventTargets(StackItemState item)
         => item.UnitEvent is { } grant && SelectedUnitEventSpec(grant)?.Effect == UnitEventTurnPlayGrantEffect
             ? ValidUnitEventTurnPlayGrantStack(item)
@@ -529,7 +533,7 @@ public sealed partial class CoreRuleEngine
             ? item.TargetObjectIds.Count == 0 && item.TargetGenerations is null && !item.SourceConfirmed
                 && item.EffectRepeatCount == 1 && item.DamageAmount == 0 && item.OptionalCosts.Count == 0 && item.Destination.Length == 0
             : item.TargetGenerations is null ? item.TargetObjectIds.Count == 0 : NeedsUnitEventTarget(item)
-            && (item.TargetObjectIds.Count > 0 || UnitEventSpecForContext(item.UnitEvent!)!.Effect == PlayedUnitReadyRunes)
+            && (item.TargetObjectIds.Count > 0 || CanConfirmEmptyUnitTargets(item.UnitEvent!))
             && (UnitEventSpecForContext(item.UnitEvent!)!.AnyNumberOfTargets || item.TargetObjectIds.Count == 1)
             && (UnitEventSpecForContext(item.UnitEvent!)!.Effect != PlayedUnitReadyRunes || item.TargetObjectIds.Count <= UnitEventSpecForContext(item.UnitEvent!)!.Amount)
             && item.TargetObjectIds.Distinct(StringComparer.Ordinal).Count() == item.TargetObjectIds.Count
@@ -550,7 +554,7 @@ public sealed partial class CoreRuleEngine
                     && UnitEventTargetIsHere(state, item, c.ObjectId),
                 UnitEventEnemyDamageEffect or "STUN_ENEMY" => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != item.ControllerId,
-                EquipmentUnitTransformationEffect => c.Tags.Contains(CardObjectTags.EquipmentCard)
+                EquipmentUnitTransformationEffect or TemporaryEquipmentUnitEffect => c.Tags.Contains(CardObjectTags.EquipmentCard)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId,
                 DeploymentPlayMoveEffect => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId
@@ -619,10 +623,11 @@ public sealed partial class CoreRuleEngine
     {
         var legal = SelectedUnitEventSpec(item.UnitEvent!)?.Effect == MoveFriendlyGroupToOpenBattlefieldEffect
             && OpenBattlefieldDestinations(state, item.ControllerId).Count == 0 ? [] : UnitEventInstructionTargets(state, item);
+        var spec = UnitEventSpecForContext(item.UnitEvent!)!;
         return new("UNIT-EVENT:" + item.StackItemId, "TRIGGER_CONFIRMATION", item.ControllerId,
-            item.UnitEvent!.DelayedReceipt is not null || UnitEventSpecForContext(item.UnitEvent)!.Optional ? 0 : 1,
-            UnitEventSpecForContext(item.UnitEvent)!.Effect == PlayedUnitReadyRunes ? Math.Min(legal.Length, UnitEventSpecForContext(item.UnitEvent)!.Amount)
-                : UnitEventSpecForContext(item.UnitEvent)!.AnyNumberOfTargets ? legal.Length : 1, legal, legal,
+            item.UnitEvent!.DelayedReceipt is not null || spec.Optional || spec.Effect == TemporaryEquipmentUnitEffect ? 0 : 1,
+            spec.Effect == PlayedUnitReadyRunes ? Math.Min(legal.Length, spec.Amount)
+                : spec.AnyNumberOfTargets ? legal.Length : 1, legal, legal,
             "选择单位技能的合法目标；确认后双方可以响应。", item.SourceObjectId, item.EffectKind)
             { ResolvingStackItemId = item.StackItemId };
     }
@@ -631,7 +636,7 @@ public sealed partial class CoreRuleEngine
         var choice = UnitEventChoice(result.State, item);
         if (choice.LegalObjectIds.Count == 0)
         {
-            if (UnitEventSpecForContext(item.UnitEvent!)!.Effect == PlayedUnitReadyRunes)
+            if (CanConfirmEmptyUnitTargets(item.UnitEvent!))
             {
                 var confirmed = ResolveTriggerTargetConfirmation(result.State, choice, [], advanceTick: false);
                 return confirmed with { Events = result.Events.Concat(confirmed.Events).ToArray() };
@@ -737,6 +742,7 @@ public sealed partial class CoreRuleEngine
             [new("ABILITY_RESOLVED", "触发技能结算", new Dictionary<string, object?> { ["sourceObjectId"] = item.SourceObjectId })]);
         if (spec.Effect is "BOON_SELF" or "BOON_SELF_AND_READY" or "READY_SELF" or "MIGHT_SELF_AND_READY" or "STUN_ENEMY")
             return ResolveUnitEventBoonInstruction(state, item, spec);
+        if (spec.Effect == TemporaryEquipmentUnitEffect) return ResolveTemporaryEquipmentUnits(state, item, spec.Amount);
         if (spec.Effect == EquipmentUnitTransformationEffect) return ResolveEquipmentUnitTransformation(state, item);
         if (spec.Effect == "DESTROY_FRIENDLY_EQUIPMENT_MIGHT_SELF")
             return ResolvePaidEquipmentDestructionMight(state, item, spec.Amount);
