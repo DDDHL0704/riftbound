@@ -153,6 +153,12 @@ public sealed class RankedMatchmakingQueue(
 
     public void ForgetWaiting(string playerId) => RemoveWaiting(playerId, MatchmakingStates.Idle);
 
+    public int QueuedCount
+    {
+        // One entry per account, even if several pages are waiting for the same match.
+        get { lock (gate) return waiting.Count(entry => entry.HasLiveWaitingConnections); }
+    }
+
     public bool IsWaiting(string playerId)
     {
         lock (gate) return waiting.Any(entry => entry.PlayerId == playerId);

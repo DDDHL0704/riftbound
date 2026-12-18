@@ -130,6 +130,8 @@ public sealed partial class MatchClockTests
                 new RecoveryStore(frame), NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: time)
             .GetOrCreateAsync(frame.RoomId, default);
         var resumed = Assert.IsType<MatchClockDto>(cold.SnapshotFor(first).Clock);
+        var startedAt = opening.Started.Snapshots[first].Clock!.AsOfUtc.UtcDateTime;
+        Assert.Equal(startedAt, Assert.IsType<MatchSession>(cold).LobbyMatch()!.StartedAt);
         Assert.Equal(saved.PlayerElapsedMs.OrderBy(pair => pair.Key), resumed.PlayerElapsedMs.OrderBy(pair => pair.Key));
         Assert.Equal(saved.RunningPlayerIds, resumed.RunningPlayerIds);
         Assert.Equal(saved.MatchElapsedMs, resumed.MatchElapsedMs);
