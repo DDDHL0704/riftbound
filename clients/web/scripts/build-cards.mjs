@@ -154,3 +154,48 @@ if (unknown.length) console.warn(`build-cards: rune-costs.json names unknown car
 fs.mkdirSync(path.dirname(target), { recursive: true });
 fs.writeFileSync(target, JSON.stringify(cards));
 console.log(`cards.json: ${Object.keys(cards).length} cards, ${errataApplied} with reviewed errata`);
+
+// Preview cards: a set Riot has shown but not yet released (data/official/preview/*.json, US English until the CN
+// text is out). They go to their own file, which only the card gallery reads, so no deck, sealed pool, practice or
+// game can ever offer one; their images are copied beside it. Both outputs are git-ignored.
+const previewSource = path.resolve(here, "../../../data/official/preview");
+const previewTarget = path.resolve(here, "../public/cards-preview.json");
+const previewImages = path.resolve(here, "../public/preview");
+// The US text's symbols, written as the CN catalog writes them so the gallery draws the same icons; the rest
+// ([Reaction], [Deflect 3]…) are keywords. [Add] is a word on the card, not an icon.
+const SYMBOL = { Might: "S", A: "A", Exhaust: "横置", Fury: "红色", Calm: "绿色", Mind: "蓝色", Body: "橙色", Chaos: "紫色", Order: "黄色" };
+const previewText = (text) => text.replace(/\[([^\]]+)\]/g, (_, k) => (k === "Add" ? "Add" : `{{${SYMBOL[k] ?? k}}}`));
+fs.rmSync(previewImages, { recursive: true, force: true });
+const previewSets = [];
+for (const file of fs.existsSync(previewSource) ? fs.readdirSync(previewSource).filter((f) => f.endsWith(".json")).sort() : []) {
+  const set = JSON.parse(fs.readFileSync(path.join(previewSource, file), "utf8"));
+  if (set.preview !== true || !set.setCode || !Array.isArray(set.cards)) continue;
+  const folder = set.setCode.toLowerCase();
+  fs.mkdirSync(path.join(previewImages, folder), { recursive: true });
+  const out = {};
+  set.cards.forEach((card, i) => {
+    let image;
+    if (card.frontImage) {
+      const name = path.basename(card.frontImage);
+      fs.copyFileSync(path.resolve(here, "../../..", card.frontImage), path.join(previewImages, folder, name));
+      image = `preview/${folder}/${name}`;
+    }
+    out[card.cardNo] = {
+      name: card.cardName,
+      sub: card.subTitle || undefined,
+      category: (card.cardCategoryNameList ?? []).join(" / "),
+      colors: card.cardColorList ?? [],
+      cost: card.energy ?? undefined,
+      power: card.power ?? undefined,
+      powerCost: card.returnEnergy || undefined,
+      effect: card.cardEffect ? previewText(card.cardEffect) : undefined,
+      image,
+      hero: card.hero || undefined,
+      sort: i,
+      rarity: RARITY[card.rarity],
+    };
+  });
+  previewSets.push({ code: set.setCode, number: set.setNumber, cards: out });
+}
+fs.writeFileSync(previewTarget, JSON.stringify({ sets: previewSets }));
+console.log(`cards-preview.json: ${previewSets.map((s) => `${s.code} ${Object.keys(s.cards).length}`).join(", ") || "none"}`);
