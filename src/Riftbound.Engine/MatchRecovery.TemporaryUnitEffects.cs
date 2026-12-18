@@ -10,12 +10,13 @@ public static partial class MatchRecoveryValidator
     {
         var budgets = new Dictionary<(string Target, long Generation, string Budget), int>();
         var bases = new Dictionary<(string Target, long Generation), (int Value, long Tick)>();
+        HashSet<(string Target, long Generation)>? temporaryUnits = null;
         var transformations = new Dictionary<(string Target, string Source), (long Generation, long Tick)>();
         if (historyRequired)
         foreach (var row in events.OrderBy(e => e.Sequence))
         {
             var ev = row.Event;
-            if (ev.Kind == "TURN_END_CLEANUP_STARTED") { budgets.Clear(); bases.Clear(); continue; }
+            if (ev.Kind == "TURN_END_CLEANUP_STARTED") { budgets.Clear(); bases.Clear(); temporaryUnits?.Clear(); continue; }
             if (ev.Kind is "LEGEND_EQUIPMENT_UNIT_STARTED" or "LEGEND_EQUIPMENT_UNIT_ENDED") {
                 if (TryReadObjectString(ev.Payload, "targetObjectId", out var equipment)
                     && TryReadObjectString(ev.Payload, "sourceObjectId", out var legend)) {
@@ -36,6 +37,14 @@ public static partial class MatchRecoveryValidator
                 if (ev.Kind == "BASE_MIGHT_SET_UNTIL_END_OF_TURN") {
                     if (!TryReadObjectInt(ev.Payload, "baseMight", out var value)) {
                         errors.Add("base Might grant differs from its official behavior");
+                    }
+                    else if (PreviewSpellScope.ForCard(no)?.Spell.UnitEventAbility is { Effect: CoreRuleEngine.TemporaryEquipmentUnitEffect } skill) {
+                        if (value != skill.Amount || !TryReadObjectBool(ev.Payload, "addedUnitType", out var added))
+                            errors.Add("temporary equipment unit differs from its instruction");
+                        else {
+                            bases[(target!, generation)] = (value, row.Tick);
+                            if (added) (temporaryUnits ??= []).Add((target!, generation));
+                        }
                     }
                     else if (CoreRuleEngine.HighCostSetsSourceBasePower(no)) {
                         if (!TryReadObjectString(ev.Payload, "playedCardNo", out var playedCardNo)
@@ -91,6 +100,12 @@ public static partial class MatchRecoveryValidator
             var onField = (FieldObjectTypeRules.IsVisibleUnit(card)
                     || !card.IsFaceDown && card.Tags.Contains(CardObjectTags.EquipmentCard))
                 && state.PlayerZones.Values.Any(z => z.Base.Contains(card.ObjectId) || z.Battlefields.Contains(card.ObjectId));
+            var temporaryUnit = card.UntilEndOfTurnEffects.Contains(CoreRuleEngine.TemporaryEquipmentUnitEffect);
+            if (temporaryUnit && (PreviewSpellScope.Current is null || !onField || !card.Tags.Contains(CardObjectTags.EquipmentCard)
+                    || !card.Tags.Contains(CardObjectTags.UnitCard) || card.AttachedToObjectId is not null
+                    || TemporaryUnitEffectRules.BaseMightAppliedTick(card) is null)
+                || historyRequired && temporaryUnit != (temporaryUnits?.Contains((card.ObjectId, card.ObjectGeneration)) == true))
+                errors.Add("temporary equipment unit differs from accepted history");
             if (!onField) {
                 if (effects.Length > 0) errors.Add("temporary numeric unit effects require the same public field generation");
                 continue;

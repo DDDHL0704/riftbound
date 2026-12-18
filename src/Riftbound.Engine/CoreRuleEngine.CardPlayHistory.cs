@@ -42,6 +42,14 @@ public sealed partial class CoreRuleEngine
                 | (c.CardCategoryNameList.Any(n => n.Contains("装备", StringComparison.Ordinal)) ? 2 : 0)
                 | (c.CardCategoryNameList.Any(n => n.Contains("法术", StringComparison.Ordinal)) ? 4 : 0), StringComparer.Ordinal));
 
+    private static bool TryGetPlayTypes(string cardNo, out int types)
+    {
+        if (PrintedPlayTypes.Value.TryGetValue(cardNo, out types)) return true;
+        if (PreviewSpellScope.ForCard(cardNo) is null) return false;
+        types = 4; // The scoped print is a spell. Created tokens have no play entry.
+        return true;
+    }
+
     private static GameEvent CaptureCardPlayHistory(GameEvent ev, CardObjectState card, string player,
         string? playId, bool resolved, string zone, string? originHandPlayerId = null, bool originOutsideHands = false,
         IReadOnlyDictionary<string, PlayerZones>? zones = null, IReadOnlyDictionary<string, CardObjectState>? cards = null,
@@ -49,7 +57,7 @@ public sealed partial class CoreRuleEngine
     {
         var payload = ev.Payload.Where(p => p.Key != "historyPlayId").ToDictionary(p => p.Key, p => p.Value);
         if (card.CardNo is not { } no || TokenObjectRules.IsToken(card)
-            || !PrintedPlayTypes.Value.TryGetValue(no, out var types) || types == 0)
+            || !TryGetPlayTypes(no, out var types) || types == 0)
             return ev with { Payload = payload };
         payload[CardPlayHistoryObservationKey] = new CardPlayHistoryObservation(
             new(playId ?? "", player, new(card.ObjectId, card.ObjectGeneration), no, types, 0,
@@ -279,7 +287,7 @@ public sealed partial class CoreRuleEngine
                 || e.PaidMana is < 0 || e.PaidMana is not null && (e.Types & 4) == 0
                 || e.ReturnedEquipmentManaCost is not null && (!CardBehaviorRegistry.TryGetByCardNo(e.CardNo, out var returned) || !returned.MayReturnFriendlyEquipmentAdditionalCost)
                 || e.Tick <= 0 || e.Tick > state.Tick || e.FaceRevision < 0
-                || !PrintedPlayTypes.Value.TryGetValue(e.CardNo, out var types) || types == 0 || e.Types != types
+                || !TryGetPlayTypes(e.CardNo, out var types) || types == 0 || e.Types != types
                 || !state.CardObjects.TryGetValue(e.Source.ObjectId, out var card)
                 || card.TokenFactoryCardNo is not null || card.ObjectGeneration < e.Source.Generation
                 || string.IsNullOrWhiteSpace(e.PlayId)

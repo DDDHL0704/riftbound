@@ -24311,6 +24311,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 tokenCountOverride: standbyOwnTurnGold ? 3 : 0,
                 tokenIsExhaustedOverride: standbyOwnTurnGold ? false : null,
                 recipientPlayerId: tokenRecipientId);
+            if (behavior.UnitEventAbility is { Timing: SpellInstructionReflexiveTiming, Effect: TemporaryEquipmentUnitEffect })
+                CaptureEquipmentCreationReflexive(stackItem, events);
         }
 
         if (behavior.RecyclesSelectedMainDeckTargets && !IsDeferredDeckChoice(behavior))
@@ -26942,6 +26944,14 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             tokenTags,
             behavior.CardNo,
             out var tokenDefinition);
+        if (!hasTokenDefinition && PreviewSpellScope.ForCard(behavior.CardNo) is { } preview)
+        {
+            if (!P6TokenFactoryCatalog.TryGetByCardNo(preview.CreatedGearPrint, out tokenDefinition)
+                || tokenDefinition.TokenFamilyName != behavior.CreatedBaseEquipmentTokenName
+                || !TokenCreationScope.Creates(stackItem, tokenDefinition.CardNo))
+                throw new InvalidOperationException("Missing scoped equipment creation instruction.");
+            hasTokenDefinition = true;
+        }
         var resolvedTokenTags = ResolveEquipmentTokenTags(
             behavior.CreatedBaseEquipmentTokenName,
             tokenTags,
@@ -31005,6 +31015,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     damagedObjectIds.Add(entry.Key);
                 }
                 expiredEffectIds.AddRange(untilEndEffects);
+                if (untilEndEffects.Contains(TemporaryEquipmentUnitEffect) && objectState.LegendEquipmentUnit is null)
+                    objectState = objectState with { Tags = objectState.Tags.Where(tag => tag != CardObjectTags.UnitCard).ToArray() };
                 if (objectState.UntilEndOfTurnPowerModifier != 0)
                 {
                     expiredPowerModifierObjectIds.Add(entry.Key);

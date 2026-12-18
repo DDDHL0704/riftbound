@@ -369,7 +369,7 @@ public sealed partial class CoreRuleEngine
         var next = state with { Tick = state.Tick + (advanceTick ? 1 : 0), PendingCardChoice = null };
         if (selected.Count == 0 && item.CreatedTokenReady is null && item.HighCostPlayObserver is null
             && !PermanentPlayCanConfirmWithoutTargets(item)
-            && !(item.UnitEvent is { } unitEvent && UnitEventSpecForContext(unitEvent)!.Effect == PlayedUnitReadyRunes)) return DiscardUnconfirmedTrigger(new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)), item);
+            && !(item.UnitEvent is { } unitEvent && CanConfirmEmptyUnitTargets(unitEvent))) return DiscardUnconfirmedTrigger(new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)), item);
         var tax = ResolveSpellshieldTargetTaxPower(state, item.ControllerId, selected, out _);
         var bound = item with { TargetObjectIds = selected.ToArray(), TargetGenerations = selected.ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration) };
         if (item.BattlefieldConquestReadyEquipment is { } equipmentContext)
