@@ -3595,9 +3595,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 destroyedAdditionalCostOwnerIds)
         };
 
-        if (PlayFinalizationScope.Current is { } scope)
-            CapturePaidPlay(scope, events, nextState, stackItem.StackItemId, plan.TotalManaCost);
-
         if (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment)
             return ConfirmPlayedPermanent(state, nextState, intent, events);
 
@@ -27162,9 +27159,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 .OrderBy(tag => tag, StringComparer.Ordinal)
                 .ToArray()
         };
-        var entryScope = EntryTimingScope.Current;
-        if (entryScope is not null)
-            equipmentState = entryScope.Adjust(equipmentState, stackItem);
         cardObjects[stackItem.SourceObjectId] = equipmentState;
 
         playerZones[stackItem.ControllerId] = zones with
@@ -27185,8 +27179,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 behavior,
                 equipmentState));
         playedEvent = CaptureEquipmentPlayed(playedEvent, playerZones, cardObjects, equipmentState, stackItem.ControllerId);
-        if (entryScope is not null)
-            playedEvent = CaptureWhenEntered(entryScope, playedEvent, stackItem, equipmentState);
         playedEvent = CapturePrintedPredict(playedEvent, playerZones, equipmentState);
         playedEvent = CaptureEquipmentPlayReadyObjects(playedEvent, playerZones, cardObjects, equipmentState, stackItem.ControllerId, stackItem.StackItemId);
         playedEvent = CaptureCardPlayHistory(playedEvent, equipmentState, stackItem.ControllerId,
