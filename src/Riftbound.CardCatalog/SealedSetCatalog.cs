@@ -22,6 +22,10 @@ public static class SealedSetCatalog
         return definition is not null;
     }
 
+    public static SealedSetDefinition GetEnabled(string setCode) =>
+        TryGet(setCode, out var set) && set.Enabled ? set
+            : throw new ArgumentException($"Sealed set {setCode} is not available.", nameof(setCode));
+
     public static string ConfigurationPath()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
@@ -47,12 +51,14 @@ public static class SealedSetCatalog
                 || string.IsNullOrWhiteSpace(set.Name) || string.IsNullOrWhiteSpace(set.BoosterProductCode)
                 || set.Booster.CommonSlots < 0 || set.Booster.UncommonSlots < 0
                 || set.Booster.RareSlots <= 0 || set.Booster.FoilSlots < 0 || set.Booster.RuneOrTokenSlots < 0
+                || set.Booster.LegendOrBattlefieldSlot is { LegendShare: null }
                 || (set.VariantOnlyInSecondRareSlot && set.Booster.RareSlots < 2))
                 throw new InvalidDataException($"Invalid sealed booster definition: {set.SetCode}.");
             var rates = set.Rates;
             foreach (var rate in new[] { rates.EpicPerPack, rates.EpicPerRareSlot, rates.AltArtPerPack, rates.OvernumberedPerPack,
                 rates.SignedFraction, rates.SpecialAltArtPerPack, rates.UltimatePerPack,
-                rates.FoilRare, rates.FoilEpic, rates.AltRunePerPack, rates.LegendPerPack, rates.LegendPerRareSlot })
+                rates.FoilRare, rates.FoilEpic, rates.AltRunePerPack, rates.LegendPerPack, rates.LegendPerRareSlot,
+                set.Booster.LegendOrBattlefieldSlot?.LegendShare })
             {
                 if (rate is not null && (rate.Value is < 0 or > 1
                     || string.IsNullOrWhiteSpace(rate.SourceLevel) || string.IsNullOrWhiteSpace(rate.SourceUrl)))
@@ -83,7 +89,12 @@ public sealed record SealedSetDefinition(
     IReadOnlyList<string>? ExcludedCardNos = null);
 public sealed record SealedBoosterDefinition(
     int CommonSlots, int UncommonSlots, int RareSlots, int FoilSlots, int RuneOrTokenSlots,
-    string SourceLevel, string SourceUrl, SealedSourceValue NoSameRarityDuplicates);
+    string SourceLevel, string SourceUrl, SealedSourceValue NoSameRarityDuplicates,
+    SealedLegendOrBattlefieldSlot? LegendOrBattlefieldSlot = null);
+public sealed record SealedLegendOrBattlefieldSlot(SealedSourceValue LegendShare)
+{
+    public const string Name = "legend_or_battlefield";
+}
 public sealed record SealedPackRates(
     SealedSourceValue EpicPerPack, SealedSourceValue EpicPerRareSlot, SealedSourceValue AltArtPerPack, SealedSourceValue OvernumberedPerPack,
     SealedSourceValue SignedFraction, SealedSourceValue SpecialAltArtPerPack, SealedSourceValue UltimatePerPack,
@@ -99,14 +110,13 @@ public static class SealedPackGenerator
 {
     public const int PacksPerPlayer = 6;
     public const string Version = "sealed-sha256-v1";
+    public const string RareSlot = "rare_or_better";
 
     public static SealedPoolGeneration Generate(OfficialCardCatalog catalog, string setCode, string seed,
         int packCount = PacksPerPlayer)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        if (!SealedSetCatalog.TryGet(setCode, out var definition) || !definition.Enabled)
-            throw new ArgumentException($"Sealed set {setCode} is not available.", nameof(setCode));
-        return Generate(catalog, definition, seed, packCount);
+        return Generate(catalog, SealedSetCatalog.GetEnabled(setCode), seed, packCount);
     }
 
     // Explicit definitions also support deterministic collation verification before a set is enabled.
@@ -119,6 +129,9 @@ public static class SealedPackGenerator
         var candidates = EligibleCards(catalog, definition);
         var baseCards = candidates.Where(card => card.ExtendRarity == "base_inscript").ToArray();
         var ordinary = baseCards.Where(card => !IsRuneOrToken(card)).ToArray();
+        var dedicated = definition.Booster.LegendOrBattlefieldSlot;
+        var rarityCards = dedicated is null ? ordinary
+            : ordinary.Where(card => card.CardCategoryName is not ("传奇" or "战场")).ToArray();
         var units = FunctionalUnitBuilder.Build(candidates);
         var identity = units.SelectMany(unit => unit.Cards.Select(card => (card.CardNo, unit.Id)))
             .ToDictionary(entry => entry.CardNo, entry => entry.Id, StringComparer.Ordinal);
@@ -142,19 +155,25 @@ public static class SealedPackGenerator
             }
             void Add(OfficialCard card, string slot, bool foil) => cards.Add(new(card.CardNo, slot, foil));
             for (var i = 0; i < definition.Booster.CommonSlots; i++)
-                Add(Pick(ordinary.Where(card => card.Rarity == "rune_dust")), "common", false);
+                Add(Pick(rarityCards.Where(card => card.Rarity == "rune_dust")), "common", false);
+            if (dedicated is not null)
+            {
+                // Riot's split is per category, independent of how many prints each contains.
+                var category = random.Chance(dedicated.LegendShare.Value) ? "传奇" : "战场";
+                Add(Pick(ordinary.Where(card => card.CardCategoryName == category)), SealedLegendOrBattlefieldSlot.Name, false);
+            }
             for (var i = 0; i < definition.Booster.UncommonSlots; i++)
-                Add(Pick(ordinary.Where(card => card.Rarity == "rune_glimmer")), "uncommon", false);
+                Add(Pick(rarityCards.Where(card => card.Rarity == "rune_glimmer")), "uncommon", false);
             for (var i = 0; i < definition.Booster.RareSlots; i++)
             {
                 var epic = random.Chance(rates.EpicPerRareSlot.Value);
-                var source = ordinary.Where(card => card.Rarity == (epic ? "rune_core" : "rune_shard"));
-                if (!epic && rates.LegendPerRareSlot is { } legendRate)
+                var source = rarityCards.Where(card => card.Rarity == (epic ? "rune_core" : "rune_shard"));
+                if (dedicated is null && !epic && rates.LegendPerRareSlot is { } legendRate)
                 {
                     var legend = random.Chance(legendRate.Value);
                     source = source.Where(card => (card.CardCategoryName == "传奇") == legend);
                 }
-                Add(Pick(source), "rare_or_better", true);
+                Add(Pick(source), RareSlot, true);
             }
             // A mutually exclusive per-pack roll reserves at most one rare slot for a special printing.
             var roll = random.NextFraction();
@@ -175,11 +194,11 @@ public static class SealedPackGenerator
                             : null;
             if (replacements is not null)
             {
-                var slotIndex = definition.Booster.CommonSlots + definition.Booster.UncommonSlots
-                    + (definition.VariantOnlyInSecondRareSlot ? 1 : random.NextIndex(definition.Booster.RareSlots));
+                var rareSlots = Enumerable.Range(0, cards.Count).Where(i => cards[i].Slot == RareSlot).ToArray();
+                var slotIndex = rareSlots[definition.VariantOnlyInSecondRareSlot ? 1 : random.NextIndex(rareSlots.Length)];
                 used.Remove(identity[cards[slotIndex].CardNo]);
                 var replacement = Pick(replacements.Where(card => !IsRuneOrToken(card)));
-                cards[slotIndex] = new(replacement.CardNo, "rare_or_better", true);
+                cards[slotIndex] = new(replacement.CardNo, RareSlot, true);
             }
             for (var i = 0; i < definition.Booster.FoilSlots; i++)
             {

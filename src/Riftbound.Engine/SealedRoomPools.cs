@@ -75,7 +75,8 @@ public static class SealedRoomPools
             : MixedPoolSeed(state.Seed, options.SealedPacks, state.Seats[playerId]);
         var generated = options.SealedPacks is null
             ? SealedPackGenerator.Generate(catalog, options.SealedSetCode!, seed)
-            : GenerateMixed(catalog, options.SealedPacks, seed);
+            : GenerateMixed(catalog, options.SealedPacks.Select(choice =>
+                (SealedSetCatalog.GetEnabled(choice.SetCode), choice.Count)), seed);
         return state with { PlayerSealedPools = pools.Add(playerId,
             generated) };
     }
@@ -97,20 +98,20 @@ public static class SealedRoomPools
             Encoding.UTF8.GetBytes($"sealed-pool-mixed-v1\0{composition}\0{seat}")));
     }
 
-    private static SealedPoolGeneration GenerateMixed(OfficialCardCatalog catalog,
-        IReadOnlyList<SealedPackChoiceDto> choices, string poolSeed)
+    internal static SealedPoolGeneration GenerateMixed(OfficialCardCatalog catalog,
+        IEnumerable<(SealedSetDefinition Set, int Count)> choices, string poolSeed)
     {
         var packs = new List<SealedPack>();
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var choice in choices)
+        foreach (var (set, count) in choices)
         {
-            for (var index = 0; index < choice.Count; index++)
+            for (var index = 0; index < count; index++)
             {
                 var packNumber = packs.Count + 1;
                 var packSeed = Convert.ToHexStringLower(HMACSHA256.HashData(Convert.FromHexString(poolSeed),
-                    Encoding.UTF8.GetBytes($"sealed-pack-v1\0{packNumber}\0{choice.SetCode}")));
-                var generated = SealedPackGenerator.Generate(catalog, choice.SetCode, packSeed, 1).Packs[0];
-                var pack = generated with { PackNumber = packNumber, SetCode = choice.SetCode };
+                    Encoding.UTF8.GetBytes($"sealed-pack-v1\0{packNumber}\0{set.SetCode}")));
+                var generated = SealedPackGenerator.Generate(catalog, set, packSeed, 1).Packs[0];
+                var pack = generated with { PackNumber = packNumber };
                 packs.Add(pack);
                 foreach (var cardNo in pack.PoolCardNos)
                     counts[cardNo] = counts.GetValueOrDefault(cardNo) + 1;
@@ -238,21 +239,7 @@ public static class SealedRoomPools
                 var pack = pool.Packs[index];
                 if (pack is null || !SealedSetCatalog.TryGet(packSetCodes[index], out var set))
                     return ["sealed pack series is invalid"];
-                var slots = new Dictionary<string, int>(StringComparer.Ordinal)
-                {
-                    ["common"] = set.Booster.CommonSlots, ["uncommon"] = set.Booster.UncommonSlots,
-                    ["rare_or_better"] = set.Booster.RareSlots, ["foil"] = set.Booster.FoilSlots,
-                    ["rune_or_token"] = set.Booster.RuneOrTokenSlots
-                };
-                if (pack.Cards is null || pack.Cards.Count != slots.Values.Sum() || pack.PoolCardNos is null
-                    || pack.SetCode != set.SetCode
-                    || pack.Cards.Any(card => card is null || string.IsNullOrWhiteSpace(card.CardNo))
-                    || pack.Cards.Any(card => !IsCardNoInSet(card.CardNo, set))
-                    || !pack.Cards.Where(card => card.Slot != "rune_or_token").Select(card => card.CardNo).SequenceEqual(pack.PoolCardNos)
-                    || pack.PoolCardNos.Count != slots.Values.Sum() - set.Booster.RuneOrTokenSlots
-                    || slots.Any(slot => pack.Cards.Count(card => card.Slot == slot.Key) != slot.Value)
-                    || pack.Cards.Any(card => card.Foil != (card.Slot is "rare_or_better" or "foil" or "rune_or_token")))
-                    return ["sealed pack cards are invalid"];
+                if (!HasExpectedLayout(pack, set)) return ["sealed pack cards are invalid"];
             }
             var counts = pool.Packs.SelectMany(pack => pack.PoolCardNos).GroupBy(no => no, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
@@ -260,6 +247,26 @@ public static class SealedRoomPools
                 return ["sealed pool counts disagree with packs"];
         }
         return [];
+    }
+
+    internal static bool HasExpectedLayout(SealedPack pack, SealedSetDefinition set)
+    {
+        var slots = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["common"] = set.Booster.CommonSlots, ["uncommon"] = set.Booster.UncommonSlots,
+            [SealedPackGenerator.RareSlot] = set.Booster.RareSlots, ["foil"] = set.Booster.FoilSlots,
+            ["rune_or_token"] = set.Booster.RuneOrTokenSlots
+        };
+        if (set.Booster.LegendOrBattlefieldSlot is not null)
+            slots[SealedLegendOrBattlefieldSlot.Name] = 1;
+        var size = slots.Values.Sum();
+        return pack.SetCode == set.SetCode && pack.Cards?.Count == size
+            && pack.PoolCardNos?.Count == size - set.Booster.RuneOrTokenSlots
+            && pack.Cards.All(card => card is not null && !string.IsNullOrWhiteSpace(card.CardNo)
+                && IsCardNoInSet(card.CardNo, set)
+                && card.Foil == (card.Slot is SealedPackGenerator.RareSlot or "foil" or "rune_or_token"))
+            && slots.All(slot => pack.Cards.Count(card => card.Slot == slot.Key) == slot.Value)
+            && pack.Cards.Where(card => card.Slot != "rune_or_token").Select(card => card.CardNo).SequenceEqual(pack.PoolCardNos);
     }
 
     private static bool HasGeneratedMetadata(MatchState state, MatchSessionOptions options, string playerId,
