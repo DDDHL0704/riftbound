@@ -106,6 +106,7 @@ type RuleTitle = {
  */
 const RULE_TITLE: Record<string, RuleTitle> = {
   INSTRUCTION_POWER_PAYMENT: { title: "支付几点符能", note: "付几点，就造成几点伤害", stack: true },
+  MODE_INSTRUCTION_PAYMENT: { title: "是否支付符能", note: REASON, stack: true },
   IMPOSED_MOVEMENT_POWER_PAYMENT: { title: "支付移动费用", note: REASON },
   TOKEN_HASTE_PAYMENT: { title: "是否支付急速", note: REASON },
   COUNTER_TARGET_MANA_PAYMENT: { title: "是否支付法力", note: REASON },
