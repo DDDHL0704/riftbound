@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Archive Riot's public US gallery, without changing the playable catalog.
+"""Archive Riot's US gallery and update the gallery-only Legacy preview.
 
 python3 scripts/sync-legacy-us.py --date YYYY-MM-DD
+Use --from-archive to retry the preview step. New card images require ImageMagick 7.
 """
 import argparse
 from datetime import date, datetime, timezone
@@ -12,12 +13,29 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import time
 
-UPSTREAM = Path(__file__).resolve().parents[1] / "data/official/upstream"
+ROOT = Path(__file__).resolve().parents[1]
+UPSTREAM = ROOT / "data/official/upstream"
+PREVIEW = ROOT / "data/official/preview/lgc.en-US.json"
 GALLERY = "https://playriftbound.com/en-us/card-gallery/"
 API = ("https://content.publishing.riotgames.com/publishing-content/v2.0/public/channel/"
        "riftbound_website/list/riftbound_gallery_cards?locale=en_US&from={}&limit=200")
+
+# Matched by print number against card-catalog.zh-CN.json in test_sync_legacy_us.
+COLORS = {"fury": "red", "calm": "green", "mind": "blue", "body": "orange",
+          "chaos": "purple", "order": "yellow", "colorless": "colorless"}
+RARITIES = {"common": ("rune_dust", "普通"), "uncommon": ("rune_glimmer", "不凡"),
+            "rare": ("rune_shard", "稀有"), "epic": ("rune_core", "史诗"),
+            "showcase": ("rune_legend", "异画")}
+TYPES = {"unit": ("unit", "单位"), "spell": ("spell", "法术"), "gear": ("equipment", "装备"),
+         "legend": ("legendary", "传奇"), "battlefield": ("battlefield", "战场"), "rune": ("rune", "符文")}
+
+
+def read(url):
+    data = subprocess.check_output(["curl", "--noproxy", "*", "-fsSL", "--max-time", "45", url])
+    return data, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def gallery_data(raw):
@@ -65,6 +83,95 @@ def card_text(card):
     return f"{card['publicCode']}  {card['name']}\n{' '.join(plain.split())}".rstrip()
 
 
+def effect_text(card):
+    body = (card.get("text") or {}).get("richText", {}).get("body", "")
+    body = re.sub(r"<(?:br\s*/?|/p)>", "\n", body, flags=re.I)
+    plain = html.unescape(re.sub(r"<[^>]+>", "", body)).strip()
+    if plain == "[NO TEXT]":
+        return ""
+    icons = {"might": "Might", "exhaust": "Exhaust", "rune_rainbow": "A"}
+    icons.update({"rune_" + domain: domain.title() for domain in COLORS})
+    plain = re.sub(r":rb_energy_(\d+):", r"[\1]", plain)
+    return re.sub(r":rb_(\w+):", lambda m: f"[{icons[m[1]]}]" if m[1] in icons else m[0], plain)
+
+
+def gallery_card(card, source):
+    def value(key):
+        return card.get(key, {}).get("value", {}).get("id")
+
+    types = [t["id"] for t in card["cardType"]["type"]]
+    supers = {t["id"] for t in card["cardType"].get("superType", [])}
+    # Riot sometimes omits a type from the filters (e.g. Gear on VEN-058/166).
+    description = card["cardImage"].get("accessibilityText", "")
+    if description.startswith("Riftbound "):
+        for name in description.partition(":")[0].removeprefix("Riftbound ").lower().split(", "):
+            if name in TYPES and name not in types:
+                types.append(name)
+    categories = [TYPES[t][0] for t in types]
+    labels = [TYPES[t][1] for t in types]
+    if "token" in supers:
+        labels.insert(0, "衍生物")
+        categories = ["indicator_" + c for c in categories]
+    elif "champion" in supers and "unit" in types:
+        categories[types.index("unit")] = "hero_unit"
+    elif "signature" in supers:
+        categories = ["exclusive_" + c for c in categories]
+    tags = card.get("tags", {}).get("tags", [])
+    hero = card["name"] if "champion" in supers and "unit" in types else ""
+    if ("legend" in types or "signature" in supers) and len(tags) == 1:
+        hero = tags[0]
+    rarity, rarity_name = RARITIES[value("rarity")]
+    return dict(cardNo=card["publicCode"].replace("-", "·", 1), cardName=card["name"],
+                subTitle=card.get("subtitle", ""), cardCategoryList=categories, cardCategoryNameList=labels,
+                cardColorList=[COLORS[d["id"]] for d in card["domain"]["values"]],
+                hero=hero, tag="|".join(t for t in tags if t != hero),
+                artist="|".join(a["label"] for a in card["illustrator"]["values"]),
+                energy=value("energy"), returnEnergy=value("power"), power=value("might"),
+                cardEffect=effect_text(card), rarity=rarity, rarityName=rarity_name, preview=True, source=source)
+
+
+def merge_cards(current, incoming):
+    # Keep photo-only prints and fields absent from the gallery, such as flavor text.
+    by_no = {card["cardNo"]: card for card in current}
+    for card in incoming:
+        no = card["cardNo"]
+        by_no[no] = {**by_no.get(no, {}), **card}
+    return [by_no[no] for no in sorted(by_no)]
+
+
+def update_preview(snapshot):
+    raw = snapshot.read_bytes()
+    rows = select_set(json.loads(raw)["cards"], "LGC")
+    if not rows:
+        return
+    source = f"{snapshot.relative_to(ROOT)}#sha256={hashlib.sha256(raw).hexdigest()}"
+    preview = json.loads(PREVIEW.read_bytes())
+    incoming = []
+    # Finish all downloads before replacing the images referenced by the current catalog.
+    images = PREVIEW.parent / "lgc/images"
+    with tempfile.TemporaryDirectory(dir=PREVIEW.parent) as tmp:
+        for row in rows:
+            card = gallery_card(row, source)
+            number = row["publicCode"].removeprefix("LGC-").split("/")[0]
+            url = row["cardImage"]["url"]
+            if not re.fullmatch(r"[A-Za-z0-9*]+", number) or not url.startswith("https://cmsassets.rgpub.io/"):
+                raise ValueError(f"Check Riot print code and image URL for {row['publicCode']}")
+            time.sleep(3)
+            image, _ = read(url)
+            path = images / (number + ".jpg")
+            subprocess.run(["magick", "-", "-strip", "-quality", "95", "-define", "jpeg:extent=150KB",
+                            str(Path(tmp) / path.name)], input=image, check=True)
+            card["frontImage"] = path.relative_to(ROOT).as_posix()
+            incoming.append(card)
+        preview["cards"] = merge_cards(preview["cards"], incoming)
+        preview["total"] = len(preview["cards"])
+        for image in Path(tmp).glob("*.jpg"):
+            image.replace(images / image.name)
+        updated = Path(tmp) / PREVIEW.name
+        updated.write_text(json.dumps(preview, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        updated.replace(PREVIEW)
+
+
 def archive(destination, webpage, responses):
     gallery = gallery_data(webpage[0])
     pages = [json.loads(raw) for raw, _ in responses]
@@ -107,13 +214,15 @@ def archive(destination, webpage, responses):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", type=date.fromisoformat, required=True)
-    destination = UPSTREAM / parser.parse_args().date.isoformat() / "en-US-legacy"
+    parser.add_argument("--from-archive", action="store_true")
+    args = parser.parse_args()
+    destination = UPSTREAM / args.date.isoformat() / "en-US-legacy"
+    snapshot = destination / "card-catalog.en-US.preview.json"
+    if args.from_archive:
+        update_preview(snapshot)
+        return
     if destination.exists():
-        raise SystemExit("Snapshot already exists. Use a new date.")
-
-    def read(url):
-        data = subprocess.check_output(["curl", "--noproxy", "*", "-fsSL", "--max-time", "45", url])
-        return data, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        raise SystemExit("Snapshot already exists. Use a new date or --from-archive.")
 
     webpage = read(GALLERY)
     pages = []
@@ -121,6 +230,7 @@ def main():
         time.sleep(3)
         pages.append(read(API.format(index * 200)))
     archive(destination, webpage, pages)
+    update_preview(snapshot)
 
 
 if __name__ == "__main__":

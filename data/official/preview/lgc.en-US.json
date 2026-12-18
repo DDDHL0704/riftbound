@@ -1,0 +1,550 @@
+{
+  "setCode": "LGC",
+  "setNumber": 6,
+  "locale": "en-US",
+  "preview": true,
+  "playable": false,
+  "total": 19,
+  "cards": [
+    {
+      "cardNo": "LGC·029/239",
+      "cardName": "Tryndamere",
+      "subTitle": "Wrathful",
+      "cardCategoryList": [
+        "hero_unit"
+      ],
+      "cardCategoryNameList": [
+        "单位"
+      ],
+      "cardColorList": [
+        "red"
+      ],
+      "hero": "Tryndamere",
+      "region": "Freljord",
+      "tag": "",
+      "artist": "Envar Studio",
+      "energy": 7,
+      "returnEnergy": 1,
+      "power": 8,
+      "cardEffect": "[Ganking] (I can move from battlefield to battlefield.)\nWhen I’m dealt damage and survive, if I’m at a battlefield → Put a +1 [Might] counter on me. Then, if this is the third time you’ve played this ability this turn, you gain 1 point.",
+      "flavorText": "“Now they die!”",
+      "rarity": "rune_shard",
+      "rarityName": "稀有",
+      "frontImage": "data/official/preview/lgc/images/029.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-10.jpg#sha256=352fa4095e6eb09b706fec13fec2fd3430379009ff98a85fddb22832656af00e"
+    },
+    {
+      "cardNo": "LGC·041/239",
+      "cardName": "Scaled Snapper",
+      "subTitle": "",
+      "cardCategoryList": [
+        "unit"
+      ],
+      "cardCategoryNameList": [
+        "单位"
+      ],
+      "cardColorList": [
+        "green"
+      ],
+      "hero": "",
+      "region": "Ionia",
+      "tag": "",
+      "artist": "Six More Vodka",
+      "energy": 5,
+      "returnEnergy": 1,
+      "power": 4,
+      "cardEffect": "When I enter, you may → Kill a gear.",
+      "flavorText": "WARNING! Snappers will snack on anything! Including, but not limited to, every single thing they can reach.",
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "frontImage": "data/official/preview/lgc/images/041.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/unit-preview.jpg#sha256=5f48680d2db3190a531486bab5d4347ea45bbd4997238e88425d512893f37cbf"
+    },
+    {
+      "cardNo": "LGC·056/239",
+      "cardName": "Backwoods Ascetic",
+      "subTitle": "",
+      "cardCategoryList": [
+        "unit"
+      ],
+      "cardCategoryNameList": [
+        "单位"
+      ],
+      "cardColorList": [
+        "green"
+      ],
+      "hero": "",
+      "region": "Ionia",
+      "tag": "",
+      "artist": "Yeon Art Studio",
+      "energy": 4,
+      "returnEnergy": 1,
+      "power": 3,
+      "cardEffect": "When I enter → Return a Chaos ([Chaos]) or Order ([Order]) card from your trash to your hand.",
+      "flavorText": "A path to darkness or enlightenment.",
+      "rarity": "rune_shard",
+      "rarityName": "稀有",
+      "frontImage": "data/official/preview/lgc/images/056.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-04.jpg#sha256=8bda6e9023a087df7c3cefbf200aaa23255091c9051a00b3a0b3974f5abf51d4"
+    },
+    {
+      "cardNo": "LGC·095/239",
+      "cardName": "Piltovan Demolisher",
+      "subTitle": "",
+      "cardCategoryList": [
+        "unit",
+        "equipment"
+      ],
+      "cardCategoryNameList": [
+        "单位",
+        "装备"
+      ],
+      "cardColorList": [
+        "blue"
+      ],
+      "hero": "",
+      "region": "Piltover",
+      "tag": "",
+      "artist": "Lemon Art Studio",
+      "energy": 13,
+      "returnEnergy": null,
+      "power": 13,
+      "cardEffect": "You may play me to any battlefield.\nAs I enter, put two +1 [Might] counters on me for each friendly gear that died this turn.\n[Deflect 3] (Opponents must pay [A] [A] [A] to choose me with a spell or ability.)\nI can’t move from battlefields.",
+      "flavorText": "",
+      "rarity": "rune_shard",
+      "rarityName": "稀有",
+      "frontImage": "data/official/preview/lgc/images/095.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-12.jpg#sha256=cbffac903422d9127b09abec348b841fa90377032155e63de8f79255c6134575"
+    },
+    {
+      "cardNo": "LGC·135/239",
+      "cardName": "Journey to the Freljord",
+      "subTitle": "",
+      "cardCategoryList": [
+        "spell"
+      ],
+      "cardCategoryNameList": [
+        "法术"
+      ],
+      "cardColorList": [
+        "orange"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Lemon Art Studio",
+      "energy": 2,
+      "returnEnergy": 1,
+      "power": null,
+      "cardEffect": "Reveal a [Mighty] unit from your collection that’s within your Domains. Put it into your hand. (A unit is Mighty while it has 5+ [Might].)",
+      "flavorText": "“A harsh, beautiful land filled with people to match! One day I hope to see the auroras again.” —Traveler’s Log",
+      "rarity": "rune_core",
+      "rarityName": "史诗",
+      "frontImage": "data/official/preview/lgc/images/135.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-07.jpg#sha256=1c5e73af93d988df67db47de4128690847f4a40bf5da24a86ba513b2d322ee8c"
+    },
+    {
+      "cardNo": "LGC·171/239",
+      "cardName": "Conflicted Conscript",
+      "subTitle": "",
+      "cardCategoryList": [
+        "unit"
+      ],
+      "cardCategoryNameList": [
+        "单位"
+      ],
+      "cardColorList": [
+        "yellow"
+      ],
+      "hero": "",
+      "region": "Noxus",
+      "tag": "",
+      "artist": "Envar Studio",
+      "energy": 3,
+      "returnEnergy": null,
+      "power": 2,
+      "cardEffect": "When I enter → Pick one —\n• Put a +1 [Might] counter on me.\n• Create a 1 [Might] Ionian unit token here.",
+      "flavorText": "The soldier froze, compassion and duty warring in her heart.",
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "frontImage": "data/official/preview/lgc/images/171.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-03.jpg#sha256=f5d49a76472b2c9800a1715a7614a32e96017cef4548cc91fb91cf02e742dd4f"
+    },
+    {
+      "cardNo": "LGC·205/239",
+      "cardName": "Mad Chemist",
+      "subTitle": "",
+      "cardCategoryList": [
+        "legendary"
+      ],
+      "cardCategoryNameList": [
+        "传奇"
+      ],
+      "cardColorList": [
+        "red",
+        "blue"
+      ],
+      "hero": "Singed",
+      "region": "",
+      "tag": "",
+      "artist": "West Studio",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "At the end of each turn, if a friendly token died this turn → Put a +1 [Might] counter on a friendly unit.",
+      "flavorText": "",
+      "rarity": "rune_shard",
+      "rarityName": "稀有",
+      "frontImage": "data/official/preview/lgc/images/205.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-13.jpg#sha256=98739348772dbee0a8ef90804ebb48de924df844e8a796a3b5670e359c7eb9e3"
+    },
+    {
+      "cardNo": "LGC·214/239",
+      "cardName": "Upgrade!!!",
+      "subTitle": "",
+      "cardCategoryList": [
+        "exclusive_spell"
+      ],
+      "cardCategoryNameList": [
+        "法术"
+      ],
+      "cardColorList": [
+        "green",
+        "blue"
+      ],
+      "hero": "Heimerdinger",
+      "region": "",
+      "tag": "",
+      "artist": "Wild Blue Studios",
+      "energy": 6,
+      "returnEnergy": 1,
+      "power": null,
+      "cardEffect": "Create two Scrap gear tokens (ready), then do this → Choose any number of gear you control. They become 3 [Might] gear units this turn. (Scrap have “[Reaction] [Exhaust], Kill this: [Add] [1].”)",
+      "flavorText": "“A-ha!” —Heimerdinger",
+      "rarity": "rune_core",
+      "rarityName": "史诗",
+      "frontImage": "data/official/preview/lgc/images/214.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-05.jpg#sha256=98fd313d6f2c27b633ff32c5060d2ed5700bdb12163acf3fb134763f0bad08d4"
+    },
+    {
+      "cardNo": "LGC·223/239",
+      "cardName": "Light of Demacia",
+      "subTitle": "",
+      "cardCategoryList": [
+        "legendary"
+      ],
+      "cardCategoryNameList": [
+        "传奇"
+      ],
+      "cardColorList": [
+        "blue",
+        "yellow"
+      ],
+      "hero": "Lux",
+      "region": "",
+      "tag": "",
+      "artist": "West Studio",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "During a showdown where you or an ally [United], each spell and ability you play has [Repeat] [2][A].\n(You may pay the additional cost to repeat its effect if the showdown began with 2+ friendly units.)",
+      "flavorText": "",
+      "rarity": "rune_shard",
+      "rarityName": "稀有",
+      "frontImage": "data/official/preview/lgc/images/223.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-11.jpg#sha256=4f188830f3bdadcb5d1fcb08b0c58a147b9432892bc3e66f4d8f6ac23bdeb94b"
+    },
+    {
+      "cardNo": "LGC·239/239",
+      "cardName": "Wanderer’s Seal",
+      "subTitle": "",
+      "cardCategoryList": [
+        "equipment"
+      ],
+      "cardCategoryNameList": [
+        "装备"
+      ],
+      "cardColorList": [
+        "colorless"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Lemon Art Studio",
+      "energy": 1,
+      "returnEnergy": 1,
+      "power": null,
+      "cardEffect": "[Reaction] [Exhaust]: [Add] [A]. (Abilities that add resources can’t be reacted to.)",
+      "flavorText": "",
+      "rarity": "rune_core",
+      "rarityName": "史诗",
+      "frontImage": "data/official/preview/lgc/images/239.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-02.jpg#sha256=04a092c0b672e7bc44b0c47b7ea06b066a9409b10ad93937dc70fe7614f57002"
+    },
+    {
+      "cardNo": "LGC·252/239",
+      "cardName": "Mad Chemist",
+      "subTitle": "",
+      "cardCategoryList": [
+        "legendary"
+      ],
+      "cardCategoryNameList": [
+        "传奇"
+      ],
+      "cardColorList": [
+        "red",
+        "blue"
+      ],
+      "hero": "Singed",
+      "region": "",
+      "tag": "",
+      "artist": "Brice Cox",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "At the end of each turn, if a friendly token died this turn → Put a +1 [Might] counter on a friendly unit.",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/252.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-13.jpg#sha256=98739348772dbee0a8ef90804ebb48de924df844e8a796a3b5670e359c7eb9e3"
+    },
+    {
+      "cardNo": "LGC·R01a",
+      "cardName": "Fury Rune",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "red"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/R01a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
+    },
+    {
+      "cardNo": "LGC·R02a",
+      "cardName": "Calm Rune",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "green"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/R02a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
+    },
+    {
+      "cardNo": "LGC·R03a",
+      "cardName": "Mind Rune",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "blue"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/R03a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
+    },
+    {
+      "cardNo": "LGC·R04a",
+      "cardName": "Body Rune",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "orange"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/R04a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
+    },
+    {
+      "cardNo": "LGC·R05a",
+      "cardName": "Chaos Rune",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "purple"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/R05a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
+    },
+    {
+      "cardNo": "LGC·R06a",
+      "cardName": "Order Rune",
+      "subTitle": "",
+      "cardCategoryList": [
+        "rune"
+      ],
+      "cardCategoryNameList": [
+        "符文"
+      ],
+      "cardColorList": [
+        "yellow"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "",
+      "flavorText": "",
+      "rarity": "rune_legend",
+      "rarityName": "异画",
+      "frontImage": "data/official/preview/lgc/images/R06a.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-09.jpg#sha256=0e5f933747a00f3f03ed1eba812f481f774f75d651c95048b541dc2ee2f09097"
+    },
+    {
+      "cardNo": "LGC·T06",
+      "cardName": "Scrap",
+      "subTitle": "",
+      "cardCategoryList": [
+        "indicator_equipment"
+      ],
+      "cardCategoryNameList": [
+        "衍生物",
+        "装备"
+      ],
+      "cardColorList": [
+        "colorless"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "[Reaction] [Exhaust], Kill this: [Add] [1]. (Abilities that add resources can’t be reacted to.)",
+      "flavorText": "",
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "frontImage": "data/official/preview/lgc/images/T06.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-06.jpg#sha256=2ed19b4652a3ddeffb2d0e266d3406adacf1ad5e4471974064f28e5c95d3fa3b"
+    },
+    {
+      "cardNo": "LGC·T07",
+      "cardName": "Scrap",
+      "subTitle": "",
+      "cardCategoryList": [
+        "indicator_equipment"
+      ],
+      "cardCategoryNameList": [
+        "衍生物",
+        "装备"
+      ],
+      "cardColorList": [
+        "colorless"
+      ],
+      "hero": "",
+      "region": "",
+      "tag": "",
+      "artist": "Devoted Studios",
+      "energy": null,
+      "returnEnergy": null,
+      "power": null,
+      "cardEffect": "[Reaction] [Exhaust], Kill this: [Add] [1]. (Abilities that add resources can’t be reacted to.)",
+      "flavorText": "",
+      "rarity": "rune_dust",
+      "rarityName": "普通",
+      "frontImage": "data/official/preview/lgc/images/T07.jpg",
+      "preview": true,
+      "source": "data/official/upstream/2026-12-18/en-US-legacy/fest-06.jpg#sha256=2ed19b4652a3ddeffb2d0e266d3406adacf1ad5e4471974064f28e5c95d3fa3b"
+    }
+  ]
+}
