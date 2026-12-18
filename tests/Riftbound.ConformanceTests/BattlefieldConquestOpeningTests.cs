@@ -141,6 +141,22 @@ public sealed class BattlefieldConquestOpeningTests
     }
 
     [Theory]
+    [InlineData("RAD·166/167", "征服：弃一张手牌，召出一枚休眠符文", "请选择 1 张手牌弃置，随后召出一枚休眠符文。")]
+    [InlineData("OGN·298/298", "征服：弃一张牌，然后抽一张牌", "请选择 1 张手牌弃置，随后抽 1 张牌。")]
+    public async Task ConquestDiscardLabelAndPromptDescribeTheFollowUp(string cardNo, string label, string message)
+    {
+        var (game, field, _) = await Conquer(cardNo);
+        if (game.State.PendingCardChoice is { } confirmation)
+            await game.Act("P1", new ChooseCardsCommand(confirmation.ChoiceId, confirmation.ChoiceWindow, [field]));
+
+        var item = Assert.IsType<Dictionary<string, object?>>(Assert.Single(game.SnapshotFor("P1").Stack));
+        Assert.Equal(label, item["abilityLabel"]);
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Equal(message, game.PromptFor("P1").View!.Message);
+    }
+
+    [Theory]
     [InlineData("OGN·298/298", true)]
     [InlineData("RAD·166/167", true)]
     [InlineData("RAD·166/167", false)]
