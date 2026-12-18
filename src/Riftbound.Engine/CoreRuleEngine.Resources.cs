@@ -162,6 +162,7 @@ public sealed partial class CoreRuleEngine
             && state.CardObjects.TryGetValue(id, out var source) && source.ObjectId == id
             && state.ObjectLocations.TryGetValue(id, out var precise) && precise.PlayerId == player && precise.Zone == location.Value.Zone
             && source.ControllerId == player && !source.IsFaceDown && !source.IsExhausted && !source.IsFaceDown
+            && (ability.AbilityId != P4ActivatedAbilityCatalog.ScrapResourceAbilityId || source.TokenFactoryCardNo == source.CardNo)
             && P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(ability, source.CardNo)
             && source.Tags.Contains(ability.RequiresBaseEquipmentSource ? CardObjectTags.EquipmentCard : CardObjectTags.UnitCard);
     }
@@ -271,31 +272,34 @@ public sealed partial class CoreRuleEngine
             && LegendCardHasIdentity(legend.CardNo, RenataLegendIdentityId))
         && PlayerWithinWinningScoreDistance(state.PlayerScores, EffectiveWinningScore(state), player, RenataGoldBonusWinningScoreDistance);
 
-    private static ResolutionResult ResolveGoldTokenResourceSkill(MatchState state, PlayerIntent intent,
+    private static ResolutionResult ResolveTokenResourceSkill(MatchState state, PlayerIntent intent,
         ActivateAbilityCommand command, P4ActivatedAbilityDefinition ability)
     {
+        var scrap = ability.AbilityId == P4ActivatedAbilityCatalog.ScrapResourceAbilityId;
+        var name = scrap ? "废料" : "金币";
         if (!CanActivateReactionResourceSkill(state, intent.PlayerId))
             return RejectWithCorePrompts(state, "当前没有使用资源技能的行动权。", ErrorCodes.PhaseNotAllowed);
         if (command.TargetObjectIds.Count != 0 || (command.OptionalCosts?.Count ?? 0) != 0)
-            return RejectWithCorePrompts(state, "金币技能不需要目标或额外选项。", ErrorCodes.InvalidTarget);
+            return RejectWithCorePrompts(state, $"{name}技能不需要目标或额外选项。", ErrorCodes.InvalidTarget);
         if (!IsImmediateResourceSource(state, intent.PlayerId, command.SourceObjectId, ability))
-            return RejectWithCorePrompts(state, "请选择你控制的活跃金币。休眠金币不能支付横置费用。", ErrorCodes.InvalidTarget);
+            return RejectWithCorePrompts(state, $"请选择你控制的活跃{name}。休眠{name}不能支付横置费用。", ErrorCodes.InvalidTarget);
 
         var source = state.CardObjects[command.SourceObjectId];
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         cards[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cards, source);
-        var cost = new StackItemState($"gold-cost-{state.Tick + 1}-{command.SourceObjectId}", intent.PlayerId,
+        var cost = new StackItemState($"{(scrap ? "scrap" : "gold")}-cost-{state.Tick + 1}-{command.SourceObjectId}", intent.PlayerId,
             command.SourceObjectId, ability.EffectKind, source.CardNo, []);
         var destroyed = ResolveFieldDestructions(state, zones, cards, cost, new HashSet<string>(),
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
             objectLocations: state.ObjectLocations, explicitDestroyObjectIds: new HashSet<string> { command.SourceObjectId });
+        // CN 203.2 / 357.2.a: a replaced destruction can still pay the cost.
         if (destroyed.Events.Count == 0)
-            return RejectWithCorePrompts(state, "无法支付金币的摧毁费用。", ErrorCodes.InvalidTarget);
+            return RejectWithCorePrompts(state, $"无法支付{name}的摧毁费用。", ErrorCodes.InvalidTarget);
         var pools = destroyed.RunePools.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         var pool = pools.GetValueOrDefault(intent.PlayerId, RunePool.Empty);
-        var bonusMana = RenataGoldBonusActive(state, intent.PlayerId) ? 1 : 0;
-        pools[intent.PlayerId] = pool with { Power = pool.Power + 1, Mana = pool.Mana + bonusMana };
+        var mana = scrap ? ability.GeneratedMana : RenataGoldBonusActive(state, intent.PlayerId) ? 1 : 0;
+        pools[intent.PlayerId] = pool with { Power = pool.Power + ability.GeneratedPower, Mana = pool.Mana + mana };
         var next = state with { Tick = state.Tick + 1, PlayerZones = zones, CardObjects = cards,
             ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones), RunePools = pools,
             TriggerQueue = state.TriggerQueue.Concat(destroyed.TriggerQueue).ToArray(),
@@ -305,18 +309,18 @@ public sealed partial class CoreRuleEngine
             ["playerId"] = intent.PlayerId, ["sourceObjectId"] = command.SourceObjectId,
             ["targetObjectId"] = command.SourceObjectId, ["abilityId"] = command.AbilityId,
             ["cardNo"] = source.CardNo, ["resourceSkill"] = true, ["reactionSpeed"] = true,
-            ["generatedPower"] = 1, ["generatedMana"] = bonusMana,
+            ["generatedPower"] = ability.GeneratedPower, ["generatedMana"] = mana,
             ["stackPolicy"] = "no-ordinary-stack-item", ["timingContext"] = state.TimingState
         };
         var events = new List<GameEvent>
         {
-            new("ABILITY_ACTIVATED", "横置并摧毁金币以支付技能费用", payload),
-            new("EQUIPMENT_EXHAUSTED", "支付金币横置费用", payload)
+            new("ABILITY_ACTIVATED", $"横置并摧毁{name}以支付技能费用", payload),
+            new("EQUIPMENT_EXHAUSTED", $"支付{name}横置费用", payload)
         };
         events.AddRange(destroyed.Events);
-        events.Add(new("RESOURCE_SKILL_RESOLVED", "金币获得任意特性符能", payload));
-        events.Add(new("POWER_GAINED", "获得 1 点任意特性符能", payload));
-        if (bonusMana > 0) events.Add(new("MANA_GAINED", "金币额外获得法力", payload));
+        events.Add(new("RESOURCE_SKILL_RESOLVED", scrap ? "废料获得 1 点法力" : "金币获得任意特性符能", payload));
+        if (ability.GeneratedPower > 0) events.Add(new("POWER_GAINED", "获得 1 点任意特性符能", payload));
+        if (mana > 0) events.Add(new("MANA_GAINED", scrap ? "获得 1 点法力" : "金币额外获得法力", payload));
         return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
 }

@@ -57,7 +57,7 @@ public sealed partial class CoreRuleEngine
                 new LegendActCommand(id, abilityId, [], [])));
         }
         foreach (var id in state.PlayerZones[player].Base.Concat(state.PlayerZones[player].Battlefields).Order(StringComparer.Ordinal))
-        foreach (var ability in P4ActivatedAbilityCatalog.GetAll().Where(a => a.IsResourceSkill && a.ReactionSpeed
+        foreach (var ability in P4ActivatedAbilityCatalog.AvailableAbilities().Where(a => a.IsResourceSkill && a.ReactionSpeed
             && (string.IsNullOrWhiteSpace(a.ResourceRestriction) || P4ActivatedAbilityCatalog.IsLuxResourceAbility(a.AbilityId))))
         {
             if (P4ActivatedAbilityCatalog.IsLuxResourceAbility(ability.AbilityId))
@@ -67,7 +67,7 @@ public sealed partial class CoreRuleEngine
                     Add([], "横置：获得 2 点只能用于打出法术的法力");
                 continue;
             }
-            if ((!IsImmediatePoolResourceAbility(ability.AbilityId) && !P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId))
+            if ((!IsImmediatePoolResourceAbility(ability.AbilityId) && !P4ActivatedAbilityCatalog.IsSelfDestroyingTokenResource(ability.AbilityId))
                 || !IsImmediateResourceSource(state, player, id, ability)) continue;
             if (ability.AbilityId is P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId or P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId)
             {
@@ -86,7 +86,9 @@ public sealed partial class CoreRuleEngine
                 var gain = traits.Count > 0 ? string.Join("、",traits.Select(t=>$"{t.Value} 点{RuneTraitLabel(t.Key)}符能"))
                     : ability.GeneratedPower > 0 ? $"{ability.GeneratedPower} 点任意符能" : $"{ImmediateResourceMana(ability, state.CardObjects[id])} 点法力";
                 if (P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId) && RenataGoldBonusActive(state,player)) gain += "和 1 点法力";
-                Add([], (P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId) ? "摧毁并横置" : "横置") + "：获得 " + gain);
+                var cost = ability.AbilityId == P4ActivatedAbilityCatalog.ScrapResourceAbilityId ? "横置并摧毁，"
+                    : P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId) ? "摧毁并横置：" : "横置：";
+                Add([], cost + "获得 " + gain);
                 if (P4ActivatedAbilityCatalog.IsHoneyfruitResourceAbility(ability.AbilityId) && state.PlayerExperience.GetValueOrDefault(player) >= 6)
                     Add([P4ActivatedAbilityCatalog.HoneyfruitLevelSixOptionalCostPrefix + id], "横置：获得 1 点法力和 1 点任意符能");
             }
@@ -94,6 +96,7 @@ public sealed partial class CoreRuleEngine
             {
                 if (!ResourceAbilityAmountsSupported(state, player, ability, costs, id)) return;
                 var name = CardBehaviorRegistry.TryGetByCardNo(state.CardObjects[id].CardNo ?? "", out var card) ? card.DisplayName
+                    : ability.AbilityId == P4ActivatedAbilityCatalog.ScrapResourceAbilityId ? "废料"
                     : P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId) ? "金币" : state.CardObjects[id].CardNo;
                 var key = $"RESOURCE:{id}:{ability.AbilityId}:{string.Join(',',costs)}";
                 actions.Add(new(new(key, $"{name}：{label}，之后继续选择支付或放弃", [id]), new ActivateAbilityCommand(id, ability.AbilityId, [], costs), ability));
@@ -211,8 +214,8 @@ public sealed partial class CoreRuleEngine
             ActivateAbilityCommand activated when action.Ability is { } ability
                 => P4ActivatedAbilityCatalog.IsLuxResourceAbility(ability.AbilityId)
                     ? ResolveLuxRestrictedMana(context, intent, activated)
-                    : P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId)
-                        ? ResolveGoldTokenResourceSkill(context, intent, activated, ability)
+                    : P4ActivatedAbilityCatalog.IsSelfDestroyingTokenResource(ability.AbilityId)
+                        ? ResolveTokenResourceSkill(context, intent, activated, ability)
                         : ResolveImmediateResourceSkill(context, intent, activated, ability),
             _ => throw new InvalidOperationException("Invalid generated resource command.")
         };
