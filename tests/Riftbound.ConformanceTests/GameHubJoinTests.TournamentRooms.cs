@@ -238,6 +238,76 @@ public sealed partial class GameHubJoinTests
     [Fact]
     public async Task TournamentDetailsListEntrantsInRegistrationOrderAndOmitWithdrawals()
     {
+        var (_, alice, bob, created) = await CreateRegistrationAsync();
+        var details = Assert.IsType<TournamentDetailDto>(await alice.GetTournament(created.Id));
+        Assert.Empty(details.Standings);
+        Assert.Equal(new[] { "bob", "alice" }, details.Entrants);
+        var json = JsonSerializer.SerializeToElement(details, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(new[] { "bob", "alice" }, json.GetProperty("entrants").Deserialize<string[]>());
+
+        Assert.NotNull(await bob.WithdrawTournament(created.Id));
+        var afterWithdrawal = Assert.IsType<TournamentDetailDto>(await alice.GetTournament(created.Id));
+        Assert.Equal("alice", Assert.Single(afterWithdrawal.Entrants));
+    }
+
+    [Fact]
+    public async Task TournamentCancellationReleasesEntrantsAndHidesOnlyTheCancelledTournament()
+    {
+        var (store, alice, bob, created) = await CreateRegistrationAsync();
+        var before = Assert.IsType<TournamentDetailDto>(await alice.GetTournament(created.Id));
+        Assert.True(before.CanCancel);
+        Assert.False(before.CanStart);
+        Assert.False((await bob.GetTournament(created.Id))!.CanCancel);
+        Assert.Null(await bob.CancelTournament(created.Id));
+        var errors = Assert.IsType<RecordingHubClients>(bob.Clients).CallerClient.Errors;
+        Assert.Equal(ErrorCodes.AdminOnly, Assert.IsType<ErrorDto>(Assert.Single(errors).Payload).Code);
+        Assert.Equal(before.Tournament, (await alice.GetTournament(created.Id))!.Tournament);
+
+        var other = Assert.IsType<TournamentSummaryDto>(await bob.CreateTournament(new("另一场", "Swiss", "Constructed", 4)));
+        var cancelled = Assert.IsType<TournamentSummaryDto>(await alice.CancelTournament(created.Id));
+        Assert.Equal("Cancelled", cancelled.Status);
+        Assert.Equal(0, cancelled.Entrants);
+        Assert.Equal(before.Tournament.Version + 1, cancelled.Version);
+        Assert.Equal(cancelled, await alice.CancelTournament(created.Id));
+        Assert.Null(await bob.CancelTournament(created.Id));
+        Assert.Equal(other, Assert.Single((await bob.ListTournaments(null, null))!.Tournaments));
+        Assert.Equal(cancelled, Assert.Single((await bob.ListTournaments("Cancelled", null))!.Tournaments));
+        var detail = Assert.IsType<TournamentDetailDto>(await alice.GetTournament(created.Id));
+        Assert.False(detail.CanCancel);
+        Assert.False(detail.CanStart);
+        Assert.False(detail.IsRegistered);
+        Assert.Empty(detail.Entrants);
+        var state = Assert.IsType<TournamentState>(await store.FindAsync(created.Id, default));
+        Assert.Empty(state.Results);
+        Assert.Empty(state.Pairings);
+        Assert.Equal(2, state.Entries.Length);
+        foreach (var entry in state.Entries)
+        {
+            Assert.NotNull(entry.WithdrawnAt);
+            Assert.Null(await store.FindActiveTournamentAsync(entry.Handle, default));
+        }
+        Assert.NotNull(await bob.RegisterTournament(other.Id, "registration"));
+    }
+
+    [Fact]
+    public async Task TournamentCancellationRejectsAnAlreadyStartedTournament()
+    {
+        var run = await CreateTournamentRoom(false, new TournamentRoomJournal());
+        var tournament = new TournamentHubRun(run, run.Registry, new InMemoryMatchResultStore());
+        var organizer = tournament.Hub("alice");
+        var before = Assert.IsType<TournamentDetailDto>(await organizer.GetTournament(run.TournamentId));
+        Assert.False(before.CanCancel);
+        Assert.Null(await organizer.CancelTournament(run.TournamentId));
+        var errors = Assert.IsType<RecordingHubClients>(organizer.Clients).CallerClient.Errors;
+        var error = Assert.IsType<ErrorDto>(Assert.Single(errors).Payload);
+        Assert.Equal(ErrorCodes.InvalidPayload, error.Code);
+        Assert.Contains("取消比赛", error.Message);
+        Assert.Equal(before.Tournament, (await organizer.GetTournament(run.TournamentId))!.Tournament);
+    }
+
+    private static async Task<(InMemoryTournamentStore Store, GameHub Alice, GameHub Bob, TournamentSummaryDto Created)>
+        CreateRegistrationAsync()
+    {
         var store = new InMemoryTournamentStore();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var accounts = new InMemoryPlayerIdentityStore();
@@ -258,15 +328,7 @@ public sealed partial class GameHubJoinTests
         Assert.NotNull(await bob.RegisterTournament(created.Id, saved.Id));
         Assert.NotNull(await alice.RegisterTournament(created.Id, saved.Id));
 
-        var details = Assert.IsType<TournamentDetailDto>(await alice.GetTournament(created.Id));
-        Assert.Empty(details.Standings);
-        Assert.Equal(new[] { "bob", "alice" }, details.Entrants);
-        var json = JsonSerializer.SerializeToElement(details, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.Equal(new[] { "bob", "alice" }, json.GetProperty("entrants").Deserialize<string[]>());
-
-        Assert.NotNull(await bob.WithdrawTournament(created.Id));
-        var afterWithdrawal = Assert.IsType<TournamentDetailDto>(await alice.GetTournament(created.Id));
-        Assert.Equal("alice", Assert.Single(afterWithdrawal.Entrants));
+        return (store, alice, bob, created);
     }
 
     [Fact]

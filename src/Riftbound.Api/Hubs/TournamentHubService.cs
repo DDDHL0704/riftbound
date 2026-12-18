@@ -37,6 +37,21 @@ public sealed class TournamentHubService(
         return await FindAsync(id, cancellationToken);
     }
 
+    public async Task<TournamentState> CancelAsync(Guid id, string handle, Func<bool> authenticated, CancellationToken cancellationToken)
+    {
+        TournamentState state;
+        using (await sessions.AccountOperations.BeginAsync(cancellationToken, handle))
+        {
+            RequireIdentity(authenticated);
+            var current = await FindAsync(id, cancellationToken);
+            if (current.Status == TournamentStatus.Cancelled && current.Organizer == handle)
+                return current;
+            state = await tournaments.CancelAsync(id, handle, cancellationToken);
+        }
+        await PublishUpdatedAsync(state);
+        return state;
+    }
+
     public async Task<TournamentState> WithdrawAsync(Guid id, string handle, Func<bool> authenticated, CancellationToken cancellationToken)
     {
         TournamentState updated;
@@ -88,7 +103,7 @@ public sealed class TournamentHubService(
         CancellationToken cancellationToken)
     {
         var statuses = string.IsNullOrWhiteSpace(status)
-            ? Enum.GetValues<TournamentStatus>()
+            ? new[] { TournamentStatus.Registration, TournamentStatus.Running, TournamentStatus.Finished }
             : Enum.TryParse<TournamentStatus>(status, true, out var parsed) && Enum.IsDefined(parsed)
                 ? [parsed] : throw new TournamentException(TournamentError.InvalidInput, "比赛状态无效。");
         var lists = await Task.WhenAll(statuses.Select(value => store.ListAsync(value, cancellationToken).AsTask()))
@@ -143,11 +158,9 @@ public sealed class TournamentHubService(
             standing.OpponentsGameWinRate)).ToArray();
         var entrants = state.Entries.Where(candidate => candidate.WithdrawnAt is null)
             .Select(candidate => candidate.Handle).ToArray();
+        var canCancel = state.Organizer == handle && state.Status == TournamentStatus.Registration;
         return new(Summary(state), pairings, standings, state.Organizer == handle, entry is { WithdrawnAt: null },
-            state.Status == TournamentStatus.Registration
-                && state.Organizer == handle
-                && entrants.Length >= 4,
-            target, entrants);
+            CanStart: canCancel && entrants.Length >= 4, CanCancel: canCancel, target, entrants);
     }
 
     internal async ValueTask<TournamentRoom> ResolveTargetAsync(TournamentMatchTargetRequest request, string handle,
