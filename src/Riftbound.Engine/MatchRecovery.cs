@@ -4189,6 +4189,12 @@ public static partial class MatchRecoveryValidator
                 if (boonCountPresent && (!visibleUnit || !TryReadObjectInt(payload, "boonCount", out var boons)
                         || boons != BoonRules.Count(card)) || !boonCountPresent && visibleUnit)
                     errors.Add($"{label} boon count differs from authoritative visible object");
+                var countersPresent = TryReadObjectValue(payload, "mightCounterCount", out _);
+                var showCounters = card.MightCounterCount > 0
+                    && MightCounterRules.PublicUnit(card, state.ObjectLocations.GetValueOrDefault(id));
+                if (countersPresent != showCounters || countersPresent &&
+                    (!TryReadObjectInt(payload, "mightCounterCount", out var counters) || counters != card.MightCounterCount))
+                    errors.Add($"{label} Might counter count differs from authoritative visible object");
             }
         }
     }
@@ -5180,6 +5186,9 @@ public static partial class MatchRecoveryValidator
         foreach (var card in state.CardObjects.Values)
         {
             if (!EmpowerRules.ValidCount(card)) errors.Add("invalid empowerment count");
+            if (card.MightCounterCount < 0 || card.MightCounterCount > 0
+                && !MightCounterRules.PublicUnit(card, state.ObjectLocations.GetValueOrDefault(card.ObjectId)))
+                errors.Add("invalid Might counter count");
             if (card.BoonCount < 0 || card.BoonCount > 0 && !card.Tags.Contains(CardObjectTags.Boon))
                 errors.Add("invalid boon count");
             if (card.StandbyPlacement is not null && !StandbyRules.ValidPlacement(state, card)) errors.Add("invalid standby placement provenance");

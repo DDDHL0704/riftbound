@@ -44,6 +44,7 @@ public sealed partial class CoreRuleEngine
     {
         payload["tokenInstruction"] = "CREATE";
         payload["isExhausted"] = token.IsExhausted;
+        if (token.MightCounterCount > 0) payload["mightCounterCount"] = token.MightCounterCount;
         var unit = token.Tags.Contains(CardObjectTags.UnitCard);
         var ev = new GameEvent(unit ? "UNIT_TOKEN_CREATED" : "EQUIPMENT_TOKEN_CREATED",
             $"创建{payload["tokenName"]}", payload);
