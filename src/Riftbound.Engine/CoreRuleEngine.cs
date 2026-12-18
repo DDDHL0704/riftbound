@@ -3595,6 +3595,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 destroyedAdditionalCostOwnerIds)
         };
 
+        if (PlayFinalizationScope.Current is { } scope)
+            CapturePaidPlay(scope, events, nextState, stackItem.StackItemId, plan.TotalManaCost);
+
         if (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment)
             return ConfirmPlayedPermanent(state, nextState, intent, events);
 
