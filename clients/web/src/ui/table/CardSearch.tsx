@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cardInfo, keywordReminder, tokenizeEffect, useCards } from "../../game/cards";
 import { searchCards } from "../../game/cardSearch";
+import type { CardInfo } from "../../game/types";
 import { EffectText, PeekImage } from "../Card";
 import { pressed, SHORTCUTS, useShortcutLayer } from "./shortcuts";
 
@@ -15,8 +16,8 @@ import { pressed, SHORTCUTS, useShortcutLayer } from "./shortcuts";
 const SHOWN = 60;
 
 /** A card's full text, its CN erratum mark, and the reminder text of the keywords it uses. */
-export function CardText({ cardNo }: { cardNo: string }) {
-  const info = cardInfo(cardNo);
+/** `info` stands in for the catalog's entry, for a card that is not in it (the gallery's preview cards). */
+export function CardText({ cardNo, info = cardInfo(cardNo) }: { cardNo: string; info?: CardInfo }) {
   if (!info?.effect) return null;
   const keywords = [...new Set(tokenizeEffect(info.effect).flatMap((t) => (t.kind === "keyword" ? [t.text] : [])))]
     .map((k) => ({ k, text: keywordReminder(k) }))
