@@ -92,6 +92,65 @@ public sealed class Ven117PaidConditionalSteadfastConsumerTests
         finally { await Save("actual-one-power-standby-" + actor, initial, game); }
     }
 
+    [Theory]
+    [InlineData(false, "VEN·104", 1)]
+    [InlineData(true, "VEN·104", 1)]
+    [InlineData(false, "VEN·118", 3)]
+    public async Task StandbyDefenderSurvivesLosingItsOnlyCompanionToCombatDamage(
+        bool revealBeforeAttack, string attackerNo, int incoming)
+    {
+        var initial = Position();
+        initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects)
+        {
+            ["ALLY"] = OfficialGarenConquestBattlefieldCountTests.Printed("ALLY", "OGN·084/298", "P1"),
+            ["ENEMY"] = OfficialGarenConquestBattlefieldCountTests.Printed("ENEMY", attackerNo, "P2")
+        } };
+        if (revealBeforeAttack)
+            initial = AttackDamageDistributionTests.Spell(initial, "SPELL", "VEN·100", "P2");
+        var game = new Driver(initial) { RecoverAfterEveryCommand = false };
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
+        await Common.CompleteMovementWindow(() => game.State, game.Act);
+        await game.Act("P1", new RecycleRuneCommand(Rune("P1", 0)));
+        await game.Act("P1", new HideCardCommand("UNIT", No, "BATTLEFIELD:BF", ["STANDBY_A"]));
+        await game.Act("P1", new EndTurnCommand());
+        if (revealBeforeAttack)
+        {
+            await game.TapRunes("P2", Enumerable.Range(0, 3).Select(i => Rune("P2", i)));
+            await game.Act("P2", new PlayCardCommand("SPELL", "VEN·100", []));
+            await game.Act("P2", new PassPriorityCommand());
+            await game.Act("P1", new RevealCardCommand("UNIT", No, [], "STANDBY_REACTION", ["STANDBY_REVEAL_0"], "BATTLEFIELD:BF"));
+            await game.Top();
+            await game.PlaceTokensInBase();
+        }
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        if (!revealBeforeAttack)
+            await RevealDuringRealBattle(() => game.State, game.Act, game.Events, "P1", "UNIT", "BF");
+        AssertCondition(game.State, "P1", "UNIT", "BF", 1, false, 4);
+        await BattleLimitedTestSupport.PassFocus(game);
+        var battle = game.State.BattleState;
+        await game.Act("P2", new DeclareBattleCommand("BF", battle.AttackerObjectIds, battle.DefenderObjectIds, ["COMBAT_ASSIGNMENT"]));
+        var id = game.State.BattleState.BattleId!;
+        await game.Act("P2", new AssignCombatDamageCommand(id, "BF", [new("ENEMY", "ALLY", 3), new("ENEMY", "UNIT", incoming)]));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new AssignCombatDamageCommand(id, "BF", [new("ALLY", "ENEMY", 3), new("UNIT", "ENEMY", 4)]));
+
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Battlefields);
+        Assert.Equal("P1", game.State.CardObjects["BF"].ControllerId);
+        Assert.Equal(1, Might(game.State, "P1", "UNIT"));
+        Assert.DoesNotContain("坚守3", game.State.CardObjects["UNIT"].Tags);
+        Assert.Equal(0, game.State.CardObjects["UNIT"].Damage);
+        var events = game.Events();
+        var cleared = Assert.Single(events, e => e.Event.Kind == "DAMAGE_REMOVED");
+        Assert.Equal(incoming, Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(cleared.Event.Payload["previousDamageByObject"])["UNIT"]);
+        Assert.True(events.Last(e => e.Event.Kind == "UNIT_DESTROYED").Sequence < cleared.Sequence);
+        Assert.True(cleared.Sequence < Assert.Single(events, e => e.Event.Kind == "BATTLE_CLEANUP_COMPLETED").Sequence);
+        Assert.Equal("P1", Assert.IsType<BattleResultContinuation>(Assert.Single(events,
+            e => e.Event.Kind == "BATTLE_RESULT_DETERMINED").Event.Payload["continuation"]).WinnerPlayerId);
+        await game.ColdCheckpoint();
+    }
+
     internal static async Task RevealDuringRealBattle(Func<MatchState> state, Func<string, GameCommand, Task> act, Func<RecoveredEvent[]> events,
         string actor, string host, string field)
     {
