@@ -1,0 +1,4 @@
+OGN 046/298 EN | En Garde | Spell | 1
+[Reaction] (Play any time, even before spells and abilities resolve.)
+Give a friendly unit +1 [Might] this turn, then an additional +1 [Might] this turn if it is the only unit you control there.
+[Grey target: unit]

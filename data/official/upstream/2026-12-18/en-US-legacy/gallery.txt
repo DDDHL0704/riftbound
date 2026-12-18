@@ -1,0 +1,10 @@
+Card Gallery (en-US)  https://playriftbound.com/en-us/card-gallery/
+API totalItems=1416, returned=1408, LGC=0
+Counts cover visible records only. Preview only, never promoted.
+LGC  Legacy
+OGN  Origins
+OGS  Proving Grounds
+RAD  Radiance
+SFD  Spiritforged
+UNL  Unleashed
+VEN  Vendetta

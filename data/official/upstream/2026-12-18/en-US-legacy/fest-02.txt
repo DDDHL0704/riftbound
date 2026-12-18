@@ -1,0 +1,2 @@
+LGC 239/239 EN | Wanderer’s Seal | Gear | 1 [grey power icon]
+[Reaction] [Exhaust]: [Add] [multicolour power icon]. (Abilities that add resources can’t be reacted to.)
