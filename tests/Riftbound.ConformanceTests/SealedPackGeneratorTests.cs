@@ -35,21 +35,26 @@ public sealed class SealedPackGeneratorTests
         Assert.Equal(64, first.ConfigurationSha256.Length);
         Assert.Equal(SealedPackGenerator.Version, first.GeneratorVersion);
         Assert.Equal(6, first.Packs.Count);
-        if (setCode == "OGN")
-            Assert.Equal(["OGN·177/298", "OGN·055/298", "OGN·050/298", "OGN·128/298", "OGN·167/298", "OGN·011/298", "OGN·087/298"],
-                first.Packs[0].Cards.Take(7).Select(card => card.CardNo));
+        // One row per pack from 7edfbd0d3. Keep the original separator, including UNL- and UNL·.
+        var baseline = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sealed-private-seed-1.json"));
+        var packs = JsonSerializer.Deserialize<Dictionary<string, string[][]>>(baseline)![setCode];
+        Assert.Equal(packs.Length, first.Packs.Count);
+        (string Slot, bool Foil)[] slots = [
+            .. Enumerable.Repeat(("common", false), 7),
+            .. Enumerable.Repeat(("uncommon", false), 3),
+            ("rare_or_better", true), ("rare_or_better", true), ("foil", true), ("rune_or_token", true)
+        ];
         Assert.Equal(first.Pool.Keys.Order(StringComparer.Ordinal), first.Pool.Keys);
         var byNo = catalog.Cards.ToDictionary(card => card.CardNo, StringComparer.Ordinal);
-        foreach (var pack in first.Packs)
+        for (var i = 0; i < first.Packs.Count; i++)
         {
-            Assert.Equal(14, pack.Cards.Count);
-            Assert.Equal(13, pack.PoolCardNos.Count);
-            Assert.Equal(7, pack.Cards.Count(card => card.Slot == "common" && !card.Foil));
-            Assert.Equal(3, pack.Cards.Count(card => card.Slot == "uncommon" && !card.Foil));
-            Assert.Equal(2, pack.Cards.Count(card => card.Slot == "rare_or_better" && card.Foil));
-            Assert.Single(pack.Cards, card => card.Slot == "foil" && card.Foil);
-            var rune = Assert.Single(pack.Cards, card => card.Slot == "rune_or_token");
-            Assert.DoesNotContain(rune.CardNo, pack.PoolCardNos);
+            var pack = first.Packs[i];
+            var expected = packs[i].Select(suffix => setCode + suffix).ToArray();
+            Assert.Equal(i + 1, pack.PackNumber);
+            Assert.Equal(setCode, pack.SetCode);
+            Assert.Equal(slots, pack.Cards.Select(card => (card.Slot, card.Foil)));
+            Assert.Equal(expected, pack.Cards.Select(card => card.CardNo));
+            Assert.Equal(expected[..^1], pack.PoolCardNos);
             Assert.All(pack.Cards, item =>
             {
                 var card = byNo[item.CardNo];
