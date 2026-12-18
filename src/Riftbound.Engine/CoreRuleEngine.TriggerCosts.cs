@@ -47,6 +47,7 @@ public sealed partial class CoreRuleEngine
 
     private static LeadingCost? LeadingTriggerCost(StackItemState item)
         => BattlefieldConquestManaCost(item) is > 0 and var conquestMana ? new(Mana: conquestMana)
+        : IsOptionalConquestDiscard(item) ? new()
         : BattlefieldConquestReturnsUnitAsCost(item) ? new(Mana: BattlefieldConquestSpec(item.CardNo)?.ManaCost ?? 0)
         : item.FieldContext is { Kind: BattlefieldUnitReturnKind } returned
             && BattlefieldUnitReturnSpec(returned.CardNo)?.ManaCost is > 0 and var returnMana ? new(Mana: returnMana)
@@ -72,6 +73,10 @@ public sealed partial class CoreRuleEngine
         => BattlefieldConquestManaCost(item) > 0
         ? item.BattlefieldConquest is { Source: { } field } captured && field.ObjectId == item.SourceObjectId
             && captured.CardNo == item.CardNo && captured.ControllerId == item.ControllerId && item.TargetObjectIds.Count == 0
+        : item.BattlefieldConquestDiscardDraw is { } discard
+        ? IsOptionalConquestDiscard(item) && ValidBattlefieldConquestDiscardDrawFrame(discard)
+            && discard.Source.ObjectId == item.SourceObjectId && discard.CardNo == item.CardNo
+            && discard.ControllerId == item.ControllerId
         : BattlefieldConquestReturnsUnitAsCost(item)
         ? item.BattlefieldConquest!.Source.ObjectId == item.SourceObjectId
             && item.BattlefieldConquest.CardNo == item.CardNo && item.BattlefieldConquest.ControllerId == item.ControllerId
@@ -160,7 +165,7 @@ public sealed partial class CoreRuleEngine
         if (item.UnitEvent is { } optional && IsOptionalUnitEventDraw(optional))
             return ValidLeadingCostContext(item) && item.TriggerCost is null && !UnitEventOnceUsed(state, item.SourceObjectId, optional)
                 ? [item.SourceObjectId] : [];
-        if (item.HeldContext?.Kind == "CHANNEL_OPTIONAL")
+        if (item.HeldContext?.Kind == "CHANNEL_OPTIONAL" || IsOptionalConquestDiscard(item))
             return ValidLeadingCostContext(item) && item.TriggerCost is null ? [item.SourceObjectId] : [];
         if (item.HeldContext?.Kind == "BRUSH_RETURN")
             return ValidLeadingCostContext(item) && item.TriggerCost is null && CanReturnBattlefield(state, item) ? [item.SourceObjectId] : [];
@@ -200,13 +205,14 @@ public sealed partial class CoreRuleEngine
                 ? LeadingTriggerCost(item)!.Exhaust
                     ? "选择弃置一张手牌并横置乐芙兰以确认技能；不选则放弃。确认后双方响应，结算时在此战场打出活跃映像，再选择复制对象。"
                     : "选择弃置一张手牌以确认技能；不选则放弃。费用支付后双方可以响应，随后将原废牌堆卡牌返回手牌。"
+                : IsOptionalConquestDiscard(item) ? "确认弃置一张手牌并召出休眠符文，空手也可召出。不选则放弃技能。"
                 : item.UnitEvent is { } optionalPlay && IsOptionalArmamentPlayEvent(optionalPlay) ? "确认从手牌打出武装的技能；不选则放弃。确认后双方可以响应，结算时才选择并打出武装。"
                 : item.UnitEvent is { } optional && IsOptionalUnitEventDraw(optional) ? "确认抽牌技能；不选则放弃且保留本回合次数。确认后双方可以响应，随后才抽牌。"
                 : item.UnitEvent is not null || HasFieldSourceExhaustCost(item) ? "选择让此常驻牌变为休眠状态以确认触发技能；不选则放弃。费用支付后双方可以响应，效果随后结算。"
                 : "选择横置此传奇以确认触发技能；不选则放弃。费用支付后双方可以响应，效果随后结算。",
             item.SourceObjectId, item.EffectKind) { ResolvingStackItemId = item.StackItemId };
 
-    private static long TriggerCostSourceGeneration(StackItemState item) => HasLastBreathSourceRecycleCost(item) ? item.LastBreathRuneCall!.Source.Generation + 1 : item.BattlefieldConquest?.Source.Generation ?? item.BattlefieldConquestConsumeBoon?.Source.Generation ?? item.UnitConquestReturn?.Source.Generation ?? item.FieldContext?.SourceGeneration ?? item.MovementObserver?.SourceGeneration ?? item.DeathObserver?.SourceGeneration ?? item.UnitEvent?.SourceGeneration ?? item.PermanentPlaySource?.Generation ?? item.GraveyardPlay?.Source.Generation ?? item.CreatedTokenReady?.Source.Generation ?? item.SivirRuneRecycle?.SourceGeneration ?? item.BattlefieldConquestMight?.Source.Generation ?? item.AttachmentObserver?.SourceGeneration ?? item.BattlefieldStart?.SourceGeneration ?? item.LegendConquest?.SourceGeneration ?? item.HeldContext!.SourceGeneration;
+    private static long TriggerCostSourceGeneration(StackItemState item) => HasLastBreathSourceRecycleCost(item) ? item.LastBreathRuneCall!.Source.Generation + 1 : item.BattlefieldConquest?.Source.Generation ?? item.BattlefieldConquestDiscardDraw?.Source.Generation ?? item.BattlefieldConquestConsumeBoon?.Source.Generation ?? item.UnitConquestReturn?.Source.Generation ?? item.FieldContext?.SourceGeneration ?? item.MovementObserver?.SourceGeneration ?? item.DeathObserver?.SourceGeneration ?? item.UnitEvent?.SourceGeneration ?? item.PermanentPlaySource?.Generation ?? item.GraveyardPlay?.Source.Generation ?? item.CreatedTokenReady?.Source.Generation ?? item.SivirRuneRecycle?.SourceGeneration ?? item.BattlefieldConquestMight?.Source.Generation ?? item.AttachmentObserver?.SourceGeneration ?? item.BattlefieldStart?.SourceGeneration ?? item.LegendConquest?.SourceGeneration ?? item.HeldContext!.SourceGeneration;
 
     internal static bool IsConquestTriggerCostPayment(MatchState state, PendingPaymentState payment)
         => payment.PaymentWindow == TriggerPaymentWindow && payment.ResolvingStackItemId is { } id
@@ -300,7 +306,9 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidTriggerCostChoice(MatchState state, PendingCardChoiceState choice)
     {
         var item = state.StackItems.FirstOrDefault(i => i.StackItemId == choice.ResolvingStackItemId);
-        if (item is null || item.HeldContext is null && item.BattlefieldStart is null && item.BattlefieldConquestConsumeBoon is null && item.LegendConquest?.Kind != "EXHAUST_DECK_PLAY" && item.SivirRuneRecycle is null && item.UnitEvent is null && !HasFieldSourceExhaustCost(item) && !HasPlayGraveyardBanishCost(item) && !HasGraveyardConquestDiscardCost(item) && !HasLastBreathSourceRecycleCost(item) && item.FieldContext?.Kind != StunMoveSourceKind || !NeedsTriggerCostConfirmation(item) || LeadingTriggerCost(item) is not { Power: 0, Mana: 0 }
+        if (item is null || item.HeldContext is null && item.BattlefieldStart is null && item.BattlefieldConquestDiscardDraw is null && item.BattlefieldConquestConsumeBoon is null && item.LegendConquest?.Kind != "EXHAUST_DECK_PLAY" && item.SivirRuneRecycle is null && item.UnitEvent is null && !HasFieldSourceExhaustCost(item) && !HasPlayGraveyardBanishCost(item) && !HasGraveyardConquestDiscardCost(item) && !HasLastBreathSourceRecycleCost(item) && item.FieldContext?.Kind != StunMoveSourceKind || !NeedsTriggerCostConfirmation(item) || LeadingTriggerCost(item) is not { Power: 0, Mana: 0 }
+            || item.BattlefieldConquestDiscardDraw is { } discard && !ValidBattlefieldConquestDiscardDrawContext(state, discard,
+                item.EffectKind, item.SourceObjectId, item.ControllerId, item.CardNo)
             || item.BattlefieldConquestConsumeBoon is { } boon && !ValidBattlefieldConquestConsumeBoonContext(state, boon,
                 item.EffectKind, item.SourceObjectId, item.ControllerId, item.CardNo)
             || item.UnitConquestReturn is { } returned && !ValidUnitConquestReturnContext(state, returned,

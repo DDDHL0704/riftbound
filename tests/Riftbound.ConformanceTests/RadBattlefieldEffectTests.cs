@@ -57,28 +57,37 @@ public sealed class RadBattlefieldEffectTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RuinedMonasteryCallsASleepingRuneOnlyAfterAcceptingTheDiscard(bool accept)
+    public async Task RuinedMonasteryIsOptionalAtConfirmationAndRequiresTheAvailableDiscardAtResolution(bool accept)
     {
         var state = ConquestLifecycleRegressionTests.State("RAD·166/167", 1);
         state = Put(state, "P1-MONASTERY-RUNE", "OGN·007/298", "P1", "RUNE_DECK");
         var game = new Driver(state);
         await Conquer(game);
         Assert.Single(game.State.PlayerZones["P1"].RuneDeck);
+        await ConfirmMonastery(game, accept);
+        if (!accept) {
+            Assert.Empty(game.State.StackItems);
+            Assert.Single(game.State.PlayerZones["P1"].RuneDeck);
+            Assert.Equal(["H1"], game.State.PlayerZones["P1"].Hand);
+            await game.Replay();
+            return;
+        }
         await game.Top();
         var choice = Assert.IsType<PendingHandChoiceState>(game.State.PendingHandChoice);
         var candidate = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.ChooseHandCards);
         var step = Assert.Single(candidate.SelectionSteps!);
-        Assert.False(step.Required);
-        Assert.False(Assert.Single(candidate.CommandTemplate!.Bindings, b => b.Field == "chosenObjectIds").Required);
+        Assert.True(step.Required);
+        Assert.True(Assert.Single(candidate.CommandTemplate!.Bindings, b => b.Field == "chosenObjectIds").Required);
         Assert.Equal(new[] { "H1" }, step.Choices.Select(c => c.Id));
         var decoded = JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(game.State))!;
         Assert.Equal(MatchStateHasher.HashValue(choice), MatchStateHasher.HashValue(decoded.PendingHandChoice));
         await Reject(game.State, "P2", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["H1"]));
         await Reject(game.State, "P1", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["DRAW1"]));
-        await game.Act("P1", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, accept ? ["H1"] : []));
-        Assert.Equal(accept ? 0 : 1, game.State.PlayerZones["P1"].RuneDeck.Count);
-        Assert.Equal(accept ? 0 : 1, game.State.PlayerZones["P1"].Hand.Count);
-        if (accept) Assert.True(game.State.CardObjects["P1-MONASTERY-RUNE"].IsExhausted);
+        await Reject(game.State, "P1", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+        await game.Act("P1", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["H1"]));
+        Assert.Empty(game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Empty(game.State.PlayerZones["P1"].Hand);
+        Assert.True(game.State.CardObjects["P1-MONASTERY-RUNE"].IsExhausted);
         await game.Replay();
     }
 
@@ -128,6 +137,14 @@ public sealed class RadBattlefieldEffectTests
         Assert.DoesNotContain(game.State.CardObjects.Values.SelectMany(c => c.UntilEndOfTurnEffects),
             e => e.StartsWith("COMBAT_KEYWORD:壁垒:") || e.StartsWith("BATTLE_LIMITED_GRANT:"));
         await game.Replay();
+    }
+
+    internal static async Task ConfirmMonastery(Driver game, bool accept = true)
+    {
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("TRIGGER_OPTIONAL_CONFIRMATION", choice.ChoiceWindow);
+        Assert.Equal(TriggerKinds.BattlefieldConquerDiscardCallRune, choice.EffectKind);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, accept ? ["BF"] : []));
     }
 
     private static async Task Conquer(Driver game)

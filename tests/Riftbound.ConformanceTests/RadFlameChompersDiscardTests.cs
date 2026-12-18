@@ -330,6 +330,7 @@ public sealed class RadFlameChompersDiscardTests
         await game.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
         await game.Act("P1", new PassFocusCommand());
         await game.Act("P2", new PassFocusCommand());
+        await RadBattlefieldEffectTests.ConfirmMonastery(game);
         await game.Top();
         Assert.NotNull(game.State.PendingHandChoice);
         Assert.Equal("BATTLEFIELD_CONQUER_DISCARD_CALL_RUNE", game.State.PendingHandChoice!.EffectKind);

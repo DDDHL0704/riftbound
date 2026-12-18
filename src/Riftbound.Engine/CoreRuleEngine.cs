@@ -2586,10 +2586,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
             .Select(objectId => objectId.Trim())
             .ToArray();
-        var optionalConquestDiscard = IsOptionalBattlefieldConquestDiscardChoice(pendingChoice);
         if (submittedObjectIds.Length != chosenObjectIds.Count
             || submittedObjectIds.Distinct(StringComparer.Ordinal).Count() != submittedObjectIds.Length
-            || (!optionalConquestDiscard && submittedObjectIds.Length != pendingChoice.RequiredCount)
+            || submittedObjectIds.Length != pendingChoice.RequiredCount
             || submittedObjectIds.Length > pendingChoice.MaxCount)
         {
             return RejectWithCorePrompts(
@@ -2650,7 +2649,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 state.RngCursor,
                 events,
                 deferNormalVictory: true);
-        if (isConquestCallRune && submittedObjectIds.Length > 0)
+        if (isConquestCallRune)
         {
             var called = CallRunes(playerZones, cardObjects, intent.PlayerId,
                 callRuneSpec!.RuneCallCount.GetValueOrDefault(1));
@@ -30306,24 +30305,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 continue;
             }
 
-            foreach (var playerId in playerZones.Keys.ToArray())
+            // Ningbo Q3, CN 323.6, 458.1 and 719.3.a: recall changes the host's
+            // location with its attachments, without detaching or triggering a move.
+            foreach (var id in AttachedEquipmentObjectIds(cardObjects, objectId).Prepend(objectId))
             {
-                var zones = playerZones[playerId];
-                playerZones[playerId] = zones with
-                {
-                    Base = RemoveFromZone(zones.Base, objectId),
-                    Battlefields = RemoveFromZone(zones.Battlefields, objectId)
-                };
+                if (FindFieldObjectLocation(playerZones, id) is not { } from) continue;
+                RemoveFieldObjectFromLocation(playerZones, from.PlayerId, from.Zone, id);
+                AddFieldObjectToLocation(playerZones, controllerId, MoveUnitBaseZone, id);
+                objectLocations[id] = new ObjectLocationState(controllerId, MoveUnitBaseZone);
             }
-
-            var controllerZones = playerZones[controllerId];
-            playerZones[controllerId] = controllerZones with
-            {
-                Base = controllerZones.Base.Contains(objectId, StringComparer.Ordinal)
-                    ? controllerZones.Base
-                    : controllerZones.Base.Concat([objectId]).ToArray()
-            };
-            objectLocations[objectId] = new ObjectLocationState(controllerId, MoveUnitBaseZone);
             recalledObjectIds.Add(objectId);
             events.Add(new GameEvent(
                 "EQUIPMENT_RECALLED_TO_BASE",
