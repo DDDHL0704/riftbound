@@ -5,6 +5,7 @@ namespace Riftbound.Engine;
 internal static class MightCounterRules
 {
     internal const string PutOnSelf = "PUT_MIGHT_COUNTERS_ON_SELF";
+    internal const string PutOnFriendly = "PUT_MIGHT_COUNTERS_ON_FRIENDLY";
 
     internal static bool PublicUnit(CardObjectState card, ObjectLocationState? location)
         => !card.IsFaceDown && location?.Zone is "BASE" or "BATTLEFIELD" && card.Tags.Contains(CardObjectTags.UnitCard);
@@ -52,18 +53,25 @@ public sealed partial class CoreRuleEngine
                 BattlefieldSurvivalScope.Timing, unit.TokenFactoryCardNo), "DAMAGE_APPLIED"));
     }
 
-    private static StackResolutionResult ResolveSelfMightCounters(MatchState state, StackItemState item, int amount)
+    private static StackResolutionResult ResolveMightCounters(MatchState state, StackItemState item, UnitEventAbilitySpec spec)
     {
         var id = item.SourceObjectId;
-        if (CombatMightSourceLocation(state, id, item.UnitEvent!.SourceGeneration) is null
+        if (spec.Effect == MightCounterRules.PutOnFriendly)
+        {
+            if (item.TargetObjectIds.SingleOrDefault() is not { } target
+                || !StackObjectRules.ReferencesCurrentObject(state, item, target)
+                || !UnitEventTargets(state, item).Contains(target)) return NoopStackResolutionResult(state);
+            id = target;
+        }
+        else if (CombatMightSourceLocation(state, id, item.UnitEvent!.SourceGeneration) is null
             || !IsFaceUpNonStandbyUnit(state.CardObjects[id])) return NoopStackResolutionResult(state);
         var cards = state.CardObjects.ToDictionary();
         var events = new List<GameEvent>();
         using (new MightInstructionScope(state, state.PlayerZones, cards, events))
         {
-            var unit = cards[id] = MightCounterRules.Put(cards[id], amount);
+            var unit = cards[id] = MightCounterRules.Put(cards[id], spec.Amount);
             events.Add(new("MIGHT_COUNTERS_PLACED", "放置 +1 战力指示物", new Dictionary<string, object?> {
-                ["sourceObjectId"] = id, ["targetObjectId"] = id, ["amount"] = amount,
+                ["sourceObjectId"] = item.SourceObjectId, ["targetObjectId"] = id, ["amount"] = spec.Amount,
                 ["mightCounterCount"] = unit.MightCounterCount }));
         }
         return NoopStackResolutionResult(state) with { CardObjects = cards, Events = events };
