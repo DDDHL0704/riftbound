@@ -623,11 +623,11 @@ public sealed partial class CoreRuleEngine
     {
         var legal = SelectedUnitEventSpec(item.UnitEvent!)?.Effect == MoveFriendlyGroupToOpenBattlefieldEffect
             && OpenBattlefieldDestinations(state, item.ControllerId).Count == 0 ? [] : UnitEventInstructionTargets(state, item);
-        var spec = UnitEventSpecForContext(item.UnitEvent!)!;
         return new("UNIT-EVENT:" + item.StackItemId, "TRIGGER_CONFIRMATION", item.ControllerId,
-            item.UnitEvent!.DelayedReceipt is not null || spec.Optional || spec.Effect == TemporaryEquipmentUnitEffect ? 0 : 1,
-            spec.Effect == PlayedUnitReadyRunes ? Math.Min(legal.Length, spec.Amount)
-                : spec.AnyNumberOfTargets ? legal.Length : 1, legal, legal,
+            item.UnitEvent!.DelayedReceipt is not null || CanConfirmEmptyUnitTargets(item.UnitEvent)
+                || UnitEventSpecForContext(item.UnitEvent)!.Optional ? 0 : 1,
+            UnitEventSpecForContext(item.UnitEvent)!.Effect == PlayedUnitReadyRunes ? Math.Min(legal.Length, UnitEventSpecForContext(item.UnitEvent)!.Amount)
+                : UnitEventSpecForContext(item.UnitEvent)!.AnyNumberOfTargets ? legal.Length : 1, legal, legal,
             "选择单位技能的合法目标；确认后双方可以响应。", item.SourceObjectId, item.EffectKind)
             { ResolvingStackItemId = item.StackItemId };
     }
