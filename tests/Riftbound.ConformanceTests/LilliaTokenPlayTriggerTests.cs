@@ -7,7 +7,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class LilliaTokenPlayTriggerTests
 {
-    private static MatchState Position(string source, string legend = "UNL-189/219")
+    internal static MatchState Position(string source, string legend = "UNL-189/219")
     {
         var state = VenConditionalPlayCostTests.Place(VenUnitEntryBasicTests.Position(source), "UNIT", source, "P1", "BASE");
         var cards = state.CardObjects.ToDictionary();
@@ -74,8 +74,11 @@ public sealed class LilliaTokenPlayTriggerTests
         await game.Replay();
     }
 
-    [Theory, InlineData("UNL-058/219"), InlineData("UNL-058a/219")]
-    public async Task EveryUnitTokenInOneInstructionEarnsItsOwnAdditiveSkill(string no)
+    // All accepted events, including order and payloads, on 5af63d0ed.
+    [Theory]
+    [InlineData("UNL-058/219", "1a3b4555b7f28dcecfbc1a405065b4cd1483253c8d15a6b4e1853e5a444b2e63")]
+    [InlineData("UNL-058a/219", "206301b745cbe92f70863188e97b21d41108f1fe5723bbcdaedc60271681953c")]
+    public async Task EveryUnitTokenInOneInstructionEarnsItsOwnAdditiveSkill(string no, string expected)
     {
         var initial = VenConditionalPlayCostTests.Place(Position(no), "BURST", "UNL-069/219", "P1", "HAND");
         var game = new Driver(initial);
@@ -97,6 +100,7 @@ public sealed class LilliaTokenPlayTriggerTests
             && Equals(e.Event.Payload.GetValueOrDefault("targetObjectId"), "UNIT")));
         await game.Act("P1", new EndTurnCommand());
         Assert.Equal(4, game.State.CardObjects["UNIT"].Power);
+        Assert.Equal(expected, MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
 

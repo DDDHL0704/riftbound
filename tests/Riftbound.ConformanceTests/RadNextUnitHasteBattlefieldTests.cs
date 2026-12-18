@@ -86,6 +86,27 @@ public sealed class RadNextUnitHasteBattlefieldTests
     }
 
     [Fact]
+    public async Task LegacyTokenCreationLeavesTheHasteGrantForTheNextActualUnitPlay()
+    {
+        const string sandcraft = "SFD·031/221";
+        using var creation = LegacyTokenCreationTests.CreateFromSpell(sandcraft, P6TokenFactoryCatalog.SandSoldierTokenCardNo);
+        var game = new Driver(Put(Position(), "TOKENS", sandcraft));
+        await Conquer(game);
+        await game.Top();
+        var grant = Assert.Single(game.State.UntilEndOfTurnEffects, m => m.StartsWith(GrantPrefix));
+        await game.Act("P1", new PlayCardCommand("TOKENS", sandcraft, []));
+        await game.Top();
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.True(Assert.Single(game.State.CardObjects.Values, c => c.Tags.Contains(CardObjectTags.SandSoldier)).IsExhausted);
+        Assert.Contains(grant, game.State.UntilEndOfTurnEffects);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PlayCardCommand("FIRST", Unit, [], OptionalCosts: [HasteOptionalCostNames.HasteReady]));
+        Assert.False(game.State.CardObjects["FIRST"].IsExhausted);
+        Assert.DoesNotContain(grant, game.State.UntilEndOfTurnEffects);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task TheUnconsumedGrantExpiresAtTurnEnd()
     {
         var game = new Driver(Position());

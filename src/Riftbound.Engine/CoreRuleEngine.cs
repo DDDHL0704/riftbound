@@ -8229,7 +8229,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         List<GameEvent> events,
         string? capturedSourceCardNo = null,
         string? publicSourceObjectId = null,
-        string? tokenIdentitySeed = null)
+        string? tokenIdentitySeed = null,
+        P6TokenFactoryDefinition? creationFactory = null)
     {
         if (!playerZones.TryGetValue(playerId, out var zones))
         {
@@ -8239,11 +8240,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var tokenObjectId = NextTokenObjectId(playerZones, cardObjects, tokenIdentitySeed ?? sourceObjectId, 1);
         var sourceCardNo = capturedSourceCardNo ?? (cardObjects.TryGetValue(sourceObjectId, out var sourceState)
             ? sourceState.CardNo : string.Empty);
-        var hasTokenDefinition = TryGetEquipmentTokenDefinition(
+        var tokenDefinition = creationFactory!;
+        var hasTokenDefinition = creationFactory is not null || TryGetEquipmentTokenDefinition(
             tokenName,
             tokenTags,
             sourceCardNo,
-            out var tokenDefinition);
+            out tokenDefinition);
         var resolvedTokenTags = ResolveEquipmentTokenTags(tokenName, tokenTags, hasTokenDefinition ? tokenDefinition : null);
         var tokenState = hasTokenDefinition
             ? tokenDefinition.CreateObject(tokenObjectId, playerId, playerId, isExhausted) with
@@ -8265,7 +8267,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             out var entersReadyFromStaticAbility,
             out var entryStaticAbilitySourceObjectId,
             out var entryStaticAbilitySourceState,
-            out var entryStaticAbility);
+            out var entryStaticAbility, countsAsPlay: creationFactory is null);
         cardObjects[tokenObjectId] = tokenState;
         playerZones[playerId] = zones with
         {
@@ -8292,6 +8294,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             entersReadyFromStaticAbility ? entryStaticAbility : null,
             entryStaticAbilitySourceObjectId,
             entryStaticAbilitySourceState.CardNo);
+        if (creationFactory is not null)
+        {
+            events.Add(CaptureTokenCreation(payload, tokenState, new(playerId, "BASE"), playerZones, cardObjects));
+            return;
+        }
         events.Add(CaptureEquipmentPlayed(new GameEvent(
             "EQUIPMENT_TOKEN_CREATED",
             $"{GameEventText.ObjectName(playerZones, cardObjects, publicSourceObjectId ?? sourceObjectId, "技能")}打出{tokenName}",
@@ -26774,6 +26781,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         P6TokenFactoryDefinition tokenDefinition = default!;
         var hasTokenDefinition = !isImageCopyToken
             && TryGetUnitTokenDefinition(behavior.CreatedBaseUnitTokenName, tokenPower, out tokenDefinition);
+        var create = hasTokenDefinition && TokenCreationScope.Creates(stackItem, tokenDefinition.CardNo);
         var createdTokenObjectIds = new List<string>();
         for (var tokenIndex = 0; tokenIndex < tokenCount; tokenIndex++)
         {
@@ -26813,11 +26821,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var entryStaticAbilitySourceObjectId = string.Empty;
             var entryStaticAbilitySourceState = new CardObjectState();
             StaticAbilitySpec entryStaticAbility = default!;
-            var hastePaid = ChooseTokenHaste(state, stackItem.ControllerId, stackItem.SourceObjectId, tokenState,
+            var hastePaid = !create && ChooseTokenHaste(state, stackItem.ControllerId, stackItem.SourceObjectId, tokenState,
                 playerZones, cardObjects, runePools, events);
             if (hastePaid) tokenState = tokenState with { IsExhausted = false };
             var entryField = shadowField?.ObjectId;
-            if (entryField is null && !behavior.CreatedBaseUnitTokensAtSourceLocation
+            if (!create && entryField is null && !behavior.CreatedBaseUnitTokensAtSourceLocation
                 && UnitTokenInstructionAllowsLocationChoice(stackItem.CardNo, behavior.CreatedBaseUnitTokenName))
                 entryField = ChooseUnitTokenBattlefield(state, stackItem.ControllerId, behavior.CreatedBaseUnitTokenName,
                     playerZones, cardObjects, objectLocations ?? state.ObjectLocations, runePools, turnEffects, tokenState);
@@ -26832,7 +26840,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     out entersReadyFromStaticAbility,
                     out entryStaticAbilitySourceObjectId,
                     out entryStaticAbilitySourceState,
-                    out entryStaticAbility, entryBattlefieldId: entryField);
+                    out entryStaticAbility, entryBattlefieldId: entryField, countsAsPlay: !create);
             }
             cardObjects[tokenObjectId] = tokenState;
             var zones = playerZones[stackItem.ControllerId];
@@ -26880,6 +26888,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
             AddTokenHastePayload(payload, hastePaid);
 
+            if (create)
+            {
+                var here = new ObjectLocationState(stackItem.ControllerId, entryField is null ? "BASE" : "BATTLEFIELD", entryField);
+                events.Add(CaptureTokenCreation(payload, tokenState, here, playerZones, cardObjects));
+                continue;
+            }
             events.Add(CaptureUnitEntry(new GameEvent(
                 "UNIT_TOKEN_CREATED",
                 entryField is null ? $"{behavior.DisplayName}打出单位指示物到基地" : $"{behavior.DisplayName}打出单位指示物到战场",
@@ -26925,6 +26939,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             behavior.CreatedBaseEquipmentTokenName,
             tokenTags,
             hasTokenDefinition ? tokenDefinition : null);
+        var create = hasTokenDefinition && TokenCreationScope.Creates(stackItem, tokenDefinition.CardNo);
         var createdTokenObjectIds = new List<string>();
         for (var tokenIndex = 0; tokenIndex < tokenCount; tokenIndex++)
         {
@@ -26958,7 +26973,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 out var entersReadyFromStaticAbility,
                 out var entryStaticAbilitySourceObjectId,
                 out var entryStaticAbilitySourceState,
-                out var entryStaticAbility);
+                out var entryStaticAbility, countsAsPlay: !create);
             cardObjects[tokenObjectId] = tokenState;
             var payload = new Dictionary<string, object?>
             {
@@ -26984,6 +26999,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 entersReadyFromStaticAbility ? entryStaticAbility : null,
                 entryStaticAbilitySourceObjectId,
                 entryStaticAbilitySourceState.CardNo);
+            if (create)
+            {
+                events.Add(CaptureTokenCreation(payload, tokenState, new(recipientPlayerId, "BASE"), playerZones, cardObjects));
+                continue;
+            }
             events.Add(CaptureEquipmentPlayed(new GameEvent(
                 "EQUIPMENT_TOKEN_CREATED",
                 $"{behavior.DisplayName}打出装备指示物到基地",
@@ -27890,7 +27910,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         out string entryStaticAbilitySourceObjectId,
         out CardObjectState entryStaticAbilitySourceState,
         out StaticAbilitySpec entryStaticAbility,
-        string? entryBattlefieldId = null)
+        string? entryBattlefieldId = null,
+        bool countsAsPlay = true)
     {
         // Use the factory's complete face before applying static keywords.
         // A spell's optional tag list need not repeat the token family tag.
@@ -27906,7 +27927,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             out entryStaticAbilitySourceObjectId,
             out entryStaticAbilitySourceState,
             out entryStaticAbility,
-            entryBattlefieldId);
+            entryBattlefieldId,
+            countsAsPlay);
     }
 
     private static CardObjectState ApplyTokenEntryStaticAbility(
@@ -27919,7 +27941,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         out string entryStaticAbilitySourceObjectId,
         out CardObjectState entryStaticAbilitySourceState,
         out StaticAbilitySpec entryStaticAbility,
-        string? entryBattlefieldId = null)
+        string? entryBattlefieldId = null,
+        bool countsAsPlay = true)
     {
         var enteringIsUnit = tokenState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal);
         entersReadyFromStaticAbility = TryGetFriendlyEnterReadyStaticAbilitySource(
@@ -27931,10 +27954,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             enteringIsUnit,
             playerExperience: null,
             entryBattlefieldId,
-            countsAsPlay: true,
+            countsAsPlay,
             out entryStaticAbilitySourceObjectId,
             out entryStaticAbilitySourceState,
             out entryStaticAbility);
+        if (!countsAsPlay && EntryTimingScope.Current is { } entryScope)
+            tokenState = entryScope.Adjust(tokenState, tokenState.CardNo!);
         return entersReadyFromStaticAbility
             ? tokenState with { IsExhausted = false }
             : tokenState;
