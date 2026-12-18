@@ -895,6 +895,13 @@ export class GameClient {
     return this.tournamentCall<TournamentSummary>("StartTournament", id);
   }
 
+  /** Calls off a tournament still taking entries; only its organizer may, and only where the detail says canCancel. */
+  async cancelTournament(id: string) {
+    const summary = await this.tournamentCall<TournamentSummary>("CancelTournament", id);
+    if (summary && this.myTournament() === id) this.rememberTournament(null);
+    return summary;
+  }
+
   /** Takes this player's seat in their tournament room; the server sends Joined and the room's views as for any room. */
   async joinTournamentMatch(target: TournamentMatchTarget) {
     this.set({ snapshot: null, prompt: null, log: [], tally: {}, plays: null, roomId: target.roomId });
@@ -956,7 +963,7 @@ export class GameClient {
     if (!id || this.ns) return;
     const detail = await this.getTournament(id);
     if (!detail) return;
-    if (detail.tournament.status === "Finished" || !detail.isRegistered) this.rememberTournament(null);
+    if (detail.tournament.status === "Finished" || /^cancel/i.test(detail.tournament.status) || !detail.isRegistered) this.rememberTournament(null);
     this.set({ tournamentMatch: detail.myMatch ?? null });
   }
 
