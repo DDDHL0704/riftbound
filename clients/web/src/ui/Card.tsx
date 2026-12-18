@@ -2,7 +2,7 @@ import type { CSSProperties, MouseEvent, PointerEvent } from "react";
 import { motion } from "motion/react";
 import { cardInfo, COLOR_HEX, keywordReminder, tokenizeEffect } from "../game/cards";
 import { isStunned } from "../game/fieldMight";
-import type { GameObject } from "../game/types";
+import type { CardInfo, GameObject } from "../game/types";
 import { Art } from "./Art";
 
 /** paytap / payrecycle: a rune the play being looked at will exhaust or recycle (a preview, nothing sent yet). */
@@ -188,8 +188,8 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
  * The large image a card list shows beside itself while the pointer is on a card (deck builder, sealed pool, deck
  * preview). A battlefield lies down so its text reads upright.
  */
-export function PeekImage({ cardNo, className }: { cardNo: string | null; className: string }) {
-  const info = cardInfo(cardNo);
+/** `info` stands in for the catalog's entry, for a card that is not in it (the gallery's preview cards). */
+export function PeekImage({ cardNo, className, info = cardInfo(cardNo) }: { cardNo: string | null; className: string; info?: CardInfo }) {
   if (!info?.image) return null;
   if (info.category !== "战场") return <img className={className} src={info.image} alt={info.name} />;
   return (

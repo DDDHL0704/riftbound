@@ -472,6 +472,16 @@
   font-family: var(--font-display);
   font-size: 20px;
 }
+/* A previewed card, not yet playable: a quiet brass word after its name, like the CN errata mark. */
+.gallery__preview {
+  margin-left: 8px;
+  color: var(--brass);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 400;
+  vertical-align: middle;
+  cursor: help;
+}
 .gallery__peek > p,
 .gallery__peek .cardtext,
 .gallery__peek .cardtext__gloss {
