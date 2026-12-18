@@ -54,10 +54,10 @@ export function PasswordForm({ onCancel, onDone }: { onCancel: () => void; onDon
 const LIMIT = 500;
 
 /**
- * Tells the admins about a problem in this game. The server keeps it with this player's prompt at that moment,
- * so the note only needs to say what went wrong. A retry reuses the same report id.
+ * Tells the admins about a problem, in a game or from the lobby. In a game the server keeps it with this player's
+ * prompt at that moment, so the note only needs to say what went wrong. A retry reuses the same report id.
  */
-export function ReportPanel({ onClose }: { onClose: () => void }) {
+export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; lobby?: boolean }) {
   useShortcutLayer(true, onClose);
   // randomUUID needs a secure page, and the play server is plain http.
   const [id] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
@@ -83,7 +83,7 @@ export function ReportPanel({ onClose }: { onClose: () => void }) {
       <textarea
         className="report__text"
         aria-label="哪里不对"
-        placeholder="哪里不对？比如哪张牌的效果、哪一步的结果和预期不一样"
+        placeholder={lobby ? "哪里不对，或者想要什么？" : "哪里不对？比如哪张牌的效果、哪一步的结果和预期不一样"}
         rows={5}
         maxLength={LIMIT}
         value={text}

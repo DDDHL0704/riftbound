@@ -23,6 +23,7 @@ import { Gallery } from "./Gallery";
 import { DeckLibrary } from "./DeckLibrary";
 import { DeckPlaza } from "./DeckPlaza";
 import { resetGuide, SettingsPanel } from "./Guide";
+import { ReportPanel } from "./Account";
 import { LegendMeta, LobbyNotices } from "./Notices";
 import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile, TournamentSummary } from "../game/types";
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
@@ -95,7 +96,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     if (view === "lobby" && shown.current !== "lobby") setVersion((v) => v + 1);
     shown.current = view;
   }, [view]);
-  const [settings, setSettings] = useState(false);
+  // The settings and the feedback box drop below their buttons in the top bar; a click elsewhere closes them.
+  const [pop, setPop] = useState<"settings" | "report" | null>(null);
   const [importing, setImporting] = useState(false);
   // A deck that is gone (deleted, or never chosen) falls back to the first one that can be played.
   const deck = decks.find((d) => d.id === deckId) ?? decks.find((d) => !deckProblem(d));
@@ -188,11 +190,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     );
 
   useEffect(() => {
-    if (!settings) return;
-    const close = () => setSettings(false);
+    if (!pop) return;
+    const close = () => setPop(null);
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
-  }, [settings]);
+  }, [pop]);
 
   if (editing)
     return (
@@ -237,18 +239,20 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             <button onClick={() => setView("decks")}>我的卡组</button>
             <button onClick={() => setView("plaza")}>卡组广场</button>
             {state.admin && <button onClick={() => setView("admin")}>管理</button>}
-            <span className="lobby__settings">
-              <button
-                aria-expanded={settings}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSettings(!settings);
-                }}
-              >
-                设置
-              </button>
-              {settings && <SettingsPanel account onClose={() => setSettings(false)} />}
-            </span>
+            {(["report", "settings"] as const).map((p) => (
+              <span key={p} className="lobby__settings">
+                <button
+                  aria-expanded={pop === p}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPop(pop === p ? null : p);
+                  }}
+                >
+                  {p === "report" ? "反馈" : "设置"}
+                </button>
+                {pop === p && (p === "report" ? <ReportPanel lobby onClose={() => setPop(null)} /> : <SettingsPanel account onClose={() => setPop(null)} />)}
+              </span>
+            ))}
           </nav>
           <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
         </header>

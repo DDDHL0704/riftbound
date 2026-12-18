@@ -274,6 +274,9 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
           <RoomCode code={state.roomId} />
           {snapshot.series && snapshot.series.bestOf > 1 && ` · 第 ${snapshot.series.gameNumber} 局 ${snapshot.series.wins[meId] ?? 0}:${Object.entries(snapshot.series.wins).find(([id]) => id !== meId)?.[1] ?? 0}`}
         </span>
+        <button className="btn btn--ghost btn--small" onClick={() => setPanel(panel === "report" ? null : "report")} aria-expanded={panel === "report"}>
+          反馈
+        </button>
         <button className="btn btn--ghost btn--small" onClick={() => setPanel(settingsOpen ? null : "settings")} aria-expanded={settingsOpen}>
           设置
         </button>
@@ -282,7 +285,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
             回退
           </button>
         )}
-        {settingsOpen && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("settings-guide")} onReport={() => setPanel("report")} />}
+        {settingsOpen && <SettingsPanel onClose={() => setPanel(null)} onGuide={() => setPanel("settings-guide")} />}
         {panel === "report" && <ReportPanel onClose={() => setPanel(null)} />}
         {panel === "rewind" && canRewind && <RewindPicker snapshot={snapshot} meId={meId} onClose={() => setPanel(null)} />}
         {(panel === "guide" || panel === "settings-guide") && (
