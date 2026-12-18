@@ -1280,12 +1280,13 @@ export class GameClient {
   }
 
   /** Reports a problem in the current room; the server keeps it with this player's prompt for the admins. */
+  /** A problem report from this player's room, or from the lobby (an empty room id) when they are in none. */
   async reportIssue(clientReportId: string, text: string) {
-    if (!this.connection || !this.state.roomId) return null;
+    if (!this.connection) return null;
     return this.connection
       .invoke<{ accepted: boolean; reportId?: number | null; errorCode?: string | null; message?: string | null }>(
         "ReportIssue",
-        this.state.roomId,
+        this.state.roomId ?? "",
         clientReportId,
         text,
         document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')?.getAttribute("src") ?? "dev",

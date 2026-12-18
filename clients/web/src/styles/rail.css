@@ -162,15 +162,15 @@ body:has(.decide .decide__body > *) .rail__title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 18px;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  padding: 8px 18px 10px;
   border-top: 1px solid var(--line);
   font-size: 12px;
 }
-/* The room code gives way so the footer buttons stay on one line. */
+/* The room code takes its own line, so the buttons (反馈, 设置, 回退, 认输) keep theirs and the code stays readable. */
 .rail__foot > .muted {
-  flex: 1 1 0;
+  flex: 1 0 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

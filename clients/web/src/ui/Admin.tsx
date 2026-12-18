@@ -438,7 +438,7 @@ function Reports() {
           <div>
             <h2>{detail.reporter} 的反馈</h2>
             <p className="muted small">
-              房间 {detail.roomId}，第 {detail.eventSequence} 步，{when(detail.createdAtUtc)}，网页版本 {detail.clientVersion || "未知"}
+              {detail.roomId ? `房间 ${detail.roomId}，第 ${detail.eventSequence} 步` : "大厅"}，{when(detail.createdAtUtc)}，网页版本 {detail.clientVersion || "未知"}
             </p>
           </div>
           <p className="admin__said">{detail.text}</p>
