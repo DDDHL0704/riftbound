@@ -115,6 +115,28 @@ public sealed class TournamentService(
         }, cancellationToken);
     }
 
+    public ValueTask<TournamentState> CancelAsync(Guid id, string organizer, CancellationToken cancellationToken)
+    {
+        organizer = PlayerIdentityService.NormalizeHandle(organizer);
+        return store.UpdateAsync(id, state =>
+        {
+            if (state.Organizer != organizer)
+                throw new TournamentException(TournamentError.NotOrganizer, "只有发起人可以取消比赛。");
+            if (state.Status == TournamentStatus.Cancelled) return state;
+            if (state.Status != TournamentStatus.Registration)
+                throw new TournamentException(TournamentError.InvalidRound, "比赛已经开始，不能取消比赛。");
+
+            // Release all registrations in the same write, without adjudicating any games.
+            var now = clock.GetUtcNow();
+            return state with
+            {
+                Status = TournamentStatus.Cancelled,
+                Entries = state.Entries.Select(entry => entry.WithdrawnAt is null
+                    ? entry with { WithdrawnAt = now } : entry).ToImmutableArray()
+            };
+        }, cancellationToken);
+    }
+
     public ValueTask<TournamentState> StartAsync(Guid id, string organizer, CancellationToken cancellationToken)
     {
         organizer = PlayerIdentityService.NormalizeHandle(organizer);

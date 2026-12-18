@@ -21,7 +21,7 @@ public sealed record TournamentMatchTargetDto(Guid TournamentId, int Round, int 
     string RoomId, string? Opponent, DateTimeOffset? ArrivalDeadline, DateTimeOffset? PreparationDeadline);
 
 public sealed record TournamentDetailDto(TournamentSummaryDto Tournament, IReadOnlyList<TournamentPairingDto> Pairings,
-    IReadOnlyList<TournamentStandingDto> Standings, bool IsOrganizer, bool IsRegistered, bool CanStart,
+    IReadOnlyList<TournamentStandingDto> Standings, bool IsOrganizer, bool IsRegistered, bool CanStart, bool CanCancel,
     TournamentMatchTargetDto? MyMatch, IReadOnlyList<string> Entrants);
 
 public sealed record TournamentUpdatedDto(TournamentSummaryDto Tournament);
