@@ -51,6 +51,32 @@ public sealed class CrewEquipmentPlayObserverTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task BloodMoneyTriggersCrewForEachGoldButCountsAsOneCardPlay()
+    {
+        const string money = "SFD·162/221";
+        var initial = VenConditionalPlayCostTests.Place(Position(), "ALLY", "OGN·010/298", "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(VenConditionalPlayCostTests.Place(initial, "PLAY", money, "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("PLAY", money, ["ALLY"]));
+        await game.Top();
+
+        var gold = ConquestTokenTriggerTests.Gold(game.State);
+        Assert.Equal(2, gold.Length);
+        Assert.Equal("PLAY", Assert.Single(game.State.CardPlays.Finalized).Source.ObjectId);
+        Assert.Equal("PLAY", Assert.Single(game.State.CardPlays.Resolved).Source.ObjectId);
+        Assert.Equal(1, game.State.PlayerCardsPlayedThisTurn["P1"]);
+        Assert.All(game.State.TriggerQueue, trigger =>
+        {
+            Assert.Equal("UNIT", trigger.SourceObjectId);
+            Assert.Equal("FRIENDLY_EQUIPMENT_PLAYED", trigger.UnitEvent!.Timing);
+        });
+        Assert.Equal(gold.Order(), game.State.TriggerQueue.Select(trigger => trigger.UnitEvent!.Other!.Binding.ObjectId).Order());
+        Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
+        await Drain(game);
+        Assert.False(game.State.CardObjects["UNIT"].IsExhausted);
+        await game.Replay();
+    }
+
     [Theory, InlineData("hidden"), InlineData("graveyard"), InlineData("opponent"), InlineData("unit-play")]
     public async Task OnlyPublicFriendlyFieldObserversSeeAnActualEquipmentPlay(string boundary)
     {
