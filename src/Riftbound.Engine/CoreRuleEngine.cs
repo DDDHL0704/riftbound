@@ -17840,6 +17840,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 TimingState = TimingStates.NeutralOpen,
                 FocusPlayerId = null,
                 PassedFocusPlayerIds = [],
+                UnitedOpening = null,
                 UntilEndOfTurnEffects = untilEndOfTurnEffects
             };
             events.Add(new GameEvent(
@@ -18283,6 +18284,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             FocusPlayerId = focusPlayerId,
             PassedFocusPlayerIds = [],
             PassedPriorityPlayerIds = [],
+            UnitedOpening = UnitedScope.Enabled && state.Seats.Count == 2 ? CaptureUnitedOpening(state, battlefield) : null,
             UntilEndOfTurnEffects = BattlefieldTaskMarkers.SetActiveSpellDuel(
                 state.UntilEndOfTurnEffects, battlefield.BattlefieldObjectId)
         };
