@@ -53,7 +53,7 @@ internal static class GameSummaryRules
             .ToDictionary(seat => seat.Key, seat => counted?.GetValueOrDefault(seat.Key) ?? EmptyStats, StringComparer.Ordinal));
         var turnCount = before.Status == MatchStatuses.Seating ? 0 : state.TurnNumber;
         var summaries = Array.AsReadOnly<GameSummaryDto>([.. before.GameSummaries ?? [], new(gameNumber, turnCount, players)]);
-        var finished = state with { GameSummaries = summaries };
+        var finished = state with { GameSummaries = summaries, UnitedOpening = null };
         var summaryView = ViewFor(finished);
         return result with
         {
