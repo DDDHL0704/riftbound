@@ -118,24 +118,56 @@ public sealed partial class CoreRuleEngine
         var events = new List<GameEvent>();
         using (new MightInstructionScope(state, zones, cards, events))
         {
-            if (target.AttachedToObjectId is { } host)
-                events.Add(new("EQUIPMENT_DETACHED", "装备成为单位，从原宿主卸除",
-                    new Dictionary<string, object?> { ["sourceObjectId"] = item.SourceObjectId,
-                        ["equipmentObjectId"] = id, ["unitObjectId"] = host,
-                        ["controllerId"] = target.ControllerId, ["ownerId"] = target.OwnerId,
-                        ["reason"] = "BECAME_UNIT" }));
             var source = new ObjectBinding(item.SourceObjectId, context.SourceGeneration);
             var effects = EquipmentUnitTransformations(target).Where(effect => effect.SourceLegend != source)
                 .Append(new(source, context.CardNo, context.FaceRevision, context.CapturedTick,
                     target.ObjectGeneration, state.Tick + 1));
-            cards[id] = target with { AttachedToObjectId = null, AttachedRuleText = null,
-                Tags = target.Tags.Append(CardObjectTags.UnitCard).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
-                LegendEquipmentUnit = LatestEquipmentUnitTransformation(effects) };
+            cards[id] = AsEquipmentUnit(target, item, events) with { LegendEquipmentUnit = LatestEquipmentUnitTransformation(effects) };
             events.Add(new("LEGEND_EQUIPMENT_UNIT_STARTED", "装备变为单位装备",
                     new Dictionary<string, object?> { ["playerId"] = item.ControllerId,
                         ["sourceObjectId"] = item.SourceObjectId, ["targetObjectId"] = id,
                         ["targetGeneration"] = target.ObjectGeneration,
                         ["power"] = target.ManaCost, ["manaCost"] = target.ManaCost }));
+        }
+        return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, Events = events };
+    }
+
+    private static CardObjectState AsEquipmentUnit(CardObjectState target, StackItemState item, List<GameEvent> events)
+    {
+        if (target.AttachedToObjectId is { } host)
+            events.Add(new("EQUIPMENT_DETACHED", "装备成为单位，从原宿主卸除",
+                new Dictionary<string, object?> { ["sourceObjectId"] = item.SourceObjectId,
+                    ["equipmentObjectId"] = target.ObjectId, ["unitObjectId"] = host,
+                    ["controllerId"] = target.ControllerId, ["ownerId"] = target.OwnerId,
+                    ["reason"] = "BECAME_UNIT" }));
+        return target with { AttachedToObjectId = null, AttachedRuleText = null,
+            Tags = target.Tags.Append(CardObjectTags.UnitCard).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() };
+    }
+
+    internal const string TemporaryEquipmentUnitEffect = "EQUIPMENT_AS_UNIT_THIS_TURN";
+
+    private static StackResolutionResult ResolveTemporaryEquipmentUnits(MatchState state, StackItemState item, int might)
+    {
+        var legal = UnitEventTargets(state, item);
+        var cards = state.CardObjects.ToDictionary();
+        var zones = NormalizeZonesForSeats(state);
+        var events = new List<GameEvent>();
+        using (new MightInstructionScope(state, zones, cards, events))
+        {
+            foreach (var id in item.TargetObjectIds)
+            {
+                if (!StackObjectRules.ReferencesCurrentObject(state, item, id) || !legal.Contains(id)) continue;
+                var gear = cards[id];
+                var unit = AsEquipmentUnit(gear, item, events);
+                var added = !gear.Tags.Contains(CardObjectTags.UnitCard);
+                if (added)
+                    unit = unit with { UntilEndOfTurnEffects = [.. unit.UntilEndOfTurnEffects, TemporaryEquipmentUnitEffect] };
+                cards[id] = TemporaryUnitEffectRules.SetBaseMight(unit, might, state.Tick + 1);
+                events.Add(new("BASE_MIGHT_SET_UNTIL_END_OF_TURN", "装备本回合变为单位装备", new Dictionary<string, object?> {
+                    ["sourceObjectId"] = item.SourceObjectId, ["targetObjectId"] = id,
+                    ["targetGeneration"] = unit.ObjectGeneration, ["baseMight"] = might, ["cardNo"] = item.CardNo,
+                    ["addedUnitType"] = added }));
+            }
         }
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, Events = events };
     }
