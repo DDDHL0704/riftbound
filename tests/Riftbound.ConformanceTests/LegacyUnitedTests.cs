@@ -16,13 +16,13 @@ public sealed class LegacyUnitedTests
     private static bool United(MatchState state, string player = "P1")
         => UnitedScope.MetAtOpening(state, player, Lux, Condition);
 
-    private static MatchState Position(string second = Body)
+    internal static MatchState Position(string second = Body)
     {
         var state = LocalDestructionRecallTests.At(VenUnitEntryBasicTests.Position(Body), "ENEMY", "P2", "BATTLEFIELD", "OTHER");
         return Put(state, "SECOND", second, "P1", "BASE");
     }
 
-    private static Task Open(Driver game, bool group = true)
+    internal static Task Open(Driver game, bool group = true)
         => game.Act("P1", new MoveUnitCommand("ALLY", "BASE", Field, [], group ? ["ALLY", "SECOND"] : null));
 
     private static async Task Close(Driver game)
@@ -40,6 +40,11 @@ public sealed class LegacyUnitedTests
     public async Task SyndraAndPrintedEchoKeepTheirEntireEventStream(bool preview)
     {
         using var scope = preview ? Preview() : null;
+        await AssertSyndraStream(preview);
+    }
+
+    internal static async Task AssertSyndraStream(bool preview)
+    {
         var game = new Driver(Put(Position(Syndra), "SPELL", Strength, "P1", "HAND"));
         await Open(game);
         Assert.Equal(preview, game.State.UnitedOpening is not null);

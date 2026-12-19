@@ -5331,7 +5331,7 @@ internal static partial class ActionPromptBuilder
     }
 
     private static IReadOnlyDictionary<string, object?> ActivateAbilitySourceRequirementView(
-        MatchState state,
+        MatchState state, string playerId,
         ActivateAbilityPromptRequirement requirement)
     {
         var view = new Dictionary<string, object?>
@@ -5367,6 +5367,10 @@ internal static partial class ActionPromptBuilder
             ["composable"] = requirement.Composable,
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
+
+        if (UnitedRepeatScope.ForSkill(state, playerId, requirement.AbilityId) is { } repeat)
+            view["optionalCostChoices"] = requirement.OptionalCostChoices.Append(
+                new ActionPromptChoiceDto(repeat.Id, "回响", $"额外支付 {repeat.Mana} 点法力，另选一次技能目标")).ToArray();
 
         if (requirement.RequiredAdditionalCostChoiceCount > 0)
         {

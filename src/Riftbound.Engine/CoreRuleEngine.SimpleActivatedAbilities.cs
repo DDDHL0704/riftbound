@@ -191,19 +191,34 @@ public sealed partial class CoreRuleEngine
             || !SimpleActivationInstanceAvailable(state, state.CardObjects[command.SourceObjectId], ability, intent.PlayerId, instance)
             || targets.Any(id => !IsSimpleAbilityTarget(state, intent.PlayerId, command.SourceObjectId, id, ability, instance.Id)))
             return RejectWithCorePrompts(state, "技能来源、横置或解除强化费用、目标不合法。", ErrorCodes.InvalidTarget);
-        if (!TryExtractAbilityRunePaymentResourceActions(state, intent.PlayerId, NormalizeOptionalCosts(command.OptionalCosts),
+        var costs = NormalizeOptionalCosts(command.OptionalCosts);
+        EchoCostRules.Cost? repeat = null;
+        var allTargets = targets;
+        if (command.RepeatTargetObjectIds is { } other)
+        {
+            repeat = UnitedRepeatScope.ForSkill(state, intent.PlayerId, ability.AbilityId);
+            if (repeat is null || costs.Count(id => id == repeat.Id) != 1
+                || !SimpleActivationTargetCountValid(ability, other.Count) || other.Distinct().Count() != other.Count
+                || other.Any(id => string.IsNullOrWhiteSpace(id)
+                    || !IsSimpleAbilityTarget(state, intent.PlayerId, command.SourceObjectId, id, ability, instance.Id)))
+                return RejectWithCorePrompts(state, "技能回响的费用或目标不合法。", ErrorCodes.InvalidTarget);
+            costs = costs.Where(id => id != repeat.Id).ToArray();
+            allTargets = targets.Union(other).ToArray();
+        }
+        if (!TryExtractAbilityRunePaymentResourceActions(state, intent.PlayerId, costs,
                 out var extras, out var resources, out var recycled)
             || extras.Count != (SimpleActivationHasAdditionalCost(ability) ? 1 : 0)
             || extras.Any(cost => !SimpleActivationAdditionalCostChoices(state, intent.PlayerId, command.SourceObjectId, ability).Contains(cost)))
             return RejectWithCorePrompts(state, "技能支付选择不合法。", ErrorCodes.InvalidTarget);
-        var tax = ability.AppliesSpellshieldTargetTax ? ResolveSpellshieldTargetTaxPower(state, intent.PlayerId, targets, out _) : 0;
+        var tax = ability.AppliesSpellshieldTargetTax ? ResolveSpellshieldTargetTaxPower(state, intent.PlayerId, allTargets, out _) : 0;
         var typed = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
         const string window = "ACTIVATE_ABILITY";
         var paymentId = PaymentCostRules.BuildPaymentId(state.Tick + 1, window, intent.PlayerId, command.SourceObjectId, ability.AbilityId);
         var plan = new PaymentCostRules.PaymentPlan(paymentId, window, intent.PlayerId,
-            baseManaCost: ability.ManaCost, totalManaCost: ability.ManaCost,
+            baseManaCost: ability.ManaCost, totalManaCost: ability.ManaCost + (repeat?.Mana ?? 0),
             genericPowerCost: ability.PowerCost + tax, totalPowerCost: ability.PowerCost + tax + typed.Values.Sum(),
-            powerCostByTrait: typed, experienceCost: ability.ExperienceCost, optionalCostIds: extras, paymentResourceActionIds: resources, reason: ability.EffectKind,
+            powerCostByTrait: typed, experienceCost: ability.ExperienceCost, optionalCostIds: repeat is null ? extras : [.. extras, repeat.Id],
+            paymentResourceActionIds: resources, reason: ability.EffectKind,
             sourceObjectId: command.SourceObjectId, abilityId: ability.AbilityId,
             powerPurpose: PowerPurposeForActivatedAbility(ability), manaPurpose: ManaPurposeForActivatedAbility(state, command.SourceObjectId),
             manaSourceSelection: command.ServerManaSourceSelection);
@@ -234,7 +249,7 @@ public sealed partial class CoreRuleEngine
                 return RejectWithCorePrompts(state, "所选友方单位无法支付休眠费用。", ErrorCodes.InvalidTarget);
             var exhausted = extras.Single()[ExhaustFriendlyUnitOptionalCostPrefix.Length..];
             if (spec.MovesToExhaustedCostUnit) {
-                if (targets.Contains(exhausted))
+                if (allTargets.Contains(exhausted))
                     return RejectWithCorePrompts(state, "移动目标必须是另一名友方单位。", ErrorCodes.InvalidTarget);
                 exhaustedCostUnit = new(new(exhausted, cards[exhausted].ObjectGeneration), cards[exhausted].TokenFactoryCardNo);
             }
@@ -321,6 +336,10 @@ public sealed partial class CoreRuleEngine
         }
         var tokenTargets = targets.Where(id => state.CardObjects.TryGetValue(id, out var target) && TokenObjectRules.IsToken(target))
             .ToDictionary(id => id, id => state.CardObjects[id].TokenFactoryCardNo ?? state.CardObjects[id].CardNo!, StringComparer.Ordinal);
+        if (command.RepeatTargetObjectIds is { } repeatedTargets)
+            foreach (var id in repeatedTargets)
+                if (state.CardObjects.TryGetValue(id, out var target) && TokenObjectRules.IsToken(target))
+                    tokenTargets[id] = target.TokenFactoryCardNo ?? target.CardNo!;
         var context = new SimpleActivationContext(ability.AbilityId, new(source.ObjectId, source.ObjectGeneration), state.Tick + 1,
             tokenTargets.Count == 0 ? null : tokenTargets) {
                 ExhaustedCostUnit = exhaustedCostUnit,
@@ -344,6 +363,13 @@ public sealed partial class CoreRuleEngine
             with { TargetGenerations = targetGenerations.Count == 0 ? null : targetGenerations };
         var payload = new Dictionary<string, object?> { ["playerId"] = intent.PlayerId, ["sourceObjectId"] = source.ObjectId,
             ["abilityId"] = ability.AbilityId, ["effectKind"] = ability.EffectKind, ["targetObjectIds"] = targets.ToArray() };
+        if (repeat is not null)
+        {
+            item = WithSkillRepeat(state, item, repeat, command.RepeatTargetObjectIds!);
+            payload["skillRepeatHash"] = SkillRepeatHash(item, repeat);
+            payload["repeatCostId"] = repeat.Id;
+            payload["repeatMana"] = repeat.Mana;
+        }
         if (instance.Origin is not null) payload["abilityInstanceId"] = instance.Id;
         if (spec.BanishesSourceAsCost)
             payload["activationBanishCostHash"] = ActivationBanishCaptureHash(context, intent.PlayerId);
@@ -360,8 +386,8 @@ public sealed partial class CoreRuleEngine
             : state.UntilEndOfTurnEffects;
         if (spec.DiscardsEquipmentAsCost || spec.DiscardsHandCardAsCost)
             effects = MarkPlayerDiscardedHandCardsThisTurn(effects, intent.PlayerId, [extras.Single()["DISCARD_HAND_CARD:".Length..]], zones);
-        if (targets.Count > 0 && source.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
-            effects = AddEzrealEnemyTargetChoices(state, effects, intent.PlayerId, targets);
+        if (allTargets.Count > 0 && source.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
+            effects = AddEzrealEnemyTargetChoices(state, effects, intent.PlayerId, allTargets);
         var next = state with { Tick = state.Tick + 1, ActivePlayerId = intent.PlayerId,
             TimingState = state.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed,
             PriorityPlayerId = intent.PlayerId, PassedPriorityPlayerIds = [],
@@ -390,6 +416,7 @@ public sealed partial class CoreRuleEngine
     {
         var recognized = P4ActivatedAbilityCatalog.TryGetByEffectKind(item.EffectKind, out var ability) && ability.SimpleEffect is not null;
         if (item.SimpleActivation is not { } context) return !recognized;
+        if (item.RepeatExecutions is not null) return recognized && ValidSkillRepeat(state, item);
         if (!recognized || context.AbilityId != ability.AbilityId || context.Source is not { Generation: >= 0 }
             || context.SourceFaceRevision < 0
             || (ability.SwiftSpeed ? context.ReturnTiming is not ("" or TimingStates.SpellDuelOpen) : context.ReturnTiming != "")
