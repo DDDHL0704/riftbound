@@ -142,8 +142,16 @@ public sealed partial class CoreRuleEngine
         if (readyWithMovementProhibition)
             unitState = unitState with { UntilEndOfTurnEffects = unitState.UntilEndOfTurnEffects
                 .Concat(playerZones.Keys.Select(MovementRestrictionRules.ForPlayer)).Distinct().Order(StringComparer.Ordinal).ToArray() };
-        if (countsAsPlay && EntryTimingScope.Current is { } entryScope)
-            unitState = entryScope.Adjust(unitState, stackItem);
+        if (EntryTimingScope.Current is { } entryScope)
+        {
+            if (countsAsPlay) unitState = entryScope.Adjust(unitState, stackItem);
+            var perGear = entryScope.CountersPerFriendlyEquipmentDeath(behavior.CardNo);
+            if (perGear > 0 && stackItem.PlayedFromStandby is null)
+            {
+                var deaths = FriendlyEquipmentDeathsAtEntry(stackItem.ControllerId, turnNumber);
+                if (deaths > 0) unitState = MightCounterRules.Put(unitState, perGear * deaths);
+            }
+        }
         return new(unitState, hasteReadyOptionalCostPaid, sourceReadyOptionalCostPaid,
             friendlyEquipmentPowerBonus, appliedEntryStaticAbility,
             appliedEntryStaticAbilitySourceObjectId, appliedEntryStaticAbilitySourceCardNo);

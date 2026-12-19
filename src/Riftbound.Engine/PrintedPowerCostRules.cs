@@ -26,7 +26,7 @@ public static class PrintedPowerCostRules
 
     public static Cost ForCard(string cardNo)
         => Costs.Value.TryGetValue(cardNo, out var cost) ? cost
-            : PreviewSpellScope.ForCard(cardNo)?.Cost ?? new(0, []);
+            : PreviewCardScope.ForCard(cardNo)?.Cost ?? new(0, []);
 
     public static Cost ForPlay(CardBehaviorDefinition behavior)
         => behavior.AppliedSpellManaAlternativeCost is { } alternative ? new(alternative.Power, alternative.Traits)
