@@ -27,7 +27,7 @@ public sealed partial class CoreRuleEngine
 
     private static CapturedSpellInstructionSource? CaptureSpellInstructionSource(StackItemState? item)
     {
-        if (item is null || !PrintedSpellSources.Value.Contains(item.CardNo)
+        if (item is null || !IsSpellInstructionSource(item.CardNo)
             || !CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior)
             || behavior.CardNo != item.CardNo || !IsSpellPlayBehavior(behavior)
             || behavior.UnitEventAbility?.Timing != SpellInstructionReflexiveTiming
@@ -36,6 +36,9 @@ public sealed partial class CoreRuleEngine
             source.CopyFaceTransitions?.Count ?? 0, source.OwnerId ?? item.ControllerId,
             item.StackItemId, item.CompletedRepeatExecutions);
     }
+
+    private static bool IsSpellInstructionSource(string cardNo)
+        => PrintedSpellSources.Value.Contains(cardNo) || PreviewSpellScope.ForCard(cardNo) is not null;
 
     private static UnitEventContext SpellInstructionContext(CapturedSpellInstructionSource source,
         string occurrence, int? might = null)
@@ -48,16 +51,27 @@ public sealed partial class CoreRuleEngine
         if (spec.Timing != SpellInstructionReflexiveTiming) return context.SpellInstruction is null;
         if (context.SpellInstruction is not { ExecutionIndex: >= 0 } origin
             || string.IsNullOrWhiteSpace(origin.ParentStackHash) || string.IsNullOrWhiteSpace(origin.Occurrence)
-            || !PrintedSpellSources.Value.Contains(context.CardNo) || !state.Seats.ContainsKey(origin.OwnerId)
+            || !IsSpellInstructionSource(context.CardNo) || !state.Seats.ContainsKey(origin.OwnerId)
             || !state.CardObjects.TryGetValue(source, out var physical) || physical.OwnerId != origin.OwnerId) return false;
         if (spec.Effect == PlayedUnitStatusReflexiveEffect)
             return ValidPlayedUnitStatusReflexive(state, context, spec);
         if (origin.PlayedUnit is not null) return false;
+        if (spec.Effect == TemporaryEquipmentUnitEffect)
+            return origin.ReferencedMight is null && origin.Occurrence == $"instruction:{origin.ParentStackHash}:{origin.ExecutionIndex}";
         return spec.Effect == "GAIN_EXPERIENCE"
             ? origin.ReferencedMight is null && origin.Occurrence.StartsWith("death-", StringComparison.Ordinal)
             : spec.Effect == UnitEventSelfGraveSpellPlayEffect && spec.ReflexiveTargetMaximumMight is { } maximum
                 && origin.ReferencedMight is >= 0 && origin.ReferencedMight <= maximum
                 && origin.Occurrence == $"instruction:{origin.ParentStackHash}:{origin.ExecutionIndex}";
+    }
+
+    private static void CaptureEquipmentCreationReflexive(StackItemState item, List<GameEvent> events)
+    {
+        if (CaptureSpellInstructionSource(item) is not { } source) return;
+        var context = SpellInstructionContext(source, $"instruction:{MatchStateHasher.HashValue(source.StackItemId)}:{source.ExecutionIndex}");
+        events.Add(WithUnitEvents(new(SpellInstructionReflexiveTiming, "装备创建完成，选择后续技能目标",
+            new Dictionary<string, object?> { ["playerId"] = source.Controller, ["sourceObjectId"] = item.SourceObjectId }),
+            [new(item.SourceObjectId, source.Controller, context)]));
     }
 
     private static void CaptureTargetInstructionReflexive(MatchState before, StackItemState item,
