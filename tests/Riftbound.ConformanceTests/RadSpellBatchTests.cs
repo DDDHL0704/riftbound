@@ -246,6 +246,27 @@ public sealed class RadSpellBatchTests
     }
 
     [Fact]
+    public async Task DemonShadeKeepsTheFirstMoveWhenItsEchoFindsTheBattlefieldOccupied()
+    {
+        const string spell = "RAD·102/167", mode = "MOVE_TO_OPEN_BATTLEFIELD", destination = "BATTLEFIELD:OTHER";
+        var state = RadGearTestPosition.Put(SpellPosition(spell), "GATE", "SFD·078/221", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "SECOND", "OGN·219/298", "P1", "BASE");
+        var game = new Driver(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["OTHER"] = state.CardObjects["OTHER"] with { ControllerId = null } } });
+        await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, []));
+        await game.Top();
+        await game.PlayQuoted("P1", new PlayCardCommand("SPELL", spell, ["ALLY"], mode, ["ECHO"], destination,
+            RepeatChoices: [new(mode, ["SECOND"], Destination: destination)]));
+        Assert.Equal(2, Assert.Single(game.State.StackItems).EffectRepeatCount);
+        await game.Top();
+        Assert.Equal("OTHER", game.State.ObjectLocations["ALLY"].BattlefieldObjectId);
+        Assert.Contains("ALLY", game.State.BattlefieldStates["OTHER"].OccupantObjectIds);
+        Assert.Contains("SECOND", game.State.PlayerZones["P1"].Base);
+        Assert.Equal(2, game.Events().Count(row => row.Event.Kind == "SPELL_EXECUTION_COMPLETED"));
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task DemonShadeGrantsTemporaryRoamOnlyWhenThereIsNoOpenBattlefield()
     {
         var closed = SpellPosition("RAD·102/167");
