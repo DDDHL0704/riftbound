@@ -16,7 +16,14 @@ public sealed record CardPlayHistoryEntry(string PlayId, string PlayerId, Object
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PaidMana = null);
 public sealed record TurnCardPlayHistory(int TurnNumber,
     [property: JsonRequired] IReadOnlyList<CardPlayHistoryEntry> Finalized,
-    [property: JsonRequired] IReadOnlyList<CardPlayHistoryEntry> Resolved);
+    [property: JsonRequired] IReadOnlyList<CardPlayHistoryEntry> Resolved)
+{
+    // Triggered abilities share the turn boundary, never the number of cards played.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<UnitAbilityPlay>? AbilityPlays { get; init; }
+}
+
+public sealed record UnitAbilityPlay(string PlayId, string PlayerId, ObjectBinding Source, string CardNo, string Timing);
 
 public sealed partial class CoreRuleEngine
 {
@@ -238,7 +245,8 @@ public sealed partial class CoreRuleEngine
         // CARD_PLAYED precedes COST_PAID in the public log. Publish earned skills after payment.
         if (finalizationEvents is not null) events.AddRange(finalizationEvents);
         var nextHistory = result.State.TurnNumber == before.TurnNumber
-            ? new TurnCardPlayHistory(before.TurnNumber, finalized, resolved)
+            ? new TurnCardPlayHistory(before.TurnNumber, finalized, resolved) {
+                AbilityPlays = history.TurnNumber == before.TurnNumber ? history.AbilityPlays : null }
             : new TurnCardPlayHistory(result.State.TurnNumber, [], []);
         if (result.State.TurnNumber == before.TurnNumber)
             foreach (var ev in result.Events)
@@ -271,12 +279,60 @@ public sealed partial class CoreRuleEngine
             Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) });
     }
 
+    // Use the stack admission event, not damage, queue capture or resolution.
+    // Both automatic and player-ordered admissions use the same stack ids.
+    private static ResolutionResult RecordNumberedAbilityPlays(ResolutionResult result)
+    {
+        var state = result.State;
+        var history = state.CardPlays;
+        List<UnitAbilityPlay>? plays = null;
+        foreach (var ev in result.Events)
+        {
+            if (ev.Kind != "TRIGGERS_MOVED_TO_STACK"
+                || ev.Payload.GetValueOrDefault("stackItemIds") is not IReadOnlyList<string> ids) continue;
+            foreach (var id in ids)
+            {
+                var item = state.StackItems.FirstOrDefault(i => i.StackItemId == id);
+                if (item?.UnitEvent is not { Timing: BattlefieldSurvivalScope.Timing } context
+                    || UnitEventSpecForContext(context) is not { GainPointOnPlayNumber: > 0 }) continue;
+                plays ??= [.. history.AbilityPlays ?? []];
+                if (!plays.Any(p => p.PlayId == id))
+                    plays.Add(new(id, item.ControllerId, new(item.SourceObjectId, context.SourceGeneration),
+                        context.CardNo, context.Timing));
+            }
+        }
+        return plays is null ? result : result with { State = state with {
+            CardPlays = history with { AbilityPlays = plays } } };
+    }
+
+    private static bool IsNumberedAbilityPlay(MatchState state, StackItemState item, int number)
+        => state.CardPlays.TurnNumber == state.TurnNumber && item.UnitEvent is { } context
+            && state.CardPlays.AbilityPlays?.Where(p => p.PlayerId == item.ControllerId
+                && p.Source.ObjectId == item.SourceObjectId && p.Source.Generation == context.SourceGeneration
+                && p.CardNo == context.CardNo && p.Timing == context.Timing)
+                .ElementAtOrDefault(number - 1)?.PlayId == item.StackItemId;
+
     internal static bool ValidCardPlayHistory(MatchState state)
     {
         var history = state.CardPlays;
         if (history is null || history.Finalized is null || history.Resolved is null
             || history.TurnNumber < 0 || history.TurnNumber > state.TurnNumber
             || history.TurnNumber != state.TurnNumber && (history.Finalized.Count != 0 || history.Resolved.Count != 0)) return false;
+        if (history.AbilityPlays is { } plays)
+        {
+            if (history.TurnNumber != state.TurnNumber || plays.Count == 0) return false;
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var play in plays)
+            {
+                if (play is null || play.Source is not { Generation: >= 0, ObjectId.Length: > 0 }
+                    || string.IsNullOrEmpty(play.PlayerId) || !state.Seats.ContainsKey(play.PlayerId)
+                    || string.IsNullOrEmpty(play.CardNo) || play.Timing != BattlefieldSurvivalScope.Timing
+                    || BattlefieldSurvivalScope.Current?.Find(play.CardNo) is not { GainPointOnPlayNumber: > 0 }
+                    || string.IsNullOrEmpty(play.PlayId) || !ids.Add(play.PlayId)
+                    || !play.PlayId.EndsWith("-" + UnitEventSourceIdentity(play.Source.ObjectId, play.Timing), StringComparison.Ordinal))
+                    return false;
+            }
+        }
         bool Valid(CardPlayHistoryEntry? e)
         {
             if (e is null || e.Source is not { Generation: >= 0 }
