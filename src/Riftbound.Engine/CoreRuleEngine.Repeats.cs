@@ -161,7 +161,9 @@ public sealed partial class CoreRuleEngine
             };
             if (result.WinnerPlayerId is not null) break;
         }
-        return result with { Events = events, TriggerQueue = triggers,
+        // A later execution may leave locations untouched. Keep the exact
+        // battlefield reached earlier instead of rebuilding it from the pre-spell zones.
+        return result with { Events = events, TriggerQueue = triggers, ObjectLocations = current.ObjectLocations,
             DestroyedUnitOwnerIds = destroyed.Distinct(StringComparer.Ordinal).ToArray(), CounteredStackItemIds = countered,
             StackItems = current.StackItems.Where(item => item.StackItemId != original.StackItemId).ToArray() };
     }
