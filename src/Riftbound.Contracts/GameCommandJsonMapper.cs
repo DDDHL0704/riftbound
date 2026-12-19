@@ -53,6 +53,8 @@ public static class GameCommandJsonMapper
                 Text(cmd, "abilityId"),
                 TextArray(cmd, "targetObjectIds"),
                 TextArray(cmd, "optionalCosts")) {
+                    RepeatTargetObjectIds = HasProperty(cmd, "repeatTargetObjectIds")
+                        ? StrictTextArray(cmd, "repeatTargetObjectIds") ?? [] : null,
                     AbilityInstanceId = cmd.TryGetProperty("abilityInstanceId", out var instanceField)
                         && instanceField.ValueKind != JsonValueKind.Null ? instanceField.GetString() : null },
             "LEGEND_ACT" => new LegendActCommand(

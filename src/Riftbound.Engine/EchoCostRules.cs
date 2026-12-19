@@ -84,6 +84,10 @@ public static class EchoCostRules
                     && BattlefieldLocalRules.AtUnit(state, card.ObjectId)?.ObjectId == field)
                     costs.Add(new($"ECHO:SOURCE:{card.ObjectId}", 2, 0, new Dictionary<string, int> { ["purple"] = 1 }));
         }
+        // Combining this preview with other Echo sources awaits the FAQ.
+        if (costs.Count == 0 && UnitedRepeatScope.Available(state, player, behavior.EffectKind) is { } repeat
+            && SupportsRepeatResolution(behavior))
+            costs.Add(repeat);
         return costs;
     }
 

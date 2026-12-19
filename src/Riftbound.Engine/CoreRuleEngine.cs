@@ -4895,6 +4895,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         PlayerIntent intent,
         ActivateAbilityCommand command)
     {
+        if (command.RepeatTargetObjectIds is not null
+            && UnitedRepeatScope.ForSkill(state, intent.PlayerId, command.AbilityId) is null)
+            return RejectWithCorePrompts(state, "此技能没有可用的回响。", ErrorCodes.InvalidTarget);
         if (!ManaSpendSelectionRules.TryExtract(command.OptionalCosts ?? [], out var costsWithoutManaSelection, out var selectedMana))
             return RejectWithCorePrompts(state, "法力来源选择无效。", ErrorCodes.InvalidTarget);
         // Never trust a caller-supplied in-process derived property. The raw
