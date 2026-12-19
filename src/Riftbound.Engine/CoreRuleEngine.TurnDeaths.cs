@@ -37,15 +37,30 @@ public sealed partial class CoreRuleEngine
     internal static int FriendlyEquipmentDeathsThisTurn(MatchState state, string player)
         => FriendlyDeathsThisTurn(state, player).Count(d => d.WasEquipment);
 
+    // Entry can follow a payment in the same command. Its deaths may already
+    // be committed in the resource checkpoint and still be in the frame.
+    private static IEnumerable<PermanentDeath> MergeTurnDeaths(TurnDeathLedger ledger, int turn,
+        IEnumerable<(int Turn, PermanentDeath Death)> pending)
+    {
+        var prior = ledger.TurnNumber == turn ? ledger.Permanents : null;
+        return (prior ?? []).Concat(pending.Where(d => d.Turn == turn).Select(d => d.Death))
+            .DistinctBy(d => (d.OriginTick, d.Ordinal));
+    }
+
+    private static int FriendlyEquipmentDeathsAtEntry(string controller, int turn)
+    {
+        if (RuleChoices.Value is not { TurnDeaths: { } pending } frame) return 0;
+        return MergeTurnDeaths(frame.ResourceDeathLedger ?? frame.Origin.DeathLedger, turn, pending)
+            .Count(d => d.ControllerId == controller && d.WasEquipment);
+    }
+
     // Rebuild from the original checkpoint, never from an outer action's
     // preview. A completed payment can commit its own slice before that action.
     private static ResolutionResult CommitTurnDeaths(MatchState before, ResolutionResult result,
         List<(int Turn, PermanentDeath Death)> pending, int start = 0)
     {
         var state = result.State;
-        var prior = before.DeathLedger.TurnNumber == state.TurnNumber ? before.DeathLedger.Permanents : null;
-        var deaths = (prior ?? []).Concat(pending.Skip(start).Where(d => d.Turn == state.TurnNumber)
-            .Select(d => d.Death)).DistinctBy(d => (d.OriginTick, d.Ordinal)).ToArray();
+        var deaths = MergeTurnDeaths(before.DeathLedger, state.TurnNumber, pending.Skip(start)).ToArray();
         if (deaths.Length == 0) return result;
         return result with { State = state with { DeathLedger = state.DeathLedger with {
             TurnNumber = state.TurnNumber, Permanents = deaths } } };

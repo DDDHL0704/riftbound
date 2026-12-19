@@ -10311,6 +10311,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (state.CardObjects.TryGetValue(command.SourceObjectId, out var moving)
             && !MovementRestrictionRules.CanMove(moving, intent.PlayerId))
             return RejectWithCorePrompts(state, "你在本回合内无法移动该单位。", ErrorCodes.InvalidTarget);
+        if (moving is not null && !MovementRestrictionRules.CanMoveFrom(state, moving))
+            return RejectWithCorePrompts(state, "该单位不能从战场移走。", ErrorCodes.InvalidTarget);
 
         if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
             || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)

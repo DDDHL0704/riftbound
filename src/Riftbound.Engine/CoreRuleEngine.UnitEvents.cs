@@ -560,7 +560,8 @@ public sealed partial class CoreRuleEngine
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId
                     && DeploymentPlayDestination(state, item.UnitEvent!) is { } playedDestination
                     && IsUnitMovementDestination(state, c.ObjectId, playedDestination)
-                    && MovementRestrictionRules.CanMove(c, item.ControllerId),
+                    && MovementRestrictionRules.CanMove(c, item.ControllerId)
+                    && MovementRestrictionRules.CanMoveFrom(state, c),
                 AgilePlayAttachEffect => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId,
                 MoveFriendlyGroupToOpenBattlefieldEffect or "BOON_FRIENDLY" => IsFaceUpNonStandbyUnit(c)
@@ -570,7 +571,8 @@ public sealed partial class CoreRuleEngine
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId
                     && UnitEventArrivalBattlefieldDestination(state, item) is { } arrivalDestination
                     && IsUnitMovementDestination(state, c.ObjectId, arrivalDestination)
-                    && MovementRestrictionRules.CanMove(c, item.ControllerId),
+                    && MovementRestrictionRules.CanMove(c, item.ControllerId)
+                    && MovementRestrictionRules.CanMoveFrom(state, c),
                 FriendlyUnitTokensMoveHere => IsFaceUpNonStandbyUnit(c) && IsTokenObject(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId,
                 MoveWeakerEnemyHereToAnotherBattlefieldEffect => IsWeakerEnemyHereMovementTarget(state, item, c),
@@ -584,14 +586,16 @@ public sealed partial class CoreRuleEngine
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != item.ControllerId
                     && UnitEventHereDestination(state, item) is { } destination
                     && IsUnitMovementDestination(state, c.ObjectId, destination)
-                    && MovementRestrictionRules.CanMove(c, item.ControllerId),
+                    && MovementRestrictionRules.CanMove(c, item.ControllerId)
+                    && MovementRestrictionRules.CanMoveFrom(state, c),
                 MoveEnemyHereToBaseEffect => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != item.ControllerId
                     && IsUnitMovementDestination(state, c.ObjectId, "BASE:" + EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c)),
                 "MOVE_ENEMY" => IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) != item.ControllerId
                     && HasChosenMovementDestination(state, item.ControllerId, c.ObjectId)
-                    && MovementRestrictionRules.CanMove(c, item.ControllerId),
+                    && MovementRestrictionRules.CanMove(c, item.ControllerId)
+                    && MovementRestrictionRules.CanMoveFrom(state, c),
                 "READY_ANOTHER_FRIENDLY" => c.ObjectId != item.SourceObjectId && IsFaceUpNonStandbyUnit(c)
                     && EffectiveFieldControllerId(state.PlayerZones, c.ObjectId, c) == item.ControllerId,
                 MightUnitHereEffect => IsFaceUpNonStandbyUnit(c),

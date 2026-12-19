@@ -8,6 +8,10 @@ public static class MovementRestrictionRules
 {
     public const string AllPlayers = "MOVEMENT_PROHIBITED_ALL_PLAYERS";
     public static string ForPlayer(string player) => "MOVEMENT_PROHIBITED:" + player;
+    internal static bool CanMoveFrom(MatchState state, CardObjectState card)
+        => card.IsFaceDown || PreviewCardScope.ForCard(card.CardNo)?.Behavior.CannotMoveFromBattlefield != true
+            || state.ObjectLocations.GetValueOrDefault(card.ObjectId)?.Zone != "BATTLEFIELD";
+
     public static bool CanMove(CardObjectState? card, string player)
         => card is not null
             && !card.UntilEndOfTurnEffects.Contains(AllPlayers, StringComparer.Ordinal)

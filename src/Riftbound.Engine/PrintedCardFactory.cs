@@ -27,7 +27,7 @@ internal static class PrintedCardFactory
         if (string.IsNullOrWhiteSpace(previous.CardNo) || TokenObjectRules.IsToken(previous)) return false;
         if (!Cards.Value.TryGetValue(previous.CardNo, out var card))
         {
-            if (PreviewSpellScope.ForCard(previous.CardNo) is not { } preview) return false;
+            if (PreviewCardScope.ForCard(previous.CardNo) is not { } preview) return false;
             card = preview.Print;
         }
         restored = Create(previous.ObjectId, owner, card);
@@ -43,7 +43,8 @@ internal static class PrintedCardFactory
     }
 
     internal static IReadOnlyList<string> PrintedTags(string? cardNo)
-        => cardNo is not null && Cards.Value.TryGetValue(cardNo, out var card) ? OfficialCardTags(card) : [];
+        => cardNo is not null && Cards.Value.TryGetValue(cardNo, out var card) ? OfficialCardTags(card)
+            : PreviewCardScope.ForCard(cardNo) is { } preview ? OfficialCardTags(preview.Print) : [];
 
     internal static CardObjectState Create(string objectId, string playerId, OfficialCard card)
     {

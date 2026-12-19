@@ -33,7 +33,8 @@ public sealed partial class CoreRuleEngine
                     && FindFieldObjectLocation(zones, card.ObjectId) is { } location
                     && location.PlayerId == opponent
                     && IsUnitMovementDestination(current, card.ObjectId, "BATTLEFIELD:" + battlefieldId)
-                    && MovementRestrictionRules.CanMove(card, opponent))
+                    && MovementRestrictionRules.CanMove(card, opponent)
+                    && MovementRestrictionRules.CanMoveFrom(current, card))
                 .OrderBy(card => card.ObjectId, StringComparer.Ordinal)
                 .ToArray();
             if (legal.Length > 0)
