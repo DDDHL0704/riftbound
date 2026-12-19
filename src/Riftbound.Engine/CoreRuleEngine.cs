@@ -171,6 +171,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             completed = RecordUnitControlHistory(state, completed);
             completed = RecordLevelTargetHistory(state, completed);
             completed = RecordUnitEventTurnPlayHistory(state, completed);
+            if (completed.Accepted && BattlefieldSurvivalScope.Current?.TracksPlays == true)
+                completed = RecordNumberedAbilityPlays(completed);
             if (completed.Accepted && RuleChoices.Value?.TurnDeaths is { Count: > 0 } deaths)
                 completed = CommitTurnDeaths(state, completed, deaths);
             return ValueTask.FromResult(RecordPaidPermanentPlayHistory(state, completed));

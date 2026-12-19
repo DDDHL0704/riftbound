@@ -19,7 +19,12 @@ internal static class MightCounterRules
     }
 }
 
-// LGC 029, first instruction only. No live card registers this timing.
+public sealed partial record UnitEventAbilitySpec
+{
+    internal int GainPointOnPlayNumber { get; init; }
+}
+
+// No live card registers this timing.
 internal sealed class BattlefieldSurvivalScope : IDisposable
 {
     internal const string Timing = "SURVIVED_DAMAGE_AT_BATTLEFIELD";
@@ -32,11 +37,13 @@ internal sealed class BattlefieldSurvivalScope : IDisposable
     {
         skills = definitions.Where(d => d.Skill.Timing == Timing)
             .ToDictionary(d => d.CardNo, d => d.Skill, StringComparer.Ordinal);
+        TracksPlays = skills.Values.Any(skill => skill.GainPointOnPlayNumber > 0);
         Active.Value = this;
     }
 
     public void Dispose() => Active.Value = previous;
 
+    internal bool TracksPlays { get; }
     internal UnitEventAbilitySpec? Find(string cardNo) => skills.GetValueOrDefault(cardNo);
 }
 
@@ -73,6 +80,11 @@ public sealed partial class CoreRuleEngine
             events.Add(new("MIGHT_COUNTERS_PLACED", "放置 +1 战力指示物", new Dictionary<string, object?> {
                 ["sourceObjectId"] = item.SourceObjectId, ["targetObjectId"] = id, ["amount"] = spec.Amount,
                 ["mightCounterCount"] = unit.MightCounterCount }));
+        }
+        if (spec.GainPointOnPlayNumber > 0 && IsNumberedAbilityPlay(state, item, spec.GainPointOnPlayNumber))
+        {
+            var score = ResolveUnitEventPointGain(state with { CardObjects = cards }, item, 1);
+            return score with { Events = [.. events, .. score.Events] };
         }
         return NoopStackResolutionResult(state) with { CardObjects = cards, Events = events };
     }
