@@ -73,7 +73,7 @@ public sealed class LegacyDeathHistoryTests
                 [player] = state.PlayerZones[player] with { LegendZone = ["LEGEND"] } } };
     }
 
-    private static MatchState WithToken(MatchState state, string id, string print, string controller, string? owner = null)
+    internal static MatchState WithToken(MatchState state, string id, string print, string controller, string? owner = null)
     {
         Assert.True(P6TokenFactoryCatalog.TryGetByCardNo(print, out var factory));
         return state with {

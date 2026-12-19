@@ -2367,6 +2367,7 @@ internal static partial class ActionPromptBuilder
             && state.CardObjects.TryGetValue(objectId, out var cardObject)
             && !string.IsNullOrWhiteSpace(cardObject.CardNo)
             && MovementRestrictionRules.CanMove(cardObject, playerId)
+            && MovementRestrictionRules.CanMoveFrom(state, cardObject)
             && !cardObject.IsFaceDown
             && !cardObject.IsExhausted
             && !cardObject.IsAttacking

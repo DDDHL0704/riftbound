@@ -4,7 +4,8 @@ namespace Riftbound.Engine;
 
 // As I enter changes the initial object. Only When I enter earns a skill.
 // Test definitions are local to the async game, including restore and replay.
-internal sealed record EntryAdjustment(int MightBonus = 0, bool? IsExhausted = null, int MightCounters = 0);
+internal sealed record EntryAdjustment(int MightBonus = 0, bool? IsExhausted = null, int MightCounters = 0,
+    int MightCountersPerFriendlyEquipmentDeath = 0);
 internal sealed record EntryDefinition(string CardNo, EntryAdjustment? AsIEnter = null, UnitEventAbilitySpec? Trigger = null);
 
 internal sealed class EntryTimingScope : IDisposable
@@ -18,10 +19,16 @@ internal sealed class EntryTimingScope : IDisposable
     internal EntryTimingScope(params EntryDefinition[] definitions)
     {
         this.definitions = definitions.ToDictionary(d => d.CardNo, StringComparer.Ordinal);
+        TracksEquipmentDeaths = definitions.Any(d => d.AsIEnter?.MightCountersPerFriendlyEquipmentDeath > 0);
         Active.Value = this;
     }
 
     public void Dispose() => Active.Value = previous;
+
+    internal bool TracksEquipmentDeaths { get; }
+
+    internal int CountersPerFriendlyEquipmentDeath(string no)
+        => definitions.GetValueOrDefault(no)?.AsIEnter?.MightCountersPerFriendlyEquipmentDeath ?? 0;
 
     internal UnitEventAbilitySpec? Trigger(string no)
         => definitions.GetValueOrDefault(no)?.Trigger is { Timing: WhenEnter } skill ? skill : null;

@@ -37,16 +37,18 @@ public sealed partial class CoreRuleEngine
         OutsideHandPlayObserverCandidate[] Observers, HighCostPlayObserverCandidate[] HighCostObservers,
         UnitEventObservation[] CardPlayObservers, FinalizationObserver[]? FinalizationObservers);
     private static readonly Lazy<IReadOnlyDictionary<string, int>> PrintedPlayTypes = new(() =>
-        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards.ToDictionary(c => c.CardNo,
-            c => (c.CardCategoryNameList.Any(n => n.Contains("单位", StringComparison.Ordinal)) ? 1 : 0)
-                | (c.CardCategoryNameList.Any(n => n.Contains("装备", StringComparison.Ordinal)) ? 2 : 0)
-                | (c.CardCategoryNameList.Any(n => n.Contains("法术", StringComparison.Ordinal)) ? 4 : 0), StringComparer.Ordinal));
+        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards.ToDictionary(c => c.CardNo, PrintedTypes, StringComparer.Ordinal));
+
+    private static int PrintedTypes(OfficialCard c)
+        => (c.CardCategoryNameList.Any(n => n.Contains("单位", StringComparison.Ordinal)) ? 1 : 0)
+            | (c.CardCategoryNameList.Any(n => n.Contains("装备", StringComparison.Ordinal)) ? 2 : 0)
+            | (c.CardCategoryNameList.Any(n => n.Contains("法术", StringComparison.Ordinal)) ? 4 : 0);
 
     private static bool TryGetPlayTypes(string cardNo, out int types)
     {
         if (PrintedPlayTypes.Value.TryGetValue(cardNo, out types)) return true;
-        if (PreviewSpellScope.ForCard(cardNo) is null) return false;
-        types = 4; // The scoped print is a spell. Created tokens have no play entry.
+        if (PreviewCardScope.ForCard(cardNo) is not { } preview) return false;
+        types = PrintedTypes(preview.Print);
         return true;
     }
 

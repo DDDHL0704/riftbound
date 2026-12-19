@@ -69,6 +69,7 @@ public sealed partial class CoreRuleEngine
                     || !FieldObjectTypeRules.IsVisibleUnit(unit) || unit.IsExhausted || unit.IsAttacking || unit.IsDefending
                     || !SourceObjectControlledByPlayerOrLegacyOwned(unit, intent.PlayerId)
                     || !MovementRestrictionRules.CanMove(unit, intent.PlayerId)
+                    || !MovementRestrictionRules.CanMoveFrom(current, unit)
                     || FindFieldObjectLocation(current.PlayerZones, move.Id) is not { } origin
                     || origin.PlayerId != intent.PlayerId || origin.Zone != move.OriginZone
                     || current.ObjectLocations.GetValueOrDefault(move.Id) != state.ObjectLocations.GetValueOrDefault(move.Id)
