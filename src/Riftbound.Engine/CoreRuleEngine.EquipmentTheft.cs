@@ -29,6 +29,7 @@ public sealed partial class CoreRuleEngine
             && IsEnemyEquipmentObject(current, item.ControllerId, target)
             && current.CardObjects.TryGetValue(target, out var gear) && !gear.IsFaceDown
             && MovementRestrictionRules.CanMove(gear, item.ControllerId)
+            && MovementRestrictionRules.CanMoveFrom(current, gear)
             && (!FieldObjectTypeRules.IsVisibleUnit(gear)
                 || CanMoveUnitWithAttachedEquipmentForEffect(current, item.ControllerId, target)
                     && !BattlefieldLocalRules.PreventsMoveToBase(current, target));

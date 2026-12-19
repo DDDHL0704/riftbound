@@ -487,6 +487,8 @@ public sealed partial record CardBehaviorDefinition(
     internal bool IgnoreBasePlayCostFromBoons { get; init; }
     internal IReadOnlyList<BoonPlayCostPayment>? BoonPlayCostPayments { get; init; }
     internal IReadOnlyDictionary<string, int>? BoonPlayPowerReductions { get; init; }
+    internal bool AllowsPlayToAnyBattlefield { get; init; }
+    internal bool CannotMoveFromBattlefield { get; init; }
 }
 
 public sealed record OptionalPowerModifierSpec(int PowerCost, string Trait, int Amount);
@@ -10266,14 +10268,14 @@ public static class CardBehaviorRegistry
         Definitions.ToLookup(behavior => behavior.CardNo, StringComparer.Ordinal);
 
     internal static IEnumerable<CardBehaviorDefinition> ForCardNo(string cardNo)
-        => PreviewSpellScope.ForCard(cardNo)?.Spell is { } spell ? [spell] : DefinitionsByCardNo[cardNo];
+        => PreviewCardScope.ForCard(cardNo)?.Behavior is { } preview ? [preview] : DefinitionsByCardNo[cardNo];
 
     public static bool TryGetByCardNo(string cardNo, out CardBehaviorDefinition definition)
     {
         var candidate = Definitions.FirstOrDefault(candidate => string.Equals(
             candidate.CardNo,
             cardNo,
-            StringComparison.Ordinal)) ?? PreviewSpellScope.ForCard(cardNo)?.Spell;
+            StringComparison.Ordinal)) ?? PreviewCardScope.ForCard(cardNo)?.Behavior;
         if (candidate is null)
         {
             definition = default!;
@@ -10345,8 +10347,8 @@ public static class CardBehaviorRegistry
         var candidate = Definitions.FirstOrDefault(candidate =>
             string.Equals(candidate.CardNo, cardNo, StringComparison.Ordinal)
             && string.Equals(NormalizeMode(candidate.Mode), normalizedMode, StringComparison.Ordinal));
-        if (candidate is null && PreviewSpellScope.ForCard(cardNo)?.Spell is { } spell && NormalizeMode(spell.Mode) == normalizedMode)
-            candidate = spell;
+        if (candidate is null && PreviewCardScope.ForCard(cardNo)?.Behavior is { } preview && NormalizeMode(preview.Mode) == normalizedMode)
+            candidate = preview;
         if (candidate is null)
         {
             definition = default!;
@@ -10363,8 +10365,7 @@ public static class CardBehaviorRegistry
             candidate.EffectKind,
             effectKind,
             StringComparison.Ordinal));
-        if (candidate is null && PreviewSpellScope.Current?.Spell is { } spell && spell.EffectKind == effectKind)
-            candidate = spell;
+        candidate ??= PreviewCardScope.ForEffect(effectKind);
         if (candidate is null)
         {
             definition = default!;

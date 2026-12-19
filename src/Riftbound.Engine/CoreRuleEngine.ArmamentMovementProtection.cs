@@ -15,6 +15,7 @@ public sealed partial class CoreRuleEngine
     private static bool CanMoveUnitByEffect(MatchState state, string effectController, string movingPlayer, string id)
     {
         if (!state.CardObjects.TryGetValue(id, out var unit) || !MovementRestrictionRules.CanMove(unit, movingPlayer)) return false;
+        if (!MovementRestrictionRules.CanMoveFrom(state, unit)) return false;
         if (EffectiveFieldControllerId(state.PlayerZones, id, unit) == effectController) return true;
         return !state.CardObjects.Values.Any(gear => gear.AttachedToObjectId == id && !gear.IsFaceDown
             && gear.Tags.Contains(CardObjectTags.EquipmentCard) && IsObjectOnField(state.PlayerZones, gear.ObjectId)

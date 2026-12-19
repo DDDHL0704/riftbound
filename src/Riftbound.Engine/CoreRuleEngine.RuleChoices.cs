@@ -31,7 +31,8 @@ public sealed partial class CoreRuleEngine
         public HashSet<string> ConsumedNextUnitPlayGrants { get; } = new(StringComparer.Ordinal);
         public HashSet<string> AppliedDestructionReplacements { get; set; } = new(StringComparer.Ordinal);
         public int DeathSequence { get; set; }
-        public List<(int Turn, PermanentDeath Death)>? TurnDeaths { get; } = TurnDeathScope.Current is null ? null : [];
+        public List<(int Turn, PermanentDeath Death)>? TurnDeaths { get; } =
+            TurnDeathScope.Current is not null || EntryTimingScope.Current?.TracksEquipmentDeaths == true ? [] : null;
         public int DiscardSequence { get; set; }
         public int DestructionBatchSequence { get; set; }
         public int? CurrentDestructionBatch { get; set; }

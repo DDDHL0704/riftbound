@@ -123,7 +123,8 @@ public sealed partial class CoreRuleEngine
         => behavior.PlaysSourceToBaseAsUnit && destination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
             && BattlefieldLocalRules.Battlefield(state, destination[12..]) is { } field
             && !field.IsFaceDown && IsObjectOnField(state.PlayerZones, field.ObjectId)
-            && ActiveUnitPlayGrants(state.UntilEndOfTurnEffects, player, "PLAY_BOON").Any(GrantsAnyUnitPlayBattlefield);
+            && (behavior.AllowsPlayToAnyBattlefield
+                || ActiveUnitPlayGrants(state.UntilEndOfTurnEffects, player, "PLAY_BOON").Any(GrantsAnyUnitPlayBattlefield));
 
     private static bool GrantsAnyUnitPlayBattlefield(TurnUnitPlayGrant grant)
         => CardBehaviorRegistry.TryGetByCardNo(grant.CardNo, out var behavior)
