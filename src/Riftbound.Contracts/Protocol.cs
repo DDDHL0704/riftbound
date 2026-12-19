@@ -383,6 +383,9 @@ public sealed record ActivateAbilityCommand(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? AbilityInstanceId { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? RepeatTargetObjectIds { get; init; }
+
     // Rebuilt by the engine from OptionalCosts on every submission and replay.
     // This field is never accepted from or emitted to the wire.
     [System.Text.Json.Serialization.JsonIgnore]

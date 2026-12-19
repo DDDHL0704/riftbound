@@ -168,7 +168,7 @@ internal static partial class ActionPromptBuilder
     private static IReadOnlyDictionary<string, object?> ActivateAbilityMetadataFor(MatchState state, string playerId)
     {
         var sourceRequirements = ActivateAbilitySourceRequirements(state, playerId)
-            .Select(requirement => ActivateAbilitySourceRequirementView(state, requirement))
+            .Select(requirement => ActivateAbilitySourceRequirementView(state, playerId, requirement))
             .ToArray();
         return new Dictionary<string, object?>
         {

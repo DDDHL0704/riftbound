@@ -97,13 +97,15 @@ public sealed partial class CoreRuleEngine
         var countered = new List<string>();
         StackResolutionResult result = null!;
         var executions = original.RepeatExecutions!;
+        var skill = original.SimpleActivation is not null;
         if (original.SourceReplayDecisionCompleted && original.CompletedRepeatExecutions >= executions.Count)
             return CompleteSourceReplayDecision(state, original);
         var damageDestroyTargets = new HashSet<string>(StringComparer.Ordinal);
         for (var index = original.CompletedRepeatExecutions; index < executions.Count; index++)
         {
             var execution = executions[index];
-            var item = original with { EffectKind = execution.EffectKind, TargetObjectIds = execution.TargetObjectIds,
+            var item = skill ? SkillExecution(original, execution)
+                : original with { EffectKind = execution.EffectKind, TargetObjectIds = execution.TargetObjectIds,
                 TargetGenerations = execution.TargetGenerations, Destination = execution.Destination, MovementDestinations = execution.MovementDestinations, EffectRepeatCount = 1, RepeatExecutions = null, PlayCost = null, AfterPlayRecycle = null, CompletedRepeatExecutions = CardBehaviorRegistry.TryGetByEffectKind(execution.EffectKind, out var repeatedBehavior)
                     && (repeatedBehavior.GainsControlOfTargetToBase || repeatedBehavior.GainsControlOfTargetToBattlefield || repeatedBehavior.OptionalEquipmentAfterMovement || repeatedBehavior.DelayedDestructionReward is not null || repeatedBehavior.FriendlyBoonBonusUntilEndOfTurn > 0 || repeatedBehavior.DamageAlternativeDrawCount > 0 || repeatedBehavior.TurnUnitPlayGrantKind.Length > 0
                         || repeatedBehavior.EffectKind is TemporaryEmpowerEffect or TemporaryRemoveEmpowerEffect) ? index : 0,
@@ -112,6 +114,10 @@ public sealed partial class CoreRuleEngine
                 SourceReplayDecisionCompleted = false,
                 TokenEntryPlan = index == original.CompletedRepeatExecutions ? original.TokenEntryPlan : null };
             result = ResolveStackItemEffect(current, item, deferCompletion: index < executions.Count - 1, repeatDamageDestroyTargets: damageDestroyTargets);
+            // A skill that loses its target returns no location changes. Preserve
+            // the previous execution's precise battlefield through that no-op.
+            if (skill && result.ObjectLocations is null)
+                result = result with { ObjectLocations = ReconcileObjectLocations(current.ObjectLocations, result.PlayerZones) };
             events.AddRange(result.Events);
             triggers.AddRange(result.TriggerQueue);
             destroyed.AddRange(result.DestroyedUnitOwnerIds);
@@ -145,7 +151,8 @@ public sealed partial class CoreRuleEngine
                     DestroyedUnitOwnerIds = destroyed.Distinct(StringComparer.Ordinal).ToArray(), CounteredStackItemIds = countered,
                     StackItems = current.StackItems.Where(i => i.StackItemId != original.StackItemId).Append(suspended).ToArray() };
             }
-            events.Add(new("SPELL_EXECUTION_COMPLETED", $"第 {index + 1} 次法术效果完成", new Dictionary<string, object?>
+            events.Add(new(skill ? "ABILITY_EXECUTION_COMPLETED" : "SPELL_EXECUTION_COMPLETED",
+                skill ? $"第 {index + 1} 次技能效果完成" : $"第 {index + 1} 次法术效果完成", new Dictionary<string, object?>
             {
                 ["stackItemId"] = original.StackItemId, ["executionIndex"] = index,
                 ["effectKind"] = execution.EffectKind, ["targetObjectIds"] = execution.TargetObjectIds
