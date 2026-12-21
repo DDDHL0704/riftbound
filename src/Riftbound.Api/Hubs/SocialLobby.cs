@@ -40,6 +40,13 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal string Status(string handle) => accounts.TryGetValue(handle, out var account) ? account.Presence.Status : Offline;
 
+    internal IMatchSession? RoomFor(string handle, string connection) =>
+        accounts.GetValueOrDefault(handle)?.Rooms.GetValueOrDefault(connection);
+
+    internal bool AtFinishedRoom(string handle, string roomId) =>
+        accounts.TryGetValue(handle, out var account) && account.Rooms.Values.Any(
+            room => room is { Status: MatchStatuses.Finished } && room.RoomId == roomId);
+
     internal bool Connect(string handle, string connection, IMatchSession? assignedRoom = null)
     {
         if (!accounts.TryGetValue(handle, out var account))
@@ -143,6 +150,8 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     {
         if (!accounts.TryGetValue(handle, out var account)) return;
         var (status, roomId) = account.Presence;
+        // Leaving the result screen keeps LOBBY status. Only the last tab at that table ends a rematch.
+        if (status == Lobby && invites.Count != 0) await EndInvitesAsync(handle, "CANCELLED", clients, leftRoomOnly: true);
         if (status == account.PublishedStatus) return;
         account.PublishedStatus = status;
         if (roomId is not null)
@@ -151,17 +160,23 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         if (status != Lobby) await EndInvitesAsync(handle, "CANCELLED", clients);
     }
 
-    internal PendingInvite AddInvite(string from, string to, InviteOptionsDto options)
+    internal PendingInvite AddInvite(string from, string to, InviteOptionsDto options, RematchDto? rematch = null)
     {
-        var invite = new PendingInvite(new(Guid.NewGuid().ToString("N"), from, options, clock.GetUtcNow() + InviteLifetime), to);
+        var invite = new PendingInvite(new(Guid.NewGuid().ToString("N"), from, options, clock.GetUtcNow() + InviteLifetime)
+            { Rematch = rematch }, to);
         invites.Add(invite.Message.InviteId, invite);
-        logger?.LogInformation("Invite started {From} {To} {InviteId}", from, to, invite.Message.InviteId);
+        logger?.LogInformation("Invite started {From} {To} {InviteId} from room {SourceRoomId}",
+            from, to, invite.Message.InviteId, rematch?.RoomId);
         return invite;
     }
 
     internal bool HasOutgoingInvite(string handle) => invites.Values.Any(invite => invite.Message.From == handle);
 
     internal PendingInvite? FindInvite(string? inviteId) => inviteId is null ? null : invites.GetValueOrDefault(inviteId);
+
+    internal InviteDto? IncomingRematch(string from, string to, string roomId) =>
+        invites.Values.FirstOrDefault(invite => invite.To == to && invite.Message.From == from
+            && invite.Message.Rematch?.RoomId == roomId)?.Message;
 
     internal async Task ExpireInvitesAsync(IHubClients<IGameClient> clients)
     {
@@ -170,11 +185,14 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
             await FinishInviteAsync(invite, "EXPIRED", clients);
     }
 
-    private async Task EndInvitesAsync(string handle, string outcome, IHubClients<IGameClient> clients)
+    private async Task EndInvitesAsync(string handle, string outcome, IHubClients<IGameClient> clients, bool leftRoomOnly = false)
     {
         var now = clock.GetUtcNow();
         foreach (var invite in invites.Values.Where(invite => !invite.Accepting && (invite.Message.From == handle || invite.To == handle)).ToArray())
+        {
+            if (leftRoomOnly && (invite.Message.Rematch is not { } source || AtFinishedRoom(handle, source.RoomId))) continue;
             await FinishInviteAsync(invite, invite.Message.ExpiresAtUtc <= now ? "EXPIRED" : outcome, clients);
+        }
     }
 
     internal async Task<InviteResultDto> FinishInviteAsync(PendingInvite invite, string outcome,
