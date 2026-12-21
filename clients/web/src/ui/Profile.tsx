@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useDialogFocus } from "./useDialogFocus";
 import { client } from "../net/client";
 import { cardInfo, cardName, useCards } from "../game/cards";
+import { byMode, form, ratingSeries, streak, tierClass } from "../game/profile";
 import type { Ladder, PlayerLegend, PlayerMatch, PlayerProfile } from "../game/types";
+import { RatingChart } from "./RatingChart";
+
+export { tierClass };
 
 const base = (server: string) => server.replace(/\/$/, "");
 const get = <T,>(server: string, path: string) =>
   fetch(base(server) + path).then((r) => (r.ok ? (r.json() as Promise<T>) : Promise.reject(r.status)));
-
-/** Ladder tiers from lowest to highest (#1076); the class colours each so a column of them reads at a glance. */
-const TIERS = ["黑铁", "青铜", "白银", "黄金", "铂金", "钻石", "大师", "王者"];
-export const tierClass = (tier: string) => `tier tier--${Math.max(0, TIERS.indexOf(tier))}`;
 
 export const MODE_NAME: Record<string, string> = { ranked: "排位", quick: "快速", friend: "好友", sealed: "现开", practice: "人机练习", tournament: "小比赛" };
 
@@ -79,13 +79,33 @@ export function MatchRow({ m }: { m: PlayerMatch }) {
   );
 }
 
-/**
- * A player's card over the lobby: picture, tier, rating and place, this season's ranked record, the legends they
- * play most and their last 20 matches. On their own card the player can change the picture to any legend print.
- */
 /** friend; asking: they asked this player; asked: this player asked them; none. */
 export type Friendship = "friend" | "asking" | "asked" | "none";
 
+/** Decks this player published to the plaza (#1107); the plaza lists everyone's, so a few pages are read for theirs. */
+async function publishedBy(server: string, handle: string) {
+  const mine: PlazaDeck[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < 4; page++) {
+    const query = new URLSearchParams({ sort: "new", limit: "50" });
+    if (cursor) query.set("cursor", cursor);
+    const p: { items: PlazaDeck[]; nextCursor: string | null } = await get(server, `/decks/plaza?${query}`);
+    mine.push(...p.items.filter((d) => d.author.toLowerCase() === handle.toLowerCase()));
+    cursor = p.nextCursor;
+    if (!cursor) break;
+  }
+  return mine;
+}
+type PlazaDeck = { id: string; title: string; author: string; legendCardNo: string; matches: number; wins: number; winRate: number | null };
+
+const percent = (wins: number, games: number) => (games ? `${Math.round((wins / games) * 100)}%` : "—");
+
+/**
+ * A player's page over the lobby. The head carries the picture, tier, rating and place; under it this season's ranked
+ * record, the last ten results and every match played. The left column follows the season: the rating line and the
+ * latest matches. The right one sums the player up: legends, modes and the decks they published. On their own page
+ * the player can change the picture to any legend print.
+ */
 export function ProfileSheet({
   server,
   handle,
@@ -108,15 +128,17 @@ export function ProfileSheet({
   // null until read; "failed" when the read failed, which is not the same as no matches yet (P1-11).
   const [matches, setMatches] = useState<PlayerMatch[] | "failed" | null>(null);
   const [legends, setLegends] = useState<PlayerLegend[]>([]);
+  const [decks, setDecks] = useState<PlazaDeck[]>([]);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     const who = encodeURIComponent(handle);
     let alive = true;
-    // The profile, the matches and the legends each show as soon as they arrive (P1-11).
+    // Every part shows as soon as it arrives (P1-11); the extras just stay away when their read fails.
     get<PlayerProfile>(server, `/players/${who}`).then((p) => alive && setProfile(p), () => alive && setFailed(true));
     get<PlayerMatch[]>(server, `/players/${who}/matches?limit=20`).then((m) => alive && setMatches(m), () => alive && setMatches("failed"));
-    get<PlayerLegend[]>(server, `/players/${who}/legends`).then((l) => alive && setLegends(l), () => undefined);
+    get<PlayerLegend[]>(server, `/players/${who}/legends`).then((l) => alive && setLegends(l.filter((x) => x.legendCardNo)), () => undefined);
+    publishedBy(server, handle).then((d) => alive && setDecks(d), () => undefined);
     return () => {
       alive = false;
     };
@@ -134,20 +156,21 @@ export function ProfileSheet({
       onChanged();
     }
   };
-  const s = profile?.season;
   const sheet = useRef<HTMLDivElement>(null);
   useDialogFocus(sheet);
+  const art = cardInfo(profile?.avatarCardNo)?.image;
 
   return (
     <div ref={sheet} className="profile" role="dialog" aria-modal aria-label={`${handle} 的资料`} onClick={onClose}>
       <div className="profile__box" onClick={(e) => e.stopPropagation()}>
         <header className="profile__head">
+          {art && <img className="profile__backdrop" src={art} alt="" aria-hidden decoding="async" />}
           {own ? (
             <button className="profile__face" aria-label="换头像" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-              <Avatar cardNo={profile?.avatarCardNo} name={handle} size={72} />
+              <Avatar cardNo={profile?.avatarCardNo} name={handle} size={88} />
             </button>
           ) : (
-            <Avatar cardNo={profile?.avatarCardNo} name={handle} size={72} />
+            <Avatar cardNo={profile?.avatarCardNo} name={handle} size={88} />
           )}
           <div className="profile__who">
             <h2>{handle}</h2>
@@ -170,62 +193,155 @@ export function ProfileSheet({
         ) : failed ? (
           <p className="muted">资料没有读到，请稍后再试。</p>
         ) : (
-          profile && (
-            <div className="profile__body">
-              <dl className="profile__stats">
-                <div>
-                  <dt>{seasonName(s!.id)}排位</dt>
-                  <dd>
-                    <b className="records__win">{s!.wins}</b> 胜 <b className="records__loss">{s!.losses}</b> 负
-                  </dd>
-                </div>
-                <div>
-                  <dt>排位胜率</dt>
-                  <dd>
-                    <b>{s!.wins + s!.losses ? Math.round(s!.winRate * 100) : 0}%</b>
-                  </dd>
-                </div>
-                <div>
-                  <dt>全部对局</dt>
-                  <dd>
-                    <b>{profile.totalMatches}</b> 局
-                  </dd>
-                </div>
-              </dl>
-              {legends.length > 0 && (
-                <section>
-                  <h3>常用传奇</h3>
-                  <ul className="profile__legends">
-                    {legends.slice(0, 6).map((l) => (
-                      <li key={l.legendCardNo}>
-                        <Avatar cardNo={l.legendCardNo} name={cardName(l.legendCardNo)} size={36} />
-                        <span>{cardName(l.legendCardNo)}</span>
-                        <span className="muted">{l.matches} 局</span>
-                        <b>{Math.round(l.winRate * 100)}%</b>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              <section>
-                <h3>最近对局</h3>
-                {matches === "failed" ? (
-                  <p className="muted small">战绩没有读到，请稍后再试。</p>
-                ) : matches?.length ? (
-                  <ul className="records__list">
-                    {matches.map((m) => (
-                      <MatchRow key={m.roomId + m.finishedAtUtc} m={m} />
-                    ))}
-                  </ul>
-                ) : (
-                  matches && <p className="muted small">还没有打完的对局。</p>
-                )}
-              </section>
-            </div>
-          )
+          profile && <ProfileBody profile={profile} matches={matches} legends={legends} decks={decks} />
         )}
       </div>
     </div>
+  );
+}
+
+function ProfileBody({
+  profile,
+  matches,
+  legends,
+  decks,
+}: {
+  profile: PlayerProfile;
+  matches: PlayerMatch[] | "failed" | null;
+  legends: PlayerLegend[];
+  decks: PlazaDeck[];
+}) {
+  const s = profile.season;
+  const list = Array.isArray(matches) ? matches : [];
+  const run = streak(list);
+  const recent = form(list);
+  const points = ratingSeries(list, s.id, profile.rating);
+  const modes = byMode(list);
+  // The modes come from the matches read; when those are not all of them, the heading says how many they are.
+  const partial = list.length < profile.totalMatches;
+  return (
+    <div className="profile__body">
+      <dl className="profile__stats">
+        <div>
+          <dt>{seasonName(s.id)}排位</dt>
+          <dd>
+            <b className="records__win">{s.wins}</b> 胜 <b className="records__loss">{s.losses}</b> 负
+          </dd>
+        </div>
+        <div>
+          <dt>排位胜率</dt>
+          <dd>
+            <b>{percent(s.wins, s.wins + s.losses)}</b>
+          </dd>
+        </div>
+        <div>
+          <dt>近 {recent.length || 10} 局</dt>
+          <dd className="profile__form">
+            {run && (
+              <b className={run.won ? "records__win" : "records__loss"}>
+                {run.count}
+                {run.open ? "+" : ""} {run.won ? "连胜" : "连败"}
+              </b>
+            )}
+            <span className="pips" aria-label={recent.map((m) => (m.won ? "胜" : "负")).join("")}>
+              {recent.map((m) => (
+                <i key={m.roomId + m.finishedAtUtc} className={m.won ? "pip pip--win" : "pip pip--loss"} title={`${when(m.finishedAtUtc)} ${m.won ? "胜" : "负"} ${m.opponent ?? ""}`} />
+              ))}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt>全部对局</dt>
+          <dd>
+            <b>{profile.totalMatches}</b> 局 <span className="muted">胜率 {percent(profile.wins, profile.totalMatches)}</span>
+          </dd>
+        </div>
+      </dl>
+
+      <div className="profile__cols">
+        <div className="profile__col">
+          {points.length > 1 && (
+            <section>
+              <h3>{seasonName(s.id)}段位分</h3>
+              <RatingChart points={points} />
+            </section>
+          )}
+          <section className="profile__recent">
+            <h3>最近对局</h3>
+            {matches === "failed" ? (
+              <p className="muted small">战绩没有读到，请稍后再试。</p>
+            ) : list.length ? (
+              <ul className="records__list">
+                {list.slice(0, 10).map((m) => (
+                  <MatchRow key={m.roomId + m.finishedAtUtc} m={m} />
+                ))}
+              </ul>
+            ) : (
+              matches && <p className="muted small">还没有打完的对局。</p>
+            )}
+          </section>
+        </div>
+        <div className="profile__col">
+          {legends.length > 0 && (
+            <section>
+              <h3>常用传奇</h3>
+              <ul className="profile__rows">
+                {legends.slice(0, 6).map((l) => (
+                  <li key={l.legendCardNo}>
+                    <Avatar cardNo={l.legendCardNo} name={cardName(l.legendCardNo)} size={36} />
+                    <span className="profile__name">{cardName(l.legendCardNo)}</span>
+                    <span className="muted">{l.matches} 局</span>
+                    <Rate wins={l.wins} games={l.matches} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {modes.length > 0 && (
+            <section>
+              <h3>{partial ? `最近 ${list.length} 局各模式` : "各模式"}</h3>
+              <ul className="profile__rows profile__rows--plain">
+                {modes.map((m) => (
+                  <li key={m.mode}>
+                    <span className="profile__name">{MODE_NAME[m.mode] ?? "早期对局"}</span>
+                    <span className="muted">
+                      {m.wins} 胜 {m.matches - m.wins} 负
+                    </span>
+                    <Rate wins={m.wins} games={m.matches} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {decks.length > 0 && (
+            <section>
+              <h3>公开的卡组</h3>
+              <ul className="profile__rows">
+                {decks.slice(0, 6).map((d) => (
+                  <li key={d.id}>
+                    <Avatar cardNo={d.legendCardNo} name={cardName(d.legendCardNo)} size={36} />
+                    <span className="profile__name">{d.title}</span>
+                    <span className="muted">用过 {d.matches} 次</span>
+                    {d.winRate == null ? <span /> : <Rate wins={d.wins} games={d.matches} />}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A win rate as a number over a thin bar, so a column of them compares at a glance. */
+function Rate({ wins, games }: { wins: number; games: number }) {
+  const share = games ? wins / games : 0;
+  return (
+    <span className="rate">
+      <b>{percent(wins, games)}</b>
+      <i style={{ "--share": `${Math.round(share * 100)}%` } as CSSProperties} />
+    </span>
   );
 }
 
