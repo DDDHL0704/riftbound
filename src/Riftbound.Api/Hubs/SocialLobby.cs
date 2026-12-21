@@ -10,6 +10,7 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     internal const string Lobby = "LOBBY";
     private const string Offline = "OFFLINE";
     private const string Matchmaking = "MATCHMAKING";
+    private const string Waiting = "WAITING";
     private const string InMatch = "IN_MATCH";
     private static readonly TimeSpan InviteLifetime = TimeSpan.FromSeconds(30);
 
@@ -35,9 +36,9 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal IReadOnlyList<PresenceDto> OnlinePlayers() =>
         accounts.OrderBy(entry => entry.Key, StringComparer.Ordinal)
-            .Select(entry => new PresenceDto(entry.Key, entry.Value.Status)).ToArray();
+            .Select(entry => new PresenceDto(entry.Key, entry.Value.Presence.Status)).ToArray();
 
-    internal string Status(string handle) => accounts.TryGetValue(handle, out var account) ? account.Status : Offline;
+    internal string Status(string handle) => accounts.TryGetValue(handle, out var account) ? account.Presence.Status : Offline;
 
     internal bool Connect(string handle, string connection, IMatchSession? assignedRoom = null)
     {
@@ -141,9 +142,11 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     internal async Task RefreshAsync(string handle, IHubClients<IGameClient> clients)
     {
         if (!accounts.TryGetValue(handle, out var account)) return;
-        var status = account.Status;
+        var (status, roomId) = account.Presence;
         if (status == account.PublishedStatus) return;
         account.PublishedStatus = status;
+        if (roomId is not null)
+            logger?.LogInformation("Lobby presence {Status} in room {RoomId} for {PlayerId}", status, roomId, handle);
         await clients.Group(AllAccounts).Presence(new(handle, status));
         if (status != Lobby) await EndInvitesAsync(handle, "CANCELLED", clients);
     }
@@ -198,8 +201,27 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         public bool Ranked { get; set; }
         public string? PublishedStatus { get; set; }
 
-        public string Status => AssignedRoom?.IsUnfinished == true || Rooms.Values.Any(room => room?.IsUnfinished == true)
-            ? InMatch : Quick || Ranked ? Matchmaking : Lobby;
+        public (string Status, string? RoomId) Presence
+        {
+            get
+            {
+                // Matchmaking and accepted invitations reserve both seats before either player joins.
+                if (AssignedRoom is { IsUnfinished: true } assigned) return (InMatch, assigned.RoomId);
+
+                string? waitingRoom = null;
+                foreach (var room in Rooms.Values)
+                {
+                    if (room is not { IsUnfinished: true }) continue;
+                    // Practice waits for a bot. A match on another tab takes priority over a solo room.
+                    if (room is { Mode: MatchModes.Friend or MatchModes.Sealed, Status: MatchStatuses.Seating, Players.Count: 1 })
+                        waitingRoom = room.RoomId;
+                    else
+                        return (InMatch, room.RoomId);
+                }
+                if (waitingRoom is not null) return (Waiting, waitingRoom);
+                return (Quick || Ranked ? Matchmaking : Lobby, null);
+            }
+        }
     }
 }
 
