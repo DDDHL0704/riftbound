@@ -70,7 +70,7 @@ public sealed class StandbyInlineResourcePaymentTests
     }
 
     private static HideCardCommand Command(string[] costs) => new("SHADOW", "OGN·135/298", "BATTLEFIELD:F", costs);
-    private static MatchState Position(bool exhausted)
+    internal static MatchState Position(bool exhausted)
     {
         var state = StandbySourceRulesTests.Position("OGN·135/298");
         return state with { Tick = 0,

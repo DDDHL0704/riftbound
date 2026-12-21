@@ -651,19 +651,23 @@ public sealed partial record ResolutionResult
         BattlefieldState battlefield,
         int index,
         string viewerPlayerId,
-        IReadOnlyDictionary<string, SnapshotConquestOutcomeDto> conquestOutcomeByPlayer)
+        IReadOnlyDictionary<string, SnapshotConquestOutcomeDto> conquestOutcomeByPlayer,
+        IReadOnlySet<string>? viewingObjects = null)
     {
+        bool VisibleStandby(string id) => viewingObjects?.Contains(id)
+            ?? !IsHiddenBattlefieldStandbyForViewer(state, id, viewerPlayerId);
+        IReadOnlyList<string> Occupants(IEnumerable<string> ids) => viewingObjects is null
+            ? VisibleObjectIdsForViewer(state, ids, viewerPlayerId) : ids.Where(viewingObjects.Contains).ToArray();
+
         var pendingTaskKinds = state.PendingCleanupTasks
             .Where(task => string.Equals(task.BattlefieldObjectId, battlefield.BattlefieldObjectId, StringComparison.Ordinal))
             .Select(task => task.Kind)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(kind => kind, StringComparer.Ordinal)
             .ToArray();
-        var visibleStandbyObjectIds = battlefield.StandbyObjectIds
-            .Where(objectId => !IsHiddenBattlefieldStandbyForViewer(state, objectId, viewerPlayerId))
-            .ToArray();
+        var visibleStandbyObjectIds = battlefield.StandbyObjectIds.Where(VisibleStandby).ToArray();
         var standbySlots = battlefield.StandbyObjectIds
-            .Select((objectId, slotIndex) => BuildTableStandbySlotSnapshotView(state, battlefield, objectId, slotIndex, viewerPlayerId))
+            .Select((objectId, slotIndex) => BuildTableStandbySlotSnapshotView(state, battlefield, objectId, slotIndex, VisibleStandby(objectId)))
             .ToArray();
         var unitsBySide = battlefield.OccupantObjectIds
             .Where(objectId => state.CardObjects.ContainsKey(objectId))
@@ -674,10 +678,7 @@ public sealed partial record ResolutionResult
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
-                group => (IReadOnlyList<string>)VisibleObjectIdsForViewer(
-                    state,
-                    group.OrderBy(objectId => objectId, StringComparer.Ordinal),
-                    viewerPlayerId),
+                group => Occupants(group.OrderBy(objectId => objectId, StringComparer.Ordinal)),
                 StringComparer.Ordinal);
         var scoredByPlayerIds = BattlefieldScoredThisTurnByPlayers(state, battlefield.BattlefieldObjectId);
 
@@ -689,7 +690,7 @@ public sealed partial record ResolutionResult
             battlefield.ControllerId,
             battlefield.Status,
             battlefield.Contested,
-            VisibleObjectIdsForViewer(state, battlefield.OccupantObjectIds, viewerPlayerId),
+            Occupants(battlefield.OccupantObjectIds),
             battlefield.OccupantControllerIds,
             unitsBySide,
             visibleStandbyObjectIds,
@@ -708,11 +709,10 @@ public sealed partial record ResolutionResult
         BattlefieldState battlefield,
         string objectId,
         int index,
-        string viewerPlayerId)
+        bool visible)
     {
         state.CardObjects.TryGetValue(objectId, out var cardObject);
         state.ObjectLocations.TryGetValue(objectId, out var location);
-        var visible = !IsHiddenBattlefieldStandbyForViewer(state, objectId, viewerPlayerId);
         var controllerId = cardObject is null
             ? location?.PlayerId
             : EffectiveFieldControllerId(state, objectId, cardObject);
