@@ -160,6 +160,8 @@ public sealed partial class GameHubJoinTests
 
         Assert.Null(await cold.Hub("visitor").JoinTournamentMatch(target));
         Assert.Null(await first.JoinTournamentMatch(target with { RoomId = "RB-WRONG" }));
+        Assert.Equal(new RoomPreviewDto(target.RoomId, "tournament", 0), await first.PreviewRoom(target.RoomId));
+        Assert.Null(await registry.FindAsync(target.RoomId, default));
         await first.JoinRoom(target.RoomId, players[0]);
         Assert.False(cold.Connections.IsInRoom(players[0], target.RoomId));
 
@@ -571,6 +573,7 @@ public sealed partial class GameHubJoinTests
         const string previousRoomId = "RB-PRIOR-ROOM";
         if (!coldStart)
         {
+            await registry.GetOrCreatePlayerRoomAsync(previousRoomId, default);
             await reconnecting.JoinRoom(previousRoomId, player);
             Assert.Single(caller.JoinedMessages);
         }
