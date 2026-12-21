@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ClientState } from "../../net/client";
+import { friendOnlineAlertOn, tabAlertOn } from "../../game/prefs";
 import { cue } from "../../game/sound";
 import { systemNotice } from "../table/awayAlert";
 
@@ -8,7 +9,8 @@ import { systemNotice } from "../table/awayAlert";
  * or an invitation arrives. While the page is hidden the tab title alternates with what happened; an invitation,
  * which lapses after 30 s, also chimes and raises a system notification when the browser allows one. Seeing the
  * page again restores the title. Friends already online when the lobby opens, and anything that happens while the
- * page is in view, raise nothing: the lobby itself shows those.
+ * page is in view, raise nothing: the lobby itself shows those. The settings turn off the title and notification
+ * (标签页提醒) and the friends' part of it (好友上线提醒); the invitation's chime follows the sound settings.
  */
 export function useTabAlert(state: Pick<ClientState, "friends" | "invites">) {
   // Who was online at the last look (null until the friend list first arrives), and the invitations already seen.
@@ -49,7 +51,7 @@ export function useTabAlert(state: Pick<ClientState, "friends" | "invites">) {
     const now = new Set(state.friends.filter((f) => f.status !== "OFFLINE").map((f) => f.handle));
     const before = online.current;
     online.current = now;
-    if (!before || !document.hidden) return;
+    if (!before || !document.hidden || !friendOnlineAlertOn()) return;
     const arrived = [...now].filter((h) => !before.has(h));
     if (arrived.length) raise(arrived.length > 1 ? `${arrived[0]} 等 ${arrived.length} 位好友上线了` : `${arrived[0]} 上线了`);
   }, [state.friends]);
@@ -59,8 +61,9 @@ export function useTabAlert(state: Pick<ClientState, "friends" | "invites">) {
     // An invitation that left the list never comes back, so only the current ones need remembering.
     invites.current = new Set(state.invites.map((i) => i.inviteId));
     if (!fresh || !document.hidden) return;
-    raise(`${fresh.from} 邀请你对战`);
     cue("attention");
+    if (!tabAlertOn()) return;
+    raise(`${fresh.from} 邀请你对战`);
     note.current?.close();
     note.current = systemNotice(`${fresh.from} 邀请你对战`, "riftbound-invite");
   }, [state.invites]);
