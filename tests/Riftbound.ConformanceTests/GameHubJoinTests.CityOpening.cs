@@ -388,7 +388,9 @@ public sealed partial class GameHubJoinTests
             Assert.Equal(rule, created.Match.OpeningRule);
             Assert.Equal(bestOf, created.Match.BestOf);
             Assert.Equal(practice ? MatchModes.Practice : null, created.Match.Mode);
-            Assert.Equal(created.Match, Assert.Single(await directory.ListOpenAsync(default)));
+            var openRooms = await directory.ListOpenAsync(default);
+            if (practice) Assert.Empty(openRooms);
+            else Assert.Equal(created.Match, Assert.Single(openRooms));
             run.tokens["alice"] = created.PlayerSession.ReconnectToken;
             var clients = new RecordingHubClients();
             await CreateHub(clients, new RecordingGroupManager(), "city-opponent", run.Registry, authenticatedHandle: run.Other)
