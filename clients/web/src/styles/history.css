@@ -36,7 +36,7 @@
 .history__list.is-loading {
   opacity: 0.5;
 }
-/* One line per match on a wide screen: result, when, mode, opponent, legends, score, rating, replay. */
+/* One line per match on a wide screen: result, when, mode, opponent, legends, score, rating, replay (when there is one). */
 .history__row {
   display: grid;
   grid-template-columns: 2.4em 8.5em 5em minmax(5em, 9em) minmax(0, 1fr) 2.6em 3em 4.2em;
@@ -91,8 +91,14 @@
 .history__replay {
   justify-self: end;
 }
-.history__more {
-  justify-self: center;
+.history__pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-family: var(--font-num);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* On a phone each match takes three lines: opponent, score and rating; both legends; when and mode. 回放 sits beside the last two. */

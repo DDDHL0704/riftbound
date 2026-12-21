@@ -1,12 +1,8 @@
-import type { PlayerMatch } from "./types";
-
-export type HistoryMode = "" | "ranked" | "quick" | "friend" | "sealed" | "practice" | "tournament";
+export type HistoryMode = "" | "ranked" | "quick" | "friend" | "sealed" | "draft" | "practice" | "tournament";
 export type HistoryResult = "" | "win" | "loss";
 
-/**
- * The filter the history server applies, for a server that only has the latest matches: an empty mode or result
- * keeps everything, and a voided match is neither a win nor a loss.
- */
-export function pickMatches(items: readonly PlayerMatch[], mode: HistoryMode, result: HistoryResult): PlayerMatch[] {
-  return items.filter((m) => (!mode || m.mode === mode) && (!result || (!m.voided && m.won === (result === "win"))));
-}
+/** Matches on one page of the history. */
+export const HISTORY_PAGE = 20;
+
+/** How many pages `total` matches fill; an empty list is still one page. */
+export const pageCount = (total: number) => Math.max(1, Math.ceil(total / HISTORY_PAGE));

@@ -1180,6 +1180,16 @@ export class GameClient {
     return { error: "昵称没有改成，请稍后再试。" };
   }
 
+  /**
+   * A read that needs the viewer's proof (history and replays, #1268): the handle and key go in headers, never in
+   * the address. Null when the server could not be reached.
+   */
+  readSigned(path: string) {
+    return fetch(`${this.state.server.replace(/\/$/, "")}${path}`, {
+      headers: { "X-Player-Handle": encodeURIComponent(this.state.handle), Authorization: `Bearer ${this.key}` },
+    }).catch(() => null);
+  }
+
   /** Reads this account's privacy settings (#1260) into the shared copy; false when they could not be read. */
   async readPrivacy() {
     const handle = this.state.handle;

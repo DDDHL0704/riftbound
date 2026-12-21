@@ -1351,7 +1351,8 @@ function Chat({ lines, snapshot, meId, draft, focus }: { lines: ClientState["cha
   );
 }
 
-function Log({ entries, objects, meId, oppId, full }: { entries: ClientState["log"]; objects: Record<string, GameObject>; meId: string; oppId?: string; full: boolean }) {
+/** The game record: the table rail shows it live, and a replay shows the frames up to the one on screen. */
+export function Log({ entries, objects, meId, oppId, full }: { entries: ClientState["log"]; objects: Record<string, GameObject>; meId: string; oppId?: string; full: boolean }) {
   const pattern = useMemo(() => {
     const ids = Object.keys(objects).filter((id) => objects[id]?.cardNo).sort((a, b) => b.length - a.length);
     if (!ids.length) return null;
