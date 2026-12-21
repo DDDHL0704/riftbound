@@ -77,9 +77,20 @@ public sealed record PresenceDto(string Handle, string Status);
 public sealed record OnlinePlayerDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating);
 public sealed record OnlinePlayersDto(IReadOnlyList<OnlinePlayerDto> Players, int Count, string? ErrorCode = null);
 public sealed record InviteOptionsDto(string OpeningRule = OpeningRules.Standard, int BestOf = 1);
-public sealed record InviteDto(string InviteId, string From, InviteOptionsDto Options, DateTimeOffset ExpiresAtUtc);
+public sealed record RematchDto(string RoomId, string Format,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SetCode,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SealedPackChoiceDto>? Packs);
+public sealed record InviteDto(string InviteId, string From, InviteOptionsDto Options, DateTimeOffset ExpiresAtUtc)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RematchDto? Rematch { get; init; }
+}
 public sealed record InviteResultDto(string InviteId, string? Outcome, string? RoomId = null, string? ErrorCode = null, string? ErrorMessage = null);
-public sealed record InviteReceiptDto(bool Accepted, string? InviteId, DateTimeOffset? ExpiresAtUtc, string? ErrorCode, string? ErrorMessage);
+public sealed record InviteReceiptDto(bool Accepted, string? InviteId, DateTimeOffset? ExpiresAtUtc, string? ErrorCode, string? ErrorMessage)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RoomId { get; init; }
+}
 public sealed record LobbyChatMessageDto(string MessageId, string PlayerId, string Text, DateTimeOffset SentAtUtc);
 public sealed record LobbyChatHistoryDto(IReadOnlyList<LobbyChatMessageDto> Messages, string? ErrorCode = null);
 public sealed record FriendDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating, int Unread);
@@ -129,6 +140,7 @@ public static class ErrorCodes
     public const string PlayerBusy = "PLAYER_BUSY";
     public const string InvitePending = "INVITE_PENDING";
     public const string InviteNotFound = "INVITE_NOT_FOUND";
+    public const string RematchUnavailable = "REMATCH_UNAVAILABLE";
     public const string CannotInviteSelf = "CANNOT_INVITE_SELF";
     public const string UnknownHandle = "UNKNOWN_HANDLE";
     public const string NotFriends = "NOT_FRIENDS";

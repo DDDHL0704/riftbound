@@ -46,14 +46,62 @@ public sealed partial class GameHub
             return InviteRejected(ErrorCodes.InvalidPayload);
 
         using var entry = await EnterSocialLobbyAsync();
-        var status = socialLobby!.Status(target);
-        if (status == "OFFLINE") return InviteRejected(ErrorCodes.PlayerOffline);
-        if (status != SocialLobby.Lobby || socialLobby.Status(from) != SocialLobby.Lobby)
-            return InviteRejected(ErrorCodes.PlayerBusy);
-        await socialLobby.ExpireInvitesAsync(Clients);
-        if (socialLobby.HasOutgoingInvite(from)) return InviteRejected(ErrorCodes.InvitePending);
+        if (await CheckInviteAsync(from, target) is { } error) return InviteRejected(error);
+        return await SendInviteAsync(from, target, options);
+    }
 
-        var invite = socialLobby.AddInvite(from, target, options).Message;
+    public async Task<InviteReceiptDto> InviteRematch(string roomId)
+    {
+        if (AccountHandle is not { } from) return InviteRejected(ErrorCodes.AccountRequired);
+        roomId = RoomIdentifiers.Canonicalize(roomId);
+        InviteDto incoming;
+        using (await EnterSocialLobbyAsync())
+        {
+            // A history entry or a guessed room number is not a seat at the result screen.
+            if (socialLobby!.RoomFor(from, Context.ConnectionId) is not MatchSession room || room.RoomId != roomId
+                || playerConnections?.IsConnectionInRoom(Context.ConnectionId, roomId) == false)
+                return InviteRejected(ErrorCodes.PlayerNotInRoom);
+            var players = room.Players;
+            if (room.Status != MatchStatuses.Finished || room.Mode == MatchModes.Practice
+                || players.Count != 2 || !players.Contains(from))
+                return InviteRejected(ErrorCodes.RematchUnavailable);
+            var target = players.Single(player => player != from);
+            if (await CheckInviteAsync(from, target) is { } error) return InviteRejected(error);
+            if (!AtResultScreen(target, roomId)) return InviteRejected(ErrorCodes.RematchUnavailable);
+
+            if (socialLobby.IncomingRematch(target, from, roomId) is not { } reverse)
+            {
+                var rules = room.RematchOptions();
+                return await SendInviteAsync(from, target, new(rules.OpeningRule, rules.BestOf),
+                    new(roomId, rules.Format, rules.SetCode, rules.Packs));
+            }
+            incoming = reverse;
+        }
+
+        // Crossing invitations mean both players agreed. Resolve the original ID through the same
+        // reservation as an explicit acceptance, including a concurrent click from another tab.
+        var result = await RespondInvite(incoming.InviteId, true);
+        return new(result.Outcome == "ACCEPTED", incoming.InviteId, null, result.ErrorCode, result.ErrorMessage)
+            { RoomId = result.RoomId };
+    }
+
+    private bool AtResultScreen(string handle, string roomId) =>
+        socialLobby!.AtFinishedRoom(handle, roomId) && playerConnections?.IsInRoom(handle, roomId) != false;
+
+    private async Task<string?> CheckInviteAsync(string from, string target)
+    {
+        var status = socialLobby!.Status(target);
+        if (status == "OFFLINE") return ErrorCodes.PlayerOffline;
+        if (status != SocialLobby.Lobby || socialLobby.Status(from) != SocialLobby.Lobby)
+            return ErrorCodes.PlayerBusy;
+        await socialLobby.ExpireInvitesAsync(Clients);
+        return socialLobby.HasOutgoingInvite(from) ? ErrorCodes.InvitePending : null;
+    }
+
+    private async Task<InviteReceiptDto> SendInviteAsync(string from, string target, InviteOptionsDto options,
+        RematchDto? rematch = null)
+    {
+        var invite = socialLobby!.AddInvite(from, target, options, rematch).Message;
         await Clients.Group(SocialLobby.AccountGroup(target)).Invite(invite);
         return new(true, invite.InviteId, invite.ExpiresAtUtc, null, null);
     }
@@ -63,6 +111,22 @@ public sealed partial class GameHub
 
     public Task<InviteResultDto> CancelInvite(string inviteId) =>
         ResolveInviteAsync(inviteId, respond: false, accept: false);
+
+    private bool CanAcceptInvite(SocialLobby.PendingInvite invite) =>
+        socialLobby!.Status(invite.Message.From) == SocialLobby.Lobby && socialLobby.Status(invite.To) == SocialLobby.Lobby
+        && (invite.Message.Rematch is not { } source
+            || AtResultScreen(invite.Message.From, source.RoomId) && AtResultScreen(invite.To, source.RoomId));
+
+    private static MatchSessionOptions InvitedRoomOptions(InviteDto invite)
+    {
+        var rules = invite.Options;
+        if (invite.Rematch is { Format: MatchFormats.Sealed } source)
+            return source.Packs is { } packs ? MatchSessionOptions.ForSealed(packs, rules.BestOf)
+                : MatchSessionOptions.ForSealed(source.SetCode!, rules.BestOf);
+        var constructed = rules.BestOf == 3 ? MatchSessionOptions.ForConstructedSeries(rules.OpeningRule)
+            : MatchSessionOptions.ForOpeningRule(rules.OpeningRule);
+        return constructed with { Mode = MatchModes.Friend };
+    }
 
     private async Task<InviteResultDto> ResolveInviteAsync(string inviteId, bool respond, bool accept)
     {
@@ -85,10 +149,11 @@ public sealed partial class GameHub
 
             // Reserve the invite while the seats are persisted outside the lobby lock.
             operation = PlayerOperations.TryBegin(pending.Message.From, pending.To);
-            if (operation is null || playerConnections?.IsConnected(pending.Message.From) == false
+            if (operation is null) return new(inviteId, null, ErrorCode: ErrorCodes.PlayerBusy);
+            if (!CanAcceptInvite(pending) || playerConnections?.IsConnected(pending.Message.From) == false
                 || !IsCurrentConnectionAuthenticated(out _))
             {
-                operation?.Dispose();
+                operation.Dispose();
                 return new(inviteId, null, ErrorCode: ErrorCodes.PlayerBusy);
             }
             invite = pending;
@@ -96,25 +161,18 @@ public sealed partial class GameHub
         }
 
         var roomId = RoomCodeGenerator.NewRoomId();
-        var requested = invite.Message.Options;
-        var options = (requested.BestOf == 3
-            ? MatchSessionOptions.ForConstructedSeries(requested.OpeningRule)
-            : MatchSessionOptions.ForOpeningRule(requested.OpeningRule)) with
-        {
-            Mode = MatchModes.Friend,
-            RewindAllowed = true,
-            PrivatePlayerIds = [invite.Message.From, invite.To]
-        };
+        string[] participants = [invite.Message.From, invite.To];
         IMatchSession? session = null;
         try
         {
+            var options = InvitedRoomOptions(invite.Message) with { RewindAllowed = true, PrivatePlayerIds = participants };
             using var roomOperation = await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId);
             var room = await sessions.CreatePairAsync(roomId, options, invite.Message.From, invite.To, CancellationToken.None);
             session = room.Session;
-            foreach (var participant in options.PrivatePlayerIds)
+            foreach (var participant in participants)
                 ForgetQueues(participant, matchmakingQueue, rankedQueue);
             using var lobbyEntry = await EnterSocialLobbyAsync(CancellationToken.None);
-            foreach (var participant in options.PrivatePlayerIds)
+            foreach (var participant in participants)
             {
                 lobby.ClearMatchmaking(participant);
                 lobby.AssignRoom(participant, session);
@@ -135,14 +193,14 @@ public sealed partial class GameHub
             {
                 using var entry = await EnterSocialLobbyAsync(CancellationToken.None);
                 invite.Accepting = false;
-                if (lobby.Status(invite.Message.From) != SocialLobby.Lobby || lobby.Status(invite.To) != SocialLobby.Lobby)
+                if (!CanAcceptInvite(invite))
                     await lobby.FinishInviteAsync(invite, "CANCELLED", Clients);
             }
         }
 
         using var acceptedEntry = await EnterSocialLobbyAsync(CancellationToken.None);
         var result = await lobby.FinishInviteAsync(invite, "ACCEPTED", Clients, roomId);
-        foreach (var participant in options.PrivatePlayerIds)
+        foreach (var participant in participants)
             await lobby.RefreshAsync(participant, Clients);
         return result;
     }
@@ -153,5 +211,6 @@ public sealed partial class GameHub
     private async ValueTask<IDisposable?> EnterSocialLobbyAsync(CancellationToken? cancellationToken = null) =>
         socialLobby is null ? null : await socialLobby.EnterAsync(cancellationToken ?? Context.ConnectionAborted);
 
-    private static InviteReceiptDto InviteRejected(string code) => new(false, null, null, code, "邀请请求被拒绝。");
+    private static InviteReceiptDto InviteRejected(string code) => new(false, null, null, code,
+        code == ErrorCodes.RematchUnavailable ? "整场结束且双方仍在原房间时才能再约。" : "邀请请求被拒绝。");
 }
