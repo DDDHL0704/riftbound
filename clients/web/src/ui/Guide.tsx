@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MOTION_SPEEDS, setMotionSpeed, useMotionSpeed, type MotionSpeed } from "../game/motion";
+import { setTurnChime, useTurnChime } from "../game/prefs";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
 import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
 import { SHORTCUTS, useShortcutLayer } from "./table/shortcuts";
 import { TableLook } from "./TableLook";
 import { useDialogFocus } from "./useDialogFocus";
-import { PasswordForm } from "./Account";
+import { Seg } from "./Pickers";
 
 // A first-visit tour of the table: each region is outlined where it actually is on screen, with a
 // short note on what it is for. It opens by itself once per browser and from the settings panel; players who
@@ -184,28 +186,21 @@ export function TableGuide({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Small popover in the rail footer (and the lobby's bar): sound, volume and the keyboard shortcuts. The tour button needs a table. */
 /**
- * `account` (in the lobby) offers a password change.
+ * Small popover in the table's rail footer: the match and sound settings and the keyboard shortcuts, plus the tour.
+ * The lobby's 设置 page (Settings.tsx) holds the same settings and more; both change the same stored values.
  */
-export function SettingsPanel({ onClose, onGuide, account }: { onClose: () => void; onGuide?: () => void; account?: boolean }) {
+export function SettingsPanel({ onClose, onGuide }: { onClose: () => void; onGuide?: () => void }) {
   useShortcutLayer(true, onClose);
   const on = useSoundEnabled();
   const volume = useSoundVolume();
   const ambience = useAmbienceEnabled();
+  const turnChime = useTurnChime();
   const autoPass = useAutoPassPreference();
   const endTurnCheck = useEndTurnCheckPreference();
-  const [password, setPassword] = useState(false);
+  const motion = useMotionSpeed();
   const panel = useRef<HTMLDivElement>(null);
-  useDialogFocus(panel, password ? "password" : "settings");
-  if (password) {
-    return (
-      <div ref={panel} className="settings" role="dialog" aria-label="修改密码" onClick={(e) => e.stopPropagation()}>
-        <h3>修改密码</h3>
-        <PasswordForm onCancel={() => setPassword(false)} onDone={onClose} />
-      </div>
-    );
-  }
+  useDialogFocus(panel);
   return (
     <div ref={panel} className="settings" role="dialog" aria-label="设置" onClick={(e) => e.stopPropagation()}>
       <h3>设置</h3>
@@ -215,15 +210,19 @@ export function SettingsPanel({ onClose, onGuide, account }: { onClose: () => vo
       </label>
       <label className="settings__row">
         <input type="checkbox" checked={endTurnCheck} onChange={(e) => setEndTurnCheck(e.target.checked)} />
-        结束回合前提醒
+        结束回合前二次确认
       </label>
+      <div className="settings__row">
+        动画速度
+        <Seg<MotionSpeed> label="动画速度" value={motion} options={MOTION_SPEEDS} onChange={setMotionSpeed} />
+      </div>
       <TableLook />
       <label className="settings__row">
         <input type="checkbox" checked={on} onChange={(e) => setSoundEnabled(e.target.checked)} />
         音效
       </label>
       <label className="settings__row">
-        音量
+        总音量
         <input
           type="range"
           min={5}
@@ -234,6 +233,10 @@ export function SettingsPanel({ onClose, onGuide, account }: { onClose: () => vo
           onPointerUp={() => cue("score-me")}
         />
         <span className="muted">{Math.round(volume * 100)}%</span>
+      </label>
+      <label className="settings__row">
+        <input type="checkbox" checked={turnChime} disabled={!on} onChange={(e) => setTurnChime(e.target.checked)} />
+        轮到我时的提示音
       </label>
       <label className="settings__row">
         <input type="checkbox" checked={ambience} disabled={!on} onChange={(e) => setAmbienceEnabled(e.target.checked)} />
@@ -251,11 +254,6 @@ export function SettingsPanel({ onClose, onGuide, account }: { onClose: () => vo
         ))}
       </dl>
       <div className="guide__actions">
-        {account && (
-          <button className="btn btn--small" onClick={() => setPassword(true)}>
-            修改密码
-          </button>
-        )}
         {onGuide && (
           <button className="btn btn--small" onClick={onGuide}>
             桌面导览

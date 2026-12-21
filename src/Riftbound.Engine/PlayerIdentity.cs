@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
@@ -37,6 +38,8 @@ public interface IPlayerIdentityStore
     ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken);
     ValueTask<IReadOnlyDictionary<string, string>> GetDisplayNamesAsync(string[] handles, CancellationToken cancellationToken);
     ValueTask<PlayerIdentityStatus> SetDisplayNameAsync(string handle, string keyHash, string displayName, CancellationToken cancellationToken);
+    ValueTask<IReadOnlyDictionary<string, PlayerPrivacyDto>> ReadPrivacyAsync(string[] handles, CancellationToken cancellationToken);
+    ValueTask<PlayerPrivacyDto?> UpdatePrivacyAsync(string handle, PlayerPrivacyUpdateDto update, CancellationToken cancellationToken);
     ValueTask<PlayerIdentityStatus> ResetKeyAsync(string handle, string keyHash, CancellationToken cancellationToken);
     ValueTask<PlayerIdentityStatus> ChangeKeyAsync(string handle, string oldHash, string newHash, CancellationToken cancellationToken);
     ValueTask<PlayerIdentityStatus> RenameAsync(string handle, string newHandle, CancellationToken cancellationToken);
@@ -67,7 +70,11 @@ public sealed record PlayerIdentityResult(bool Authenticated, PlayerIdentityStat
 public sealed class InMemoryPlayerIdentityStore(TimeProvider? timeProvider = null) : IPlayerIdentityStore
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
-    private sealed record Entry(string KeyHash, bool IsRegistered, PlayerIdentityRecord Account, string? DisplayName = null);
+    private sealed record Entry(string KeyHash, bool IsRegistered, PlayerIdentityRecord Account)
+    {
+        public string? DisplayName { get; init; }
+        public PlayerPrivacyDto Privacy { get; init; } = new();
+    }
     private readonly Dictionary<string, Entry> entries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> displayNameOwners = new(StringComparer.Ordinal);
     private readonly object gate = new();
@@ -140,6 +147,31 @@ public sealed class InMemoryPlayerIdentityStore(TimeProvider? timeProvider = nul
     private bool NameTaken(string key, string owner) =>
         (key != owner && entries.ContainsKey(key))
         || (displayNameOwners.TryGetValue(key, out var other) && other != owner);
+
+    public ValueTask<IReadOnlyDictionary<string, PlayerPrivacyDto>> ReadPrivacyAsync(string[] handles, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<string, PlayerPrivacyDto>(StringComparer.Ordinal);
+        lock (gate)
+        {
+            foreach (var handle in handles)
+                if (entries.TryGetValue(handle, out var entry) && entry.IsRegistered)
+                    result[handle] = entry.Privacy;
+        }
+        return ValueTask.FromResult<IReadOnlyDictionary<string, PlayerPrivacyDto>>(result);
+    }
+
+    public ValueTask<PlayerPrivacyDto?> UpdatePrivacyAsync(string handle, PlayerPrivacyUpdateDto update, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            if (!entries.TryGetValue(handle, out var entry) || !entry.IsRegistered)
+                return ValueTask.FromResult<PlayerPrivacyDto?>(null);
+            var privacy = new PlayerPrivacyDto(update.FriendsMaySpectate ?? entry.Privacy.FriendsMaySpectate,
+                update.InvitesFrom ?? entry.Privacy.InvitesFrom, update.ShowInOnlineList ?? entry.Privacy.ShowInOnlineList);
+            entries[handle] = entry with { Privacy = privacy };
+            return ValueTask.FromResult<PlayerPrivacyDto?>(privacy);
+        }
+    }
 
     public ValueTask<PlayerIdentityStatus> ResetKeyAsync(string handle, string keyHash, CancellationToken cancellationToken)
     {
@@ -216,7 +248,8 @@ public sealed class InMemoryPlayerIdentityStore(TimeProvider? timeProvider = nul
     }
 
     private bool TryRegister(string handle, string keyHash, bool isRegistered) =>
-        !displayNameOwners.ContainsKey(handle) && entries.TryAdd(handle, new Entry(keyHash, isRegistered, new PlayerIdentityRecord(handle, DateTimeOffset.UtcNow, false, null, handle)));
+        !displayNameOwners.ContainsKey(handle) && entries.TryAdd(handle,
+            new Entry(keyHash, isRegistered, new PlayerIdentityRecord(handle, DateTimeOffset.UtcNow, false, null, handle)));
 
     private PlayerIdentityStatus CheckKey(string handle, string keyHash)
     {
@@ -248,6 +281,12 @@ public sealed class PlayerIdentityService(IPlayerIdentityStore store)
 
     public ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken) =>
         store.IsRegisteredAsync(normalizedHandle, cancellationToken);
+
+    public async ValueTask<PlayerPrivacyDto?> GetPrivacyAsync(string handle, CancellationToken cancellationToken) =>
+        (await store.ReadPrivacyAsync([handle], cancellationToken)).GetValueOrDefault(handle);
+
+    public ValueTask<PlayerPrivacyDto?> UpdatePrivacyAsync(string handle, PlayerPrivacyUpdateDto update, CancellationToken cancellationToken) =>
+        store.UpdatePrivacyAsync(handle, update, cancellationToken);
 
     public ValueTask<PlayerIdentityResult> AuthenticateAsync(
         string? handle, string? playerKey, CancellationToken cancellationToken) =>

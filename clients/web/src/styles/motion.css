@@ -1,0 +1,23 @@
+/* ---------- 动画速度 关 (game/motion.ts): what the system's reduced-motion setting does, by choice ---------- */
+
+/* Every animation and transition settles at its end at once; loops stop. A ping keeps its own animation, which is how
+   it shows and then fades: it is a message from the other player rather than decoration. */
+:root[data-motion="off"] *:not(.ping),
+:root[data-motion="off"] *:not(.ping)::before,
+:root[data-motion="off"] *:not(.ping)::after {
+  animation-delay: 0s !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Layers that are nothing but movement. */
+:root[data-motion="off"] .stage,
+:root[data-motion="off"] .ambient__mote,
+:root[data-motion="off"] .confetti,
+:root[data-motion="off"] .fx__burst,
+:root[data-motion="off"] .result__rays,
+:root[data-motion="off"] .dmgmark__flash {
+  display: none;
+}
