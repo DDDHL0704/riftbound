@@ -20,8 +20,23 @@ public sealed partial class InMemoryMatchResultStore
     {
         lock (ladderGate)
         {
-            var stats = GetPlayerMatchStatsAsync(playerId, cancellationToken).GetAwaiter().GetResult();
-            return ValueTask.FromResult(new PlayerProfileDataRecord(stats, FindStanding(season, playerId)));
+            cancellationToken.ThrowIfCancellationRequested();
+            var window = LadderRules.GetSeasonWindow(season)!;
+            var games = PlayerResults(playerId).Where(result => !result.Voided)
+                .OrderByDescending(result => result.FinishedAtUtc).ThenBy(result => result.RoomId, StringComparer.Ordinal)
+                .Select(result => (Result: result, Me: result.Players.Single(p => p.PlayerId == playerId))).ToArray();
+            var modes = games.GroupBy(game => game.Result.Mode ?? "", StringComparer.Ordinal)
+                .Select(group => new PlayerModeStatsDto(group.Key, group.Count(), group.Count(game => game.Me.Won))).ToArray();
+            PlayerStreakDto? streak = null;
+            if (games.Length > 0 && games[0].Result.WinnerPlayerId is not null)
+            {
+                var won = games[0].Me.Won;
+                streak = new(won, games.TakeWhile(game => game.Result.WinnerPlayerId is not null && game.Me.Won == won).Count());
+            }
+            var ranked = games.Reverse().Where(game => game.Result.Mode == MatchModes.Ranked
+                    && game.Me.RatingChange?.Season == season)
+                .Select(game => (game.Result.FinishedAtUtc, game.Me.RatingChange!.After, game.Me.RatingChange.Delta)).ToArray();
+            return ValueTask.FromResult(PlayerProfileDataRecord.From(FindStanding(season, playerId), window, modes, streak, ranked));
         }
     }
 

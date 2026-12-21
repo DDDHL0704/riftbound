@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { client, type ClientState, type Friend, type IncomingInvite, type OnlinePlayer } from "../net/client";
 import { openingTag, type OpeningRule } from "../game/opening";
+import { DRAFT_PACKS, OFFICIAL_PACKS } from "../game/sealed";
 import { cue } from "../game/sound";
 import { Avatar, tierClass } from "./Profile";
 import { useChatDraft } from "./useChatDraft";
@@ -8,9 +9,11 @@ import { useFollow } from "./useFollow";
 import { BestOfPicker, RulePicker } from "./Pickers";
 
 // Players waiting alone at a table come first, since a game with them can start now; then those who can be invited,
-// those searching, those in a match, and (friends only) those away.
-const ORDER = ["WAITING", "LOBBY", "MATCHMAKING", "IN_MATCH", "OFFLINE"];
-const BUSY: Record<string, string> = { MATCHMAKING: "匹配中", IN_MATCH: "对局中" };
+// those searching, those in a match, and (friends only) those away. BUSY is what a stranger sees of someone in a
+// queue or a game the system paired; a status this page does not know sorts with the busy ones.
+const ORDER = ["WAITING", "LOBBY", "MATCHMAKING", "BUSY", "IN_MATCH", "OFFLINE"];
+const rank = (status: string) => (ORDER.includes(status) ? ORDER.indexOf(status) : ORDER.indexOf("IN_MATCH"));
+const BUSY: Record<string, string> = { MATCHMAKING: "匹配中", BUSY: "忙碌", IN_MATCH: "对局中" };
 const WHERE: Record<string, string> = { LOBBY: "在线", WAITING: "等人", OFFLINE: "离线", ...BUSY };
 // A host waiting for an opponent is not busy: their table can be joined.
 const busy = (status: string) => status !== "LOBBY" && status !== "WAITING";
@@ -148,7 +151,7 @@ function OnlineList({ state, online, onOpen, tables }: { state: ClientState; onl
   }, [free]);
   const others = online
     .filter((p) => p.handle !== state.handle)
-    .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.handle.localeCompare(b.handle));
+    .sort((a, b) => rank(a.status) - rank(b.status) || a.handle.localeCompare(b.handle));
   return others.length ? (
         <ul className="online__list">
           {others.map((p) => (
@@ -209,7 +212,7 @@ function FriendList({
 }) {
   const free = state.phase === "lobby";
   const { incoming, outgoing } = state.friendRequests;
-  const sorted = [...friends].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.handle.localeCompare(b.handle));
+  const sorted = [...friends].sort((a, b) => rank(a.status) - rank(b.status) || a.handle.localeCompare(b.handle));
   if (!incoming.length && !sorted.length && !outgoing.length) return <p className="online__alone">还没有好友。点玩家的名字打开资料，就能加好友。</p>;
   return (
     <ul className="online__list">
@@ -451,7 +454,12 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
   const sets = useSetNames(rematch?.format === "sealed");
   const terms =
     rematch?.format === "sealed"
-      ? ["现开", rematch.packs?.length ? rematch.packs.map((p) => `${sets[p.setCode] ?? p.setCode} ${p.count} 包`).join(" + ") : `${sets[rematch.setCode ?? ""] ?? rematch.setCode ?? ""} 6 包`]
+      ? [
+          rematch.twoPlayerDraft ? "两人轮抽" : "现开",
+          rematch.packs?.length
+            ? rematch.packs.map((p) => `${sets[p.setCode] ?? p.setCode} ${p.count} 包`).join(" + ")
+            : `${sets[rematch.setCode ?? ""] ?? rematch.setCode ?? ""} ${rematch.twoPlayerDraft ? DRAFT_PACKS : OFFICIAL_PACKS} 包`,
+        ]
       : [openingTag(invite.options.openingRule) ?? "标准开局"];
   const rules = [...terms, invite.options.bestOf === 3 ? "三局两胜" : "单局"].join("，");
   // A keyboard player lands on 接受 when the invitation arrives, unless they are typing somewhere (P1-14).

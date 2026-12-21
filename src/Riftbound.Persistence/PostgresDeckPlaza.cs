@@ -117,6 +117,7 @@ public sealed partial class PostgresMatchResultStore : IDeckPlazaStore
                 """,
             _ => "0::numeric"
         };
+        var authorFilter = query.Author is null ? "" : "and p.account_handle = @author";
         var legendFilter = query.Legends.Length == 0 ? "" : "and p.legend_card_no = any(@legends)";
         var after = query.After is null ? "" : query.Sort == DeckPlazaSort.New
             ? "where (published_at, id) < (@after_time, @after_id)"
@@ -126,13 +127,14 @@ public sealed partial class PostgresMatchResultStore : IDeckPlazaStore
             select * from (
                 select {PlazaColumns}, {score} as score
                 from published_decks p left join deck_usage u using (fingerprint)
-                where not p.withdrawn {legendFilter}
+                where not p.withdrawn {authorFilter} {legendFilter}
             ) plaza
             {after}
             order by {order}
             limit @limit
             """);
         command.Parameters.AddWithValue("limit", query.Limit);
+        if (query.Author is not null) command.Parameters.AddWithValue("author", query.Author);
         if (query.Legends.Length != 0) command.Parameters.AddWithValue("legends", query.Legends);
         if (query.After is { } cursor)
         {

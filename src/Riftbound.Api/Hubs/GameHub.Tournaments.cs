@@ -21,7 +21,8 @@ public sealed partial class GameHub
                 throw new TournamentException(TournamentError.InvalidInput, "比赛赛制或对局格式无效。");
             if (gameFormat == TournamentGameFormat.Sealed)
                 throw new TournamentException(TournamentError.InvalidInput, "现开赛事尚未开放。");
-            return tournamentService!.CreateAsync(handle, new(request.Title, format, gameFormat, request.Capacity), token);
+            return tournamentService!.CreateAsync(handle, new(request.Title, format, gameFormat, request.Capacity,
+                AllowSpectators: request.AllowSpectators), token);
         });
 
     public Task<TournamentSummaryDto?> RegisterTournament(Guid tournamentId, string? deckId) =>

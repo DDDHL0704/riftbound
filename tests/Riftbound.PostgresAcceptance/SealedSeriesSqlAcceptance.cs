@@ -22,6 +22,7 @@ internal static class SealedSeriesSqlAcceptance
         await Run("SFD", 3);
         await Run("MIXED-OGN-SFD", 1, [new("OGN", 3), new("SFD", 3)]);
         await RunPoolReuse();
+        await TwoPlayerDraftSqlAcceptance.RunAsync(source, output);
 
         async Task RunPoolReuse()
         {
@@ -162,7 +163,7 @@ internal static class SealedSeriesSqlAcceptance
         {
             var setCode = packs is null ? name : null;
             var roomOptions = packs is null ? MatchSessionOptions.ForSealed(setCode!, bestOf)
-                : MatchSessionOptions.ForSealed(packs, bestOf);
+                : MatchSessionOptions.ForSealed(packs, bestOf) with { AllowSpectators = false };
             var expectedPackSetCodes = packs is null
                 ? Enumerable.Repeat(setCode!, SealedPackGenerator.PacksPerPlayer).ToArray()
                 : packs.SelectMany(choice => Enumerable.Repeat(choice.SetCode, choice.Count)).ToArray();
@@ -331,6 +332,7 @@ internal static class SealedSeriesSqlAcceptance
                 var history = await Rows(HistoryTables);
                 await Save($"cold-{++coldCount:D2}-{label}-original-frame.json.gz", frame);
                 session = await new InMemoryMatchSessionRegistry(engine, journal, recovery, players).GetOrCreateAsync(room, default);
+                Check(session.AllowSpectators == roomOptions.EffectiveAllowSpectators, "Cold recovery changed the spectator setting.");
                 foreach (var player in tokens.Keys.ToArray())
                 {
                     tokens[player] = (await session.ReconnectPlayerAsync(player, tokens[player], default)).ReconnectToken;
