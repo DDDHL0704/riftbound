@@ -4,6 +4,7 @@ import { COLOR_HEX, cardInfo, useCards } from "../game/cards";
 import { newDeckFrom, saveDeck } from "../game/decks";
 import type { OpeningDeck } from "../game/types";
 import { DeckPreview } from "./DeckPreview";
+import { Name } from "./Name";
 import { Seg } from "./Pickers";
 
 type Sort = "new" | "used" | "winrate";
@@ -160,7 +161,7 @@ export function DeckPlaza({ server, handle, onClose }: { server: string; handle:
                       {s.mainColors.map((c) => (
                         <i key={c} className="plaza__dot" style={{ background: COLOR_HEX[c] }} />
                       ))}
-                      {s.author}
+                      <Name handle={s.author} />
                     </span>
                     <span className="deck__legend">{usage(s)}</span>
                   </button>
@@ -179,7 +180,7 @@ export function DeckPlaza({ server, handle, onClose }: { server: string; handle:
             <div className="plaza__head">
               <h2>{shown.summary.title}</h2>
               <p className="muted small">
-                {shown.summary.author}，{new Date(shown.summary.publishedAtUtc).toLocaleDateString("zh-CN")}公开，{usage(shown.summary)}
+                <Name handle={shown.summary.author} />，{new Date(shown.summary.publishedAtUtc).toLocaleDateString("zh-CN")}公开，{usage(shown.summary)}
               </p>
               {shown.description && <p className="plaza__about">{shown.description}</p>}
             </div>

@@ -18,6 +18,7 @@ import { deckSignature, sameAsSubmitted, sameCards } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 import { chosenDeckId, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
 import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords, type Friendship } from "./Profile";
+import { Name, useDisplayName, useNameOf } from "./Name";
 import { DailyCard } from "./DailyCard";
 import { Gallery } from "./Gallery";
 import { DeckLibrary } from "./DeckLibrary";
@@ -668,6 +669,7 @@ const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用�
  * dead ones by itself. The list is absent when there is nothing unfinished.
  */
 function Unfinished({ handle, disabled, onCount }: { handle: string; disabled: boolean; onCount: (n: number) => void }) {
+  const nameOf = useNameOf();
   const [list, setList] = useState<UnfinishedMatch[]>([]);
   useEffect(() => onCount(list.length), [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [failed, setFailed] = useState(false);
@@ -706,7 +708,7 @@ function Unfinished({ handle, disabled, onCount }: { handle: string; disabled: b
   return (
     <ul className="rooms rooms--mine" aria-label="未完成的对局">
       {list.map((m) => {
-        const others = m.players.map((p) => p.playerId).filter((id) => id !== handle);
+        const others = m.players.map((p) => p.playerId).filter((id) => id !== handle).map(nameOf);
         const pool = readPoolInfo(m.roomId, handle);
         return (
           <li key={m.roomId}>
@@ -767,11 +769,14 @@ function Unfinished({ handle, disabled, onCount }: { handle: string; disabled: b
 
 /** The player's picture, name, tier and rating; it opens their card. Signing out sits beside it. */
 function Me({ handle, profile, onOpen }: { handle: string; profile: PlayerProfile | null; onOpen: () => void }) {
+  const name = useDisplayName(handle);
   return (
     <div className="lobby__me">
       <button className="lobby__card" onClick={onOpen}>
-        <Avatar cardNo={profile?.avatarCardNo} name={handle} size={40} />
-        <strong>{handle}</strong>
+        <Avatar cardNo={profile?.avatarCardNo} name={name} size={40} />
+        <strong>
+          <Name handle={handle} />
+        </strong>
         {profile && (
           <span>
             <span className={tierClass(profile.tier)}>{profile.tier}</span> <b>{profile.rating}</b>
@@ -838,14 +843,15 @@ function Recent({ matches, onMore }: { matches: PlayerMatch[]; onMore: () => voi
 }
 
 function Records({ ladder, handle, onOpen }: { ladder: Ladder; handle: string; onOpen: (handle: string) => void }) {
+  const nameOf = useNameOf();
   const me = ladder?.me && !ladder.entries.some((e) => e.playerId === handle) ? ladder.me : null;
   const row = (e: LadderEntry) => (
     <li key={e.playerId} className={e.playerId === handle ? "is-me" : ""}>
       <button onClick={() => onOpen(e.playerId)}>
         <span className="records__rank">{e.rank}</span>
         <span className="ladder__who">
-          <Avatar cardNo={e.avatarCardNo} name={e.playerId} size={24} />
-          <span className="records__opp">{e.playerId}</span>
+          <Avatar cardNo={e.avatarCardNo} name={nameOf(e.playerId)} size={24} />
+          <Name handle={e.playerId} className="records__opp" />
         </span>
         <span className={tierClass(e.tier)}>{e.tier}</span>
         <b className="records__score">{e.rating}</b>
@@ -1119,10 +1125,11 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
         </div>
         {series && bestOf > 1 && <SeriesScore series={series} meId={state.handle} />}
         <div className="setup__seats">
-          <Seat name={me?.name ?? state.handle} deck={me?.deckSubmitted} ready={me?.ready} self />
+          <Seat handle={state.handle} deck={me?.deckSubmitted} ready={me?.ready} self />
           <span className="setup__vs">对</span>
           <Seat
-            name={opponent?.name && practice?.roomId === state.roomId ? `电脑 · ${LEVEL_LABEL[practice.level]}` : opponent?.name}
+            name={opponent && practice?.roomId === state.roomId ? `电脑 · ${LEVEL_LABEL[practice.level]}` : undefined}
+            handle={opponent?.id}
             deck={opponent?.deckSubmitted}
             ready={opponent?.ready}
           />
@@ -1243,11 +1250,13 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   );
 }
 
-export function Seat({ name, deck, ready, self }: { name?: string; deck?: boolean; ready?: boolean; self?: boolean }) {
+/** A seat at the table before play: `name` stands in for a player without an account (the computer). */
+export function Seat({ name, handle, deck, ready, self }: { name?: string; handle?: string; deck?: boolean; ready?: boolean; self?: boolean }) {
+  const taken = Boolean(name || handle);
   return (
     <div className={`seat${self ? " seat--self" : " seat--opp"}`}>
-      <span className="seat__name">{name ?? "等待对手加入"}</span>
-      <span className="seat__state">{!name ? "空位" : ready ? "已准备" : deck ? "已选卡组" : "选卡组中"}</span>
+      <span className="seat__name">{name ?? (handle ? <Name handle={handle} /> : "等待对手加入")}</span>
+      <span className="seat__state">{!taken ? "空位" : ready ? "已准备" : deck ? "已选卡组" : "选卡组中"}</span>
     </div>
   );
 }

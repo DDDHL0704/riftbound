@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Avatar, MODE_NAME, tierClass } from "../Profile";
+import { Name, useDisplayName } from "../Name";
 import { Seg } from "../Pickers";
 import { bestOfText, sortRooms, waited, type HallPlayer, type HallRoom } from "./hall";
 
@@ -126,12 +127,15 @@ function Terms({ room }: { room: HallRoom }) {
 }
 
 function Seat({ player, end }: { player?: HallPlayer; end?: boolean }) {
+  const name = useDisplayName(player?.handle);
   if (!player) return null;
   return (
     <span className={`rcard__seat${end ? " rcard__seat--end" : ""}`}>
-      <Avatar cardNo={player.avatarCardNo} name={player.handle} size={36} />
+      <Avatar cardNo={player.avatarCardNo} name={name} size={36} />
       <span className="rcard__host">
-        <strong>{player.handle}</strong>
+        <strong>
+          <Name handle={player.handle} />
+        </strong>
         {player.tier && (
           <span>
             <span className={tierClass(player.tier)}>{player.tier}</span> {player.rating}
@@ -184,10 +188,13 @@ function RoomCard({ room, canJoin, onJoin, lead }: { room: HallRoom; canJoin: bo
 /** The one table the lobby offers at the top of the open tray: someone waits there now. */
 export function WaitingRow({ room, lead, onJoin }: { room: HallRoom; lead: boolean; onJoin: (id: string) => void }) {
   useMinute();
+  const name = useDisplayName(room.host.handle);
   return (
     <div className="waitrow">
-      <Avatar cardNo={room.host.avatarCardNo} name={room.host.handle} size={36} />
-      <strong>{room.host.handle}</strong>
+      <Avatar cardNo={room.host.avatarCardNo} name={name} size={36} />
+      <strong>
+        <Name handle={room.host.handle} />
+      </strong>
       <Terms room={room} />
       <span className="muted small">{waited(room.openedAt)}</span>
       <button className={`btn${lead ? " btn--primary" : ""} waitrow__go`} onClick={() => onJoin(room.id)}>

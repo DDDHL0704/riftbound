@@ -4,6 +4,7 @@ import { openingTag, type OpeningRule } from "../game/opening";
 import { DRAFT_PACKS, OFFICIAL_PACKS } from "../game/sealed";
 import { cue } from "../game/sound";
 import { Avatar, tierClass } from "./Profile";
+import { Name, useNameOf } from "./Name";
 import { useChatDraft } from "./useChatDraft";
 import { useFollow } from "./useFollow";
 import { BestOfPicker, RulePicker } from "./Pickers";
@@ -144,6 +145,7 @@ function useInvite(state: ClientState) {
 }
 
 function OnlineList({ state, online, onOpen, tables }: { state: ClientState; online: OnlinePlayer[]; onOpen: (handle: string) => void; tables: Record<string, string> }) {
+  const nameOf = useNameOf();
   const [inviting, setInviting] = useState<string | null>(null);
   const { outgoing, left, free } = useInvite(state);
   useEffect(() => {
@@ -151,14 +153,14 @@ function OnlineList({ state, online, onOpen, tables }: { state: ClientState; onl
   }, [free]);
   const others = online
     .filter((p) => p.handle !== state.handle)
-    .sort((a, b) => rank(a.status) - rank(b.status) || a.handle.localeCompare(b.handle));
+    .sort((a, b) => rank(a.status) - rank(b.status) || nameOf(a.handle).localeCompare(nameOf(b.handle)));
   return others.length ? (
         <ul className="online__list">
           {others.map((p) => (
             <li key={p.handle} className={busy(p.status) ? "is-busy" : undefined}>
               <button className="online__who" onClick={() => onOpen(p.handle)}>
-                <Avatar cardNo={p.avatarCardNo} name={p.handle} size={28} />
-                <span className="online__name">{p.handle}</span>
+                <Avatar cardNo={p.avatarCardNo} name={nameOf(p.handle)} size={28} />
+                <Name handle={p.handle} className="online__name" />
                 <span className={tierClass(p.tier)}>{p.tier}</span>
               </button>
               {outgoing?.to === p.handle ? (
@@ -210,17 +212,18 @@ function FriendList({
   onTalk: (handle: string) => void;
   tables: Record<string, string>;
 }) {
+  const nameOf = useNameOf();
   const free = state.phase === "lobby";
   const { incoming, outgoing } = state.friendRequests;
-  const sorted = [...friends].sort((a, b) => rank(a.status) - rank(b.status) || a.handle.localeCompare(b.handle));
+  const sorted = [...friends].sort((a, b) => rank(a.status) - rank(b.status) || nameOf(a.handle).localeCompare(nameOf(b.handle)));
   if (!incoming.length && !sorted.length && !outgoing.length) return <p className="online__alone">还没有好友。点玩家的名字打开资料，就能加好友。</p>;
   return (
     <ul className="online__list">
       {incoming.map((h) => (
         <li key={`in-${h}`} className="friend--asking">
           <button className="online__who" onClick={() => onOpen(h)}>
-            <Avatar name={h} size={28} />
-            <span className="online__name">{h}</span>
+            <Avatar name={nameOf(h)} size={28} />
+            <Name handle={h} className="online__name" />
             <span className="online__busy">想加你为好友</span>
           </button>
           <span className="friend__answer">
@@ -235,9 +238,9 @@ function FriendList({
       ))}
       {sorted.map((f) => (
         <li key={f.handle} className={`${busy(f.status) ? "is-busy" : ""} ${f.handle === talking ? "is-on" : ""}`}>
-          <button className="online__who" aria-label={`和 ${f.handle} 私聊`} onClick={() => onTalk(f.handle)}>
-            <Avatar cardNo={f.avatarCardNo} name={f.handle} size={28} />
-            <span className="online__name">{f.handle}</span>
+          <button className="online__who" aria-label={`和 ${nameOf(f.handle)} 私聊`} onClick={() => onTalk(f.handle)}>
+            <Avatar cardNo={f.avatarCardNo} name={nameOf(f.handle)} size={28} />
+            <Name handle={f.handle} className="online__name" />
             <span className={tierClass(f.tier)}>{f.tier}</span>
           </button>
           {f.unread > 0 ? (
@@ -254,8 +257,8 @@ function FriendList({
       {outgoing.map((h) => (
         <li key={`out-${h}`} className="is-busy">
           <button className="online__who" onClick={() => onOpen(h)}>
-            <Avatar name={h} size={28} />
-            <span className="online__name">{h}</span>
+            <Avatar name={nameOf(h)} size={28} />
+            <Name handle={h} className="online__name" />
           </button>
           <span className="online__busy">等对方同意</span>
         </li>
@@ -284,7 +287,7 @@ function InviteForm({ to, onDone }: { to: string; onDone: () => void }) {
       <RulePicker value={rule} onChange={setRule} />
       <BestOfPicker value={bestOf} onChange={setBestOf} />
       <button className="btn btn--primary btn--small" type="submit" disabled={sending}>
-        邀请 {to} 对战
+        邀请 <Name handle={to} /> 对战
       </button>
     </form>
   );
@@ -297,6 +300,8 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString("zh-CN", { hour:
  * friend can be invited from its head while both are in the lobby.
  */
 function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; friend: Friend; onOpen: (handle: string) => void; onBack: () => void }) {
+  const nameOf = useNameOf();
+  const friendName = nameOf(friend.handle);
   const conversation = state.conversations[friend.handle];
   const lines = conversation?.messages ?? [];
   const { text, setText, sending, submit } = useChatDraft((line) => client.sendDirect(friend.handle, line));
@@ -319,7 +324,7 @@ function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; fri
           ←
         </button>
         <button className="dm__who" onClick={() => onOpen(friend.handle)}>
-          {friend.handle}
+          <Name handle={friend.handle} />
         </button>
         <span className="online__busy">{WHERE[friend.status] ?? ""}</span>
         {outgoing?.to === friend.handle ? (
@@ -338,7 +343,7 @@ function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; fri
         )}
       </header>
       {inviting && free && friend.status === "LOBBY" && !outgoing && <InviteForm to={friend.handle} onDone={() => setInviting(false)} />}
-      <ol className="lobbychat__lines" ref={box} role="log" aria-label={`和 ${friend.handle} 的私聊`} onScroll={onScroll}>
+      <ol className="lobbychat__lines" ref={box} role="log" aria-label={`和 ${friendName} 的私聊`} onScroll={onScroll}>
         {conversation?.before != null && (
           <li>
             <button className="dm__older" onClick={() => void client.loadDirect(friend.handle, true)}>
@@ -348,14 +353,14 @@ function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; fri
         )}
         {lines.map((l) => (
           <li key={l.messageId} className={l.from === state.handle ? "is-me" : undefined} title={clock(l.sentAtUtc)}>
-            <span className="lobbychat__who">{l.from}</span>
+            <Name handle={l.from} className="lobbychat__who" />
             {l.text}
           </li>
         ))}
         {conversation && !lines.length && <li className="lobbychat__empty">还没有聊过。</li>}
       </ol>
       <form className="lobbychat__send" onSubmit={submit}>
-        <input className="input" value={text} placeholder={`发给 ${friend.handle}`} aria-label={`私聊 ${friend.handle}`} onChange={(e) => setText(e.target.value)} />
+        <input className="input" value={text} placeholder={`发给 ${friendName}`} aria-label={`私聊 ${friendName}`} onChange={(e) => setText(e.target.value)} />
         <button className="btn btn--small" type="submit" disabled={sending || !text.trim()}>
           发送
         </button>
@@ -390,7 +395,7 @@ function ChatLines({ state, onOpen }: { state: ClientState; onOpen: (handle: str
         {lines.map((l) => (
           <li key={l.messageId} className={l.playerId === state.handle ? "is-me" : undefined} title={clock(l.sentAtUtc)}>
             <button className="lobbychat__who" onClick={() => onOpen(l.playerId)}>
-              {l.playerId}
+              <Name handle={l.playerId} />
             </button>
             {l.text}
           </li>
@@ -446,6 +451,7 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
   const [left] = useState(() => Math.max(0, invite.deadline - Date.now()));
   const [answering, setAnswering] = useState(false);
   const id = `invite-${invite.inviteId}`;
+  const from = useNameOf()(invite.from);
   const answer = (accept: boolean) => {
     setAnswering(true);
     void client.respondInvite(invite.inviteId, accept);
@@ -471,9 +477,11 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
   }, []);
   return (
     <div className="invite" role="alertdialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-rules`}>
-      <Avatar cardNo={sender?.avatarCardNo} name={invite.from} size={44} />
+      <Avatar cardNo={sender?.avatarCardNo} name={from} size={44} />
       <div className="invite__text">
-        <strong id={`${id}-title`}>{rematch ? `${invite.from} 想再来一场` : `${invite.from} 邀请你对战`}</strong>
+        <strong id={`${id}-title`} title={from === invite.from ? undefined : invite.from}>
+          {rematch ? `${from} 想再来一场` : `${from} 邀请你对战`}
+        </strong>
         <span id={`${id}-rules`}>
           {rules}
           <span className="invite__seconds">剩 {seconds} 秒</span>
