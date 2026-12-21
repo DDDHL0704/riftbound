@@ -1488,21 +1488,21 @@ public sealed partial class GameHub(
         PublicMatchDto match;
         try
         {
-            MatchSessionOptions? roomOptions = normalizedOptions.Format == MatchFormats.Sealed
+            var roomOptions = normalizedOptions.Format == MatchFormats.Sealed
                 ? MatchSessionOptions.ForSealed(normalizedOptions.SetCode, normalizedOptions.Packs,
                     normalizedOptions.BestOf, normalizedOptions.TwoPlayerDraft) with
-                    { RewindAllowed = true, SealedPoolOverridesByPlayer = poolOverrides }
+                    { SealedPoolOverridesByPlayer = poolOverrides }
                 : normalizedOptions.BestOf == 3
-                    ? MatchSessionOptions.ForConstructedSeries(normalizedOptions.OpeningRule) with { RewindAllowed = true }
-                    : normalizedOptions.OpeningRule != OpeningRules.Standard
-                        ? MatchSessionOptions.ForOpeningRule(normalizedOptions.OpeningRule) with { RewindAllowed = true }
-                        : null;
-            if (normalizedOptions.Practice)
-                roomOptions = (roomOptions ?? MatchSessionOptions.ForOpeningRule(OpeningRules.Standard)) with
-                {
-                    Mode = MatchModes.Practice,
-                    RewindAllowed = true
-                };
+                    ? MatchSessionOptions.ForConstructedSeries(normalizedOptions.OpeningRule)
+                    : normalizedOptions.Practice || normalizedOptions.OpeningRule != OpeningRules.Standard
+                        ? MatchSessionOptions.ForOpeningRule(normalizedOptions.OpeningRule)
+                        : sessions.PlayerRoomDefaults;
+            roomOptions = roomOptions with
+            {
+                Mode = normalizedOptions.Practice ? MatchModes.Practice : roomOptions.Mode,
+                RewindAllowed = true,
+                AllowSpectators = normalizedOptions.AllowSpectators
+            };
             (session, playerSession, match) = await SwitchRoomAsync(roomId, normalizedPlayerId, async leavePreviousRooms =>
             {
                 // A draft can fail its shared-pool check while seating the host. Keep the old room until then.
@@ -1512,10 +1512,7 @@ public sealed partial class GameHub(
                 var (destination, seat) = await sessions.CreatePlayerRoomAsync(
                     roomId, normalizedPlayerId, roomOptions, Context.ConnectionAborted);
                 if (normalizedOptions.TwoPlayerDraft) await leavePreviousRooms(destination);
-                var listing = normalizedOptions.Format == MatchFormats.Sealed || normalizedOptions.OpeningRule != OpeningRules.Standard
-                    || normalizedOptions.BestOf == 3 || normalizedOptions.Practice
-                    ? await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions, Context.ConnectionAborted)
-                    : await publicMatches.CreateAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
+                var listing = await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions, Context.ConnectionAborted);
                 await ApplyRoomEntryAsync(normalizedPlayerId, destination);
                 return (destination, seat, listing);
             });

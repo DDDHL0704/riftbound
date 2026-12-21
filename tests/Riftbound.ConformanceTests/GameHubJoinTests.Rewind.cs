@@ -14,7 +14,7 @@ public sealed partial class GameHubJoinTests
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var alice = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice", registry, authenticatedHandle: "alice");
         var bob = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "bob", registry, authenticatedHandle: "bob");
-        await registry.GetOrCreatePlayerRoomAsync(room, default);
+        await registry.GetOrCreateAsync(room, registry.PlayerRoomDefaults with { AllowSpectators = false }, default);
         await alice.JoinRoom(room, "alice");
         await bob.JoinRoom(room, "bob");
         Assert.True((await alice.Ready(room, "alice", "ready")).Accepted);
@@ -35,6 +35,7 @@ public sealed partial class GameHubJoinTests
         var answerHub = CreateHub(bobClients, new RecordingGroupManager(), "bob", registry, authenticatedHandle: "bob");
         var agreed = await answerHub.SubmitIntent(room, "bob", "accept", accept);
         Assert.True(agreed.Accepted, agreed.Message);
+        Assert.False(session.AllowSpectators);
         Assert.Equal(session.SnapshotFor("alice").Tick, agreed.ServerTick);
         Assert.Contains(EventsFor(bobClients), item => item.Kind == "MATCH_REWOUND");
         var count = bobClients.GroupClient.Snapshots.Count;

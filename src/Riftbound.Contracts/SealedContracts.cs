@@ -16,7 +16,8 @@ public sealed record CreatePublicMatchOptionsDto(
     string OpeningRule = OpeningRules.Standard,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReuseSealedPoolsFromRoomId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Practice = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false,
+    bool AllowSpectators = true);
 
 public sealed record SealedPackChoiceDto(string SetCode, int Count);
 

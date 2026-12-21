@@ -76,7 +76,8 @@ public sealed record ChatReceiptDto(bool Accepted, string? MessageId, string? Er
 public sealed record PresenceDto(string Handle, string Status);
 public sealed record OnlinePlayerDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating);
 public sealed record OnlinePlayersDto(IReadOnlyList<OnlinePlayerDto> Players, int Count, string? ErrorCode = null);
-public sealed record InviteOptionsDto(string OpeningRule = OpeningRules.Standard, int BestOf = 1);
+public sealed record InviteOptionsDto(string OpeningRule = OpeningRules.Standard, int BestOf = 1,
+    bool AllowSpectators = true);
 public sealed record RematchDto(string RoomId, string Format,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SetCode,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SealedPackChoiceDto>? Packs,
@@ -260,6 +261,7 @@ public sealed record MatchmakingStatusDto(
 
 public sealed record RoomPreviewDto(string RoomId, string RoomType, int OpenSeats)
 {
+    public bool AllowSpectators { get; init; } = true;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DraftPackCount { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -281,6 +283,7 @@ public sealed record PublicMatchDto(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mode { get; init; }
+    public bool AllowSpectators { get; init; } = true;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DraftPackCount { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
