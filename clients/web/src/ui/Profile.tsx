@@ -5,6 +5,8 @@ import { cardInfo, cardName, useCards } from "../game/cards";
 import { avatarChoices, form, tierClass } from "../game/profile";
 import type { Ladder, PlayerLegend, PlayerMatch, PlayerProfile } from "../game/types";
 import { MatchHistory } from "./MatchHistory";
+import { Name, noteNames, useDisplayName } from "./Name";
+import { sameName } from "../game/names";
 import { RatingChart } from "./RatingChart";
 
 export { tierClass };
@@ -46,7 +48,13 @@ export function useLobbyRecords(server: string, handle: string, version: number)
     let alive = true;
     // Each read fills its own part as soon as it arrives; a slow ladder does not hold up the record (P1-11).
     const fill = <T,>(read: Promise<T>, set: (value: T) => void) => void read.then((value) => alive && set(value)).catch(() => undefined);
-    fill(get<PlayerProfile>(server, `/players/${who}`), setProfile);
+    fill(
+      get<PlayerProfile>(server, `/players/${who}`).then((p) => {
+        noteNames([p]);
+        return p;
+      }),
+      setProfile,
+    );
     fill(get<PlayerMatch[]>(server, `/players/${who}/matches?limit=8`), setMatches);
     fill(get<Ladder>(server, `/ladder?limit=50&me=${who}`), setLadder);
     return () => {
@@ -64,7 +72,7 @@ export function MatchRow({ m }: { m: PlayerMatch }) {
     <li className="match">
       <span className={m.won ? "records__win" : "records__loss"}>{m.won ? "胜" : "负"}</span>
       <span className="match__who">
-        <span className="records__opp">{m.mode === "practice" ? "电脑" : (m.opponent ?? "—")}</span>
+        <span className="records__opp">{m.mode === "practice" ? "电脑" : m.opponent ? <Name handle={m.opponent} /> : "—"}</span>
         {legends && <small className="muted">{legends}</small>}
       </span>
       <span className="match__end">
@@ -129,7 +137,13 @@ export function ProfileSheet({
     const who = encodeURIComponent(handle);
     let alive = true;
     // Every part shows as soon as it arrives (P1-11); the extras just stay away when their read fails.
-    get<PlayerProfile>(server, `/players/${who}`).then((p) => alive && setProfile(p), () => alive && setFailed(true));
+    get<PlayerProfile>(server, `/players/${who}`).then(
+      (p) => {
+        noteNames([p]);
+        if (alive) setProfile(p);
+      },
+      () => alive && setFailed(true),
+    );
     get<PlayerMatch[]>(server, `/players/${who}/matches?limit=20`).then((m) => alive && setMatches(m), () => alive && setMatches("failed"));
     get<PlayerLegend[]>(server, `/players/${who}/legends`).then((l) => alive && setLegends(l.filter((x) => x.legendCardNo)), () => undefined);
     publishedBy(server, handle).then((d) => alive && setDecks(d), () => undefined);
@@ -153,21 +167,24 @@ export function ProfileSheet({
   const sheet = useRef<HTMLDivElement>(null);
   useDialogFocus(sheet);
   const art = cardInfo(profile?.avatarCardNo)?.image;
+  // The nickname leads; the handle, which logins and friend requests use, shows under it when it differs.
+  const name = useDisplayName(handle);
 
   return (
-    <div ref={sheet} className="profile" role="dialog" aria-modal aria-label={`${handle} 的资料`} onClick={onClose}>
+    <div ref={sheet} className="profile" role="dialog" aria-modal aria-label={`${name} 的资料`} onClick={onClose}>
       <div className="profile__box" onClick={(e) => e.stopPropagation()}>
         <header className="profile__head">
           {art && <img className="profile__backdrop" src={art} alt="" aria-hidden decoding="async" />}
           {own ? (
             <button className="profile__face" aria-label="换头像" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-              <Avatar cardNo={profile?.avatarCardNo} name={handle} size={88} />
+              <Avatar cardNo={profile?.avatarCardNo} name={name} size={88} />
             </button>
           ) : (
-            <Avatar cardNo={profile?.avatarCardNo} name={handle} size={88} />
+            <Avatar cardNo={profile?.avatarCardNo} name={name} size={88} />
           )}
           <div className="profile__who">
-            <h2>{handle}</h2>
+            <h2>{name}</h2>
+            {!sameName(name, handle) && <span className="profile__handle">{handle}</span>}
             {profile && (
               <p>
                 <span className={tierClass(profile.tier)}>{profile.tier}</span>

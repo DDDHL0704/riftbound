@@ -5,6 +5,7 @@ import { pickMatches, type HistoryMode as Mode, type HistoryResult as Result } f
 import type { PlayerMatch } from "../game/types";
 import { Seg } from "./Pickers";
 import { Avatar, MODE_NAME, signed } from "./Profile";
+import { Name } from "./Name";
 
 type Page = { items: PlayerMatch[]; nextCursor: string | null; total: number | null };
 
@@ -137,7 +138,7 @@ function HistoryRow({ m, own }: { m: PlayerMatch; own: boolean }) {
       <span className={`history__result ${m.voided ? "muted" : m.won ? "records__win" : "records__loss"}`}>{outcome}</span>
       <span className="history__when muted">{date(m.finishedAtUtc)}</span>
       <span className="history__mode">{MODE_NAME[m.mode ?? ""] ?? "早期对局"}</span>
-      <span className="history__opp">{m.mode === "practice" ? "电脑" : (m.opponent ?? "—")}</span>
+      <span className="history__opp">{m.mode === "practice" ? "电脑" : m.opponent ? <Name handle={m.opponent} /> : "—"}</span>
       <span className="history__legends">
         <Legend cardNo={m.myLegendCardNo} />
         <span className="muted">对</span>

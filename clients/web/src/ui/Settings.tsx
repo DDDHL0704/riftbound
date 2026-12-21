@@ -7,6 +7,8 @@ import { usePrivacy, type Privacy } from "../net/privacy";
 import { PasswordForm } from "./Account";
 import { Seg } from "./Pickers";
 import { Avatar, AvatarPicker } from "./Profile";
+import { NAME_MAX, nameLength, sameName } from "../game/names";
+import { noteNames, useDisplayName } from "./Name";
 import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
 import { useShortcutLayer } from "./table/shortcuts";
 import { TableLook } from "./TableLook";
@@ -46,6 +48,11 @@ export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardN
   const [avatar, setAvatar] = useState(avatarCardNo);
   const [picking, setPicking] = useState(false);
   const [password, setPassword] = useState(false);
+  const shownName = useDisplayName(handle);
+  // The nickname being typed, or null while it only shows.
+  const [naming, setNaming] = useState<string | null>(null);
+  const [nameError, setNameError] = useState("");
+  const [savingName, setSavingName] = useState(false);
   const privacy = usePrivacy(handle);
   const [privacyFailed, setPrivacyFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -57,13 +64,25 @@ export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardN
   const panel = useRef<HTMLDivElement>(null);
   useDialogFocus(panel);
   // Esc folds an open avatar list or password form first, then closes the page.
-  useShortcutLayer(true, () => (picking ? setPicking(false) : password ? setPassword(false) : onClose()));
+  useShortcutLayer(true, () => (naming != null ? setNaming(null) : picking ? setPicking(false) : password ? setPassword(false) : onClose()));
 
   // One change at a time; the switch moves when the server has saved it.
   const changePrivacy = async (change: Partial<Privacy>) => {
     setSaving(true);
     await client.setPrivacy(change);
     setSaving(false);
+  };
+
+  const length = naming == null ? 0 : nameLength(naming);
+  const saveName = async () => {
+    if (naming == null || length < 1 || length > NAME_MAX) return;
+    setSavingName(true);
+    const saved = await client.setDisplayName(naming);
+    setSavingName(false);
+    if ("error" in saved) return setNameError(saved.error);
+    noteNames([{ handle, displayName: saved.displayName }]);
+    setNaming(null);
+    onChanged();
   };
 
   const choose = async (cardNo: string | null) => {
@@ -180,15 +199,59 @@ export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardN
 
             <section className="prefs__group prefs__group--account">
               <h3>账号</h3>
-              <div className="prefs__row">
-                <span>昵称</span>
-                <span className="prefs__value">
-                  <b>{handle}</b>
-                  <button className="btn btn--ghost btn--small" disabled title="服务器还不能改昵称">
-                    修改
+              {naming == null ? (
+                <div className="prefs__row">
+                  <span>昵称</span>
+                  <span className="prefs__value">
+                    <b>{shownName}</b>
+                    <button
+                      className="btn btn--ghost btn--small"
+                      onClick={() => {
+                        setNaming(shownName);
+                        setNameError("");
+                      }}
+                    >
+                      修改
+                    </button>
+                  </span>
+                </div>
+              ) : (
+                <form
+                  className="prefs__name"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void saveName();
+                  }}
+                >
+                  <span>昵称</span>
+                  <input
+                    className="input"
+                    aria-label="新昵称"
+                    autoFocus
+                    value={naming}
+                    onChange={(e) => {
+                      setNaming(e.target.value);
+                      setNameError("");
+                    }}
+                  />
+                  <span className={`prefs__count${length > NAME_MAX ? " is-over" : ""}`}>
+                    {length}/{NAME_MAX}
+                  </span>
+                  <button className="btn btn--primary btn--small" disabled={savingName || length < 1 || length > NAME_MAX || naming.trim() === shownName}>
+                    保存
                   </button>
-                </span>
-              </div>
+                  <button type="button" className="btn btn--ghost btn--small" onClick={() => setNaming(null)}>
+                    取消
+                  </button>
+                  {nameError && <p className="prefs__name-error">{nameError}</p>}
+                </form>
+              )}
+              {!sameName(shownName, handle) && (
+                <div className="prefs__row">
+                  <span>登录名</span>
+                  <span className="prefs__value muted">{handle}</span>
+                </div>
+              )}
               <div className="prefs__row">
                 <span>头像卡图</span>
                 <span className="prefs__value">
