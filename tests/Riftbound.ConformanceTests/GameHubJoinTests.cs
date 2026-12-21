@@ -18254,6 +18254,10 @@ public sealed partial class GameHubJoinTests
 
         public List<WsServerMessage> MatchmakingMessages { get; } = [];
         public List<KickedDto> KickedMessages { get; } = [];
+        public List<SpectatorCountDto> SpectatorCounts { get; } = [];
+        public List<SpectatorEndedDto> SpectatorEnds { get; } = [];
+        public Task SpectatorCountChanged(SpectatorCountDto message) { SpectatorCounts.Add(message); return Task.CompletedTask; }
+        public Task SpectatorEnded(SpectatorEndedDto message) { SpectatorEnds.Add(message); return Task.CompletedTask; }
         public List<RoomClosedDto> RoomClosedMessages { get; } = [];
 
         public Task Kicked(KickedDto message) { KickedMessages.Add(message); return Task.CompletedTask; }
@@ -18351,7 +18355,8 @@ public sealed partial class GameHubJoinTests
     internal sealed class RecordingHubClients(Func<string, IGameClient>? routeGroup = null,
         Func<IReadOnlyList<string>, IGameClient>? routeGroups = null,
         Func<WsServerMessage, Task>? forwardMatchmaking = null,
-        Func<IReadOnlyList<string>, IGameClient>? routeConnections = null) : IHubCallerClients<IGameClient>
+        Func<IReadOnlyList<string>, IGameClient>? routeConnections = null,
+        Func<string, IGameClient>? routeClient = null) : IHubCallerClients<IGameClient>
     {
         public RecordingGameClient CallerClient { get; } = new(forwardMatchmaking: forwardMatchmaking);
 
@@ -18367,7 +18372,7 @@ public sealed partial class GameHubJoinTests
 
         public IGameClient AllExcept(IReadOnlyList<string> excludedConnectionIds) => GroupClient;
 
-        public IGameClient Client(string connectionId) => GroupClient;
+        public IGameClient Client(string connectionId) => routeClient?.Invoke(connectionId) ?? GroupClient;
 
         public IGameClient Clients(IReadOnlyList<string> connectionIds) => routeConnections?.Invoke(connectionIds) ?? GroupClient;
 

@@ -96,6 +96,7 @@ public sealed partial class GameHub
         }
         if (removed)
         {
+            if (spectators is not null) await spectators.FriendshipRemovedAsync(owner, target);
             logger?.LogInformation("Friendship removed {PlayerId} {FriendHandle}", owner, target);
             await Clients.Group(SocialLobby.AccountGroup(owner)).FriendRemoved(new(target));
             await Clients.Group(SocialLobby.AccountGroup(target)).FriendRemoved(new(owner));

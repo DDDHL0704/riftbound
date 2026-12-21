@@ -1,0 +1,257 @@
+using System.Data.Common;
+using System.Runtime.CompilerServices;
+using Microsoft.AspNetCore.SignalR;
+using Riftbound.Contracts;
+using Riftbound.Engine;
+
+namespace Riftbound.Api.Hubs;
+
+// Internal only. Never serialize the session, account, or transport binding into a receipt.
+internal sealed class SpectatorWatch(string connectionId, string viewer, MatchSession room)
+{
+    internal string Id { get; } = Guid.NewGuid().ToString("N");
+    internal string ConnectionId => connectionId;
+    internal string Viewer => viewer;
+    internal MatchSession Room => room;
+}
+
+public sealed class SpectatorSubscriptions(
+    IMatchSessionRegistry sessions, PlayerConnections connections, IPlayerIdentityStore identities, ISocialStore social,
+    IHubContext<GameHub, IGameClient> hub, ILogger<SpectatorSubscriptions> logger)
+{
+    private readonly object gate = new();
+    private readonly Dictionary<string, SpectatorWatch> byConnection = new(StringComparer.Ordinal);
+    // Zero is also a revision. Retain it across an empty room, without pinning evicted sessions.
+    private readonly ConditionalWeakTable<IMatchSession, Audience> audiences = new();
+    private sealed class Audience
+    {
+        public readonly Dictionary<string, int> Tabs = new(StringComparer.Ordinal);
+        public long Revision;
+    }
+
+    // Serialize a friend's permission read + registration with post-commit rechecks for either
+    // player. These locks are private to spectators, never the ones used to resolve commands.
+    private readonly KeyedOperations permissions = new(PlayerIdentityService.NormalizeHandle);
+
+    internal bool IsWatching(string connectionId)
+    {
+        lock (gate) return byConnection.ContainsKey(connectionId);
+    }
+
+    internal SpectatorCountDto Count(IMatchSession room)
+    {
+        lock (gate)
+            return audiences.TryGetValue(room, out var audience)
+                ? new(room.RoomId, audience.Tabs.Count, audience.Revision) : new(room.RoomId, 0, 0);
+    }
+
+    internal async Task<SpectatorWatch> JoinAsync(string connectionId, string viewer, string roomId, string? password,
+        CancellationToken token)
+    {
+        // FindAsync only looks at live sessions. Watching must never load a save or claim a seat.
+        if (await sessions.FindAsync(RoomIdentifiers.Normalize(roomId), token) is not MatchSession room)
+            throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
+        RequireEligible(room, viewer);
+        if (room.HasPassword)
+            await sessions.VerifySpectatorPasswordAsync(room, viewer, password, token);
+        return await AdmitAsync(connectionId, viewer, room, null, token);
+    }
+
+    internal async Task<SpectatorWatch> SyncAsync(string connectionId, string viewer, string watchId, CancellationToken token)
+    {
+        SpectatorWatch watch;
+        lock (gate)
+        {
+            if (!byConnection.TryGetValue(connectionId, out var current) || current.Id != watchId || current.Viewer != viewer)
+                throw NotJoined();
+            watch = current;
+        }
+        // Only this existing subscription to the same live session has already passed its password check.
+        try { return await AdmitAsync(connectionId, viewer, watch.Room, watch, token); }
+        catch (MatchSessionException)
+        {
+            Remove(connectionId, watchId, "revoked");
+            throw;
+        }
+    }
+
+    private async Task<SpectatorWatch> AdmitAsync(string connectionId, string viewer, MatchSession room,
+        SpectatorWatch? expected, CancellationToken token)
+    {
+        var players = room.Players.ToArray();
+        using var permission = IsMatchmade(room) ? await permissions.BeginAsync(token, players) : null;
+        if (permission is not null)
+        {
+            try
+            {
+                if (!BothAllow(players, await identities.ReadPrivacyAsync(players, token))
+                    || !await IsFriendAsync(viewer, players, token)) throw Disabled();
+            }
+            catch (Exception ex) when (ex is DbException or TimeoutException)
+            {
+                logger.LogWarning("Spectator access unavailable in room {RoomId} ({ErrorType})", room.RoomId, ex.GetType().Name);
+                throw new MatchSessionException(ErrorCodes.ServerBusy, "暂时无法确认观战权限。");
+            }
+        }
+
+        var changes = new Changes();
+        SpectatorWatch watch;
+        // Use the same viewer lock as seat entry and sign-out only for the final role change.
+        using (await sessions.AccountOperations.BeginAsync(token, viewer))
+        lock (gate)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!connections.IsLobbyConnection(connectionId, viewer)) throw NotJoined();
+            RequireEligible(room, viewer);
+            byConnection.TryGetValue(connectionId, out var previous);
+            if (expected is not null && previous != expected) throw NotJoined();
+            if (previous?.Room == room && previous.Viewer == viewer) return previous;
+            if (previous is not null) Detach(previous, "replaced", changes);
+
+            watch = new(connectionId, viewer, room);
+            byConnection.Add(connectionId, watch);
+            var audience = audiences.GetOrCreateValue(room);
+            var tabs = audience.Tabs.GetValueOrDefault(viewer);
+            audience.Tabs[viewer] = tabs + 1;
+            if (tabs == 0) changes.CountChanged(room, audience);
+        }
+        Publish(changes);
+        return watch;
+    }
+
+    private static void RequireEligible(MatchSession room, string viewer)
+    {
+        if (room.Mode is not (MatchModes.Friend or MatchModes.Sealed or MatchModes.Quick or MatchModes.Ranked))
+            throw new MatchSessionException(ErrorCodes.SpectatingUnsupported, "该模式暂不支持观战。");
+        if (room.Status == MatchStatuses.Finished)
+            throw new MatchSessionException(ErrorCodes.MatchFinished, "对局已结束。");
+        if (!room.IsUnfinished) throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
+        var players = room.Players;
+        if (players.Contains(viewer)) throw new MatchSessionException(ErrorCodes.PlayerInMatch, "请回到自己的席位。");
+        if (players.Count != 2 || !room.HasStartedGame)
+            throw new MatchSessionException(ErrorCodes.MatchNotStarted, "对局尚未开始。");
+        if (!IsMatchmade(room) && !room.AllowSpectators) throw Disabled();
+    }
+
+    private static bool IsMatchmade(MatchSession room) => room.Mode is MatchModes.Quick or MatchModes.Ranked;
+    private static MatchSessionException Disabled() => new(ErrorCodes.SpectatingDisabled, "当前不能观战。");
+    private static MatchSessionException NotJoined() => new(ErrorCodes.SpectatorNotJoined, "请重新进入观战。");
+
+    private static bool BothAllow(IReadOnlyList<string> players, IReadOnlyDictionary<string, PlayerPrivacyDto> settings) =>
+        players.Count == 2 && players.All(player => settings.GetValueOrDefault(player)?.FriendsMaySpectate == true);
+
+    private async Task<bool> IsFriendAsync(string viewer, IReadOnlyList<string> players, CancellationToken token) =>
+        await social.AreFriendsAsync(viewer, players[0], token) || await social.AreFriendsAsync(viewer, players[1], token);
+
+    internal Task RecheckFriendSpectatorsAsync(string player) => RecheckAsync(player, null);
+
+    internal Task FriendshipRemovedAsync(string first, string second) => RecheckAsync(first, second);
+
+    private async Task RecheckAsync(string first, string? second)
+    {
+        using var permission = await permissions.BeginAsync(default, second is null ? [first] : [first, second]);
+        SpectatorWatch[] affected;
+        lock (gate)
+            affected = byConnection.Values.Where(w => IsMatchmade(w.Room) &&
+                (second is null ? w.Room.Players.Contains(first)
+                    : w.Viewer == second && w.Room.Players.Contains(first)
+                        || w.Viewer == first && w.Room.Players.Contains(second))).ToArray();
+        if (affected.Length == 0) return;
+
+        // Setting changes affect the whole table. On a deletion the viewer may still be a
+        // friend of the other player. Check that relation only once across all of their tabs.
+        var revoked = new List<SpectatorWatch>();
+        try
+        {
+            var players = affected.SelectMany(w => w.Room.Players).Distinct().ToArray();
+            var settings = await identities.ReadPrivacyAsync(players, default);
+            foreach (var group in affected.GroupBy(w => w.Room))
+            {
+                var seats = group.Key.Players;
+                if (!BothAllow(seats, settings)
+                    || second is not null && !await IsFriendAsync(group.First().Viewer, seats, default))
+                    revoked.AddRange(group);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Spectator permission recheck failed ({ErrorType}), revoking affected subscriptions",
+                ex.GetType().Name);
+            revoked = [.. affected];
+        }
+        var changes = new Changes();
+        lock (gate)
+            foreach (var watch in revoked)
+                if (byConnection.GetValueOrDefault(watch.ConnectionId) == watch)
+                    Detach(watch, "revoked", changes);
+        Publish(changes);
+    }
+
+    internal void Leave(string connectionId, string watchId) => Remove(connectionId, watchId, null);
+    internal void Disconnect(string connectionId, bool revoked = false) => Remove(connectionId, null, revoked ? "revoked" : null);
+
+    private void Remove(string connectionId, string? watchId, string? reason)
+    {
+        Changes changes;
+        lock (gate)
+        {
+            if (!byConnection.TryGetValue(connectionId, out var watch) || watchId is not null && watch.Id != watchId) return;
+            changes = new();
+            Detach(watch, reason, changes);
+        }
+        Publish(changes);
+    }
+
+    internal void EndRoom(string roomId, string reason)
+    {
+        var changes = new Changes();
+        lock (gate)
+        {
+            foreach (var watch in byConnection.Values.Where(w => w.Room.RoomId == roomId).ToArray())
+                Detach(watch, reason, changes);
+        }
+        Publish(changes);
+    }
+
+    private void Detach(SpectatorWatch watch, string? reason, Changes changes)
+    {
+        byConnection.Remove(watch.ConnectionId);
+        var audience = audiences.GetOrCreateValue(watch.Room);
+        if (--audience.Tabs[watch.Viewer] == 0)
+        {
+            audience.Tabs.Remove(watch.Viewer);
+            changes.CountChanged(watch.Room, audience);
+        }
+        if (reason is not null) changes.Ended.Add((watch, reason));
+    }
+
+    private sealed class Changes
+    {
+        public readonly Dictionary<MatchSession, SpectatorCountDto> Counts = [];
+        public readonly List<(SpectatorWatch Watch, string Reason)> Ended = [];
+
+        public void CountChanged(MatchSession room, Audience audience) =>
+            Counts[room] = new(room.RoomId, audience.Tabs.Count, ++audience.Revision);
+    }
+
+    // Remove access synchronously. Delivery runs outside the lock and a slow connection
+    // cannot hold up a command, account revocation or a room close.
+    private void Publish(Changes changes)
+    {
+        foreach (var (room, count) in changes.Counts)
+            _ = NotifyAsync(room.RoomId, () => hub.Clients.Groups(
+                room.Players.Select(p => GameHub.PlayerGroup(room.RoomId, p)).ToArray()).SpectatorCountChanged(count));
+        foreach (var (watch, reason) in changes.Ended)
+            _ = NotifyAsync(watch.Room.RoomId, () => hub.Clients.Client(watch.ConnectionId)
+                .SpectatorEnded(new(watch.Room.RoomId, watch.Id, reason)));
+    }
+
+    private async Task NotifyAsync(string roomId, Func<Task> send)
+    {
+        try { await send(); }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Could not send spectator notification in room {RoomId} ({ErrorType})", roomId, ex.GetType().Name);
+        }
+    }
+}
