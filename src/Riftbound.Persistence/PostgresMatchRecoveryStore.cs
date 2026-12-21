@@ -141,7 +141,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                         inputErrors, cancellationToken).ConfigureAwait(false)
                     : [],
                 authoritativeState,
-                commands.LastOrDefault(command => command.Accepted)?.Clock);
+                commands.LastOrDefault(command => command.Accepted && command.CommandType != CommandTypes.SetStopAtEveryWindow)?.Clock);
         var validationErrors = MatchRecoveryValidator.Validate(
             metadata.RoomId,
             metadata.LastEventSequence,

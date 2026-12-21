@@ -53,6 +53,7 @@ export type LogEntry = {
 /** A line someone in the room typed; it flies across the table once and stays in the log. */
 export type ChatLine = { id: string; playerId: string; text: string };
 type ChatMessage = { messageId: string; playerId: string; text: string };
+export type RoomPreview = { roomId: string; roomType: "constructed" | "sealed" | "tournament"; openSeats: number };
 type ChatReceipt = { accepted: boolean; messageId?: string | null; errorCode?: string | null; errorMessage?: string | null };
 
 /** A player marked a public card, battlefield or chain item (`targetId`) for everyone at the table. */
@@ -62,7 +63,10 @@ type PingReceipt = { accepted: boolean; pingId?: string | null; errorCode?: stri
 
 export type EventBatch = { seq: number; events: GameEvent[] };
 
-/** A signed-in player and where they are (#1083): LOBBY can be invited; MATCHMAKING and IN_MATCH are busy. */
+/**
+ * A signed-in player and where they are (#1083): LOBBY can be invited; WAITING sits alone in an open constructed or
+ * sealed room (#1230); MATCHMAKING and IN_MATCH, which counts a seated room still setting up, are busy.
+ */
 export type OnlinePlayer = { handle: string; status: string; avatarCardNo?: string | null; tier: string; rating: number };
 /** A line of the lobby's shared chat. */
 export type LobbyChatLine = { messageId: string; playerId: string; text: string; sentAtUtc: string };
@@ -72,7 +76,7 @@ export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number };
 /** The invitation this tab sent and is waiting on. */
 export type OutgoingInvite = { inviteId: string; to: string; deadline: number };
-/** A friend (#1091): where they are now (LOBBY, MATCHMAKING, IN_MATCH or OFFLINE) and how many of their messages are unread. */
+/** A friend (#1091): where they are now (as an online player's status, or OFFLINE) and how many of their messages are unread. */
 export type Friend = { handle: string; status: string; avatarCardNo?: string | null; tier: string; rating: number; unread: number };
 /** Who asked this player to be friends, and whom this player asked; neither has answered yet. */
 export type FriendRequests = { incoming: string[]; outgoing: string[] };
@@ -730,6 +734,20 @@ export class GameClient {
     this.set({ phase: "offline", connectionNote: banned ?? why[status] ?? `登录没有成功（${status || "未知原因"}）` });
     await this.connection?.stop();
     return false;
+  }
+
+  /**
+   * What a room number opens, before joining it: its type and free seats (#1225). Null when there is no such room
+   * or the server refused; the server's Error message says why and shows as a toast.
+   */
+  async previewRoom(roomId: string) {
+    try {
+      return (await this.connection?.invoke<RoomPreview | null>("PreviewRoom", roomId)) ?? null;
+    } catch (error) {
+      const wait = rateLimitWait(error);
+      this.toast(wait !== null ? tooFast(wait) : "没能查到这个房间，请稍后再试。");
+      return null;
+    }
   }
 
   async joinRoom(roomId: string) {

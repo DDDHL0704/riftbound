@@ -157,6 +157,7 @@ public static class CommandTypes
 {
     public const string Ready = "READY";
     public const string Unready = "UNREADY";
+    public const string SetStopAtEveryWindow = "SET_STOP_AT_EVERY_WINDOW";
     public const string SubmitDeck = "SUBMIT_DECK";
     public const string ChoosePlayOrder = "CHOOSE_PLAY_ORDER";
     public const string ChooseSeriesBattlefield = "CHOOSE_SERIES_BATTLEFIELD";
@@ -331,6 +332,11 @@ public sealed record ReadyCommand() : GameCommand("READY");
 
 public sealed record UnreadyCommand() : GameCommand(CommandTypes.Unready);
 
+public sealed record SetStopAtEveryWindowCommand(bool Enabled) : GameCommand(CommandTypes.SetStopAtEveryWindow);
+
+public sealed record StopAtEveryWindowReceiptDto(
+    bool Accepted, string ClientIntentId, bool? StopAtEveryWindow, string? ErrorCode, string? Message);
+
 public sealed record ChoosePlayOrderCommand(bool GoFirst) : GameCommand(CommandTypes.ChoosePlayOrder);
 
 public sealed record ChooseSeriesBattlefieldCommand(string CardNo) : GameCommand(CommandTypes.ChooseSeriesBattlefield);
@@ -487,7 +493,12 @@ public sealed record UnsupportedCommand(string RawCmdType, JsonElement? Payload 
 public sealed record PlayerIntent(
     string IntentId,
     string PlayerId,
-    string CommandType);
+    string CommandType)
+{
+    // Server input captured with a declaration, including when a rule choice resumes it.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? StopAtEveryWindowSeats { get; init; }
+}
 
 public sealed record GameEventObjectRef(
     string ObjectId,
@@ -831,6 +842,9 @@ public sealed record ActionPromptDto(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RewindCandidateDto>? RewindCandidates { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StopAtEveryWindow { get; init; }
 }
 
 public sealed record ActionPromptInspectionDto(

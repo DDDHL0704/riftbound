@@ -13,6 +13,9 @@ internal static class RewindRecoveryHistory
     internal static (long TickOffset, IReadOnlyList<RecoveredCommand> Commands, IReadOnlyList<RecoveredEvent> Events)
         RetainedBranch(IReadOnlyList<RecoveredCommand> commands, IReadOnlyList<RecoveredEvent> events, List<string> errors)
     {
+        // Preferences belong to the seat across branches. Only the full command replay needs them.
+        if (commands.Any(c => c.CommandType == CommandTypes.SetStopAtEveryWindow))
+            commands = commands.Where(c => c.CommandType != CommandTypes.SetStopAtEveryWindow).ToArray();
         if (!commands.Any(command => command.Accepted && MatchSession.IsRewindCommandType(command.CommandType)))
             return (0, commands, events);
 
