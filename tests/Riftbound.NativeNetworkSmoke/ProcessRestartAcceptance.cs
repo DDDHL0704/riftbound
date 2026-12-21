@@ -535,6 +535,8 @@ internal static class SealedSeriesNetworkAcceptance
                         var history = await History();
                         Check(history.Length == 1 && history[0].Won && history[0].Mode == "sealed"
                             && history[0].Opponent == peers[1].Actor && history[0].RatingDelta is null
+                            && history[0].MyGameWins == (bestOf == 3 ? 2 : (int?)null)
+                            && history[0].OpponentGameWins == (bestOf == 3 ? 0 : (int?)null)
                             && Series().GetProperty("wins").GetProperty(peers[0].Actor).GetInt32() == (bestOf == 1 ? 1 : 2)
                             && Series().GetProperty("wins").GetProperty(peers[1].Actor).GetInt32() == 0,
                             "The real public history must contain one series result with game wins.");
