@@ -133,6 +133,7 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         try
         {
             return matches.Values
+                .Where(match => !match.Options.Practice && match.Options.ReuseSealedPoolsFromRoomId is null)
                 .Where(match => connections is null || connections.IsInRoom(match.HostPlayerId, match.RoomId))
                 .OrderBy(match => match.CreatedAt)
                 .ThenBy(match => match.RoomId, StringComparer.Ordinal)
