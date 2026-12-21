@@ -112,6 +112,9 @@ public sealed record PingMessageDto(string PingId, string PlayerId, string Targe
 
 public sealed record PingReceiptDto(bool Accepted, string? PingId, string? ErrorCode, string? ErrorMessage);
 
+public sealed record SpectatorCountDto(string RoomId, int Count, long Revision);
+public sealed record SpectatorEndedDto(string RoomId, string WatchId, string Reason);
+
 public static class ErrorCodes
 {
     public const string PlayerIdRequired = "PLAYER_ID_REQUIRED";
@@ -170,6 +173,10 @@ public static class ErrorCodes
     public const string RateLimited = "RATE_LIMITED";
     public const string ServerBusy = "SERVER_BUSY";
     public const string PlayerInMatch = "PLAYER_IN_MATCH";
+    public const string SpectatingDisabled = "SPECTATING_DISABLED";
+    public const string SpectatingUnsupported = "SPECTATING_UNSUPPORTED";
+    public const string SpectatorReadOnly = "SPECTATOR_READ_ONLY";
+    public const string SpectatorNotJoined = "SPECTATOR_NOT_JOINED";
     public const string RankedLocked = "RANKED_LOCKED";
     public const string MatchVoided = "MATCH_VOIDED";
 }
