@@ -270,30 +270,33 @@ public sealed partial class SealedSubmittedOpeningTests
     }
 
     // Build solely from the actual six server packs; never install a replacement pool.
-    internal static async Task<OfficialDecklist> Deck(SealedPoolGeneration pool, bool withLegend, bool withChampion, int battlefieldCount = 3)
+    internal static Task<OfficialDecklist> Deck(SealedPoolGeneration pool, bool withLegend, bool withChampion, int battlefieldCount = 3) =>
+        Deck(pool.Pool, withLegend, withChampion, battlefieldCount);
+
+    internal static async Task<OfficialDecklist> Deck(IReadOnlyDictionary<string, int> pool, bool withLegend, bool withChampion, int battlefieldCount)
     {
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
         var cards = catalog.Cards.ToDictionary(card => card.CardNo, StringComparer.Ordinal);
-        var owned = pool.Pool.Keys.Select(no => cards[no]).OrderBy(card => card.CardNo, StringComparer.Ordinal).ToArray();
+        var owned = pool.Keys.Select(no => cards[no]).OrderBy(card => card.CardNo, StringComparer.Ordinal).ToArray();
         var traits = new[] { RuneTrait.Red, RuneTrait.Green, RuneTrait.Blue, RuneTrait.Orange, RuneTrait.Purple, RuneTrait.Yellow };
         for (var a = 0; a < traits.Length; a++)
         for (var b = a + 1; b < traits.Length; b++)
         for (var c = b + 1; c < traits.Length; c++)
         {
             var allowed = new[] { traits[a], traits[b], traits[c] };
-            bool Fits(OfficialCard card) => card.CardColorList.Select(RuneTrait.Normalize).All(trait => trait == "colorless" || allowed.Contains(trait));
+            bool Fits(OfficialCard card) => card.CardColorList.Select(RuneTrait.Normalize).All(trait => RuneTrait.IsNeutral(trait) || allowed.Contains(trait));
             var legend = withLegend ? owned.FirstOrDefault(card => card.CardCategoryName == "传奇" && Fits(card)) : null;
             var champion = withChampion ? owned.FirstOrDefault(card => card.CardCategoryName == "英雄单位" && Fits(card)) : null;
             if (withLegend && legend is null || withChampion && champion is null) continue;
             var main = owned.Where(card => Fits(card) && card.CardCategoryName is "单位" or "英雄单位" or "法术" or "专属法术" or "装备")
-                .SelectMany(card => Enumerable.Repeat(card.CardNo, pool.Pool[card.CardNo])).ToList();
+                .SelectMany(card => Enumerable.Repeat(card.CardNo, pool[card.CardNo])).ToList();
             if (main.Count < 25) continue;
             if (champion is not null) { main.Remove(champion.CardNo); main.Insert(0, champion.CardNo); }
             var rune = catalog.Cards.First(card => SealedDeckRules.IsBasicRune(card) && Fits(card));
             var deck = new OfficialDecklist(legend?.CardNo ?? "", champion?.CardNo ?? "", main.Take(25).ToArray(),
                 Enumerable.Repeat(rune.CardNo, 12).ToArray(), Enumerable.Repeat(SealedDeckRules.BlankBattlefieldCardNo, battlefieldCount).ToArray());
             Assert.True(OfficialDeckValidator.Validate(deck, catalog, OfficialDeckFormat.Sealed,
-                new(pool.Pool, battlefieldCount == 1 ? 3 : 1)).IsValid);
+                new(pool, battlefieldCount == 1 ? 3 : 1)).IsValid);
             return deck;
         }
         throw new Xunit.Sdk.XunitException("The controlled server seed must yield a legal 25-card deck for this role selection.");
