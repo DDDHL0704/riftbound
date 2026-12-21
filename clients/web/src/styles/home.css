@@ -36,6 +36,21 @@
   outline: 2px solid var(--glacier);
   outline-offset: 2px;
 }
+/* A room number a friend sent, beside the entries: one field and its button. */
+.lobby__code {
+  display: flex;
+  align-self: center;
+  gap: 6px;
+}
+.lobby__code .input {
+  width: 9.5em;
+  height: 36px;
+  font-family: var(--font-num);
+  letter-spacing: 0.06em;
+}
+.lobby__code .btn {
+  height: 36px;
+}
 .lobby__settings {
   position: relative;
 }
@@ -730,6 +745,13 @@
   :is(.lobby__nav, .lobby__settings) > button {
     padding: 0 12px;
     white-space: nowrap;
+  }
+  .lobby__code {
+    order: 4;
+    width: 100%;
+  }
+  .lobby__code .input {
+    flex: 1;
   }
   .lobby__settings .settings {
     position: fixed;

@@ -56,21 +56,6 @@
   align-items: center;
   gap: 10px 14px;
 }
-/* Joining by a room code a friend sent, just before the room's own button. */
-.tray__code {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-}
-.tray__code + .tray__go {
-  margin-left: 0;
-}
-.tray__code .input {
-  width: 150px;
-  height: 38px;
-  font-family: var(--font-num);
-  letter-spacing: 0.06em;
-}
 .wall__grid {
   list-style: none;
   margin: 0;
