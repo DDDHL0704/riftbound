@@ -3,7 +3,7 @@ import { client } from "../net/client";
 import { enabledCandidate } from "../game/actions";
 import { cardInfo, cardName, useCards } from "../game/cards";
 import { seriesScore } from "../game/sealed";
-import type { MatchSeries, Prompt } from "../game/types";
+import type { GamePlayerStats, GameSummary, MatchSeries, Prompt } from "../game/types";
 
 /** Game number and match score of a best-of-three, shown in the room header between games. */
 export function SeriesScore({ series, meId }: { series: MatchSeries; meId: string }) {
@@ -18,8 +18,112 @@ export function SeriesScore({ series, meId }: { series: MatchSeries; meId: strin
   );
 }
 
-/** The first game's randomly picked player, or the last game's loser, decides who goes first (tournament 404, 407). */
-export function PlayOrder({ series, meId, prompt, pending, drawn }: { series: MatchSeries; meId: string; prompt: Prompt | null; pending: boolean; drawn: boolean }) {
+const STAT_ROWS: [keyof GamePlayerStats, string][] = [
+  ["cardsPlayed", "打出卡牌"],
+  ["battlefieldsConquered", "征服战场"],
+  ["battlefieldsHeld", "据守战场"],
+  ["cardsDrawn", "抽牌"],
+];
+
+/**
+ * What each side did in the finished games, from the summaries the server keeps, so a reload or the game before never
+ * changes the numbers. One game reads 你 against 对手; a best-of-three (`perGame`) sets its games side by side, each
+ * cell 你 : 对手. Rows where neither side did anything are left out. The summaries do not say who won each game.
+ */
+export function SeriesGames({ summaries, meId, perGame }: { summaries: GameSummary[]; meId: string; perGame: boolean }) {
+  if (!summaries.length) return null;
+  const pair = (s: GameSummary, k: keyof GamePlayerStats) => {
+    const other = Object.keys(s.players).find((id) => id !== meId);
+    return [s.players[meId]?.[k] ?? 0, (other && s.players[other]?.[k]) || 0];
+  };
+  const rows = STAT_ROWS.filter(([k]) => summaries.some((s) => pair(s, k).some(Boolean)));
+  if (!perGame) {
+    const game = summaries[summaries.length - 1];
+    return (
+      <div className="result__stats">
+        <p className="muted">共 {game.turnCount} 回合</p>
+        {rows.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th />
+                <th>你</th>
+                <th>对手</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([k, label]) => (
+                <tr key={k}>
+                  <th>{label}</th>
+                  {pair(game, k).map((n, i) => (
+                    <td key={i}>{n}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="result__stats result__stats--games">
+      <table>
+        <thead>
+          <tr>
+            <th>你 : 对手</th>
+            {summaries.map((s) => (
+              <th key={s.gameNumber}>第 {s.gameNumber} 局</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>回合</th>
+            {summaries.map((s) => (
+              <td key={s.gameNumber}>{s.turnCount}</td>
+            ))}
+          </tr>
+          {rows.map(([k, label]) => (
+            <tr key={k}>
+              <th>{label}</th>
+              {summaries.map((s) => {
+                const [mine, theirs] = pair(s, k);
+                return (
+                  <td key={s.gameNumber}>
+                    {mine}
+                    <i> : </i>
+                    {theirs}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * The first game's randomly picked player, or the last game's loser, decides who goes first (tournament 404, 407).
+ * From the second game on, the games played so far sit under the choice.
+ */
+export function PlayOrder({
+  series,
+  meId,
+  prompt,
+  pending,
+  drawn,
+  summaries,
+}: {
+  series: MatchSeries;
+  meId: string;
+  prompt: Prompt | null;
+  pending: boolean;
+  drawn: boolean;
+  summaries?: GameSummary[] | null;
+}) {
   const chooser = series.playOrderChooserPlayerId;
   const canChoose = Boolean(enabledCandidate(prompt, "CHOOSE_PLAY_ORDER"));
   const first = series.gameNumber === 1;
@@ -41,6 +145,7 @@ export function PlayOrder({ series, meId, prompt, pending, drawn }: { series: Ma
       ) : (
         <p className="muted">{chooser && chooser !== meId ? `${first ? "" : drawn ? "上一局打平。" : `第 ${series.gameNumber - 1} 局你获胜。`}等待 ${chooser} 决定先后手…` : (prompt?.reason ?? "等待服务器…")}</p>
       )}
+      {!first && summaries && <SeriesGames summaries={summaries} meId={meId} perGame />}
     </section>
   );
 }
