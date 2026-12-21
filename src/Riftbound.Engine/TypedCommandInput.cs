@@ -17,6 +17,7 @@ public sealed record TypedCommandInput(
         ["READY"] = typeof(ReadyCommand), ["SUBMIT_DECK"] = typeof(SubmitDeckCommand),
         [Riftbound.Contracts.CommandTypes.Unready] = typeof(UnreadyCommand),
         [Riftbound.Contracts.CommandTypes.SetStopAtEveryWindow] = typeof(SetStopAtEveryWindowCommand),
+        [Riftbound.Contracts.CommandTypes.DraftPick] = typeof(DraftPickCommand),
         ["CHOOSE_PLAY_ORDER"] = typeof(ChoosePlayOrderCommand),
         ["CHOOSE_SERIES_BATTLEFIELD"] = typeof(ChooseSeriesBattlefieldCommand),
         ["REQUEST_REWIND"] = typeof(RequestRewindCommand), ["ACCEPT_REWIND"] = typeof(AcceptRewindCommand),

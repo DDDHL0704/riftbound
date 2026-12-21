@@ -19,6 +19,12 @@ public sealed record CreatePublicMatchOptionsDto(
 
 public sealed record SealedPackChoiceDto(string SetCode, int Count);
 
+public sealed record DraftCardDto(string CopyId, string CardNo, string SetCode, bool Foil);
+public sealed record DraftPickDto(int PickNumber, string Seat, string CopyId);
+public sealed record DraftDto(string FirstPickSeat, string ActiveSeat, int PickNumber, int PicksPerPlayer,
+    IReadOnlyList<DraftCardDto> Cards, IReadOnlyList<DraftPickDto> Picks,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BlockedPickReason = null);
+
 public sealed record SealedSetDto(
     string SetCode,
     string Name);
