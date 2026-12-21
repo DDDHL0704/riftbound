@@ -531,7 +531,7 @@ public sealed class TournamentHubService(
         new(state.Id, state.Settings.Title, state.Organizer, state.Settings.Format.ToString(),
             state.Settings.GameFormat.ToString(), state.Status.ToString(), state.Settings.Capacity,
             state.Entries.Count(entry => entry.WithdrawnAt is null), state.CurrentRound,
-            state.TotalRounds, state.CreatedAt, state.FinishedAt, state.Version);
+            state.TotalRounds, state.CreatedAt, state.FinishedAt, state.Version, state.Settings.AllowSpectators ?? true);
 }
 
 internal sealed class TournamentDeadlineService(TournamentHubService tournaments, TimeProvider clock,

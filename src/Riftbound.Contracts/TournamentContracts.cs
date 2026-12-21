@@ -1,10 +1,12 @@
 namespace Riftbound.Contracts;
 
-public sealed record TournamentCreateRequest(string Title, string Format, string GameFormat, int Capacity);
+public sealed record TournamentCreateRequest(string Title, string Format, string GameFormat, int Capacity,
+    bool AllowSpectators = true);
 
 public sealed record TournamentSummaryDto(Guid Id, string Title, string Organizer, string Format,
     string GameFormat, string Status, int Capacity, int Entrants,
-    int CurrentRound, int TotalRounds, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt, long Version);
+    int CurrentRound, int TotalRounds, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt, long Version,
+    bool AllowSpectators = true);
 
 public sealed record TournamentListDto(IReadOnlyList<TournamentSummaryDto> Tournaments, Guid? NextCursor);
 

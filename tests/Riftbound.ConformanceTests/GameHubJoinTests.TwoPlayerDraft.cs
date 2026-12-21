@@ -187,7 +187,7 @@ public sealed partial class GameHubJoinTests
     [InlineData(true)]
     public async Task TwoPlayerDraftRematchRestartsOnceWithTheSameRulesAndFreshCards(bool mixed)
     {
-        var settings = DraftSettings(mixed);
+        var settings = DraftSettings(mixed) with { AllowSpectators = false };
         var (fixture, alice, bob, source, journal) = await FinishForRematch(settings);
         var before = journal.Entries[^1].AuthoritativeState;
         var original = journal.Entries[0].AuthoritativeState.Draft!;
@@ -198,6 +198,7 @@ public sealed partial class GameHubJoinTests
         var invite = Assert.Single(fixture.Events.Invites);
         Assert.Equal(3, invite.Options.BestOf);
         Assert.True(invite.Rematch!.TwoPlayerDraft);
+        Assert.False(invite.Options.AllowSpectators);
         var (json, binary) = GameHubMessagePackTests.Protocols();
         foreach (var protocol in new[] { json, binary })
         {
@@ -217,6 +218,7 @@ public sealed partial class GameHubJoinTests
         Assert.All(seats, entry => Assert.Equal(id, entry.RoomId));
         var next = seats[^1].AuthoritativeState;
         Assert.NotEqual(before.Seed, next.Seed);
+        Assert.False(next.SessionOptions!.AllowSpectators);
         Assert.False(original.Cards.SequenceEqual(next.Draft!.Cards));
         Assert.Empty(next.Draft.Picks);
         Assert.Null(next.PlayerSealedPools);

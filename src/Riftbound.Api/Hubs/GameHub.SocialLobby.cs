@@ -72,7 +72,7 @@ public sealed partial class GameHub
             if (socialLobby.IncomingRematch(target, from, roomId) is not { } reverse)
             {
                 var rules = room.RematchOptions();
-                return await SendInviteAsync(from, target, new(rules.OpeningRule, rules.BestOf),
+                return await SendInviteAsync(from, target, new(rules.OpeningRule, rules.BestOf, rules.AllowSpectators),
                     new(roomId, rules.Format, rules.SetCode, rules.Packs, rules.TwoPlayerDraft));
             }
             incoming = reverse;
@@ -121,10 +121,11 @@ public sealed partial class GameHub
     {
         var rules = invite.Options;
         if (invite.Rematch is { Format: MatchFormats.Sealed } source)
-            return MatchSessionOptions.ForSealed(source.SetCode, source.Packs, rules.BestOf, source.TwoPlayerDraft);
+            return MatchSessionOptions.ForSealed(source.SetCode, source.Packs, rules.BestOf, source.TwoPlayerDraft)
+                with { AllowSpectators = rules.AllowSpectators };
         var constructed = rules.BestOf == 3 ? MatchSessionOptions.ForConstructedSeries(rules.OpeningRule)
             : MatchSessionOptions.ForOpeningRule(rules.OpeningRule);
-        return constructed with { Mode = MatchModes.Friend };
+        return constructed with { Mode = MatchModes.Friend, AllowSpectators = rules.AllowSpectators };
     }
 
     private async Task<InviteResultDto> ResolveInviteAsync(string inviteId, bool respond, bool accept)
