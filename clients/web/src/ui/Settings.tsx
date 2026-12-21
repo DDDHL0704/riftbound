@@ -74,117 +74,121 @@ export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardN
           </button>
         </header>
         <div className="prefs__groups">
-          <section className="prefs__group">
-            <h3>对局</h3>
-            <Row label="自动让过" title="对手行动后，如果你没有任何可以响应的牌或技能，自动让过">
-              <Switch checked={autoPass} onChange={setAutoPass} />
-            </Row>
-            <Row label="结束回合前二次确认" title="还有能打的牌或能移动的单位时，结束回合要再按一次">
-              <Switch checked={endTurnCheck} onChange={setEndTurnCheck} />
-            </Row>
-            <div className="prefs__row">
-              <span>动画速度</span>
-              <Seg<MotionSpeed> label="动画速度" value={motion} options={MOTION_SPEEDS} onChange={setMotionSpeed} />
-            </div>
-            <TableLook />
-          </section>
+          <div className="prefs__col">
+            <section className="prefs__group">
+              <h3>对局</h3>
+              <Row label="自动让过" title="对手行动后，如果你没有任何可以响应的牌或技能，自动让过">
+                <Switch checked={autoPass} onChange={setAutoPass} />
+              </Row>
+              <Row label="结束回合前二次确认" title="还有能打的牌或能移动的单位时，结束回合要再按一次">
+                <Switch checked={endTurnCheck} onChange={setEndTurnCheck} />
+              </Row>
+              <div className="prefs__row">
+                <span>动画速度</span>
+                <Seg<MotionSpeed> label="动画速度" value={motion} options={MOTION_SPEEDS} onChange={setMotionSpeed} />
+              </div>
+              <TableLook />
+            </section>
 
-          <section className="prefs__group">
-            <h3>声音</h3>
-            <Row label="音效">
-              <Switch checked={sound} onChange={setSoundEnabled} />
-            </Row>
-            <Row label="总音量">
-              <span className="prefs__range">
-                <input
-                  type="range"
-                  min={5}
-                  max={100}
-                  value={Math.round(volume * 100)}
-                  disabled={!sound}
-                  onChange={(e) => setSoundVolume(Number(e.target.value) / 100)}
-                  onPointerUp={() => cue("score-me")}
-                />
-                <span className="muted">{Math.round(volume * 100)}%</span>
-              </span>
-            </Row>
-            <Row label="轮到我时的提示音">
-              <Switch checked={turnChime} disabled={!sound} onChange={setTurnChime} />
-            </Row>
-            <Row label="背景氛围">
-              <Switch checked={ambience} disabled={!sound} onChange={setAmbienceEnabled} />
-            </Row>
-          </section>
+            <section className="prefs__group">
+              <h3>声音</h3>
+              <Row label="音效">
+                <Switch checked={sound} onChange={setSoundEnabled} />
+              </Row>
+              <Row label="总音量">
+                <span className="prefs__range">
+                  <input
+                    type="range"
+                    min={5}
+                    max={100}
+                    value={Math.round(volume * 100)}
+                    disabled={!sound}
+                    onChange={(e) => setSoundVolume(Number(e.target.value) / 100)}
+                    onPointerUp={() => cue("score-me")}
+                  />
+                  <span className="muted">{Math.round(volume * 100)}%</span>
+                </span>
+              </Row>
+              <Row label="轮到我时的提示音">
+                <Switch checked={turnChime} disabled={!sound} onChange={setTurnChime} />
+              </Row>
+              <Row label="背景氛围">
+                <Switch checked={ambience} disabled={!sound} onChange={setAmbienceEnabled} />
+              </Row>
+            </section>
+          </div>
 
-          <section className="prefs__group">
-            <h3>通知</h3>
-            <Row label="标签页提醒" title="切到别的标签页时，轮到你或有人邀请你，标签页标题会闪，浏览器允许时还会弹系统通知">
-              <Switch checked={tabAlert} onChange={setTabAlert} />
-            </Row>
-            <Row label="好友上线提醒" title="切到别的标签页时，好友上线会让标签页标题闪">
-              <Switch checked={tabAlert && friendOnline} disabled={!tabAlert} onChange={setFriendOnlineAlert} />
-            </Row>
-          </section>
+          <div className="prefs__col">
+            <section className="prefs__group">
+              <h3>通知</h3>
+              <Row label="标签页提醒" title="切到别的标签页时，轮到你或有人邀请你，标签页标题会闪，浏览器允许时还会弹系统通知">
+                <Switch checked={tabAlert} onChange={setTabAlert} />
+              </Row>
+              <Row label="好友上线提醒" title="切到别的标签页时，好友上线会让标签页标题闪">
+                <Switch checked={tabAlert && friendOnline} disabled={!tabAlert} onChange={setFriendOnlineAlert} />
+              </Row>
+            </section>
 
-          <section className="prefs__group">
-            <h3>隐私</h3>
-            <Row label="允许好友观战我的匹配对局">
-              <Switch checked disabled />
-            </Row>
-            <div className="prefs__row">
-              <span>谁能邀请我</span>
-              <span className="prefs__off">
-                <Seg<"all" | "friends">
-                  label="谁能邀请我"
-                  value="all"
-                  options={[
-                    ["all", "所有人"],
-                    ["friends", "只有好友"],
-                  ]}
-                  onChange={() => undefined}
-                />
-              </span>
-            </div>
-            <Row label="在线名单里显示我">
-              <Switch checked disabled />
-            </Row>
-            <p className="prefs__note muted">这三项存在服务器上，服务器支持后就能改。</p>
-          </section>
+            <section className="prefs__group">
+              <h3>隐私</h3>
+              <Row label="允许好友观战我的匹配对局">
+                <Switch checked disabled />
+              </Row>
+              <div className="prefs__row">
+                <span>谁能邀请我</span>
+                <span className="prefs__off">
+                  <Seg<"all" | "friends">
+                    label="谁能邀请我"
+                    value="all"
+                    options={[
+                      ["all", "所有人"],
+                      ["friends", "只有好友"],
+                    ]}
+                    onChange={() => undefined}
+                  />
+                </span>
+              </div>
+              <Row label="在线名单里显示我">
+                <Switch checked disabled />
+              </Row>
+              <p className="prefs__note muted">这三项存在服务器上，服务器支持后就能改。</p>
+            </section>
 
-          <section className="prefs__group prefs__group--account">
-            <h3>账号</h3>
-            <div className="prefs__row">
-              <span>昵称</span>
-              <span className="prefs__value">
-                <b>{handle}</b>
-                <button className="btn btn--ghost btn--small" disabled title="服务器还不能改昵称">
-                  修改
-                </button>
-              </span>
-            </div>
-            <div className="prefs__row">
-              <span>头像卡图</span>
-              <span className="prefs__value">
-                <Avatar cardNo={avatar} name={handle} size={40} />
-                <button className="btn btn--ghost btn--small" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-                  {picking ? "收起" : "更换"}
-                </button>
-              </span>
-            </div>
-            {picking && <AvatarPicker current={avatar} name={handle} onPick={(c) => void choose(c)} />}
-            <div className="prefs__row">
-              <span>密码</span>
-              {!password && (
-                <button className="btn btn--ghost btn--small" onClick={() => setPassword(true)}>
-                  修改密码
-                </button>
-              )}
-            </div>
-            {password && <PasswordForm onCancel={() => setPassword(false)} onDone={() => setPassword(false)} />}
-            <button className="btn btn--ghost prefs__out" onClick={() => void client.signOut()}>
-              退出登录
-            </button>
-          </section>
+            <section className="prefs__group prefs__group--account">
+              <h3>账号</h3>
+              <div className="prefs__row">
+                <span>昵称</span>
+                <span className="prefs__value">
+                  <b>{handle}</b>
+                  <button className="btn btn--ghost btn--small" disabled title="服务器还不能改昵称">
+                    修改
+                  </button>
+                </span>
+              </div>
+              <div className="prefs__row">
+                <span>头像卡图</span>
+                <span className="prefs__value">
+                  <Avatar cardNo={avatar} name={handle} size={40} />
+                  <button className="btn btn--ghost btn--small" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+                    {picking ? "收起" : "更换"}
+                  </button>
+                </span>
+              </div>
+              {picking && <AvatarPicker current={avatar} name={handle} onPick={(c) => void choose(c)} />}
+              <div className="prefs__row">
+                <span>密码</span>
+                {!password && (
+                  <button className="btn btn--ghost btn--small" onClick={() => setPassword(true)}>
+                    修改密码
+                  </button>
+                )}
+              </div>
+              {password && <PasswordForm onCancel={() => setPassword(false)} onDone={() => setPassword(false)} />}
+              <button className="btn btn--ghost prefs__out" onClick={() => void client.signOut()}>
+                退出登录
+              </button>
+            </section>
+          </div>
         </div>
       </div>
     </div>
