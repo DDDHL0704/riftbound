@@ -455,7 +455,7 @@ public sealed partial class GameHubJoinTests
         });
         var switching = Connect("alice-second", switchingClients);
         Assert.True((await switching.SignIn("alice", CleanupFixture.AliceKey)).Authenticated);
-        Assert.Equal("IN_MATCH", Assert.Single((await switching.ListOnlinePlayers()).Players).Status);
+        Assert.Equal("WAITING", Assert.Single((await switching.ListOnlinePlayers()).Players).Status);
 
         await setup.Registry.GetOrCreatePlayerRoomAsync(destination, default);
         await switching.JoinRoom(destination, "alice");
@@ -465,7 +465,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(setup.Store.Removed);
         Assert.Equal(oldRoom, Assert.Single(await directory.ListOpenAsync(default)).RoomId);
         Assert.Equal(oldRoom, Assert.Single(setup.Connections.RoomIdsFor("alice")));
-        Assert.Equal("IN_MATCH", Assert.Single((await switching.ListOnlinePlayers()).Players).Status);
+        Assert.Equal("WAITING", Assert.Single((await switching.ListOnlinePlayers()).Players).Status);
         Assert.Empty((await setup.Registry.FindAsync(destination, default))!.Players);
         Assert.Equal(2, setup.Registry.ActiveCount);
         Assert.Empty(firstClients.CallerClient.RoomClosedMessages);
