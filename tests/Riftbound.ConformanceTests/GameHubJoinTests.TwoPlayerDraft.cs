@@ -42,7 +42,7 @@ public sealed partial class GameHubJoinTests
         var preview = Assert.IsType<RoomPreviewDto>(await bob.PreviewRoom(id));
         Assert.Equal(MatchFormats.Sealed, preview.RoomType);
         Assert.Equal(1, preview.OpenSeats);
-        Assert.Equal(preview, await carol.PreviewRoom(id));
+        Assert.Equal(preview.Players, (await carol.PreviewRoom(id))!.Players);
         Assert.Single(journal.Entries);
         Assert.Equal("WAITING", fixture.Lobby.Status("alice"));
 
@@ -80,7 +80,11 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("IN_MATCH", fixture.Lobby.Status("alice"));
         Assert.Empty(await alice.ListPublicMatches());
         Assert.Empty(fixture.Sessions.LiveMatches());
-        Assert.Equal(preview with { OpenSeats = 0 }, await alice.PreviewRoom(id));
+        var seated = Assert.IsType<RoomPreviewDto>(await alice.PreviewRoom(id));
+        Assert.Equal((0, false, "preparing", count), (seated.OpenSeats, seated.CanJoin, seated.Phase, seated.DraftPackCount));
+        var listedAfterJoin = Assert.Single((await alice.ListPublicMatchesWithOptions(new()))!.Matches);
+        Assert.Equal(seated.Players, listedAfterJoin.Players);
+        Assert.Null(listedAfterJoin.Turn);
         Assert.Equal(2, journal.Entries.Count);
     }
 
@@ -162,7 +166,10 @@ public sealed partial class GameHubJoinTests
         await alice.OnDisconnectedAsync(null);
         await fixture.RestartFromRecovery(id);
         var (bob, _) = await fixture.Register("bob");
-        Assert.Equal(preview, await bob.PreviewRoom(id));
+        var cold = Assert.IsType<RoomPreviewDto>(await bob.PreviewRoom(id));
+        Assert.Equal(preview.DraftPackCount, cold.DraftPackCount);
+        Assert.Equal(preview.Players, cold.Players);
+        Assert.True(cold.CanJoin);
         Assert.Null(await fixture.Sessions.FindAsync(id, default));
         await bob.JoinRoom(id, "bob");
         var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
@@ -213,6 +220,12 @@ public sealed partial class GameHubJoinTests
         Assert.All(receipts, receipt => Assert.True(receipt.Accepted, receipt.ErrorMessage));
         var id = Assert.Single(receipts, receipt => receipt.RoomId is not null).RoomId!;
         Assert.Equal(new InviteResultDto(invite.InviteId, "ACCEPTED", id), Assert.Single(fixture.Events.InviteResults));
+        var row = Assert.Single((await alice.ListPublicMatchesWithOptions(new(TwoPlayerDraft: true)))!.Matches);
+        Assert.Equal(id, row.RoomId);
+        Assert.Equal("preparing", row.Phase);
+        Assert.False(row.HasPassword);
+        Assert.False(row.AllowSpectators);
+        Assert.False(row.CanJoin);
         var seats = journal.Entries.Where(entry => entry.RoomId != source).ToArray();
         Assert.Equal(2, seats.Length);
         Assert.All(seats, entry => Assert.Equal(id, entry.RoomId));

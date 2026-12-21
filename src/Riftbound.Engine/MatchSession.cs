@@ -6258,7 +6258,7 @@ public sealed partial class MatchSession : IMatchSession
     internal bool MatchesDraftRules(MatchSessionOptions requested) =>
         options.TwoPlayerDraftVersion is null && requested.TwoPlayerDraftVersion is null || options == requested;
     public long EventSequence => Volatile.Read(ref lastEventSequence);
-    public DateTimeOffset CreatedAtUtc { get; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<string> Players => Volatile.Read(ref state).Seats.Keys.Order(StringComparer.Ordinal).ToArray();
 
     // Only carry the public format. Registered decks, pool overrides and tournament seats belong to the old room.
@@ -6268,29 +6268,6 @@ public sealed partial class MatchSession : IMatchSession
         TwoPlayerDraft: options.TwoPlayerDraftVersion is not null, AllowSpectators: AllowSpectators);
 
     private DateTimeOffset? gameStartedAt;
-
-    public LobbyMatchDto? LobbyMatch()
-    {
-        // Read one committed position without projecting hands, decks or prompts for the lobby.
-        MatchState current;
-        DateTimeOffset? startedAt;
-        lock (seatGate)
-        {
-            current = state;
-            startedAt = gameStartedAt;
-        }
-        if (current.Status != MatchStatuses.InProgress || Mode == MatchModes.Practice) return null;
-        current = CoreRuleEngine.VisibleRuleChoiceState(current);
-        // Keep the current game's battlefield points separate from completed games in the series.
-        var wins = current.SeriesState is { BestOf: 3 } ? RoomMatchSeries.Current(current)?.Wins : null;
-        var players = ResolutionResult.SnapshotSeats(current)
-            .Select(seat => new LobbyPlayerDto(seat.Key, current.PlayerScores.GetValueOrDefault(seat.Key))
-            {
-                GameWins = wins?[seat.Key]
-            }).ToArray();
-        return new(RoomId, Mode, players, current.TurnNumber, startedAt?.UtcDateTime)
-            { DraftPackCount = DraftPackCount, AllowSpectators = AllowSpectators };
-    }
 
     private MatchResultRecord? tournamentFinish;
 

@@ -176,7 +176,9 @@ public sealed partial class GameHubJoinTests
         var bob = CreateHub(bobClients, new RecordingGroupManager(), "sealed-bob", registry,
             playerIdentity: identity, publicMatches: directory);
         await bob.Authenticate("Bob", "bob-sealed-private-key");
-        Assert.Equal(new RoomPreviewDto(created.Match.RoomId, "sealed", 1), await bob.PreviewRoom(created.Match.RoomId));
+        var preview = Assert.IsType<RoomPreviewDto>(await bob.PreviewRoom(created.Match.RoomId));
+        Assert.Equal((created.Match.RoomId, "sealed", 1, setCode, bestOf),
+            (preview.RoomId, preview.RoomType, preview.OpenSeats, preview.SetCode, preview.BestOf));
         Assert.Empty(bobClients.CallerClient.Snapshots);
         Assert.Single(await directory.ListOpenAsync(default));
         await bob.JoinRoom(created.Match.RoomId, "Bob");
@@ -277,6 +279,18 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(JsonSerializer.Serialize(sourceSession.SnapshotFor("alice").SealedPool),
             JsonSerializer.Serialize(aliceSnapshot.SealedPool));
         Assert.NotEqual(sourceJournal.Entries[0].OpeningSeed, newRoomJournal.Entries[0].OpeningSeed);
+        var activity = new LobbyActivity(registry, directory, new InMemoryMatchmakingQueue(registry),
+            new RankedMatchmakingQueue(registry, new InMemoryMatchResultStore(), TimeProvider.System),
+            new InMemoryTournamentStore(), TimeProvider.System);
+        var outsider = Assert.Single((await activity.ListRoomsAsync(new(), "mallory", default)).Matches);
+        Assert.Equal("reserved", outsider.SeatPolicy);
+        Assert.False(outsider.CanJoin);
+        Assert.False(outsider.RequiresJoinPassword);
+        Assert.DoesNotContain("bob", JsonSerializer.Serialize(outsider));
+        Assert.Empty(await directory.ListOpenAsync(default));
+        var previousPlayer = Assert.Single((await activity.ListRoomsAsync(new(), "bob", default)).Matches);
+        Assert.True(previousPlayer.CanJoin);
+        Assert.Equal(locked, previousPlayer.RequiresJoinPassword);
 
         var intruderClients = new RecordingHubClients();
         var intruder = CreateHub(intruderClients, new RecordingGroupManager(), "reuse-other", registry,

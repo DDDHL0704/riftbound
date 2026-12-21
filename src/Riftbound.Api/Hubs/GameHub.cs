@@ -91,7 +91,8 @@ public sealed partial class GameHub(
     IAdminAuditStore? adminAudit = null,
     ITournamentStore? tournamentStore = null,
     TournamentHubService? tournamentHub = null,
-    TournamentService? tournamentService = null) : Hub<IGameClient>
+    TournamentService? tournamentService = null,
+    LobbyActivity? lobbyActivity = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
 
@@ -1524,7 +1525,7 @@ public sealed partial class GameHub(
                     roomId, normalizedPlayerId, roomOptions, Context.ConnectionAborted, password);
                 if (deferLeaving) await leavePreviousRooms(destination);
                 var listing = await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions,
-                    Context.ConnectionAborted, destination.HasPassword);
+                    Context.ConnectionAborted, destination.HasPassword, destination.CreatedAtUtc);
                 await ApplyRoomEntryAsync(normalizedPlayerId, destination);
                 return (destination, seat, listing);
             });
@@ -1560,6 +1561,26 @@ public sealed partial class GameHub(
         return publicMatches is null
             ? []
             : await publicMatches.ListOpenAsync(Context.ConnectionAborted);
+    }
+
+    public async Task<RoomListDto?> ListPublicMatchesWithOptions(RoomListQueryDto query)
+    {
+        if (AccountHandle is not { } viewer)
+        {
+            await SendClientError(string.Empty, string.Empty, ErrorCodes.AccountRequired, "请先登录注册账号。");
+            return null;
+        }
+        try
+        {
+            if (lobbyActivity is null)
+                throw new MatchSessionException(ErrorCodes.ServerBusy, "房间列表暂不可用。");
+            return await lobbyActivity.ListRoomsAsync(query, viewer, Context.ConnectionAborted);
+        }
+        catch (MatchSessionException error)
+        {
+            await SendClientError(string.Empty, viewer, error.Code, error.Message);
+            return null;
+        }
     }
 
     public async Task<RoomPreviewDto?> PreviewRoom(string roomId)

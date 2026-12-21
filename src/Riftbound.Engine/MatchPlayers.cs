@@ -5,8 +5,8 @@ namespace Riftbound.Engine;
 
 public interface IMatchPlayerStore
 {
-    ValueTask<StoredRoomLock?> ReadRoomLockAsync(string roomId, CancellationToken cancellationToken) =>
-        ValueTask.FromResult<StoredRoomLock?>(null);
+    ValueTask<(DateTimeOffset? CreatedAt, StoredRoomLock? Lock)> ReadRoomMetadataAsync(
+        string roomId, CancellationToken cancellationToken) => ValueTask.FromResult<(DateTimeOffset?, StoredRoomLock?)>(default);
 
     ValueTask CommitLockedHostAsync(MatchJournalEntry entry, string reconnectTokenHash, RoomPassword password,
         IMatchJournal journal, CancellationToken cancellationToken) =>

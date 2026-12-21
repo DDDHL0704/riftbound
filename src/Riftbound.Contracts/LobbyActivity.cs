@@ -26,3 +26,11 @@ public sealed record LobbyMatchDto(string RoomId, string Mode, IReadOnlyList<Lob
     public bool TwoPlayerDraft => DraftPackCount.HasValue;
 }
 public sealed record LobbyMatchesDto(IReadOnlyList<LobbyMatchDto> Matches, DateTime UpdatedAt);
+
+public sealed record RoomListQueryDto(string? Mode = null, bool? TwoPlayerDraft = null, string? Status = null,
+    int Limit = 30, string? Cursor = null);
+
+public sealed record RoomListDto(IReadOnlyList<RoomPreviewDto> Matches, DateTime UpdatedAt, string? NextCursor);
+
+public sealed record RoomPlayerDto(string Handle, string Seat, int? Score,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GameWins);

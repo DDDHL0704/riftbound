@@ -51,6 +51,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(MatchmakingStates.Matched, pair.State);
         var session = Assert.IsType<MatchSession>(await a.Sessions.FindAsync(pair.RoomId!, default));
         Assert.Equal(new LobbyQueueDto(0, 0), Count(await a.Refresh()));
+        Assert.Empty((await a.Lobby.ListRoomsAsync(new(), "alice", default)).Matches);
         Assert.Empty((await a.Lobby.GetMatchesAsync(default)).Matches);
         foreach (var handle in session.Players)
             Assert.True((await session.ReadyAsync(handle, "ready", null, default)).Accepted);
@@ -58,6 +59,7 @@ public sealed partial class GameHubJoinTests
         var stats = await a.Lobby.GetStatsAsync(default);
         var list = await a.Lobby.GetMatchesAsync(default);
         Assert.Equal(stats.UpdatedAt, list.UpdatedAt);
+        Assert.Empty((await a.Lobby.ListRoomsAsync(new(), "visitor", default)).Matches);
         Assert.Empty(list.Matches);
         Assert.Empty(await a.Rooms.ListOpenAsync(default));
 
@@ -116,7 +118,11 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(isSealed ? 1 : 0, playing.Sealed.Playing);
         Assert.Equal(practice ? 1 : 0, playing.Practice.Playing);
         var list = await a.Lobby.GetMatchesAsync(default);
-        if (practice) Assert.Empty(list.Matches);
+        if (practice)
+        {
+            Assert.Empty(list.Matches);
+            Assert.Empty((await a.Lobby.ListRoomsAsync(new(), "alice", default)).Matches);
+        }
         else
         {
             var match = Assert.Single(list.Matches);
@@ -158,6 +164,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("""{"modes":{"ranked":{"queued":0,"playing":0},"quick":{"queued":0,"playing":0},"friend":{"waiting":0,"playing":0},"sealed":{"waiting":0,"playing":0},"practice":{"playing":0}},"tournament":{"registering":1},"updatedAt":"2026-12-18T00:00:00Z"}""",
             JsonSerializer.Serialize(stats, JsonSerializerOptions.Web));
         Assert.Empty((await lobby.GetMatchesAsync(default)).Matches);
+        Assert.Empty((await lobby.ListRoomsAsync(new(), "alice", default)).Matches);
         Assert.True((await run.Session.SubmitAsync(run.Session.Players[0], "end", new SurrenderCommand(), null, default)).Accepted);
         foreach (var handle in new[] { "anna", "ben", "carol", "dylan" })
         {
@@ -180,6 +187,9 @@ public sealed partial class GameHubJoinTests
         var a = new Activity();
         await a.Sessions.CreateDevelopmentResumeAsync("SCORES", game.State, default);
         var match = Assert.Single((await a.Lobby.GetMatchesAsync(default)).Matches);
+        var row = Assert.Single((await a.Lobby.ListRoomsAsync(new(), "viewer", default)).Matches);
+        Assert.Equal(game.State.TurnNumber, row.Turn);
+        Assert.All(row.Players, player => Assert.Equal(game.State.PlayerScores[player.Handle], player.Score));
         Assert.Equal(game.State.TurnNumber, match.Turn);
         Assert.All(match.Players, player => Assert.Equal(game.State.PlayerScores[player.Handle], player.Score));
     }
