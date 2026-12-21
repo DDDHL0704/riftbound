@@ -1132,6 +1132,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               matchContinues={matchContinues}
               rating={snapshot.ranked && state.rating?.roomId === state.roomId ? state.rating : null}
               reason={endReason(state.eventBatches, meId, oppName)}
+              rematchable={practice?.roomId !== state.roomId}
+              outgoing={state.outgoing}
               onLook={() => setLooking(true)}
             />
           )}

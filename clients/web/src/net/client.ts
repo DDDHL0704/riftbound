@@ -72,10 +72,15 @@ export type OnlinePlayer = { handle: string; status: string; avatarCardNo?: stri
 export type LobbyChatLine = { messageId: string; playerId: string; text: string; sentAtUtc: string };
 /** The room an invitation opens: the same choices as a friend room. */
 export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
+/**
+ * A rematch (#1242): the finished room it was asked from and what the new private table repeats. Sealed deals new
+ * packs: one set (six each) or the mix in order.
+ */
+export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null };
 /** An invitation to this player. `deadline` is this browser's clock: the server lets it lapse 30 s after sending. */
-export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number };
-/** The invitation this tab sent and is waiting on. */
-export type OutgoingInvite = { inviteId: string; to: string; deadline: number };
+export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number; rematch?: RematchTerms };
+/** The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. */
+export type OutgoingInvite = { inviteId: string; to: string; deadline: number; rematch?: string };
 /** A friend (#1091): where they are now (as an online player's status, or OFFLINE) and how many of their messages are unread. */
 export type Friend = { handle: string; status: string; avatarCardNo?: string | null; tier: string; rating: number; unread: number };
 /** Who asked this player to be friends, and whom this player asked; neither has answered yet. */
@@ -97,6 +102,7 @@ const INVITE_ERRORS: Record<string, string> = {
   INVITE_PENDING: "上一个邀请还在等回应。",
   INVITE_NOT_FOUND: "这个邀请已经失效了。",
   ACCOUNT_REQUIRED: "登录账号后才能邀请。",
+  REMATCH_UNAVAILABLE: "整场结束且双方仍在原房间时才能再约。",
 };
 
 // What the inviter hears when the invitation ends without a game.
@@ -294,6 +300,8 @@ export class GameClient {
   private listeners = new Set<() => void>();
   private signedInListeners = new Set<() => void>();
   private pingListeners = new Set<(ping: TablePing) => void>();
+  /** The last invitations' endings, by id: a rematch's receipt can come after its InviteResult (#1242). */
+  private endedInvites = new Map<string, InviteResult>();
   private tournamentListeners = new Set<(summary: TournamentSummary) => void>();
   private key = "";
   private method: SignInMethod = "Authenticate";
@@ -588,8 +596,9 @@ export class GameClient {
     connection.on("Presence", (p: { handle: string; status: string }) => this.presence(p.handle, p.status));
     connection.on("LobbyChat", (line: LobbyChatLine) => this.addLobbyChat([line]));
     connection.on("Invite", (invite: Omit<IncomingInvite, "deadline">) => {
-      if (this.state.invites.some((i) => i.inviteId === invite.inviteId)) return;
-      this.set({ invites: [...this.state.invites, { inviteId: invite.inviteId, from: invite.from, options: invite.options, deadline: Date.now() + INVITE_LIFETIME_MS }] });
+      if (this.state.invites.some((i) => i.inviteId === invite.inviteId) || this.endedInvites.has(invite.inviteId)) return;
+      const rematch = invite.rematch ?? undefined;
+      this.set({ invites: [...this.state.invites, { inviteId: invite.inviteId, from: invite.from, options: invite.options, deadline: Date.now() + INVITE_LIFETIME_MS, rematch }] });
     });
     connection.on("InviteResult", (result: InviteResult) => this.inviteEnded(result));
     connection.on("FriendRequest", (m: { from: string }) => {
@@ -1282,6 +1291,43 @@ export class GameClient {
   }
 
   /**
+   * Asks the opponent of the match that just ended for another one at a new private table with the same terms
+   * (#1242); the server knows both. If the opponent asked first, this is the answer and the new table is ready.
+   */
+  async inviteRematch() {
+    const roomId = this.state.roomId;
+    if (!this.connection || !roomId) return;
+    const receipt = await this.connection
+      .invoke<{ accepted: boolean; inviteId?: string | null; roomId?: string | null; errorCode?: string | null; errorMessage?: string | null }>("InviteRematch", roomId)
+      .catch(() => null);
+    if (!receipt?.accepted || !receipt.inviteId) {
+      const code = receipt?.errorCode ?? "";
+      this.toast(INVITE_ERRORS[code] ?? (receipt?.errorMessage || "再约没有发出去。"));
+      return;
+    }
+    if (receipt.roomId) return this.enterRematch(receipt.roomId);
+    // The answer can come before this receipt; it is the one that counts.
+    const ended = this.endedInvites.get(receipt.inviteId);
+    if (ended) return ended.outcome === "ACCEPTED" && ended.roomId ? this.enterRematch(ended.roomId) : undefined;
+    if (this.state.roomId !== roomId) return;
+    const opp = Object.values(this.state.snapshot?.players ?? {}).find((p) => p.id !== this.state.handle);
+    this.set({ outgoing: { inviteId: receipt.inviteId, to: opp?.name || opp?.id || "对手", deadline: Date.now() + INVITE_LIFETIME_MS, rematch: roomId } });
+  }
+
+  /** Leaves the finished room for the rematch's table; whatever was said or asked at the old one stays there. */
+  private async enterRematch(roomId: string) {
+    if (this.state.roomId === roomId) return;
+    const old = this.state.roomId;
+    this.set({
+      chat: [],
+      eventBatches: [],
+      outgoing: this.state.outgoing?.rematch === old ? null : this.state.outgoing,
+      invites: this.state.invites.filter((i) => i.rematch?.roomId !== old),
+    });
+    await this.joinRoom(roomId);
+  }
+
+  /**
    * The server says PLAYER_BUSY when either side is matching or playing. Blame the other player only when the lobby
    * shows them busy; this player may be queued in this tab or another one.
    */
@@ -1305,13 +1351,14 @@ export class GameClient {
    */
   async respondInvite(inviteId: string, accept: boolean) {
     if (!this.connection) return;
+    const rematch = this.state.invites.find((i) => i.inviteId === inviteId)?.rematch;
     this.set({ invites: this.state.invites.filter((i) => i.inviteId !== inviteId) });
     const result = await this.connection.invoke<InviteResult>("RespondInvite", inviteId, accept).catch(() => null);
     if (!result || result.errorCode) {
       if (accept) this.toast(INVITE_ERRORS[result?.errorCode ?? ""] ?? readableError(result?.errorCode ?? undefined, result?.errorMessage ?? undefined));
       return;
     }
-    if (accept && result.outcome === "ACCEPTED" && result.roomId) await this.joinRoom(result.roomId);
+    if (accept && result.outcome === "ACCEPTED" && result.roomId) await (rematch ? this.enterRematch(result.roomId) : this.joinRoom(result.roomId));
   }
 
   /**
@@ -1319,15 +1366,20 @@ export class GameClient {
    * host); any other ending says why. An invitation to this player just closes.
    */
   private inviteEnded(result: InviteResult) {
+    // A rematch's receipt and this result can arrive in either order; remember the ending so a late receipt does
+    // not reopen it or join twice.
+    this.endedInvites.set(result.inviteId, result);
+    if (this.endedInvites.size > 20) this.endedInvites.delete(this.endedInvites.keys().next().value!);
     const outgoing = this.state.outgoing;
     const mine = outgoing?.inviteId === result.inviteId;
     const incoming = this.state.invites.find((i) => i.inviteId === result.inviteId);
     this.set({ invites: this.state.invites.filter((i) => i.inviteId !== result.inviteId), ...(mine ? { outgoing: null } : {}) });
     if (mine) {
-      if (result.outcome === "ACCEPTED" && result.roomId) void this.joinRoom(result.roomId);
+      if (result.outcome === "ACCEPTED" && result.roomId) void (outgoing.rematch ? this.enterRematch(result.roomId) : this.joinRoom(result.roomId));
+      else if (outgoing.rematch && result.outcome === "CANCELLED") this.toast(`${outgoing.to} 离开了，再来一场作废。`, "info");
       else if (result.outcome && OUTCOME_TEXT[result.outcome]) this.toast(`${outgoing.to} ${OUTCOME_TEXT[result.outcome]}`, "info");
-    } else if (incoming && this.state.phase === "lobby" && (result.outcome === "CANCELLED" || result.outcome === "OFFLINE")) {
-      // Out of the lobby, it was this player's own queue or room that ended it.
+    } else if (incoming && (this.state.phase === "lobby" || incoming.rematch) && (result.outcome === "CANCELLED" || result.outcome === "OFFLINE")) {
+      // Out of the lobby, it was this player's own queue or room that ended it; a rematch ends when its sender goes.
       this.toast(`${incoming.from} 收回了邀请。`, "info");
     }
   }
@@ -1394,7 +1446,20 @@ export class GameClient {
 
   leaveRoom() {
     save(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key });
-    this.set({ phase: "lobby", roomId: "", session: null, snapshot: null, prompt: null, log: [], plays: null, chat: [] });
+    // Leaving the result screen ends a rematch either way asked; the player knows why, so it closes quietly.
+    const old = this.state.roomId;
+    this.set({
+      phase: "lobby",
+      roomId: "",
+      session: null,
+      snapshot: null,
+      prompt: null,
+      log: [],
+      plays: null,
+      chat: [],
+      outgoing: old && this.state.outgoing?.rematch === old ? null : this.state.outgoing,
+      invites: this.state.invites.filter((i) => !old || i.rematch?.roomId !== old),
+    });
     // Tell the server this connection is back in the lobby, otherwise the room still counts as in use and
     // removing it from 未完成的对局 is refused (ADR 0008). The seat and its reconnect token are kept.
     const connection = this.connection;
