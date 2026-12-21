@@ -53,6 +53,7 @@ export type LogEntry = {
 /** A line someone in the room typed; it flies across the table once and stays in the log. */
 export type ChatLine = { id: string; playerId: string; text: string };
 type ChatMessage = { messageId: string; playerId: string; text: string };
+export type RoomPreview = { roomId: string; roomType: "constructed" | "sealed" | "tournament"; openSeats: number };
 type ChatReceipt = { accepted: boolean; messageId?: string | null; errorCode?: string | null; errorMessage?: string | null };
 
 /** A player marked a public card, battlefield or chain item (`targetId`) for everyone at the table. */
@@ -730,6 +731,20 @@ export class GameClient {
     this.set({ phase: "offline", connectionNote: banned ?? why[status] ?? `登录没有成功（${status || "未知原因"}）` });
     await this.connection?.stop();
     return false;
+  }
+
+  /**
+   * What a room number opens, before joining it: its type and free seats (#1225). Null when there is no such room
+   * or the server refused; the server's Error message says why and shows as a toast.
+   */
+  async previewRoom(roomId: string) {
+    try {
+      return (await this.connection?.invoke<RoomPreview | null>("PreviewRoom", roomId)) ?? null;
+    } catch (error) {
+      const wait = rateLimitWait(error);
+      this.toast(wait !== null ? tooFast(wait) : "没能查到这个房间，请稍后再试。");
+      return null;
+    }
   }
 
   async joinRoom(roomId: string) {

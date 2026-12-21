@@ -192,6 +192,22 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const hall = [...hallRooms(rooms, state.online, sets), ...matchRooms(feed.matches, state.online)];
   const pulse = pulseOf(state.online, hall, feed.stats);
   const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf);
+  // The server first says what the number opens (#1225): a tournament seat is claimed from its event, which knows
+  // the pairing; a wrong number gets the server's own message.
+  const [checking, setChecking] = useState(false);
+  const enterRoom = async () => {
+    setChecking(true);
+    const room = await client.previewRoom(code.trim().toUpperCase());
+    setChecking(false);
+    if (!room) return;
+    if (room.roomType === "tournament") {
+      pickMode("tournament");
+      client.toast("这是小比赛的房间，请在赛事里领取席位。", "info");
+      return;
+    }
+    setCode("");
+    void client.joinRoom(room.roomId);
+  };
   // Only a room the server actually opened becomes the one to repeat.
   const createSealed = () => {
     const setup: SealedSetup = { mixed: mixing, packs: mixing ? packs : [{ setCode: sealedSet, count: packCount }], bestOf };
@@ -280,6 +296,19 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               </span>
             ))}
           </nav>
+          {/* A room number a friend sent opens their room from any mode; a constructed deck is picked in the room. */}
+          <form
+            className="lobby__code"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void enterRoom();
+            }}
+          >
+            <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="房间号" aria-label="房间号" />
+            <button className="btn btn--small" type="submit" disabled={matching || checking || !code.trim()}>
+              进房
+            </button>
+          </form>
           <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
         </header>
         <LobbyNotices server={state.server} />
@@ -348,19 +377,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <div id="tray-friend" role="tabpanel" aria-labelledby="mode-friend" className="tray__panel" hidden={mode !== "friend"}>
             <RulePicker value={roomRule} onChange={setRoomRule} />
             <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
-            {/* A code a friend sent joins their room directly, whatever it was opened with. */}
-            <form
-              className="tray__code"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (code.trim() && !blocked) void client.joinRoom(code.trim().toUpperCase());
-              }}
-            >
-              <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="房间号" aria-label="房间号" />
-              <button className="btn" type="submit" disabled={matching || blocked || !code.trim()}>
-                加入
-              </button>
-            </form>
             <button className="btn btn--primary tray__go" disabled={matching || blocked} onClick={createFriendRoom}>
               创建房间
             </button>
