@@ -156,7 +156,14 @@ function RoomCard({ room, canJoin, onJoin, lead }: { room: HallRoom; canJoin: bo
         {playing && room.game ? (
           <span className="rcard__live">
             <span className="live" aria-hidden />
-            对 {room.guest?.handle} · 第 {room.game.turn} 回合 · {room.game.score[0]}:{room.game.score[1]}
+            {[
+              `对 ${room.guest?.handle}`,
+              room.game.games && `局分 ${room.game.games.join(":")}`,
+              `第 ${room.game.turn} 回合`,
+              room.game.score.join(":"),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         ) : (
           <span className="muted">{waited(room.openedAt)}</span>

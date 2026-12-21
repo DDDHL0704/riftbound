@@ -25,7 +25,7 @@ export type HallRoom = {
   /** A sealed room's packs, by set name. */
   packs?: { name: string; count: number }[];
   openedAt?: number;
-  game?: { turn: number; score: [number, number] };
+  game?: { turn: number; score: [number, number]; games?: [number, number] };
 };
 
 /** Everyone online, games being played and players searching, with the server's per-mode numbers when it sends them. */
@@ -72,7 +72,11 @@ export function matchRooms(list: LobbyMatch[], online: OnlinePlayer[] | null): H
       host: who(m.players[0].handle),
       guest: who(m.players[1].handle),
       openedAt: time(m.startedAt),
-      game: { turn: m.turn, score: [m.players[0].score, m.players[1].score] },
+      game: {
+        turn: m.turn,
+        score: [m.players[0].score, m.players[1].score],
+        games: m.players[0].gameWins != null && m.players[1].gameWins != null ? [m.players[0].gameWins, m.players[1].gameWins] : undefined,
+      },
     }));
 }
 
