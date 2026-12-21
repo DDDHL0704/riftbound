@@ -134,7 +134,8 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
       <header className="sealed__head">
         <div>
           <p className="muted small">
-            现开{snapshot.sealedPacks?.length ? ` · ${packMixLabel(snapshot.sealedPacks, sets)}` : ""}
+            {snapshot.twoPlayerDraft ? "两人轮抽" : "现开"}
+            {snapshot.sealedPacks?.length ? ` · ${packMixLabel(snapshot.sealedPacks, sets)}` : ""}
             {bestOf === 3 ? " · 三局两胜" : " · 单局"}
           </p>
           <RoomCode code={state.roomId} className="setup__code" />
