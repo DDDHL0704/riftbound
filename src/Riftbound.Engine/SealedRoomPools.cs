@@ -19,7 +19,9 @@ public static class SealedRoomPools
 {
     private const string MixedGeneratorVersion = SealedPackGenerator.Version + "+mixed-v1";
 
-    public static string? OptionError(MatchSessionOptions options)
+    public static string? OptionError(MatchSessionOptions options) => OptionError(options, 6, 12);
+
+    internal static string? OptionError(MatchSessionOptions options, int minPacks, int maxPacks)
     {
         if (options.DeckFormat != OfficialDeckFormat.Sealed)
             return options.SealedSetCode is not null || options.SealedPacks is not null
@@ -47,7 +49,8 @@ public static class SealedRoomPools
                 if (!seen.Add(set.SetCode)) return "自定义卡包组合中的系列不能重复。";
                 total += choice.Count;
             }
-            if (total is < 6 or > 12) return "自定义卡包组合的总包数必须为 6 至 12 包。";
+            if (total < minPacks || total > maxPacks)
+                return $"自定义卡包组合的总包数必须为 {minPacks} 至 {maxPacks} 包。";
             return null;
         }
         if (!SealedSetCatalog.TryGet(options.SealedSetCode, out var singleSet) || !singleSet.Enabled
@@ -266,7 +269,7 @@ public static class SealedRoomPools
                 && IsCardNoInSet(card.CardNo, set)
                 && card.Foil == (card.Slot is SealedPackGenerator.RareSlot or "foil" or "rune_or_token"))
             && slots.All(slot => pack.Cards.Count(card => card.Slot == slot.Key) == slot.Value)
-            && pack.Cards.Where(card => card.Slot != "rune_or_token").Select(card => card.CardNo).SequenceEqual(pack.PoolCardNos);
+            && pack.Cards.Where(card => card.EntersPool()).Select(card => card.CardNo).SequenceEqual(pack.PoolCardNos);
     }
 
     private static bool HasGeneratedMetadata(MatchState state, MatchSessionOptions options, string playerId,
