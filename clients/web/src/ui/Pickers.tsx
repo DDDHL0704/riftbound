@@ -42,3 +42,8 @@ export function RulePicker({ value, onChange }: { value: OpeningRule; onChange: 
   // Beside the three city variants, "standard opening" reads better here than the shared label.
   return <Seg label="开局规则" value={value} options={OPENING_RULES.map((r) => [r, r === "STANDARD" ? "标准开局" : OPENING_LABEL[r], OPENING_HINT[r]] as const)} onChange={onChange} />;
 }
+
+/** An on/off setting, drawn as a sliding switch. */
+export function Switch({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange?: (on: boolean) => void }) {
+  return <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange?.(e.target.checked)} />;
+}
