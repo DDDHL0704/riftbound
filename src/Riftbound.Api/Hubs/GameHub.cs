@@ -47,6 +47,8 @@ public interface IGameClient
 
     Task SpectatorCountChanged(SpectatorCountDto message) => Task.CompletedTask;
 
+    Task SpectatorFrame(SpectatorFrameDto message) => Task.CompletedTask;
+
     Task SpectatorEnded(SpectatorEndedDto message) => Task.CompletedTask;
 
     Task FriendRequest(FriendRequestEventDto message);
@@ -2105,8 +2107,6 @@ public sealed partial class GameHub(
                         rawCommand, Context.ConnectionAborted)
                     : await session.SubmitAsync(normalizedPlayerId, clientIntentId, command,
                         rawCommand, Context.ConnectionAborted);
-            if (result.Accepted && !result.IsDuplicate && result.State.Status == MatchStatuses.Finished)
-                spectators?.EndRoom(roomId, "finished");
             if (rankedRoom is not null && result.Accepted && !result.IsDuplicate && command is not SetStopAtEveryWindowCommand)
             {
                 if (result.State.Status == MatchStatuses.Finished) rankedClock!.ForgetRoom(roomId);

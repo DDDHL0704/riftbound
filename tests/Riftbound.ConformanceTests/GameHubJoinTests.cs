@@ -18234,7 +18234,8 @@ public sealed partial class GameHubJoinTests
         Func<WsServerMessage, Task>? forwardMatchmaking = null,
         Func<RatingChangeDto, Task>? forwardRating = null,
         Func<WsServerMessage, Task>? forwardSnapshot = null,
-        Func<RoomClosedDto, Task>? forwardRoomClosed = null) : IGameClient
+        Func<RoomClosedDto, Task>? forwardRoomClosed = null,
+        Action<object>? forwardSpectator = null) : IGameClient
     {
         public List<WsServerMessage> JoinedMessages { get; } = [];
 
@@ -18257,7 +18258,13 @@ public sealed partial class GameHubJoinTests
         public List<SpectatorCountDto> SpectatorCounts { get; } = [];
         public List<SpectatorEndedDto> SpectatorEnds { get; } = [];
         public Task SpectatorCountChanged(SpectatorCountDto message) { SpectatorCounts.Add(message); return Task.CompletedTask; }
-        public Task SpectatorEnded(SpectatorEndedDto message) { SpectatorEnds.Add(message); return Task.CompletedTask; }
+        public Task SpectatorFrame(SpectatorFrameDto message) { forwardSpectator?.Invoke(message); return Task.CompletedTask; }
+        public Task SpectatorEnded(SpectatorEndedDto message)
+        {
+            SpectatorEnds.Add(message);
+            forwardSpectator?.Invoke(message);
+            return Task.CompletedTask;
+        }
         public List<RoomClosedDto> RoomClosedMessages { get; } = [];
 
         public Task Kicked(KickedDto message) { KickedMessages.Add(message); return Task.CompletedTask; }

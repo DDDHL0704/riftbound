@@ -13,6 +13,8 @@ internal sealed class SpectatorWatch(string connectionId, string viewer, MatchSe
     internal string ConnectionId => connectionId;
     internal string Viewer => viewer;
     internal MatchSession Room => room;
+    internal MatchSession.SpectatorFeed Feed { get; } = room.CreateSpectatorFeed();
+    internal long Baseline { get; set; }
 }
 
 public sealed class SpectatorSubscriptions(
@@ -45,7 +47,7 @@ public sealed class SpectatorSubscriptions(
                 ? new(room.RoomId, audience.Tabs.Count, audience.Revision) : new(room.RoomId, 0, 0);
     }
 
-    internal async Task<SpectatorWatch> JoinAsync(string connectionId, string viewer, string roomId, string? password,
+    internal async Task<SpectatorFrameDto> JoinAsync(string connectionId, string viewer, string roomId, string? password,
         CancellationToken token)
     {
         // FindAsync only looks at live sessions. Watching must never load a save or claim a seat.
@@ -54,10 +56,10 @@ public sealed class SpectatorSubscriptions(
         RequireEligible(room, viewer);
         if (room.HasPassword)
             await sessions.VerifySpectatorPasswordAsync(room, viewer, password, token);
-        return await AdmitAsync(connectionId, viewer, room, null, token);
+        return Start(await AdmitAsync(connectionId, viewer, room, null, token));
     }
 
-    internal async Task<SpectatorWatch> SyncAsync(string connectionId, string viewer, string watchId, CancellationToken token)
+    internal async Task<SpectatorFrameDto> SyncAsync(string connectionId, string viewer, string watchId, CancellationToken token)
     {
         SpectatorWatch watch;
         lock (gate)
@@ -67,15 +69,18 @@ public sealed class SpectatorSubscriptions(
             watch = current;
         }
         // Only this existing subscription to the same live session has already passed its password check.
-        try { return await AdmitAsync(connectionId, viewer, watch.Room, watch, token); }
-        catch (MatchSessionException)
+        try { return Start(await AdmitAsync(connectionId, viewer, watch.Room, watch, token)); }
+        // A committed terminal frame may still be on its way. Let its sender finish the subscription.
+        catch (MatchSessionException ex) when (ex.Code != ErrorCodes.MatchFinished)
         {
             Remove(connectionId, watchId, "revoked");
             throw;
         }
     }
 
-    private async Task<SpectatorWatch> AdmitAsync(string connectionId, string viewer, MatchSession room,
+    private sealed record Admission(SpectatorWatch Watch, MatchSession.SpectatorUpdate Position, bool Created);
+
+    private async Task<Admission> AdmitAsync(string connectionId, string viewer, MatchSession room,
         SpectatorWatch? expected, CancellationToken token)
     {
         var players = room.Players.ToArray();
@@ -95,31 +100,94 @@ public sealed class SpectatorSubscriptions(
         }
 
         var changes = new Changes();
-        SpectatorWatch watch;
+        Admission admission;
         // Use the same viewer lock as seat entry and sign-out only for the final role change.
         using (await sessions.AccountOperations.BeginAsync(token, viewer))
         lock (gate)
         {
             token.ThrowIfCancellationRequested();
             if (!connections.IsLobbyConnection(connectionId, viewer)) throw NotJoined();
-            RequireEligible(room, viewer);
+            RequireEligible(room, viewer, resuming: expected is not null);
             byConnection.TryGetValue(connectionId, out var previous);
             if (expected is not null && previous != expected) throw NotJoined();
-            if (previous?.Room == room && previous.Viewer == viewer) return previous;
-            if (previous is not null) Detach(previous, "replaced", changes);
-
-            watch = new(connectionId, viewer, room);
-            byConnection.Add(connectionId, watch);
-            var audience = audiences.GetOrCreateValue(room);
-            var tabs = audience.Tabs.GetValueOrDefault(viewer);
-            audience.Tabs[viewer] = tabs + 1;
-            if (tabs == 0) changes.CountChanged(room, audience);
+            var reuse = previous?.Room == room && previous.Viewer == viewer;
+            var watch = reuse ? previous! : new SpectatorWatch(connectionId, viewer, room);
+            // Attach at exactly the position returned to the caller. A failed join keeps the old subscription.
+            var position = watch.Feed.Capture();
+            watch.Baseline = position.Seq;
+            admission = new(watch, position, !reuse);
+            if (!reuse)
+            {
+                if (previous is not null) Detach(previous, "replaced", changes);
+                byConnection.Add(connectionId, watch);
+                var audience = audiences.GetOrCreateValue(room);
+                var tabs = audience.Tabs.GetValueOrDefault(viewer);
+                audience.Tabs[viewer] = tabs + 1;
+                if (tabs == 0) changes.CountChanged(room, audience);
+            }
         }
         Publish(changes);
-        return watch;
+        return admission;
     }
 
-    private static void RequireEligible(MatchSession room, string viewer)
+    private SpectatorFrameDto Start(Admission admission)
+    {
+        var (watch, position, created) = admission;
+        SpectatorFrameDto baseline;
+        try { baseline = Project(watch, position); }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Could not project initial spectator frame in room {RoomId} ({ErrorType})",
+                watch.Room.RoomId, ex.GetType().Name);
+            Remove(watch.ConnectionId, watch.Id, "interrupted");
+            throw new MatchSessionException(ErrorCodes.ServerBusy, "暂时无法加载观战画面。");
+        }
+        lock (gate)
+            if (byConnection.GetValueOrDefault(watch.ConnectionId) != watch) throw NotJoined();
+        if (created) _ = SendFramesAsync(watch);
+        return baseline;
+    }
+
+    private static SpectatorFrameDto Project(SpectatorWatch watch, MatchSession.SpectatorUpdate position)
+    {
+        var frame = position.Frame.Value;
+        // A reset replaces all animations, including events from a skipped backlog.
+        if (position.Reset && frame.Events.Count != 0) frame = frame with { Events = [] };
+        return new(watch.Room.RoomId, watch.Id, position.Seq, position.Reset, frame);
+    }
+
+    private async Task SendFramesAsync(SpectatorWatch watch)
+    {
+        var reason = "interrupted";
+        try
+        {
+            await foreach (var update in watch.Feed.Updates.ReadAllAsync())
+            {
+                var message = Project(watch, update);
+                lock (gate)
+                {
+                    if (byConnection.GetValueOrDefault(watch.ConnectionId) != watch) return;
+                    if (update.Seq <= watch.Baseline) continue;
+                }
+                // One sender per connection. Only this spectator waits for transport backpressure.
+                await hub.Clients.Client(watch.ConnectionId).SpectatorFrame(message).WaitAsync(TimeSpan.FromSeconds(10));
+                if (update.Finished)
+                {
+                    reason = "finished";
+                    break;
+                }
+            }
+        }
+        catch (TimeoutException) { reason = "slowClient"; }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Spectator stream interrupted in room {RoomId} ({ErrorType})",
+                watch.Room.RoomId, ex.GetType().Name);
+        }
+        finally { Remove(watch.ConnectionId, watch.Id, reason); }
+    }
+
+    private static void RequireEligible(MatchSession room, string viewer, bool resuming = false)
     {
         if (room.Mode is not (MatchModes.Friend or MatchModes.Sealed or MatchModes.Quick or MatchModes.Ranked))
             throw new MatchSessionException(ErrorCodes.SpectatingUnsupported, "该模式暂不支持观战。");
@@ -128,7 +196,7 @@ public sealed class SpectatorSubscriptions(
         if (!room.IsUnfinished) throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
         var players = room.Players;
         if (players.Contains(viewer)) throw new MatchSessionException(ErrorCodes.PlayerInMatch, "请回到自己的席位。");
-        if (players.Count != 2 || !room.HasStartedGame)
+        if (players.Count != 2 || !resuming && !room.HasStartedGame)
             throw new MatchSessionException(ErrorCodes.MatchNotStarted, "对局尚未开始。");
         if (!IsMatchmade(room) && !room.AllowSpectators) throw Disabled();
     }
@@ -216,6 +284,7 @@ public sealed class SpectatorSubscriptions(
     private void Detach(SpectatorWatch watch, string? reason, Changes changes)
     {
         byConnection.Remove(watch.ConnectionId);
+        watch.Feed.Dispose();
         var audience = audiences.GetOrCreateValue(watch.Room);
         if (--audience.Tabs[watch.Viewer] == 0)
         {

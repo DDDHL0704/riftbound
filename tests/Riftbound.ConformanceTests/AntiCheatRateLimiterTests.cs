@@ -514,6 +514,8 @@ public sealed class AntiCheatRateLimiterTests
         Assert.True(AntiCheatHubFilter.IsExemptHubMethod("Reconnect"));
         Assert.True(AntiCheatHubFilter.IsExemptHubMethod("RequestSnapshot"));
         Assert.True(AntiCheatHubFilter.IsExemptHubMethod("LeaveRoom"));
+        Assert.True(AntiCheatHubFilter.IsExemptHubMethod("LeaveSpectator"));
+        Assert.False(AntiCheatHubFilter.IsExemptHubMethod("JoinSpectator"));
         Assert.True(AntiCheatHubFilter.IsExemptHubMethod("CancelMatchmaking"));
         Assert.True(AntiCheatHubFilter.IsExemptHubMethod("CancelRankedMatchmaking"));
         Assert.True(AntiCheatHubFilter.IsExemptHubMethod("SignOut"));

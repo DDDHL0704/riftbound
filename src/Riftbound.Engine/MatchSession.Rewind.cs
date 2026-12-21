@@ -192,6 +192,7 @@ public sealed partial class MatchSession
                     gameStartedAt = recordedAt;
                 state = result.State;
                 Volatile.Write(ref rewindFrame, next);
+                PublishSpectatorCommit(stored, commandType, clock);
                 // The next player can act after the journal commits. Capture that clock
                 // here so both broadcast clocks still describe this command's position.
                 if (Mode == MatchModes.Ranked)
