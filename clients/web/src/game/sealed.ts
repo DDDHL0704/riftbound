@@ -159,6 +159,41 @@ export const OFFICIAL_PACKS = 6;
 export const MIX_MIN_PACKS = 6;
 export const MIX_MAX_PACKS = 12;
 
+/**
+ * The packs and format of the last sealed room this account opened from the lobby, kept per server and account so
+ * the next one is a single click. `mixed` says which form it came from: a mix that happens to hold one set stays a mix.
+ */
+export type SealedSetup = { mixed: boolean; packs: SealedPackChoice[]; bestOf: 1 | 3 };
+
+const setupKey = (server: string, handle: string) => `riftbound.web.lastSealed.${server}.${handle}`;
+
+export function rememberSealedSetup(server: string, handle: string, setup: SealedSetup) {
+  try {
+    localStorage.setItem(setupKey(server, handle), JSON.stringify(setup));
+  } catch {
+    /* the lobby just starts from its defaults next time */
+  }
+}
+
+/**
+ * The last setup, checked against the sets the server opens now. One that names a set no longer open, or no longer
+ * adds up to 6–12 packs, is dropped whole rather than quietly changed.
+ */
+export function readSealedSetup(server: string, handle: string, sets: SealedSet[]): SealedSetup | null {
+  let saved: Partial<SealedSetup> | null;
+  try {
+    saved = JSON.parse(localStorage.getItem(setupKey(server, handle)) ?? "null");
+  } catch {
+    return null;
+  }
+  const packs = Array.isArray(saved?.packs) ? saved.packs : [];
+  const open = new Set(sets.map((s) => s.setCode));
+  const total = packs.reduce((a, p) => a + p.count, 0);
+  if (!packs.length || packs.some((p) => !open.has(p.setCode) || !Number.isInteger(p.count) || p.count < 1)) return null;
+  if (total < MIX_MIN_PACKS || total > MIX_MAX_PACKS || (!saved?.mixed && packs.length !== 1)) return null;
+  return { mixed: Boolean(saved?.mixed), packs: packs.map((p) => ({ setCode: p.setCode, count: p.count })), bestOf: saved?.bestOf === 3 ? 3 : 1 };
+}
+
 export function packMixLabel(packs: SealedPackChoice[], sets: SealedSet[]) {
   return packs.map((p) => `${sets.find((s) => s.setCode === p.setCode)?.name ?? p.setCode}×${p.count}`).join(" + ");
 }

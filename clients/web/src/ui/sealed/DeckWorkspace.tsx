@@ -1,4 +1,5 @@
-import { useMemo, useRef, type FocusEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cardInfo, cardName, COLOR_HEX, isNeutralColor, useCards } from "../../game/cards";
 import { RUNES } from "../../game/decks";
 import { MAX_TRAITS, SEALED_MAIN_MIN, type SealedDeck } from "../../game/sealed";
@@ -39,7 +40,11 @@ const TYPES: [string, (category: string) => boolean][] = [
   ["装备", (c) => c.includes("装备")],
 ];
 
-/** The deck being built: how full each part is, the deck itself as a list, as cards or as numbers, and the submit controls. */
+/**
+ * The deck being built: how full each part is and its cost curve, always in view, then the deck itself as a list,
+ * as cards or as numbers, and the submit controls. A narrow screen stacks the deck under the pool, so while the
+ * pool is in view the counts sit in a bar at the bottom that opens to the curve.
+ */
 export function DeckWorkspace({
   deck,
   fields,
@@ -136,26 +141,60 @@ export function DeckWorkspace({
   // The power table reports the card under the pointer by number only; peek beside the row it came from.
   const hovered = useRef<HTMLElement | null>(null);
 
+  // The bottom bar stands in for the counts and the submit controls only while neither is on screen.
+  const head = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(true);
+  const [dockOpen, setDockOpen] = useState(false);
+  useEffect(() => {
+    const seen = new Map<Element, boolean>();
+    const watch = new IntersectionObserver((entries) => {
+      for (const e of entries) seen.set(e.target, e.isIntersecting);
+      setInView([...seen.values()].some(Boolean));
+    });
+    for (const el of [head.current, foot.current]) if (el) watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
+  const slotRow = (fromDock: boolean) => (
+    <div className="sb__slots">
+      {slots.map(([kind, label, count, state]) => (
+        <button
+          key={kind}
+          className={`sb__slot${state ? ` is-${state}` : ""}`}
+          title={kind === "legend" || kind === "champion" ? optionalNote : undefined}
+          onClick={() => {
+            ops.showKind(kind);
+            // The pool's filters are at the top of the page; show the pool the count now filters.
+            if (fromDock) window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        >
+          <span>{label}</span>
+          <b>{count}</b>
+        </button>
+      ))}
+    </div>
+  );
+  const traitRow = (
+    <div className="sealed__traits" aria-label={`特性 ${traits.length} / ${MAX_TRAITS}`}>
+      <span className="muted small">特性</span>
+      {traits.map((t) => (
+        <i key={t} title={DOMAIN_NAME[t]} style={{ background: COLOR_HEX[t] }} />
+      ))}
+      <b className={traits.length > MAX_TRAITS ? "is-over" : ""}>
+        {traits.length}/{MAX_TRAITS}
+      </b>
+    </div>
+  );
+
   return (
     <aside className="db__side sb__deck">
-      <div className="sb__slots">
-        {slots.map(([kind, label, count, state]) => (
-          <button key={kind} className={`sb__slot${state ? ` is-${state}` : ""}`} title={kind === "legend" || kind === "champion" ? optionalNote : undefined} onClick={() => ops.showKind(kind)}>
-            <span>{label}</span>
-            <b>{count}</b>
-          </button>
-        ))}
+      <div className="sb__head" ref={head}>
+        {slotRow(false)}
+        <CostCurve cards={deck.mainDeck} />
       </div>
       <div className="sb__tools">
-        <div className="sealed__traits" aria-label={`特性 ${traits.length} / ${MAX_TRAITS}`}>
-          <span className="muted small">特性</span>
-          {traits.map((t) => (
-            <i key={t} title={DOMAIN_NAME[t]} style={{ background: COLOR_HEX[t] }} />
-          ))}
-          <b className={traits.length > MAX_TRAITS ? "is-over" : ""}>
-            {traits.length}/{MAX_TRAITS}
-          </b>
-        </div>
+        {traitRow}
         <div className="sb__views" role="tablist">
           {VIEWS.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={view === id} className={view === id ? "is-on" : ""} onClick={() => (onView(id), ops.clearPeek())}>
@@ -221,14 +260,35 @@ export function DeckWorkspace({
 
         {view === "stats" && (
           <div className="sb__stats" onMouseOver={(e) => (hovered.current = (e.target as HTMLElement).closest("li, summary"))}>
-            <CostCurve cards={deck.mainDeck} />
             <Breakdown deck={deck} />
             <PowerTable deck={deck} onPeek={(no) => ops.peekRow(no, hovered.current)} />
           </div>
         )}
       </div>
 
-      <div className="sb__foot">{children}</div>
+      <div className="sb__foot" ref={foot}>
+        {children}
+      </div>
+      {!inView &&
+        createPortal(
+          <div className={`sb__dock${dockOpen ? " is-open" : ""}`}>
+            {dockOpen && (
+              <div className="sb__dock-more">
+                <CostCurve cards={deck.mainDeck} />
+                {traitRow}
+              </div>
+            )}
+            <div className="sb__dock-row">
+              {slotRow(true)}
+              <button className="sb__dock-toggle" aria-expanded={dockOpen} aria-label={dockOpen ? "收起费用曲线" : "展开费用曲线"} onClick={() => setDockOpen(!dockOpen)}>
+                <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" style={dockOpen ? { transform: "rotate(180deg)" } : undefined}>
+                  <path d="m5 12.5 5-5 5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
     </aside>
   );
 }
