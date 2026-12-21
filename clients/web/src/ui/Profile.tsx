@@ -15,7 +15,7 @@ const base = (server: string) => server.replace(/\/$/, "");
 const get = <T,>(server: string, path: string) =>
   fetch(base(server) + path).then((r) => (r.ok ? (r.json() as Promise<T>) : Promise.reject(r.status)));
 
-export const MODE_NAME: Record<string, string> = { ranked: "排位", quick: "快速", friend: "好友", sealed: "现开", practice: "人机练习", tournament: "小比赛" };
+export const MODE_NAME: Record<string, string> = { ranked: "排位", quick: "快速", friend: "好友", sealed: "现开", draft: "轮抽", practice: "人机练习", tournament: "小比赛" };
 
 /** "2026-12" → "12 月". */
 export const seasonName = (id: string) => `${Number(id.slice(5)) || id} 月`;
@@ -140,6 +140,8 @@ export function ProfileSheet({
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState(false);
   const [history, setHistory] = useState(false);
+  // A replay of one of the matches fills the screen; the sheet keeps its place in the history under it.
+  const [watching, setWatching] = useState(false);
   useEffect(() => {
     const who = encodeURIComponent(handle);
     let alive = true;
@@ -159,10 +161,11 @@ export function ProfileSheet({
     };
   }, [server, handle]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (picking ? setPicking(false) : history ? setHistory(false) : onClose());
+    // A replay open over the history takes Esc itself.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !watching && (picking ? setPicking(false) : history ? setHistory(false) : onClose());
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [picking, history, onClose]);
+  }, [picking, history, watching, onClose]);
 
   const choose = async (cardNo: string | null) => {
     if (await client.setAvatar(cardNo)) {
@@ -179,7 +182,8 @@ export function ProfileSheet({
 
   return (
     <div ref={sheet} className="profile" role="dialog" aria-modal aria-label={`${name} 的资料`} onClick={onClose}>
-      <div className="profile__box" onClick={(e) => e.stopPropagation()}>
+      <div className={`profile__box${watching ? " profile__box--replay" : ""}`} onClick={(e) => e.stopPropagation()}>
+        {!watching && (
         <header className="profile__head">
           {art && <img className="profile__backdrop" src={art} alt="" aria-hidden decoding="async" />}
           {own ? (
@@ -205,11 +209,12 @@ export function ProfileSheet({
             关闭
           </button>
         </header>
+        )}
 
         {picking ? (
           <AvatarPicker current={profile?.avatarCardNo ?? null} name={handle} onPick={(c) => void choose(c)} />
         ) : history ? (
-          <MatchHistory server={server} handle={handle} own={own} onBack={() => setHistory(false)} />
+          <MatchHistory handle={handle} own={own} onBack={() => setHistory(false)} onWatch={setWatching} />
         ) : failed ? (
           <p className="muted">资料没有读到，请稍后再试。</p>
         ) : (

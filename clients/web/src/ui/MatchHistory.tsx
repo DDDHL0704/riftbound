@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { cardName, useCards } from "../game/cards";
 import { client } from "../net/client";
-import { pickMatches, type HistoryMode as Mode, type HistoryResult as Result } from "../game/history";
+import { HISTORY_PAGE, pageCount, type HistoryMode as Mode, type HistoryResult as Result } from "../game/history";
 import type { PlayerMatch } from "../game/types";
 import { Seg } from "./Pickers";
 import { Avatar, MODE_NAME, signed } from "./Profile";
 import { Name } from "./Name";
+import { Replay } from "./Replay";
 
-type Page = { items: PlayerMatch[]; nextCursor: string | null; total: number | null };
+type Page = { items: PlayerMatch[]; nextCursor: string | null; total: number };
 
 const MODES: readonly (readonly [Mode, string])[] = [
   ["", "全部"],
@@ -15,6 +16,7 @@ const MODES: readonly (readonly [Mode, string])[] = [
   ["quick", "快速"],
   ["friend", "好友"],
   ["sealed", "现开"],
+  ["draft", "轮抽"],
   ["practice", "人机"],
   ["tournament", "小比赛"],
 ];
@@ -24,22 +26,15 @@ const RESULTS: readonly (readonly [Result, string])[] = [
   ["loss", "负"],
 ];
 
-/**
- * One page of a player's finished matches, newest first, by mode and result. GET /players/{handle}/history pages
- * and filters on the server; a server without it answers 404 or the web page itself (the SPA fallback), and then
- * the latest 20 from /matches are filtered here, with no further pages.
- */
-async function readPage(server: string, handle: string, mode: Mode, result: Result, cursor: string | null): Promise<Page> {
-  const base = `${server.replace(/\/$/, "")}/players/${encodeURIComponent(handle)}`;
-  const query = new URLSearchParams({ limit: "20" });
+/** One page of a player's finished matches, newest first, filtered on the server (#1268). */
+async function readPage(handle: string, mode: Mode, result: Result, cursor: string | null): Promise<Page> {
+  const query = new URLSearchParams({ limit: String(HISTORY_PAGE) });
   if (mode) query.set("mode", mode);
   if (result) query.set("result", result);
   if (cursor) query.set("cursor", cursor);
-  const paged = await fetch(`${base}/history?${query}`);
-  if (paged.ok && paged.headers.get("content-type")?.includes("json")) return (await paged.json()) as Page;
-  const latest = await fetch(`${base}/matches?limit=20`);
-  if (!latest.ok) throw latest.status;
-  return { items: pickMatches((await latest.json()) as PlayerMatch[], mode, result), nextCursor: null, total: null };
+  const response = await client.readSigned(`/players/${encodeURIComponent(handle)}/history?${query}`);
+  if (!response?.ok) throw response?.status ?? 0;
+  return (await response.json()) as Page;
 }
 
 const date = (iso: string) => {
@@ -51,20 +46,34 @@ const date = (iso: string) => {
 
 /**
  * Every match a player finished (12-21): date, mode, opponent, both legends, result and best-of-three score, newest
- * first. Anyone may read the list; only the player's own rows carry 回放, since a replay is theirs alone.
+ * first, a page at a time. Anyone may read the list; only the player's own rows carry 回放, since a replay is theirs
+ * alone. A replay opens over the list and closing it comes back to the same page.
  */
-export function MatchHistory({ server, handle, own, onBack }: { server: string; handle: string; own: boolean; onBack: () => void }) {
+export function MatchHistory({ handle, own, onBack, onWatch }: { handle: string; own: boolean; onBack: () => void; onWatch?: (on: boolean) => void }) {
   useCards();
   const [mode, setMode] = useState<Mode>("");
   const [result, setResult] = useState<Result>("");
+  // The cursor each page was read with; page n is cursors[n], the first page has none.
+  const [cursors, setCursors] = useState<(string | null)[]>([null]);
+  const [at, setAt] = useState(0);
   const [page, setPage] = useState<Page | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  const [more, setMore] = useState(false);
+  const [watching, setWatching] = useState<PlayerMatch | null>(null);
+  // Matches whose replay the server refused to this player (403): their 回放 goes away.
+  const [refused, setRefused] = useState<Set<string>>(new Set());
+
+  // A new filter starts again from the first page.
+  const filter = (m: Mode, r: Result) => {
+    setMode(m);
+    setResult(r);
+    setCursors([null]);
+    setAt(0);
+  };
 
   useEffect(() => {
     let alive = true;
     setState("loading");
-    readPage(server, handle, mode, result, null).then(
+    readPage(handle, mode, result, cursors[at] ?? null).then(
       (p) => {
         if (!alive) return;
         setPage(p);
@@ -75,27 +84,40 @@ export function MatchHistory({ server, handle, own, onBack }: { server: string; 
     return () => {
       alive = false;
     };
-  }, [server, handle, mode, result]);
+  }, [handle, mode, result, cursors, at]);
 
-  const next = async () => {
+  const next = () => {
     if (!page?.nextCursor) return;
-    setMore(true);
-    try {
-      const p = await readPage(server, handle, mode, result, page.nextCursor);
-      setPage({ items: [...page.items, ...p.items.filter((m) => !page.items.some((x) => x.roomId === m.roomId))], nextCursor: p.nextCursor, total: p.total ?? page.total });
-    } catch {
-      client.toast("没能读到更多对局，稍后再试。");
-    }
-    setMore(false);
+    setCursors([...cursors.slice(0, at + 1), page.nextCursor]);
+    setAt(at + 1);
   };
 
+  const watch = (m: PlayerMatch | null) => {
+    setWatching(m);
+    onWatch?.(m !== null);
+  };
+
+  if (watching)
+    return (
+      <Replay
+        match={watching}
+        onClose={() => watch(null)}
+        onRefused={() => {
+          setRefused(new Set([...refused, watching.roomId]));
+          watch(null);
+          client.toast("这局的回放只有对局双方能看。");
+        }}
+      />
+    );
+
   const items = page?.items ?? [];
+  const pages = page ? pageCount(page.total) : 1;
   return (
     <div className="history">
       <div className="history__bar">
-        <Seg<Mode> label="模式" value={mode} options={MODES} onChange={setMode} />
-        <Seg<Result> label="胜负" value={result} options={RESULTS} onChange={setResult} />
-        {page?.total != null && <span className="muted history__total">共 {page.total} 局</span>}
+        <Seg<Mode> label="模式" value={mode} options={MODES} onChange={(m) => filter(m, result)} />
+        <Seg<Result> label="胜负" value={result} options={RESULTS} onChange={(r) => filter(mode, r)} />
+        {page && <span className="muted history__total">共 {page.total} 局</span>}
         <button className="btn btn--ghost btn--small history__back" onClick={onBack}>
           返回资料
         </button>
@@ -107,14 +129,22 @@ export function MatchHistory({ server, handle, own, onBack }: { server: string; 
       ) : (
         <ol className={`history__list${state === "loading" ? " is-loading" : ""}`}>
           {items.map((m) => (
-            <HistoryRow key={m.roomId} m={m} own={own} />
+            <HistoryRow key={m.roomId} m={m} replay={own && m.replayAvailable === true && !refused.has(m.roomId)} onReplay={() => watch(m)} />
           ))}
         </ol>
       )}
-      {page?.nextCursor && state === "ready" && (
-        <button className="btn btn--ghost history__more" disabled={more} onClick={() => void next()}>
-          更多对局
-        </button>
+      {pages > 1 && state !== "failed" && (
+        <nav className="history__pages" aria-label="翻页">
+          <button className="btn btn--ghost btn--small" disabled={at === 0 || state === "loading"} onClick={() => setAt(at - 1)}>
+            上一页
+          </button>
+          <span className="muted">
+            {at + 1} / {pages}
+          </span>
+          <button className="btn btn--ghost btn--small" disabled={!page?.nextCursor || state === "loading"} onClick={next}>
+            下一页
+          </button>
+        </nav>
       )}
     </div>
   );
@@ -130,7 +160,7 @@ function Legend({ cardNo }: { cardNo: string | null }) {
   );
 }
 
-function HistoryRow({ m, own }: { m: PlayerMatch; own: boolean }) {
+function HistoryRow({ m, replay, onReplay }: { m: PlayerMatch; replay: boolean; onReplay: () => void }) {
   const games = m.myGameWins != null && m.opponentGameWins != null ? `${m.myGameWins}:${m.opponentGameWins}` : "";
   const outcome = m.voided ? "作废" : m.won ? "胜" : "负";
   return (
@@ -148,11 +178,12 @@ function HistoryRow({ m, own }: { m: PlayerMatch; own: boolean }) {
       <span className={`history__delta ${m.ratingDelta != null && m.ratingDelta < 0 ? "records__loss" : "records__win"}`}>
         {m.ratingDelta != null && !m.voided ? signed(m.ratingDelta) : ""}
       </span>
-      {own && (
-        // The replay screen comes with the replay line's contract (PR 4); the entry already sits where it will be.
-        <button className="btn btn--small history__replay" disabled title="回放还没开放">
+      {replay ? (
+        <button className="btn btn--small history__replay" onClick={onReplay}>
           回放
         </button>
+      ) : (
+        <span className="history__replay" />
       )}
     </li>
   );
