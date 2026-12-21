@@ -132,6 +132,14 @@
   display: grid;
   min-width: 0;
 }
+.match__end {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.match__end b {
+  font-variant-numeric: tabular-nums;
+}
 .match__who small {
   overflow: hidden;
   text-overflow: ellipsis;
