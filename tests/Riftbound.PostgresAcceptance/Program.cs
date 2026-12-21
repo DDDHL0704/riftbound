@@ -18,6 +18,12 @@ var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Ri
 var settings = new NpgsqlConnectionStringBuilder(connectionString);
 if (settings.Database != "riftbound_acceptance" || settings.Host is not ("127.0.0.1" or "localhost"))
     throw new InvalidOperationException("Use the dedicated loopback riftbound_acceptance database; no shared application database is allowed.");
+if (args is ["--draft-before-restart", var draftId] && Guid.TryParseExact(draftId, "N", out var draftRunId))
+{
+    await using var draftSource = NpgsqlDataSource.Create(connectionString);
+    await TwoPlayerDraftSqlAcceptance.PrepareAsync(draftSource, draftRunId);
+    return;
+}
 var output = Environment.GetEnvironmentVariable("RIFTBOUND_POSTGRES_EVIDENCE") ?? "var/qa/postgres-acceptance";
 Directory.CreateDirectory(output);
 var sealedSeriesOnly = args.SequenceEqual(new[] { "--sealed-series-only" });
