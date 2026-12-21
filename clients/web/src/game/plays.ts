@@ -1,5 +1,5 @@
 import { revealedCards } from "./reveal";
-import type { GameEvent, Snapshot } from "./types";
+import type { EventPosition, GameEvent, Snapshot } from "./types";
 
 /**
  * One public play by a player this game, as this tab saw it arrive: a card played, a face-down standby card set
@@ -23,8 +23,8 @@ export type PlayRecord = {
 };
 
 /**
- * The current game's plays. The server keeps no history a client can fetch, so a page loaded mid-game starts
- * from the turn it joined on (`from`); `from` is null when this tab saw the game begin.
+ * The current game's plays. A page loaded mid-game starts from the turn it joined on (`from`) until the event
+ * history is read back (playsFromHistory); `from` is null when the record reaches the game's beginning.
  *
  * `records` is what the game now stands on. A rewind may later pick a step of a branch it left (ADR 0007), so
  * every play seen stays in `seen` and each rewind in `rewinds`, and `records` is worked out again from them.
@@ -77,6 +77,71 @@ function onPath(seen: PlayRecord[], rewinds: Plays["rewinds"], pendingAt: number
   return seen.filter((r) => r.step === undefined || kept.has(r));
 }
 
+/** Who did what in one event, when it is a public play: a card played, a standby card set, or cards shown. */
+function playOf(e: GameEvent): Pick<PlayRecord, "playerId" | "kind" | "cards"> | null {
+  const p = e.payload ?? {};
+  const playerId = p.playerId;
+  if (typeof playerId !== "string") return null;
+  if (e.kind === "CARD_PLAYED") return { playerId, kind: "play", cards: [visible(p.cardNo)] };
+  if (e.kind === "CARD_HIDDEN") return { playerId, kind: "hidden", cards: [null] };
+  const cards = revealedCards(e)
+    .map(visible)
+    .filter((c) => c !== null);
+  return cards.length ? { playerId, kind: "reveal", cards } : null;
+}
+
+export type HistoryBatch = { position: EventPosition; events: GameEvent[] };
+
+/**
+ * The current game's plays rebuilt from this seat's event history (RequestEventHistory), for a page loaded mid-game
+ * or a connection that dropped batches. Every batch's plays are kept in `seen` with its rewinds, so a later rewind
+ * back onto an old branch still finds them; `records` are the plays on the path the game stands on, walked from the
+ * newest batch back through each one's previous step. The list is complete when that walk reaches the game's first
+ * batch. Plays that arrived live after the history was read (a newer step, or still waiting for their snapshot) stay.
+ */
+export function playsFromHistory(batches: HistoryBatch[], current: Plays | null, snapshot: Snapshot | null): Plays {
+  const game = gameOf(snapshot);
+  const byStep = new Map(batches.map((b) => [b.position.step, b]));
+  const head = Math.max(0, ...byStep.keys());
+  const onPath = new Set<number>();
+  let step = head;
+  for (let b = byStep.get(step); b; b = byStep.get(step)) {
+    onPath.add(step);
+    step = b.position.previousStep;
+  }
+  const seen: PlayRecord[] = [];
+  const rewinds: Plays["rewinds"] = [];
+  for (const b of [...byStep.values()].sort((x, y) => x.position.step - y.position.step)) {
+    // A batch that begins a turn holds the end of the last one first; plays after the turn start are the new turn's.
+    let turn = b.position.turnNumber;
+    let turnPlayerId = b.position.turnPlayerId;
+    for (const e of b.events) {
+      if (e.kind === "TURN_START_BEGAN") {
+        turn = b.position.nextTurnNumber;
+        turnPlayerId = b.position.nextTurnPlayerId;
+        continue;
+      }
+      if (e.kind === "MATCH_REWOUND" && typeof e.payload?.targetStep === "number") {
+        rewinds.push({ at: b.position.step, to: e.payload.targetStep });
+        continue;
+      }
+      const play = playOf(e);
+      if (play) seen.push({ id: ++seq, ...play, turn, turnPlayerId, step: b.position.step });
+    }
+  }
+  const later = current && current.game === game ? current.seen.filter((r) => r.pending || (r.step ?? 0) > head) : [];
+  const first = byStep.get(Math.min(...onPath));
+  return {
+    game,
+    // The walk stops at 0 only after the game's first batch; a gap leaves it on the missing step.
+    from: step === 0 ? null : (first?.position.turnNumber ?? snapshot?.turnNumber ?? null),
+    lastStep: maxStep(snapshot),
+    records: [...seen.filter((r) => onPath.has(r.step!)), ...later],
+    seen: [...seen, ...later],
+    rewinds,
+  };
+}
+
 /** Adds the plays in one event batch; `snapshot` is the latest one, from before these events. */
 export function recordPlays(plays: Plays | null, events: GameEvent[], snapshot: Snapshot | null): Plays {
   let next = plays && plays.game === gameOf(snapshot) ? plays : fresh(snapshot);
@@ -95,28 +160,11 @@ export function recordPlays(plays: Plays | null, events: GameEvent[], snapshot: 
       next = { ...next, rewinds, records: onPath(next.seen, rewinds, next.lastStep + 0.5) };
       continue;
     }
-    const playerId = p.playerId;
-    if (typeof playerId !== "string") continue;
-    let kind: PlayRecord["kind"];
-    let cards: (string | null)[];
-    if (e.kind === "CARD_PLAYED") {
-      kind = "play";
-      cards = [visible(p.cardNo)];
-    } else if (e.kind === "CARD_HIDDEN") {
-      kind = "hidden";
-      cards = [null];
-    } else {
-      cards = revealedCards(e)
-        .map(visible)
-        .filter((c) => c !== null);
-      if (!cards.length) continue;
-      kind = "reveal";
-    }
+    const play = playOf(e);
+    if (!play) continue;
     added.push({
       id: ++seq,
-      playerId,
-      kind,
-      cards,
+      ...play,
       turn: snapshot?.turnNumber ?? 0,
       turnPlayerId: snapshot?.timing.turnPlayerId ?? "",
       pending: turnBegan || !snapshot ? "turn" : "step",

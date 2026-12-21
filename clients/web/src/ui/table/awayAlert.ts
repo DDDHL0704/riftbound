@@ -50,7 +50,7 @@ export function useAwayAlert(waiting: boolean) {
     lastChime.current = now;
     cue("attention");
     note.current?.close();
-    note.current = systemNotice();
+    note.current = systemNotice("轮到你了", "riftbound-turn");
   }, [waiting]);
 
   useEffect(() => {
@@ -70,9 +70,10 @@ export function useAwayAlert(waiting: boolean) {
 /**
  * A system notification, for a browser window hidden behind another app where the tab title can't be seen.
  * Permission is asked once, the first time an alert fires; until it is granted (and on plain-http addresses,
- * where browsers offer no notifications) the title and chime carry the alert alone.
+ * where browsers offer no notifications) the title and chime carry the alert alone. A newer notice with the same
+ * `tag` replaces the older one.
  */
-function systemNotice(): Notification | null {
+export function systemNotice(body: string, tag: string): Notification | null {
   if (typeof Notification === "undefined") return null;
   if (Notification.permission === "default") {
     let asked = false;
@@ -87,7 +88,7 @@ function systemNotice(): Notification | null {
   }
   if (Notification.permission !== "granted") return null;
   // Silent: the table's chime already sounded, and it follows the player's mute and volume.
-  const n = new Notification("符文战场", { body: "轮到你了", tag: "riftbound-turn", silent: true });
+  const n = new Notification("符文战场", { body, tag, silent: true });
   n.onclick = () => {
     window.focus();
     n.close();
