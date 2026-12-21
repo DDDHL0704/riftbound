@@ -314,7 +314,6 @@ export class GameClient {
       tournamentMatch: null,
       connectionNote: "",
       eventBatches: [],
-     
       plays: null,
     };
   }
