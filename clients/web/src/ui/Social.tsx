@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { client, type ClientState, type Friend, type IncomingInvite, type OnlinePlayer } from "../net/client";
 import { openingTag, type OpeningRule } from "../game/opening";
+import { DRAFT_PACKS, OFFICIAL_PACKS } from "../game/sealed";
 import { cue } from "../game/sound";
 import { Avatar, tierClass } from "./Profile";
 import { useChatDraft } from "./useChatDraft";
@@ -453,7 +454,12 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
   const sets = useSetNames(rematch?.format === "sealed");
   const terms =
     rematch?.format === "sealed"
-      ? ["现开", rematch.packs?.length ? rematch.packs.map((p) => `${sets[p.setCode] ?? p.setCode} ${p.count} 包`).join(" + ") : `${sets[rematch.setCode ?? ""] ?? rematch.setCode ?? ""} 6 包`]
+      ? [
+          rematch.twoPlayerDraft ? "两人轮抽" : "现开",
+          rematch.packs?.length
+            ? rematch.packs.map((p) => `${sets[p.setCode] ?? p.setCode} ${p.count} 包`).join(" + ")
+            : `${sets[rematch.setCode ?? ""] ?? rematch.setCode ?? ""} ${rematch.twoPlayerDraft ? DRAFT_PACKS : OFFICIAL_PACKS} 包`,
+        ]
       : [openingTag(invite.options.openingRule) ?? "标准开局"];
   const rules = [...terms, invite.options.bestOf === 3 ? "三局两胜" : "单局"].join("，");
   // A keyboard player lands on 接受 when the invitation arrives, unless they are typing somewhere (P1-14).

@@ -152,6 +152,8 @@ export function writeDraft(roomId: string, handle: string, draft: SealedDraft) {
 
 /** The official sealed pool: six packs of one set, sent as a plain set code. */
 export const OFFICIAL_PACKS = 6;
+/** A two-player draft opens eight packs of one set unless another count is asked for (#1252). */
+export const DRAFT_PACKS = 8;
 /**
  * Custom pack lists (unofficial, server PR #457): 6–12 packs in total, each set listed once. A single set
  * with any count other than the official six goes through this path as a one-entry list.
@@ -163,7 +165,7 @@ export const MIX_MAX_PACKS = 12;
  * The packs and format of the last sealed room this account opened from the lobby, kept per server and account so
  * the next one is a single click. `mixed` says which form it came from: a mix that happens to hold one set stays a mix.
  */
-export type SealedSetup = { mixed: boolean; packs: SealedPackChoice[]; bestOf: 1 | 3 };
+export type SealedSetup = { mixed: boolean; packs: SealedPackChoice[]; bestOf: 1 | 3; draft?: boolean };
 
 const setupKey = (server: string, handle: string) => `riftbound.web.lastSealed.${server}.${handle}`;
 
@@ -191,7 +193,8 @@ export function readSealedSetup(server: string, handle: string, sets: SealedSet[
   const total = packs.reduce((a, p) => a + p.count, 0);
   if (!packs.length || packs.some((p) => !open.has(p.setCode) || !Number.isInteger(p.count) || p.count < 1)) return null;
   if (total < MIX_MIN_PACKS || total > MIX_MAX_PACKS || (!saved?.mixed && packs.length !== 1)) return null;
-  return { mixed: Boolean(saved?.mixed), packs: packs.map((p) => ({ setCode: p.setCode, count: p.count })), bestOf: saved?.bestOf === 3 ? 3 : 1 };
+  const draft = saved?.draft === true;
+  return { mixed: Boolean(saved?.mixed), packs: packs.map((p) => ({ setCode: p.setCode, count: p.count })), bestOf: draft || saved?.bestOf === 3 ? 3 : 1, draft };
 }
 
 export function packMixLabel(packs: SealedPackChoice[], sets: SealedSet[]) {

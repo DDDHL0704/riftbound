@@ -112,12 +112,13 @@ const modeRank = (mode: string) => (MODE_ORDER.includes(mode) ? MODE_ORDER.index
 function Terms({ room }: { room: HallRoom }) {
   return (
     <span className="rcard__terms">
-      <span>{MODE_NAME[room.mode] ?? room.mode}</span>
+      <span>{room.draft ? "两人轮抽" : (MODE_NAME[room.mode] ?? room.mode)}</span>
       {(room.packs ?? []).map((p) => (
         <span key={p.name} className="rcard__pack">
           {p.name} <b>{p.count}</b>
         </span>
       ))}
+      {!room.packs?.length && room.packTotal != null && <span>{room.packTotal} 包</span>}
       {room.bestOf != null ? <span>{bestOfText(room.bestOf)}</span> : room.game?.games && <span>{bestOfText(3)}</span>}
       {room.opening && <span>{room.opening}</span>}
     </span>
