@@ -12,17 +12,28 @@ public sealed partial class GameHub
         using (await EnterSocialLobbyAsync())
             online = socialLobby!.OnlinePlayers();
 
-        var season = LadderRules.SeasonAt((clock ?? TimeProvider.System).GetUtcNow());
         var handles = online.Select(player => player.Handle).ToArray();
-        var standings = ladder is null ? null : await ladder.GetStandingsAsync(season.Id, handles, Context.ConnectionAborted);
+        var (standings, names) = await ReadSocialListAsync(handles);
         var players = online.Select(player =>
         {
             var standing = standings?.GetValueOrDefault(player.Handle);
             var rating = standing?.Rating ?? LadderRules.StartingRating;
             return new OnlinePlayerDto(player.Handle, player.Status, standing?.AvatarCardNo,
-                LadderRules.Tier(rating, standing?.Rank), rating);
+                LadderRules.Tier(rating, standing?.Rank), rating, names?.GetValueOrDefault(player.Handle) ?? player.Handle);
         }).ToArray();
         return new(players, players.Length);
+    }
+
+    // Both lists already contain only visible accounts. Do the two bulk reads outside the lobby lock.
+    private async Task<(IReadOnlyDictionary<string, LadderStanding>? Standings, IReadOnlyDictionary<string, string>? Names)>
+        ReadSocialListAsync(string[] handles)
+    {
+        if (handles.Length == 0) return (null, null);
+        var season = LadderRules.SeasonAt((clock ?? TimeProvider.System).GetUtcNow());
+        var standings = ladder is null ? null : await ladder.GetStandingsAsync(season.Id, handles, Context.ConnectionAborted);
+        var names = playerIdentityStore is null ? null
+            : await playerIdentityStore.GetDisplayNamesAsync(handles, Context.ConnectionAborted);
+        return (standings, names);
     }
 
     public async Task<ChatReceiptDto> SendLobbyChat(string clientMessageId, string text)

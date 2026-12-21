@@ -73,6 +73,29 @@ public sealed class PlayerDisplayNameTests
     }
 
     [Fact]
+    public async Task LadderShowsCurrentNamesForRankedEntriesAndMeOnOrOffThePage()
+    {
+        var clock = new LadderTests.TestClock(DateTimeOffset.Parse("2026-12-11T00:00:00Z"));
+        var ladder = new InMemoryMatchResultStore();
+        var identities = new InMemoryPlayerIdentityStore();
+        var hash = PlayerKeyHasher.Hash(Guid.NewGuid().ToString("N"));
+        foreach (var handle in new[] { "alice", "bob" })
+            Assert.Equal(PlayerIdentityStatus.Registered, await identities.RegisterAsync(handle, hash, default));
+        await ladder.RecordFinalMatchResultAsync(new("ranked-names",
+            [new("alice", "P1", 8, true), new("bob", "P2", 4, false)], "alice", clock.GetUtcNow(), MatchModes.Ranked), default);
+        Assert.Equal(PlayerIdentityStatus.Verified, await identities.SetDisplayNameAsync("bob", hash, "小雨", default));
+        var page = await PlayerProfileEndpoints.GetLadderAsync(1, "Bob", ladder, clock, identities, default);
+        Assert.Equal("alice", Assert.Single(page.Entries).DisplayName);
+        Assert.Equal(("bob", "小雨", 2), (page.Me!.PlayerId, page.Me.DisplayName, page.Me.Rank));
+
+        Assert.Equal(PlayerIdentityStatus.Verified, await identities.SetDisplayNameAsync("bob", hash, "晴天", default));
+        var full = await PlayerProfileEndpoints.GetLadderAsync(2, "Bob", ladder, clock, identities, default);
+        Assert.Equal("晴天", full.Entries[1].DisplayName);
+        Assert.Equal(full.Entries[1], full.Me);
+        Assert.Null((await PlayerProfileEndpoints.GetLadderAsync(null, null, ladder, clock, identities, default)).Me);
+    }
+
+    [Fact]
     public async Task DisplayNamesAndHandlesShareOneNamespaceAcrossClaimsAndAdminRenames()
     {
         var store = new InMemoryPlayerIdentityStore();

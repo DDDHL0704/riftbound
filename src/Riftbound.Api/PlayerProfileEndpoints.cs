@@ -83,12 +83,28 @@ public static class PlayerProfileEndpoints
         && PlayerIdentityService.HasValidKey(authorization.Parameter) ? authorization.Parameter : null;
 
     public static async Task<LadderDto> GetLadderAsync(
-        int? limit, string? me, ILadderStore ladder, TimeProvider clock, CancellationToken cancellationToken)
+        int? limit, string? me, ILadderStore ladder, TimeProvider clock, IPlayerIdentityStore identities,
+        CancellationToken cancellationToken)
     {
         var season = LadderRules.SeasonAt(clock.GetUtcNow());
         var playerId = PlayerIdentityService.NormalizeHandle(me);
-        return await ladder.GetLadderAsync(season, Math.Clamp(limit ?? LadderLimit, 1, LadderLimit),
+        var page = await ladder.GetLadderAsync(season, Math.Clamp(limit ?? LadderLimit, 1, LadderLimit),
             playerId.Length == 0 ? null : playerId, cancellationToken).ConfigureAwait(false);
+
+        // Me can be outside the requested page. Resolve it together with the ranked rows.
+        var handles = page.Entries.Select(entry => entry.PlayerId).ToHashSet(StringComparer.Ordinal);
+        if (page.Me is not null) handles.Add(page.Me.PlayerId);
+        if (handles.Count == 0) return page;
+        var names = await identities.GetDisplayNamesAsync(handles.ToArray(), cancellationToken);
+        if (names.Count == 0) return page;
+
+        LadderEntryDto WithName(LadderEntryDto entry) => names.TryGetValue(entry.PlayerId, out var name)
+            ? entry with { DisplayName = name } : entry;
+        return page with
+        {
+            Entries = page.Entries.Select(WithName).ToArray(),
+            Me = page.Me is null ? null : WithName(page.Me)
+        };
     }
 
     public static async Task<IReadOnlyList<PlayerMatchDto>> GetPlayerMatchesAsync(
