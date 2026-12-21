@@ -6,6 +6,8 @@ namespace Riftbound.Engine;
 public sealed partial class MatchSession
 {
     public const string RoomSeatCommandType = "ROOM_SEAT";
+    internal RoomPassword? PasswordLock { get; set; }
+    public bool HasPassword => PasswordLock is not null;
 
     // Keep this on the room seat so leaving or changing tabs cannot clear it.
     private HashSet<string>? enteredMatchmakingSeats;
@@ -103,8 +105,34 @@ public sealed partial class MatchSession
         }
     }
 
+    internal async ValueTask<PlayerSessionDto> SeatHostAsync(string playerId, RoomPassword? password, CancellationToken token) =>
+        (await RegisterPlayerAsync(playerId, token, hostPassword: password).ConfigureAwait(false)).Player;
+
+    internal async ValueTask<PlayerSessionDto> JoinSeatAsync(string playerId, RoomJoinApproval? approval, CancellationToken token) =>
+        (await RegisterPlayerAsync(playerId, token, approval).ConfigureAwait(false)).Player;
+
+    internal RoomPassword? PasswordForNewSeat(string playerId)
+    {
+        lock (seatGate)
+        {
+            if (seats.ContainsKey(playerId)) return null;
+            RequireAvailableSeat(seats.Count, state.Status, options.SealedPoolOverridesByPlayer?.ContainsKey(playerId) != false);
+            return PasswordLock;
+        }
+    }
+
+    internal static void RequireAvailableSeat(int count, string status, bool eligibleForPools)
+    {
+        if (count >= 2) throw new MatchSessionException(ErrorCodes.RoomFull, "房间已有两名玩家。");
+        if (status is not (MatchStatuses.Empty or MatchStatuses.Seating))
+            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "对局开始后不能新增玩家席位。");
+        if (!eligibleForPools)
+            throw new MatchSessionException(ErrorCodes.SealedPoolReuseNotAllowed,
+                "复用卡池的房间仅供旧房间参与者加入。");
+    }
+
     private async ValueTask<(PlayerSessionDto Player, ResolutionResult? Transition)> RegisterPlayerAsync(
-        string playerId, CancellationToken cancellationToken)
+        string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null, RoomPassword? hostPassword = null)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         if (options.RankedPlayerIds is { } roster && !roster.Contains(normalizedPlayerId, StringComparer.Ordinal))
@@ -134,12 +162,10 @@ public sealed partial class MatchSession
                 }
                 else
                 {
-                    if (seats.Count >= 2) throw new MatchSessionException(ErrorCodes.RoomFull, "房间已有两名玩家。");
-                    if (state.Status is not (MatchStatuses.Empty or MatchStatuses.Seating))
-                        throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "对局开始后不能新增玩家席位。");
-                    if (options.SealedPoolOverridesByPlayer is { } pools && !pools.ContainsKey(normalizedPlayerId))
-                        throw new MatchSessionException(ErrorCodes.SealedPoolReuseNotAllowed,
-                            "复用卡池的房间仅供旧房间参与者加入。");
+                    RequireAvailableSeat(seats.Count, state.Status,
+                        options.SealedPoolOverridesByPlayer?.ContainsKey(normalizedPlayerId) != false);
+                    if (PasswordLock is { } password && approval?.Consume(RoomId, normalizedPlayerId, password) != true)
+                        throw RoomPasswordChecks.Required();
                     var seat = NextOpenSeat();
                     player = new PlayerSessionDto(normalizedPlayerId, seat, NewReconnectToken());
                     var nextSeats = new Dictionary<string, string>(seats, StringComparer.Ordinal) { [normalizedPlayerId] = seat };
@@ -155,8 +181,15 @@ public sealed partial class MatchSession
 
             var result = await BuildSeatResultAsync(nextState, player, cancellationToken).ConfigureAwait(false);
             var write = BuildSeatWrite(player, result, state.Tick, lastEventSequence);
-            await playerStore.CommitRoomSeatAsync(write.Entry, write.ReconnectTokenHash, journal, cancellationToken)
-                .ConfigureAwait(false);
+            if (hostPassword is not null)
+            {
+                await playerStore.CommitLockedHostAsync(write.Entry, write.ReconnectTokenHash, hostPassword, journal, cancellationToken)
+                    .ConfigureAwait(false);
+                PasswordLock = hostPassword;
+            }
+            else
+                await playerStore.CommitRoomSeatAsync(write.Entry, write.ReconnectTokenHash, journal, cancellationToken)
+                    .ConfigureAwait(false);
 
             lock (seatGate) InstallSeat(player, result, write.Entry);
             return (player, result);
