@@ -97,6 +97,7 @@ public sealed partial class GameHub
         if (removed)
         {
             if (spectators is not null) await spectators.FriendshipRemovedAsync(owner, target);
+            if (socialLobby is not null) await socialLobby.ForgetFriendAsync(owner, target);
             logger?.LogInformation("Friendship removed {PlayerId} {FriendHandle}", owner, target);
             await Clients.Group(SocialLobby.AccountGroup(owner)).FriendRemoved(new(target));
             await Clients.Group(SocialLobby.AccountGroup(target)).FriendRemoved(new(owner));
@@ -107,22 +108,29 @@ public sealed partial class GameHub
     public async Task<FriendListDto> ListFriends()
     {
         if (AccountHandle is not { } owner || socialStore is null) return new([], ErrorCodes.AccountRequired);
+        var revision = socialLobby?.FriendRevision;
         var rows = await socialStore.ListFriendsAsync(owner, Context.ConnectionAborted);
         var statuses = new Dictionary<string, string>(StringComparer.Ordinal);
+        var entries = SpectatorEntries(owner);
+        List<(string Friend, MatchSession Room)>? candidates = entries is null ? null : [];
         if (socialLobby is not null)
         {
             using var lobbyEntry = await socialLobby.EnterAsync(Context.ConnectionAborted);
-            foreach (var row in rows) statuses[row.Handle] = socialLobby.Status(row.Handle);
+            socialLobby.FollowFriends(owner, rows, revision);
+            foreach (var row in rows) statuses[row.Handle] = socialLobby.FriendStatus(row.Handle, candidates);
         }
         var handles = rows.Select(row => row.Handle).ToArray();
         var (standings, names) = await ReadSocialListAsync(handles);
+        var rooms = entries is not null && candidates is { Count: > 0 }
+            ? await entries.FriendRoomsAsync(owner, candidates, Context.ConnectionAborted) : null;
         var result = new List<FriendDto>(rows.Count);
         foreach (var row in rows)
         {
             var standing = standings?.GetValueOrDefault(row.Handle);
             var rating = standing?.Rating ?? LadderRules.StartingRating;
             result.Add(new(row.Handle, statuses.GetValueOrDefault(row.Handle, "OFFLINE"), standing?.AvatarCardNo,
-                LadderRules.Tier(rating, standing?.Rank), rating, row.Unread, names?.GetValueOrDefault(row.Handle) ?? row.Handle));
+                LadderRules.Tier(rating, standing?.Rank), rating, row.Unread, names?.GetValueOrDefault(row.Handle) ?? row.Handle)
+                { RoomId = rooms?.GetValueOrDefault(row.Handle) });
         }
         return new(result);
     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 
@@ -17,7 +18,8 @@ public sealed class LobbyActivity(IMatchSessionRegistry sessions, IPublicMatchDi
     public async ValueTask<LobbyMatchesDto> GetMatchesAsync(CancellationToken ct) =>
         (await ReadAsync(ct)).Matches;
 
-    public async ValueTask<RoomListDto> ListRoomsAsync(RoomListQueryDto query, string viewer, CancellationToken ct)
+    public async ValueTask<RoomListDto> ListRoomsAsync(RoomListQueryDto query, string viewer, CancellationToken ct,
+        SpectatorSubscriptions? spectators = null)
     {
         if (query is null || query.Limit is < 1 or > 100
             || query.Mode is not (null or MatchModes.Friend or MatchModes.Sealed)
@@ -41,9 +43,12 @@ public sealed class LobbyActivity(IMatchSessionRegistry sessions, IPublicMatchDi
                 next = FormattableString.Invariant($"{Filter(query)}|{last.Group}|{last.Ticks}|{last.Id}");
                 break;
             }
-            // Never cache a viewer's permissions or the private owner list. B6 will add live spectator checks.
-            var canJoin = room.Status == PublicMatchStatuses.Waiting && sessions.CanJoinFromLobby(room.RoomId, viewer);
-            page.Add(canJoin ? room with { CanJoin = true } : room);
+            // Compute viewer permissions only for this page, never on the shared snapshot.
+            if (room.Status == PublicMatchStatuses.Waiting)
+                page.Add(sessions.FindLobbyRoom(room.RoomId)?.CanJoinFromLobby(viewer) == true
+                    ? room with { CanJoin = true } : room);
+            else
+                page.Add(spectators?.CanOfferRoom(room, viewer) == true ? room with { CanSpectate = true } : room);
         }
         return new(page, snapshot.Stats.UpdatedAt, next);
     }
