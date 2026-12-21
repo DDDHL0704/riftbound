@@ -159,7 +159,15 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
             with recent as (
                 select mr.match_id, mr.winner_player_id, mr.finished_at, mr.mode, mr.finish_reason,
                        mr.rating_suppressed_reason, mr.voided, mr.void_reason, mr.voided_by, mr.voided_at,
-                       mr.tournament_game_completed
+                       mr.tournament_game_completed,
+                       -- Only legacy results need the format from the last authoritative checkpoint.
+                       coalesce(mr.best_of, (
+                           select case s.payload #>> '{seriesState,bestOf}' when '3' then 3 when '1' then 1 end
+                           from state_snapshots s
+                           where s.match_id = mr.match_id
+                           order by s.last_event_sequence desc, s.state_tick desc
+                           limit 1
+                       )) as best_of
                 from match_results mr
                 join match_result_players mine on mine.match_id = mr.match_id
                 where mine.player_id = @player_id
@@ -168,7 +176,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
             )
             select recent.match_id, recent.winner_player_id, recent.finished_at, recent.mode, recent.finish_reason,
                    recent.rating_suppressed_reason, recent.voided, recent.void_reason, recent.voided_by, recent.voided_at,
-                   recent.tournament_game_completed,
+                   recent.tournament_game_completed, recent.best_of,
                    player.player_id, player.seat, player.score, player.won, player.legend_card_no,
                    player.rating_change::text
             from recent
@@ -195,9 +203,9 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
                 players = new List<MatchResultPlayerRecord>(2);
             }
 
-            players.Add(new MatchResultPlayerRecord(reader.GetString(11), reader.GetString(12), reader.GetInt32(13),
-                reader.GetBoolean(14), NullableText(reader, 15),
-                reader.IsDBNull(16) ? null : JsonSerializer.Deserialize<RatingChangeDto>(reader.GetString(16), RatingJson)));
+            players.Add(new MatchResultPlayerRecord(reader.GetString(12), reader.GetString(13), reader.GetInt32(14),
+                reader.GetBoolean(15), NullableText(reader, 16),
+                reader.IsDBNull(17) ? null : JsonSerializer.Deserialize<RatingChangeDto>(reader.GetString(17), RatingJson)));
         }
         if (current is not null) results.Add(current with { Players = players.ToArray() });
 
@@ -308,9 +316,9 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
     {
         const string sql = """
             insert into match_results (match_id, winner_player_id, finished_at, mode, finish_reason, rating_suppressed_reason,
-                                       voided, void_reason, voided_by, voided_at, updated_at, tournament_game_completed)
+                                       voided, void_reason, voided_by, voided_at, updated_at, tournament_game_completed, best_of)
             values (@match_id, @winner_player_id, @finished_at, @mode, @finish_reason, @rating_suppressed_reason,
-                    @voided, @void_reason, @voided_by, @voided_at, now(), @tournament_game_completed)
+                    @voided, @void_reason, @voided_by, @voided_at, now(), @tournament_game_completed, @best_of)
             on conflict (match_id) do update
             set winner_player_id = excluded.winner_player_id,
                 finished_at = excluded.finished_at,
@@ -322,6 +330,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
                 voided_by = excluded.voided_by,
                 voided_at = excluded.voided_at,
                 tournament_game_completed = excluded.tournament_game_completed,
+                best_of = excluded.best_of,
                 updated_at = now();
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
@@ -332,6 +341,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         command.Parameters.AddWithValue("finish_reason", NpgsqlDbType.Text, (object?)result.FinishReason ?? DBNull.Value);
         command.Parameters.AddWithValue("rating_suppressed_reason", NpgsqlDbType.Text, (object?)result.RatingSuppressedReason ?? DBNull.Value);
         command.Parameters.AddWithValue("tournament_game_completed", NpgsqlDbType.Boolean, (object?)result.TournamentGameCompleted ?? DBNull.Value);
+        command.Parameters.AddWithValue("best_of", NpgsqlDbType.Integer, (object?)result.BestOf ?? DBNull.Value);
         command.Parameters.AddWithValue("voided", result.Voided);
         command.Parameters.AddWithValue("void_reason", NpgsqlDbType.Text, (object?)result.VoidReason ?? DBNull.Value);
         command.Parameters.AddWithValue("voided_by", NpgsqlDbType.Text, (object?)result.VoidedBy ?? DBNull.Value);
@@ -381,7 +391,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
     {
         const string sql = """
             select match_id, winner_player_id, finished_at, mode, finish_reason, rating_suppressed_reason,
-                   voided, void_reason, voided_by, voided_at, tournament_game_completed
+                   voided, void_reason, voided_by, voided_at, tournament_game_completed, best_of
             from match_results
             where match_id = @match_id;
             """;
@@ -437,7 +447,8 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
             NullableText(reader, 7), NullableText(reader, 8),
             reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9))
         {
-            TournamentGameCompleted = reader.IsDBNull(10) ? null : reader.GetBoolean(10)
+            TournamentGameCompleted = reader.IsDBNull(10) ? null : reader.GetBoolean(10),
+            BestOf = reader.IsDBNull(11) ? null : reader.GetInt32(11)
         };
     }
 

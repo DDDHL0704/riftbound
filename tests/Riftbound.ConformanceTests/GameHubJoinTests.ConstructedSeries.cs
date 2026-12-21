@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Riftbound.Api;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -10,8 +11,9 @@ public sealed partial class GameHubJoinTests
     [Fact]
     public async Task ConstructedSeriesListsBestOfAndRepairsFinalResultOnRetry()
     {
-        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
-        var directory = new InMemoryPublicMatchDirectory();
+        var activity = new Activity();
+        var registry = activity.Sessions;
+        var directory = activity.Rooms;
         var store = new SealedTournamentResultTests.Results { FailNext = true };
         var alice = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "bo3-alice", registry,
             publicMatches: directory, matchResultStore: store, authenticatedHandle: "alice");
@@ -49,6 +51,11 @@ public sealed partial class GameHubJoinTests
             {
                 Assert.True((await connection.SubmitIntent(id, player, $"ready-{game}", CityRaw(new ReadyCommand()))).Accepted);
             }
+            await activity.Refresh();
+            var live = Assert.Single((await activity.Lobby.GetMatchesAsync(default)).Matches);
+            Assert.Equal(game - 1, live.Players.Single(p => p.Handle == "alice").GameWins);
+            Assert.Equal(0, live.Players.Single(p => p.Handle == "bob").GameWins);
+            Assert.All(live.Players, p => Assert.Equal(0, p.Score));
             if (game == 1)
             {
                 Assert.True((await bob.SubmitIntent(id, "bob", "first-surrender", surrender)).Accepted);
@@ -61,6 +68,12 @@ public sealed partial class GameHubJoinTests
         var result = Assert.IsType<MatchResultRecord>(await store.GetMatchResultAsync(id, default));
         Assert.Equal(new[] { 2, 0 }, result.Players.Select(player => player.Score));
         Assert.Equal(1, store.Writes);
+        var recent = Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("bob", null, store, default));
+        var json = JsonSerializer.SerializeToElement(recent, JsonSerializerOptions.Web);
+        Assert.Equal(0, json.GetProperty("myGameWins").GetInt32());
+        Assert.Equal(2, json.GetProperty("opponentGameWins").GetInt32());
+        await activity.Refresh();
+        Assert.Empty((await activity.Lobby.GetMatchesAsync(default)).Matches);
     }
 
     [Fact]

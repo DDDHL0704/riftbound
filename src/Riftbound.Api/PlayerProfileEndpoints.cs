@@ -91,9 +91,16 @@ public static class PlayerProfileEndpoints
     {
         var player = result.Players.First(entry => entry.PlayerId == playerId);
         var opponent = result.Players.FirstOrDefault(entry => entry.PlayerId != playerId);
+        // An early tournament forfeit may decide the match without a complete series score.
+        var (winner, loser) = player.Won ? (player, opponent) : (opponent, player);
+        var hasGameWins = result is { BestOf: 3, Voided: false, Players.Count: 2 }
+            && winner is { Score: 2, Won: true } && winner.PlayerId == result.WinnerPlayerId
+            && loser is { Score: 0 or 1, Won: false };
         return new(result.RoomId, result.FinishedAtUtc, result.Mode, opponent?.PlayerId,
             player.LegendCardNo, opponent?.LegendCardNo, player.Won, player.RatingChange?.Delta)
         {
+            MyGameWins = hasGameWins ? player.Score : null,
+            OpponentGameWins = hasGameWins ? opponent?.Score : null,
             RatingSuppressedReason = result.Voided ? "MATCH_VOIDED"
                 : player.RatingChange?.SuppressedReason ?? result.RatingSuppressedReason,
             RatingDelta = result.Voided ? 0 : player.RatingChange?.Delta,
