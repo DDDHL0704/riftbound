@@ -183,6 +183,19 @@ internal static class ProcessRestartAcceptance
         var enteredMessages = Listen(entered);
         await Authenticate(unentered, "Register", unenteredPlayer, unenteredKey, ct);
         await Authenticate(entered, "Register", enteredPlayer, enteredKey, ct);
+        var changed = new TaskCompletionSource<PlayerPrivacyDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = unentered.On<PlayerPrivacyDto>("PrivacyChanged", settings => { changed.TrySetResult(settings); });
+        http.DefaultRequestHeaders.Authorization = new("Bearer", unenteredKey);
+        var privacyPath = $"/players/{unenteredPlayer}/privacy";
+        Check(await http.GetFromJsonAsync<PlayerPrivacyDto>(privacyPath, ct) == new PlayerPrivacyDto(),
+            "A new account did not receive the privacy defaults.");
+        var hidden = new PlayerPrivacyDto(false, InvitePolicies.Friends, false);
+        using var saved = await http.PutAsJsonAsync(privacyPath, hidden, ct);
+        Check(saved.IsSuccessStatusCode && await saved.Content.ReadFromJsonAsync<PlayerPrivacyDto>(ct) == hidden
+            && await changed.Task.WaitAsync(TimeSpan.FromSeconds(5), ct) == hidden,
+            "Saving privacy preferences did not update the owner's session.");
+        Check((await entered.InvokeAsync<OnlinePlayersDto>("ListOnlinePlayers", ct)).Players.All(row => row.Handle != unenteredPlayer),
+            "The hidden player was still in the public online list.");
 
         Guid? cancelledTournament = null;
         if (mode == "quick")
@@ -259,6 +272,10 @@ internal static class ProcessRestartAcceptance
         {
             var unenteredMessages = Listen(unentered);
             await Authenticate(unentered, "SignIn", checkpoint.UnenteredPlayer, checkpoint.UnenteredKey, ct);
+            using var http = new HttpClient { BaseAddress = new Uri(url) };
+            http.DefaultRequestHeaders.Authorization = new("Bearer", checkpoint.UnenteredKey);
+            Check(await http.GetFromJsonAsync<PlayerPrivacyDto>($"/players/{checkpoint.UnenteredPlayer}/privacy", ct)
+                == new PlayerPrivacyDto(false, InvitePolicies.Friends, false), "API restart lost the saved privacy settings.");
             if (checkpoint.CancelledTournament is { } id)
             {
                 var detail = await unentered.InvokeAsync<TournamentDetailDto>("GetTournament", id, ct);
@@ -272,6 +289,8 @@ internal static class ProcessRestartAcceptance
             await using var entered = NewHub(url);
             var enteredMessages = Listen(entered);
             await Authenticate(entered, "SignIn", checkpoint.EnteredPlayer, checkpoint.EnteredKey, ct);
+            Check((await entered.InvokeAsync<OnlinePlayersDto>("ListOnlinePlayers", ct)).Players
+                .All(row => row.Handle != checkpoint.UnenteredPlayer), "The hidden account was listed again after restart.");
             await entered.InvokeAsync("Reconnect", checkpoint.Room, checkpoint.EnteredPlayer, checkpoint.EnteredToken, ct);
             await ReadJoinedTokenAsync(enteredMessages, checkpoint.Room, checkpoint.EnteredPlayer, MessageType.RECONNECT, ct);
 

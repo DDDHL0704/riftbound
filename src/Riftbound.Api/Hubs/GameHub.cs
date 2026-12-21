@@ -33,6 +33,8 @@ public interface IGameClient
 
     Task Presence(PresenceDto message);
 
+    Task PrivacyChanged(PlayerPrivacyDto settings) => Task.CompletedTask;
+
     Task LobbyChat(LobbyChatMessageDto message);
 
     Task Invite(InviteDto message);
@@ -879,6 +881,8 @@ public sealed partial class GameHub(
             if (!IsCurrentConnectionAuthenticated(out var signedIn) || signedIn != account || AccountHandle is not null)
                 return;
 
+            var privacy = await playerIdentity!.GetPrivacyAsync(account, cancellationToken);
+            if (privacy is null) return;
             var match = await sessions.FindActiveMatchmakingForReconnectAsync(account, cancellationToken);
             if (match?.RoomId is { } roomId)
                 room = await sessions.FindAsync(roomId, cancellationToken);
@@ -887,7 +891,7 @@ public sealed partial class GameHub(
             if (room?.MatchmakingResultFor(account, unclaimedOnly: true) is null)
                 room = null;
             Context.Items[RegisteredAccountItemKey] = account;
-            var connected = lobby.Connect(account, Context.ConnectionId, room);
+            var connected = lobby.Connect(account, Context.ConnectionId, privacy, room);
             operation.Dispose();
             if (connected) await lobby.RefreshAsync(account, Clients);
         }
