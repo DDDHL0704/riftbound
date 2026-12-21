@@ -308,8 +308,10 @@ public sealed partial class GameHubJoinTests
     {
         var clients = new RecordingHubClients();
         var groups = new RecordingGroupManager();
-        var hub = CreateHub(clients, groups, "connection-1", authenticatedHandle: " alice ");
+        var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        var hub = CreateHub(clients, groups, "connection-1", registry, authenticatedHandle: " alice ");
 
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await hub.JoinRoom("room-a", " alice ");
 
         Assert.Contains(("connection-1", "room:ROOM-A"), groups.Added);
@@ -353,6 +355,7 @@ public sealed partial class GameHubJoinTests
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var joinClients = new RecordingHubClients();
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(joinClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
 
@@ -385,6 +388,7 @@ public sealed partial class GameHubJoinTests
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var joinClients = new RecordingHubClients();
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(joinClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         var join = Assert.IsType<PlayerSessionDto>(Assert.Single(joinClients.CallerClient.JoinedMessages).Payload);
@@ -408,6 +412,7 @@ public sealed partial class GameHubJoinTests
     public async Task JoinRoomRejectsThirdPlayerWithError()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -430,6 +435,7 @@ public sealed partial class GameHubJoinTests
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var joinClients = new RecordingHubClients();
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(joinClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         var join = Assert.IsType<PlayerSessionDto>(Assert.Single(joinClients.CallerClient.JoinedMessages).Payload);
@@ -471,6 +477,7 @@ public sealed partial class GameHubJoinTests
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var joinClients = new RecordingHubClients();
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(joinClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         var join = Assert.IsType<PlayerSessionDto>(Assert.Single(joinClients.CallerClient.JoinedMessages).Payload);
@@ -520,6 +527,7 @@ public sealed partial class GameHubJoinTests
             playerStore);
         var clients = new RecordingHubClients();
 
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(clients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
 
@@ -542,6 +550,7 @@ public sealed partial class GameHubJoinTests
             NoopMatchRecoveryStore.Instance,
             playerStore);
         var joinClients = new RecordingHubClients();
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(joinClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         var join = Assert.IsType<PlayerSessionDto>(Assert.Single(joinClients.CallerClient.JoinedMessages).Payload);
@@ -576,6 +585,7 @@ public sealed partial class GameHubJoinTests
             NoopMatchRecoveryStore.Instance,
             playerStore);
         var joinClients = new RecordingHubClients();
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(joinClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         var join = Assert.IsType<PlayerSessionDto>(Assert.Single(joinClients.CallerClient.JoinedMessages).Payload);
@@ -616,6 +626,7 @@ public sealed partial class GameHubJoinTests
             NoopMatchRecoveryStore.Instance,
             playerStore);
         var joinClients = new RecordingHubClients();
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(joinClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         var join = Assert.IsType<PlayerSessionDto>(Assert.Single(joinClients.CallerClient.JoinedMessages).Payload);
@@ -662,6 +673,7 @@ public sealed partial class GameHubJoinTests
     public async Task ReconnectWithInvalidTokenReturnsStableErrorCode()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
 
@@ -681,6 +693,7 @@ public sealed partial class GameHubJoinTests
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var joinClients = new RecordingHubClients();
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(joinClients, new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         var join = Assert.IsType<PlayerSessionDto>(Assert.Single(joinClients.CallerClient.JoinedMessages).Payload);
@@ -715,6 +728,7 @@ public sealed partial class GameHubJoinTests
     public async Task RequestSnapshotSendsCurrentSnapshotAndPrompt()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
 
@@ -732,6 +746,7 @@ public sealed partial class GameHubJoinTests
     public async Task RequestSnapshotMessagesCarryProtocolVersionsOnSnapshotAndPrompt()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
 
@@ -753,6 +768,7 @@ public sealed partial class GameHubJoinTests
     public async Task RequestSnapshotForUnknownPlayerReturnsStableErrorCode()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
 
@@ -821,6 +837,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentBeforeReadyReturnsStableErrorCode()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -842,6 +859,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentPreStartMessagesCarryProtocolVersionsOnMatchNotStartedError()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -868,6 +886,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentWithoutClientIntentIdReturnsStableErrorCode()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -891,6 +910,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentPreflightMessagesCarryProtocolVersionsOnClientIntentIdError()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -918,6 +938,7 @@ public sealed partial class GameHubJoinTests
     public async Task ReadyStartsMatchAfterBothPlayersAreReady()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -956,6 +977,7 @@ public sealed partial class GameHubJoinTests
     public async Task ReadyMessagesCarryProtocolVersionsOnReadyStartSnapshotsAndPrompts()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -1014,6 +1036,7 @@ public sealed partial class GameHubJoinTests
     public async Task ReadyReplayMessagesCarryProtocolVersionsOnReadySnapshotsAndPrompts()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -1056,6 +1079,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -1114,6 +1138,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -1161,6 +1186,7 @@ public sealed partial class GameHubJoinTests
         var catalog = await OfficialCardCatalog.LoadDefaultAsync(CancellationToken.None);
         var p1Deck = BuildValidDeck(catalog);
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -1236,6 +1262,7 @@ public sealed partial class GameHubJoinTests
         var p1Deck = BuildValidDeck(catalog);
         var p2Deck = BuildValidDeck(catalog);
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -1328,6 +1355,7 @@ public sealed partial class GameHubJoinTests
         var p1Deck = BuildValidDeck(catalog);
         var p2Deck = BuildValidDeck(catalog);
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -1450,6 +1478,7 @@ public sealed partial class GameHubJoinTests
         var p1Deck = BuildValidDeck(catalog);
         var p2Deck = BuildValidDeck(catalog);
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -1588,6 +1617,7 @@ public sealed partial class GameHubJoinTests
     public async Task PassReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -1637,6 +1667,7 @@ public sealed partial class GameHubJoinTests
     public async Task EndTurnReplayMessagesCarryProtocolVersionsOnEventsSnapshotsAndPrompts()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -1687,6 +1718,7 @@ public sealed partial class GameHubJoinTests
     {
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -1772,6 +1804,7 @@ public sealed partial class GameHubJoinTests
         var p1Deck = BuildValidDeck(catalog);
         var p2Deck = BuildValidDeck(catalog);
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -2180,6 +2213,7 @@ public sealed partial class GameHubJoinTests
         var p1Deck = BuildValidDeck(catalog);
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -2325,6 +2359,7 @@ public sealed partial class GameHubJoinTests
         var p2Deck = BuildValidDeck(catalog);
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -2568,6 +2603,7 @@ public sealed partial class GameHubJoinTests
         var p2Deck = BuildValidDeck(catalog);
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -2724,6 +2760,7 @@ public sealed partial class GameHubJoinTests
         var p2Deck = BuildValidDeck(catalog);
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -2906,6 +2943,7 @@ public sealed partial class GameHubJoinTests
         var p2Deck = BuildValidDeck(catalog);
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -3328,6 +3366,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentUnsupportedCommandReturnsStableErrorCode()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3351,6 +3390,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentRejectedMessagesCarryProtocolVersionsOnError()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3380,6 +3420,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-unsupported-payload";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3433,6 +3474,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-malformed-cmdtype";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3483,6 +3525,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-boolean-cmdtype";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3534,6 +3577,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-numeric-cmdtype";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3585,6 +3629,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-object-cmdtype";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3644,6 +3689,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-duplicate-cmdtype";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3706,6 +3752,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-wrapped-known-cmdtype";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3757,6 +3804,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-lowercase-known-cmdtype";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3814,6 +3862,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-null-cmdtype";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3864,6 +3913,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-whitespace-cmdtype";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3914,6 +3964,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-missing-cmdtype";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -3963,6 +4014,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-nonobject-command";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -4015,6 +4067,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentKnownP0ContractCommandsUseCoreValidationShell()
     {
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -4049,6 +4102,7 @@ public sealed partial class GameHubJoinTests
     {
         const string sentinel = "secret-raw-validation-leak";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -4090,6 +4144,7 @@ public sealed partial class GameHubJoinTests
         const string roomId = "pay-cost-window-core";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -4282,6 +4337,7 @@ public sealed partial class GameHubJoinTests
         const string roomId = "pay-cost-replay-protocol-envelope";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, development, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, development, authenticatedHandle: "P2")
@@ -4383,6 +4439,7 @@ public sealed partial class GameHubJoinTests
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, development, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, development, authenticatedHandle: "P2")
@@ -4542,6 +4599,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentDuplicateConflictReturnsStableErrorCode()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -4567,6 +4625,7 @@ public sealed partial class GameHubJoinTests
     public async Task SubmitIntentDuplicateConflictMessagesCarryProtocolVersionsOnError()
     {
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -4598,6 +4657,7 @@ public sealed partial class GameHubJoinTests
     {
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -4682,6 +4742,7 @@ public sealed partial class GameHubJoinTests
     {
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -4801,6 +4862,7 @@ public sealed partial class GameHubJoinTests
     {
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -4861,6 +4923,7 @@ public sealed partial class GameHubJoinTests
     {
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "alice")
             .JoinRoom("room-a", "alice");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "bob")
@@ -4884,6 +4947,7 @@ public sealed partial class GameHubJoinTests
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, development, authenticatedHandle: "P1")
             .JoinRoom("room-a", "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, development, authenticatedHandle: "P2")
@@ -5001,6 +5065,7 @@ public sealed partial class GameHubJoinTests
     {
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, development, authenticatedHandle: "P1")
             .JoinRoom("room-a", "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, development, authenticatedHandle: "P2")
@@ -5041,6 +5106,7 @@ public sealed partial class GameHubJoinTests
     {
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, development, authenticatedHandle: "P1")
             .JoinRoom("room-a", "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, development, authenticatedHandle: "P2")
@@ -5121,6 +5187,7 @@ public sealed partial class GameHubJoinTests
     public async Task SeedScenarioBroadcastsDevSnapshotsAndPromptsInDevelopment()
     {
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom("room-a", "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -5163,6 +5230,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "illegal-standby-cleanup-task-room";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -5231,6 +5299,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "unattached-equipment-cleanup-task-room";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -5302,6 +5371,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-typed-power-payment-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -5369,6 +5439,7 @@ public sealed partial class GameHubJoinTests
         const string roomId = "p7-9-play-card-replay-protocol-envelope";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, development, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, development, authenticatedHandle: "P2")
@@ -5469,6 +5540,7 @@ public sealed partial class GameHubJoinTests
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -5658,6 +5730,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "prompt-stamp-matching-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -5701,6 +5774,7 @@ public sealed partial class GameHubJoinTests
         const string roomId = "prompt-stamp-expired-core";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -5830,6 +5904,7 @@ public sealed partial class GameHubJoinTests
         const string roomId = "prompt-stamp-stale-snapshot-core";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -5960,6 +6035,7 @@ public sealed partial class GameHubJoinTests
         const string paymentRuneObjectId = "P1-RUNE-RED-PARTIAL-PAYMENT-001";
         var paymentResourceAction = $"RECYCLE_RUNE:{paymentRuneObjectId}";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6035,6 +6111,7 @@ public sealed partial class GameHubJoinTests
         var firstPaymentResourceAction = $"RECYCLE_RUNE:{firstPaymentRuneObjectId}";
         var secondPaymentResourceAction = $"RECYCLE_RUNE:{secondPaymentRuneObjectId}";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6118,6 +6195,7 @@ public sealed partial class GameHubJoinTests
         var redPaymentResourceAction = $"RECYCLE_RUNE:{redPaymentRuneObjectId}";
         var bluePaymentResourceAction = $"RECYCLE_RUNE:{bluePaymentRuneObjectId}";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6206,6 +6284,7 @@ public sealed partial class GameHubJoinTests
         var redPaymentResourceAction = $"RECYCLE_RUNE:{redPaymentRuneObjectId}";
         var bluePaymentResourceAction = $"RECYCLE_RUNE:{bluePaymentRuneObjectId}";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6284,6 +6363,7 @@ public sealed partial class GameHubJoinTests
         const string paymentRuneObjectId = "P1-RUNE-PURPLE-HASTE-PAYMENT-001";
         var paymentResourceAction = $"RECYCLE_RUNE:{paymentRuneObjectId}";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6368,6 +6448,7 @@ public sealed partial class GameHubJoinTests
         var bluePaymentResourceAction = $"RECYCLE_RUNE:{bluePaymentRuneObjectId}";
         var purplePaymentResourceAction = $"RECYCLE_RUNE:{purplePaymentRuneObjectId}";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6458,6 +6539,7 @@ public sealed partial class GameHubJoinTests
         const string secondShieldTarget = "P2-SPIRIT-FIRE-SPELLSHIELD2-001";
         const string keeperTarget = "P2-SPIRIT-FIRE-KEEPER-001";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6557,6 +6639,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-spellshield-tax-insufficient-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6599,6 +6682,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-play-source-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6642,6 +6726,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-play-target-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6692,6 +6777,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-hide-card-source-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6735,6 +6821,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-reveal-card-source-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6781,6 +6868,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-assemble-source-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6826,6 +6914,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-assemble-target-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6877,6 +6966,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-legend-action-source-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6925,6 +7015,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-legend-action-target-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -6976,6 +7067,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-activate-ability-source-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7024,6 +7116,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-activate-ability-target-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7093,6 +7186,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-move-unit-source-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7139,6 +7233,7 @@ public sealed partial class GameHubJoinTests
         const string roomId = "p7-9-unknown-move-unit-battlefield-prompt-core";
         const string unknownBattlefieldObjectId = "P1-BATTLEFIELD-UNKNOWN-MOVE-DESTINATION";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7194,6 +7289,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-rune-source-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7241,6 +7337,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-unknown-declare-battle-source-prompt-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7294,6 +7391,7 @@ public sealed partial class GameHubJoinTests
         const string roomId = "p7-9-unknown-declare-battle-battlefield-prompt-core";
         const string unknownBattlefieldObjectId = "P1-BATTLEFIELD-UNKNOWN-DECLARE-BATTLE-DESTINATION";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7354,6 +7452,7 @@ public sealed partial class GameHubJoinTests
         const string paymentRuneObjectId = "P1-RUNE-RED-ASSEMBLE-PAYMENT-001";
         var paymentResourceAction = $"RECYCLE_RUNE:{paymentRuneObjectId}";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7437,6 +7536,7 @@ public sealed partial class GameHubJoinTests
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7676,6 +7776,7 @@ public sealed partial class GameHubJoinTests
         const string equipmentObjectId = "P1-EQUIPMENT-SHEPHERDS-HEIRLOOM-ASSEMBLE";
         const string targetObjectId = "P1-UNIT-SHEPHERDS-HEIRLOOM-TARGET";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7742,6 +7843,7 @@ public sealed partial class GameHubJoinTests
         const string costObjectId = "P1-UNIT-BLADE-RUINED-KING-COST";
         var destroyAdditionalCost = $"DESTROY_FRIENDLY_UNIT:{costObjectId}";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7817,6 +7919,7 @@ public sealed partial class GameHubJoinTests
         var recycleAdditionalCost1 = $"RECYCLE_GRAVEYARD_CARD:{recycleObjectId1}";
         var recycleAdditionalCost2 = $"RECYCLE_GRAVEYARD_CARD:{recycleObjectId2}";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7893,6 +7996,7 @@ public sealed partial class GameHubJoinTests
         const string equipmentObjectId = "P1-EQUIPMENT-HEXTECH-GAUNTLET-ASSEMBLE";
         const string targetObjectId = "P1-UNIT-HEXTECH-GAUNTLET-TARGET";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -7960,6 +8064,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-3a-response-window";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -8031,6 +8136,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-3b-response-window-focus-prompt";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -8128,6 +8234,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-3c-battlefield-contest-task-advance";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -8277,6 +8384,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-3d-battlefield-contest-spell-duel-cleanup";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -8372,6 +8480,7 @@ public sealed partial class GameHubJoinTests
     {
         var movementRegistry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         const string movementRoomId = "p6-4a-movement-core";
+        await movementRegistry.GetOrCreatePlayerRoomAsync(movementRoomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", movementRegistry, authenticatedHandle: "P1")
             .JoinRoom(movementRoomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", movementRegistry, authenticatedHandle: "P2")
@@ -8421,6 +8530,7 @@ public sealed partial class GameHubJoinTests
 
         var scoreRegistry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
         const string scoreRoomId = "p6-4a-score-core";
+        await scoreRegistry.GetOrCreatePlayerRoomAsync(scoreRoomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", scoreRegistry, authenticatedHandle: "P1")
             .JoinRoom(scoreRoomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", scoreRegistry, authenticatedHandle: "P2")
@@ -8462,6 +8572,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-4b-battle-declare-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -8510,6 +8621,7 @@ public sealed partial class GameHubJoinTests
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -8707,6 +8819,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-combat-prompt-filter";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -8765,6 +8878,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-combat-multi-defender";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -8826,6 +8940,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-combat-same-priority-bulwark";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -8918,6 +9033,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-combat-multi-attacker";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9003,6 +9119,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-combat-multi-participant";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9129,6 +9246,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-combat-no-result";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9196,6 +9314,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-draw";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9236,6 +9355,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-boon";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9276,6 +9396,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-move-to-base";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9316,6 +9437,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-conquer-boon-draw";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9380,6 +9502,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-conquer-warhawk";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9462,6 +9585,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-conquer-mill";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9527,6 +9651,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-conquer-discard-draw";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9579,6 +9704,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-conquer-recycle-rune";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9635,6 +9761,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-defend-reveal-spell";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9691,6 +9818,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-ephemeral-steadfast";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9757,6 +9885,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-defender-steadfast";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9870,6 +9999,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-defend-move-to-base";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -9944,6 +10074,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-isolated-defender";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10000,6 +10131,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-ready-legend";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10093,6 +10225,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-ready-runes-end";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10171,6 +10304,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-draw-other";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10226,6 +10360,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-powerful-draw";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10327,6 +10462,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-gold";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10451,6 +10587,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-sand-soldier";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10556,6 +10693,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-ready-equipment";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10613,6 +10751,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-minion";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10653,6 +10792,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-runes";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10693,6 +10833,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-rune";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10733,6 +10874,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-static-power";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10785,6 +10927,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-static-roam";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -10837,6 +10980,7 @@ public sealed partial class GameHubJoinTests
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11015,6 +11159,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-static-prevent-move-base";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11055,6 +11200,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-static-prevent-play-units";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11098,6 +11244,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-static-echo-cost-reduction";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11160,6 +11307,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-static-equipment-cost-reduction";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11246,6 +11394,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-friendly-spell-draw";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11295,6 +11444,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-spell-power-bonus";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11345,6 +11495,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-high-cost-spell-insight";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11408,6 +11559,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-unit-experience-ability";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11461,6 +11613,7 @@ public sealed partial class GameHubJoinTests
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11660,6 +11813,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-return-call-rune";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11743,6 +11897,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-target-damage-bonus";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11826,6 +11981,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-play-unit-boon";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11878,6 +12034,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-first-unit-move-other";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11926,6 +12083,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-unit-cost-increase";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -11980,6 +12138,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-move-power";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12036,6 +12195,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-winning-score";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12081,6 +12241,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-first-turn-rune";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12118,6 +12279,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-first-turn-score";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12157,6 +12319,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-score-delay";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12220,6 +12383,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-turn-start-damage";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12284,6 +12448,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-turn-start-destroy-draw";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12356,6 +12521,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-score";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12396,6 +12562,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-return-hero";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12436,6 +12603,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-next-spell-echo";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12476,6 +12644,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-next-spell-echo-prompt";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12561,6 +12730,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-raging-drake-next-spell-cost-reduction-prompt";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12616,6 +12786,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-royal-attendant-legend-mode";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12698,6 +12869,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-ornn-equipment-look";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12777,6 +12949,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-ornn-equipment-look-decline";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12852,6 +13025,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-battle-destroyed-recall";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -12927,6 +13101,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-legend-attach-armament";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -13007,6 +13182,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-extra-standby";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         var opponent = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2");
@@ -13103,6 +13279,7 @@ public sealed partial class GameHubJoinTests
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -13324,6 +13501,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-activate-conquest";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -13365,6 +13543,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-held-seven-units-win";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -13408,6 +13587,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -13485,6 +13665,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-declare-battle";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -13584,6 +13765,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-pay-cost";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -13684,6 +13866,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-assign-combat-damage";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -13810,6 +13993,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-order-triggers";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -13916,6 +14100,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-choose-hand-cards";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -14068,6 +14253,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-play-card";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -14163,6 +14349,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-hide-card";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -14262,6 +14449,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-reveal-card";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -14363,6 +14551,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-assemble-equipment";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -14464,6 +14653,7 @@ public sealed partial class GameHubJoinTests
         const string nestedSentinelText = "nested sentinel text SECRET-RAW-clientIntentId-after-finished-tap-rune";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -14567,6 +14757,7 @@ public sealed partial class GameHubJoinTests
         const string nestedSentinelText = "nested sentinel text SECRET-RAW-clientIntentId-after-finished-recycle-rune";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -14669,6 +14860,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-move-unit";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -14764,6 +14956,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-activate-ability";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -14859,6 +15052,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-legend-act";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -14958,6 +15152,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-end-turn";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15044,6 +15239,7 @@ public sealed partial class GameHubJoinTests
         const string clientIntentId = "end-turn-after-finished-raw-secret-clientIntent-END_TURN-MatchFinished-internal-debug";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15115,6 +15311,7 @@ public sealed partial class GameHubJoinTests
         const string clientIntentId = "ready-after-finished-SECRET-RAW-clientIntentId-MatchFinished";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15187,6 +15384,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntent";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15260,6 +15458,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-mulligan";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15348,6 +15547,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-surrender";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15438,6 +15638,7 @@ public sealed partial class GameHubJoinTests
         const string sentinel = "SECRET-RAW-clientIntentId-after-finished-submit-deck";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15531,6 +15732,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-battlefield-conquer-reveal-recycle";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15601,6 +15803,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-5a-echo-stack-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15664,6 +15867,7 @@ public sealed partial class GameHubJoinTests
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15896,6 +16100,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-5a-standby-reaction-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -15957,6 +16162,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-5a-ambush-reaction-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16027,6 +16233,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-6b-equipment-assemble-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16091,6 +16298,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-5-status-showcase";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16134,6 +16342,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-7b-resource-experience-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16220,6 +16429,7 @@ public sealed partial class GameHubJoinTests
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
         var development = new TestHostEnvironment(Environments.Development);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16466,6 +16676,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p7-9-legend-act-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16538,6 +16749,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-8b-lifecycle-ephemeral-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16606,6 +16818,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-8b-lifecycle-ephemeral-leblanc-static";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16671,6 +16884,7 @@ public sealed partial class GameHubJoinTests
     {
         const string roomId = "p6-8b-lifecycle-last-breath-core";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16744,6 +16958,7 @@ public sealed partial class GameHubJoinTests
     public async Task SeedScenarioIsRejectedOutsideDevelopment()
     {
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom("room-a", "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16772,6 +16987,7 @@ public sealed partial class GameHubJoinTests
     public async Task SeedScenarioCanBeAllowedOutsideDevelopmentByConfiguration()
     {
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync("room-a", default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom("room-a", "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16816,6 +17032,7 @@ public sealed partial class GameHubJoinTests
         const string scenarioId = "scenario-SECRET-RAW-clientIntentId";
         const string seedId = "seed-SECRET-RAW-clientIntentId";
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: playerId)
             .JoinRoom(roomId, playerId);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -16915,6 +17132,7 @@ public sealed partial class GameHubJoinTests
         var p1Deck = BuildValidDeck(catalog);
         var p2Deck = BuildValidDeck(catalog);
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
             .JoinRoom(roomId, "P1");
         await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
@@ -17368,6 +17586,7 @@ public sealed partial class GameHubJoinTests
         var hub = CreateHub(clients, new RecordingGroupManager(), "connection-1", registry, playerIdentity: identity);
 
         var auth = await hub.Authenticate("Alice", "alice-secret-key-1234");
+        await registry.GetOrCreatePlayerRoomAsync("identity-room", default);
         await hub.JoinRoom("identity-room", "Alice");
 
         Assert.True(auth.Authenticated);

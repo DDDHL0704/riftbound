@@ -166,7 +166,7 @@ def main():
 
         def capture(pid):
             room = json.loads((output / 'restart-input.json').read_text())['room']
-            if not re.fullmatch(r'RESTART-[A-F0-9]{32}', room):
+            if not re.fullmatch(r'RB-[A-HJ-NP-Z2-9]{6}', room):
                 raise ValueError('Unexpected dedicated acceptance room.')
             maps = Path('/proc/' + str(pid) + '/maps').read_text()
             if str(api.parent / 'Riftbound.Engine.dll') not in maps:

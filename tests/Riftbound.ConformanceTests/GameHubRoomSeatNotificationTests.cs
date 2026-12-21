@@ -36,7 +36,11 @@ public sealed partial class GameHubJoinTests
             Assert.NotNull(created);
             room = created.Match.RoomId;
         }
-        else await first.JoinRoom(room, "alice");
+        else
+        {
+            await registry.GetOrCreatePlayerRoomAsync(room, default);
+            await first.JoinRoom(room, "alice");
+        }
         routes[$"room:{room.ToUpperInvariant()}:player:alice"] = firstClients.CallerClient;
         routes[$"room:{room.ToUpperInvariant()}:player:bob"] = secondClients.CallerClient;
         Assert.Single(firstClients.CallerClient.Snapshots);
@@ -107,6 +111,7 @@ public sealed partial class GameHubJoinTests
         const string room = "room-seat-peer-reverse";
         routes[$"room:{room.ToUpperInvariant()}:player:{firstActor}"] = firstClients.CallerClient;
         routes[$"room:{room.ToUpperInvariant()}:player:{secondActor}"] = secondClients.CallerClient;
+        await registry.GetOrCreatePlayerRoomAsync(room, default);
         await RoomSeatHub(registry, firstClients, "first", actor: firstActor).JoinRoom(room, firstActor);
         await RoomSeatHub(registry, secondClients, "second", actor: secondActor).JoinRoom(room, secondActor);
         Assert.Equal([ $"room:{room.ToUpperInvariant()}:player:{firstActor}" ], secondClients.RequestedGroups);
@@ -130,6 +135,7 @@ public sealed partial class GameHubJoinTests
         routes[$"room:{room.ToUpperInvariant()}:player:bob"] = peer;
         var first = RoomSeatHub(registry, clients, "known-player", actor: "alice");
         var second = RoomSeatHub(registry, peerClients, "peer", actor: "bob");
+        await registry.GetOrCreatePlayerRoomAsync(room, default);
         await first.JoinRoom(room, "alice");
         await second.JoinRoom(room, "bob");
         var deck = BuildValidDeck(await OfficialCardCatalog.LoadDefaultAsync(default));
@@ -173,6 +179,7 @@ public sealed partial class GameHubJoinTests
         const string room = "room-seat-peer-rejected";
         var journal = new RecordingMatchJournal();
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal);
+        await registry.GetOrCreatePlayerRoomAsync(room, default);
         foreach (var actor in new[] { "alice", "bob" })
             await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), actor, registry, authenticatedHandle: actor).JoinRoom(room, actor);
         var session = (await registry.FindAsync(room, default))!;

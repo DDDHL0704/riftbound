@@ -90,13 +90,13 @@ public sealed partial class GameHubJoinTests
         var isSealed = mode == MatchModes.Sealed;
         var options = isSealed ? MatchSessionOptions.ForSealed("OGN", 1)
             : MatchSessionOptions.ForOpeningRule(OpeningRules.Standard) with { Mode = practice ? mode : null };
-        var (session, _) = await a.Sessions.EnterPlayerRoomAsync("PUBLIC", "alice", options, default);
+        var (session, _) = await a.Sessions.CreatePlayerRoomAsync("PUBLIC", "alice", options, default);
         await a.Rooms.CreateAsync("PUBLIC", "alice", isSealed
             ? new(MatchFormats.Sealed, "OGN") : new(Practice: practice), default);
         var waiting = await a.Refresh();
         Assert.Equal(mode == MatchModes.Friend ? 1 : 0, waiting.Friend.Waiting);
         Assert.Equal(isSealed ? 1 : 0, waiting.Sealed.Waiting);
-        await a.Sessions.EnterPlayerRoomAsync("PUBLIC", "bob", null, default);
+        await a.Sessions.JoinPlayerRoomAsync("PUBLIC", "bob", default);
         await a.Rooms.NotifyPlayerJoinedAsync("PUBLIC", "bob", default);
         var seated = await a.Refresh();
         Assert.Equal(0, seated.Friend.Waiting + seated.Sealed.Waiting);
