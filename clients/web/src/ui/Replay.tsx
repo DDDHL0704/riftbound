@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client, type LogEntry } from "../net/client";
-import { frameStore, replayText, type FramePage } from "../game/replay";
+import { frameStore, replayText, type FramePage, type ReplayCardName } from "../game/replay";
 import { cardName } from "../game/cards";
 import { logFacts } from "../game/logFacts";
 import { revealedCards } from "../game/reveal";
@@ -174,11 +174,14 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
       const fields = new Map((f.snapshot?.table?.battlefields ?? []).map((b) => [b.battlefieldObjectId, b.cardNo]));
       const turnPlayer = f.snapshot?.activePlayerId;
       return f.events.flatMap((e, i): LogEntry[] => {
-        // Cards by name as this player saw them then: the event's own references, else the frame's board.
-        const card = (objectId: string) => {
+        // Cards by name as this player saw them then: the event's own references, else the frame's board. Both
+        // hold only what this player could see; a face-down card goes by the words the server uses for it.
+        const card: ReplayCardName = (objectId, fallback = "一张牌") => {
           const ref = e.objectRefs?.find((r) => r.objectId === objectId && !r.isHidden);
-          const cardNo = ref?.cardNo ?? objects[objectId]?.cardNo ?? fields.get(objectId);
-          return cardNo ? `「${cardName(cardNo)}」` : "一张牌";
+          const object = objects[objectId];
+          if (ref?.isFaceDown || object?.isFaceDown) return "背面待命牌";
+          const cardNo = ref?.cardNo ?? object?.cardNo ?? fields.get(objectId);
+          return cardNo && cardNo !== "HIDDEN" ? cardName(cardNo) : fallback;
         };
         const text = replayText(e, card, turnPlayer);
         if (text === null) return [];

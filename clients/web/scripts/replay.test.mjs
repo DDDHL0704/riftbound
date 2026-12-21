@@ -87,22 +87,26 @@ test("a failed read is kept until retried, and nothing is read meanwhile", async
   assert.deepEqual(s.reads, ["0+4", "0+4", "4+4"]);
 });
 
-const names = { "a-UNIT-1": "「提莫」", "b-UNIT-2": "「盖伦」", "a-BF-1": "「团结圣坛」" };
-const card = (id) => names[id] ?? "一张牌";
+const names = { "a-UNIT-1": "提莫", "b-UNIT-2": "盖伦", "a-BF-1": "团结圣坛" };
+const card = (id, fallback = "一张牌") => names[id] ?? fallback;
 const ev = (kind, payload, description = "标签") => ({ kind, description, payload });
 
-test("record lines say who did what to which card, from the payload", () => {
-  assert.equal(replayText(ev("CARD_PLAYED", { playerId: "a", sourceObjectId: "a-UNIT-1" }), card), "a 打出 「提莫」");
-  assert.equal(replayText(ev("DAMAGE_APPLIED", { damage: 3, sourceObjectId: "a-UNIT-1", targetObjectId: "b-UNIT-2" }), card), "「提莫」 对 「盖伦」 造成 3 点伤害");
-  assert.equal(replayText(ev("UNIT_MOVED_TO_BATTLEFIELD", { targetObjectId: "a-UNIT-1", battlefieldObjectId: "a-BF-1" }), card), "「提莫」 进入战场 「团结圣坛」");
+test("record lines are the live table's lines, filled in from the payload", () => {
+  assert.equal(replayText(ev("CARD_PLAYED", { playerId: "a", sourceObjectId: "a-UNIT-1" }), card), "a 打出提莫");
+  assert.equal(replayText(ev("UNIT_PLAYED_TO_BASE", { playerId: "a", unitObjectId: "a-UNIT-1" }), card), "提莫打出单位到基地");
+  assert.equal(replayText(ev("UNIT_MOVED_TO_BATTLEFIELD", { playerId: "a", targetObjectId: "a-UNIT-1", battlefieldObjectId: "a-BF-1" }), card), "a 将单位移动到战场");
+  assert.equal(replayText(ev("BATTLEFIELD_HELD", { playerId: "b", battlefieldObjectId: "a-BF-1" }), card), "b 据守团结圣坛");
   assert.equal(replayText(ev("SCORE_GAINED", { playerId: "b", amount: 1 }), card), "b 获得 1 分");
-  assert.equal(replayText(ev("CARD_DRAWN", { playerId: "a", count: 2 }), card), "a 抽 2 张牌");
+  assert.equal(replayText(ev("RUNES_CALLED", { playerId: "a", count: 2 }), card), "召出 2 张符文");
+  assert.equal(replayText(ev("STACK_ITEM_RESOLVED", { controllerId: "a", sourceObjectId: "a-UNIT-1" }), card), "提莫的技能结算");
 });
 
-test("a card this player could not see stays unnamed; refreshes drop out; a new turn names its player", () => {
-  assert.equal(replayText(ev("CARD_PLAYED", { playerId: "b", sourceObjectId: "b-HAND-9" }), card), "b 打出 一张牌");
+test("unseen cards keep the server's words; refreshes drop out; what the payload cannot tell keeps the label", () => {
+  // The replay leaves out a card this player could not see, so the line names none.
+  assert.equal(replayText(ev("CARD_PLAYED", { playerId: "b" }), card), "b 打出一张牌");
+  assert.equal(replayText(ev("CARD_HIDDEN", { playerId: "b" }), card), "在战场布置一张背面待命牌");
   assert.equal(replayText(ev("GAME_UPDATED", {}), card), null);
   assert.equal(replayText(ev("TURN_PLAYER_ADVANCED", { turnNumber: 2 }), card, "b"), "回合推进至 b");
-  // A kind without its own wording keeps the server's label, with its player and card.
-  assert.equal(replayText(ev("BATTLE_DECLARED", { playerId: "a" }, "战斗开始"), card), "a 战斗开始");
+  assert.equal(replayText(ev("UNIT_DESTROYED", { targetObjectId: "b-UNIT-2" }, "单位被摧毁"), card), "单位被摧毁");
+  assert.equal(replayText(ev("UNIT_MOVED_TO_BASE", {}, "单位进入基地"), card), "单位进入基地");
 });
