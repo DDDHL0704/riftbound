@@ -158,7 +158,9 @@ public sealed partial class GameHubJoinTests
         var second = cold.Hub(players[1]);
         var target = await Target(first, run.TournamentId);
 
-        Assert.Null(await cold.Hub("visitor").JoinTournamentMatch(target));
+        var visitor = cold.Hub("visitor");
+        Assert.Null(await visitor.JoinTournamentMatch(target));
+        Assert.Null(await visitor.PreviewRoom(target.RoomId));
         Assert.Null(await first.JoinTournamentMatch(target with { RoomId = "RB-WRONG" }));
         Assert.Equal(new RoomPreviewDto(target.RoomId, "tournament", 0), await first.PreviewRoom(target.RoomId));
         Assert.Null(await registry.FindAsync(target.RoomId, default));
@@ -166,6 +168,7 @@ public sealed partial class GameHubJoinTests
         Assert.False(cold.Connections.IsInRoom(players[0], target.RoomId));
 
         var claimed = await Task.WhenAll(first.JoinTournamentMatch(target), second.JoinTournamentMatch(target));
+        Assert.Null(await visitor.PreviewRoom(target.RoomId));
         Assert.Equal(players.Order(), claimed.Select(seat => Assert.IsType<PlayerSessionDto>(seat).PlayerId).Order());
         Assert.Equal(new[] { "P1", "P2" }, claimed.Select(seat => seat!.Seat).Order());
         Assert.All(claimed, seat => Assert.False(string.IsNullOrWhiteSpace(seat!.ReconnectToken)));

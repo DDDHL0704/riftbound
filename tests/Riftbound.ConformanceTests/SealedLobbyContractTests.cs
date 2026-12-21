@@ -335,7 +335,8 @@ public sealed partial class GameHubJoinTests
         var enabledRoom = await enabled.CreatePublicMatchWithOptions("Alice", new CreatePublicMatchOptionsDto(
             Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source"));
         Assert.NotNull(enabledRoom);
-        Assert.Single(await directory.ListOpenAsync(default));
+        Assert.Empty(await directory.ListOpenAsync(default));
+        Assert.Empty(await enabled.ListPublicMatches());
 
         static async Task<DevelopmentMatchCandidate> CreateSourceAsync()
         {
