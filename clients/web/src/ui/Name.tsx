@@ -25,6 +25,7 @@ client.nameOf = (handle) => book.nameOf(handle);
 
 /** Records names a payload already carries (the profile, and the friends, online and ladder lists). */
 export const noteNames = (entries: NameEntry[]) => book.note(entries);
+client.noteNames = (players) => noteNames(players.flatMap((p) => (p.displayName ? [{ handle: p.handle, displayName: p.displayName }] : [])));
 
 /** The name to show for a handle: the nickname, or the handle until it is known. Empty stays empty. */
 export function useDisplayName(handle: string | null | undefined) {

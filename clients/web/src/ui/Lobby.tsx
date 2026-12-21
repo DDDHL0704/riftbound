@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { client, isQuickRoom, readableError, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
-import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
+import type { PreconstructedDeck, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
 import { DRAFT_PACKS, MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, readPoolInfo, readSealedSetup, rememberSealedSetup, type SealedSetup } from "../game/sealed";
 import { deckProblems, newDeckFrom, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
@@ -31,7 +31,8 @@ import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile, TournamentSummary
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel, useChatUnread } from "./Social";
 import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
-import { bestOfText, hallRooms, matchRooms, modeLine, pulseOf, sortRooms, useLobbyFeed } from "./lobby/hall";
+import { bestOfText, hallRooms, modeLine, pulseOf, sortRooms, useLobbyFeed, useRoomList, type HallRoom } from "./lobby/hall";
+import { PasswordBox, passwordOk, refusalText, RoomLockPicker } from "./lobby/RoomLock";
 import { LoadFailed, RoomWall, WaitingRow } from "./lobby/RoomWall";
 import { Activity } from "./lobby/Activity";
 import { useTabAlert } from "./lobby/tabAlert";
@@ -72,13 +73,24 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   useCards();
   const [picked, setPicked] = useState<Mode>(savedMode);
   const [code, setCode] = useState("");
-  const [rooms, setRooms] = useState<PublicMatch[]>([]);
-  // Each list the lobby reads remembers whether its last read failed; retrying bumps its counter to read again now.
-  const [roomsFailed, setRoomsFailed] = useState(false);
+  // Retrying a list the lobby could not read bumps its counter to read again now.
   const [roomsTry, setRoomsTry] = useState(0);
+  // Every room players opened, this account's own included (#1266); a hundred to a page holds them all in practice.
+  const overview = useRoomList({ limit: 100 }, true, roomsTry);
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [roomRule, setRoomRule] = useState<OpeningRule>("STANDARD");
   const [roomBestOf, setRoomBestOf] = useState<1 | 3>(1);
+  // A new room's lock and watchers, shared by the constructed and sealed trays; the password is kept only here.
+  const [locked, setLocked] = useState(false);
+  const [roomPassword, setRoomPassword] = useState("");
+  const [spectators, setSpectators] = useState(true);
+  const lock = { password: locked ? roomPassword : undefined, allowSpectators: spectators };
+  const lockOk = !locked || passwordOk(roomPassword);
+  const lockPicker = (
+    <RoomLockPicker locked={locked} password={roomPassword} spectators={spectators} onLocked={setLocked} onPassword={setRoomPassword} onSpectators={setSpectators} />
+  );
+  // The locked room whose password is being asked, with why it was refused before.
+  const [asking, setAsking] = useState<{ roomId: string; note?: string } | null>(null);
   const [sets, setSets] = useState<SealedSet[]>([]);
   const [setsRead, setSetsRead] = useState<"loading" | "ok" | "failed">("loading");
   const [setsTry, setSetsTry] = useState(0);
@@ -139,26 +151,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   }, [loaded, deck, deckId]);
   const problem = deckProblem(deck);
   const blocked = !deck || Boolean(problem);
-
-  useEffect(() => {
-    let alive = true;
-    const refresh = () =>
-      client
-        .listRooms()
-        .then((r) => {
-          if (!alive) return;
-          // A practice room waits only for the computer; it is nobody else's to join.
-          setRooms(r.filter((room) => room.hostPlayerId !== state.handle && room.mode !== "practice"));
-          setRoomsFailed(false);
-        })
-        .catch(() => alive && setRoomsFailed(true));
-    void refresh();
-    const timer = setInterval(refresh, 4000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [state.handle, roomsTry]);
 
   // For the tournament card's count; the list itself is read by its tray.
   useEffect(() => {
@@ -227,11 +219,19 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
   // Each way to play with rooms shows its own on a wall of room cards, and every mode card says how busy it is.
   const feed = useLobbyFeed(state.server);
-  const hall = [...hallRooms(rooms, state.online, sets), ...matchRooms(feed.matches, state.online)];
+  const toRooms = (rows: typeof overview.rows) => hallRooms(rows, state.online, sets, state.handle);
+  const hall = toRooms(overview.rows);
   const pulse = pulseOf(state.online, feed.stats);
+  // A locked room asks its password first; a refusal the list did not foresee asks it then.
+  const join = async (roomId: string, ask = hall.find((r) => r.id === roomId)?.askPassword) => {
+    if (ask) return setAsking({ roomId });
+    const refused = await client.joinRoom(roomId);
+    if (refused) setAsking({ roomId, note: refusalText(refused) });
+  };
+  const joinRoom = (room: HallRoom) => void join(room.id, !room.mine && room.askPassword);
   // A waiting host's row in the social column joins their table.
-  const tables = Object.fromEntries(hall.filter((r) => r.state === "open").map((r) => [r.host.handle, r.id]));
-  const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf);
+  const tables = Object.fromEntries(hall.filter((r) => r.state === "open" && !r.mine && r.canJoin).map((r) => [r.host.handle, () => joinRoom(r)]));
+  const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf, false, lock);
   // The server first says what the number opens (#1225): a tournament seat is claimed from its event, which knows
   // the pairing; a wrong number gets the server's own message.
   const [checking, setChecking] = useState(false);
@@ -246,7 +246,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       return;
     }
     setCode("");
-    void client.joinRoom(room.roomId);
+    const mine = room.players?.some((p) => p.handle.toLowerCase() === state.handle.toLowerCase());
+    void join(room.roomId, room.requiresJoinPassword ?? (room.hasPassword && !mine));
   };
   // Only a room the server actually opened becomes the one to repeat.
   const createSealed = () => {
@@ -254,8 +255,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     const setup: SealedSetup = { mixed: mixing, packs: mixing ? packs : [{ setCode: sealedSet, count: packCount }], bestOf: rounds, draft: drafting };
     void (
       mixing
-        ? client.createSealedRoom(null, rounds, packs, undefined, drafting)
-        : client.createSealedRoom(singlePacks ? null : sealedSet, rounds, singlePacks, undefined, drafting)
+        ? client.createSealedRoom(null, rounds, packs, undefined, drafting, lock)
+        : client.createSealedRoom(singlePacks ? null : sealedSet, rounds, singlePacks, undefined, drafting, lock)
     ).then((id) => id && rememberSealedSetup(state.server, state.handle, setup));
   };
   const repeating = Boolean(last) && !tweaking;
@@ -263,10 +264,10 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const sealedReady = mixing ? mixOk : Boolean(sealedSet);
   // One main action at a time (B7): back to a table that waits for this player, else a seat someone keeps open,
   // else a newcomer's first game, else the open way to play's own button. The others stay, quieter.
-  const joinable = (m: string) => !matching && (m === "sealed" || !blocked);
-  // The one table to offer at the top of the tray: the longest wait under the open way to play, else anywhere. The
-  // other rooms are in the room list.
-  const seats = sortRooms(hall.filter((r) => r.state === "open" && joinable(r.mode)));
+  const joinable = (r: HallRoom) => !matching && (r.mine || (r.canJoin && (r.mode === "sealed" || !blocked)));
+  // The one table to offer at the top of the tray: the longest wait under the open way to play, else anywhere; a
+  // locked one is for whoever has its password. The other rooms are in the room list.
+  const seats = sortRooms(hall.filter((r) => r.state === "open" && !r.mine && !r.locked && joinable(r)));
   const waiting = mode === "rooms" ? undefined : (seats.find((r) => r.mode === mode) ?? seats[0]);
   const newcomer = Boolean(records.profile && records.profile.totalMatches < 3 && !stepsDone);
   const lead = state.tournamentMatch || unfinished > 0 ? "back" : seats.length > 0 ? "join" : newcomer ? "steps" : "go";
@@ -418,7 +419,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         <div className="tray">
           {/* The open way to play's art, faded in from the right, behind its options. */}
           {glow && <img key={glow} className="tray__art" src={glow} alt="" aria-hidden draggable={false} style={vars({ "--origin": MODES.find((m) => m.id === mode)?.origin ?? "50% 20%" })} />}
-          {waiting && <WaitingRow room={waiting} lead={lead === "join"} onJoin={(id) => void client.joinRoom(id)} />}
+          {waiting && <WaitingRow room={waiting} lead={lead === "join"} onJoin={joinRoom} />}
           <div id="tray-ranked" role="tabpanel" aria-labelledby="mode-ranked" className="tray__panel" hidden={mode !== "ranked"}>
             <p className="tray__rule">{SECOND_PLAYER_RULE}</p>
             {matching ? (
@@ -456,7 +457,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <div id="tray-friend" role="tabpanel" aria-labelledby="mode-friend" className="tray__panel" hidden={mode !== "friend"}>
             <RulePicker value={roomRule} onChange={setRoomRule} />
             <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
-            <button className={go} disabled={matching || blocked} onClick={createFriendRoom}>
+            {lockPicker}
+            <button className={go} disabled={matching || blocked || !lockOk} onClick={createFriendRoom}>
               创建房间
             </button>
           </div>
@@ -538,7 +540,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                   {!drafting && <BestOfPicker value={bestOf} onChange={setBestOf} />}
                 </>
               )}
-              <button className={go} disabled={matching || !sealedReady} onClick={createSealed}>
+              {lockPicker}
+              <button className={go} disabled={matching || !sealedReady || !lockOk} onClick={createSealed}>
                 {repeating ? "照上次开新包" : drafting ? "创建轮抽房间" : "创建现开房间"}
               </button>
               {drafting ? (
@@ -555,9 +558,14 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <div id="tray-rooms" role="tabpanel" aria-labelledby="mode-rooms" className="tray__panel" hidden={mode !== "rooms"}>
             <RoomWall
               rooms={hall}
-              canJoin={(r) => joinable(r.mode)}
-              onJoin={(id) => void client.joinRoom(id)}
-              failed={roomsFailed}
+              complete={!overview.more}
+              more={overview.more}
+              toRooms={toRooms}
+              active={mode === "rooms"}
+              canJoin={joinable}
+              onJoin={joinRoom}
+              failed={overview.failed}
+              retry={roomsTry}
               onRetry={() => setRoomsTry((n) => n + 1)}
               lead={lead === "join"}
             />
@@ -640,6 +648,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         tables={tables}
       />
       </div>
+      {asking && <PasswordBox key={asking.roomId} roomId={asking.roomId} note={asking.note} onClose={() => setAsking(null)} />}
       {viewing && (
         <ProfileSheet
           key={viewing}

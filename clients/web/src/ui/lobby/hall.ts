@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import type { OnlinePlayer } from "../../net/client";
+import { client, type OnlinePlayer } from "../../net/client";
 import { openingTag } from "../../game/opening";
 import { OFFICIAL_PACKS } from "../../game/sealed";
-import type { LobbyMatch, LobbyStats, PublicMatch, SealedSet, TournamentSummary } from "../../game/types";
+import type { LobbyStats, RoomQuery, RoomRow, SealedSet, TournamentSummary } from "../../game/types";
 
 /*
- * The rooms of each way to play, as the lobby's room wall shows them, and the live numbers on the mode cards. Room
- * ages, games being played and per-mode numbers come from fields newer servers send; without them the wall and the
- * cards show what the presence list and the open rooms tell.
+ * The rooms players opened, as the lobby's room wall shows them, and the live numbers on the mode cards. The server
+ * lists every room players opened, waiting or full (#1266); the queues, tournaments and practice are nobody's room
+ * and never listed. Per-mode numbers come from /lobby/stats.
  */
 
 export type HallPlayer = { handle: string; avatarCardNo?: string | null; tier?: string; rating?: number };
@@ -15,11 +15,12 @@ export type HallPlayer = { handle: string; avatarCardNo?: string | null; tier?: 
 export type HallRoom = {
   id: string;
   mode: string;
-  /** open: a seat is free; playing: both seated, to watch only. */
+  /** open: a seat is free; playing: both seated. */
   state: "open" | "playing";
+  /** How far a full room is: choosing cards or getting ready, a game on, or between games. */
+  phase?: "preparing" | "playing" | "betweenGames";
   host: HallPlayer;
   guest?: HallPlayer;
-  /** Known for open rooms only. */
   bestOf?: number;
   /** The opening when it is not the standard one (城市赛 · 后手多抽). */
   opening?: string;
@@ -27,10 +28,18 @@ export type HallRoom = {
   packs?: { name: string; count: number }[];
   /** A two-player draft (unofficial): a sealed room whose two players pick from one table. */
   draft?: boolean;
-  /** Packs on a draft table being played, where the game feed gives only their total. */
-  packTotal?: number;
   openedAt?: number;
-  game?: { turn: number; score: [number, number]; games?: [number, number] };
+  /** The game on: its turn and points; `games` won each in a best of three. */
+  game?: { turn?: number; score?: [number, number]; games?: [number, number] };
+  /** Sitting down takes a password (#1262); `askPassword` when this account would have to give it. */
+  locked?: boolean;
+  askPassword?: boolean;
+  /** The server lets this account take the free seat (not full, not kept for someone else). */
+  canJoin: boolean;
+  /** This account has a seat here: the room is theirs to go back to. */
+  mine?: boolean;
+  /** Others may watch (#1258); shown only until watching opens. */
+  spectators?: boolean;
 };
 
 /** Everyone online, games being played and players searching, with the server's per-mode numbers when it sends them. */
@@ -46,19 +55,25 @@ const playerFrom = (online: OnlinePlayer[] | null) => (handle: string): HallPlay
   return { handle, avatarCardNo: p?.avatarCardNo, tier: p?.tier, rating: p?.rating };
 };
 
-/** The open rooms the server lists, with each host's picture and tier when they are online. */
-export function hallRooms(list: PublicMatch[], online: OnlinePlayer[] | null, sets: SealedSet[]): HallRoom[] {
+/** The rooms the server lists, players in seat order, with each one's picture and tier when they are online. */
+export function hallRooms(list: RoomRow[], online: OnlinePlayer[] | null, sets: SealedSet[], me: string): HallRoom[] {
   const who = playerFrom(online);
   const setName = (code?: string | null) => sets.find((s) => s.setCode === code)?.name ?? code ?? "";
+  const self = me.toLowerCase();
   return list.map((r) => {
-    const sealed = r.format === "sealed";
+    const sealed = r.mode === "sealed" || r.roomType === "sealed";
+    const [first, second] = r.players ?? [];
+    const games = first?.gameWins != null && second?.gameWins != null ? ([first.gameWins, second.gameWins] as [number, number]) : undefined;
+    const full = r.status === "PLAYING";
     return {
       id: r.roomId,
       mode: sealed ? "sealed" : "friend",
-      state: "open",
-      host: who(r.hostPlayerId),
+      state: full ? "playing" : "open",
+      phase: full && r.phase !== "waiting" ? (r.phase ?? undefined) : undefined,
+      host: who(first?.handle ?? r.hostPlayerId ?? ""),
+      guest: second && who(second.handle),
       bestOf: r.bestOf ?? 1,
-      opening: sealed ? undefined : (openingTag(r.openingRule) ?? undefined),
+      opening: sealed ? undefined : (openingTag(r.openingRule ?? undefined) ?? undefined),
       packs: sealed
         ? r.sealedPacks?.length
           ? r.sealedPacks.map((p) => ({ name: setName(p.setCode), count: p.count }))
@@ -66,34 +81,70 @@ export function hallRooms(list: PublicMatch[], online: OnlinePlayer[] | null, se
         : undefined,
       draft: r.twoPlayerDraft === true,
       openedAt: time(r.createdAt),
+      game:
+        r.turn != null || games
+          ? { turn: r.turn ?? undefined, score: r.turn != null ? [first?.score ?? 0, second?.score ?? 0] : undefined, games }
+          : undefined,
+      locked: r.hasPassword === true,
+      askPassword: r.requiresJoinPassword === true,
+      canJoin: r.canJoin === true,
+      mine: (r.players ?? []).some((p) => p.handle.toLowerCase() === self),
+      spectators: r.allowSpectators !== false,
     };
   });
 }
 
-// Games the system paired (the queues, tournaments) are nobody's room: the room list leaves them out, and only a
-// player's friends see them, from the friend list.
-const PAIRED = new Set(["quick", "ranked", "tournament"]);
+/** Which room list a kind of room is: constructed, sealed with each player's own packs, or a two-player draft. */
+export type RoomKind = "friend" | "sealed" | "draft";
+export const roomKind = (r: HallRoom): RoomKind => (r.draft ? "draft" : r.mode === "sealed" ? "sealed" : "friend");
+const KIND_QUERY: Record<RoomKind, RoomQuery> = { friend: { mode: "friend" }, sealed: { mode: "sealed", twoPlayerDraft: false }, draft: { mode: "sealed", twoPlayerDraft: true } };
+export const kindQuery = (kind: RoomKind | "all", status: "all" | "open"): RoomQuery => ({
+  ...(kind === "all" ? {} : KIND_QUERY[kind]),
+  ...(status === "open" ? { status: "WAITING" } : {}),
+});
 
-/** The games being played in rooms players opened, one card each: the first player as host, the second across. */
-export function matchRooms(list: LobbyMatch[], online: OnlinePlayer[] | null): HallRoom[] {
-  const who = playerFrom(online);
-  return list
-    .filter((m) => m.players.length === 2 && !PAIRED.has(m.mode))
-    .map((m) => ({
-      id: m.roomId,
-      mode: m.mode,
-      state: "playing",
-      host: who(m.players[0].handle),
-      guest: who(m.players[1].handle),
-      openedAt: time(m.startedAt),
-      draft: m.twoPlayerDraft === true,
-      packTotal: m.draftPackCount,
-      game: {
-        turn: m.turn,
-        score: [m.players[0].score, m.players[1].score],
-        games: m.players[0].gameWins != null && m.players[1].gameWins != null ? [m.players[0].gameWins, m.players[1].gameWins] : undefined,
-      },
-    }));
+export type RoomList = { rows: RoomRow[]; ready: boolean; failed: boolean; more: (() => void) | null };
+
+/**
+ * The rooms `query` asks for, read every four seconds while `active`: the pages read so far, each time from the first
+ * page on (#1266), so rooms that closed drop out and none shows twice. `more` reads one page further while there is one.
+ */
+export function useRoomList(query: RoomQuery, active: boolean, retry = 0): RoomList {
+  const key = JSON.stringify(query);
+  const [paged, setPaged] = useState({ key, pages: 1 });
+  const pages = paged.key === key ? paged.pages : 1;
+  const [read, setRead] = useState<{ key: string; rows: RoomRow[]; next: string | null; failed: boolean } | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    const load = async () => {
+      const rows = new Map<string, RoomRow>();
+      let cursor: string | null = null;
+      for (let page = 0; page < pages; page++) {
+        const got = await client.listRooms({ ...query, ...(cursor ? { cursor } : {}) });
+        if (!alive) return;
+        if (!got) return setRead((r) => ({ key, rows: r?.key === key ? r.rows : [], next: null, failed: true }));
+        for (const row of got.matches) if (!rows.has(row.roomId)) rows.set(row.roomId, row);
+        cursor = got.nextCursor;
+        if (!cursor) break;
+      }
+      setRead({ key, rows: [...rows.values()], next: cursor, failed: false });
+    };
+    void load();
+    const timer = setInterval(() => void load(), 4000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+    // The query is read through its key, which changes exactly when it does.
+  }, [key, pages, active, retry]);
+  const mine = read?.key === key ? read : null;
+  return {
+    rows: mine?.rows ?? [],
+    ready: Boolean(mine),
+    failed: mine?.failed ?? false,
+    more: mine?.next ? () => setPaged({ key, pages: pages + 1 }) : null,
+  };
 }
 
 /**
@@ -148,12 +199,11 @@ export function modeLine(mode: string, rooms: HallRoom[], pulse: HallPulse | nul
 const base = (server: string) => server.replace(/\/$/, "");
 
 /**
- * Reads the lobby's numbers and the games being played every ten seconds while the lobby is open and in view. A
- * server without them (404) is not asked again until the lobby opens next.
+ * Reads the lobby's numbers every ten seconds while the lobby is open and in view. A server without them (404) is not
+ * asked again until the lobby opens next.
  */
 export function useLobbyFeed(server: string) {
   const [stats, setStats] = useState<LobbyStats | null>(null);
-  const [matches, setMatches] = useState<LobbyMatch[]>([]);
   useEffect(() => {
     let alive = true;
     const missing = new Set<string>();
@@ -170,7 +220,6 @@ export function useLobbyFeed(server: string) {
     const tick = () => {
       if (document.hidden) return;
       read<LobbyStats>("/lobby/stats", setStats);
-      read<{ matches?: LobbyMatch[] }>("/lobby/matches", (v) => setMatches(v.matches ?? []));
     };
     tick();
     const timer = setInterval(tick, 10_000);
@@ -179,5 +228,5 @@ export function useLobbyFeed(server: string) {
       clearInterval(timer);
     };
   }, [server]);
-  return { stats, matches };
+  return { stats };
 }
