@@ -176,6 +176,9 @@ public sealed partial class GameHubJoinTests
         var bob = CreateHub(bobClients, new RecordingGroupManager(), "sealed-bob", registry,
             playerIdentity: identity, publicMatches: directory);
         await bob.Authenticate("Bob", "bob-sealed-private-key");
+        Assert.Equal(new RoomPreviewDto(created.Match.RoomId, "sealed", 1), await bob.PreviewRoom(created.Match.RoomId));
+        Assert.Empty(bobClients.CallerClient.Snapshots);
+        Assert.Single(await directory.ListOpenAsync(default));
         await bob.JoinRoom(created.Match.RoomId, "Bob");
         Assert.Empty(await directory.ListOpenAsync(default));
         var session = Assert.IsAssignableFrom<IMatchSession>(await registry.FindAsync(created.Match.RoomId, default));

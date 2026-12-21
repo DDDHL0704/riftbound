@@ -35,6 +35,7 @@ public sealed partial class GameHubJoinTests
         await identity.RegisterAsync("alice", key, default);
         await admin.SignIn("admin", key);
         await alice.SignIn("alice", key);
+        await setup.Registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await alice.JoinRoom(roomId, "alice");
         setup.Store.Matches.Add(roomId, Candidate(roomId, DateTimeOffset.UtcNow));
 
@@ -188,6 +189,7 @@ public sealed partial class GameHubJoinTests
         await alice.LeaveRoom();
         Assert.True((await alice.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
         Assert.True((await bob.Authenticate("bob", CleanupFixture.BobKey)).Authenticated);
+        await setup.Registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await alice.JoinRoom(roomId, "alice");
         await bob.JoinRoom(roomId, "bob");
 
@@ -218,6 +220,7 @@ public sealed partial class GameHubJoinTests
         var hub = CreateHub(clients, new RecordingGroupManager(), "reconnect-after-leave", setup.Registry,
             playerIdentity: setup.Identity, playerConnections: setup.Connections);
         Assert.True((await hub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
+        await setup.Registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await hub.JoinRoom(roomId, "alice");
         var seat = Assert.IsType<PlayerSessionDto>(Assert.Single(clients.CallerClient.JoinedMessages).Payload);
         var session = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync(roomId, default));
@@ -251,6 +254,7 @@ public sealed partial class GameHubJoinTests
             playerIdentity: setup.Identity, playerConnections: setup.Connections);
         Assert.True((await first.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
 
+        await setup.Registry.GetOrCreatePlayerRoomAsync("rb-lowercase", default);
         await first.JoinRoom("rb-lowercase", "alice");
         var canonical = Assert.IsAssignableFrom<IMatchSession>(await setup.Registry.FindAsync("RB-LOWERCASE", default));
         await first.JoinRoom("RB-LOWERCASE", "alice");
@@ -358,7 +362,10 @@ public sealed partial class GameHubJoinTests
         if (action == "create")
             Assert.NotNull(await second.CreatePublicMatch("alice"));
         else if (action == "join")
+        {
+            await setup.Registry.GetOrCreatePlayerRoomAsync(destination, default);
             await second.JoinRoom(destination, "alice");
+        }
         else
         {
             var session = await setup.Registry.GetOrCreatePlayerRoomAsync(destination, default);
@@ -402,6 +409,7 @@ public sealed partial class GameHubJoinTests
         Assert.True((await switching.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
         Assert.True((await bob.Authenticate("bob", CleanupFixture.BobKey)).Authenticated);
 
+        await setup.Registry.GetOrCreatePlayerRoomAsync(destination, default);
         var switchTask = switching.JoinRoom(destination, "alice");
         Task? bobJoin = null;
         try
@@ -428,7 +436,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task FailedDestinationSeatWriteLeavesClosedSoloRoomAndNoPartialSeat()
+    public async Task FailedDestinationSeatWriteKeepsSoloRoomAndLeavesNoPartialSeat()
     {
         const string destination = "FAILED-DESTINATION";
         var setup = new CleanupFixture(new FailingMatchPlayerStore(destination));
@@ -449,17 +457,18 @@ public sealed partial class GameHubJoinTests
         Assert.True((await switching.SignIn("alice", CleanupFixture.AliceKey)).Authenticated);
         Assert.Equal("IN_MATCH", Assert.Single((await switching.ListOnlinePlayers()).Players).Status);
 
+        await setup.Registry.GetOrCreatePlayerRoomAsync(destination, default);
         await switching.JoinRoom(destination, "alice");
         await switching.JoinRoom(destination, "alice");
 
-        Assert.Null(await setup.Registry.FindAsync(oldRoom, default));
-        Assert.Equal(oldRoom, Assert.Single(setup.Store.Removed));
-        Assert.Empty(await directory.ListOpenAsync(default));
-        Assert.Empty(setup.Connections.RoomIdsFor("alice"));
-        Assert.Equal("LOBBY", Assert.Single((await switching.ListOnlinePlayers()).Players).Status);
-        Assert.Null(await setup.Registry.FindAsync(destination, default));
-        Assert.Equal(0, setup.Registry.ActiveCount);
-        Assert.Equal(oldRoom, Assert.Single(firstClients.CallerClient.RoomClosedMessages).RoomId);
+        Assert.NotNull(await setup.Registry.FindAsync(oldRoom, default));
+        Assert.Empty(setup.Store.Removed);
+        Assert.Equal(oldRoom, Assert.Single(await directory.ListOpenAsync(default)).RoomId);
+        Assert.Equal(oldRoom, Assert.Single(setup.Connections.RoomIdsFor("alice")));
+        Assert.Equal("IN_MATCH", Assert.Single((await switching.ListOnlinePlayers()).Players).Status);
+        Assert.Empty((await setup.Registry.FindAsync(destination, default))!.Players);
+        Assert.Equal(2, setup.Registry.ActiveCount);
+        Assert.Empty(firstClients.CallerClient.RoomClosedMessages);
         Assert.Empty(switchingClients.CallerClient.JoinedMessages);
         Assert.Equal(2, switchingClients.CallerClient.Errors.Count);
         Assert.All(switchingClients.CallerClient.Errors, error =>
@@ -472,7 +481,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task FailedDestinationJoinLeavesClosedSoloRoomAndPlayerUnseated()
+    public async Task FullDestinationKeepsSoloRoomAndPlayerSeated()
     {
         const string fullRoom = "FULL-DESTINATION";
         var setup = new CleanupFixture();
@@ -491,12 +500,12 @@ public sealed partial class GameHubJoinTests
 
         await hub.JoinRoom(fullRoom.ToLowerInvariant(), "alice");
 
-        Assert.Null(await setup.Registry.FindAsync(oldRoom, default));
-        Assert.Equal(1, setup.Registry.ActiveCount);
-        Assert.Null(await setup.Registry.FindActiveRoomForPlayerAsync("alice", default));
-        Assert.False(connections.IsInRoom("alice", oldRoom));
+        Assert.NotNull(await setup.Registry.FindAsync(oldRoom, default));
+        Assert.Equal(2, setup.Registry.ActiveCount);
+        Assert.Equal(oldRoom, await setup.Registry.FindActiveRoomForPlayerAsync("alice", default));
+        Assert.True(connections.IsInRoom("alice", oldRoom));
         Assert.False(connections.IsInRoom("alice", fullRoom));
-        Assert.Single(clients.CallerClient.Errors);
+        Assert.Equal(ErrorCodes.RoomFull, Assert.IsType<ErrorDto>(Assert.Single(clients.CallerClient.Errors).Payload).Code);
     }
 
     [Fact]

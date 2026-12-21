@@ -35,6 +35,7 @@ export function RoomWall({
   canJoin,
   onJoin,
   onCreate,
+  canCreate,
   failed,
   onRetry,
 }: {
@@ -43,6 +44,8 @@ export function RoomWall({
   canJoin: boolean;
   onJoin: (id: string) => void;
   onCreate: () => void;
+  /** The tray's own create button is enabled; the empty wall's button follows it. */
+  canCreate: boolean;
   /** The last read of the public rooms failed: the wall says so instead of claiming nobody opened one. */
   failed: boolean;
   onRetry: () => void;
@@ -116,7 +119,7 @@ export function RoomWall({
         <div className="wall__empty">
           <span>{rooms.length ? "没有符合条件的房间" : "还没有人开房间"}</span>
           {!rooms.length && (
-            <button className="btn" onClick={onCreate}>
+            <button className="btn" disabled={!canCreate} onClick={onCreate}>
               开一个
             </button>
           )}

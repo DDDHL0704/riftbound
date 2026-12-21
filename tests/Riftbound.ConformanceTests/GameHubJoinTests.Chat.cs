@@ -58,6 +58,7 @@ public sealed partial class GameHubJoinTests
         var (spectator, _) = fixture.Connect("spectator");
         var (anonymous, _) = fixture.Connect(null);
         var (secondTab, _) = fixture.Connect("alice");
+        await fixture.Sessions.GetOrCreatePlayerRoomAsync("chat-room", default);
         await sender.JoinRoom("chat-room", "alice");
         await opponent.JoinRoom("chat-room", "bob");
         await spectator.JoinRoom("chat-room", "spectator");
@@ -83,8 +84,10 @@ public sealed partial class GameHubJoinTests
         var (sender, senderClient) = fixture.Connect("alice");
         var (opponent, opponentClient) = fixture.Connect("bob");
         var (otherRoom, otherRoomClient) = fixture.Connect("alice");
+        await fixture.Sessions.GetOrCreatePlayerRoomAsync("chat-room", default);
         await sender.JoinRoom("chat-room", "alice");
         await opponent.JoinRoom("chat-room", "bob");
+        await fixture.Sessions.GetOrCreatePlayerRoomAsync("another-room", default);
         await otherRoom.JoinRoom("another-room", "alice");
         var fortyCharacters = string.Concat(Enumerable.Repeat("👩‍💻", 40));
 
@@ -112,6 +115,7 @@ public sealed partial class GameHubJoinTests
         var fixture = new RoomMessageFixture();
         var (sender, senderClient) = fixture.Connect("alice");
         var (opponent, opponentClient) = fixture.Connect("bob");
+        await fixture.Sessions.GetOrCreatePlayerRoomAsync("chat-room", default);
         await sender.JoinRoom("chat-room", "alice");
         await opponent.JoinRoom("chat-room", "bob");
         var receipt = await sender.SendChat("chat-room", "alice", "retry", "第一条");
@@ -132,6 +136,7 @@ public sealed partial class GameHubJoinTests
         Assert.Single(reconnectClient.ChatMessages);
         Assert.Equal(2, opponentClient.ChatMessages.Count);
 
+        await fixture.Sessions.GetOrCreatePlayerRoomAsync("another-room", default);
         await reconnect.JoinRoom("another-room", "alice");
         Assert.True((await opponent.SendChat("chat-room", "bob", "old-room", "再见")).Accepted);
         Assert.Single(reconnectClient.ChatMessages);
@@ -144,7 +149,9 @@ public sealed partial class GameHubJoinTests
         var fixture = new RoomMessageFixture();
         var (first, firstClient) = fixture.Connect("alice");
         var (second, secondClient) = fixture.Connect("bob");
+        await fixture.Sessions.GetOrCreatePlayerRoomAsync("chat-room", default);
         await first.JoinRoom("chat-room", "alice");
+        await fixture.Sessions.GetOrCreatePlayerRoomAsync("chat-room:player:alice", default);
         await second.JoinRoom("chat-room:player:alice", "bob");
         Assert.True((await second.SendChat("chat-room:player:alice", "bob", "private", "你好")).Accepted);
         Assert.Empty(firstClient.ChatMessages);
