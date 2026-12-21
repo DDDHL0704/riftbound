@@ -1,3 +1,4 @@
+using System.Globalization;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 
@@ -6,7 +7,7 @@ namespace Riftbound.Api;
 public sealed class LobbyActivity(IMatchSessionRegistry sessions, IPublicMatchDirectory rooms,
     IMatchmakingQueue quick, RankedMatchmakingQueue ranked, ITournamentStore tournaments, TimeProvider clock)
 {
-    private sealed record Snapshot(LobbyStatsDto Stats, LobbyMatchesDto Matches);
+    private sealed record Snapshot(LobbyStatsDto Stats, LobbyMatchesDto Matches, RoomPreviewDto[] Rooms);
     private readonly SemaphoreSlim gate = new(1, 1);
     private Snapshot? cached;
 
@@ -16,7 +17,65 @@ public sealed class LobbyActivity(IMatchSessionRegistry sessions, IPublicMatchDi
     public async ValueTask<LobbyMatchesDto> GetMatchesAsync(CancellationToken ct) =>
         (await ReadAsync(ct)).Matches;
 
-    // Both polls use the same positions and only one request refreshes an expired snapshot.
+    public async ValueTask<RoomListDto> ListRoomsAsync(RoomListQueryDto query, string viewer, CancellationToken ct)
+    {
+        if (query is null || query.Limit is < 1 or > 100
+            || query.Mode is not (null or MatchModes.Friend or MatchModes.Sealed)
+            || query.Status is not (null or PublicMatchStatuses.Waiting or PublicMatchStatuses.Playing)
+            || query.Mode == MatchModes.Friend && query.TwoPlayerDraft.HasValue)
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "房间列表筛选条件或每页数量无效。");
+
+        SortKey? after = query.Cursor is null ? null : ReadCursor(query);
+        var snapshot = await ReadAsync(ct);
+        var page = new List<RoomPreviewDto>(query.Limit);
+        string? next = null;
+        foreach (var room in snapshot.Rooms)
+        {
+            if (query.Mode is not null && query.Mode != room.Mode
+                || query.Status is not null && query.Status != room.Status
+                || query.TwoPlayerDraft.HasValue && query.TwoPlayerDraft != room.TwoPlayerDraft
+                || after is { } key && Compare(Key(room), key) <= 0) continue;
+            if (page.Count == query.Limit)
+            {
+                var last = Key(page[^1]);
+                next = FormattableString.Invariant($"{Filter(query)}|{last.Group}|{last.Ticks}|{last.Id}");
+                break;
+            }
+            // Never cache a viewer's permissions or the private owner list. B6 will add live spectator checks.
+            var canJoin = room.Status == PublicMatchStatuses.Waiting && sessions.CanJoinFromLobby(room.RoomId, viewer);
+            page.Add(canJoin ? room with { CanJoin = true } : room);
+        }
+        return new(page, snapshot.Stats.UpdatedAt, next);
+    }
+
+    private readonly record struct SortKey(int Group, long Ticks, string Id);
+
+    private static SortKey Key(RoomPreviewDto row) =>
+        new(row.Status == PublicMatchStatuses.Waiting ? 0 : 1, row.CreatedAt!.Value.UtcTicks, row.RoomId);
+
+    private static int Compare(SortKey a, SortKey b)
+    {
+        var group = a.Group.CompareTo(b.Group);
+        if (group != 0) return group;
+        var time = a.Ticks.CompareTo(b.Ticks);
+        return time != 0 ? time : string.CompareOrdinal(a.Id, b.Id);
+    }
+
+    private static string Filter(RoomListQueryDto query) => $"{query.Mode}/{query.TwoPlayerDraft}/{query.Status}";
+
+    private static SortKey ReadCursor(RoomListQueryDto query)
+    {
+        if (query.Cursor!.Length > 256 || query.Cursor.Split('|') is not [var filter, var group, var time, var id]
+            || filter != Filter(query) || group is not ("0" or "1") || string.IsNullOrWhiteSpace(id)
+            || id != RoomIdentifiers.Canonicalize(id)
+            || query.Status is not null && (group == "0") != (query.Status == PublicMatchStatuses.Waiting)
+            || !long.TryParse(time, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+            || ticks > DateTimeOffset.MaxValue.UtcTicks)
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "房间列表游标无效，请从第一页刷新。");
+        return new(group == "0" ? 0 : 1, ticks, id);
+    }
+
+    // All three polls share committed positions. Only one request rebuilds an expired snapshot.
     private async ValueTask<Snapshot> ReadAsync(CancellationToken ct)
     {
         await gate.WaitAsync(ct);
@@ -25,34 +84,40 @@ public sealed class LobbyActivity(IMatchSessionRegistry sessions, IPublicMatchDi
             var now = clock.GetUtcNow().UtcDateTime;
             if (cached is not null && now < cached.Stats.UpdatedAt.AddSeconds(1)) return cached;
 
-            var waiting = await rooms.ListOpenAsync(ct);
+            var waiting = await rooms.WaitingRoomIdsAsync(ct);
             var rankedPlaying = 0;
             var quickPlaying = 0;
             var practice = 0;
             var matches = new List<LobbyMatchDto>();
-            foreach (var session in sessions.LiveMatches())
+            var rows = new List<RoomPreviewDto>();
+            foreach (var session in sessions.LobbySessions())
             {
                 // Only player-created rooms have public rows. Count queue games without reading their seats.
                 switch (session.Mode)
                 {
-                    case MatchModes.Ranked: rankedPlaying++; break;
-                    case MatchModes.Quick: quickPlaying++; break;
-                    case MatchModes.Practice: practice++; break;
+                    case MatchModes.Ranked when session.Status == MatchStatuses.InProgress: rankedPlaying++; break;
+                    case MatchModes.Quick when session.Status == MatchStatuses.InProgress: quickPlaying++; break;
+                    case MatchModes.Practice when session.Status == MatchStatuses.InProgress: practice++; break;
                     case MatchModes.Friend or MatchModes.Sealed:
-                        if (session.LobbyMatch() is { } match) matches.Add(match);
+                        var row = session.ReadLobbyRoom(out var match);
+                        if (row is null || row.Status == PublicMatchStatuses.Waiting && !waiting.Contains(row.RoomId)) break;
+                        rows.Add(row);
+                        if (match is not null) matches.Add(match);
                         break;
                 }
             }
 
             int Playing(string mode) => matches.Count(match => match.Mode == mode);
-            int Waiting(string format) => waiting.Count(room => room.Mode != MatchModes.Practice && room.Format == format);
+            int Waiting(string format) => rows.Count(room => room.Status == PublicMatchStatuses.Waiting
+                && room.SeatPolicy == "open" && room.Format == format);
             var modes = new LobbyModesDto(
                 new(ranked.QueuedCount, rankedPlaying),
                 new(quick.QueuedCount, quickPlaying),
                 new(Waiting(MatchFormats.Constructed), Playing(MatchModes.Friend)),
                 new(Waiting(MatchFormats.Sealed), Playing(MatchModes.Sealed)),
                 new(practice));
-            return cached = new(new(modes, new(tournaments.RegisteringCount), now), new(matches, now));
+            var ordered = rows.OrderBy(Key, Comparer<SortKey>.Create(Compare)).ToArray();
+            return cached = new(new(modes, new(tournaments.RegisteringCount), now), new(matches, now), ordered);
         }
         finally { gate.Release(); }
     }

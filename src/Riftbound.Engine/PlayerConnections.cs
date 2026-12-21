@@ -240,6 +240,13 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
         }
     }
 
+    internal HashSet<(string PlayerId, string RoomId)> ConnectedRoomSeats()
+    {
+        lock (gate)
+            return connections.Values.Where(c => c.RoomId is not null)
+                .Select(c => (c.PlayerId, c.RoomId!)).ToHashSet();
+    }
+
     public bool IsConnectionInRoom(string connectionId, string roomId)
     {
         lock (gate)

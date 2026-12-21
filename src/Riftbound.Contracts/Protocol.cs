@@ -267,11 +267,32 @@ public sealed record MatchmakingStatusDto(
 
 public sealed record RoomPreviewDto(string RoomId, string RoomType, int OpenSeats)
 {
+    public string? Status { get; init; }
+    public string? Phase { get; init; }
+    public string? Mode { get; init; }
+    public string? Format => RoomType is MatchFormats.Constructed or MatchFormats.Sealed ? RoomType : null;
+    public int? BestOf { get; init; }
+    public string? OpeningRule { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SetCode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SealedPackChoiceDto>? SealedPacks { get; init; }
+    public string? HostPlayerId { get; init; }
+    public IReadOnlyList<RoomPlayerDto> Players { get; init; } = [];
+    public int SeatCount => Capacity - OpenSeats;
+    public int Capacity => 2;
+    public string? SeatPolicy { get; init; }
+    public int? GameNumber { get; init; }
+    public int? Turn { get; init; }
+    public DateTimeOffset? CreatedAt { get; init; }
     public bool HasPassword { get; init; }
+    public bool CanJoin { get; init; }
+    public bool RequiresJoinPassword => CanJoin && HasPassword;
     public bool AllowSpectators { get; init; } = true;
+    public bool CanSpectate { get; init; }
+    public bool RequiresSpectatorPassword => CanSpectate && HasPassword;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DraftPackCount { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TwoPlayerDraft => DraftPackCount.HasValue;
 }
 

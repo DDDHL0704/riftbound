@@ -275,6 +275,9 @@ public sealed partial class MatchSession
 
     private void InstallSeat(PlayerSessionDto player, ResolutionResult result, MatchJournalEntry entry)
     {
+        // Keep the first seat's timestamp at the same microsecond precision as matches.created_at.
+        if (lastEventSequence == 0)
+            CreatedAtUtc = entry.RecordedAt.AddTicks(-(entry.RecordedAt.Ticks % TimeSpan.TicksPerMicrosecond));
         seats.Add(player.PlayerId, player.Seat);
         reconnectTokens.Add(player.PlayerId, player.ReconnectToken);
         state = result.State;
