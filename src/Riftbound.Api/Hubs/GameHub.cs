@@ -1819,6 +1819,20 @@ public sealed partial class GameHub(
         return SubmitCommand(NormalizeRoomId(roomId), playerId, clientIntentId, GameCommandJsonMapper.Map(cmd), cmd.Clone());
     }
 
+    public async Task<StopAtEveryWindowReceiptDto> SetStopAtEveryWindow(
+        string roomId, string playerId, string clientIntentId, JsonElement request)
+    {
+        if (request.ValueKind != JsonValueKind.Object || !request.TryGetProperty("enabled", out var value)
+            || value.ValueKind is not (JsonValueKind.True or JsonValueKind.False) || request.EnumerateObject().Count() != 1)
+            return new(false, clientIntentId, null, ErrorCodes.InvalidPayload, "请指定是否在每个节点停下。");
+
+        var command = new SetStopAtEveryWindowCommand(value.GetBoolean());
+        var receipt = await SubmitCommand(roomId, playerId, clientIntentId, command,
+            JsonSerializer.SerializeToElement(new { cmdType = command.CmdType, enabled = command.Enabled }));
+        return new(receipt.Accepted, clientIntentId, receipt.Accepted ? command.Enabled : null,
+            receipt.ErrorCode, receipt.Accepted ? null : receipt.Message);
+    }
+
     public async Task<PlayCostQuoteDto> PreviewPlayCard(string roomId, PlayCostPreviewRequestDto request)
     {
         roomId = NormalizeRoomId(roomId);
@@ -2022,7 +2036,7 @@ public sealed partial class GameHub(
             using var rankedRoom = rankedClock is not null && session.Mode == MatchModes.Ranked
                 ? await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId)
                 : null;
-            if (rankedRoom is not null && session is MatchSession match)
+            if (rankedRoom is not null && session is MatchSession match && command is not SetStopAtEveryWindowCommand)
                 rankedClockCheck = await rankedClock!.CheckRoomAsync(match, CancellationToken.None).ConfigureAwait(false);
 
             result = command is ReadyCommand
@@ -2032,7 +2046,7 @@ public sealed partial class GameHub(
                         rawCommand, Context.ConnectionAborted)
                     : await session.SubmitAsync(normalizedPlayerId, clientIntentId, command,
                         rawCommand, Context.ConnectionAborted);
-            if (rankedRoom is not null && result.Accepted && !result.IsDuplicate)
+            if (rankedRoom is not null && result.Accepted && !result.IsDuplicate && command is not SetStopAtEveryWindowCommand)
             {
                 if (result.State.Status == MatchStatuses.Finished) rankedClock!.ForgetRoom(roomId);
                 else clockView = rankedClock!.ViewFor(session, result.CommittedRankedClock);
@@ -2074,6 +2088,19 @@ public sealed partial class GameHub(
                 errorCode: errorCode, followup: CommandReceiptFollowups.Create(
                     accepted: false, serverTick: result.ServerTick, eventCount: 0, snapshotCount: 0,
                     promptCount: 0, receiptState: "REJECTED"));
+        }
+
+        if (command is SetStopAtEveryWindowCommand)
+        {
+            // Send only this seat's live prompt, in submission order across its connections.
+            if (!result.IsDuplicate)
+            {
+                logger?.LogInformation("Window preference updated in room {RoomId} for {PlayerId}", roomId, normalizedPlayerId);
+                await Clients.Group(PlayerGroup(roomId, normalizedPlayerId)).Prompt(new WsServerMessage(
+                    MessageType.PROMPT, roomId, normalizedPlayerId, result.ServerTick, session.PromptFor(normalizedPlayerId)));
+            }
+            return CommandReceipt(roomId, normalizedPlayerId, clientIntentId, command, rawCommand,
+                true, result.ServerTick, "ACCEPTED", "已保存设置。");
         }
 
         // The original command receipt remains valid. Broadcasting its old views could
@@ -2128,7 +2155,7 @@ public sealed partial class GameHub(
                 await socialLobby.RefreshAsync(seatedPlayer, Clients);
         }
         if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
-            await PublishResolutionAsync(Clients, result, clockView);
+            await PublishResolutionAsync(Clients, result, clockView, session);
         if (session.Mode == MatchModes.Tournament && tournamentHub is not null
             && (result.State.Status == MatchStatuses.Finished
                 || !result.IsDuplicate && result.Events.Any(item => item.Kind == "SERIES_GAME_COMPLETED")))
@@ -2162,7 +2189,7 @@ public sealed partial class GameHub(
     }
 
     internal static async Task PublishResolutionAsync(IHubClients<IGameClient> clients, ResolutionResult result,
-        RankedClockDto? clockView = null)
+        RankedClockDto? clockView = null, IMatchSession? session = null)
     {
         var roomId = result.State.RoomId;
         foreach (var message in result.EventMessages)
@@ -2175,9 +2202,10 @@ public sealed partial class GameHub(
                 RankedClock = clockView
             });
 
+        // An action retry can replay a cached prompt after this seat changed its setting.
         foreach (var (player, prompt) in result.Prompts)
             await clients.Group(PlayerGroup(roomId, player)).Prompt(new WsServerMessage(
-                MessageType.PROMPT, roomId, player, result.ServerTick, prompt));
+                MessageType.PROMPT, roomId, player, result.ServerTick, session?.WithWindowPreference(prompt) ?? prompt));
     }
 
     internal static Task PublishSnapshotAsync(IHubClients<IGameClient> clients, string roomId, string player,

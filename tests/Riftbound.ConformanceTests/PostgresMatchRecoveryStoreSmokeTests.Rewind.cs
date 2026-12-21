@@ -9,6 +9,43 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class PostgresMatchRecoveryStoreSmokeTests
 {
     [Fact]
+    public async Task PostgresWindowPreferencesAtSameTickRestoreInInsertionOrderWithoutNewViews()
+    {
+        var connection = Environment.GetEnvironmentVariable("ConnectionStrings__Riftbound");
+        if (string.IsNullOrWhiteSpace(connection)) return;
+
+        await using var source = NpgsqlDataSource.Create(connection);
+        await ApplySchemaAsync(source);
+        var roomId = $"window-smoke-{Guid.NewGuid():N}";
+        try
+        {
+            var journal = new PostgresMatchJournal(source);
+            var players = new PostgresMatchPlayerStore(source);
+            var recovery = new PostgresMatchRecoveryStore(source);
+            var engine = new CoreRuleEngine();
+            var live = await new InMemoryMatchSessionRegistry(engine, journal, recovery, players)
+                .GetOrCreatePlayerRoomAsync(roomId, default);
+            await live.EnsurePlayerAsync("alice", default);
+            await live.EnsurePlayerAsync("bob", default);
+            var before = (await recovery.LoadAsync(roomId, default))!;
+            foreach (var (id, enabled) in new[] { ("z", true), ("a", false) })
+                Assert.True((await live.SubmitAsync("alice", id, new SetStopAtEveryWindowCommand(enabled), null, default)).Accepted);
+            var after = (await recovery.LoadAsync(roomId, default))!;
+            Assert.True(after.IsConsistent, string.Join("; ", after.ValidationErrors));
+            Assert.Equal(["z", "a"], after.Commands.Skip(before.Commands.Count).Select(c => c.ClientIntentId));
+            Assert.Equal(before.CurrentTick, after.CurrentTick);
+            Assert.Equal(before.LastEventSequence, after.LastEventSequence);
+            Assert.Equal(MatchStateHasher.HashValue(before.PlayerViews), MatchStateHasher.HashValue(after.PlayerViews));
+            var cold = await new InMemoryMatchSessionRegistry(engine, journal, recovery, players).GetOrCreateAsync(roomId, default);
+            Assert.False(cold.PromptFor("alice").StopAtEveryWindow);
+        }
+        finally
+        {
+            await DeleteRoomAsync(source, roomId);
+        }
+    }
+
+    [Fact]
     public async Task PostgresRewindPreservesOriginalCommandsAndRestoresTheSameStateAndTargets()
     {
         var connection = Environment.GetEnvironmentVariable("ConnectionStrings__Riftbound");
