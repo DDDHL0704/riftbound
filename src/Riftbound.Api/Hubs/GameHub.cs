@@ -1494,7 +1494,7 @@ public sealed partial class GameHub(
             {
                 if (IsAtRoomLimit())
                     throw new MatchSessionException(ErrorCodes.ServerBusy, RoomCapacity.BusyMessage);
-                var (destination, seat) = await sessions.EnterPlayerRoomAsync(
+                var (destination, seat) = await sessions.CreatePlayerRoomAsync(
                     roomId, normalizedPlayerId, roomOptions, Context.ConnectionAborted);
                 var listing = normalizedOptions.Format == MatchFormats.Sealed || normalizedOptions.OpeningRule != OpeningRules.Standard
                     || normalizedOptions.BestOf == 3 || normalizedOptions.Practice
@@ -1534,6 +1534,31 @@ public sealed partial class GameHub(
             : await publicMatches.ListOpenAsync(Context.ConnectionAborted);
     }
 
+    public async Task<RoomPreviewDto?> PreviewRoom(string roomId)
+    {
+        if (!IsCurrentConnectionAuthenticated(out var playerId))
+        {
+            await SendClientError(string.Empty, playerId, ErrorCodes.AuthenticationRequired, "请先连接并完成身份认证。");
+            return null;
+        }
+        try { roomId = NormalizeRoomId(roomId); }
+        catch (ArgumentException exception)
+        {
+            await SendClientError(string.Empty, playerId, ErrorCodes.InvalidPayload, exception.Message);
+            return null;
+        }
+
+        try
+        {
+            return await sessions.PreviewRoomAsync(roomId, Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException)
+        {
+            await SendError(roomId, playerId, 0, ex);
+            return null;
+        }
+    }
+
     public async Task JoinRoom(string roomId, string playerId, string? reconnectToken = null)
     {
         try { roomId = NormalizeRoomId(roomId); }
@@ -1553,11 +1578,20 @@ public sealed partial class GameHub(
         PlayerSessionDto playerSession;
         try
         {
-            (session, playerSession) = await SwitchRoomAsync(roomId, normalizedPlayerId, async () =>
+            (session, playerSession) = await SwitchRoomAsync(roomId, normalizedPlayerId, async leavePreviousRooms =>
             {
                 using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
-                var (destination, seat) = await sessions.EnterPlayerRoomAsync(
-                    roomId, normalizedPlayerId, options: null, Context.ConnectionAborted);
+                var (destination, seat) = await sessions.JoinPlayerRoomAsync(
+                    roomId, normalizedPlayerId, Context.ConnectionAborted);
+
+                // Never discard a waiting room on a rejected join. Once the new seat is
+                // committed, a cleanup failure must not report that accepted seat as rejected.
+                try { await leavePreviousRooms(); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException)
+                {
+                    logger?.LogWarning(ex, "Could not close previous room after joining {RoomId} for {PlayerId}",
+                        roomId, normalizedPlayerId);
+                }
                 if (publicMatches is not null)
                     await publicMatches.NotifyPlayerJoinedAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
                 await ApplyRoomEntryAsync(normalizedPlayerId, destination);
@@ -1567,12 +1601,15 @@ public sealed partial class GameHub(
         catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException
             or System.Data.Common.DbException)
         {
+            logger?.LogInformation("Rejected join to room {RoomId} for {PlayerId}: {ErrorCode}",
+                roomId, normalizedPlayerId, ErrorCodeFor(ex));
             await SendError(roomId, normalizedPlayerId, 0, ex);
             return;
         }
 
         if (!await JoinDestinationGroupsAsync(session, normalizedPlayerId)) return;
 
+        logger?.LogInformation("Joined room {RoomId} for {PlayerId}", roomId, normalizedPlayerId);
         await Clients.Caller.Joined(new WsServerMessage(
             MessageType.JOIN,
             roomId,

@@ -63,7 +63,7 @@ internal static class ProcessRestartAcceptance
         var suffix = Guid.NewGuid().ToString("N");
         var checkpoint = recover
             ? JsonSerializer.Deserialize<Checkpoint>(await File.ReadAllTextAsync(input, ct), Json)!
-            : new Checkpoint(("restart-" + suffix).ToUpperInvariant(), new[] { "a", "b" }.Select(seat =>
+            : new Checkpoint(string.Empty, new[] { "a", "b" }.Select(seat =>
                 new Peer("restart-" + seat + suffix[..12], "restart-key-" + seat + suffix, "", default)).ToArray());
         if (checkpoint.Peers.Length != 2 || checkpoint.Peers.Select(p => p.Actor).Distinct().Count() != 2)
             throw new InvalidOperationException("Two distinct original authenticated players are required.");
@@ -85,6 +85,12 @@ internal static class ProcessRestartAcceptance
                 if (!auth.Authenticated || auth.Handle != peer.Actor)
                     throw new InvalidOperationException("The original player could not authenticate.");
                 if (recover) await client.ReconnectAsync(checkpoint.Room, peer.Actor, peer.Token, ct);
+                else if (clients.Count == 1)
+                {
+                    var created = await client.CreatePublicMatchAsync(peer.Actor, ct)
+                        ?? throw new InvalidOperationException("Could not create the restart room.");
+                    checkpoint = checkpoint with { Room = created.Match.RoomId };
+                }
                 else await client.JoinRoomAsync(checkpoint.Room, peer.Actor, null, ct);
                 while (true)
                 {

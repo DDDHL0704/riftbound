@@ -16,6 +16,7 @@ public sealed partial class GameHubJoinTests
         var clients = new RecordingHubClients();
         var alice = CreateHub(clients, new RecordingGroupManager(), "alice", registry, authenticatedHandle: "alice");
         var bob = CreateHub(clients, new RecordingGroupManager(), "bob", registry, authenticatedHandle: "bob");
+        await registry.GetOrCreatePlayerRoomAsync(room, default);
         await alice.JoinRoom(room, "alice");
         var token = Assert.IsType<PlayerSessionDto>(Assert.Single(clients.CallerClient.JoinedMessages).Payload).ReconnectToken;
         await bob.JoinRoom(room, "bob");
@@ -134,6 +135,7 @@ public sealed partial class GameHubJoinTests
         var groups = new RecordingGroupManager();
         var clients = new RecordingHubClients();
         var alice = CreateHub(clients, groups, "alice", registry, authenticatedHandle: "alice");
+        await registry.GetOrCreatePlayerRoomAsync(room, default);
         await alice.JoinRoom(room, "alice");
         var session = (await registry.FindAsync(room, default))!;
         var before = MatchStateHasher.HashValue(session.SnapshotFor("alice"));
