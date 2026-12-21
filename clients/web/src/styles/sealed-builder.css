@@ -234,6 +234,15 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
 }
+/* The counts and the cost curve stay at the top of the deck whatever the view. */
+.sb__head {
+  flex: none;
+  display: grid;
+  gap: 2px;
+}
+.sb__head .dp__curve {
+  height: 50px;
+}
 .sb__slot {
   display: grid;
   justify-items: center;
@@ -566,9 +575,6 @@
   align-content: start;
   gap: 18px;
 }
-.sb__stats .dp__curve {
-  height: 96px;
-}
 .sb__types {
   display: flex;
   gap: 18px;
@@ -617,8 +623,51 @@
   text-align: right;
 }
 
+/* On a narrow screen the counts follow the pool in a bar at the bottom, which opens to the cost curve. */
+.sb__dock {
+  display: none;
+}
+.sb__dock-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 6px;
+}
+.sb__dock-toggle {
+  width: 36px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--muted);
+  cursor: pointer;
+}
+.sb__dock-more {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+.sb__dock-more .dp__curve {
+  height: 64px;
+}
+
 /* Narrow screens stack the deck under the pool and scroll the page as a whole. */
 @media (max-width: 860px) {
+  .sb__dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    gap: 6px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line-strong);
+    background: var(--felt);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .sb {
+    padding-bottom: 72px;
+  }
   .sealed:has(> .sb) {
     display: block;
     height: auto;
