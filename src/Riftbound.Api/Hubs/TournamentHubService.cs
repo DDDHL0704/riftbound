@@ -117,7 +117,8 @@ public sealed class TournamentHubService(
         return new(page, ordered.Count > start + page.Length ? page[^1].Id : null);
     }
 
-    public async ValueTask<TournamentDetailDto> GetAsync(Guid id, string handle, CancellationToken cancellationToken)
+    public async ValueTask<TournamentDetailDto> GetAsync(Guid id, string handle, CancellationToken cancellationToken,
+        SpectatorSubscriptions? spectatorEntries = null)
     {
         var state = await store.FindAsync(id, cancellationToken).ConfigureAwait(false)
             ?? throw new TournamentException(TournamentError.NotFound, "找不到比赛。");
@@ -126,7 +127,7 @@ public sealed class TournamentHubService(
         {
             var first = pair.FirstEntryId is { } firstId ? state.Entries.Single(candidate => candidate.Id == firstId) : null;
             var second = pair.SecondEntryId is { } secondId ? state.Entries.Single(candidate => candidate.Id == secondId) : null;
-            var room = state.Rooms.LastOrDefault(candidate => candidate.PairingId == pair.Id);
+            var room = LatestRoom(state, pair.Id);
             var result = state.Results.SingleOrDefault(candidate => candidate.PairingId == pair.Id);
             var winner = result?.Decision.WinnerEntryId is { } winnerId
                 ? state.Entries.Single(candidate => candidate.Id == winnerId).Handle : null;
@@ -135,7 +136,9 @@ public sealed class TournamentHubService(
                 room?.FirstEnteredAt is not null, room?.SecondEnteredAt is not null,
                 result?.Decision.Outcome.ToString(), winner, result?.Decision.Reason.ToString(),
                 result?.FirstPoints ?? 0, result?.SecondPoints ?? 0, result?.Decision.FirstGameWins ?? 0,
-                result?.Decision.SecondGameWins ?? 0, result?.Decision.DrawnGames ?? 0);
+                result?.Decision.SecondGameWins ?? 0, result?.Decision.DrawnGames ?? 0,
+                room is not null && pair.Id.Round == state.CurrentRound && result is null
+                    && spectatorEntries?.CanOfferTournament(state, room.RoomId, handle) == true);
         }).ToArray();
         TournamentMatchTargetDto? target = null;
         if (entry is { WithdrawnAt: null } && state.Status == TournamentStatus.Running)
@@ -212,7 +215,7 @@ public sealed class TournamentHubService(
 
     internal async ValueTask<TournamentRoom> RequireReconnectAsync(MatchSession match, string handle, CancellationToken cancellationToken)
     {
-        var (room, progress) = await PendingRoomForAsync(match, cancellationToken);
+        var (room, progress, _) = await PendingRoomForAsync(match, cancellationToken);
         if ((handle == progress.Players[0] ? room.FirstEnteredAt : room.SecondEnteredAt) is null)
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面领取席位。");
         RequireEntryBeforeDeadline(room, progress, handle);
@@ -227,26 +230,35 @@ public sealed class TournamentHubService(
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事期限已过，等待服务端结算。");
     }
 
-    internal async ValueTask RequirePlayableAsync(MatchSession match, string connectionId, CancellationToken cancellationToken)
+    internal async ValueTask<TournamentState?> RequirePlayableAsync(MatchSession match, string connectionId, CancellationToken cancellationToken)
     {
-        if (!match.IsUnfinished) return;
-        var (room, progress) = await PendingRoomForAsync(match, cancellationToken);
+        if (!match.IsUnfinished) return null;
+        var (room, progress, state) = await PendingRoomForAsync(match, cancellationToken);
         if (room.FirstEnteredAt is null || room.SecondEnteredAt is null || !connections.IsConnectionInRoom(connectionId, room.RoomId))
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面进房并等待双方到场。");
         if (DeadlineDecision(WithDisconnectDeadlines(room, progress), progress) is not null)
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事期限已过，等待服务端结算。");
+        return state;
     }
 
-    private async ValueTask<(TournamentRoom Room, TournamentRoomProgress Progress)> PendingRoomForAsync(
+    private async ValueTask<(TournamentRoom Room, TournamentRoomProgress Progress, TournamentState State)> PendingRoomForAsync(
         MatchSession match, CancellationToken cancellationToken)
     {
         var progress = match.TournamentProgress();
         var state = await FindAsync(progress.TournamentId!.Value, cancellationToken);
-        var room = state.Rooms.SingleOrDefault(candidate => candidate.RoomId == match.RoomId);
-        if (room is null || LatestRoom(state, room.PairingId) != room
-            || state.Results.Any(result => result.PairingId == room.PairingId))
+        var room = CurrentRoom(state, match.RoomId);
+        if (room is null)
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "该赛事房间已结算。");
-        return (room, progress);
+        return (room, progress, state);
+    }
+
+    // The same table may have several reservations after a draw. Only its latest attempt is live.
+    internal static TournamentRoom? CurrentRoom(TournamentState state, string roomId)
+    {
+        var room = state.Rooms.SingleOrDefault(candidate => candidate.RoomId == roomId);
+        if (room is null || LatestRoom(state, room.PairingId) != room) return null;
+        var pairing = state.Pairings.SingleOrDefault(pair => pair.Id == room.PairingId);
+        return pairing is not null && IsPending(state, pairing) ? room : null;
     }
 
     internal async Task HandleResolutionAsync(ResolutionResult resolution, CancellationToken cancellationToken)

@@ -2090,13 +2090,14 @@ public sealed partial class GameHub(
         ResolutionResult result;
         RankedClockDto? clockView = null;
         RankedMatchCheck? rankedClockCheck = null;
+        TournamentState? tournament = null;
         try
         {
             using var tournamentRoom = tournamentHub is not null && session.Mode == MatchModes.Tournament
                 ? await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId)
                 : null;
             if (tournamentRoom is not null && session is MatchSession tournamentMatch)
-                await tournamentHub!.RequirePlayableAsync(tournamentMatch, Context.ConnectionId, Context.ConnectionAborted);
+                tournament = await tournamentHub!.RequirePlayableAsync(tournamentMatch, Context.ConnectionId, Context.ConnectionAborted);
 
             using var rankedRoom = rankedClock is not null && session.Mode == MatchModes.Ranked
                 ? await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId)
@@ -2237,6 +2238,10 @@ public sealed partial class GameHub(
         }
         if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
             await PublishResolutionAsync(Clients, result, clockView, session);
+        // Kickoff changes the live entry without writing the tournament or bumping its version.
+        if (tournament is not null && session.AllowSpectators && !result.IsDuplicate
+            && result.Events.Any(item => item.Kind == "MATCH_STARTED"))
+            _ = tournamentHub!.PublishUpdatedAsync(tournament);
         if (session.Mode == MatchModes.Tournament && tournamentHub is not null
             && (result.State.Status == MatchStatuses.Finished
                 || !result.IsDuplicate && result.Events.Any(item => item.Kind == "SERIES_GAME_COMPLETED")))
