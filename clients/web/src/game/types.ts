@@ -499,6 +499,12 @@ export type PlayerProfile = {
   tier: string;
   rank: number | null;
   season: { id: string; wins: number; losses: number; winRate: number };
+  /** Wins or losses in a row from the newest match, across modes and seasons; null with no match or after a draw. */
+  streak: { won: boolean; count: number } | null;
+  /** Every non-voided match by mode, most played first; matches from before modes were recorded have mode "". */
+  modes: { mode: string; matches: number; wins: number }[];
+  /** This season's rating, oldest first: the season's starting rating, then one point after each ranked match. */
+  ratingHistory: { atUtc: string; rating: number }[];
 };
 /** One finished match from the player's side; results recorded before #1076 have no mode, legends or rating. */
 export type PlayerMatch = {
