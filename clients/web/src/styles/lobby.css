@@ -259,6 +259,12 @@
 .tray__bad {
   margin: 0;
 }
+/* The last sealed setup, in the room cards' chips but a size up: it is what the tray's button opens. */
+.rcard__terms.tray__last > span {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
 
 /* Mutually exclusive options read as one control. */
 .seg {
