@@ -36,8 +36,10 @@ internal static class DevelopmentResumeSqlAcceptance
                 "Failed host registration left a published room or durable seat.");
             var host = await NewRegistry().CreatePlayerRoomAsync(originalRoom, "dhl", MatchSessionOptions.Default, default, password);
             var locked = NewRegistry();
-            Check(host.Session.HasPassword && (await locked.PreviewRoomAsync(originalRoom, "zzy", default)).HasPassword,
-                "The lock was missing after the first seat commit.");
+            var preview = await locked.PreviewRoomAsync(originalRoom, "zzy", default);
+            Check(host.Session.HasPassword && preview is { HasPassword: true, RequiresJoinPassword: true }
+                && preview.CreatedAt == host.Session.CreatedAtUtc,
+                "The lock or creation time changed after the first seat commit.");
             foreach (var attempt in new[] { null, Guid.NewGuid().ToString("N") })
             {
                 try
@@ -51,6 +53,7 @@ internal static class DevelopmentResumeSqlAcceptance
             Check(await locked.FindAsync(originalRoom, default) is null, "Rejected admission published a cold room.");
             var approval = await locked.PrepareRoomJoinAsync(originalRoom, "zzy", input, default);
             var (original, _) = await locked.JoinPlayerRoomAsync(originalRoom, "zzy", default, approval);
+            Check(original.CreatedAtUtc == preview.CreatedAt, "Cold admission reset the room creation time.");
             var frame = await recoveries.LoadAsync(originalRoom, default);
             var encoded = password.EncodeForStorage();
             var history = JsonSerializer.Serialize(frame);
@@ -75,7 +78,7 @@ internal static class DevelopmentResumeSqlAcceptance
             await store.CreateResumeBaselineAsync(originalRoom, baseline, default);
             var registry = NewRegistry();
             var resumed = await registry.CreateDevelopmentResumeAsync(resumedRoom, baseline, default);
-            Check(resumed.HasPassword && await players.ReadRoomLockAsync(resumedRoom, default) is not null,
+            Check(resumed.HasPassword && (await players.ReadRoomMetadataAsync(resumedRoom, default)).Lock is not null,
                 "The resumed room did not retain the original lock.");
             await registry.VerifySpectatorPasswordAsync(resumed, "viewer", input, default);
             var playerSessions = new Dictionary<string, PlayerSessionDto>(StringComparer.Ordinal)
@@ -101,7 +104,7 @@ internal static class DevelopmentResumeSqlAcceptance
 
             var coldRegistry = NewRegistry();
             var cold = await coldRegistry.GetOrCreateAsync(resumedRoom, default);
-            Check(cold.HasPassword, "Cold recovery lost the resumed room lock.");
+            Check(cold.HasPassword && cold.CreatedAtUtc == resumed.CreatedAtUtc, "Cold recovery lost the resumed room lock or creation time.");
             Check(JsonSerializer.Serialize(cold.SnapshotFor("dhl")) == JsonSerializer.Serialize(continued.Snapshots["dhl"]),
                 "Cold recovery changed the resumed player's current projection.");
             Check(JsonSerializer.Serialize(cold.PromptFor("zzy")) == JsonSerializer.Serialize(continued.Prompts["zzy"]),

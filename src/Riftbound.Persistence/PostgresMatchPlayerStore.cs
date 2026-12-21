@@ -9,28 +9,31 @@ namespace Riftbound.Persistence;
 
 public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMatchPlayerStore
 {
-    public async ValueTask<StoredRoomLock?> ReadRoomLockAsync(string roomId, CancellationToken cancellationToken)
+    public async ValueTask<(DateTimeOffset? CreatedAt, StoredRoomLock? Lock)> ReadRoomMetadataAsync(
+        string roomId, CancellationToken cancellationToken)
     {
         // No game commands, events, pool contents or projections cross this boundary.
         const string sql = """
-            select m.room_password_hash, m.status,
-                array(select player_id from match_players where match_id = m.match_id),
-                case when m.status = 'SEATING' then (
+            select m.created_at, m.room_password_hash, m.status,
+                case when m.room_password_hash is not null then
+                    array(select player_id from match_players where match_id = m.match_id) end,
+                case when m.room_password_hash is not null and m.status = 'SEATING' then (
                     select array_agg(owner_id) from jsonb_object_keys((
                         select payload->'sessionOptions'->'sealedPoolOverridesByPlayer'
                         from state_snapshots where match_id = m.match_id
                         order by last_event_sequence desc, state_tick desc limit 1
                     )) as owners(owner_id)
                 ) end
-            from matches m where m.match_id = @room and m.room_password_hash is not null
+            from matches m where m.match_id = @room
               and not exists (select 1 from development_removed_rooms where room_id = m.match_id)
             """;
         await using var command = dataSource.CreateCommand(sql);
         command.Parameters.AddWithValue("room", roomId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken)) return null;
-        return new(RoomPassword.FromStorage(reader.GetString(0)), reader.GetString(1),
-            reader.GetFieldValue<string[]>(2), reader.IsDBNull(3) ? null : reader.GetFieldValue<string[]>(3));
+        if (!await reader.ReadAsync(cancellationToken)) return default;
+        return (reader.GetFieldValue<DateTimeOffset>(0), reader.IsDBNull(1) ? null :
+            new StoredRoomLock(RoomPassword.FromStorage(reader.GetString(1)), reader.GetString(2),
+                reader.GetFieldValue<string[]>(3), reader.IsDBNull(4) ? null : reader.GetFieldValue<string[]>(4)));
     }
 
     public ValueTask CommitLockedHostAsync(MatchJournalEntry entry, string reconnectTokenHash, RoomPassword password,
@@ -79,12 +82,12 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
     internal static async Task SavePlayerSessionInTransactionAsync(NpgsqlConnection connection,
         NpgsqlTransaction transaction, string roomId, string playerId, string seat,
         string reconnectTokenHash, CancellationToken cancellationToken, long openingSeed,
-        bool identityLockAlreadyHeld = false)
+        bool identityLockAlreadyHeld = false, DateTimeOffset? createdAt = null)
     {
         if (!identityLockAlreadyHeld)
             await LockRegisteredIdentityAsync(connection, transaction, playerId, cancellationToken).ConfigureAwait(false);
         await AcquireMatchPlayerSeatLockAsync(connection, transaction, roomId, cancellationToken).ConfigureAwait(false);
-        await EnsureMatchAsync(connection, transaction, roomId, openingSeed, cancellationToken).ConfigureAwait(false);
+        await EnsureMatchAsync(connection, transaction, roomId, openingSeed, createdAt, cancellationToken).ConfigureAwait(false);
         try
         {
             await UpsertPlayerAsync(
@@ -150,11 +153,12 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         NpgsqlTransaction transaction,
         string roomId,
         long openingSeed,
+        DateTimeOffset? createdAt,
         CancellationToken cancellationToken)
     {
         const string sql = """
-            insert into matches (match_id, status, updated_at, rule_inputs, ruleset_version, faq_version, seed)
-            values (@match_id, 'SEATING', now(), @rule_inputs, @ruleset_version, @faq_version, @seed)
+            insert into matches (match_id, status, updated_at, rule_inputs, ruleset_version, faq_version, seed, created_at)
+            values (@match_id, 'SEATING', now(), @rule_inputs, @ruleset_version, @faq_version, @seed, coalesce(@created, now()))
             on conflict (match_id) do update
             set updated_at = now()
             where matches.rule_inputs = excluded.rule_inputs
@@ -165,6 +169,7 @@ public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMat
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("match_id", roomId);
         command.Parameters.AddWithValue("seed", openingSeed.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.Add("created", NpgsqlDbType.TimestampTz).Value = (object?)createdAt?.ToUniversalTime() ?? DBNull.Value;
         command.Parameters.AddWithValue("rule_inputs", NpgsqlDbType.Jsonb,
             JsonSerializer.Serialize(RuleInputIdentity.Current, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         command.Parameters.AddWithValue("ruleset_version", RuleInputIdentity.Current.IdentitySha256);
