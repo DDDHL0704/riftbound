@@ -114,16 +114,14 @@ public sealed partial class GameHub
             foreach (var row in rows) statuses[row.Handle] = socialLobby.Status(row.Handle);
         }
         var handles = rows.Select(row => row.Handle).ToArray();
-        var season = LadderRules.SeasonAt((clock ?? TimeProvider.System).GetUtcNow());
-        var standings = ladder is null || handles.Length == 0 ? null
-            : await ladder.GetStandingsAsync(season.Id, handles, Context.ConnectionAborted);
+        var (standings, names) = await ReadSocialListAsync(handles);
         var result = new List<FriendDto>(rows.Count);
         foreach (var row in rows)
         {
             var standing = standings?.GetValueOrDefault(row.Handle);
             var rating = standing?.Rating ?? LadderRules.StartingRating;
             result.Add(new(row.Handle, statuses.GetValueOrDefault(row.Handle, "OFFLINE"), standing?.AvatarCardNo,
-                LadderRules.Tier(rating, standing?.Rank), rating, row.Unread));
+                LadderRules.Tier(rating, standing?.Rank), rating, row.Unread, names?.GetValueOrDefault(row.Handle) ?? row.Handle));
         }
         return new(result);
     }
