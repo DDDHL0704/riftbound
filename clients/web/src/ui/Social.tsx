@@ -20,13 +20,13 @@ const WHERE: Record<string, string> = { LOBBY: "在线", WAITING: "等人", OFFL
 const busy = (status: string) => status !== "LOBBY" && status !== "WAITING";
 
 /** 等人, and 加入 when the lobby lists that player's open table (`roomId`). */
-function Waiting({ roomId, free }: { roomId?: string; free: boolean }) {
+function Waiting({ join, free }: { join?: () => void; free: boolean }) {
   return (
     <span className="online__table">
       <i className="live" aria-hidden />
       等人
-      {roomId && (
-        <button className="btn btn--small" disabled={!free} onClick={() => void client.joinRoom(roomId)}>
+      {join && (
+        <button className="btn btn--small" disabled={!free} onClick={join}>
           加入
         </button>
       )}
@@ -92,8 +92,8 @@ export function SocialPanel({
   onChat: (open: boolean) => void;
   unread: number;
   extra?: ReactNode;
-  /** Each waiting host's open table, from the lobby's room list. */
-  tables?: Record<string, string>;
+  /** Joins each waiting host's open table, from the lobby's room list (asking a locked one's password). */
+  tables?: Record<string, () => void>;
 }) {
   const [tab, setTab] = useState<"online" | "friends">("online");
   if (!state.online) return null;
@@ -144,7 +144,7 @@ function useInvite(state: ClientState) {
   return { outgoing, left, free };
 }
 
-function OnlineList({ state, online, onOpen, tables }: { state: ClientState; online: OnlinePlayer[]; onOpen: (handle: string) => void; tables: Record<string, string> }) {
+function OnlineList({ state, online, onOpen, tables }: { state: ClientState; online: OnlinePlayer[]; onOpen: (handle: string) => void; tables: Record<string, () => void> }) {
   const nameOf = useNameOf();
   const [inviting, setInviting] = useState<string | null>(null);
   const { outgoing, left, free } = useInvite(state);
@@ -171,7 +171,7 @@ function OnlineList({ state, online, onOpen, tables }: { state: ClientState; onl
                   </button>
                 </span>
               ) : p.status === "WAITING" ? (
-                <Waiting roomId={tables[p.handle]} free={free} />
+                <Waiting join={tables[p.handle]} free={free} />
               ) : p.status === "LOBBY" ? (
                 <button
                   className="btn btn--small"
@@ -210,7 +210,7 @@ function FriendList({
   talking: string | null;
   onOpen: (handle: string) => void;
   onTalk: (handle: string) => void;
-  tables: Record<string, string>;
+  tables: Record<string, () => void>;
 }) {
   const nameOf = useNameOf();
   const free = state.phase === "lobby";
@@ -248,7 +248,7 @@ function FriendList({
               {f.unread}
             </b>
           ) : f.status === "WAITING" ? (
-            <Waiting roomId={tables[f.handle]} free={free} />
+            <Waiting join={tables[f.handle]} free={free} />
           ) : (
             <span className="online__busy">{WHERE[f.status] ?? ""}</span>
           )}

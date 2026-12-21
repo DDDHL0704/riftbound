@@ -17,7 +17,9 @@ import type {
   PlayerSession,
   PreconstructedDeck,
   Prompt,
-  PublicMatch,
+  RoomPage,
+  RoomQuery,
+  RoomRow,
   SealedPackChoice,
   SealedSet,
   ServerMessage,
@@ -54,7 +56,14 @@ export type LogEntry = {
 /** A line someone in the room typed; it flies across the table once and stays in the log. */
 export type ChatLine = { id: string; playerId: string; text: string };
 type ChatMessage = { messageId: string; playerId: string; text: string };
-export type RoomPreview = { roomId: string; roomType: "constructed" | "sealed" | "tournament"; openSeats: number };
+/** Who may sit down in a new room (anyone, or whoever has the password) and whether others may watch (#1262, #1258). */
+export type RoomLock = { password?: string; allowSpectators?: boolean };
+const lockOptions = (lock?: RoomLock) => ({
+  ...(lock?.password ? { access: "password", password: lock.password } : {}),
+  ...(lock?.allowSpectators === false ? { allowSpectators: false } : {}),
+});
+/** A locked room's answers to a join (#1262): no password given, a wrong one, or too many wrong ones for now. */
+export type PasswordRefusal = "ROOM_PASSWORD_REQUIRED" | "ROOM_PASSWORD_INVALID" | "ROOM_PASSWORD_RATE_LIMITED";
 type ChatReceipt = { accepted: boolean; messageId?: string | null; errorCode?: string | null; errorMessage?: string | null };
 
 /** A player marked a public card, battlefield or chain item (`targetId`) for everyone at the table. */
@@ -68,7 +77,7 @@ export type EventBatch = { seq: number; events: GameEvent[] };
  * A signed-in player and where they are (#1083): LOBBY can be invited; WAITING sits alone in an open constructed or
  * sealed room (#1230); MATCHMAKING and IN_MATCH, which counts a seated room still setting up, are busy.
  */
-export type OnlinePlayer = { handle: string; status: string; avatarCardNo?: string | null; tier: string; rating: number };
+export type OnlinePlayer = { handle: string; displayName?: string; status: string; avatarCardNo?: string | null; tier: string; rating: number };
 /** A line of the lobby's shared chat. */
 export type LobbyChatLine = { messageId: string; playerId: string; text: string; sentAtUtc: string };
 /** The room an invitation opens: the same choices as a friend room. */
@@ -83,7 +92,7 @@ export type IncomingInvite = { inviteId: string; from: string; options: InviteOp
 /** The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. */
 export type OutgoingInvite = { inviteId: string; to: string; deadline: number; rematch?: string };
 /** A friend (#1091): where they are now (as an online player's status, or OFFLINE) and how many of their messages are unread. */
-export type Friend = { handle: string; status: string; avatarCardNo?: string | null; tier: string; rating: number; unread: number };
+export type Friend = { handle: string; displayName?: string; status: string; avatarCardNo?: string | null; tier: string; rating: number; unread: number };
 /** Who asked this player to be friends, and whom this player asked; neither has answered yet. */
 export type FriendRequests = { incoming: string[]; outgoing: string[] };
 /** A private message between two friends. Ids rise with time. */
@@ -570,6 +579,11 @@ export class GameClient {
       this.pingListeners.forEach((fn) => fn({ id: p.pingId, playerId: p.playerId, targetId: p.targetId }));
     });
     connection.on("Error", (m: ServerMessage<{ code: string; message: string }>) => {
+      // A locked room's refusal goes back to the join that asked, whose password box says it.
+      if (m.payload?.code?.startsWith("ROOM_PASSWORD_")) {
+        this.passwordRefusal = m.payload.code as PasswordRefusal;
+        return;
+      }
       const text = readableError(m.payload?.code, m.payload?.message);
       this.pushLog([{ tick: m.serverTick, kind: m.payload?.code || "ERROR", text, tone: "error" }]);
       // The lobby has no log to read, so a refused room request has to say so here.
@@ -756,7 +770,7 @@ export class GameClient {
    */
   async previewRoom(roomId: string) {
     try {
-      return (await this.connection?.invoke<RoomPreview | null>("PreviewRoom", roomId)) ?? null;
+      return (await this.connection?.invoke<RoomRow | null>("PreviewRoom", roomId)) ?? null;
     } catch (error) {
       const wait = rateLimitWait(error);
       this.toast(wait !== null ? tooFast(wait) : "没能查到这个房间，请稍后再试。");
@@ -764,23 +778,38 @@ export class GameClient {
     }
   }
 
-  async joinRoom(roomId: string) {
+  /**
+   * Takes a seat in a room, or back the one this player has. A locked room (#1262) needs its password, which goes in
+   * this call only and is kept nowhere; a refusal of it is returned (the server sends it before the call ends), so the
+   * lobby can ask again.
+   */
+  async joinRoom(roomId: string, password?: string): Promise<PasswordRefusal | null> {
     this.set({ snapshot: null, prompt: null, log: [], plays: null, roomId });
-    await this.connection!.invoke("JoinRoom", roomId, this.state.handle, null);
+    this.passwordRefusal = null;
+    await (password === undefined
+      ? this.connection!.invoke("JoinRoom", roomId, this.state.handle, null)
+      : this.connection!.invoke("JoinRoomWithOptions", roomId, this.state.handle, { password }));
+    const refused = this.passwordRefusal;
+    this.passwordRefusal = null;
+    if (refused && this.state.roomId === roomId && this.state.phase !== "room") this.set({ roomId: "" });
+    return refused;
   }
+  private passwordRefusal: PasswordRefusal | null = null;
 
   /**
    * A constructed room; `bestOf` 3 plays a best-of-three with one registered deck (tournament 401.3). A practice
    * room is marked as one, so the record says 人机练习 rather than a friend game (#1144).
    */
-  async createRoom(openingRule?: string, bestOf: 1 | 3 = 1, practice = false) {
+  async createRoom(openingRule?: string, bestOf: 1 | 3 = 1, practice = false, lock?: RoomLock) {
     this.set({ snapshot: null, prompt: null, log: [], plays: null });
-    const result = await (openingRule || bestOf === 3 || practice
+    const locked = lockOptions(lock);
+    const result = await (openingRule || bestOf === 3 || practice || Object.keys(locked).length
       ? this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
           format: "constructed",
           openingRule: openingRule ?? "STANDARD",
           ...(bestOf === 3 ? { bestOf } : {}),
           ...(practice ? { practice } : {}),
+          ...locked,
         })
       : this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatch", this.state.handle));
     return result?.match.roomId ?? null;
@@ -791,7 +820,7 @@ export class GameClient {
    * `reuseFrom` opens the same pools as that earlier room, each player getting their own back (ADR 0009, dev only).
    * `draft` opens a two-player draft (#1252): always best of three, eight packs of one set unless `packs` says.
    */
-  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, draft = false) {
+  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, draft = false, lock?: RoomLock) {
     this.set({ snapshot: null, prompt: null, log: [], plays: null });
     const result = await this.connection!.invoke<{ match: { roomId: string } } | null>(
       "CreatePublicMatchWithOptions",
@@ -800,6 +829,7 @@ export class GameClient {
         ...(packs ? { format: "sealed", setCode: null, bestOf, packs } : { format: "sealed", setCode, bestOf }),
         ...(reuseFrom ? { reuseSealedPoolsFromRoomId: reuseFrom } : {}),
         ...(draft ? { twoPlayerDraft: true, bestOf: 3 } : {}),
+        ...lockOptions(lock),
       },
     );
     return result?.match.roomId ?? null;
@@ -1066,10 +1096,12 @@ export class GameClient {
     this.set({ tournamentMatch: detail.myMatch ?? null });
   }
 
-  async listRooms() {
-    return (
-      (await this.connection?.invoke<PublicMatch[]>("ListPublicMatches")) ?? []
-    );
+  /**
+   * A page of the rooms players opened (#1266), this account's own included; null when the server refused (its Error
+   * says why) or could not be asked. The next page passes back `nextCursor` with the same query.
+   */
+  async listRooms(query: RoomQuery = {}): Promise<RoomPage | null> {
+    return (await this.connection?.invoke<RoomPage | null>("ListPublicMatchesWithOptions", query).catch(() => null)) ?? null;
   }
 
   quickMatch(deck: PreconstructedDeck) {
@@ -1189,6 +1221,7 @@ export class GameClient {
     ]);
     if (this.connection !== connection) return;
     this.set({ online: list && !list.errorCode ? list.players : null });
+    if (list?.players) this.noteNames(list.players);
     if (chat && !chat.errorCode) this.addLobbyChat(chat.messages);
     await this.refreshFriends();
   }
@@ -1204,6 +1237,7 @@ export class GameClient {
         .catch(() => null),
     ]);
     if (this.connection !== connection) return;
+    if (list?.friends) this.noteNames(list.friends);
     this.set({
       friends: list && !list.errorCode ? list.friends : null,
       friendRequests:
@@ -1292,6 +1326,8 @@ export class GameClient {
   private onlineTimer: ReturnType<typeof setTimeout> | undefined;
   /** The name to put in a message about a player; ui/Name points it at the nicknames once it loads. */
   nameOf: (handle: string) => string = (handle) => handle;
+  /** Records the nicknames a list carries (#1265), so its names show without asking; set by the name book. */
+  noteNames: (players: { handle: string; displayName?: string }[]) => void = () => undefined;
   private friendsTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** One player's status changed. Someone new has no picture or tier yet, so the whole list is read again. */
