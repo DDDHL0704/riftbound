@@ -128,6 +128,19 @@ internal sealed class TwoPlayerDraft
         return null;
     }
 
+    internal TwoPlayerDraft? ReplayPicks(ImmutableArray<string> picks)
+    {
+        var replayed = this;
+        foreach (var id in picks)
+        {
+            if (string.IsNullOrWhiteSpace(id) || replayed.ActiveSeat is not { } seat
+                || replayed.TryPick(seat, replayed.Picks.Length + 1, id, out var next) is not null)
+                return null;
+            replayed = next;
+        }
+        return replayed;
+    }
+
     private ImmutableHashSet<string> LegalPicks(string seat)
     {
         var mine = new List<int>();

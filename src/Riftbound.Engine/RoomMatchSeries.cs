@@ -124,6 +124,7 @@ public static class RoomMatchSeries
                     || core.WinnerPlayerId != last.WinnerPlayerId || core.RoomId != state.RoomId || core.Seed != state.Seed
                     || core.Tick > state.Tick || core.RngCursor > state.RngCursor || core.SeriesState is not null
                     || core.LastCompletedSeriesGame is not null || core.PlayerSealedPools is not null || core.SessionOptions is not null
+                    || core.Draft is not null || core.CompletedDraft is not null
                     || core.SealedBattlefieldHistory is not null || core.ConstructedBattlefields is not null || core.CityOpening is not null
                     || !core.Seats.OrderBy(pair => pair.Key).SequenceEqual(state.Seats.OrderBy(pair => pair.Key)))
                     return ["invalid completed core game frame"];
