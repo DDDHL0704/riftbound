@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -151,6 +152,11 @@ internal static class RankedLadderSqlAcceptance
                 "could not register the account for the rename");
             Check(await results.TrySetAccountAvatarAsync(alice, deck.LegendCardNo, originalKey, identity, default),
                 "registered account could not update its avatar");
+            var replayReader = new MatchReplayReader(NullLogger<MatchReplayReader>.Instance, dataSource);
+            var originalDirectory = (await replayReader.DirectoryAsync(room, alice, default)).Value
+                ?? throw new InvalidOperationException("Missing finished ranked replay.");
+            var beforeRename = (await replayReader.PageAsync(room, alice, originalDirectory.ReplayId, 1, 0, 1)).Value
+                ?? throw new InvalidOperationException("Missing first ranked replay frame.");
             var renamed = alice + "-renamed";
             Check(await identities.RenameAsync(alice, renamed, default) == PlayerIdentityStatus.Verified,
                 "could not rename after the match finished");
@@ -197,6 +203,18 @@ internal static class RankedLadderSqlAcceptance
             Check(replay.SnapshotFor(alice).Ranked, "historical replay inputs changed during rename");
 
             Check((await identity.RegisterAsync(alice, replacementKey, default)).Authenticated, "could not reclaim the old handle");
+            // The replacement account knows the original player ID and the exact warm cache key.
+            var forbidden = await replayReader.PageAsync(room, alice, originalDirectory.ReplayId, 1, 0, 1);
+            Check(forbidden is { ErrorCode: "REPLAY_VIEW_FORBIDDEN", Value: null }
+                && (await replayReader.DirectoryAsync(room, alice, default)) is { ErrorCode: "REPLAY_VIEW_FORBIDDEN", Value: null },
+                "Reusing a retired handle granted access to another account's cached replay.");
+            var currentDirectory = (await replayReader.DirectoryAsync(room, renamed, default)).Value
+                ?? throw new InvalidOperationException("Renamed account lost its ranked replay.");
+            var afterRename = (await replayReader.PageAsync(room, renamed, currentDirectory.ReplayId, 1, 0, 1)).Value;
+            Check(originalDirectory.SelfSeat == currentDirectory.SelfSeat
+                && currentDirectory.Players.Single(p => p.PlayerId == alice).DisplayName == renamed
+                && afterRename is not null && JsonElement.DeepEquals(beforeRename.Frames.Single().Frame, afterRename.Frames.Single().Frame),
+                "Renaming the account changed its original replay perspective.");
             Check(!await results.TrySetAccountAvatarAsync(alice, deck.LegendCardNo, originalKey, identity, default)
                 && (await results.GetStandingAsync(december.Id, alice, default)).AvatarCardNo is null
                 && (await results.GetStandingAsync(december.Id, renamed, default)).AvatarCardNo == deck.LegendCardNo,
