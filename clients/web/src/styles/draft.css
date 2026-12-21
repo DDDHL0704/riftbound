@@ -1,0 +1,429 @@
+/* ---- two-player draft: one shared table, picks marked by who took them ---- */
+
+.draft {
+  padding-bottom: 110px;
+}
+.draft__head {
+  max-width: 1480px;
+}
+.draft__turn {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.draft__seat {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 150px;
+  padding: 8px 14px;
+  border-left: 3px solid var(--glacier);
+  border-radius: 0 10px 10px 0;
+  transition: background 0.2s;
+}
+.draft__seat--self {
+  border-color: var(--brass);
+}
+.draft__seat.is-active {
+  background: var(--glass-hi);
+}
+.draft__seat-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.draft__seat-count {
+  justify-self: end;
+  font-family: var(--font-num);
+  color: var(--muted);
+}
+.draft__seat-count b {
+  font-size: 20px;
+  color: var(--text);
+}
+.draft__seat .draft__dots {
+  grid-column: 1 / -1;
+}
+.draft__dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-height: 18px;
+  font-family: var(--font-num);
+  font-size: 14px;
+  color: var(--muted);
+}
+.draft__dots > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.draft__dots .sb__dot {
+  width: 10px;
+  height: 10px;
+}
+.draft__clock {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 4px;
+  min-width: 150px;
+  text-align: center;
+  font-family: var(--font-num);
+}
+.draft__clock > b {
+  justify-self: end;
+  font-size: 40px;
+  line-height: 1;
+  color: var(--brass-hi);
+}
+.draft__clock > span {
+  justify-self: start;
+  color: var(--muted);
+  font-size: 18px;
+}
+.draft__clock strong {
+  grid-column: 1 / -1;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.draft__clock strong.is-mine {
+  color: var(--brass-hi);
+}
+
+.draft__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 24px;
+  max-width: 1480px;
+  margin: 0 auto;
+  align-items: start;
+}
+.draft__table {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.draft__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+.draft__blocked {
+  margin: 0;
+  color: var(--muted);
+}
+.draft__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.draft__card {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--felt);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform 0.12s var(--ease-out),
+    box-shadow 0.12s,
+    opacity 0.15s;
+}
+.draft__card img,
+.draft__fallback {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1.398;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.draft__fallback {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--muted);
+}
+.draft__card:hover,
+.draft__card:focus-visible {
+  outline: none;
+  transform: translateY(-3px);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 12px 24px rgba(0, 0, 0, 0.5);
+}
+.draft__card.is-legal:hover,
+.draft__card.is-legal:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--legal),
+    0 12px 24px rgba(0, 0, 0, 0.5);
+}
+.draft__card.is-picked {
+  transform: translateY(-3px);
+  box-shadow:
+    0 0 0 2px var(--brass),
+    0 0 20px rgba(240, 181, 74, 0.5);
+}
+.draft__card.is-out {
+  opacity: 0.3;
+  filter: grayscale(0.85);
+}
+/* Taken cards darken under a strip in the taker's colour: brass for this player, glacier for the other. */
+.draft__card.is-mine > img,
+.draft__card.is-theirs > img {
+  filter: brightness(0.5) saturate(0.7);
+}
+.draft__card.is-theirs {
+  opacity: 0.75;
+}
+.draft__owner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 0 0 8px 8px;
+  background: rgba(111, 208, 238, 0.88);
+  color: #0d1a22;
+  font-size: 12px;
+  font-weight: 600;
+}
+.draft__owner span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.draft__owner b {
+  font-family: var(--font-num);
+  font-size: 14px;
+}
+.draft__card.is-mine .draft__owner {
+  background: rgba(240, 181, 74, 0.92);
+  color: #21160a;
+}
+/* The other player's picks since this one last picked: what changed while waiting. */
+.draft__card.is-fresh {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--glacier);
+  animation: draft-fresh 1.6s var(--ease-out) 2;
+}
+@keyframes draft-fresh {
+  50% {
+    box-shadow:
+      0 0 0 2px var(--glacier),
+      0 0 22px rgba(111, 208, 238, 0.6);
+  }
+}
+.draft__card.is-foil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(125deg, transparent 30%, rgba(255, 255, 255, 0.18) 45%, rgba(183, 139, 255, 0.16) 55%, transparent 70%);
+  pointer-events: none;
+}
+
+/* ---- each player's picks ---- */
+
+.draft__side {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 14px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+.draft__list {
+  padding: 10px 12px;
+  border-left: 3px solid var(--glacier);
+  border-radius: 0 10px 10px 0;
+  background: var(--glass);
+}
+.draft__list--self {
+  border-color: var(--brass);
+}
+.draft__list h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.draft__list h3 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.draft__list h3 b {
+  font-family: var(--font-num);
+  font-size: 16px;
+  color: var(--muted);
+}
+.draft__list ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.draft__list button {
+  display: grid;
+  grid-template-columns: 10px 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.draft__list button:hover {
+  background: var(--glass-hi);
+}
+.draft__list .sb__dot {
+  width: 10px;
+  height: 10px;
+}
+.draft__list li.is-fresh button {
+  background: rgba(111, 208, 238, 0.14);
+}
+.draft__cost {
+  font-family: var(--font-num);
+  color: var(--muted);
+  text-align: center;
+}
+.draft__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- the chosen card, with the button that takes it ---- */
+
+.draft__pick {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(520px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: rgba(21, 17, 31, 0.96);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  translate: -50% 0;
+}
+.draft__pick-face {
+  flex: none;
+  width: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--felt);
+  cursor: zoom-in;
+}
+.draft__pick-face img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1.398;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.draft__pick-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.draft__pick-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .draft {
+    padding: 14px 12px 110px;
+  }
+  .draft__head {
+    gap: 10px;
+  }
+  .draft__turn {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .draft__seat {
+    min-width: 0;
+    flex: 1;
+    padding: 6px 10px;
+  }
+  .draft__seat:not(.draft__seat--self) {
+    border-left: 0;
+    border-right: 3px solid var(--glacier);
+    border-radius: 10px 0 0 10px;
+    text-align: right;
+  }
+  .draft__seat:not(.draft__seat--self) .draft__dots {
+    justify-content: flex-end;
+  }
+  .draft__clock {
+    min-width: 0;
+  }
+  .draft__clock > b {
+    font-size: 30px;
+  }
+  .draft__clock strong {
+    font-size: 12px;
+  }
+  .draft__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .draft__grid {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 8px;
+  }
+  .draft__table .sb__group {
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .draft__side {
+    position: static;
+    max-height: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .draft__list {
+    padding: 8px;
+  }
+  .draft__list button {
+    grid-template-columns: 8px 14px minmax(0, 1fr);
+    gap: 5px;
+    font-size: 12px;
+  }
+}
