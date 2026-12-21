@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 
@@ -27,9 +28,14 @@ internal static class MatchReplayIndex
 {
     private sealed record FrameNode(ReplayFramePosition Position, FrameNode? Previous);
 
+    internal static ReplayReadResult<IReadOnlyList<ReplayGameIndex>> Read(string roomId, ILogger logger,
+        IEnumerable<ReplayCommandSpan> commands, IEnumerable<ReplayEventHeader> events,
+        long lastEventSequence, ReplayBaseline? baseline = null) =>
+        ReplayRead.Capture(roomId, logger, () => Build(commands, events, lastEventSequence, baseline));
+
     // Both inputs are in journal order. Validate the original stream before discarding abandoned steps.
-    internal static IReadOnlyList<ReplayGameIndex> Build(IEnumerable<ReplayCommandSpan> commands,
-        IEnumerable<ReplayEventHeader> events, long lastEventSequence, ReplayBaseline? baseline = null)
+    private static IReadOnlyList<ReplayGameIndex> Build(IEnumerable<ReplayCommandSpan> commands,
+        IEnumerable<ReplayEventHeader> events, long lastEventSequence, ReplayBaseline? baseline)
     {
         var games = new List<ReplayGameIndex>();
         FrameNode? tail = null;
@@ -45,10 +51,11 @@ internal static class MatchReplayIndex
         var before = new Dictionary<long, FrameNode?>();
         using var rows = events.GetEnumerator();
         long sequence = 0;
+        var finished = false;
         foreach (var command in commands)
         {
             if (!command.Accepted || command.StartedEventSequence == command.CompletedEventSequence) continue;
-            if (command.StartedEventSequence != sequence || command.CompletedEventSequence < sequence
+            if (finished || command.StartedEventSequence != sequence || command.CompletedEventSequence < sequence
                 || command.CompletedEventSequence > lastEventSequence)
                 throw new InvalidDataException("Non-contiguous replay command spans.");
 
@@ -78,6 +85,7 @@ internal static class MatchReplayIndex
                 tail = new(new(command.CompletedTick, command.StartedEventSequence, sequence, batch.SeriesGameEnded), tail);
 
             if (!batch.SeriesGameEnded && !batch.MatchEnded) continue;
+            finished = batch.MatchEnded;
             // A whole-match forfeit between games has no new board. A skipped game, in
             // contrast, is a numbered result and must not renumber subsequent games.
             if (batch.Skipped)
@@ -102,7 +110,7 @@ internal static class MatchReplayIndex
             before.Clear();
         }
 
-        if (sequence != lastEventSequence || rows.MoveNext() || tail is not null)
+        if (!finished || sequence != lastEventSequence || rows.MoveNext() || tail is not null)
             throw new InvalidDataException("Incomplete finished replay journal.");
         return games;
     }
@@ -125,6 +133,7 @@ internal static class MatchReplayIndex
             if (!rows.MoveNext() || rows.Current.Sequence != sequence)
                 throw new InvalidDataException("Non-contiguous replay event stream.");
             var item = rows.Current;
+            if (string.IsNullOrEmpty(item.Kind)) throw new JsonException("Missing event kind.");
             switch (item.Kind)
             {
                 case "MATCH_STARTED":

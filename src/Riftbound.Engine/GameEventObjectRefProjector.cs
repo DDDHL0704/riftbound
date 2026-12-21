@@ -190,7 +190,7 @@ public static class GameEventObjectRefProjector
         }
     }
 
-    private static HashSet<string> PublicReveals(GameEvent gameEvent)
+    internal static HashSet<string> PublicReveals(GameEvent gameEvent)
     {
         var payload = gameEvent.Payload;
         var ids = new HashSet<string>(StringComparer.Ordinal);
