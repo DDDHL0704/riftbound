@@ -216,6 +216,41 @@ public sealed partial class GameHubJoinTests
         Assert.NotNull(await alice.CreatePublicMatch("alice"));
     }
 
+    [Theory]
+    [InlineData(MatchFormats.Constructed)]
+    [InlineData(MatchFormats.Sealed)]
+    public async Task RoomSpectatorSettingSurvivesListingColdPreviewAndJoining(string format)
+    {
+        var fixture = new SocialLobbyFixture(recoveryEnabled: true);
+        var (alice, _) = await fixture.Register("alice");
+        var options = new CreatePublicMatchOptionsDto(format,
+            SetCode: format == MatchFormats.Sealed ? "OGN" : null, AllowSpectators: false);
+        var created = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatchWithOptions("alice", options));
+        var id = created.Match.RoomId;
+        Assert.False(created.Match.AllowSpectators);
+        Assert.False(Assert.Single(await alice.ListPublicMatches()).AllowSpectators);
+        var preview = Assert.IsType<RoomPreviewDto>(await alice.PreviewRoom(id));
+        Assert.False(preview.AllowSpectators);
+        var (json, binary) = GameHubMessagePackTests.Protocols();
+        foreach (var protocol in new[] { json, binary })
+        {
+            Assert.False(GameHubMessagePackTests.ReadCompletion(protocol, created)
+                .GetProperty("match").GetProperty("allowSpectators").GetBoolean());
+            Assert.False(GameHubMessagePackTests.ReadCompletion(protocol, preview).GetProperty("allowSpectators").GetBoolean());
+        }
+
+        await alice.OnDisconnectedAsync(null);
+        await fixture.RestartFromRecovery(id);
+        var (bob, _) = await fixture.Register("bob");
+        Assert.Equal(preview, await bob.PreviewRoom(id));
+        Assert.Null(await fixture.Sessions.FindAsync(id, default));
+        await bob.JoinRoom(id, "bob");
+        var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
+        Assert.False(room.AllowSpectators);
+        Assert.True(room.RewindAllowed);
+        Assert.Equal(2, room.Players.Count);
+    }
+
     [Fact]
     public async Task RoomPreviewDoesNotReserveTheLastSeatOrExposePlayerData()
     {
@@ -229,7 +264,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(new RoomPreviewDto(room, "constructed", 1), preview);
         Assert.Equal(preview, await carol.PreviewRoom(room));
         var wire = System.Text.Json.JsonSerializer.SerializeToElement(preview, System.Text.Json.JsonSerializerOptions.Web);
-        Assert.Equal(["openSeats", "roomId", "roomType"], wire.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["allowSpectators", "openSeats", "roomId", "roomType"], wire.EnumerateObject().Select(p => p.Name).Order());
+        Assert.True(wire.GetProperty("allowSpectators").GetBoolean());
         Assert.Single(journal.Entries);
         Assert.Single(await fixture.PublicMatches.ListOpenAsync(default));
         Assert.Empty(fixture.Connections.RoomIdsFor("bob"));
@@ -1153,7 +1189,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.CannotInviteSelf, (await alice.InvitePlayer("Alice", new())).ErrorCode);
         Assert.Equal(ErrorCodes.PlayerOffline, (await alice.InvitePlayer("unknown", new())).ErrorCode);
 
-        var options = new InviteOptionsDto(OpeningRules.S5CityMode1, 3);
+        var options = new InviteOptionsDto(OpeningRules.S5CityMode1, 3, AllowSpectators: false);
         var sent = await alice.InvitePlayer(" BOB ", options);
         Assert.True(sent.Accepted);
         Assert.Equal(new InviteDto(sent.InviteId!, "alice", options, fixture.Clock.GetUtcNow().AddSeconds(30)),
@@ -1176,6 +1212,7 @@ public sealed partial class GameHubJoinTests
         Assert.NotNull(session);
         Assert.Equal(MatchModes.Friend, session.MatchMode);
         Assert.Equal(options.OpeningRule, session.OpeningRule);
+        Assert.False(session.AllowSpectators);
 
         await other.JoinRoom(result.RoomId, "other");
         Assert.Equal(ErrorCodes.PlayerNotInRoom, Assert.IsType<ErrorDto>(Assert.Single(otherClients.CallerClient.Errors).Payload).Code);

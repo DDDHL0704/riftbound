@@ -775,6 +775,7 @@ public interface IMatchSession
     string Status => MatchStatuses.Empty;
     string Mode => "friend";
     int? DraftPackCount => null;
+    bool AllowSpectators => true;
     long EventSequence => 0;
     DateTimeOffset CreatedAtUtc => DateTimeOffset.UtcNow;
     IReadOnlyList<string> Players => [];
@@ -861,6 +862,8 @@ public interface IMatchSessionRegistry
         ValueTask.FromResult(FindActiveMatchmaking(playerId, unclaimedOnly: true));
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
         ValueTask.CompletedTask;
+    MatchSessionOptions PlayerRoomDefaults => MatchSessionOptions.Default with { RewindAllowed = true };
+
     ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateAsync(roomId, cancellationToken);
 
@@ -991,6 +994,13 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RewindAllowed { get; init; }
 
+    // Old state hashes include the serialized options. Keep an absent flag absent on recovery.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AllowSpectators { get; init; }
+
+    [JsonIgnore]
+    public bool EffectiveAllowSpectators => AllowSpectators ?? true;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? OpeningRule { get; init; }
 
@@ -1092,6 +1102,7 @@ public sealed record MatchSessionOptions(
         && AllowLegacyReadyWithoutDeck == other.AllowLegacyReadyWithoutDeck
         && DeckFormat == other.DeckFormat
         && RewindAllowed == other.RewindAllowed
+        && EffectiveAllowSpectators == other.EffectiveAllowSpectators
         && HideSubmittedDeckIdentities == other.HideSubmittedDeckIdentities
         && OpeningRule == other.OpeningRule
         && Mode == other.Mode
@@ -1114,6 +1125,7 @@ public sealed record MatchSessionOptions(
         hash.Add(AllowLegacyReadyWithoutDeck);
         hash.Add(DeckFormat);
         hash.Add(RewindAllowed);
+        hash.Add(EffectiveAllowSpectators);
         hash.Add(HideSubmittedDeckIdentities);
         hash.Add(OpeningRule, StringComparer.Ordinal);
         hash.Add(Mode, StringComparer.Ordinal);
@@ -1472,14 +1484,16 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         return recovery;
     }
 
+    public MatchSessionOptions PlayerRoomDefaults => sessionOptions with { RewindAllowed = true };
+
     public ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
-        GetOrCreateCoreAsync(roomId, sessionOptions with { RewindAllowed = true }, false, cancellationToken);
+        GetOrCreateCoreAsync(roomId, PlayerRoomDefaults, false, cancellationToken);
 
     public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> CreatePlayerRoomAsync(
         string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken)
     {
         roomId = RoomIdentifiers.Canonicalize(roomId);
-        var creationOptions = options ?? sessionOptions with { RewindAllowed = true };
+        var creationOptions = options ?? PlayerRoomDefaults;
         RequireRoomOptions(creationOptions);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.ContainsKey(roomId)
@@ -1535,7 +1549,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (sessions.TryGetValue(roomId, out var live))
         {
             var players = live.Players;
-            return Preview(live.Mode, players.Count, live.DraftPackCount, players.Contains(playerId, StringComparer.Ordinal));
+            return Preview(live.Mode, players.Count, live.DraftPackCount, live.AllowSpectators,
+                players.Contains(playerId, StringComparer.Ordinal));
         }
 
         // Preview must not install a recovered session, rotate tokens or deal sealed pools.
@@ -1543,18 +1558,19 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (recovery.RoomId != roomId || recovery.AuthoritativeState is not { } state)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "这场对局暂时无法恢复。");
         var options = state.SessionOptions ?? MatchSessionOptions.Default;
-        var preview = Preview(options.EffectiveMode, state.Seats.Count, options.DraftPackCount, state.Seats.ContainsKey(playerId));
+        var preview = Preview(options.EffectiveMode, state.Seats.Count, options.DraftPackCount,
+            options.EffectiveAllowSpectators, state.Seats.ContainsKey(playerId));
         if (!recovery.IsConsistent)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "这场对局暂时无法恢复。");
         return preview;
 
-        RoomPreviewDto Preview(string mode, int seats, int? draftPackCount, bool seated) => new(roomId, mode switch
+        RoomPreviewDto Preview(string mode, int seats, int? draftPackCount, bool allowSpectators, bool seated) => new(roomId, mode switch
         {
             MatchModes.Tournament when seated => MatchModes.Tournament,
             MatchModes.Sealed => MatchFormats.Sealed,
             MatchModes.Friend => MatchFormats.Constructed,
             _ => throw IMatchSessionRegistry.RoomNotFound()
-        }, 2 - seats) { DraftPackCount = draftPackCount };
+        }, 2 - seats) { DraftPackCount = draftPackCount, AllowSpectators = allowSpectators };
     }
 
     public ValueTask<PairedRoom> CreateQuickPairAsync(string roomId, string firstPlayer, string secondPlayer,
@@ -1768,6 +1784,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (!explicitCreation) return;
         if (session.MatchMode != creationOptions.Mode)
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的模式不可更改。");
+        if (session.AllowSpectators != creationOptions.EffectiveAllowSpectators)
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的观战设置不可更改。");
         if (session is MatchSession match && !match.MatchesDraftRules(creationOptions))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的轮抽设置不可更改。");
         if (session.OpeningRule != (creationOptions.OpeningRule ?? OpeningRules.Standard))

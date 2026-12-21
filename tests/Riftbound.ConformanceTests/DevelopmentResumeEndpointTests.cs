@@ -131,7 +131,7 @@ public sealed class DevelopmentResumeEndpointTests
         await identity.AuthenticateAsync("bob", VisitorKey, default);
         var engine = new CoreRuleEngine();
         var registry = new InMemoryMatchSessionRegistry(engine, NoopMatchJournal.Instance);
-        var options = twoPlayerDraft ? MatchSessionOptions.ForSealed("OGN", null, 3, true) : null;
+        var options = twoPlayerDraft ? MatchSessionOptions.ForSealed("OGN", null, 3, true) with { AllowSpectators = false } : null;
         var (sourceSession, _) = await registry.CreatePlayerRoomAsync("resume-source", "alice", options, default);
         await sourceSession.EnsurePlayerAsync("bob", default);
         ResolutionResult seeded;
@@ -175,6 +175,7 @@ public sealed class DevelopmentResumeEndpointTests
             Assert.IsAssignableFrom<IValueHttpResult>(response).Value)).ToArray();
         Assert.Equal(resumed[0].RoomId, resumed[1].RoomId);
         Assert.All(resumed, response => Assert.Equal(twoPlayerDraft, response.TwoPlayerDraft));
+        Assert.All(resumed, response => Assert.Equal(sourceSession.AllowSpectators, response.AllowSpectators));
         if (twoPlayerDraft)
         {
             var room = Assert.IsType<MatchSession>(await registry.FindAsync(resumed[0].RoomId, default));
@@ -182,6 +183,7 @@ public sealed class DevelopmentResumeEndpointTests
             Assert.Equal(MatchStateHasher.HashValue(sourceSession.SnapshotFor("alice").Draft),
                 MatchStateHasher.HashValue(room.SnapshotFor("bob").Draft));
             Assert.Equal(8, room.DraftPackCount);
+            Assert.False(room.AllowSpectators);
         }
         Assert.Equal(1, store.BaselineWrites);
         Assert.Equal(1, store.SourceRemovalAttempts);

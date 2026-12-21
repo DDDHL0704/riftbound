@@ -14,6 +14,32 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class GameHubMessagePackTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AllowSpectatorsDefaultsOnAndPreservesExplicitFalseInBothProtocols(bool? allowSpectators)
+    {
+        var (json, binary) = Protocols();
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+        var expected = allowSpectators ?? true;
+        foreach (var protocol in new[] { json, binary })
+        {
+            var room = ReadInvocation(protocol, new InvocationMessage("CreatePublicMatchWithOptions",
+                ["alice", JsonSerializer.SerializeToElement(new { format = "constructed", allowSpectators }, web)]),
+                typeof(string), typeof(CreatePublicMatchOptionsDto));
+            var invite = ReadInvocation(protocol, new InvocationMessage("InvitePlayer",
+                ["bob", JsonSerializer.SerializeToElement(new { bestOf = 3, allowSpectators }, web)]),
+                typeof(string), typeof(InviteOptionsDto));
+            var tournament = ReadInvocation(protocol, new InvocationMessage("CreateTournament",
+                [JsonSerializer.SerializeToElement(new { title = "周赛", format = "Swiss", gameFormat = "Constructed",
+                    capacity = 4, allowSpectators }, web)]), typeof(TournamentCreateRequest));
+            Assert.Equal(expected, Assert.IsType<CreatePublicMatchOptionsDto>(room.Arguments[1]).AllowSpectators);
+            Assert.Equal(expected, Assert.IsType<InviteOptionsDto>(invite.Arguments[1]).AllowSpectators);
+            Assert.Equal(expected, Assert.IsType<TournamentCreateRequest>(tournament.Arguments[0]).AllowSpectators);
+        }
+    }
+
     [Fact]
     public void ChatWireFieldsMatchInJsonAndMessagePack()
     {

@@ -39,6 +39,7 @@ public sealed class TournamentRoomService(ITournamentStore tournaments, IMatchSe
         {
             Mode = MatchModes.Tournament,
             TournamentId = tournamentId,
+            AllowSpectators = tournament.Settings.AllowSpectators,
             PrivatePlayerIds = [first.Handle, second.Handle],
             MatchmakingDecks = new Dictionary<string, MatchmakingDeckDto>(StringComparer.Ordinal)
                 {

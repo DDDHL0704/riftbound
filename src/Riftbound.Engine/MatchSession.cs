@@ -6246,6 +6246,7 @@ public sealed partial class MatchSession : IMatchSession
     public string Status => Volatile.Read(ref state).Status;
     public string Mode => options.EffectiveMode;
     public int? DraftPackCount => options.DraftPackCount;
+    public bool AllowSpectators => options.EffectiveAllowSpectators;
     internal bool MatchesDraftRules(MatchSessionOptions requested) =>
         options.TwoPlayerDraftVersion is null && requested.TwoPlayerDraftVersion is null || options == requested;
     public long EventSequence => Volatile.Read(ref lastEventSequence);
@@ -6256,7 +6257,7 @@ public sealed partial class MatchSession : IMatchSession
     public CreatePublicMatchOptionsDto RematchOptions() => new(
         options.DeckFormat == OfficialDeckFormat.Sealed ? MatchFormats.Sealed : MatchFormats.Constructed,
         options.SealedSetCode, options.MatchBestOf, options.SealedPacks, OpeningRule,
-        TwoPlayerDraft: options.TwoPlayerDraftVersion is not null);
+        TwoPlayerDraft: options.TwoPlayerDraftVersion is not null, AllowSpectators: AllowSpectators);
 
     private DateTimeOffset? gameStartedAt;
 
@@ -6279,7 +6280,8 @@ public sealed partial class MatchSession : IMatchSession
             {
                 GameWins = wins?[seat.Key]
             }).ToArray();
-        return new(RoomId, Mode, players, current.TurnNumber, startedAt?.UtcDateTime) { DraftPackCount = DraftPackCount };
+        return new(RoomId, Mode, players, current.TurnNumber, startedAt?.UtcDateTime)
+            { DraftPackCount = DraftPackCount, AllowSpectators = AllowSpectators };
     }
 
     private MatchResultRecord? tournamentFinish;

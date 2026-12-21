@@ -44,7 +44,8 @@ public static class PublicMatchCreation
         {
             if (bestOf is not (1 or 3))
                 throw new ArgumentException("构筑比赛只支持单局制或三局两胜。");
-            return new(BestOf: bestOf, OpeningRule: openingRule, Practice: practice);
+            return new(BestOf: bestOf, OpeningRule: openingRule, Practice: practice,
+                AllowSpectators: options?.AllowSpectators ?? true);
         }
         if (openingRule != OpeningRules.Standard)
             throw new ArgumentException("城市挑战赛测试开局只支持构筑房间。");
@@ -53,7 +54,8 @@ public static class PublicMatchCreation
         {
             var room = MatchSessionOptions.ForSealed(options.SetCode, options.Packs, bestOf, options.TwoPlayerDraft);
             return new(MatchFormats.Sealed, room.SealedSetCode, room.SealedBestOf, room.SealedPacks,
-                OpeningRule: openingRule, ReuseSealedPoolsFromRoomId: reusePoolsFrom, TwoPlayerDraft: options.TwoPlayerDraft);
+                OpeningRule: openingRule, ReuseSealedPoolsFromRoomId: reusePoolsFrom, TwoPlayerDraft: options.TwoPlayerDraft,
+                AllowSpectators: options.AllowSpectators);
         }
         throw new ArgumentException("建房参数无效：构筑赛不接受现开系列或卡包组合，现开赛须指定已开放系列或卡包组合。");
     }
@@ -204,6 +206,7 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
                 CreatedAt,
                 Options.Format, Options.SetCode, Options.BestOf, Options.Packs, Options.OpeningRule)
             {
+                AllowSpectators = Options.AllowSpectators,
                 Mode = Options.Practice ? MatchModes.Practice : Options.TwoPlayerDraft ? MatchModes.Sealed : null,
                 DraftPackCount = Options.TwoPlayerDraft ? TwoPlayerDraft.PackCount(Options.Packs) : null
             };
