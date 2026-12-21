@@ -45,6 +45,10 @@ public interface IGameClient
 
     Task RoomClosed(RoomClosedDto message);
 
+    Task SpectatorCountChanged(SpectatorCountDto message) => Task.CompletedTask;
+
+    Task SpectatorEnded(SpectatorEndedDto message) => Task.CompletedTask;
+
     Task FriendRequest(FriendRequestEventDto message);
 
     Task FriendAdded(FriendHandleDto message);
@@ -92,7 +96,8 @@ public sealed partial class GameHub(
     ITournamentStore? tournamentStore = null,
     TournamentHubService? tournamentHub = null,
     TournamentService? tournamentService = null,
-    LobbyActivity? lobbyActivity = null) : Hub<IGameClient>
+    LobbyActivity? lobbyActivity = null,
+    SpectatorSubscriptions? spectators = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
 
@@ -660,7 +665,9 @@ public sealed partial class GameHub(
             using var lobby = await EnterSocialLobbyAsync(CancellationToken.None);
             socialLobby.ClearMatchmaking(handle);
         }
-        return playerConnections?.Revoke(handle, exceptConnectionId) ?? [];
+        var disconnected = playerConnections?.Revoke(handle, exceptConnectionId) ?? [];
+        foreach (var id in disconnected) spectators?.Disconnect(id, revoked: true);
+        return disconnected;
     }
 
     private async Task KickConnectionsAsync(string handle, string reason, string[] connectionIds)
@@ -725,6 +732,7 @@ public sealed partial class GameHub(
             Context.ConnectionAborted);
         if (result == DevelopmentMatchRemoval.Removed)
         {
+            spectators?.EndRoom(roomId, "closed");
             rankedClock?.ForgetRoom(roomId);
             await PublishRoomClosedAsync(Clients, playerConnections, publicMatches, socialLobby, live?.Players ?? [],
                 new RoomClosedDto(roomId, "管理员结束了这局"));
@@ -925,6 +933,7 @@ public sealed partial class GameHub(
     private async ValueTask DisconnectFromQueuesAsync(string handle, string? registeredHandle)
     {
         playerConnections?.Disconnect(Context.ConnectionId);
+        spectators?.Disconnect(Context.ConnectionId);
         var lastConnection = playerConnections?.IsConnected(handle) == false;
         var quickIdle = matchmakingQueue?.LeaveWaitingConnection(handle, Context.ConnectionId) == true;
         var rankedIdle = rankedQueue?.LeaveWaitingConnection(handle, Context.ConnectionId) == true;
@@ -1728,6 +1737,7 @@ public sealed partial class GameHub(
         await session.MarkMatchmakingSeatEnteredAsync(normalizedPlayerId);
 
         await SendSnapshotAndPrompt(session, roomId, normalizedPlayerId);
+        await SendSpectatorCountAsync(session);
     }
 
     public async Task RequestSnapshot(string roomId, string playerId)
@@ -1756,6 +1766,8 @@ public sealed partial class GameHub(
         roomId = NormalizeRoomId(roomId);
         if (!IsCurrentConnectionAuthenticated(out var playerId))
             return new(null, 0, null, [], new ErrorDto(ErrorCodes.AuthenticationRequired, "请先连接并完成身份认证。"));
+        if (IsSpectating)
+            return new(null, 0, null, [], new ErrorDto(ErrorCodes.SpectatorReadOnly, "请先退出观战。"));
 
         if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
             || joined is not RoomMembership room || room.RoomId != roomId
@@ -1769,7 +1781,7 @@ public sealed partial class GameHub(
     public async Task<PromptDiagnosticsDto?> RequestPromptDiagnostics(string roomId)
     {
         roomId = NormalizeRoomId(roomId);
-        if (!IsCurrentConnectionAuthenticated(out var playerId))
+        if (!IsCurrentConnectionAuthenticated(out var playerId) || IsSpectating)
             return null;
 
         var session = await sessions.FindAsync(roomId, Context.ConnectionAborted);
@@ -1790,6 +1802,7 @@ public sealed partial class GameHub(
     private async Task SendRoomJoinedViews(IMatchSession session, string roomId, string playerId)
     {
         await SendSnapshotAndPrompt(session, roomId, playerId);
+        await SendSpectatorCountAsync(session);
         foreach (var otherPlayerId in session.SnapshotFor(playerId).Players.Keys.Where(id => id != playerId))
         {
             await SendSnapshotAndPrompt(session, roomId, otherPlayerId,
@@ -1883,6 +1896,8 @@ public sealed partial class GameHub(
         // The caller cannot supply another player's identity. A read must not create a room.
         if (!IsCurrentConnectionAuthenticated(out var playerId))
             return PlayCostQuoteDto.Rejected(request, -1, ErrorCodes.AuthenticationRequired, "请先连接并完成身份认证。");
+        if (IsSpectating)
+            return PlayCostQuoteDto.Rejected(request, -1, ErrorCodes.SpectatorReadOnly, "请先退出观战。");
         var session = await sessions.FindAsync(roomId, Context.ConnectionAborted);
         if (session is null)
             return PlayCostQuoteDto.Rejected(request, -1, ErrorCodes.PlayerNotInRoom, "请先进入对局。");
@@ -2090,6 +2105,8 @@ public sealed partial class GameHub(
                         rawCommand, Context.ConnectionAborted)
                     : await session.SubmitAsync(normalizedPlayerId, clientIntentId, command,
                         rawCommand, Context.ConnectionAborted);
+            if (result.Accepted && !result.IsDuplicate && result.State.Status == MatchStatuses.Finished)
+                spectators?.EndRoom(roomId, "finished");
             if (rankedRoom is not null && result.Accepted && !result.IsDuplicate && command is not SetStopAtEveryWindowCommand)
             {
                 if (result.State.Status == MatchStatuses.Finished) rankedClock!.ForgetRoom(roomId);
@@ -2285,6 +2302,7 @@ public sealed partial class GameHub(
             return new ErrorDto(ErrorCodes.AuthenticationRequired, "请先连接并完成身份认证。");
         }
 
+        if (IsSpectating) return new ErrorDto(ErrorCodes.SpectatorReadOnly, "请先退出观战。");
         return string.Equals(boundHandle, PlayerIdentityService.NormalizeHandle(playerId), StringComparison.Ordinal)
             ? null
             : new ErrorDto(ErrorCodes.IdentityMismatch, "已认证身份与请求的玩家不一致，已拒绝以他人身份操作。");
@@ -2326,7 +2344,7 @@ public sealed partial class GameHub(
         return $"room:{Uri.EscapeDataString(NormalizeRoomId(roomId))}";
     }
 
-    private static string PlayerGroup(string roomId, string playerId)
+    internal static string PlayerGroup(string roomId, string playerId)
     {
         return $"{RoomGroup(NormalizeRoomId(roomId))}:player:{Uri.EscapeDataString(playerId)}";
     }

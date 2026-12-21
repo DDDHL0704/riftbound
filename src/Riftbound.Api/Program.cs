@@ -92,6 +92,9 @@ builder.Services.AddSingleton<PlayerConnections>();
 builder.Services.AddSingleton<LobbyChat>();
 builder.Services.AddSingleton<DirectMessageChat>();
 builder.Services.AddSingleton<SocialLobby>();
+builder.Services.AddSingleton<SpectatorSubscriptions>();
+builder.Services.AddSingleton<RecheckFriendSpectators>(services =>
+    services.GetRequiredService<SpectatorSubscriptions>().RecheckFriendSpectatorsAsync);
 builder.Services.AddSingleton<PlayerPrivacyEndpoints>();
 builder.Services.AddSingleton<MatchHistoryEndpoints>();
 builder.Services.AddSingleton<LobbyActivity>();
@@ -157,7 +160,8 @@ builder.Services.AddSingleton(services =>
         services.GetRequiredService<ILogger<RankedMatchClock>>(),
         services.GetRequiredService<SocialLobby>(),
         services.GetRequiredService<IPublicMatchDirectory>(),
-        services.GetService<IDevelopmentMatchStore>());
+        services.GetService<IDevelopmentMatchStore>(),
+        services.GetRequiredService<SpectatorSubscriptions>());
 });
 builder.Services.AddHostedService(services => services.GetRequiredService<RankedMatchClock>());
 builder.Services.AddSingleton<IPublicMatchDirectory>(services => new InMemoryPublicMatchDirectory(
