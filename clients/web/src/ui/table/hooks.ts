@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { client } from "../../net/client";
 import { enabledCandidate } from "../../game/actions";
+import { switchPreference, turnChimeOn } from "../../game/prefs";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
 import { holdToRead, type HoverHandler } from "../Card";
@@ -117,7 +118,7 @@ export function useTurnBanner(snapshot: Snapshot, meId: string, hold = false) {
     lastTurn.current = key;
     if (first && snapshot.turnNumber > 1) return;
     setBanner({ text: turnPlayer === meId ? "你的回合" : "对手回合" });
-    if (turnPlayer === meId) cue("turn");
+    if (turnPlayer === meId && turnChimeOn()) cue("turn");
   }, [snapshot.turnNumber, snapshot.activePlayerId, snapshot.timing.turnPlayerId, snapshot.timing.phase, meId, hold]);
   // The timer belongs to the banner, not to the turn check above: a phase change within the turn reruns
   // that check, and clearing its timer there left the banner up for the rest of the turn.
@@ -128,37 +129,6 @@ export function useTurnBanner(snapshot: Snapshot, meId: string, hold = false) {
     return () => clearTimeout(t);
   }, [banner]);
   return banner?.text ?? null;
-}
-
-/**
- * A table switch remembered in this browser (on unless turned off). One shared value: the settings panel
- * changes it and the table reads it.
- */
-function switchPreference(key: string) {
-  let on = (() => {
-    try {
-      return localStorage.getItem(key) !== "off";
-    } catch {
-      return true;
-    }
-  })();
-  const listeners = new Set<() => void>();
-  const subscribe = (listener: () => void) => {
-    listeners.add(listener);
-    return () => void listeners.delete(listener);
-  };
-  return {
-    use: () => useSyncExternalStore(subscribe, () => on),
-    set: (next: boolean) => {
-      on = next;
-      try {
-        localStorage.setItem(key, next ? "on" : "off");
-      } catch {
-        /* preference simply isn't remembered */
-      }
-      listeners.forEach((l) => l());
-    },
-  };
 }
 
 const autoPassPreference = switchPreference("riftbound.web.autoPass");
