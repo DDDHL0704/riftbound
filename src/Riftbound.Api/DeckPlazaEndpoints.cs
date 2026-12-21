@@ -8,7 +8,7 @@ namespace Riftbound.Api;
 public static class DeckPlazaEndpoints
 {
     public static async Task<IResult> ListAsync(string? sort, [FromQuery(Name = "legend")] string[] legend,
-        string? limit, string? cursor, IDeckPlazaStore plaza, CancellationToken cancellationToken)
+        string? limit, string? cursor, IDeckPlazaStore plaza, CancellationToken cancellationToken, string? author = null)
     {
         var order = sort switch
         {
@@ -34,7 +34,12 @@ public static class DeckPlazaEndpoints
         if (Array.Exists(legend, card => string.IsNullOrWhiteSpace(card) || card.Contains('\0')))
             return Invalid("传奇卡号无效。");
         var cards = legend.Select(card => card.Trim()).Distinct(StringComparer.Ordinal).ToArray();
-        var rows = await plaza.ListPlazaAsync(new(order.Value, cards, count + 1, after), cancellationToken);
+        if (author is not null)
+        {
+            author = PlayerIdentityService.NormalizeHandle(author);
+            if (author.Length == 0 || author.Contains('\0')) return Invalid("作者账号无效。");
+        }
+        var rows = await plaza.ListPlazaAsync(new(order.Value, cards, count + 1, after, author), cancellationToken);
         return Results.Ok(new DeckPlazaPageDto(rows.Take(count).Select(row => row.Summary).ToArray(),
             rows.Count > count ? rows[count - 1].Cursor.Encode(order.Value) : null));
     }

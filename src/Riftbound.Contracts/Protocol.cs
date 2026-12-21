@@ -317,7 +317,14 @@ public sealed record PlayerProfileDto(
     int Rating,
     string Tier,
     int? Rank,
-    PlayerSeasonDto Season);
+    PlayerSeasonDto Season,
+    PlayerStreakDto? Streak,
+    IReadOnlyList<PlayerModeStatsDto> Modes,
+    IReadOnlyList<PlayerRatingPointDto> RatingHistory);
+
+public sealed record PlayerStreakDto(bool Won, int Count);
+public sealed record PlayerModeStatsDto(string Mode, int Matches, int Wins);
+public sealed record PlayerRatingPointDto(DateTimeOffset AtUtc, int Rating);
 
 public sealed record PlayerMatchDto(
     string RoomId,
