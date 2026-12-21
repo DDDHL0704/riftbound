@@ -242,6 +242,8 @@ public sealed record MatchmakingStatusDto(
     string? Message = null,
     int? MatchesRemaining = null);
 
+public sealed record RoomPreviewDto(string RoomId, string RoomType, int OpenSeats);
+
 public sealed record PublicMatchDto(
     string RoomId,
     string HostPlayerId,
