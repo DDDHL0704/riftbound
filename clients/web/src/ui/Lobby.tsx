@@ -32,6 +32,7 @@ import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
 import { bestOfText, hallRooms, matchRooms, modeLine, pulseOf, sortRooms, useLobbyFeed } from "./lobby/hall";
 import { LoadFailed, QueuePulse, RoomWall, WaitingRow } from "./lobby/RoomWall";
 import { Activity } from "./lobby/Activity";
+import { useTabAlert } from "./lobby/tabAlert";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
@@ -92,6 +93,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [version, setVersion] = useState(0);
   const records = useLobbyRecords(state.server, state.handle, version);
   useLadderPulse(state, () => setVersion((v) => v + 1));
+  useTabAlert(state);
   const [viewing, setViewing] = useState<string | null>(null);
   // The friend whose conversation the social column shows instead of the lobby chat.
   const [talking, setTalking] = useState<string | null>(null);
@@ -1097,7 +1099,7 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
       </header>
 
       {series?.phase === "choosing_play_order" ? (
-        <PlayOrder series={series} meId={state.handle} prompt={prompt} pending={state.pending} drawn={false} />
+        <PlayOrder series={series} meId={state.handle} prompt={prompt} pending={state.pending} drawn={false} summaries={snapshot?.gameSummaries} />
       ) : choosingField ? (
         <section className="setup__body">
           <SeriesBattlefield
