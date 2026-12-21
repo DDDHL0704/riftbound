@@ -63,7 +63,10 @@ type PingReceipt = { accepted: boolean; pingId?: string | null; errorCode?: stri
 
 export type EventBatch = { seq: number; events: GameEvent[] };
 
-/** A signed-in player and where they are (#1083): LOBBY can be invited; MATCHMAKING and IN_MATCH are busy. */
+/**
+ * A signed-in player and where they are (#1083): LOBBY can be invited; WAITING sits alone in an open constructed or
+ * sealed room (#1230); MATCHMAKING and IN_MATCH, which counts a seated room still setting up, are busy.
+ */
 export type OnlinePlayer = { handle: string; status: string; avatarCardNo?: string | null; tier: string; rating: number };
 /** A line of the lobby's shared chat. */
 export type LobbyChatLine = { messageId: string; playerId: string; text: string; sentAtUtc: string };
@@ -73,7 +76,7 @@ export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number };
 /** The invitation this tab sent and is waiting on. */
 export type OutgoingInvite = { inviteId: string; to: string; deadline: number };
-/** A friend (#1091): where they are now (LOBBY, MATCHMAKING, IN_MATCH or OFFLINE) and how many of their messages are unread. */
+/** A friend (#1091): where they are now (as an online player's status, or OFFLINE) and how many of their messages are unread. */
 export type Friend = { handle: string; status: string; avatarCardNo?: string | null; tier: string; rating: number; unread: number };
 /** Who asked this player to be friends, and whom this player asked; neither has answered yet. */
 export type FriendRequests = { incoming: string[]; outgoing: string[] };
