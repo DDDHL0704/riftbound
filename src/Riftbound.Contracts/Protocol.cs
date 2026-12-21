@@ -128,6 +128,7 @@ public static class ErrorCodes
     public const string PhaseNotAllowed = "PHASE_NOT_ALLOWED";
     public const string InsufficientCost = "INSUFFICIENT_COST";
     public const string InvalidTarget = "INVALID_TARGET";
+    public const string DisplayNameTaken = "DISPLAY_NAME_TAKEN";
     public const string InvalidPayload = "INVALID_PAYLOAD";
     public const string ChatRateLimited = "CHAT_RATE_LIMITED";
     public const string AccountRequired = "ACCOUNT_REQUIRED";
@@ -310,8 +311,12 @@ public sealed record RatingChangeDto(
 
 public sealed record PlayerSeasonDto(string Id, int Wins, int Losses, double WinRate);
 
+public sealed record PlayerNameDto(string Handle, string DisplayName);
+public sealed record SetDisplayNameDto(string? DisplayName);
+
 public sealed record PlayerProfileDto(
     string Handle,
+    string DisplayName,
     int TotalMatches,
     int Wins,
     int Losses,
