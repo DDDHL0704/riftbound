@@ -28,6 +28,7 @@ public sealed partial class MatchSession
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "rewind replay position differs from stored room position");
         if (replayed.rewindFrame is { } frame)
             rewindFrame = frame with { State = state };
+        stopSeats = replayed.stopSeats;
         foreach (var view in recovery.PlayerViews.Values)
         {
             if (!view.Snapshot.RewindAllowed || view.Snapshot.RewindRequest != rewindFrame?.Request
@@ -200,6 +201,9 @@ public sealed partial class MatchSession
                 promptFreshnessCache = new PromptFreshnessCache(result.State, next, result.Prompts);
         }
         lastEventSequence = completedSequence;
+        // Attach private preferences only to outgoing prompts, never to rule projections in the journal.
+        if (!stopSeats.IsEmpty)
+            stored = stored with { Prompts = stored.Prompts.ToDictionary(p => p.Key, p => WithWindowPreference(p.Value)) };
         stored = stored with { EventMessages = eventMessages };
         return next is null ? stored : stored with
         {

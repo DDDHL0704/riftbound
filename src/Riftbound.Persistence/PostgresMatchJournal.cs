@@ -23,7 +23,11 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        await RecordInTransactionAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
+        // A setting shares the existing game tick. Never overwrite that tick's checkpoint or views.
+        if (entry.CommandType == CommandTypes.SetStopAtEveryWindow)
+            await InsertCommandAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
+        else
+            await RecordInTransactionAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
         if (entry.Accepted && (MatchResultRecords.IsRankedFinish(entry.AuthoritativeState, entry.Events)
             || MatchResultRecords.IsQuickFinish(entry.AuthoritativeState, entry.Events)
             || MatchResultRecords.IsTournamentFinish(entry.AuthoritativeState, entry.Events)))

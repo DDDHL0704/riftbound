@@ -11551,8 +11551,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         timingContext: TimingStates.NeutralOpen)]
                     : state.StackItems
             };
-            var responseActions = ActionPromptBuilder.StackPriorityActions(responseState, priorityPlayerId);
-            if (responseActions.Any(action => !string.Equals(action, CommandTypes.PassPriority, StringComparison.Ordinal)))
+            // Only the first priority holder can opt out of the shortcut. Use the ordinary
+            // window so neither its events nor the next handoff disclose their choices.
+            if (intent.StopAtEveryWindowSeats?.Contains(state.Seats[priorityPlayerId]) == true
+                || ActionPromptBuilder.StackPriorityActions(responseState, priorityPlayerId)
+                    .Any(action => !string.Equals(action, CommandTypes.PassPriority, StringComparison.Ordinal)))
             {
                 var responseEvents = new List<GameEvent>
                 {

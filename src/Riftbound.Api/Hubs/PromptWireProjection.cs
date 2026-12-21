@@ -25,6 +25,9 @@ internal static class PromptWireProjection
                 return;
             foreach (var property in info.Properties.Where(property => diagnosticProperties.Contains(property.Name)))
                 property.ShouldSerialize = (_, _) => false;
+            // A reconnecting player needs an explicit off value even at the same tick.
+            var stop = naming?.ConvertName(nameof(ActionPromptDto.StopAtEveryWindow)) ?? nameof(ActionPromptDto.StopAtEveryWindow);
+            info.Properties.Single(property => property.Name == stop).ShouldSerialize = (_, _) => true;
         });
     }
 }

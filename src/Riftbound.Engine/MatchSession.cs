@@ -6211,6 +6211,14 @@ public sealed partial class MatchSession : IMatchSession
         IReadOnlyDictionary<string, ActionPromptDto>? restoredPrompts = null;
         foreach (var command in restoredCommands)
         {
+            if (command.Accepted && command.CommandType == CommandTypes.SetStopAtEveryWindow)
+            {
+                var setting = command.RawCommand is { } raw
+                    ? GameCommandJsonMapper.Map(raw) : command.TypedCommand?.Restore();
+                if (setting is not SetStopAtEveryWindowCommand stop)
+                    throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "invalid stop-at-every-window setting");
+                SetWindowPreference(command.PlayerId, stop.Enabled);
+            }
             GameEvent[] events = [];
             if (command.Accepted && restoredState.SessionOptions?.Mode is MatchModes.Ranked or MatchModes.Tournament
                 && command.TypedCommand is { } input && input.TryGameLoss(out var decision)
@@ -6365,7 +6373,7 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, string.Join("; ", verification.Errors));
         }
 
-        var lastAccepted = recovery.Commands.LastOrDefault(command => command.Accepted);
+        var lastAccepted = recovery.Commands.LastOrDefault(command => command.Accepted && command.CommandType != CommandTypes.SetStopAtEveryWindow);
         var restored = new MatchSession(
             state,
             recovery.LastEventSequence,
@@ -6386,7 +6394,7 @@ public sealed partial class MatchSession : IMatchSession
         {
             foreach (var command in recovery.Commands.Reverse())
             {
-                if (!command.Accepted) continue;
+                if (!command.Accepted || command.CommandType == CommandTypes.SetStopAtEveryWindow) continue;
                 if (command.Clock is not { MatchRunning: true } clock) break;
                 restored.gameStartedAt = clock.AsOfUtc;
             }
@@ -6562,7 +6570,7 @@ public sealed partial class MatchSession : IMatchSession
         try
         {
             if (removed || !state.Seats.ContainsKey(NormalizePlayerId(playerId))) return null;
-            return (lastEventSequence, PromptFor(playerId));
+            return (lastEventSequence, PromptFor(playerId) with { StopAtEveryWindow = false });
         }
         finally { serialGate.Release(); }
     }
@@ -6572,7 +6580,8 @@ public sealed partial class MatchSession : IMatchSession
         var normalizedPlayerId = NormalizePlayerId(playerId);
         RequirePlayer(normalizedPlayerId);
         var frame = Volatile.Read(ref rewindFrame);
-        return ProjectRewindPrompt(ResolutionResult.BuildPrompts(frame?.State ?? state)[normalizedPlayerId], frame);
+        var prompt = ProjectRewindPrompt(ResolutionResult.BuildPrompts(frame?.State ?? state)[normalizedPlayerId], frame);
+        return WithWindowPreference(prompt);
     }
 
     public async ValueTask<PlayCostQuoteDto> PreviewPlayCardAsync(
@@ -7067,7 +7076,7 @@ public sealed partial class MatchSession : IMatchSession
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            BeginClockCommand();
+            if (command.CmdType != CommandTypes.SetStopAtEveryWindow) BeginClockCommand();
             if (command.CmdType == TournamentGameLossDecision.CommandType)
                 return Rejected(state, "单局判负只能由服务端可信裁定入口执行。", ErrorCodes.UnsupportedCommand);
             if (intentCache.TryGetValue(cacheKey, out var cached))
@@ -7084,7 +7093,7 @@ public sealed partial class MatchSession : IMatchSession
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
                 var renamed = CacheContainsRenamedPlayer(cached.Result);
-                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand || renamed
+                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand || renamed
                     ? cached.Result with
                     {
                         IsDuplicate = true,
@@ -7122,6 +7131,15 @@ public sealed partial class MatchSession : IMatchSession
 
             ResolutionResult result;
             RewindRequestDto? nextRequest = null;
+            if (command is SetStopAtEveryWindowCommand setting)
+            {
+                if (state.Status == MatchStatuses.Finished)
+                    return Rejected(state, "对局已经结束，不能修改设置。", ErrorCodes.MatchFinished);
+                result = await RecordWindowPreferenceAsync(normalizedPlayerId, normalizedIntentId, setting, rawCommand,
+                    typedInput, cancellationToken).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution(command.CmdType, rawCommandHash, result);
+                return result;
+            }
             if (command is RewindCommand rewindCommand)
             {
                 result = TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var staleRewind)
@@ -7171,6 +7189,8 @@ public sealed partial class MatchSession : IMatchSession
             else
             {
                 var intent = new PlayerIntent(normalizedIntentId, normalizedPlayerId, command.CmdType);
+                if (command is DeclareBattleCommand && !stopSeats.IsEmpty)
+                    intent = intent with { StopAtEveryWindowSeats = stopSeats.Order(StringComparer.Ordinal).ToArray() };
                 result = await ruleEngine.ResolveAsync(state, intent, command, cancellationToken)
                     .ConfigureAwait(false);
                 result = CompleteSeriesGame(result);
@@ -7183,7 +7203,7 @@ public sealed partial class MatchSession : IMatchSession
         }
         finally
         {
-            EndClockCommand();
+            if (command.CmdType != CommandTypes.SetStopAtEveryWindow) EndClockCommand();
             serialGate.Release();
         }
     }
