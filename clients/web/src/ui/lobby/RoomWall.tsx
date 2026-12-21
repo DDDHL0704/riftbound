@@ -18,17 +18,34 @@ function useMinute() {
   }, []);
 }
 
+/** A list the lobby could not read, and a button that reads it again. */
+export function LoadFailed({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <span className="loadfail">
+      <span className="warn">{text}</span>
+      <button className="btn btn--small" onClick={onRetry}>
+        重试
+      </button>
+    </span>
+  );
+}
+
 export function RoomWall({
   rooms,
   canJoin,
   onJoin,
   onCreate,
+  failed,
+  onRetry,
 }: {
   rooms: HallRoom[];
   /** The player can take a seat now (a deck is ready, no search runs). */
   canJoin: boolean;
   onJoin: (id: string) => void;
   onCreate: () => void;
+  /** The last read of the public rooms failed: the wall says so instead of claiming nobody opened one. */
+  failed: boolean;
+  onRetry: () => void;
 }) {
   useMinute();
   const [show, setShow] = useState<"all" | "open">("all");
@@ -82,6 +99,11 @@ export function RoomWall({
           )}
         </div>
       )}
+      {failed && (
+        <div className="wall__empty">
+          <LoadFailed text="房间列表没有读到。" onRetry={onRetry} />
+        </div>
+      )}
       {shown.length ? (
         <ul className="wall__grid">
           {shown.map((r) => (
@@ -90,7 +112,7 @@ export function RoomWall({
             </li>
           ))}
         </ul>
-      ) : (
+      ) : failed ? null : (
         <div className="wall__empty">
           <span>{rooms.length ? "没有符合条件的房间" : "还没有人开房间"}</span>
           {!rooms.length && (
