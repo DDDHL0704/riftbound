@@ -85,137 +85,110 @@
   color: var(--text);
 }
 
-/* ---------- mode cards ---------- */
+/* ---------- the ways to play: one row of short tabs, each with a sliver of its art and how busy it is ---------- */
 
-.modes {
-  display: grid;
-  grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
-  gap: 16px;
+.modebar {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Room for the focus ring, which the scrolling row would otherwise cut off. */
+  margin: -4px;
+  padding: 4px;
 }
-.mode {
-  position: relative;
-  /* Taller as the lobby widens, so wide screens get portrait cards rather than short wide strips. */
-  height: clamp(230px, min(40vh, 26vw), 420px);
-  padding: 0;
-  border: 1px solid rgba(237, 230, 214, 0.14);
-  border-radius: 16px;
-  /* clip, not hidden: the zoomed art overflows, and a hidden box would scroll it when the card takes focus. */
-  overflow: clip;
-  background: var(--felt);
-  color: var(--text);
+.modebar::-webkit-scrollbar {
+  display: none;
+}
+.modebar__item {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  padding: 0 16px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(30, 24, 48, 0.72);
+  color: var(--muted);
   font: inherit;
-  text-align: left;
+  font-size: 15px;
+  white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.42);
   transition:
-    transform 0.35s var(--ease-out),
-    box-shadow 0.35s,
-    border-color 0.35s;
-  animation: mode-in 0.7s var(--ease-out) backwards;
-  animation-delay: calc(var(--i) * 80ms);
+    color 0.2s,
+    border-color 0.2s,
+    background-color 0.2s;
 }
-@keyframes mode-in {
-  from {
-    opacity: 0;
-    transform: translateY(28px);
-  }
+.modebar__item:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--line-strong);
 }
-.mode__art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 0%;
-  /* Only the illustration above the print's name banner shows; the zoom point comes with each mode. */
-  transform: scale(1.7);
-  transform-origin: var(--origin, 55% 18%);
-  filter: saturate(0.55) brightness(0.6);
-  transition:
-    filter 0.35s,
-    transform 0.6s var(--ease-out);
+.modebar__item[aria-selected="true"] {
+  color: var(--text);
+  border-color: rgba(255, 210, 122, 0.65);
+  background: linear-gradient(180deg, rgba(240, 181, 74, 0.2), rgba(240, 181, 74, 0.07));
 }
-.mode::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, transparent 38%, rgba(21, 17, 31, 0.7) 64%, rgba(21, 17, 31, 0.97));
-  pointer-events: none;
-}
-.mode__name {
-  position: absolute;
-  z-index: 1;
-  left: 22px;
-  right: 22px;
-  bottom: 20px;
-  font-family: var(--font-display);
-  font-weight: 900;
-  font-size: clamp(20px, 2vw, 26px);
-  letter-spacing: 0.12em;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
-}
-.mode__name::after {
-  content: "";
-  display: block;
-  width: 0;
-  height: 2px;
-  margin-top: 10px;
-  border-radius: 1px;
-  background: linear-gradient(90deg, var(--brass-hi), transparent);
-  transition: width 0.4s var(--ease-out);
-}
-.mode:hover:not(:disabled) .mode__art {
-  filter: saturate(0.8) brightness(0.78);
-}
-.mode[aria-selected="true"] {
-  border-color: rgba(255, 210, 122, 0.7);
-  transform: translateY(-6px);
-  box-shadow:
-    0 28px 50px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(255, 210, 122, 0.3),
-    0 0 40px rgba(240, 181, 74, 0.2);
-}
-.mode[aria-selected="true"] .mode__art {
-  filter: none;
-  transform: scale(1.76);
-}
-.mode[aria-selected="true"] .mode__name::after {
-  width: 64px;
-}
-.mode:disabled {
+.modebar__item:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
-.mode:focus-visible {
+.modebar__item:focus-visible {
   outline: 2px solid var(--glacier);
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+.modebar__art {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: var(--origin, 55% 18%);
+  filter: saturate(0.6) brightness(0.75);
+}
+.modebar__item[aria-selected="true"] .modebar__art {
+  filter: none;
+}
+.modebar__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #8fe3b0;
+}
+.modebar__live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #5be49b;
+  box-shadow: 0 0 8px rgba(91, 228, 155, 0.7);
 }
 
-/* ---------- tray: the open mode's options, primary action always at the right ---------- */
+/* ---------- tray: the open way to play, its art faded in from the right, the main action at the right ---------- */
 
 .tray {
   position: relative;
-  margin-top: 6px;
   padding: 20px 24px;
   border: 1px solid rgba(240, 181, 74, 0.24);
   border-radius: 16px;
+  /* clip, not hidden: the art overflows, and a hidden box could be scrolled by a focused control. */
+  overflow: clip;
   background: linear-gradient(180deg, rgb(41, 32, 64), rgb(31, 25, 49));
   box-shadow: 0 24px 50px rgba(0, 0, 0, 0.35);
 }
-/* A notch under the open card. Cards and tray share one width and a 16px gap, so card i is centred at
-   (width + 16px) / n * (i + 0.5) - 8px. */
-.tray::before {
-  content: "";
+.tray__art {
   position: absolute;
-  top: -8px;
-  left: calc((100% + 16px) / var(--n) * (var(--sel) + 0.5) - 8px - 7px);
-  width: 14px;
-  height: 14px;
-  border-left: 1px solid rgba(240, 181, 74, 0.24);
-  border-top: 1px solid rgba(240, 181, 74, 0.24);
-  background: rgb(41, 32, 64);
-  transform: rotate(45deg);
-  transition: left 0.4s var(--ease-out);
+  top: 0;
+  right: 0;
+  width: min(58%, 560px);
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--origin, 55% 18%);
+  opacity: 0.32;
+  mask-image: linear-gradient(90deg, transparent, #000 70%);
+  pointer-events: none;
+}
+.tray > :not(.tray__art) {
+  position: relative;
 }
 .tray__panel {
   display: flex;
@@ -427,20 +400,6 @@
   .gate--lobby {
     padding: 24px 14px 48px;
   }
-  .modes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-  .mode {
-    height: 150px;
-  }
-  /* A short wide card shows little of the print, so it zooms further past the frame. */
-  .mode__art {
-    transform: scale(2);
-  }
-  .mode[aria-selected="true"] .mode__art {
-    transform: scale(2.06);
-  }
   .seg {
     display: flex;
     width: 100%;
@@ -449,18 +408,12 @@
     flex: 1;
     padding: 0 8px;
   }
-  .mode__name {
-    left: 16px;
-    bottom: 14px;
-  }
-  .mode__name::after {
-    margin-top: 6px;
-  }
   .tray {
     padding: 16px;
   }
-  .tray::before {
-    display: none;
+  .tray__art {
+    width: 100%;
+    opacity: 0.18;
   }
   .tray__go {
     flex: 1 1 100%;
@@ -469,7 +422,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mode,
   .lobby__glow {
     animation: none;
   }

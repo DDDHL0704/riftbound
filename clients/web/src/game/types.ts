@@ -360,6 +360,8 @@ export type Prompt = {
   view?: PromptView;
   /** Rewind actions, offered in any window alongside (not inside) the rule candidates. */
   rewindCandidates?: RewindCandidate[];
+  /** 手动让过 (#1237): every window stops for this player, even with only a pass to make. Only the player's own. */
+  stopAtEveryWindow?: boolean;
 };
 
 export type GameEvent = {

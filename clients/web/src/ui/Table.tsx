@@ -35,6 +35,7 @@ import {
   touchPointer,
   useAutoPass,
   useAutoPassPreference,
+  useStopAtEveryWindow,
   useCardNameHover,
   useEndTurnCheck,
   useEndTurnCheckPreference,
@@ -125,7 +126,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const gameNumber = snapshot.series?.gameNumber;
   const matchDeck = useMemo(() => loadMatchDeck(state.roomId, meId, gameNumber), [state.roomId, meId, gameNumber, deckOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [runeSel, setRuneSel] = useState<string[]>([]);
-  const autoPass = useAutoPassPreference();
+  // The page passes for the player only while 自动让过 is on in the settings and 手动让过 is off for this match.
+  const autoPassPreferred = useAutoPassPreference();
+  const stopEveryWindow = useStopAtEveryWindow(prompt);
+  const autoPass = autoPassPreferred && !stopEveryWindow;
   const endTurnCheck = useEndTurnCheckPreference();
   const recent = useOpponentArrivals(snapshot, meId);
 
