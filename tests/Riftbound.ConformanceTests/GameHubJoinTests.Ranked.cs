@@ -219,7 +219,7 @@ public sealed partial class GameHubJoinTests
         var ladder = await PlayerProfileEndpoints.GetLadderAsync(1, "Bob", store, clock, default);
         Assert.Equal("alice", Assert.Single(ladder.Entries).PlayerId);
         Assert.Equal(2, ladder.Me!.Rank);
-        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("Alice", store, store, clock, default);
+        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("Alice", store, store, clock, new InMemoryPlayerIdentityStore(), default);
         Assert.Equal((1016, 1, 1, 0), (profile.Rating, profile.Rank!.Value, profile.Season.Wins, profile.Season.Losses));
         var history = Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default),
             entry => entry.RoomId == "LADDER");

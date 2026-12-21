@@ -302,10 +302,7 @@ app.MapGet("/matches", async (IPublicMatchDirectory publicMatches, CancellationT
 
 app.MapDevelopmentMatchEndpoints();
 
-app.MapGet("/players/{handle}", PlayerProfileEndpoints.GetPlayerProfileAsync);
-app.MapGet("/players/{handle}/matches", PlayerProfileEndpoints.GetPlayerMatchesAsync);
-app.MapGet("/players/{handle}/legends", PlayerProfileEndpoints.GetPlayerLegendsAsync);
-app.MapPut("/players/{handle}/avatar", PlayerProfileEndpoints.SetPlayerAvatarAsync);
+app.MapPlayerProfileEndpoints();
 app.MapGet("/lobby/summary", HomeEndpoints.GetSummaryAsync);
 app.MapGet("/lobby/stats", (LobbyActivity lobby, CancellationToken ct) => lobby.GetStatsAsync(ct));
 app.MapGet("/lobby/matches", (LobbyActivity lobby, CancellationToken ct) => lobby.GetMatchesAsync(ct));

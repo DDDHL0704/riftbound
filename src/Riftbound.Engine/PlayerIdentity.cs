@@ -35,6 +35,8 @@ public interface IPlayerIdentityStore
 
     ValueTask<bool> VerifyAsync(string normalizedHandle, string keyHash, CancellationToken cancellationToken);
     ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken);
+    ValueTask<IReadOnlyDictionary<string, string>> GetDisplayNamesAsync(string[] handles, CancellationToken cancellationToken);
+    ValueTask<PlayerIdentityStatus> SetDisplayNameAsync(string handle, string keyHash, string displayName, CancellationToken cancellationToken);
     ValueTask<PlayerIdentityStatus> ResetKeyAsync(string handle, string keyHash, CancellationToken cancellationToken);
     ValueTask<PlayerIdentityStatus> ChangeKeyAsync(string handle, string oldHash, string newHash, CancellationToken cancellationToken);
     ValueTask<PlayerIdentityStatus> RenameAsync(string handle, string newHandle, CancellationToken cancellationToken);
@@ -65,8 +67,9 @@ public sealed record PlayerIdentityResult(bool Authenticated, PlayerIdentityStat
 public sealed class InMemoryPlayerIdentityStore(TimeProvider? timeProvider = null) : IPlayerIdentityStore
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
-    private sealed record Entry(string KeyHash, bool IsRegistered, PlayerIdentityRecord Account);
+    private sealed record Entry(string KeyHash, bool IsRegistered, PlayerIdentityRecord Account, string? DisplayName = null);
     private readonly Dictionary<string, Entry> entries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> displayNameOwners = new(StringComparer.Ordinal);
     private readonly object gate = new();
 
     public ValueTask<PlayerIdentityStatus> ClaimOrVerifyAsync(string handle, string keyHash, CancellationToken cancellationToken)
@@ -104,6 +107,40 @@ public sealed class InMemoryPlayerIdentityStore(TimeProvider? timeProvider = nul
         lock (gate) return ValueTask.FromResult(entries.GetValueOrDefault(handle)?.IsRegistered == true);
     }
 
+    public ValueTask<IReadOnlyDictionary<string, string>> GetDisplayNamesAsync(string[] handles, CancellationToken cancellationToken)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        lock (gate)
+            foreach (var handle in handles)
+                if (entries.GetValueOrDefault(handle)?.DisplayName is { } name)
+                    names[handle] = name;
+        return ValueTask.FromResult<IReadOnlyDictionary<string, string>>(names);
+    }
+
+    public ValueTask<PlayerIdentityStatus> SetDisplayNameAsync(string handle, string keyHash, string displayName,
+        CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            if (CheckKey(handle, keyHash) != PlayerIdentityStatus.Verified || !entries[handle].IsRegistered)
+                return ValueTask.FromResult(PlayerIdentityStatus.WrongKey);
+            var key = PlayerIdentityService.NormalizeHandle(displayName);
+            if (NameTaken(key, handle))
+                return ValueTask.FromResult(PlayerIdentityStatus.HandleClaimed);
+
+            var entry = entries[handle];
+            if (entry.DisplayName is { } previous)
+                displayNameOwners.Remove(PlayerIdentityService.NormalizeHandle(previous));
+            displayNameOwners[key] = handle;
+            entries[handle] = entry with { DisplayName = displayName };
+            return ValueTask.FromResult(PlayerIdentityStatus.Verified);
+        }
+    }
+
+    private bool NameTaken(string key, string owner) =>
+        (key != owner && entries.ContainsKey(key))
+        || (displayNameOwners.TryGetValue(key, out var other) && other != owner);
+
     public ValueTask<PlayerIdentityStatus> ResetKeyAsync(string handle, string keyHash, CancellationToken cancellationToken)
     {
         lock (gate)
@@ -133,8 +170,10 @@ public sealed class InMemoryPlayerIdentityStore(TimeProvider? timeProvider = nul
                 return ValueTask.FromResult(PlayerIdentityStatus.UnknownHandle);
             if (handle == newHandle)
                 return ValueTask.FromResult(PlayerIdentityStatus.Verified);
-            if (entries.ContainsKey(newHandle))
+            if (NameTaken(newHandle, handle))
                 return ValueTask.FromResult(PlayerIdentityStatus.HandleClaimed);
+            if (entry.DisplayName is { } name)
+                displayNameOwners[PlayerIdentityService.NormalizeHandle(name)] = newHandle;
             entries.Remove(handle);
             entries.Add(newHandle, entry with { Account = entry.Account with { Handle = newHandle } });
             return ValueTask.FromResult(PlayerIdentityStatus.Verified);
@@ -177,7 +216,7 @@ public sealed class InMemoryPlayerIdentityStore(TimeProvider? timeProvider = nul
     }
 
     private bool TryRegister(string handle, string keyHash, bool isRegistered) =>
-        entries.TryAdd(handle, new Entry(keyHash, isRegistered, new PlayerIdentityRecord(handle, DateTimeOffset.UtcNow, false, null, handle)));
+        !displayNameOwners.ContainsKey(handle) && entries.TryAdd(handle, new Entry(keyHash, isRegistered, new PlayerIdentityRecord(handle, DateTimeOffset.UtcNow, false, null, handle)));
 
     private PlayerIdentityStatus CheckKey(string handle, string keyHash)
     {
