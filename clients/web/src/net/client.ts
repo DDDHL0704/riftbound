@@ -1134,6 +1134,20 @@ export class GameClient {
     return Boolean(response?.ok);
   }
 
+  /** Sets this account's nickname (#1259); the server trims it. Answers the saved name, or why it was refused. */
+  async setDisplayName(displayName: string): Promise<{ displayName: string } | { error: string }> {
+    const response = await fetch(`${this.state.server.replace(/\/$/, "")}/players/${encodeURIComponent(this.state.handle)}/display-name`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.key}` },
+      body: JSON.stringify({ displayName }),
+    }).catch(() => null);
+    if (response?.ok) return { displayName: ((await response.json()) as { displayName: string }).displayName };
+    if (response?.status === 401) return { error: "登录已失效，请重新登录后再改。" };
+    if (response?.status === 409) return { error: "这个名字已被占用。" };
+    if (response?.status === 400) return { error: "昵称要 1～16 个字，不能换行。" };
+    return { error: "昵称没有改成，请稍后再试。" };
+  }
+
   /** Reads this account's privacy settings (#1260) into the shared copy; false when they could not be read. */
   async readPrivacy() {
     const handle = this.state.handle;

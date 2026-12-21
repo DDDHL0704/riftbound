@@ -119,6 +119,9 @@ public static class ErrorCodes
     public const string AuthenticationRequired = "AUTHENTICATION_REQUIRED";
     public const string IdentityMismatch = "IDENTITY_MISMATCH";
     public const string RoomFull = "ROOM_FULL";
+    public const string RoomPasswordRequired = "ROOM_PASSWORD_REQUIRED";
+    public const string RoomPasswordInvalid = "ROOM_PASSWORD_INVALID";
+    public const string RoomPasswordRateLimited = "ROOM_PASSWORD_RATE_LIMITED";
     public const string InvalidReconnectToken = "INVALID_RECONNECT_TOKEN";
     public const string ClientIntentIdRequired = "CLIENT_INTENT_ID_REQUIRED";
     public const string ClientIntentConflict = "CLIENT_INTENT_CONFLICT";
@@ -264,6 +267,7 @@ public sealed record MatchmakingStatusDto(
 
 public sealed record RoomPreviewDto(string RoomId, string RoomType, int OpenSeats)
 {
+    public bool HasPassword { get; init; }
     public bool AllowSpectators { get; init; } = true;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DraftPackCount { get; init; }
@@ -286,6 +290,7 @@ public sealed record PublicMatchDto(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mode { get; init; }
+    public bool HasPassword { get; init; }
     public bool AllowSpectators { get; init; } = true;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DraftPackCount { get; init; }

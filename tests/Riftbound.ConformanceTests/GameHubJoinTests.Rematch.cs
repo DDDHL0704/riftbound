@@ -182,7 +182,10 @@ public sealed partial class GameHubJoinTests
         var id = created.Match.RoomId;
         Assert.Equal(settings.AllowSpectators, created.Match.AllowSpectators);
         Assert.Equal(settings.AllowSpectators, (await bob.PreviewRoom(id))!.AllowSpectators);
-        await bob.JoinRoom(id, "bob");
+        if (settings.ReadPassword() is { } password)
+            await bob.JoinRoomWithOptions(id, "bob", new() { Password = password });
+        else
+            await bob.JoinRoom(id, "bob");
         var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
         var isSealed = settings.Format == MatchFormats.Sealed;
         var series = settings.BestOf == 3;

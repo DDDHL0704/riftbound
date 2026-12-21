@@ -446,6 +446,9 @@ internal static class SealedSeriesNetworkAcceptance
             var peers = input?.Peers ?? new[] { "a", "b" }.Select(seat =>
                 new Peer("sealed-" + seat + suffix[..12], "sealed-key-" + seat + suffix, "", default, default)).ToArray();
             var room = input?.Room ?? "";
+            // Use the lock for the mixed set. Existing seats reconnect without saving the password to disk.
+            var locked = caseName == "MIXED";
+            var password = locked && mode == "prepare" ? Guid.NewGuid().ToString("N") : null;
             var clients = new Dictionary<string, HubConnection>(StringComparer.Ordinal);
             var messages = new Dictionary<string, Channel<WsServerMessage>>(StringComparer.Ordinal);
             var views = new Dictionary<string, (JsonElement Snapshot, JsonElement Prompt)>(StringComparer.Ordinal);
@@ -468,21 +471,26 @@ internal static class SealedSeriesNetworkAcceptance
                     var auth = await client.InvokeAsync<AuthResultDto>("Authenticate", peer.Actor, peer.Key, ct);
                     Check(auth.Authenticated && auth.Handle == peer.Actor, "Sealed wire authentication failed.");
                     if (mode != "prepare")
+                    {
+                        var preview = await client.InvokeAsync<RoomPreviewDto?>("PreviewRoom", room, ct);
+                        Check(preview?.HasPassword == locked, "Cold preview lost the sealed room lock setting.");
                         await client.InvokeAsync("Reconnect", room, peer.Actor, peer.Token, ct);
+                    }
                     else if (peer == peers[0])
                     {
                         var created = await client.InvokeAsync<CreatePublicMatchResultDto?>("CreatePublicMatchWithOptions",
-                            peer.Actor, new CreatePublicMatchOptionsDto("sealed", setCode, bestOf, packs), ct);
+                            peer.Actor, new { format = "sealed", setCode, bestOf, packs, access = locked ? "password" : "public", password }, ct);
                         Check(created is not null && created.Match.Format == "sealed" && created.Match.SetCode == setCode
-                            && created.Match.BestOf == bestOf
+                            && created.Match.BestOf == bestOf && created.Match.HasPassword == locked
                             && (created.Match.SealedPacks ?? []).SequenceEqual(packs ?? []),
                             "Wire room creation lost its explicit format, set, composition or bestOf.");
                         room = created!.Match.RoomId;
                         var directory = await http.GetFromJsonAsync<PublicMatchDto[]>("/matches", ct);
                         Check(directory!.Any(m => m.RoomId == room && m.Format == "sealed" && m.SetCode == setCode
-                            && m.BestOf == bestOf && (m.SealedPacks ?? []).SequenceEqual(packs ?? [])),
+                            && m.BestOf == bestOf && m.HasPassword == locked && (m.SealedPacks ?? []).SequenceEqual(packs ?? [])),
                             "The public HTTP room directory lost the sealed options.");
                     }
+                    else if (locked) await client.InvokeAsync("JoinRoomWithOptions", room, peer.Actor, new { password }, ct);
                     else await client.InvokeAsync("JoinRoom", room, peer.Actor, (string?)null, ct);
                     while (true)
                     {
