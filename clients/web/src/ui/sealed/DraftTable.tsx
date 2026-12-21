@@ -6,6 +6,7 @@ import { cardInfo, cardName, COLOR_HEX, useCards } from "../../game/cards";
 import { cue } from "../../game/sound";
 import type { DraftCard, Prompt, SealedSet, Snapshot } from "../../game/types";
 import { CardZoom, HoverPreview } from "../Card";
+import { Name, useDisplayName } from "../Name";
 import { RoomCode } from "../RoomCode";
 import { Seg } from "../Pickers";
 import { byCost, DOMAIN_NAME, DOMAIN_ORDER, DOMAINS, domainOf } from "./model";
@@ -25,6 +26,7 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
   const draft = snapshot.draft!;
   const me = snapshot.players[state.handle];
   const opponent = Object.values(snapshot.players).find((p) => p.id !== state.handle);
+  const oppName = useDisplayName(opponent?.id) || "对手";
   const mySeat = me?.seat ?? "";
   const theirSeat = opponent?.seat ?? "";
   const total = draft.picksPerPlayer * 2;
@@ -94,7 +96,7 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
   }, [draft.cards, owners, shown]);
   const left = draft.cards.length - draft.picks.length;
   const blocked = mine && draft.blockedPickReason && legal.size < left;
-  const name = (seat: string) => (seat === mySeat ? "你" : (opponent?.name ?? "对手"));
+  const name = (seat: string) => (seat === mySeat ? "你" : oppName);
   const selected = picked ? draft.cards.find((c) => c.copyId === picked) : undefined;
   const selectedOwner = selected ? owners.get(selected.copyId) : undefined;
 
@@ -141,12 +143,12 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
     );
   };
 
-  const seatChip = (seat: string, who: string | undefined, self: boolean) => {
+  const seatChip = (seat: string, handle: string | undefined, self: boolean) => {
     const cards = draft.picks.filter((p) => p.seat === seat);
     const active = draft.activeSeat === seat;
     return (
       <div className={`draft__seat${self ? " draft__seat--self" : ""}${active ? " is-active" : ""}`}>
-        <span className="draft__seat-name">{self ? (who ?? state.handle) : (who ?? "对手")}</span>
+        {handle ? <Name handle={handle} className="draft__seat-name" /> : <span className="draft__seat-name">对手</span>}
         <span className="draft__seat-count">
           <b>{cards.length}</b>/{draft.picksPerPlayer}
         </span>
@@ -165,13 +167,13 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
           <RoomCode code={state.roomId} className="setup__code" />
         </div>
         <div className="draft__turn">
-          {seatChip(mySeat, me?.name, true)}
+          {seatChip(mySeat, state.handle, true)}
           <div className="draft__clock" aria-live="polite">
             <b>{draft.pickNumber}</b>
             <span>/ {total}</span>
-            <strong className={mine ? "is-mine" : ""}>{mine ? (run > 1 ? `轮到你 · 连选 ${run} 张` : "轮到你") : `等待 ${opponent?.name ?? "对手"} 选牌`}</strong>
+            <strong className={mine ? "is-mine" : ""}>{mine ? (run > 1 ? `轮到你 · 连选 ${run} 张` : "轮到你") : `等待 ${oppName} 选牌`}</strong>
           </div>
-          {seatChip(theirSeat, opponent?.name, false)}
+          {seatChip(theirSeat, opponent?.id, false)}
         </div>
         <button className="btn btn--ghost" onClick={() => client.leaveRoom()}>
           返回大厅
@@ -204,8 +206,8 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
         </section>
 
         <aside className="draft__side">
-          <PickList title={me?.name ?? state.handle} self cards={draft.picks.filter((p) => p.seat === mySeat).map((p) => byId(draft.cards, p.copyId))} fresh={fresh} onPeek={setZoom} />
-          <PickList title={opponent?.name ?? "对手"} cards={draft.picks.filter((p) => p.seat === theirSeat).map((p) => byId(draft.cards, p.copyId))} fresh={fresh} onPeek={setZoom} />
+          <PickList handle={state.handle} self cards={draft.picks.filter((p) => p.seat === mySeat).map((p) => byId(draft.cards, p.copyId))} fresh={fresh} onPeek={setZoom} />
+          <PickList handle={opponent?.id} cards={draft.picks.filter((p) => p.seat === theirSeat).map((p) => byId(draft.cards, p.copyId))} fresh={fresh} onPeek={setZoom} />
         </aside>
       </div>
 
@@ -221,7 +223,7 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
                 {selectedOwner
                   ? `第 ${selectedOwner.pick} 选被 ${name(selectedOwner.seat)} 拿走`
                   : !mine
-                    ? `等待 ${opponent?.name ?? "对手"} 选牌`
+                    ? `等待 ${oppName} 选牌`
                     : legal.has(selected.copyId)
                       ? `第 ${draft.pickNumber} 选`
                       : (draft.blockedPickReason ?? "现在不能选这张")}
@@ -279,12 +281,12 @@ function DomainDots({ copies }: { copies: string[] }) {
 }
 
 /** One player's picks as a list by cost, the other player's newest picks marked. */
-function PickList({ title, self, cards, fresh, onPeek }: { title: string; self?: boolean; cards: DraftCard[]; fresh: Set<string>; onPeek: (no: string) => void }) {
+function PickList({ handle, self, cards, fresh, onPeek }: { handle?: string; self?: boolean; cards: DraftCard[]; fresh: Set<string>; onPeek: (no: string) => void }) {
   const rows = [...cards].sort((a, b) => byCost(a.cardNo, b.cardNo));
   return (
     <section className={`draft__list${self ? " draft__list--self" : ""}`}>
       <h3>
-        <span>{title}</span>
+        {handle ? <Name handle={handle} /> : <span>对手</span>}
         <b>{cards.length}</b>
       </h3>
       <ol>

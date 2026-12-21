@@ -5,6 +5,7 @@ import { newDeckFrom, saveDeck, useCustomDecks } from "../game/decks";
 import { sideboardDeckProblem } from "../game/opening";
 import type { PreconstructedDeck, TournamentDetail, TournamentMatchTarget, TournamentPairing, TournamentStanding, TournamentSummary } from "../game/types";
 import { chosenDeckId, DeckGrid, deckProblem, rememberDeck } from "./DeckShelf";
+import { Name, useNameOf } from "./Name";
 import { Seg } from "./Pickers";
 import { Avatar, tierClass } from "./Profile";
 
@@ -53,7 +54,7 @@ export function TournamentCall({ target, disabled, className = "" }: { target: T
     <div className={`tcall ${className}`}>
       <span className="tcall__round">第 {target.round} 轮</span>
       <span>
-        对手 <b>{target.opponent ?? "—"}</b>
+        对手 <b>{target.opponent ? <Name handle={target.opponent} /> : "—"}</b>
       </span>
       {left !== null && <span className={`tcall__left${left < 120 ? " is-late" : ""}`}>{left > 0 ? `${clock(left)} 内进房` : "到场时间已过"}</span>}
       <button className="btn btn--primary btn--small" disabled={disabled} onClick={() => void client.joinTournamentMatch(target)}>
@@ -185,6 +186,7 @@ function TournamentCard({
   onCancel: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const nameOf = useNameOf();
   const who = (handle: string) => online?.find((p) => p.handle === handle);
   const host = who(t.organizer);
   const open = t.status === "Registration";
@@ -205,8 +207,8 @@ function TournamentCard({
         </span>
       </header>
       <div className="tcard__host">
-        <Avatar cardNo={host?.avatarCardNo} name={t.organizer} size={24} />
-        <span>{t.organizer}</span>
+        <Avatar cardNo={host?.avatarCardNo} name={nameOf(t.organizer)} size={24} />
+        <Name handle={t.organizer} />
         {host?.tier && (
           <span className="muted">
             <span className={tierClass(host.tier)}>{host.tier}</span> {host.rating}
@@ -222,10 +224,10 @@ function TournamentCard({
         </span>
       </div>
       {open && entrants.length > 0 && (
-        <div className="tcard__faces" aria-label={`已报名：${entrants.join("、")}`}>
+        <div className="tcard__faces" aria-label={`已报名：${entrants.map(nameOf).join("、")}`}>
           {entrants.slice(0, FACES).map((name) => (
-            <span key={name} title={name}>
-              <Avatar cardNo={who(name)?.avatarCardNo} name={name} size={26} />
+            <span key={name} title={nameOf(name)}>
+              <Avatar cardNo={who(name)?.avatarCardNo} name={nameOf(name)} size={26} />
             </span>
           ))}
           {entrants.length > FACES && <span className="tcard__more">+{entrants.length - FACES}</span>}
@@ -384,7 +386,7 @@ function SwissTable({ p, me }: { p: TournamentPairing; me: string }) {
   const result = bye ? "轮空" : done ? verdict(p) : live ? "对局中" : p.roomId ? "等待进房" : "";
   const who = (name: string | null | undefined, entered: boolean) => (
     <span className={`tpair__who${done && p.winner === name ? " is-won" : ""}${done && p.winner && p.winner !== name ? " is-lost" : ""}${name === me ? " is-me" : ""}`}>
-      {name ?? "—"}
+      {name ? <Name handle={name} /> : "—"}
       {!done && p.roomId && entered && <i className="tpair__here" aria-label="已进房" />}
     </span>
   );
@@ -425,7 +427,7 @@ function BracketMatch({ p, me }: { p?: TournamentPairing; me: string }) {
     const lost = done && Boolean(name) && p.winner !== name;
     return (
       <span className={`bmatch__p${won ? " is-won" : ""}${lost ? " is-lost" : ""}${name && name === me ? " is-me" : ""}`}>
-        <span className="bmatch__name">{name ?? (bye ? "轮空" : "")}</span>
+        <span className="bmatch__name">{name ? <Name handle={name} /> : bye ? "轮空" : ""}</span>
         {done && !bye && <b className="bmatch__score">{games > 0 ? wins : lost && why ? why : ""}</b>}
       </span>
     );
@@ -466,7 +468,7 @@ function Bracket({ t, pairings, me }: { t: TournamentSummary; pairings: Tourname
       <div className="bracket__round bracket__round--end">
         <div className="bracket__slot">
           <div className={`bmatch bmatch--champ${champion ? "" : " is-empty"}${champion && champion === me ? " is-mine" : ""}`}>
-            <span className="bmatch__p is-won">{champion ?? ""}</span>
+            <span className="bmatch__p is-won">{champion ? <Name handle={champion} /> : ""}</span>
           </div>
         </div>
       </div>
@@ -483,7 +485,9 @@ function Podium({ standings, me }: { standings: TournamentStanding[]; me: string
       {top.map((s) => (
         <li key={s.entryId} className={`podium__p podium__p--${s.place}${s.player === me ? " is-me" : ""}`}>
           <span className="podium__place">{["", "冠军", "亚军", "季军"][s.place]}</span>
-          <b>{s.player}</b>
+          <b>
+            <Name handle={s.player} />
+          </b>
         </li>
       ))}
     </ol>
@@ -508,7 +512,9 @@ function Standings({ standings, me }: { standings: TournamentStanding[]; me: str
         {standings.map((s) => (
           <tr key={s.entryId} className={s.player === me ? "is-me" : undefined}>
             <td className="tstand__place">{s.place > 0 ? s.place : ""}</td>
-            <td>{s.player}</td>
+            <td>
+              <Name handle={s.player} />
+            </td>
             <td className="tstand__num">{s.points}</td>
             <td className="tstand__num">{pct(s.opponentsMatchWinRate)}</td>
             <td className="tstand__num">{pct(s.gameWinRate)}</td>
@@ -657,7 +663,9 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
           <span className="tpage__meta">
             <span className="rooms__rules">{tournamentRules(t)}</span>
             <span>{stage(t)}</span>
-            <span className="muted">发起人 {t.organizer}</span>
+            <span className="muted">
+              发起人 <Name handle={t.organizer} />
+            </span>
           </span>
         )}
         <button className="btn btn--ghost library__back" onClick={onClose}>

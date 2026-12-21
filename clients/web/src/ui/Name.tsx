@@ -20,6 +20,9 @@ client.onSignedIn(() => {
   book.forget();
 });
 
+// The client's own messages (an invitation declined, taken back) name players by nickname too.
+client.nameOf = (handle) => book.nameOf(handle);
+
 /** Records names a payload already carries (the profile, and the friends, online and ladder lists). */
 export const noteNames = (entries: NameEntry[]) => book.note(entries);
 
@@ -31,6 +34,23 @@ export function useDisplayName(handle: string | null | undefined) {
     if (handle) book.want(handle);
   });
   return handle ? book.nameOf(handle) : (handle ?? "");
+}
+
+/**
+ * For lists and text that name several players (aria labels, avatars' initials, sentences): a function from handle to
+ * name. Every handle it is given in a render is asked for together, as with useDisplayName.
+ */
+export function useNameOf() {
+  useSyncExternalStore(book.subscribe, book.version);
+  const asked: string[] = [];
+  useEffect(() => {
+    for (const h of asked) book.want(h);
+  });
+  return (handle: string | null | undefined) => {
+    if (!handle) return handle ?? "";
+    asked.push(handle);
+    return book.nameOf(handle);
+  };
 }
 
 /** A player's name as shown anywhere: the nickname, with the handle on hover when it differs. */
