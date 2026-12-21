@@ -13,6 +13,7 @@ public sealed class GameLogTextTests
         var initial = OfficialHoldSequenceTests.State("OGN·275/298");
         var game = new VenBasicFlowSpellTests.Driver(initial);
         await game.Act("P1", new PassPriorityCommand());
+        AssertViewingText(game.State, game.Events().Select(e => e.Event).ToArray(), "BATTLEFIELD_HELD", "TRIGGER_QUEUED");
         await game.Top();
 
         var events = game.Events().Select(entry => entry.Event).ToArray();
@@ -20,6 +21,7 @@ public sealed class GameLogTextTests
         Assert.Contains(events, e => e.Kind == "TRIGGER_QUEUED" && e.Description == "团结圣坛的据守技能触发");
         Assert.Contains(events, e => e.Kind == "STACK_ITEM_RESOLVED" && e.Description == "团结圣坛的技能结算");
         Assert.Contains(events, e => e.Kind == "UNIT_TOKEN_CREATED" && e.Description == "团结圣坛打出随从");
+        AssertViewingText(game.State, events, "STACK_ITEM_RESOLVED", "TRIGGER_RESOLVED", "UNIT_TOKEN_CREATED");
         AssertReadable(events);
         await game.Replay();
     }
@@ -64,11 +66,28 @@ public sealed class GameLogTextTests
 
         var game = new VenBasicFlowSpellTests.Driver(initial);
         await game.Act("P1", command with { TargetObjectIds = ["HOST", "HOST"] });
+        AssertViewingText(game.State, game.Events().Select(e => e.Event).ToArray(), "CARD_PLAYED");
         await game.Top();
         var events = game.Events().Select(entry => entry.Event).ToArray();
         Assert.Contains(events, e => e.Kind == "STACK_ITEM_RESOLVED" && e.Description == "星落结算");
+        AssertViewingText(game.State, events, "STACK_ITEM_RESOLVED", "DAMAGE_APPLIED");
         AssertReadable(events);
         await game.Replay();
+    }
+
+    internal static void AssertViewingText(MatchState state, IReadOnlyList<GameEvent> events, params string[] kinds)
+    {
+        foreach (var viewer in state.Seats.Keys.Cast<string?>().Prepend(null))
+        {
+            var live = GameEventObjectRefProjector.ProjectEvents(events, state, viewer);
+            var frame = ResolutionResult.BuildViewingFrame(state, events, 1, state.Tick, selfPlayerId: viewer);
+            foreach (var kind in kinds)
+            {
+                var expected = live.Where(e => e.Kind == kind).Select(e => e.Description).ToArray();
+                Assert.NotEmpty(expected);
+                Assert.Equal(expected, frame.Events.Where(e => e.Kind == kind).Select(e => e.Description));
+            }
+        }
     }
 
     private static void AssertReadable(IEnumerable<GameEvent> events)

@@ -83,6 +83,7 @@ public sealed class OfficialPooledCombatDamageTests
             new AssignCombatDamageCommand("battle:BF", "BF", [new("D1", "A1", 2), new("D1", "A2", 1), new("D2", "A2", 1)]), default);
         Assert.True(result.Accepted, result.ErrorMessage);
         Assert.False(result.State.BattleState.IsActive);
+        GameLogTextTests.AssertViewingText(result.State, result.Events, "DAMAGE_APPLIED");
         foreach (var (target, expected) in new[] { ("A1", 2), ("A2", 2), ("D1", 3), ("D2", 1) })
             Assert.Equal(expected, result.Events.Where(e => e.Kind == "DAMAGE_APPLIED"
                 && Equals(e.Payload.GetValueOrDefault("targetObjectId"), target))
