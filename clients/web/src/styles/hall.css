@@ -166,3 +166,58 @@
   gap: 12px;
   font-size: 14px;
 }
+
+/* Locked rooms (#1262): a padlock leads the room's terms; the password is asked in a small box over the lobby. */
+.lock {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.rcard__terms > .rcard__lock {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 7px;
+  background: rgba(214, 168, 88, 0.18);
+  color: var(--brass-hi);
+}
+.wall__more {
+  justify-self: center;
+  margin-top: 12px;
+}
+.pwbox {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 11, 22, 0.72);
+  backdrop-filter: blur(4px);
+}
+.pwbox__card {
+  width: min(320px, 100%);
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: rgba(24, 19, 36, 0.98);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65);
+}
+.pwbox__card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-num);
+  font-size: 16px;
+  letter-spacing: 0.06em;
+}
+.pwbox__card h3 .lock {
+  width: 15px;
+  height: 15px;
+  color: var(--brass-hi);
+}
+.pwbox__card .warn {
+  margin: 0;
+}

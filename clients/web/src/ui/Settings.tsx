@@ -5,7 +5,7 @@ import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEn
 import { client } from "../net/client";
 import { usePrivacy, type Privacy } from "../net/privacy";
 import { PasswordForm } from "./Account";
-import { Seg } from "./Pickers";
+import { Seg, Switch } from "./Pickers";
 import { Avatar, AvatarPicker } from "./Profile";
 import { NAME_MAX, nameLength, sameName } from "../game/names";
 import { noteNames, useDisplayName } from "./Name";
@@ -22,10 +22,6 @@ function Row({ label, title, children }: { label: string; title?: string; childr
       {children}
     </label>
   );
-}
-
-function Switch({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange?: (on: boolean) => void }) {
-  return <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange?.(e.target.checked)} />;
 }
 
 /**

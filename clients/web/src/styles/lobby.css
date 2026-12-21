@@ -527,3 +527,20 @@
 .notices__close:focus-visible {
   color: var(--text);
 }
+
+/* A new room's lock and watchers sit with the tray's other options. */
+.tray__password {
+  width: 11em;
+  height: 38px;
+}
+.tray__password[aria-invalid="true"] {
+  border-color: rgba(255, 120, 110, 0.7);
+}
+.tray__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: rgba(241, 235, 223, 0.85);
+  cursor: pointer;
+}
