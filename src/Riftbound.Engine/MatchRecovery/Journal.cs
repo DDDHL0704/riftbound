@@ -207,6 +207,10 @@ public static partial class MatchRecoveryValidator
             }
 
             ValidateRawCommandPayloadShape(command, normalizedCommandType, errors, allowAbsentDeckRoles);
+            if (normalizedCommandType == CommandTypes.SetStopAtEveryWindow
+                && (command.CompletedEventSequence != command.StartedEventSequence || command.CompletedTick != command.StartedTick
+                    || command.Clock is not null || command.RankedPlayerElapsedTicks is not null))
+                errors.Add($"command {command.ClientIntentId} window preference changed the game timeline or clock");
 
             if (command.StartedTick < 0)
             {
@@ -507,6 +511,10 @@ public static partial class MatchRecoveryValidator
 
         switch (normalizedCommandType)
         {
+            case CommandTypes.SetStopAtEveryWindow:
+                if (!rawCommand.TryGetProperty("enabled", out var enabled) || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    errors.Add($"command {command.ClientIntentId} window preference enabled must be a boolean");
+                break;
             case CommandTypes.RequestRewind:
             case CommandTypes.AcceptRewind:
             case CommandTypes.RejectRewind:
