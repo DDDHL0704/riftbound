@@ -49,7 +49,8 @@ const KINDS: [string, (c: CardInfo) => boolean][] = [
 // The grid grows a page at a time, so the first paint does not ask for a thousand images.
 const PAGE = 96;
 
-export function Gallery({ onClose }: { onClose: () => void }) {
+/** `preview` opens on that preview set's chip once the preview sets have loaded (the lobby's link to them). */
+export function Gallery({ onClose, preview }: { onClose: () => void; preview?: string }) {
   const cards = useCards();
   const catalog = useCatalogStatus();
   const [query, setQuery] = useState("");
@@ -61,11 +62,17 @@ export function Gallery({ onClose }: { onClose: () => void }) {
   const [previews, setPreviews] = useState<PreviewSet[]>([]);
   useEffect(() => {
     let live = true;
-    void loadPreviewSets().then((sets) => live && setPreviews(sets));
+    void loadPreviewSets().then((sets) => {
+      if (!live) return;
+      setPreviews(sets);
+      // Preview chips follow the released sets, which end with 其他.
+      const at = sets.findIndex((s) => s.code === preview);
+      if (at >= 0) setSet(SETS.length - 1 + at);
+    });
     return () => {
       live = false;
     };
-  }, []);
+  }, [preview]);
   // Preview sets sit after the released ones, before 其他.
   const chips = useMemo(() => [...SETS.slice(0, -1), ...previews.map(previewChip), SETS[SETS.length - 1]], [previews]);
   const chip = chips[set] ?? chips[0];
