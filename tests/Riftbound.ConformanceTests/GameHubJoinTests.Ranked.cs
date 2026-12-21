@@ -216,10 +216,11 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(new RatingChangeDto("LADDER", "alice", 1000, 1016, 16, "白银", "白银", "2026-12"), Assert.Single(aliceFeed.Ratings));
         Assert.Equal(new RatingChangeDto("LADDER", "bob", 1000, 984, -16, "白银", "青铜", "2026-12"), Assert.Single(bobFeed.Ratings));
 
-        var ladder = await PlayerProfileEndpoints.GetLadderAsync(1, "Bob", store, clock, default);
+        var identities = new InMemoryPlayerIdentityStore();
+        var ladder = await PlayerProfileEndpoints.GetLadderAsync(1, "Bob", store, clock, identities, default);
         Assert.Equal("alice", Assert.Single(ladder.Entries).PlayerId);
         Assert.Equal(2, ladder.Me!.Rank);
-        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("Alice", store, store, clock, new InMemoryPlayerIdentityStore(), default);
+        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("Alice", store, store, clock, identities, default);
         Assert.Equal((1016, 1, 1, 0), (profile.Rating, profile.Rank!.Value, profile.Season.Wins, profile.Season.Losses));
         var history = Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default),
             entry => entry.RoomId == "LADDER");
@@ -234,7 +235,7 @@ public sealed partial class GameHubJoinTests
         Assert.True((await alice.SubmitIntent("QUICK", "alice", "resign", surrender)).Accepted);
         Assert.Single(aliceFeed.Ratings);
         Assert.Single(bobFeed.Ratings);
-        Assert.Equal(ladder.Entries, (await PlayerProfileEndpoints.GetLadderAsync(1, "Bob", store, clock, default)).Entries);
+        Assert.Equal(ladder.Entries, (await PlayerProfileEndpoints.GetLadderAsync(1, "Bob", store, clock, identities, default)).Entries);
         var quickMatch = (await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default))
             .Single(entry => entry.RoomId == "QUICK");
         Assert.Equal("quick", quickMatch.Mode);

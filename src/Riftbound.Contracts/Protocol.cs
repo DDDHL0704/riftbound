@@ -74,7 +74,8 @@ public sealed record ChatMessageDto(string MessageId, string PlayerId, string Te
 public sealed record ChatReceiptDto(bool Accepted, string? MessageId, string? ErrorCode, string? ErrorMessage);
 
 public sealed record PresenceDto(string Handle, string Status);
-public sealed record OnlinePlayerDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating);
+public sealed record OnlinePlayerDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating,
+    string DisplayName);
 public sealed record OnlinePlayersDto(IReadOnlyList<OnlinePlayerDto> Players, int Count, string? ErrorCode = null);
 public sealed record InviteOptionsDto(string OpeningRule = OpeningRules.Standard, int BestOf = 1,
     bool AllowSpectators = true);
@@ -95,7 +96,8 @@ public sealed record InviteReceiptDto(bool Accepted, string? InviteId, DateTimeO
 }
 public sealed record LobbyChatMessageDto(string MessageId, string PlayerId, string Text, DateTimeOffset SentAtUtc);
 public sealed record LobbyChatHistoryDto(IReadOnlyList<LobbyChatMessageDto> Messages, string? ErrorCode = null);
-public sealed record FriendDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating, int Unread);
+public sealed record FriendDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating, int Unread,
+    string DisplayName);
 public sealed record FriendRequestDto(string Handle, DateTimeOffset CreatedAtUtc);
 public sealed record FriendRequestEventDto(string From);
 public sealed record FriendHandleDto(string Handle);
@@ -298,7 +300,10 @@ public sealed record CreatePublicMatchResultDto(
 public sealed record LadderSeasonDto(string Id, DateTimeOffset EndsAtUtc);
 
 public sealed record LadderEntryDto(
-    int Rank, string PlayerId, int Rating, string Tier, int Wins, int Losses, string? AvatarCardNo);
+    int Rank, string PlayerId, int Rating, string Tier, int Wins, int Losses, string? AvatarCardNo)
+{
+    public string DisplayName { get; init; } = PlayerId;
+}
 
 public sealed record LadderDto(LadderSeasonDto Season, IReadOnlyList<LadderEntryDto> Entries, LadderEntryDto? Me);
 
