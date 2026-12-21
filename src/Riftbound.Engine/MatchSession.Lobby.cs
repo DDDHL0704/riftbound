@@ -12,6 +12,7 @@ public sealed partial class MatchSession
     }
 
     internal bool ReservedSeats => IsReserved(options);
+    public Guid? TournamentId => options.TournamentId;
 
     public bool HasStartedGame
     {

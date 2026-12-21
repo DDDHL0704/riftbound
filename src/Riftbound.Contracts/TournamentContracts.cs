@@ -14,7 +14,7 @@ public sealed record TournamentPairingDto(int Round, int Table, string? FirstPla
     string? RoomId, DateTimeOffset? ArrivalDeadline, DateTimeOffset? PreparationDeadline,
     bool FirstEntered, bool SecondEntered,
     string? Outcome, string? Winner, string? Reason, int FirstPoints, int SecondPoints,
-    int FirstGameWins, int SecondGameWins, int DrawnGames);
+    int FirstGameWins, int SecondGameWins, int DrawnGames, bool CanSpectate = false);
 
 public sealed record TournamentStandingDto(Guid EntryId, string Player, int Place, int Points,
     decimal OpponentsMatchWinRate, decimal GameWinRate, decimal OpponentsGameWinRate);

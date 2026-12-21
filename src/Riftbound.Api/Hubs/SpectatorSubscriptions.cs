@@ -19,7 +19,7 @@ internal sealed class SpectatorWatch(string connectionId, string viewer, MatchSe
 
 public sealed class SpectatorSubscriptions(
     IMatchSessionRegistry sessions, PlayerConnections connections, IPlayerIdentityStore identities, ISocialStore social,
-    IHubContext<GameHub, IGameClient> hub, ILogger<SpectatorSubscriptions> logger)
+    IHubContext<GameHub, IGameClient> hub, ILogger<SpectatorSubscriptions> logger, ITournamentStore? tournaments = null)
 {
     private readonly object gate = new();
     private readonly Dictionary<string, SpectatorWatch> byConnection = new(StringComparer.Ordinal);
@@ -85,18 +85,20 @@ public sealed class SpectatorSubscriptions(
     {
         var players = room.Players.ToArray();
         using var permission = IsMatchmade(room) ? await permissions.BeginAsync(token, players) : null;
-        if (permission is not null)
+        TournamentState? tournament = null;
+        try
         {
-            try
-            {
-                if (!await AllowsMatchmadeAsync(viewer, players, await identities.ReadPrivacyAsync(players, token), token))
-                    throw Disabled();
-            }
-            catch (Exception ex) when (ex is DbException or TimeoutException)
-            {
-                logger.LogWarning("Spectator access unavailable in room {RoomId} ({ErrorType})", room.RoomId, ex.GetType().Name);
-                throw new MatchSessionException(ErrorCodes.ServerBusy, "暂时无法确认观战权限。");
-            }
+            if (permission is not null &&
+                !await AllowsMatchmadeAsync(viewer, players, await identities.ReadPrivacyAsync(players, token), token))
+                throw Disabled();
+            // Never claim a seat, record arrival or restore a saved room to watch a tournament.
+            if (room.Mode == MatchModes.Tournament && tournaments is not null && room.TournamentId is { } id)
+                tournament = await tournaments.FindAsync(id, token);
+        }
+        catch (Exception ex) when (ex is DbException or TimeoutException)
+        {
+            logger.LogWarning("Spectator access unavailable in room {RoomId} ({ErrorType})", room.RoomId, ex.GetType().Name);
+            throw new MatchSessionException(ErrorCodes.ServerBusy, "暂时无法确认观战权限。");
         }
 
         var changes = new Changes();
@@ -108,6 +110,7 @@ public sealed class SpectatorSubscriptions(
             token.ThrowIfCancellationRequested();
             if (!connections.IsLobbyConnection(connectionId, viewer)) throw NotJoined();
             RequireEligible(room, viewer, resuming: expected is not null);
+            if (room.Mode == MatchModes.Tournament && !IsLiveTable(tournament, room)) throw Disabled();
             byConnection.TryGetValue(connectionId, out var previous);
             if (expected is not null && previous != expected) throw NotJoined();
             var reuse = previous?.Room == room && previous.Viewer == viewer;
@@ -193,6 +196,16 @@ public sealed class SpectatorSubscriptions(
         && sessions.FindLobbyRoom(row.RoomId) is { } room && room.Mode == row.Mode
         && EligibilityError(room, viewer) is null;
 
+    internal bool CanOfferTournament(TournamentState state, string roomId, string viewer) =>
+        sessions.FindLobbyRoom(roomId) is { Mode: MatchModes.Tournament } room
+        && EligibilityError(room, viewer) is null && IsLiveTable(state, room);
+
+    private bool IsLiveTable(TournamentState? state, MatchSession room) =>
+        state is not null && state.Id == room.TournamentId && state.Settings.AllowSpectators != false
+        && sessions.FindLobbyRoom(room.RoomId) == room && room.HasStartedGame
+        && TournamentHubService.CurrentRoom(state, room.RoomId) is
+            { OpenedAt: not null, FirstEnteredAt: not null, SecondEnteredAt: not null };
+
     internal async Task<Dictionary<string, string>> FriendRoomsAsync(string viewer,
         List<(string Friend, MatchSession Room)> candidates, CancellationToken token)
     {
@@ -232,7 +245,7 @@ public sealed class SpectatorSubscriptions(
 
     private static ErrorDto? EligibilityError(MatchSession room, string viewer, bool resuming = false)
     {
-        if (room.Mode is not (MatchModes.Friend or MatchModes.Sealed or MatchModes.Quick or MatchModes.Ranked))
+        if (room.Mode is not (MatchModes.Friend or MatchModes.Sealed or MatchModes.Quick or MatchModes.Ranked or MatchModes.Tournament))
             return new(ErrorCodes.SpectatingUnsupported, "该模式暂不支持观战。");
         if (room.Status == MatchStatuses.Finished)
             return new(ErrorCodes.MatchFinished, "对局已结束。");

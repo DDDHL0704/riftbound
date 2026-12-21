@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Microsoft.AspNetCore.SignalR;
+using System.Threading.Channels;
 using Microsoft.Extensions.Logging.Abstractions;
 using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
@@ -666,14 +666,28 @@ public sealed partial class GameHubJoinTests
             this.results = results;
             Connections = new PlayerConnections(Clock);
             tournaments = new TournamentService(store, accounts, decks, Clock);
+            var clients = new RecordingHubClients(routeClient: id => new RecordingGameClient(
+                forwardSpectator: message => Audience.Writer.TryWrite((id, message))));
+            var context = new LobbyHubContext(clients, new RecordingGroupManager());
+            Spectators = new(registry, Connections, accounts, new InMemorySocialStore(),
+                context, NullLogger<SpectatorSubscriptions>.Instance, store);
             Service = new TournamentHubService(store, tournaments, new TournamentRoomService(store, registry),
                 registry, results, new MatchTournamentAdjudicationService(results, Clock), Connections,
-                new TournamentHubContext(), Clock, NullLogger<TournamentHubService>.Instance);
+                context, Clock, NullLogger<TournamentHubService>.Instance);
         }
 
         public TournamentTestClock Clock { get; }
         public PlayerConnections Connections { get; }
         public TournamentHubService Service { get; }
+        public SpectatorSubscriptions Spectators { get; }
+        public Channel<(string Connection, object Message)> Audience { get; } = Channel.CreateUnbounded<(string, object)>();
+
+        public async Task<T> Receive<T>(string connection)
+        {
+            var message = await Audience.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(connection, message.Connection);
+            return Assert.IsType<T>(message.Message);
+        }
 
         public GameHub Hub(string handle, string suffix = "")
         {
@@ -682,19 +696,13 @@ public sealed partial class GameHubJoinTests
             var context = new TestHubCallerContext(connectionId, handle);
             context.Items["riftbound:registeredAccount"] = true;
             return new GameHub(registry, matchResultStore: results, playerConnections: Connections,
-                clock: Clock, tournamentStore: store, tournamentHub: Service, tournamentService: tournaments)
+                clock: Clock, tournamentStore: store, tournamentHub: Service, tournamentService: tournaments, spectators: Spectators)
             {
                 Context = context,
                 Groups = new RecordingGroupManager(),
                 Clients = new RecordingHubClients()
             };
         }
-    }
-
-    private sealed class TournamentHubContext : IHubContext<GameHub, IGameClient>
-    {
-        public IHubClients<IGameClient> Clients { get; } = new RecordingHubClients();
-        public IGroupManager Groups { get; } = new RecordingGroupManager();
     }
 
     private sealed class TournamentTestClock : TimeProvider
