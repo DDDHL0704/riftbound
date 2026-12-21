@@ -8,6 +8,17 @@ public static class MatchFormats
     public const string Sealed = "sealed";
 }
 
+// Both hub protocols deserialize this write-only member. It must stay out of JSON and record printing.
+public abstract record RoomPasswordInput
+{
+    private readonly string? password;
+    public string? Password { init => password = value; }
+    public string? ReadPassword() => password;
+}
+
+public sealed record JoinRoomOptionsDto : RoomPasswordInput;
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreatePublicMatchOptionsDto(
     string Format = MatchFormats.Constructed,
     string? SetCode = null,
@@ -17,7 +28,8 @@ public sealed record CreatePublicMatchOptionsDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReuseSealedPoolsFromRoomId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Practice = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false,
-    bool AllowSpectators = true);
+    bool AllowSpectators = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Access = null) : RoomPasswordInput;
 
 public sealed record SealedPackChoiceDto(string SetCode, int Count);
 
