@@ -928,7 +928,7 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
       </header>
 
       {series?.phase === "choosing_play_order" ? (
-        <PlayOrder series={series} meId={state.handle} prompt={prompt} pending={state.pending} drawn={false} />
+        <PlayOrder series={series} meId={state.handle} prompt={prompt} pending={state.pending} drawn={false} summaries={snapshot?.gameSummaries} />
       ) : choosingField ? (
         <section className="setup__body">
           <SeriesBattlefield
