@@ -57,8 +57,6 @@ const MODES: { id: Mode; name: string; art: string; origin: string }[] = [
   { id: "tournament", name: "小比赛", art: "UNL-234/219", origin: "55% 18%" },
 ];
 
-// Preview only (B7): ?hall=b puts the social column and what is coming up on the right, to compare with the left.
-const RAIL_RIGHT = new URLSearchParams(location.search).get("hall") === "b";
 const MODE_KEY = "riftbound.web.lobbyMode";
 const savedMode = (): Mode => {
   const m = localStorage.getItem(MODE_KEY);
@@ -341,7 +339,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     <main className="gate gate--lobby">
       {/* The open card's art, blurred far out, tints the page behind everything. */}
       {glow && <img key={glow} className="lobby__glow" src={glow} alt="" aria-hidden draggable={false} />}
-      <div className={`lobby-shell${state.online ? " lobby-shell--social" : ""}${RAIL_RIGHT ? " lobby-shell--right" : ""}`}>
+      <div className={`lobby-shell${state.online ? " lobby-shell--social" : ""}`}>
       <div className="lobby">
         <header className="lobby__bar">
           <h1 className="gate__title lobby__title">符文战场</h1>
@@ -598,7 +596,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         </div>
         <div className="lobby__now">
           {records.matches.length > 0 && <Recent matches={records.matches} onMore={() => setViewing(state.handle)} />}
-          {!RAIL_RIGHT && activity}
+          {/* What is coming up sits above the chat in the social column; without one, beside the recent games. */}
+          {!state.online && activity}
         </div>
         <div className="lobby__info">
           {records.ladder && (
@@ -619,7 +618,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         chatOpen={chatOpen}
         onChat={setChatOpen}
         unread={unread}
-        extra={RAIL_RIGHT ? activity : undefined}
+        extra={activity}
       />
       </div>
       {viewing && (
