@@ -149,6 +149,9 @@ internal static class PlayerAccountsSqlAcceptance
             "An old identity without a confirmed account type changed its avatar");
         Check((await identity.SignInAsync(preMigration, AccountKey, default)).Authenticated
             && await identity.IsRegisteredAsync(preMigration, default), "Explicit sign-in did not activate the old account.");
+        var settings = await new PostgresPlayerIdentityStore(dataSource).ReadPrivacyAsync([registered, preMigration, practice], default);
+        Check(settings.Count == 2 && settings[registered] == new PlayerPrivacyDto() && settings[preMigration] == new PlayerPrivacyDto(),
+            "Privacy defaults or practice-account exclusion changed.");
     }
 
     private static async Task CheckIssueReportsAsync(NpgsqlDataSource dataSource)
@@ -323,6 +326,8 @@ internal static class PlayerAccountsSqlAcceptance
         {
             foreach (var handle in new[] { oldHandle, earlyFriend, lateFriend, requester, recipient })
                 Check((await identity.RegisterAsync(handle, AccountKey, default)).Authenticated, "Could not register rename test account.");
+            await store.UpdatePrivacyAsync(oldHandle, new(FriendsMaySpectate: false, InvitesFrom: InvitePolicies.Friends), default);
+            await store.UpdatePrivacyAsync(oldHandle, new(ShowInOnlineList: false), default);
             var decks = new PostgresAccountDeckStore(dataSource);
             var saved = await decks.SaveAsync(oldHandle, [new DeckDto("rename-deck", "Keep this deck", "", "", [], [], [], [])],
                 DateTimeOffset.UnixEpoch, default);
@@ -420,6 +425,9 @@ internal static class PlayerAccountsSqlAcceptance
 
             var renamed = await store.RenameAsync(oldHandle, newHandle, default);
             Check(renamed == PlayerIdentityStatus.Verified, "PostgreSQL account rename did not succeed.");
+            var privacy = await new PostgresPlayerIdentityStore(dataSource).ReadPrivacyAsync([oldHandle, newHandle], default);
+            Check(privacy.Count == 1 && privacy[newHandle] == new PlayerPrivacyDto(false, InvitePolicies.Friends, false),
+                "Renaming the account lost a partial privacy update.");
             var movedDeck = (await new PostgresAccountDeckStore(dataSource).ListAsync(newHandle, default)).Single();
             Check(movedDeck.Id == "rename-deck" && movedDeck.Name == "Keep this deck"
                 && movedDeck.UpdatedAtUtc == DateTimeOffset.UnixEpoch && (await decks.ListAsync(oldHandle, default)).Count == 0,

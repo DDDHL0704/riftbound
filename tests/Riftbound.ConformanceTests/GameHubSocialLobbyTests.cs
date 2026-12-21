@@ -1367,6 +1367,12 @@ public sealed partial class GameHubJoinTests
         public PlayerConnections Connections => connections;
         public InMemoryMatchResultStore Ladder { get; } = new();
         public RecordingGameClient Events { get; } = new();
+        public PlayerPrivacyEndpoints PrivacyEndpoints(params RecheckFriendSpectators[] spectators)
+        {
+            var (_, clients, groups) = Connect("privacy-notifications");
+            return new(identity, Sessions.AccountOperations, Lobby, new LobbyHubContext(clients, groups), spectators,
+                NullLogger<PlayerPrivacyEndpoints>.Instance);
+        }
         public List<string> InviteGroups { get; } = [];
         public List<IReadOnlyList<string>> ResultGroups { get; } = [];
 
