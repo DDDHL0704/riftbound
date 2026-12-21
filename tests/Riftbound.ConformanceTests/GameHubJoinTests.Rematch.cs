@@ -181,6 +181,9 @@ public sealed partial class GameHubJoinTests
         var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
         var isSealed = settings.Format == MatchFormats.Sealed;
         var series = settings.BestOf == 3;
+        if (settings.TwoPlayerDraft)
+            for (var number = 1; number <= 72; number++)
+                await PickFromHub(room, alice, bob, number);
         for (var game = 1; game <= (series ? 2 : 1); game++)
         {
             Assert.Equal(ErrorCodes.RematchUnavailable, (await alice.InviteRematch(id)).ErrorCode);
@@ -199,6 +202,13 @@ public sealed partial class GameHubJoinTests
             }
             await Act("alice", new ReadyCommand());
             await Act("bob", new ReadyCommand());
+            if (settings.TwoPlayerDraft)
+            {
+                var listed = Assert.IsType<LobbyMatchDto>(room.LobbyMatch());
+                Assert.Equal(MatchModes.Sealed, listed.Mode);
+                Assert.True(listed.TwoPlayerDraft);
+                Assert.Equal(settings.Packs?.Sum(pack => pack.Count) ?? 8, listed.DraftPackCount);
+            }
             await Act("bob", new SurrenderCommand());
         }
         Assert.Equal(MatchStatuses.Finished, room.Status);

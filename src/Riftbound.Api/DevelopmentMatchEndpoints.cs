@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Text.Json.Serialization;
 using Riftbound.Engine;
 using Riftbound.Contracts;
 using Riftbound.Persistence;
@@ -33,7 +34,8 @@ public static class DevelopmentMatchEndpoints
             var canRecoverDirectly = await CanRecoverDirectlyAsync(match, normalizedPlayerId, sessions, cancellationToken)
                 .ConfigureAwait(false);
             entries.Add(new DevelopmentMatchListItem(match.RoomId, match.Status, match.UpdatedAt, match.Players,
-                match.CanResume(normalizedPlayerId), match.ResumeErrorFor(normalizedPlayerId), canRecoverDirectly));
+                match.CanResume(normalizedPlayerId), match.ResumeErrorFor(normalizedPlayerId), canRecoverDirectly,
+                match.State?.SessionOptions?.TwoPlayerDraftVersion is not null));
         }
         return Results.Ok(entries);
     }
@@ -67,7 +69,8 @@ public static class DevelopmentMatchEndpoints
                     if (!existing.Players.Contains(playerId, StringComparer.Ordinal))
                         return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以续开。");
                     var existingPlayerSession = await existing.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
-                    return Results.Ok(new ResumeDevelopmentMatchResponse(resumedRoomId, roomId, existingPlayerSession));
+                    return Results.Ok(new ResumeDevelopmentMatchResponse(resumedRoomId, roomId, existingPlayerSession,
+                        existing.DraftPackCount.HasValue));
                 }
 
                 var candidate = await store.FindUnfinishedAsync(roomId, cancellationToken).ConfigureAwait(false);
@@ -125,7 +128,8 @@ public static class DevelopmentMatchEndpoints
 
             await services.GetRequiredService<DevelopmentMatchCleanup>().RemoveResumedSourceAsync(source)
                 .ConfigureAwait(false);
-            return Results.Ok(new ResumeDevelopmentMatchResponse(newRoomId, source.RoomId, playerSession));
+            return Results.Ok(new ResumeDevelopmentMatchResponse(newRoomId, source.RoomId, playerSession,
+                source.State!.SessionOptions?.TwoPlayerDraftVersion is not null));
         }
         catch (MatchSessionException exception)
         {
@@ -210,6 +214,8 @@ public static class DevelopmentMatchEndpoints
 public sealed record RemoveDevelopmentMatchRequest(string PlayerId);
 public sealed record ResumeDevelopmentMatchRequest(string PlayerId);
 public sealed record DevelopmentMatchListItem(string RoomId, string Status, DateTimeOffset UpdatedAt,
-    IReadOnlyList<DevelopmentMatchPlayer> Players, bool CanResume, string? ResumeError, bool CanRecoverDirectly);
-public sealed record ResumeDevelopmentMatchResponse(string RoomId, string SourceRoomId, PlayerSessionDto PlayerSession);
+    IReadOnlyList<DevelopmentMatchPlayer> Players, bool CanResume, string? ResumeError, bool CanRecoverDirectly,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false);
+public sealed record ResumeDevelopmentMatchResponse(string RoomId, string SourceRoomId, PlayerSessionDto PlayerSession,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false);
 public sealed record DevelopmentMatchError(string ErrorCode, string Message);

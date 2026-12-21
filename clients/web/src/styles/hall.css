@@ -1,21 +1,6 @@
-/* ---------- the rooms of one way to play, as a wall of room cards inside its tray ---------- */
+/* ---------- the room list, and the one table the lobby offers at the top of the tray ---------- */
 
-.tray__rooms {
-  flex-basis: 100%;
-  margin-top: 6px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-}
-/* Tables with a free seat lead the tray; the options for opening another follow under a line. */
-.tray__rooms--first {
-  order: -1;
-  margin: 0 0 6px;
-  padding: 0 0 18px;
-  border-top: 0;
-  border-bottom: 1px solid var(--line);
-}
-
-/* Someone waiting under another way to play: one line above the open one's options. */
+/* Someone waiting now: one line above the open tray's options. */
 .waitrow {
   display: flex;
   flex-wrap: wrap;
@@ -47,6 +32,7 @@
 
 
 .wall {
+  flex: 1 1 100%;
   display: grid;
   gap: 14px;
 }
@@ -61,7 +47,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 12px;
 }
 .rcard {
@@ -80,13 +66,27 @@
   border-color: rgba(255, 210, 122, 0.5);
   transform: translateY(-2px);
 }
-.rcard--playing {
-  opacity: 0.66;
-}
 .rcard__head {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+.rcard__seat {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+/* The second player of a game sits on the right, facing the first. */
+.rcard__seat--end {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.rcard__vs {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
 }
 .rcard__host {
   display: grid;
@@ -157,26 +157,6 @@
   border: 1px dashed var(--line-strong);
   border-radius: 12px;
   color: var(--muted);
-}
-
-/* ---------- ranked and quick: how busy they are ---------- */
-
-.qpulse__nums {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 28px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.qpulse__nums b {
-  margin-right: 4px;
-  font-family: var(--font-num);
-  font-size: 24px;
-  font-weight: 600;
-  color: var(--text);
-}
-.qpulse .wall__grid {
-  margin-top: 14px;
 }
 
 /* A lobby list that could not be read: what is missing, and a button to read it again. */

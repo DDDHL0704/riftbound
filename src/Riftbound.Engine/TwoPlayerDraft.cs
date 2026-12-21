@@ -19,6 +19,9 @@ internal sealed class TwoPlayerDraft
     public const int TotalPicks = 2 * PicksPerPlayer;
     public const string BlockedPickMessage = "选这张后，至少一方将无法凑够 25 张合法主牌";
 
+    internal static int PackCount(IReadOnlyList<SealedPackChoiceDto>? packs) =>
+        packs?.Sum(pack => pack.Count) ?? DefaultPackCount;
+
     public string FirstPickSeat { get; }
     public ImmutableArray<DraftCardDto> Cards { get; }
     public ImmutableArray<string> Picks { get; }
@@ -102,7 +105,7 @@ internal sealed class TwoPlayerDraft
         var opening = cards.ToImmutable();
         var draft = new TwoPlayerDraft(first, opening, [], TraitsFor(catalog, opening));
         if (draft.LegalCopyIds.Count == 0)
-            throw new MatchSessionException("DRAFT_POOL_UNPLAYABLE", "这桌牌无法让双方都组出合法主牌，请重新建房");
+            throw new MatchSessionException(ErrorCodes.DraftPoolUnplayable, "这桌牌无法让双方都组出合法主牌，请重新建房");
         return draft;
     }
 
@@ -125,6 +128,19 @@ internal sealed class TwoPlayerDraft
 
         next = new(FirstPickSeat, Cards, Picks.Add(copyId), _traitsByCopy);
         return null;
+    }
+
+    internal TwoPlayerDraft? ReplayPicks(ImmutableArray<string> picks)
+    {
+        var replayed = this;
+        foreach (var id in picks)
+        {
+            if (string.IsNullOrWhiteSpace(id) || replayed.ActiveSeat is not { } seat
+                || replayed.TryPick(seat, replayed.Picks.Length + 1, id, out var next) is not null)
+                return null;
+            replayed = next;
+        }
+        return replayed;
     }
 
     private ImmutableHashSet<string> LegalPicks(string seat)

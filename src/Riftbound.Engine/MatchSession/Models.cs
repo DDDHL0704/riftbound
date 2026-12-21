@@ -774,6 +774,7 @@ public interface IMatchSession
     string RoomId { get; }
     string Status => MatchStatuses.Empty;
     string Mode => "friend";
+    int? DraftPackCount => null;
     long EventSequence => 0;
     DateTimeOffset CreatedAtUtc => DateTimeOffset.UtcNow;
     IReadOnlyList<string> Players => [];
@@ -1038,6 +1039,9 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TwoPlayerDraftVersion { get; init; }
 
+    [JsonIgnore]
+    public int? DraftPackCount => TwoPlayerDraftVersion is null ? null : TwoPlayerDraft.PackCount(SealedPacks);
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int ConstructedBestOf { get; init; }
 
@@ -1053,29 +1057,29 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, SealedPoolGeneration>? SealedPoolOverridesByPlayer { get; init; }
 
-    public static MatchSessionOptions ForSealed(string setCode, int bestOf = 1)
-    {
-        var options = new MatchSessionOptions(false, OfficialDeckFormat.Sealed)
-        {
-            HideSubmittedDeckIdentities = true,
-            SealedSetCode = setCode?.Trim().ToUpperInvariant(),
-            SealedBestOf = bestOf
-        };
-        SealedRoomPools.RequireOptions(options);
-        return options;
-    }
+    public static MatchSessionOptions ForSealed(string setCode, int bestOf = 1) =>
+        ForSealed(setCode, null, bestOf, false);
 
     public static MatchSessionOptions ForSealed(IReadOnlyList<SealedPackChoiceDto> packs, int bestOf = 1)
     {
         ArgumentNullException.ThrowIfNull(packs);
+        return ForSealed(null, packs, bestOf, false);
+    }
+
+    // Creation and accepted rematches must validate the same version and ordered pack mix.
+    public static MatchSessionOptions ForSealed(string? setCode, IReadOnlyList<SealedPackChoiceDto>? packs,
+        int bestOf, bool twoPlayerDraft)
+    {
         var options = new MatchSessionOptions(false, OfficialDeckFormat.Sealed)
         {
             HideSubmittedDeckIdentities = true,
-            SealedPacks = packs.Select(pack => pack is null ? null! : pack with
+            SealedSetCode = string.IsNullOrWhiteSpace(setCode) ? null : setCode.Trim().ToUpperInvariant(),
+            SealedPacks = packs?.Select(pack => pack is null ? null! : pack with
             {
                 SetCode = (pack.SetCode ?? string.Empty).Trim().ToUpperInvariant()
             }).ToImmutableArray(),
-            SealedBestOf = bestOf
+            SealedBestOf = bestOf,
+            TwoPlayerDraftVersion = twoPlayerDraft ? TwoPlayerDraft.Version : null
         };
         SealedRoomPools.RequireOptions(options);
         return options;
@@ -1531,26 +1535,26 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (sessions.TryGetValue(roomId, out var live))
         {
             var players = live.Players;
-            return Preview(live.Mode, players.Count, players.Contains(playerId, StringComparer.Ordinal));
+            return Preview(live.Mode, players.Count, live.DraftPackCount, players.Contains(playerId, StringComparer.Ordinal));
         }
 
         // Preview must not install a recovered session, rotate tokens or deal sealed pools.
         var recovery = await RequireRoomRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false);
         if (recovery.RoomId != roomId || recovery.AuthoritativeState is not { } state)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "这场对局暂时无法恢复。");
-        var preview = Preview((state.SessionOptions ?? MatchSessionOptions.Default).EffectiveMode,
-            state.Seats.Count, state.Seats.ContainsKey(playerId));
+        var options = state.SessionOptions ?? MatchSessionOptions.Default;
+        var preview = Preview(options.EffectiveMode, state.Seats.Count, options.DraftPackCount, state.Seats.ContainsKey(playerId));
         if (!recovery.IsConsistent)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "这场对局暂时无法恢复。");
         return preview;
 
-        RoomPreviewDto Preview(string mode, int seats, bool seated) => new(roomId, mode switch
+        RoomPreviewDto Preview(string mode, int seats, int? draftPackCount, bool seated) => new(roomId, mode switch
         {
             MatchModes.Tournament when seated => MatchModes.Tournament,
             MatchModes.Sealed => MatchFormats.Sealed,
             MatchModes.Friend => MatchFormats.Constructed,
             _ => throw IMatchSessionRegistry.RoomNotFound()
-        }, 2 - seats);
+        }, 2 - seats) { DraftPackCount = draftPackCount };
     }
 
     public ValueTask<PairedRoom> CreateQuickPairAsync(string roomId, string firstPlayer, string secondPlayer,
@@ -1764,6 +1768,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (!explicitCreation) return;
         if (session.MatchMode != creationOptions.Mode)
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的模式不可更改。");
+        if (session is MatchSession match && !match.MatchesDraftRules(creationOptions))
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的轮抽设置不可更改。");
         if (session.OpeningRule != (creationOptions.OpeningRule ?? OpeningRules.Standard))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的开局规则不可更改。");
         if (session.RewindAllowed != creationOptions.RewindAllowed)

@@ -73,7 +73,7 @@ public sealed partial class GameHub
             {
                 var rules = room.RematchOptions();
                 return await SendInviteAsync(from, target, new(rules.OpeningRule, rules.BestOf),
-                    new(roomId, rules.Format, rules.SetCode, rules.Packs));
+                    new(roomId, rules.Format, rules.SetCode, rules.Packs, rules.TwoPlayerDraft));
             }
             incoming = reverse;
         }
@@ -121,8 +121,7 @@ public sealed partial class GameHub
     {
         var rules = invite.Options;
         if (invite.Rematch is { Format: MatchFormats.Sealed } source)
-            return source.Packs is { } packs ? MatchSessionOptions.ForSealed(packs, rules.BestOf)
-                : MatchSessionOptions.ForSealed(source.SetCode!, rules.BestOf);
+            return MatchSessionOptions.ForSealed(source.SetCode, source.Packs, rules.BestOf, source.TwoPlayerDraft);
         var constructed = rules.BestOf == 3 ? MatchSessionOptions.ForConstructedSeries(rules.OpeningRule)
             : MatchSessionOptions.ForOpeningRule(rules.OpeningRule);
         return constructed with { Mode = MatchModes.Friend };
@@ -169,6 +168,9 @@ public sealed partial class GameHub
             using var roomOperation = await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId);
             var room = await sessions.CreatePairAsync(roomId, options, invite.Message.From, invite.To, CancellationToken.None);
             session = room.Session;
+            if (invite.Message.Rematch is { TwoPlayerDraft: true } draft)
+                logger?.LogInformation("Created draft rematch {RoomId} from {SourceRoomId} for {FirstPlayer} and {SecondPlayer}",
+                    roomId, draft.RoomId, invite.Message.From, invite.To);
             foreach (var participant in participants)
                 ForgetQueues(participant, matchmakingQueue, rankedQueue);
             using var lobbyEntry = await EnterSocialLobbyAsync(CancellationToken.None);
@@ -183,6 +185,8 @@ public sealed partial class GameHub
             var code = exception is PairedSeatWriteException ? ErrorCodes.MatchmakingFailed : ErrorCodeFor(exception);
             if (code == ErrorCodes.ServerBusy)
                 logger?.LogWarning("Rejected new room {RoomId} for {PlayerId} with {ErrorCode}", roomId, handle, code);
+            if (code == ErrorCodes.DraftPoolUnplayable)
+                return new(inviteId, null, ErrorCode: code, ErrorMessage: exception.Message);
             return new(inviteId, null, ErrorCode: code,
                 ErrorMessage: code == ErrorCodes.ServerBusy ? RoomCapacity.BusyMessage : "好友房创建失败。");
         }
