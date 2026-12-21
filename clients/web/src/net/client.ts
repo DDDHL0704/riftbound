@@ -1,6 +1,7 @@
 import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
+import { privacyArrived, type Privacy } from "./privacy";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
@@ -103,6 +104,7 @@ const INVITE_ERRORS: Record<string, string> = {
   INVITE_NOT_FOUND: "这个邀请已经失效了。",
   ACCOUNT_REQUIRED: "登录账号后才能邀请。",
   REMATCH_UNAVAILABLE: "整场结束且双方仍在原房间时才能再约。",
+  NOT_FRIENDS: "对方只接受好友的邀请。",
 };
 
 // What the inviter hears when the invitation ends without a game.
@@ -608,6 +610,8 @@ export class GameClient {
     });
     // A new friend's picture, tier and status come with the list.
     connection.on("FriendAdded", () => void this.refreshFriends());
+    // The player's other tabs changed the privacy settings (#1260).
+    connection.on("PrivacyChanged", (p: Privacy) => privacyArrived(this.state.handle, p));
     connection.on("FriendRemoved", (m: { handle: string }) => {
       const { [m.handle]: _gone, ...conversations } = this.state.conversations;
       this.set({ friends: this.state.friends?.filter((f) => f.handle !== m.handle) ?? null, conversations });
@@ -915,8 +919,10 @@ export class GameClient {
   }
 
   /** Runs after every successful sign-in, including the one after a reconnect. */
+  /** Runs `fn` after each sign-in, reconnecting included; the result stops that. */
   onSignedIn(fn: () => void) {
     this.signedInListeners.add(fn);
+    return () => void this.signedInListeners.delete(fn);
   }
 
   /** Who the decks on this connection belong to: the account and its server. */
@@ -1128,6 +1134,33 @@ export class GameClient {
     return Boolean(response?.ok);
   }
 
+  /** Reads this account's privacy settings (#1260) into the shared copy; false when they could not be read. */
+  async readPrivacy() {
+    const handle = this.state.handle;
+    const response = await fetch(`${this.state.server.replace(/\/$/, "")}/players/${encodeURIComponent(handle)}/privacy`, {
+      headers: { Authorization: `Bearer ${this.key}` },
+    }).catch(() => null);
+    if (!response?.ok) return false;
+    privacyArrived(handle, (await response.json()) as Privacy);
+    return true;
+  }
+
+  /** Changes the given privacy settings; the server answers with all three, which become the shared copy. */
+  async setPrivacy(change: Partial<Privacy>) {
+    const handle = this.state.handle;
+    const response = await fetch(`${this.state.server.replace(/\/$/, "")}/players/${encodeURIComponent(handle)}/privacy`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.key}` },
+      body: JSON.stringify(change),
+    }).catch(() => null);
+    if (!response?.ok) {
+      this.toast(response?.status === 401 ? "登录已失效，请重新登录后再改。" : "隐私设置没有改成，请稍后再试。");
+      return false;
+    }
+    privacyArrived(handle, (await response.json()) as Privacy);
+    return true;
+  }
+
   /**
    * Reads who is online and the lobby chat (#1083). A connection without an account, or a server without the
    * lobby, leaves `online` null, and the lobby then shows neither.
@@ -1243,13 +1276,18 @@ export class GameClient {
   }
 
   private onlineTimer: ReturnType<typeof setTimeout> | undefined;
+  private friendsTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** One player's status changed. Someone new has no picture or tier yet, so the whole list is read again. */
   private presence(handle: string, status: string) {
     const online = this.state.online;
     if (!online) return;
-    const friends = this.state.friends;
-    if (friends?.some((f) => f.handle === handle)) this.set({ friends: friends.map((f) => (f.handle === handle ? { ...f, status } : f)) });
+    // A friend's status is read from ListFriends, never from the public one: a friend hidden from the online list
+    // (#1260) is broadcast as OFFLINE to everyone, yet friends still see where they really are.
+    if (this.state.friends?.some((f) => f.handle === handle)) {
+      clearTimeout(this.friendsTimer);
+      this.friendsTimer = setTimeout(() => void this.refreshFriends(), 300);
+    }
     if (status === "OFFLINE") this.set({ online: online.filter((p) => p.handle !== handle) });
     else if (online.some((p) => p.handle === handle)) this.set({ online: online.map((p) => (p.handle === handle ? { ...p, status } : p)) });
     else {

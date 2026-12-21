@@ -1,8 +1,9 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MOTION_SPEEDS, setMotionSpeed, useMotionSpeed, type MotionSpeed } from "../game/motion";
 import { setFriendOnlineAlert, setTabAlert, setTurnChime, useFriendOnlineAlert, useTabAlert, useTurnChime } from "../game/prefs";
 import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
 import { client } from "../net/client";
+import { usePrivacy, type Privacy } from "../net/privacy";
 import { PasswordForm } from "./Account";
 import { Seg } from "./Pickers";
 import { Avatar, AvatarPicker } from "./Profile";
@@ -28,8 +29,8 @@ function Switch({ checked, disabled, onChange }: { checked: boolean; disabled?: 
 /**
  * The player's settings, from the lobby's 设置 (12-21): the match, sound, alerts, privacy and the account. Everything
  * but privacy and the account is kept in this browser; the table's own popover (Guide.tsx) shares the match and
- * sound switches, so a change in either place is the same setting. Privacy is kept by the server and waits for its
- * contract, so it shows the defaults and cannot change yet.
+ * sound switches, so a change in either place is the same setting. Privacy is kept by the server (#1260): read when
+ * the page opens and again after a reconnect, and each change is saved at once.
  */
 export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardNo: string | null; onClose: () => void; onChanged: () => void }) {
   const handle = client.state.handle;
@@ -45,10 +46,25 @@ export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardN
   const [avatar, setAvatar] = useState(avatarCardNo);
   const [picking, setPicking] = useState(false);
   const [password, setPassword] = useState(false);
+  const privacy = usePrivacy(handle);
+  const [privacyFailed, setPrivacyFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    const read = () => void client.readPrivacy().then((ok) => setPrivacyFailed(!ok));
+    read();
+    return client.onSignedIn(read);
+  }, []);
   const panel = useRef<HTMLDivElement>(null);
   useDialogFocus(panel);
   // Esc folds an open avatar list or password form first, then closes the page.
   useShortcutLayer(true, () => (picking ? setPicking(false) : password ? setPassword(false) : onClose()));
+
+  // One change at a time; the switch moves when the server has saved it.
+  const changePrivacy = async (change: Partial<Privacy>) => {
+    setSaving(true);
+    await client.setPrivacy(change);
+    setSaving(false);
+  };
 
   const choose = async (cardNo: string | null) => {
     if (!(await client.setAvatar(cardNo))) return;
@@ -132,26 +148,34 @@ export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardN
             <section className="prefs__group">
               <h3>隐私</h3>
               <Row label="允许好友观战我的匹配对局">
-                <Switch checked disabled />
+                <Switch
+                  checked={privacy?.friendsMaySpectate ?? true}
+                  disabled={!privacy || saving}
+                  onChange={(on) => void changePrivacy({ friendsMaySpectate: on })}
+                />
               </Row>
               <div className="prefs__row">
                 <span>谁能邀请我</span>
-                <span className="prefs__off">
-                  <Seg<"all" | "friends">
+                <span className={!privacy || saving ? "prefs__off" : undefined}>
+                  <Seg<Privacy["invitesFrom"]>
                     label="谁能邀请我"
-                    value="all"
+                    value={privacy?.invitesFrom ?? "all"}
                     options={[
                       ["all", "所有人"],
                       ["friends", "只有好友"],
                     ]}
-                    onChange={() => undefined}
+                    onChange={(v) => void changePrivacy({ invitesFrom: v })}
                   />
                 </span>
               </div>
               <Row label="在线名单里显示我">
-                <Switch checked disabled />
+                <Switch
+                  checked={privacy?.showInOnlineList ?? true}
+                  disabled={!privacy || saving}
+                  onChange={(on) => void changePrivacy({ showInOnlineList: on })}
+                />
               </Row>
-              <p className="prefs__note muted">这三项存在服务器上，服务器支持后就能改。</p>
+              {privacyFailed && !privacy && <p className="prefs__note muted">隐私设置没有读到，请稍后再试。</p>}
             </section>
 
             <section className="prefs__group prefs__group--account">
