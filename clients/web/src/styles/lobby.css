@@ -105,16 +105,16 @@
   align-items: flex-start;
   gap: 3px;
   /* Taller as the row widens, so the zoomed art keeps the face in view. */
-  height: clamp(86px, 10cqi, 120px);
-  padding: 10px 14px 11px;
+  height: clamp(124px, 15cqi, 168px);
+  padding: 12px;
   border: 1px solid var(--line-strong);
   border-radius: 14px;
   background: rgba(30, 24, 48, 0.72);
   color: rgba(241, 235, 223, 0.86);
   font: inherit;
-  font-size: 19px;
+  font-size: clamp(16px, 2.4cqi, 24px);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -183,7 +183,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
   letter-spacing: 0;
   color: #8fe3b0;
@@ -215,10 +215,13 @@
   right: 0;
   width: min(58%, 560px);
   height: 100%;
+  /* A tall tray (the room list, every deck) would otherwise show the print's text box under the art. */
+  max-height: 400px;
   object-fit: cover;
   object-position: var(--origin, 55% 18%);
   opacity: 0.32;
-  mask-image: linear-gradient(90deg, transparent, #000 70%);
+  mask-image: linear-gradient(90deg, transparent, #000 70%), linear-gradient(180deg, #000 55%, transparent);
+  mask-composite: intersect;
   pointer-events: none;
 }
 .tray > :not(.tray__art) {
@@ -430,22 +433,37 @@
   overflow-y: auto;
 }
 
-@media (max-width: 760px) {
-  .gate--lobby {
-    padding: 24px 14px 48px;
-  }
-  /* Six tiles in two rows of three, so every way to play shows without scrolling sideways. */
+/* Below seven tiles' worth of width: the ways to play in two rows of three and the room list as a bar under them,
+   so nothing scrolls sideways and no name is cut. */
+@media (max-width: 900px) {
   .modebar {
     grid-auto-flow: row;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
   }
   .modebar__item {
-    height: clamp(68px, 20cqi, 88px);
-    padding: 8px 10px 9px;
+    height: clamp(92px, 28cqi, 116px);
+    padding: 9px 10px 10px;
     border-radius: 12px;
-    font-size: 16px;
+    font-size: clamp(17px, 3cqi, 22px);
     letter-spacing: 0.03em;
+  }
+  .modebar__item--rooms {
+    grid-column: 1 / -1;
+    height: 56px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+  }
+  .modebar__item--rooms::before {
+    background: linear-gradient(90deg, rgba(14, 10, 24, 0.85) 30%, rgba(14, 10, 24, 0.35));
+  }
+}
+
+@media (max-width: 760px) {
+  .gate--lobby {
+    padding: 24px 14px 48px;
   }
   .seg {
     display: flex;

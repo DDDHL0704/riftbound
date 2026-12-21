@@ -108,6 +108,11 @@ export function waited(openedAt: number | undefined, now = Date.now()) {
 
 /** The one live line a mode card carries; none when nothing is going on there, or nothing is known. */
 export function modeLine(mode: string, rooms: HallRoom[], pulse: HallPulse | null, tournaments: TournamentSummary[]): string | null {
+  if (mode === "rooms") {
+    const open = rooms.filter((r) => r.state === "open").length;
+    const playing = rooms.length - open;
+    return open ? `${open} 桌等人` : playing ? `${playing} 桌在打` : null;
+  }
   const own = pulse?.stats?.modes?.[mode as keyof NonNullable<LobbyStats["modes"]>];
   if (mode === "friend" || mode === "sealed") {
     const open = rooms.filter((r) => r.mode === mode && r.state === "open").length;

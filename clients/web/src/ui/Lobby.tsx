@@ -30,7 +30,7 @@ import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel, useChatUnread } from "./Social";
 import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
 import { bestOfText, hallRooms, matchRooms, modeLine, pulseOf, sortRooms, useLobbyFeed } from "./lobby/hall";
-import { LoadFailed, QueuePulse, RoomWall, WaitingRow } from "./lobby/RoomWall";
+import { LoadFailed, RoomWall, WaitingRow } from "./lobby/RoomWall";
 import { Activity } from "./lobby/Activity";
 import { useTabAlert } from "./lobby/tabAlert";
 
@@ -41,21 +41,23 @@ const vars = (v: Record<string, string | number>) => v as CSSProperties;
 // Quick and ranked matches use the standard opening, whose only compensation is the second player's extra rune.
 const SECOND_PLAYER_RULE = "后手补偿：第一个回合召出 3 张符文，平时 2 张";
 
-type Mode = "ranked" | "quick" | "friend" | "practice" | "sealed" | "tournament";
+// "rooms" is the list of every room, open or being played, after the ways to play.
+type Mode = "ranked" | "quick" | "friend" | "practice" | "sealed" | "tournament" | "rooms";
 
 /**
  * Each way to play is a tile filled with a full-art legend print. `tile` is the point the tile zooms in on, chosen
  * per print so the face shows and the frame and corner icons fall out of view; `origin` places the same art in the
  * open tray.
  */
-// Most played first: sealed rooms between friends, then the other rooms, practice, and the queues.
+// The queues first, then the rooms, small tournaments and practice; the list of every room last.
 const MODES: { id: Mode; name: string; art: string; origin: string; tile: string }[] = [
-  { id: "sealed", name: "现开赛", art: "UNL-237/219", origin: "58% 18%", tile: "60% 17%" },
-  { id: "friend", name: "好友对战", art: "SFD·224/221", origin: "36% 16%", tile: "40% 17%" },
-  { id: "practice", name: "人机练习", art: "UNL-231/219", origin: "55% 18%", tile: "80% 14%" },
   { id: "quick", name: "快速匹配", art: "UNL-226/219", origin: "55% 18%", tile: "80% 17%" },
   { id: "ranked", name: "排位赛", art: "UNL-229/219", origin: "55% 18%", tile: "55% 25%" },
-  { id: "tournament", name: "小比赛", art: "UNL-234/219", origin: "55% 18%", tile: "53% 42%" },
+  { id: "sealed", name: "现开赛", art: "UNL-237/219", origin: "58% 18%", tile: "60% 17%" },
+  { id: "friend", name: "好友对战", art: "SFD·224/221", origin: "36% 16%", tile: "40% 17%" },
+  { id: "tournament", name: "小比赛", art: "UNL-234/219", origin: "55% 18%", tile: "53% 30%" },
+  { id: "practice", name: "人机练习", art: "UNL-231/219", origin: "55% 18%", tile: "80% 14%" },
+  { id: "rooms", name: "房间列表", art: "UNL-235/219", origin: "60% 20%", tile: "65% 20%" },
 ];
 
 const MODE_KEY = "riftbound.web.lobbyMode";
@@ -248,35 +250,14 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   // One main action at a time (B7): back to a table that waits for this player, else a seat someone keeps open,
   // else a newcomer's first game, else the open way to play's own button. The others stay, quieter.
   const joinable = (m: string) => !matching && (m === "sealed" || !blocked);
-  const waitingHere = (mode === "sealed" || mode === "friend") && joinable(mode) && hall.some((r) => r.mode === mode && r.state === "open");
-  // Someone waiting under another way to play is offered at the top of the open one.
-  const elsewhere = sortRooms(hall.filter((r) => r.state === "open" && r.mode !== mode && joinable(r.mode)))[0];
+  // The one table to offer at the top of the tray: the longest wait under the open way to play, else anywhere. The
+  // other rooms are in the room list.
+  const seats = sortRooms(hall.filter((r) => r.state === "open" && joinable(r.mode)));
+  const waiting = mode === "rooms" ? undefined : (seats.find((r) => r.mode === mode) ?? seats[0]);
   const newcomer = Boolean(records.profile && records.profile.totalMatches < 3 && !stepsDone);
-  const lead = state.tournamentMatch || unfinished > 0 ? "back" : waitingHere || elsewhere ? "join" : newcomer ? "steps" : "go";
+  const lead = state.tournamentMatch || unfinished > 0 ? "back" : seats.length > 0 ? "join" : newcomer ? "steps" : "go";
   const go = `btn${lead === "go" ? " btn--primary" : ""} tray__go`;
-  // A way to play with no rooms shows no wall: the tray's own button opens one.
-  const roomWall = (m: "friend" | "sealed", canJoin: boolean) =>
-    (roomsFailed || hall.some((r) => r.mode === m)) && (
-      // Tables with a free seat come before the options for opening another, so two friends do not each open one.
-      <div className={`tray__rooms${hall.some((r) => r.mode === m && r.state === "open") ? " tray__rooms--first" : ""}`}>
-        <RoomWall
-          lead={lead === "join"}
-          rooms={hall.filter((r) => r.mode === m)}
-          canJoin={canJoin}
-          onJoin={(id) => void client.joinRoom(id)}
-          failed={roomsFailed}
-          onRetry={() => setRoomsTry((n) => n + 1)}
-        />
-      </div>
-    );
   const editDeck = (d: PreconstructedDeck) => setEditing("custom" in d ? (d as CustomDeck) : newDeckFrom(d));
-  const queuePulse = (m: "ranked" | "quick") =>
-    pulse && (
-      <div className="tray__rooms">
-        <QueuePulse mode={m} pulse={pulse} games={hall.filter((r) => r.mode === m)} />
-      </div>
-    );
-
   useEffect(() => {
     if (!pop) return;
     const close = () => setPop(null);
@@ -408,7 +389,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 role="tab"
                 aria-selected={mode === m.id}
                 aria-controls={`tray-${m.id}`}
-                className="modebar__item"
+                className={`modebar__item${m.id === "rooms" ? " modebar__item--rooms" : ""}`}
                 style={vars({ "--tile": m.tile })}
                 disabled={matching && m.id !== queue}
                 onClick={() => pickMode(m.id)}
@@ -423,7 +404,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         <div className="tray">
           {/* The open way to play's art, faded in from the right, behind its options. */}
           {glow && <img key={glow} className="tray__art" src={glow} alt="" aria-hidden draggable={false} style={vars({ "--origin": MODES.find((m) => m.id === mode)?.origin ?? "50% 20%" })} />}
-          {elsewhere && <WaitingRow room={elsewhere} lead={lead === "join"} onJoin={(id) => void client.joinRoom(id)} />}
+          {waiting && <WaitingRow room={waiting} lead={lead === "join"} onJoin={(id) => void client.joinRoom(id)} />}
           <div id="tray-ranked" role="tabpanel" aria-labelledby="mode-ranked" className="tray__panel" hidden={mode !== "ranked"}>
             <p className="tray__rule">{SECOND_PLAYER_RULE}</p>
             {matching ? (
@@ -440,7 +421,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 开始排位
               </button>
             )}
-            {queuePulse("ranked")}
           </div>
           <div id="tray-quick" role="tabpanel" aria-labelledby="mode-quick" className="tray__panel" hidden={mode !== "quick"}>
             <p className="tray__rule">{SECOND_PLAYER_RULE}</p>
@@ -458,7 +438,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 开始匹配
               </button>
             )}
-            {queuePulse("quick")}
           </div>
           <div id="tray-friend" role="tabpanel" aria-labelledby="mode-friend" className="tray__panel" hidden={mode !== "friend"}>
             <RulePicker value={roomRule} onChange={setRoomRule} />
@@ -466,7 +445,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             <button className={go} disabled={matching || blocked} onClick={createFriendRoom}>
               创建房间
             </button>
-            {roomWall("friend", !matching && !blocked)}
           </div>
           <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} primary={lead === "go"} />
           {sets.length === 0 && setsRead !== "ok" && (
@@ -544,9 +522,18 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                   非官方玩法，合计 {MIX_MIN_PACKS}–{MIX_MAX_PACKS} 包，双方相同
                 </p>
               )}
-              {roomWall("sealed", !matching)}
             </div>
           )}
+          <div id="tray-rooms" role="tabpanel" aria-labelledby="mode-rooms" className="tray__panel" hidden={mode !== "rooms"}>
+            <RoomWall
+              rooms={hall}
+              canJoin={(r) => joinable(r.mode)}
+              onJoin={(id) => void client.joinRoom(id)}
+              failed={roomsFailed}
+              onRetry={() => setRoomsTry((n) => n + 1)}
+              lead={lead === "join"}
+            />
+          </div>
           <TournamentTray
             hidden={mode !== "tournament"}
             disabled={matching}
@@ -554,7 +541,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             online={state.online}
             onOpen={openTournament}
           />
-          {mode !== "sealed" && (
+          {mode !== "sealed" && mode !== "rooms" && (
             <section className="tray__decks" aria-label="卡组">
               <DeckGrid
                 decks={allDecks || !deck ? decks : [deck]}
