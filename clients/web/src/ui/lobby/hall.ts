@@ -77,13 +77,12 @@ export function matchRooms(list: LobbyMatch[], online: OnlinePlayer[] | null): H
 }
 
 /**
- * How busy the lobby is from the presence list. Two players share a game; a host waiting in an open room shows as
- * in a game too, so those are left out. The list does not say which queue a search is in.
+ * How busy the lobby is from the presence list. Two players share a game; a host waiting alone shows as WAITING
+ * (#1230), not as in a game. The list does not say which queue a search is in.
  */
-export function pulseOf(online: OnlinePlayer[] | null, rooms: HallRoom[], stats: LobbyStats | null): HallPulse | null {
+export function pulseOf(online: OnlinePlayer[] | null, stats: LobbyStats | null): HallPulse | null {
   if (!online && !stats) return null;
-  const waiting = new Set(rooms.filter((r) => r.state === "open").map((r) => r.host.handle));
-  const playing = online?.filter((p) => p.status === "IN_MATCH" && !waiting.has(p.handle)).length ?? 0;
+  const playing = online?.filter((p) => p.status === "IN_MATCH").length ?? 0;
   return { online: online?.length, playing: Math.ceil(playing / 2), queued: online?.filter((p) => p.status === "MATCHMAKING").length ?? 0, stats };
 }
 
