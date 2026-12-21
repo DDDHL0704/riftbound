@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
-
-internal sealed record DraftCard(string CopyId, string CardNo, string SetCode, bool Foil);
 
 internal sealed class TwoPlayerDraft
 {
@@ -20,15 +20,18 @@ internal sealed class TwoPlayerDraft
     public const string BlockedPickMessage = "选这张后，至少一方将无法凑够 25 张合法主牌";
 
     public string FirstPickSeat { get; }
-    public ImmutableArray<DraftCard> Cards { get; }
+    public ImmutableArray<DraftCardDto> Cards { get; }
     public ImmutableArray<string> Picks { get; }
+    [JsonIgnore]
     public string? ActiveSeat => Picks.Length == TotalPicks ? null : SeatAt(Picks.Length + 1);
+    [JsonIgnore]
     public ImmutableHashSet<string> LegalCopyIds { get; }
     private readonly IReadOnlyDictionary<string, int> _traitsByCopy;
 
-    private TwoPlayerDraft(string firstPickSeat, ImmutableArray<DraftCard> cards, ImmutableArray<string> picks,
+    private TwoPlayerDraft(string firstPickSeat, ImmutableArray<DraftCardDto> cards, ImmutableArray<string> picks,
         IReadOnlyDictionary<string, int> traitsByCopy)
     {
+        if (picks.IsDefault) throw new JsonException("Draft picks are missing.");
         FirstPickSeat = firstPickSeat;
         Cards = cards;
         Picks = picks;
@@ -36,14 +39,41 @@ internal sealed class TwoPlayerDraft
         LegalCopyIds = ActiveSeat is { } seat ? LegalPicks(seat) : [];
     }
 
-    public static TwoPlayerDraft Create(OfficialCardCatalog catalog, long openingSeed, MatchSessionOptions options)
+    // Checkpoints contain only the physical cards and ordered picks. Rebuild the
+    // derived masks and candidates locally, never from a player's previous prompt.
+    [JsonConstructor]
+    private TwoPlayerDraft(string firstPickSeat, ImmutableArray<DraftCardDto> cards, ImmutableArray<string> picks)
+        : this(firstPickSeat, cards, picks, TraitsFor(OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult(), cards))
     {
+    }
+
+    private static Dictionary<string, int> TraitsFor(OfficialCardCatalog catalog, ImmutableArray<DraftCardDto> cards)
+    {
+        if (cards.IsDefaultOrEmpty) throw new JsonException("Draft cards are missing.");
+        var catalogByNo = catalog.Cards.ToDictionary(card => card.CardNo, StringComparer.Ordinal);
+        var traits = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var card in cards)
+            if (card is null || string.IsNullOrEmpty(card.CopyId) || string.IsNullOrEmpty(card.CardNo)
+                || !catalogByNo.TryGetValue(card.CardNo, out var official)
+                || !traits.TryAdd(card.CopyId, DraftMainDeck.TraitMask(official)))
+                throw new JsonException("Invalid draft card or duplicate copy.");
+        return traits;
+    }
+
+    internal static string? OptionError(MatchSessionOptions options)
+    {
+        if (options.TwoPlayerDraftVersion is not (null or Version))
+            return "不支持该两人轮抽规则版本。";
         if (options.DeckFormat != OfficialDeckFormat.Sealed || options.SealedBestOf != 3
             || options.EffectiveMode != MatchModes.Sealed || options.SealedPoolOverridesByPlayer is not null
-            || options.OpeningRule is not (null or OpeningRules.Standard))
-            throw new ArgumentException("两人轮抽只支持标准开局、全新卡池的三局两胜现开房。");
-        if (SealedRoomPools.OptionError(options, MinimumPackCount, MaximumPackCount) is { } error)
-            throw new ArgumentException(error);
+            || options.OpeningRule is not (null or OpeningRules.Standard) || options.MatchmakingDecks is not null)
+            return "两人轮抽只支持标准开局、全新卡池的三局两胜现开房。";
+        return SealedRoomPools.OptionError(options, MinimumPackCount, MaximumPackCount);
+    }
+
+    public static TwoPlayerDraft Create(OfficialCardCatalog catalog, long openingSeed, MatchSessionOptions options)
+    {
+        if (OptionError(options) is { } error) throw new ArgumentException(error);
 
         // Neither draw consumes the game's shuffle cursor or the series play-order draw.
         byte[] Draw(string purpose) => SHA256.HashData(Encoding.UTF8.GetBytes(
@@ -58,7 +88,7 @@ internal sealed class TwoPlayerDraft
                 (SealedSetCatalog.GetEnabled(choice.SetCode), choice.Count)), seed)
             : SealedPackGenerator.Generate(catalog, options.SealedSetCode!, seed, DefaultPackCount);
 
-        var cards = ImmutableArray.CreateBuilder<DraftCard>();
+        var cards = ImmutableArray.CreateBuilder<DraftCardDto>();
         foreach (var pack in pool.Packs)
         {
             for (var index = 0; index < pack.Cards.Count; index++)
@@ -70,17 +100,17 @@ internal sealed class TwoPlayerDraft
             }
         }
 
-        var catalogByNo = catalog.Cards.ToDictionary(card => card.CardNo, StringComparer.Ordinal);
-        var traits = cards.ToDictionary(card => card.CopyId,
-            card => DraftMainDeck.TraitMask(catalogByNo[card.CardNo]), StringComparer.Ordinal);
-        var draft = new TwoPlayerDraft(first, cards.ToImmutable(), [], traits);
+        var opening = cards.ToImmutable();
+        var draft = new TwoPlayerDraft(first, opening, [], TraitsFor(catalog, opening));
         if (draft.LegalCopyIds.Count == 0)
             throw new MatchSessionException("DRAFT_POOL_UNPLAYABLE", "这桌牌无法让双方都组出合法主牌，请重新建房");
         return draft;
     }
 
-    public string SeatAt(int pickNumber) => pickNumber % 4 is 1 or 0
-        ? FirstPickSeat : FirstPickSeat == "P1" ? "P2" : "P1";
+    public string SeatAt(int pickNumber) => SeatAt(FirstPickSeat, pickNumber);
+
+    internal static string SeatAt(string first, int pickNumber) => pickNumber % 4 is 1 or 0
+        ? first : first == "P1" ? "P2" : "P1";
 
     public ErrorDto? TryPick(string seat, int pickNumber, string copyId, out TwoPlayerDraft next)
     {
@@ -105,7 +135,8 @@ internal sealed class TwoPlayerDraft
         var remaining = new Dictionary<string, int>(_traitsByCopy, StringComparer.Ordinal);
         for (var index = 0; index < Picks.Length; index++)
         {
-            remaining.Remove(Picks[index], out var traits);
+            if (string.IsNullOrEmpty(Picks[index]) || !remaining.Remove(Picks[index], out var traits))
+                throw new JsonException("Missing or already picked draft copy.");
             (SeatAt(index + 1) == seat ? mine : theirs).Add(traits);
         }
 

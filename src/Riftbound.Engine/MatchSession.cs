@@ -7103,7 +7103,7 @@ public sealed partial class MatchSession : IMatchSession
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
                 var renamed = CacheContainsRenamedPlayer(cached.Result);
-                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand || renamed
+                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand or DraftPickCommand || renamed
                     ? cached.Result with
                     {
                         IsDuplicate = true,
@@ -7154,6 +7154,11 @@ public sealed partial class MatchSession : IMatchSession
             {
                 result = TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var staleRewind)
                     ? staleRewind : ResolveRewind(normalizedPlayerId, rewindCommand, replayAcceptedCommand, out nextRequest);
+            }
+            else if (command is DraftPickCommand pick)
+            {
+                result = TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var stalePick)
+                    ? stalePick : DraftRoom.Pick(state, normalizedPlayerId, pick);
             }
             else if (command is ChoosePlayOrderCommand choice)
             {

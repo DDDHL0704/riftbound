@@ -202,7 +202,9 @@ public sealed partial class MatchSession
         if (options.DeckFormat == OfficialDeckFormat.Sealed)
         {
             var catalog = await LoadOfficialCatalogAsync(cancellationToken).ConfigureAwait(false);
-            nextState = SealedRoomPools.AddPlayer(nextState, player.PlayerId, catalog);
+            nextState = options.TwoPlayerDraftVersion is null
+                ? SealedRoomPools.AddPlayer(nextState, player.PlayerId, catalog)
+                : DraftRoom.Seat(nextState, catalog);
         }
         if (options.MatchmakingDecks?.GetValueOrDefault(player.PlayerId) is { } lockedDeck)
         {

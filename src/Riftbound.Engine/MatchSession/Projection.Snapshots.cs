@@ -567,6 +567,8 @@ public sealed partial record ResolutionResult
             OpeningRule: CityOpeningRules.Rule(state),
             OpeningSetup: CityOpeningRules.View(state, includePrivatePool ? viewerPlayerId : null))
         {
+            Draft = includePrivatePool ? DraftRoom.ViewFor(state, viewerPlayerId) : null,
+            TwoPlayerDraft = state.SessionOptions?.TwoPlayerDraftVersion is not null,
             Ranked = state.SessionOptions?.Mode == MatchModes.Ranked,
             Mode = state.SessionOptions?.Mode is MatchModes.Practice or MatchModes.Tournament ? state.SessionOptions.Mode : null,
             GameSummaries = GameSummaryRules.ViewFor(state),

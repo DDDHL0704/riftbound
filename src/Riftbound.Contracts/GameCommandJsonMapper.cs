@@ -31,6 +31,8 @@ public static class GameCommandJsonMapper
             CommandTypes.AcceptRewind => new AcceptRewindCommand(RewindStep(cmd, "requestStep")),
             CommandTypes.RejectRewind => new RejectRewindCommand(RewindStep(cmd, "requestStep")),
             CommandTypes.CancelRewind => new CancelRewindCommand(RewindStep(cmd, "requestStep")),
+            CommandTypes.DraftPick => (GameCommand?)DraftPickCommand.Read(cmd)
+                ?? new UnsupportedCommand(CommandTypes.DraftPick, cmd.Clone()),
             CommandTypes.ChoosePlayOrder => cmd.TryGetProperty("goFirst", out var goFirst)
                 && goFirst.ValueKind is JsonValueKind.True or JsonValueKind.False
                     ? new ChoosePlayOrderCommand(goFirst.GetBoolean())
