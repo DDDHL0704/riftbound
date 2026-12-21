@@ -60,7 +60,8 @@ public sealed partial class InMemoryMatchResultStore : IDeckPlazaStore
         {
             var legends = query.Legends.ToHashSet(StringComparer.Ordinal);
             var rows = publications.Values
-                .Where(row => !row.Withdrawn && (legends.Count == 0 || legends.Contains(row.Snapshot.Deck.LegendCardNo)))
+                .Where(row => !row.Withdrawn && (query.Author is null || row.Snapshot.Author == query.Author)
+                    && (legends.Count == 0 || legends.Contains(row.Snapshot.Deck.LegendCardNo)))
                 .Select(row =>
                 {
                     var summary = PlazaSummary(row);
