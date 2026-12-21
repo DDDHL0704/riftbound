@@ -35,7 +35,7 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
   useEffect(() => {
     if (!snapshot.sealedPacks?.length) return;
     let alive = true;
-    void client.listSealedSets().then((list) => alive && setSets(list));
+    void client.listSealedSets().then((list) => alive && list && setSets(list));
     return () => {
       alive = false;
     };

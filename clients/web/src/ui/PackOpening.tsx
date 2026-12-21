@@ -60,6 +60,8 @@ function useSetNames() {
   useEffect(() => {
     if (setNames) return;
     void client.listSealedSets().then((sets) => {
+      // Not kept when the read failed, so the next pack screen asks again.
+      if (!sets) return;
       setNames = Object.fromEntries(sets.map((s) => [s.setCode, s.name]));
       setNamesState(setNames);
     });
