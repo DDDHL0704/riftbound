@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { client, type ClientState, type Friend, type IncomingInvite, type OnlinePlayer } from "../net/client";
 import { openingTag, type OpeningRule } from "../game/opening";
 import { cue } from "../game/sound";
@@ -42,21 +42,52 @@ function useSecondsLeft(deadline: number | undefined) {
 }
 
 /**
+ * Lobby chat lines from others this account has not seen: those after the last line it had open, remembered per
+ * server and account. A line it last saw that has dropped out of the list counts everything as new.
+ */
+export function useChatUnread(state: ClientState, open: boolean) {
+  const key = `riftbound.web.chatSeen.${state.server}.${state.handle}`;
+  const [seen, setSeen] = useState(() => localStorage.getItem(key) ?? "");
+  const lines = state.lobbyChat;
+  const newest = lines.at(-1)?.messageId;
+  useEffect(() => {
+    if (!open || !newest || newest === seen) return;
+    setSeen(newest);
+    try {
+      localStorage.setItem(key, newest);
+    } catch {
+      /* seen for this visit only */
+    }
+  }, [open, newest, seen, key]);
+  const from = lines.findIndex((l) => l.messageId === seen);
+  return lines.slice(from + 1).filter((l) => l.playerId !== state.handle).length;
+}
+
+/**
  * The lobby's social column (#1083): who else is signed in, with an invitation to a friend room for anyone in the
- * lobby, then the lobby's shared chat. With friends (#1091), a second tab lists them; choosing one puts the
- * conversation with them where the lobby chat was. Absent for a server without the lobby.
+ * lobby, then the lobby's shared chat, folded to one line that lights up with unread lines. With friends (#1091), a
+ * second tab lists them; choosing one puts the conversation with them where the lobby chat was. `extra` goes
+ * between the two. Absent for a server without the lobby.
  */
 export function SocialPanel({
   state,
   onOpen,
   talking,
   onTalk,
+  chatOpen,
+  onChat,
+  unread,
+  extra,
   tables = {},
 }: {
   state: ClientState;
   onOpen: (handle: string) => void;
   talking: string | null;
   onTalk: (handle: string | null) => void;
+  chatOpen: boolean;
+  onChat: (open: boolean) => void;
+  unread: number;
+  extra?: ReactNode;
   /** Each waiting host's open table, from the lobby's room list. */
   tables?: Record<string, string>;
 }) {
@@ -90,7 +121,12 @@ export function SocialPanel({
           <OnlineList state={state} online={state.online} onOpen={onOpen} tables={tables} />
         )}
       </section>
-      {friend ? <DirectChat key={friend.handle} state={state} friend={friend} onOpen={onOpen} onBack={() => onTalk(null)} /> : <LobbyChat state={state} onOpen={onOpen} />}
+      {extra}
+      {friend ? (
+        <DirectChat key={friend.handle} state={state} friend={friend} onOpen={onOpen} onBack={() => onTalk(null)} />
+      ) : (
+        <LobbyChat state={state} onOpen={onOpen} open={chatOpen} onToggle={() => onChat(!chatOpen)} unread={unread} />
+      )}
     </aside>
   );
 }
@@ -326,14 +362,27 @@ function DirectChat({ state, friend, onOpen, onBack }: { state: ClientState; fri
 }
 
 /** The lobby's shared chat. It follows the newest line unless the player has scrolled up to read. */
-function LobbyChat({ state, onOpen }: { state: ClientState; onOpen: (handle: string) => void }) {
+function LobbyChat({ state, onOpen, open, onToggle, unread }: { state: ClientState; onOpen: (handle: string) => void; open: boolean; onToggle: () => void; unread: number }) {
+  return (
+    <section className={`lobbychat${open ? "" : " is-shut"}`} id="lobby-chat">
+      <h2>
+        <button className="lobbychat__toggle" aria-expanded={open} onClick={onToggle}>
+          大厅聊天
+          {!open && unread > 0 && <b className="lobbychat__unread">{unread}</b>}
+        </button>
+      </h2>
+      {open && <ChatLines state={state} onOpen={onOpen} />}
+    </section>
+  );
+}
+
+function ChatLines({ state, onOpen }: { state: ClientState; onOpen: (handle: string) => void }) {
   const { text, setText, sending, submit } = useChatDraft((line) => client.sendLobbyChat(line));
   const lines = state.lobbyChat;
   // The list stays at 100 lines as the oldest one drops off.
   const { box, onScroll } = useFollow<HTMLOListElement>(lines.at(-1)?.messageId);
   return (
-    <section className="lobbychat">
-      <h2>大厅聊天</h2>
+    <>
       <ol className="lobbychat__lines" ref={box} role="log" onScroll={onScroll}>
         {lines.map((l) => (
           <li key={l.messageId} className={l.playerId === state.handle ? "is-me" : undefined} title={clock(l.sentAtUtc)}>
@@ -351,7 +400,7 @@ function LobbyChat({ state, onOpen }: { state: ClientState; onOpen: (handle: str
           发送
         </button>
       </form>
-    </section>
+    </>
   );
 }
 
