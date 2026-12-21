@@ -4,6 +4,7 @@ import { client, type OutgoingInvite } from "../../net/client";
 import type { GameSummary, MatchSeries, RatingChange, SnapshotPlayer } from "../../game/types";
 import { signed, tierClass } from "../Profile";
 import { Confetti } from "../Ambient";
+import { Name } from "../Name";
 import { SeriesGames } from "../Series";
 import { useSecondsLeft } from "../Social";
 
@@ -99,7 +100,7 @@ function Rematch({ outgoing }: { outgoing: OutgoingInvite | null }) {
   if (waiting)
     return (
       <span className="result__rematch">
-        等 {waiting.to} 回应 · {left} 秒
+        等 <Name handle={waiting.to} /> 回应 · {left} 秒
         <button className="btn btn--ghost btn--small" onClick={() => void client.cancelInvite()}>
           取消
         </button>

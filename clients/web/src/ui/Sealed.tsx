@@ -142,9 +142,9 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
         </div>
         {series && series.bestOf > 1 && <SeriesScore series={series} meId={state.handle} />}
         <div className="setup__seats">
-          <Seat name={me?.name ?? state.handle} deck={me?.deckSubmitted} ready={me?.ready} self />
+          <Seat handle={state.handle} deck={me?.deckSubmitted} ready={me?.ready} self />
           <span className="setup__vs">对</span>
-          <Seat name={opponent?.name} deck={opponent?.deckSubmitted} ready={opponent?.ready} />
+          <Seat handle={opponent?.id} deck={opponent?.deckSubmitted} ready={opponent?.ready} />
         </div>
         <button className="btn btn--ghost" onClick={() => client.leaveRoom()}>
           返回大厅
