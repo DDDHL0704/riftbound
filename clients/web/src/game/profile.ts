@@ -1,59 +1,36 @@
-import type { PlayerMatch } from "./types";
+import type { CardInfo, PlayerMatch } from "./types";
 
 /*
- * Figures for a player's card worked out from the matches the server lists (newest first, at most 20 today).
- * An admin-voided match never counts: it moved no rating and decided nothing.
+ * Figures for a player's card. The streak, the modes and the season's rating line come from the server with the
+ * profile; the row of recent results is drawn from the matches it lists. An admin-voided match never counts.
  */
 
-const live = (matches: PlayerMatch[]) => matches.filter((m) => !m.voided);
+/** The newest `n` results, oldest first, so a row of them reads left to right as time goes on. Voided ones are left out. */
+export const form = (matches: PlayerMatch[], n = 10) =>
+  matches
+    .filter((m) => !m.voided)
+    .slice(0, n)
+    .reverse();
+
+const AVATAR_RESULTS = 60;
 
 /**
- * The run the newest matches make: how many wins (or losses) in a row. `open` when every match read is part of it,
- * so the real run may be longer than the list shows.
+ * What the avatar picker offers, as [card number, name]. With nothing typed: each legend once (its first print with
+ * art), by name, as the picker always began. Typing searches every card in the catalog (the official sets only:
+ * preview cards never enter it) by name or number, every print with art, at most 60, by name then number.
  */
-export function streak(matches: PlayerMatch[]): { won: boolean; count: number; open: boolean } | null {
-  const list = live(matches);
-  if (!list.length) return null;
-  const won = list[0].won;
-  const count = list.findIndex((m) => m.won !== won);
-  return count < 0 ? { won, count: list.length, open: true } : { won, count, open: false };
-}
-
-/** The newest `n` results, oldest first, so a row of them reads left to right as time goes on. */
-export const form = (matches: PlayerMatch[], n = 10) => live(matches).slice(0, n).reverse();
-
-export type ModeRecord = { mode: string; matches: number; wins: number };
-
-/** Matches and wins per mode, the most played first. Results from before modes were recorded group under "". */
-export function byMode(matches: PlayerMatch[]): ModeRecord[] {
-  const modes = new Map<string, ModeRecord>();
-  for (const m of live(matches)) {
-    const mode = m.mode ?? "";
-    const row = modes.get(mode) ?? { mode, matches: 0, wins: 0 };
-    row.matches += 1;
-    if (m.won) row.wins += 1;
-    modes.set(mode, row);
+export function avatarChoices(cards: Record<string, CardInfo>, query: string): [string, string][] {
+  const q = query.trim().toLowerCase();
+  if (!q) {
+    const first = new Map<string, string>();
+    for (const [no, c] of Object.entries(cards)) if (c.category === "传奇" && c.image && !first.has(c.name)) first.set(c.name, no);
+    return [...first].map(([name, no]): [string, string] => [no, name]).sort(([, a], [, b]) => a.localeCompare(b, "zh-Hans-CN"));
   }
-  return [...modes.values()].sort((a, b) => b.matches - a.matches);
-}
-
-/** The ladder season a moment falls in: the Beijing-time calendar month, "2026-12" (LadderRules.SeasonAt). */
-export function seasonOf(iso: string) {
-  const t = new Date(iso).getTime() + 8 * 3600_000;
-  return new Date(t).toISOString().slice(0, 7);
-}
-
-/**
- * This season's rating after each ranked match read, oldest first, worked back from the current rating; the first
- * point is the rating before the oldest of them. Fewer than two points means there is no line to draw.
- */
-export function ratingSeries(matches: PlayerMatch[], season: string, rating: number) {
-  const points = [rating];
-  for (const m of live(matches)) {
-    if (m.mode !== "ranked" || m.ratingDelta == null || seasonOf(m.finishedAtUtc) !== season) continue;
-    points.push(points[points.length - 1] - m.ratingDelta);
-  }
-  return points.reverse();
+  return Object.entries(cards)
+    .filter(([no, c]) => c.image && (c.name.toLowerCase().includes(q) || no.toLowerCase().includes(q)))
+    .map(([no, c]): [string, string] => [no, c.name])
+    .sort(([na, a], [nb, b]) => a.localeCompare(b, "zh-Hans-CN") || na.localeCompare(nb))
+    .slice(0, AVATAR_RESULTS);
 }
 
 /** Ladder tiers from lowest to highest (#1076); the class colours each so a column of them reads at a glance. */

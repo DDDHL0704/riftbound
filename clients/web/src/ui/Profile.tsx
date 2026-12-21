@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useDialogFocus } from "./useDialogFocus";
 import { client } from "../net/client";
 import { cardInfo, cardName, useCards } from "../game/cards";
-import { byMode, form, ratingSeries, streak, tierClass } from "../game/profile";
+import { avatarChoices, form, tierClass } from "../game/profile";
 import type { Ladder, PlayerLegend, PlayerMatch, PlayerProfile } from "../game/types";
 import { RatingChart } from "./RatingChart";
 
@@ -24,7 +24,7 @@ export const when = (iso: string) => {
 
 export const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
-/** A player's picture: the art of the legend print they chose, or the first letter of their name. */
+/** A player's picture: the art of the card they chose, or the first letter of their name. */
 export function Avatar({ cardNo, name, size = 32 }: { cardNo?: string | null; name: string; size?: number }) {
   useCards();
   const art = cardInfo(cardNo)?.image;
@@ -82,19 +82,11 @@ export function MatchRow({ m }: { m: PlayerMatch }) {
 /** friend; asking: they asked this player; asked: this player asked them; none. */
 export type Friendship = "friend" | "asking" | "asked" | "none";
 
-/** Decks this player published to the plaza (#1107); the plaza lists everyone's, so a few pages are read for theirs. */
+/** The newest decks this player published to the plaza (#1107, by author since #1256). */
 async function publishedBy(server: string, handle: string) {
-  const mine: PlazaDeck[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < 4; page++) {
-    const query = new URLSearchParams({ sort: "new", limit: "50" });
-    if (cursor) query.set("cursor", cursor);
-    const p: { items: PlazaDeck[]; nextCursor: string | null } = await get(server, `/decks/plaza?${query}`);
-    mine.push(...p.items.filter((d) => d.author.toLowerCase() === handle.toLowerCase()));
-    cursor = p.nextCursor;
-    if (!cursor) break;
-  }
-  return mine;
+  const query = new URLSearchParams({ author: handle, sort: "new", limit: "6" });
+  const page: { items: PlazaDeck[] } = await get(server, `/decks/plaza?${query}`);
+  return page.items;
 }
 type PlazaDeck = { id: string; title: string; author: string; legendCardNo: string; matches: number; wins: number; winRate: number | null };
 
@@ -104,7 +96,7 @@ const percent = (wins: number, games: number) => (games ? `${Math.round((wins / 
  * A player's page over the lobby. The head carries the picture, tier, rating and place; under it this season's ranked
  * record, the last ten results and every match played. The left column follows the season: the rating line and the
  * latest matches. The right one sums the player up: legends, modes and the decks they published. On their own page
- * the player can change the picture to any legend print.
+ * the player can change the picture to any official card.
  */
 export function ProfileSheet({
   server,
@@ -213,12 +205,9 @@ function ProfileBody({
 }) {
   const s = profile.season;
   const list = Array.isArray(matches) ? matches : [];
-  const run = streak(list);
+  const run = profile.streak;
   const recent = form(list);
-  const points = ratingSeries(list, s.id, profile.rating);
-  const modes = byMode(list);
-  // The modes come from the matches read; when those are not all of them, the heading says how many they are.
-  const partial = list.length < profile.totalMatches;
+  const points = profile.ratingHistory.map((p) => p.rating);
   return (
     <div className="profile__body">
       <dl className="profile__stats">
@@ -239,8 +228,7 @@ function ProfileBody({
           <dd className="profile__form">
             {run && (
               <b className={run.won ? "records__win" : "records__loss"}>
-                {run.count}
-                {run.open ? "+" : ""} {run.won ? "连胜" : "连败"}
+                {run.count} {run.won ? "连胜" : "连败"}
               </b>
             )}
             <span className="pips" aria-label={recent.map((m) => (m.won ? "胜" : "负")).join("")}>
@@ -297,11 +285,11 @@ function ProfileBody({
               </ul>
             </section>
           )}
-          {modes.length > 0 && (
+          {profile.modes.length > 0 && (
             <section>
-              <h3>{partial ? `最近 ${list.length} 局各模式` : "各模式"}</h3>
+              <h3>各模式</h3>
               <ul className="profile__rows profile__rows--plain">
-                {modes.map((m) => (
+                {profile.modes.map((m) => (
                   <li key={m.mode}>
                     <span className="profile__name">{MODE_NAME[m.mode] ?? "早期对局"}</span>
                     <span className="muted">
@@ -345,24 +333,28 @@ function Rate({ wins, games }: { wins: number; games: number }) {
   );
 }
 
-/** Each legend once (its first print in the catalog), by name, plus the plain letter. */
+/**
+ * The picture to choose: any official card (#1256). It opens on the legends and the plain letter; typing searches
+ * every card by name or number.
+ */
 function AvatarPicker({ current, name, onPick }: { current: string | null; name: string; onPick: (cardNo: string | null) => void }) {
   const cards = useCards();
-  const legends = useMemo(() => {
-    const first = new Map<string, string>();
-    for (const [no, c] of Object.entries(cards)) if (c.category === "传奇" && c.image && !first.has(c.name)) first.set(c.name, no);
-    return [...first].sort(([a], [b]) => a.localeCompare(b, "zh-Hans-CN"));
-  }, [cards]);
+  const [query, setQuery] = useState("");
+  const choices = useMemo(() => avatarChoices(cards, query), [cards, query]);
   return (
     <div className="picker">
-      <button className={`picker__item${current == null ? " is-on" : ""}`} title="名字首字" onClick={() => onPick(null)}>
-        <Avatar name={name} size={56} />
-      </button>
-      {legends.map(([legend, no]) => (
-        <button key={no} className={`picker__item${current === no ? " is-on" : ""}`} title={legend} onClick={() => onPick(no)}>
-          <Avatar cardNo={no} name={legend} size={56} />
+      <input className="input picker__search" type="search" placeholder="搜索任意卡牌" aria-label="搜索卡牌" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {!query.trim() && (
+        <button className={`picker__item${current == null ? " is-on" : ""}`} title="名字首字" onClick={() => onPick(null)}>
+          <Avatar name={name} size={56} />
+        </button>
+      )}
+      {choices.map(([no, label]) => (
+        <button key={no} className={`picker__item${current === no ? " is-on" : ""}`} title={`${label} ${no}`} onClick={() => onPick(no)}>
+          <Avatar cardNo={no} name={label} size={56} />
         </button>
       ))}
+      {query.trim() && !choices.length && <p className="muted small picker__none">没有找到这张卡。</p>}
     </div>
   );
 }
