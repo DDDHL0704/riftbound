@@ -278,7 +278,6 @@ public sealed class RankedMatchClock : BackgroundService
                 new TournamentGameLossDecision(1, loser.Player, loser.Reason), cancellationToken,
                 publishResult: false).ConfigureAwait(false);
             if (!result.Accepted) return null;
-            spectators?.EndRoom(roomId, "finished");
             ForgetRoom(roomId);
             if (!result.IsDuplicate)
                 logger.LogInformation("Ranked room {RoomId} awarded a loss to {PlayerId}: {Reason}",
