@@ -17,6 +17,17 @@ public sealed partial record MatchState
 // The full pack faces and unpicked copies are not needed in any gameplay checkpoint.
 internal sealed record CompletedDraft(string FirstPickSeat, ImmutableArray<string> Picks, ImmutableArray<string> CardNos)
 {
+    public static CompletedDraft From(TwoPlayerDraft draft)
+    {
+        var byId = draft.Cards.ToDictionary(card => card.CopyId, card => card.CardNo, StringComparer.Ordinal);
+        return new(draft.FirstPickSeat, draft.Picks, draft.Picks.Select(id => byId[id]).ToImmutableArray());
+    }
+
+    internal bool MatchesOpening(TwoPlayerDraft opening) =>
+        FirstPickSeat == opening.FirstPickSeat && !Picks.IsDefault && !CardNos.IsDefault
+        && Picks.Length == TwoPlayerDraft.TotalPicks && opening.ReplayPicks(Picks) is { } final
+        && CardNos.SequenceEqual(From(final).CardNos);
+
     public SealedPoolGeneration PoolFor(string seat, string? setCode)
     {
         var counts = CardNos.Where((_, index) => TwoPlayerDraft.SeatAt(FirstPickSeat, index + 1) == seat)
@@ -84,9 +95,7 @@ internal static class DraftRoom
         if (picked.ActiveSeat is null)
         {
             // Install both pools in this command, before deriving either player's next view.
-            var byId = picked.Cards.ToDictionary(item => item.CopyId, item => item.CardNo, StringComparer.Ordinal);
-            var completed = new CompletedDraft(picked.FirstPickSeat, picked.Picks,
-                picked.Picks.Select(id => byId[id]).ToImmutableArray());
+            var completed = CompletedDraft.From(picked);
             next = next with
             {
                 Draft = null, CompletedDraft = completed,
@@ -104,20 +113,16 @@ internal static class DraftRoom
             return state.Draft is null && state.CompletedDraft is null && state.PlayerSealedPools is null
                 ? [] : ["empty draft room contains cards"];
         var options = state.SessionOptions!;
-        var sets = (options.SealedPacks ?? [new SealedPackChoiceDto(options.SealedSetCode!, TwoPlayerDraft.DefaultPackCount)])
-            .SelectMany(choice => Enumerable.Repeat(choice.SetCode, choice.Count)).ToArray();
-        var slots = new Dictionary<string, (string SetCode, bool Foil)>(StringComparer.Ordinal);
-        for (var pack = 0; pack < sets.Length; pack++)
+        // A resumed room starts at a copied checkpoint and has no earlier commands
+        // to audit. Recover the physical slots from the original seed and pack order.
+        var catalog = OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult();
+        TwoPlayerDraft opening;
+        try { opening = TwoPlayerDraft.Create(catalog, state.Seed, options); }
+        catch (MatchSessionException exception) when (exception.Code == "DRAFT_POOL_UNPLAYABLE")
         {
-            if (!SealedSetCatalog.TryGet(sets[pack], out var set)) return ["unknown draft set"];
-            var ordinary = set.Booster.CommonSlots + set.Booster.UncommonSlots;
-            for (var slot = 1; slot <= ordinary + set.Booster.RareSlots + set.Booster.FoilSlots; slot++)
-                slots.Add(FormattableString.Invariant($"p{pack + 1:D2}-s{slot:D2}"), (set.SetCode, slot > ordinary));
+            return ["draft opening cannot be reconstructed"];
         }
 
-        bool ValidCard(string id, string no) => !string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(no)
-            && slots.TryGetValue(id, out var slot) && SealedSetCatalog.TryGet(slot.SetCode, out var set)
-            && SealedRoomPools.IsCardNoInSet(no, set);
         if (state.Draft is { } draft)
         {
             if (state.CompletedDraft is not null || state.PlayerSealedPools is not null
@@ -125,25 +130,27 @@ internal static class DraftRoom
                 || state.Seats.Count == 1 && draft.Picks.Length != 0
                 || state.Seats.Count == 2 && state.SeriesState?.Games is not [{ FirstPlayerId: null, Started: false }])
                 return ["draft room has advanced before picking is complete"];
-            if (draft.FirstPickSeat is not ("P1" or "P2") || draft.Picks.Length >= TwoPlayerDraft.TotalPicks
-                || !draft.Cards.Select(card => card.CopyId).SequenceEqual(slots.Keys)
-                || draft.Cards.Any(card => !ValidCard(card.CopyId, card.CardNo) || slots[card.CopyId] != (card.SetCode, card.Foil))
-                || draft.Picks.Distinct().Count() != draft.Picks.Length || draft.Picks.Any(id => !slots.ContainsKey(id))
-                || draft.LegalCopyIds.Count == 0)
-                return ["invalid draft cards or picks"];
+            if (draft.FirstPickSeat != opening.FirstPickSeat || !draft.Cards.SequenceEqual(opening.Cards)
+                || draft.Picks.Length >= TwoPlayerDraft.TotalPicks || opening.ReplayPicks(draft.Picks) is not { } replayed
+                || !draft.LegalCopyIds.SetEquals(replayed.LegalCopyIds))
+                return ["draft cards, picks or candidates disagree with the opening"];
             return [];
         }
 
         if (state.CompletedDraft is not { } done || state.Seats.Count != 2 || state.PlayerSealedPools is not { Count: 2 } pools
-            || done.FirstPickSeat is not ("P1" or "P2") || done.Picks.IsDefault || done.CardNos.IsDefault
-            || done.Picks.Length != TwoPlayerDraft.TotalPicks
-            || done.CardNos.Length != done.Picks.Length || done.Picks.Distinct().Count() != done.Picks.Length
-            || !done.Picks.Zip(done.CardNos, ValidCard).All(valid => valid))
-            return ["invalid completed draft"];
+            || !done.MatchesOpening(opening))
+            return ["completed draft disagrees with the opening"];
         foreach (var (player, seat) in state.Seats)
+        {
+            var expected = done.PoolFor(seat, options.SealedSetCode);
             if (!pools.TryGetValue(player, out var pool)
-                || MatchStateHasher.HashValue(pool) != MatchStateHasher.HashValue(done.PoolFor(seat, options.SealedSetCode)))
+                || MatchStateHasher.HashValue(pool) != MatchStateHasher.HashValue(expected))
                 return ["draft pool disagrees with selected copies"];
+            if (state.PlayerDecklists.TryGetValue(player, out var deck)
+                && (deck is null || !OfficialDeckValidator.Validate(deck, catalog, OfficialDeckFormat.Sealed,
+                    new(expected.Pool, options.SealedBestOf)).IsValid))
+                return ["submitted deck is invalid for its draft pool"];
+        }
         return [];
     }
 }
