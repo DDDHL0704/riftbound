@@ -118,7 +118,7 @@ internal static class DraftRoom
         var catalog = OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult();
         TwoPlayerDraft opening;
         try { opening = TwoPlayerDraft.Create(catalog, state.Seed, options); }
-        catch (MatchSessionException exception) when (exception.Code == "DRAFT_POOL_UNPLAYABLE")
+        catch (MatchSessionException exception) when (exception.Code == ErrorCodes.DraftPoolUnplayable)
         {
             return ["draft opening cannot be reconstructed"];
         }
