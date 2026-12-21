@@ -43,7 +43,7 @@ await using var client = new RiftboundGameHubClient(proxy.Url);
 var suffix = Guid.NewGuid().ToString("N");
 var handle = "NaTiVe" + suffix[..12];
 var key = "native-network-test-" + suffix;
-var room = ("NETWORK-" + suffix[..12]).ToUpperInvariant();
+var room = string.Empty;
 string? reconnectToken = null;
 var snapshots = 0;
 var joined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -82,7 +82,8 @@ client.RestoreSession += async () =>
 await client.StartAsync(deadline.Token);
 var authenticated = await client.AuthenticateAsync(handle, key, deadline.Token);
 if (!authenticated.Authenticated) throw new InvalidOperationException("Initial authentication failed.");
-await client.JoinRoomAsync(room, " " + handle + " ", null, deadline.Token);
+room = (await client.CreatePublicMatchAsync(" " + handle + " ", deadline.Token)
+    ?? throw new InvalidOperationException("Could not create the network recovery room.")).Match.RoomId;
 await joined.Task.WaitAsync(deadline.Token);
 await client.RequestSnapshotAsync(room, authenticated.Handle, deadline.Token);
 var initialSnapshots = Volatile.Read(ref snapshots);
@@ -106,7 +107,6 @@ static async Task VerifyRoomSeatPeerPushAsync(string url, string originalActor, 
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
     var ct = timeout.Token;
     var suffix = Guid.NewGuid().ToString("N");
-    var room = ("NETWORK-SEAT-" + suffix[..12]).ToUpperInvariant();
     var peerActor = "seatpeer" + suffix[..12];
     var peerKey = "room-seat-private-key-" + suffix;
     await using var first = new RiftboundGameHubClient(url);
@@ -118,7 +118,8 @@ static async Task VerifyRoomSeatPeerPushAsync(string url, string originalActor, 
     await first.StartAsync(ct);
     if (!(await first.AuthenticateAsync(originalActor, originalKey, ct)).Authenticated)
         throw new InvalidOperationException("Original network identity could not authenticate for peer publication.");
-    await first.JoinRoomAsync(room, originalActor, null, ct);
+    var room = (await first.CreatePublicMatchAsync(originalActor, ct)
+        ?? throw new InvalidOperationException("Could not create the peer publication room.")).Match.RoomId;
     var original = await ReadViews(firstMessages.Reader, originalActor.ToLowerInvariant(), 1);
     if (original.SnapshotTick != 1 || original.Players != 1)
         throw new InvalidOperationException("First real room seat must retain its original one-player view.");

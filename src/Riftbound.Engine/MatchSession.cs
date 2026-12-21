@@ -6236,7 +6236,7 @@ public sealed partial class MatchSession : IMatchSession
 
     public string RoomId { get; }
     public string Status => Volatile.Read(ref state).Status;
-    public string Mode => options.Mode ?? (options.DeckFormat == OfficialDeckFormat.Sealed ? MatchModes.Sealed : MatchModes.Friend);
+    public string Mode => options.EffectiveMode;
     public long EventSequence => Volatile.Read(ref lastEventSequence);
     public DateTimeOffset CreatedAtUtc { get; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<string> Players => Volatile.Read(ref state).Seats.Keys.Order(StringComparer.Ordinal).ToArray();

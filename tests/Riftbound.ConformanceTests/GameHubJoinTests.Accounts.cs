@@ -39,6 +39,7 @@ public sealed partial class GameHubJoinTests
         Assert.True((await admin.SignIn("admin", key)).Authenticated);
         Assert.True((await alice.SignIn("alice", key)).Authenticated);
         Assert.True((await bob.SignIn("bob", key)).Authenticated);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await alice.JoinRoom(roomId, "alice");
         await bob.JoinRoom(roomId, "bob");
 
@@ -348,6 +349,7 @@ public sealed partial class GameHubJoinTests
         var player = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "player", registry,
             playerIdentity: new PlayerIdentityService(new InMemoryPlayerIdentityStore()), issueReports: reports);
         Assert.True((await player.Register("alice", Guid.NewGuid().ToString("N"))).Authenticated);
+        await registry.GetOrCreatePlayerRoomAsync("report-room", default);
         await player.JoinRoom("report-room", "alice");
         var room = await player.ReportIssue("report-room", "room", "in game", "v1");
         Assert.True(room.Accepted);
@@ -387,6 +389,7 @@ public sealed partial class GameHubJoinTests
             playerIdentity: identity, issueReports: reports);
         await alice.SignIn("alice", aliceKey);
         await bob.SignIn("bob", bobKey);
+        await registry.GetOrCreatePlayerRoomAsync("report-room", default);
         await alice.JoinRoom("report-room", "alice");
         Assert.Equal(ErrorCodes.PlayerNotInRoom, (await bob.ReportIssue("report-room", "bob-report", "text", "v1")).ErrorCode);
         var first = await alice.ReportIssue("report-room", "report-1", "  unexpected state  ", "web-1");
@@ -523,6 +526,7 @@ public sealed partial class GameHubJoinTests
         await admin.SignIn("admin", accountKey);
         await alice.SignIn("alice", accountKey);
         await bob.SignIn("bob", accountKey);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await alice.JoinRoom(roomId, "alice");
         await bob.JoinRoom(roomId, "bob");
 
@@ -594,6 +598,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(groups.Added);
         Assert.Empty(await registry.ListAdminMatchesAsync(default));
 
+        await registry.GetOrCreatePlayerRoomAsync("real-room", default);
         await hub.JoinRoom("real-room", "alice");
         var seat = Assert.IsType<PlayerSessionDto>(Assert.Single(clients.CallerClient.JoinedMessages).Payload);
         await hub.Reconnect("real-room", "alice", seat.ReconnectToken);
@@ -626,6 +631,7 @@ public sealed partial class GameHubJoinTests
         await admin.SignIn("admin", accountKey);
         await alice.SignIn("alice", accountKey);
 
+        var destination = await registry.GetOrCreatePlayerRoomAsync("rename-race", default);
         Task<PasswordChangeResult> rename;
         Task join;
         try
@@ -653,7 +659,7 @@ public sealed partial class GameHubJoinTests
         {
             Assert.True(result.Accepted);
             Assert.Equal(ErrorCodes.AuthenticationRequired, Assert.IsType<ErrorDto>(Assert.Single(aliceClients.CallerClient.Errors).Payload).Code);
-            Assert.Null(await registry.FindAsync("rename-race", default));
+            Assert.Empty(destination.Players);
         }
         else
         {
@@ -725,6 +731,7 @@ public sealed partial class GameHubJoinTests
         await alice.SignIn("alice", key);
         await admin.SignIn("admin", key);
 
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         var join = alice.JoinRoom(roomId, "alice");
         Task<PasswordChangeResult> close;
         try
@@ -768,6 +775,7 @@ public sealed partial class GameHubJoinTests
         await admin.SignIn("admin", key);
         await alice.SignIn("alice", key);
         await bob.SignIn("bob", key);
+        await registry.GetOrCreatePlayerRoomAsync("CLOSE-ME", default);
         await alice.JoinRoom("CLOSE-ME", "alice");
         await bob.JoinRoom("CLOSE-ME", "bob");
         var room = Assert.IsAssignableFrom<IMatchSession>(await registry.FindAsync("CLOSE-ME", default));

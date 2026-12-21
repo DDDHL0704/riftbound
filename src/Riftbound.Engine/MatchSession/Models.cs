@@ -861,12 +861,31 @@ public interface IMatchSessionRegistry
     ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateAsync(roomId, cancellationToken);
 
-    async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> EnterPlayerRoomAsync(
+    async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> CreatePlayerRoomAsync(
         string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken)
     {
         var session = options is null
             ? await GetOrCreatePlayerRoomAsync(roomId, cancellationToken).ConfigureAwait(false)
             : await GetOrCreateAsync(roomId, options, cancellationToken).ConfigureAwait(false);
+        return (session, await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
+    }
+
+    ValueTask<RoomPreviewDto> PreviewRoomAsync(string roomId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This registry does not support room previews.");
+
+    async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinPlayerRoomAsync(
+        string roomId, string playerId, CancellationToken cancellationToken)
+    {
+        var session = await FindAsync(roomId, cancellationToken).ConfigureAwait(false)
+            ?? throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间，请核对房间号。");
+        return await JoinExistingAsync(session, playerId, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinExistingAsync(
+        IMatchSession session, string playerId, CancellationToken cancellationToken)
+    {
+        if (session.Mode == MatchModes.Tournament)
+            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面领取席位。");
         return (session, await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
     }
 
@@ -957,6 +976,8 @@ public sealed record MatchSessionOptions(
     OfficialDeckFormat DeckFormat = OfficialDeckFormat.CoreRules)
 {
     public static MatchSessionOptions Default { get; } = new();
+
+    internal string EffectiveMode => Mode ?? (DeckFormat == OfficialDeckFormat.Sealed ? MatchModes.Sealed : MatchModes.Friend);
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RewindAllowed { get; init; }
@@ -1437,49 +1458,75 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateCoreAsync(roomId, sessionOptions with { RewindAllowed = true }, false, cancellationToken);
 
-    public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> EnterPlayerRoomAsync(
+    public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> CreatePlayerRoomAsync(
         string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken)
     {
         roomId = RoomIdentifiers.Canonicalize(roomId);
         var creationOptions = options ?? sessionOptions with { RewindAllowed = true };
         RequireRoomOptions(creationOptions);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
-        if (sessions.TryGetValue(roomId, out var live))
-        {
-            RequireNonTournamentRoom(live);
-            CheckExplicitRoomRules(live, creationOptions, options is not null);
-            return (live, await live.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
-        }
-        var recovery = await LoadNewRoomRecoveryAsync(roomId, roomId, cancellationToken).ConfigureAwait(false);
-        var session = await CreateSessionAsync(roomId, creationOptions, recovery, cancellationToken).ConfigureAwait(false);
-        RequireNonTournamentRoom(session);
-        CheckExplicitRoomRules(session, creationOptions, options is not null);
-        var reserved = recovery is null;
-        if (reserved) ReserveRoomCapacity();
+        if (sessions.ContainsKey(roomId)
+            || await LoadNewRoomRecoveryAsync(roomId, roomId, cancellationToken).ConfigureAwait(false) is not null)
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
+
+        ReserveRoomCapacity();
         try
         {
+            var session = new MatchSession(roomId, ruleEngine, journal, playerStore, creationOptions, timeProvider);
             var player = await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
             lock (capacityGate)
             {
                 PublishSession(roomId, session);
-                if (reserved) pendingRooms--;
+                pendingRooms--;
             }
             return (session, player);
         }
         catch
         {
-            if (reserved)
-            {
-                lock (capacityGate) pendingRooms--;
-            }
+            lock (capacityGate) pendingRooms--;
             throw;
         }
     }
 
-    private static void RequireNonTournamentRoom(IMatchSession session)
+    public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinPlayerRoomAsync(
+        string roomId, string playerId, CancellationToken cancellationToken)
     {
-        if (session.Mode == MatchModes.Tournament)
-            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面领取席位。");
+        roomId = RoomIdentifiers.Canonicalize(roomId);
+        using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
+        if (sessions.TryGetValue(roomId, out var live))
+            return await IMatchSessionRegistry.JoinExistingAsync(live, playerId, cancellationToken).ConfigureAwait(false);
+
+        // A cold room still exists. Publish it only after recovery and seat validation both succeed.
+        var recovery = await RequireRoomRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false);
+        var session = await CreateSessionAsync(roomId, sessionOptions, recovery, cancellationToken).ConfigureAwait(false);
+        var joined = await IMatchSessionRegistry.JoinExistingAsync(session, playerId, cancellationToken).ConfigureAwait(false);
+        lock (capacityGate) PublishSession(roomId, session);
+        return joined;
+    }
+
+    private async ValueTask<MatchRecoveryFrame> RequireRoomRecoveryAsync(string roomId, CancellationToken cancellationToken) =>
+        await LoadNewRoomRecoveryAsync(roomId, roomId, cancellationToken).ConfigureAwait(false)
+            ?? throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间，请核对房间号。");
+
+    public async ValueTask<RoomPreviewDto> PreviewRoomAsync(string roomId, CancellationToken cancellationToken)
+    {
+        roomId = RoomIdentifiers.Canonicalize(roomId);
+        using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
+        if (sessions.TryGetValue(roomId, out var live))
+            return Preview(live.Mode, live.Players.Count);
+
+        // Preview must not install a recovered session, rotate tokens or deal sealed pools.
+        var recovery = await RequireRoomRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false);
+        if (recovery.RoomId != roomId || !recovery.IsConsistent || recovery.AuthoritativeState is not { } state)
+            throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "这场对局暂时无法恢复。");
+        return Preview((state.SessionOptions ?? MatchSessionOptions.Default).EffectiveMode, state.Seats.Count);
+
+        RoomPreviewDto Preview(string mode, int seats) => new(roomId, mode switch
+        {
+            MatchModes.Tournament => MatchModes.Tournament,
+            MatchModes.Sealed => MatchFormats.Sealed,
+            _ => MatchFormats.Constructed
+        }, 2 - seats);
     }
 
     public ValueTask<PairedRoom> CreateQuickPairAsync(string roomId, string firstPlayer, string secondPlayer,
