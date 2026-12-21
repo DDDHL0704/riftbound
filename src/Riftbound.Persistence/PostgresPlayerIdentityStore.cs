@@ -81,7 +81,7 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         if (await CheckAsync(connection, handle, keyHash, cancellationToken, transaction: transaction, registeredWrite: true)
             != PlayerIdentityStatus.Verified)
             return PlayerIdentityStatus.WrongKey;
-        if (await NameTakenAsync(connection, transaction, key, handle, cancellationToken))
+        if (await NameTakenAsync(connection, transaction, key, handle, writingHandle: false, cancellationToken))
             return PlayerIdentityStatus.HandleClaimed;
 
         await using var update = new NpgsqlCommand(
@@ -145,7 +145,7 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         try
         {
             await LockNameAsync(connection, transaction, newHandle, cancellationToken);
-            if (await NameTakenAsync(connection, transaction, newHandle, handle, cancellationToken))
+            if (await NameTakenAsync(connection, transaction, newHandle, handle, writingHandle: true, cancellationToken))
                 return PlayerIdentityStatus.HandleClaimed;
             var related = await LoadSocialRenameParticipantsAsync(connection, transaction, handle, cancellationToken)
                 .ConfigureAwait(false);
@@ -299,12 +299,14 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
     }
 
     private static async Task<bool> NameTakenAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        string key, string owner, CancellationToken cancellationToken)
+        string key, string owner, bool writingHandle, CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand("""
-            select exists (select 1 from player_identity
-                where (handle = @name or display_name_key = @name) and handle <> @owner)
-            """, connection, transaction);
+        // On rename the PK update must wait for an in-flight release of the target handle.
+        // A plain SELECT can still see that old row and would incorrectly reject the rename.
+        var sql = writingHandle
+            ? "select exists (select 1 from player_identity where display_name_key = @name and handle <> @owner)"
+            : "select exists (select 1 from player_identity where (handle = @name or display_name_key = @name) and handle <> @owner)";
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("name", key);
         command.Parameters.AddWithValue("owner", owner);
         return await command.ExecuteScalarAsync(cancellationToken) is true;
