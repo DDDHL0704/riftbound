@@ -198,9 +198,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     );
   };
   const repeating = Boolean(last) && !tweaking;
-  const roomWall = (m: "friend" | "sealed", onCreate: () => void, canJoin: boolean) => (
+  // A mix outside 6–12 packs (or no set yet) cannot open a room from either button.
+  const sealedReady = mixing ? mixOk : Boolean(sealedSet);
+  const roomWall = (m: "friend" | "sealed", onCreate: () => void, canJoin: boolean, canCreate: boolean) => (
     <div className="tray__rooms">
-      <RoomWall rooms={hall.filter((r) => r.mode === m)} canJoin={canJoin} onJoin={(id) => void client.joinRoom(id)} onCreate={onCreate} />
+      <RoomWall rooms={hall.filter((r) => r.mode === m)} canJoin={canJoin} onJoin={(id) => void client.joinRoom(id)} onCreate={onCreate} canCreate={canCreate} />
     </div>
   );
   const editDeck = (d: PreconstructedDeck) => setEditing("custom" in d ? (d as CustomDeck) : newDeckFrom(d));
@@ -360,7 +362,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             <button className="btn btn--primary tray__go" disabled={matching || blocked} onClick={createFriendRoom}>
               创建房间
             </button>
-            {roomWall("friend", createFriendRoom, !matching && !blocked)}
+            {roomWall("friend", createFriendRoom, !matching && !blocked, !matching && !blocked)}
           </div>
           <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} />
           {sets.length > 0 && (
@@ -427,7 +429,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               )}
               <button
                 className="btn btn--primary tray__go"
-                disabled={matching || (mixing ? !mixOk : !sealedSet)}
+                disabled={matching || !sealedReady}
                 onClick={createSealed}
               >
                 {repeating ? "照上次开新包" : "创建现开房间"}
@@ -437,7 +439,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                   非官方玩法，合计 {MIX_MIN_PACKS}–{MIX_MAX_PACKS} 包，双方相同
                 </p>
               )}
-              {roomWall("sealed", createSealed, !matching)}
+              {roomWall("sealed", createSealed, !matching, !matching && sealedReady)}
             </div>
           )}
           <TournamentTray
