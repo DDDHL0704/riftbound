@@ -1,7 +1,11 @@
 import type { GameEvent } from "./types";
 
-/** Events that show cards from a hidden zone (deck top, rune deck, hand) to both players (CN 425.1). */
-const REVEAL_KINDS = new Set(["CARDS_REVEALED", "MAIN_DECK_CARDS_REVEALED", "HAND_REVEALED"]);
+/**
+ * Events that show cards from a hidden zone (deck top, rune deck, hand) to both players (CN 425.1). CARD_REVEALED
+ * shows one card: the one a deck search picked and shows before it is drawn or put in hand (命运编织者, 龙虎双雄,
+ * 奥恩, 进化日), or the deck top after Diana's insight.
+ */
+const REVEAL_KINDS = new Set(["CARDS_REVEALED", "MAIN_DECK_CARDS_REVEALED", "HAND_REVEALED", "CARD_REVEALED"]);
 
 /**
  * The card numbers an event reveals, in the order shown; empty for other events.
@@ -11,9 +15,12 @@ const REVEAL_KINDS = new Set(["CARDS_REVEALED", "MAIN_DECK_CARDS_REVEALED", "HAN
  */
 export function revealedCards(e: GameEvent): string[] {
   if (!REVEAL_KINDS.has(e.kind)) return [];
+  const p = e.payload ?? {};
+  // A standby card played face up is a CARD_REVEALED that names only its source and battlefield, and the server
+  // marks that source 展示 as well; a card shown from the deck is named as objectId or cardObjectId.
+  if (e.kind === "CARD_REVEALED" && !("objectId" in p) && !("cardObjectId" in p)) return [];
   const refs = (e.objectRefs ?? []).filter((r) => r.role === "展示" && r.cardNo).map((r) => r.cardNo!);
   if (refs.length) return refs;
-  const p = e.payload ?? {};
   if (Array.isArray(p.cards))
     return p.cards.map((c) => (c && typeof c === "object" ? (c as { cardNo?: unknown }).cardNo : undefined)).filter((n): n is string => typeof n === "string");
   return typeof p.cardNo === "string" ? [p.cardNo] : [];
