@@ -4,7 +4,7 @@ import { Seg } from "../Pickers";
 import { bestOfText, sortRooms, waited, type HallPlayer, type HallRoom } from "./hall";
 
 /*
- * The room list: every open room and every game being played, as a wall of room cards. An open room shows its host,
+ * The room list: every room players opened, waiting or being played, as a wall of room cards. An open room shows its host,
  * the terms it was opened with and a join button; a game shows both players and how far it is. A filter shows only
  * when it would change what is listed. Hosts' legends are never shown, so nobody picks a deck against them before
  * sitting down.
@@ -39,7 +39,7 @@ export function RoomWall({
   onRetry,
   lead,
 }: {
-  /** Every room: the open ones of the public list and the games being played. */
+  /** Every room players opened: the open ones of the public list and the games being played in them. */
   rooms: HallRoom[];
   /** The player can take this seat now (a deck is ready when it needs one, no search runs). */
   canJoin: (room: HallRoom) => boolean;
@@ -105,7 +105,7 @@ export function RoomWall({
 }
 
 // The filter lists modes in the order of the lobby's cards; one the web does not know goes last.
-const MODE_ORDER = ["quick", "ranked", "sealed", "friend", "tournament"];
+const MODE_ORDER = ["sealed", "friend"];
 const modeRank = (mode: string) => (MODE_ORDER.includes(mode) ? MODE_ORDER.indexOf(mode) : MODE_ORDER.length);
 
 /** What a room was opened with, its way to play first. A game being played shows only what the server says of it. */

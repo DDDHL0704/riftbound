@@ -770,7 +770,8 @@ function useLadderPulse(state: ClientState, onEnded: () => void) {
   callback.current = onEnded;
   useEffect(() => {
     if (!state.online) return;
-    const now = new Set(state.online.filter((p) => p.status === "IN_MATCH").map((p) => p.handle));
+    // A stranger in a ranked game shows as BUSY.
+    const now = new Set(state.online.filter((p) => p.status === "IN_MATCH" || p.status === "BUSY").map((p) => p.handle));
     const ended = [...playing.current].some((h) => !now.has(h));
     playing.current = now;
     if (ended && timer.current === null)

@@ -60,11 +60,15 @@ export function hallRooms(list: PublicMatch[], online: OnlinePlayer[] | null, se
   });
 }
 
-/** The games being played, one card each: the first player as host, the second across the table. */
+// Games the system paired (the queues, tournaments) are nobody's room: the room list leaves them out, and only a
+// player's friends see them, from the friend list.
+const PAIRED = new Set(["quick", "ranked", "tournament"]);
+
+/** The games being played in rooms players opened, one card each: the first player as host, the second across. */
 export function matchRooms(list: LobbyMatch[], online: OnlinePlayer[] | null): HallRoom[] {
   const who = playerFrom(online);
   return list
-    .filter((m) => m.players.length === 2)
+    .filter((m) => m.players.length === 2 && !PAIRED.has(m.mode))
     .map((m) => ({
       id: m.roomId,
       mode: m.mode,
