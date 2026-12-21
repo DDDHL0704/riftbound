@@ -350,7 +350,7 @@ function Rate({ wins, games }: { wins: number; games: number }) {
  * The picture to choose: any official card (#1256). It opens on the legends and the plain letter; typing searches
  * every card by name or number.
  */
-function AvatarPicker({ current, name, onPick }: { current: string | null; name: string; onPick: (cardNo: string | null) => void }) {
+export function AvatarPicker({ current, name, onPick }: { current: string | null; name: string; onPick: (cardNo: string | null) => void }) {
   const cards = useCards();
   const [query, setQuery] = useState("");
   const choices = useMemo(() => avatarChoices(cards, query), [cards, query]);

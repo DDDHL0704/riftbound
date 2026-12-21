@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { tabAlertOn, turnChimeOn } from "../../game/prefs";
 import { cue } from "../../game/sound";
 
 const ALERT_TITLE = "● 轮到你了";
@@ -9,9 +10,9 @@ const ASKED_KEY = "riftbound.web.notifyAsked";
 
 /**
  * Calls a player who switched to another tab or app back to the table. When something starts waiting on
- * them (`waiting` turns true) while the page is hidden, the tab title alternates with "● 轮到你了", one short
- * chime sounds (through the table's sound settings), and a system notification appears if the browser allows
- * it. Coming back to the page, or the wait ending, restores the title. In the foreground it does nothing: the
+ * them (`waiting` turns true) while the page is hidden, the tab title alternates with "● 轮到你了" and a system
+ * notification appears if the browser allows it (both under 标签页提醒 in the settings), and one short chime
+ * sounds (under 轮到我时的提示音, through the table's sound settings). Coming back to the page, or the wait ending, restores the title. In the foreground it does nothing: the
  * table's own cues and highlights already do that job.
  */
 export function useAwayAlert(waiting: boolean) {
@@ -36,7 +37,8 @@ export function useAwayAlert(waiting: boolean) {
     if (!waiting) return clear();
     // Only a wait that begins while the player is away: one they saw begin is one they already know about.
     if (!started || !document.hidden) return;
-    if (!flash.current) {
+    const alert = tabAlertOn();
+    if (alert && !flash.current) {
       const base = document.title;
       document.title = ALERT_TITLE;
       // Background tabs run timers at most once a second, which is the rhythm wanted anyway.
@@ -48,7 +50,8 @@ export function useAwayAlert(waiting: boolean) {
     const now = Date.now();
     if (now - lastChime.current < CHIME_GAP_MS) return;
     lastChime.current = now;
-    cue("attention");
+    if (turnChimeOn()) cue("attention");
+    if (!alert) return;
     note.current?.close();
     note.current = systemNotice("轮到你了", "riftbound-turn");
   }, [waiting]);
