@@ -1290,6 +1290,8 @@ export class GameClient {
   }
 
   private onlineTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The name to put in a message about a player; ui/Name points it at the nicknames once it loads. */
+  nameOf: (handle: string) => string = (handle) => handle;
   private friendsTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** One player's status changed. Someone new has no picture or tier yet, so the whole list is read again. */
@@ -1431,11 +1433,11 @@ export class GameClient {
     this.set({ invites: this.state.invites.filter((i) => i.inviteId !== result.inviteId), ...(mine ? { outgoing: null } : {}) });
     if (mine) {
       if (result.outcome === "ACCEPTED" && result.roomId) void (outgoing.rematch ? this.enterRematch(result.roomId) : this.joinRoom(result.roomId));
-      else if (outgoing.rematch && result.outcome === "CANCELLED") this.toast(`${outgoing.to} 离开了，再来一场作废。`, "info");
-      else if (result.outcome && OUTCOME_TEXT[result.outcome]) this.toast(`${outgoing.to} ${OUTCOME_TEXT[result.outcome]}`, "info");
+      else if (outgoing.rematch && result.outcome === "CANCELLED") this.toast(`${this.nameOf(outgoing.to)} 离开了，再来一场作废。`, "info");
+      else if (result.outcome && OUTCOME_TEXT[result.outcome]) this.toast(`${this.nameOf(outgoing.to)} ${OUTCOME_TEXT[result.outcome]}`, "info");
     } else if (incoming && (this.state.phase === "lobby" || incoming.rematch) && (result.outcome === "CANCELLED" || result.outcome === "OFFLINE")) {
       // Out of the lobby, it was this player's own queue or room that ended it; a rematch ends when its sender goes.
-      this.toast(`${incoming.from} 收回了邀请。`, "info");
+      this.toast(`${this.nameOf(incoming.from)} 收回了邀请。`, "info");
     }
   }
 
