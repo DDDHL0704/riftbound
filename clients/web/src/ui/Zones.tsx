@@ -177,7 +177,10 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
       <div className="runezone" aria-label="符文">
         {runeBar}
         <Crowd className="runes" style={{ ["--n" as string]: z.baseRunes.length }}>{z.baseRunes.map((id) => render(id, "rune"))}</Crowd>
-        <div className="pool" title="符文池：本回合可用的法力与符能">
+        <div className="pool" title="场上的符文，和符文池里本回合可用的法力与符能">
+          <span className="pool__runes">
+            <b>{z.baseRunes.length}</b> 符文
+          </span>
           <span className="pool__mana">
             <b>{pool.mana}</b> 法力
           </span>
