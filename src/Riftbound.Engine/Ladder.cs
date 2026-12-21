@@ -92,7 +92,29 @@ public sealed record LadderStanding(string Season, string PlayerId, int Rating, 
         new(Rank!.Value, PlayerId, Rating, LadderRules.Tier(Rating, Rank), Wins, Losses, AvatarCardNo);
 }
 
-public sealed record PlayerProfileDataRecord(PlayerMatchStatsRecord MatchStats, LadderStanding Standing);
+public sealed record PlayerProfileDataRecord(PlayerMatchStatsRecord MatchStats, LadderStanding Standing)
+{
+    public PlayerStreakDto? Streak { get; init; }
+    public IReadOnlyList<PlayerModeStatsDto> Modes { get; init; } = [];
+    public IReadOnlyList<PlayerRatingPointDto> RatingHistory { get; init; } = [];
+
+    public static PlayerProfileDataRecord From(LadderStanding standing, LadderSeasonWindow season,
+        IReadOnlyList<PlayerModeStatsDto> modes, PlayerStreakDto? streak,
+        IReadOnlyList<(DateTimeOffset AtUtc, int After, int Delta)> ranked)
+    {
+        var total = modes.Sum(row => row.Matches);
+        var wins = modes.Sum(row => row.Wins);
+        // Voids reverse the recorded delta. This also preserves the actual monthly reset
+        // when the previous season changes later or the player hasn't played this month.
+        var start = standing.Rating - ranked.Sum(row => row.Delta);
+        return new(new(standing.PlayerId, total, wins, total - wins, total == 0 ? 0 : (double)wins / total), standing)
+        {
+            Streak = streak,
+            Modes = modes.OrderByDescending(row => row.Matches).ThenBy(row => row.Mode, StringComparer.Ordinal).ToArray(),
+            RatingHistory = [new(season.StartUtc, start), .. ranked.Select(row => new PlayerRatingPointDto(row.AtUtc, row.After))]
+        };
+    }
+}
 
 public interface ILadderStore
 {

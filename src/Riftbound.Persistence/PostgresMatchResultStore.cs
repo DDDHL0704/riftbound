@@ -270,7 +270,7 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         const string sql = """
             select legend_card_no, count(*)::int as games, count(*) filter (where won)::int
             from match_result_players
-            where player_id = @player_id and legend_card_no is not null
+            where player_id = @player_id and legend_card_no ~ '[^[:space:]]'
               and match_id in (select match_id from match_results where voided = false)
             group by legend_card_no
             order by games desc, legend_card_no collate "C";

@@ -91,6 +91,10 @@ internal static class DeckPlazaSqlAcceptance
                     $"Memory and PostgreSQL differ for {sort} or its next page.");
             }
 
+            var byAuthor = new DeckPlazaQuery(DeckPlazaSort.New, [], 20, null, alice);
+            Check((await postgres.ListPlazaAsync(byAuthor, default)).Count == publications.Length
+                && (await postgres.ListPlazaAsync(byAuthor with { Author = bob }, default)).Count == 0,
+                "Plaza author filter did not isolate the account.");
             var id = long.Parse(original.Id, System.Globalization.CultureInfo.InvariantCulture);
             var fresh = new PostgresMatchResultStore(dataSource);
             var detail = await fresh.FindPublishedDeckAsync(id, default);
@@ -113,6 +117,9 @@ internal static class DeckPlazaSqlAcceptance
             Check(await fresh.FindPublishedDeckAsync(id, default) is null
                 && await fresh.FindPublicationAsync(renamed, "pub-0", default) == original,
                 "Withdrawal did not hide the snapshot or retain its receipt.");
+            Check((await fresh.ListPlazaAsync(byAuthor, default)).Count == 0
+                && (await fresh.ListPlazaAsync(byAuthor with { Author = renamed }, default)).Count == 9,
+                "Plaza author filter missed a rename or included a withdrawn publication.");
         }
         finally
         {

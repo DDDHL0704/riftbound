@@ -223,8 +223,23 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(
             await DeckPlazaEndpoints.ListAsync("used", [], "20", "invalid", plaza, default)).StatusCode);
 
-        async Task Publish(string title, MatchmakingDeckDto snapshot, DateTimeOffset instant) =>
-            Assert.True((await plaza.PublishAsync(new("alice", title, title, "", snapshot,
+        await Publish("newer", deck, now.AddSeconds(2), "bob");
+        foreach (var sort in new[] { "new", "used", "winrate" })
+        {
+            var page = await PlazaPage(plaza, sort, [deck.LegendCardNo], "1", author: " Alice ");
+            Assert.NotNull(page.NextCursor);
+            var next = await PlazaPage(plaza, sort, [deck.LegendCardNo], "1", page.NextCursor, "alice");
+            Assert.Null(next.NextCursor);
+            Assert.All(page.Items.Concat(next.Items), item => Assert.Equal("alice", item.Author));
+            Assert.NotEqual(Assert.Single(page.Items).Id, Assert.Single(next.Items).Id);
+        }
+        Assert.Equal("newer", Assert.Single((await PlazaPage(plaza, "new", author: "bob")).Items).Title);
+        Assert.Empty((await PlazaPage(plaza, "new", author: "missing")).Items);
+        Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(
+            await DeckPlazaEndpoints.ListAsync("new", [], null, null, plaza, default, " ")).StatusCode);
+
+        async Task Publish(string title, MatchmakingDeckDto snapshot, DateTimeOffset instant, string author = "alice") =>
+            Assert.True((await plaza.PublishAsync(new(author, title, title, "", snapshot,
                 DeckPlazaRules.Fingerprint(snapshot, catalog), [], instant), default)).Accepted);
         async Task Count(MatchmakingDeckDto snapshot, string prefix, int matches, int wins)
         {
@@ -272,8 +287,8 @@ public sealed partial class GameHubJoinTests
     }
 
     private static async Task<DeckPlazaPageDto> PlazaPage(IDeckPlazaStore plaza, string sort, string[]? legends = null,
-        string? limit = null, string? cursor = null) =>
-        Value<DeckPlazaPageDto>(await DeckPlazaEndpoints.ListAsync(sort, legends ?? [], limit, cursor, plaza, default));
+        string? limit = null, string? cursor = null, string? author = null) =>
+        Value<DeckPlazaPageDto>(await DeckPlazaEndpoints.ListAsync(sort, legends ?? [], limit, cursor, plaza, default, author));
 
     private static T Value<T>(IResult result) => Assert.IsType<T>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
 }
