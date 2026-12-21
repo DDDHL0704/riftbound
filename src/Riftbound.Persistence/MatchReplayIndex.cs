@@ -1,0 +1,157 @@
+using System.Text.Json;
+using Riftbound.Contracts;
+using Riftbound.Engine;
+
+namespace Riftbound.Persistence;
+
+// Only journal metadata is needed here. Never load command inputs, player views or rule identities.
+internal readonly record struct ReplayCommandSpan(string CommandType, bool Accepted, long CompletedTick,
+    long StartedEventSequence, long CompletedEventSequence);
+
+internal readonly record struct ReplayEventHeader(long Sequence, string Kind, int? GameNumber = null,
+    long? TargetStep = null, bool? Skipped = null, string? WinnerPlayerId = null);
+
+internal sealed record ReplayBaseline(long Tick, bool InProgress, IReadOnlyList<MatchSeriesGameState> Games);
+
+internal enum ReplayStartKind { Opening, Resumed, Skipped, Unavailable }
+
+// Use the original (CompletedTick, CompletedEventSequence) snapshot key, even after a rewind.
+// The event interval is (StartedEventSequence, CompletedEventSequence]. Only a resume has an empty one.
+internal readonly record struct ReplayFramePosition(long CompletedTick, long StartedEventSequence,
+    long CompletedEventSequence, bool UseCompletedSeriesGame = false);
+
+internal sealed record ReplayGameIndex(int GameNumber, ReplayStartKind StartKind, string? WinnerPlayerId,
+    IReadOnlyList<ReplayFramePosition> Frames);
+
+internal static class MatchReplayIndex
+{
+    private sealed record FrameNode(ReplayFramePosition Position, FrameNode? Previous);
+
+    // Both inputs are in journal order. Validate the original stream before discarding abandoned steps.
+    internal static IReadOnlyList<ReplayGameIndex> Build(IEnumerable<ReplayCommandSpan> commands,
+        IEnumerable<ReplayEventHeader> events, long lastEventSequence, ReplayBaseline? baseline = null)
+    {
+        var games = new List<ReplayGameIndex>();
+        FrameNode? tail = null;
+        if (baseline is not null)
+        {
+            foreach (var prior in baseline.Games.Where(game => game.Completed))
+                games.Add(new(prior.GameNumber, prior.Skipped ? ReplayStartKind.Skipped : ReplayStartKind.Unavailable,
+                    prior.WinnerPlayerId, []));
+            if (baseline.InProgress)
+                tail = new(new(baseline.Tick, 0, 0), null);
+        }
+
+        var before = new Dictionary<long, FrameNode?>();
+        using var rows = events.GetEnumerator();
+        long sequence = 0;
+        foreach (var command in commands)
+        {
+            if (!command.Accepted || command.StartedEventSequence == command.CompletedEventSequence) continue;
+            if (command.StartedEventSequence != sequence || command.CompletedEventSequence < sequence
+                || command.CompletedEventSequence > lastEventSequence)
+                throw new InvalidDataException("Non-contiguous replay command spans.");
+
+            var step = sequence + 1;
+            var gameNumber = games.Count + 1;
+            var batch = ReadBatch(rows, step, command.CompletedEventSequence, gameNumber);
+            sequence = command.CompletedEventSequence;
+
+            // The target is the position BEFORE the action. Keep the old tail, including at
+            // an accepted rewind, so undoing that rewind can restore the discarded branch.
+            if (tail is not null || batch.Opened)
+                before.Add(step, tail);
+            if (batch.TargetStep.HasValue != (command.CommandType == CommandTypes.AcceptRewind))
+                throw new InvalidDataException("Replay rewind command and event disagree.");
+            if (command.CommandType == CommandTypes.AcceptRewind)
+            {
+                if (batch.TargetStep is not { } target || target >= step || !before.TryGetValue(target, out tail))
+                    throw new InvalidDataException("Missing replay rewind target in this game.");
+                continue;
+            }
+            if (command.CommandType is CommandTypes.RequestRewind or CommandTypes.RejectRewind or CommandTypes.CancelRewind)
+                continue;
+
+            if (batch.Opened && tail is not null)
+                throw new InvalidDataException("Overlapping replay games.");
+            if (batch.Opened || tail is not null)
+                tail = new(new(command.CompletedTick, command.StartedEventSequence, sequence, batch.SeriesGameEnded), tail);
+
+            if (!batch.SeriesGameEnded && !batch.MatchEnded) continue;
+            // A whole-match forfeit between games has no new board. A skipped game, in
+            // contrast, is a numbered result and must not renumber subsequent games.
+            if (batch.Skipped)
+            {
+                if (tail is not null || !batch.SeriesGameEnded)
+                    throw new InvalidDataException("Skipped replay game has a playing position.");
+                games.Add(new(gameNumber, ReplayStartKind.Skipped, batch.WinnerPlayerId, []));
+            }
+            else if (tail is not null)
+            {
+                var frames = new List<ReplayFramePosition>();
+                for (var node = tail; node is not null; node = node.Previous)
+                    frames.Add(node.Position);
+                frames.Reverse();
+                var start = frames[0].CompletedEventSequence == 0 ? ReplayStartKind.Resumed : ReplayStartKind.Opening;
+                games.Add(new(gameNumber, start, batch.WinnerPlayerId, frames));
+            }
+            else if (batch.SeriesGameEnded || command.CommandType != TournamentGameLossDecision.CommandType)
+                throw new InvalidDataException("Missing replay opening.");
+
+            tail = null;
+            before.Clear();
+        }
+
+        if (sequence != lastEventSequence || rows.MoveNext() || tail is not null)
+            throw new InvalidDataException("Incomplete finished replay journal.");
+        return games;
+    }
+
+    private struct ReplayBatch
+    {
+        internal bool Opened;
+        internal bool SeriesGameEnded;
+        internal bool MatchEnded;
+        internal bool Skipped;
+        internal long? TargetStep;
+        internal string? WinnerPlayerId;
+    }
+
+    private static ReplayBatch ReadBatch(IEnumerator<ReplayEventHeader> rows, long first, long last, int gameNumber)
+    {
+        var batch = new ReplayBatch();
+        for (var sequence = first; sequence <= last; sequence++)
+        {
+            if (!rows.MoveNext() || rows.Current.Sequence != sequence)
+                throw new InvalidDataException("Non-contiguous replay event stream.");
+            var item = rows.Current;
+            switch (item.Kind)
+            {
+                case "MATCH_STARTED":
+                    batch.Opened = true;
+                    break;
+                case "MATCH_REWOUND":
+                    if (item.GameNumber is { } targetGame && targetGame != gameNumber)
+                        throw new InvalidDataException("Replay rewind belongs to another game.");
+                    batch.TargetStep = item.TargetStep ?? throw new JsonException("Missing rewind targetStep.");
+                    break;
+                case "GAME_LOSS_AWARDED":
+                    batch.Skipped = item.Skipped ?? throw new JsonException("Missing game loss skipped flag.");
+                    break;
+                case "SERIES_GAME_COMPLETED":
+                    if (item.GameNumber is null) throw new JsonException("Missing series gameNumber.");
+                    if (item.GameNumber != gameNumber)
+                        throw new InvalidDataException("Replay game numbers are not contiguous.");
+                    batch.SeriesGameEnded = true;
+                    batch.WinnerPlayerId = item.WinnerPlayerId;
+                    break;
+                case "MATCH_WON":
+                case "MATCH_DRAWN":
+                    batch.MatchEnded = true;
+                    batch.WinnerPlayerId = item.WinnerPlayerId;
+                    break;
+            }
+        }
+        return batch;
+    }
+}
