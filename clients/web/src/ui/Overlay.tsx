@@ -10,6 +10,7 @@ import { cue } from "../game/sound";
 import { rewoundTo } from "./Rewind";
 import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
+import { setAutoPass, useAutoPassPreference } from "./table/hooks";
 
 const TEMPO: { action: string; label: string }[] = [
   { action: "PASS_PRIORITY", label: "让过" },
@@ -32,6 +33,25 @@ type DockProps = {
   waiting?: string;
 };
 
+/**
+ * 手动让过 turns auto-pass off from the table (the same switch as 自动让过 in the settings): every priority and
+ * focus window then waits for the player's own pass, even with nothing to respond with. It stays in the dock while
+ * the opponent acts, so it can be set before the next window opens.
+ */
+function ManualPass() {
+  const autoPass = useAutoPassPreference();
+  return (
+    <button
+      className={`dock__manual${autoPass ? "" : " is-on"}`}
+      aria-pressed={!autoPass}
+      title="开启后，每个响应窗口都停下，等你自己让过"
+      onClick={() => setAutoPass(!autoPass)}
+    >
+      手动让过
+    </button>
+  );
+}
+
 export function Dock({ prompt, pending, endTurn, respond, waiting }: DockProps) {
   const tempo = TEMPO.filter((t) => enabledCandidate(prompt, t.action));
   const [tip, dismissTip] = useFirstTip("respond", Boolean(respond) && waiting === undefined);
@@ -41,12 +61,14 @@ export function Dock({ prompt, pending, endTurn, respond, waiting }: DockProps) 
   if (waiting !== undefined)
     return (
       <div className="dock" onClick={(e) => e.stopPropagation()}>
+        <ManualPass />
         <p className="dock__wait">{waiting.startsWith("等待") ? waiting : "等待对手"}</p>
       </div>
     );
   return (
     <div className={`dock${respond ? " dock--respond" : ""}`} onClick={(e) => e.stopPropagation()}>
       {tip && <Coach text={`可以打出发光的牌或技能来应对，不应对就按「${tempo.at(-1)?.label ?? "让过"}」。`} onClose={dismissTip} />}
+      <ManualPass />
       {runes.length >= 2 && (
         <button
           className="btn dock__runes"

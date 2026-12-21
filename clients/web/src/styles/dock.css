@@ -50,6 +50,45 @@
 .dock__runes {
   font-size: 13px;
 }
+/* A quiet switch above the buttons; lit while every window waits for the player's own pass. */
+.dock__manual {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dock__manual::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+.dock__manual:hover {
+  color: var(--text);
+}
+.dock__manual.is-on {
+  border-color: rgba(240, 181, 74, 0.6);
+  color: var(--brass-hi);
+}
+.dock__manual.is-on::before {
+  opacity: 1;
+  box-shadow: 0 0 6px currentColor;
+}
+.dock__manual:focus-visible {
+  outline: 2px solid var(--glacier);
+  outline-offset: 2px;
+}
 /* Ending the turn with something left: the button turns ember and asks for a second press. */
 .dock__tempo.btn--primary.dock__tempo--armed:not(:disabled) {
   background: linear-gradient(180deg, #ff8a72, var(--ember) 60%, #c9403b);
