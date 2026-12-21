@@ -299,6 +299,7 @@ internal static class ProcessRestartAcceptance
             await unentered.InvokeAsync("Reconnect", checkpoint.Room, checkpoint.UnenteredPlayer,
                 replay.PlayerSession!.ReconnectToken, ct);
             await ReadJoinedTokenAsync(unenteredMessages, checkpoint.Room, checkpoint.UnenteredPlayer, MessageType.RECONNECT, ct);
+            await VerifyFriendSpectatingAsync(url, checkpoint, entered, unentered, http, ct);
         }
 
         await using var enteredAgain = NewHub(url);
@@ -306,6 +307,46 @@ internal static class ProcessRestartAcceptance
         await Authenticate(enteredAgain, "SignIn", checkpoint.UnenteredPlayer, checkpoint.UnenteredKey, ct);
         Check(!enteredAgainMessages.TryRead(out _),
             "A player who entered the restored room received another MATCHED notification.");
+    }
+
+    private static async Task VerifyFriendSpectatingAsync(string url, MatchedLobbyCheckpoint checkpoint,
+        HubConnection first, HubConnection second, HttpClient secondPlayer, CancellationToken ct)
+    {
+        var suffix = Guid.NewGuid().ToString("N");
+        var viewer = "observer-" + suffix[..12];
+        await using var spectator = NewHub(url);
+        await Authenticate(spectator, "Register", viewer, suffix, ct);
+        Check((await spectator.InvokeAsync<FriendReceiptDto>("RequestFriend", checkpoint.EnteredPlayer, ct)).Accepted
+            && (await first.InvokeAsync<FriendReceiptDto>("RespondFriend", viewer, true, ct)).Accepted,
+            "A confirmed friendship was required for the recovered match.");
+
+        async Task<FriendDto> ReadFriend() => (await spectator.InvokeAsync<FriendListDto>("ListFriends", ct)).Friends.Single();
+        Check(await ReadFriend() is { Status: "IN_MATCH", CanSpectate: false, RoomId: null },
+            "A reserved match must not publish a spectator entry before play.");
+        var changed = Channel.CreateUnbounded<bool>();
+        using var refresh = spectator.On("FriendActivityChanged", () => { changed.Writer.TryWrite(true); });
+        var ended = new TaskCompletionSource<SpectatorEndedDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var revoked = spectator.On<SpectatorEndedDto>("SpectatorEnded", notice => { ended.TrySetResult(notice); });
+        foreach (var (hub, handle) in new[] { (first, checkpoint.EnteredPlayer), (second, checkpoint.UnenteredPlayer) })
+            Check((await hub.InvokeAsync<CommandReceiptDto>("Ready", checkpoint.Room, handle, "ready", ct)).Accepted,
+                "A recovered match could not start.");
+        await changed.Reader.ReadAsync(ct);
+        Check(await ReadFriend() is { CanSpectate: false, RoomId: null },
+            "The other player's saved opt-out must hide the room.");
+        using var enabled = await secondPlayer.PutAsJsonAsync($"/players/{checkpoint.UnenteredPlayer}/privacy",
+            new PlayerPrivacyUpdateDto(true), ct);
+        enabled.EnsureSuccessStatusCode();
+        await changed.Reader.ReadAsync(ct);
+        var entry = await ReadFriend();
+        Check(entry.CanSpectate && entry.RoomId == checkpoint.Room, "The friend list did not offer the recovered room.");
+        var joined = await spectator.InvokeAsync<JsonElement>("JoinSpectator", entry.RoomId, new { }, ct);
+        var watch = joined.GetProperty("data").GetProperty("watchId").GetString();
+        Check((await first.InvokeAsync<FriendReceiptDto>("RemoveFriend", viewer, ct)).Accepted,
+            "The player could not remove the viewer.");
+        var notice = await ended.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        Check(notice.WatchId == watch && notice.Reason == "revoked"
+            && (await spectator.InvokeAsync<FriendListDto>("ListFriends", ct)).Friends.Count == 0,
+            "Removing the only friendship did not revoke the subscription and entry.");
     }
 
     private static HubConnection NewHub(string url) => new HubConnectionBuilder()
