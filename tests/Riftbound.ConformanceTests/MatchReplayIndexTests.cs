@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -34,6 +36,7 @@ public sealed class MatchReplayIndexTests
         Assert.Equal(first, game.WinnerPlayerId);
         Assert.Equal([Position(opening), Position(undo ? original : alternative), Position(terminal)], game.Frames);
         Assert.True(terminal.CompletedTick > terminal.AuthoritativeState.Tick);
+        Assert.Equal(terminal.CompletedTick, Frame(game, 2, terminal).Snapshot!.Tick);
         Assert.True(opening.Events.Count > 1);
 
         var history = await run.Live.ReadEventHistoryAsync(first, 0, 100, default);
@@ -106,6 +109,25 @@ public sealed class MatchReplayIndexTests
             Assert.Equal(game.GameNumber, archive.GameNumber);
             Assert.Equal(archive.State.WinnerPlayerId, game.WinnerPlayerId);
             Assert.Equal([Position(openings[i]), Position(finishes[i]) with { UseCompletedSeriesGame = true }], game.Frames);
+            var opening = Frame(game, 0, openings[i]);
+            Assert.Equal("playing", opening.Phase);
+            Assert.Equal(i, opening.Wins!.Values.Sum());
+            var end = Frame(game, 1, finishes[i]);
+            Assert.Equal(i + 1, end.GameNumber);
+            Assert.Equal(i + 1, end.Wins!.Values.Sum());
+            Assert.Equal(i + 1 == games.Count ? "matchEnded" : "gameEnded", end.Phase);
+            Assert.Equal(3, end.Snapshot!.BestOf);
+            Assert.Equal(sealedDeck ? MatchFormats.Sealed : MatchFormats.Constructed, end.Snapshot.Format);
+            Assert.Equal(archive.State.WinnerPlayerId, end.Snapshot.Timing["winnerPlayerId"]);
+            Assert.Contains(end.Events, item => item.Kind == "SERIES_GAME_COMPLETED");
+            if (i + 1 < games.Count)
+            {
+                var waiting = ResolutionResult.BuildViewingFrame(finishes[i].AuthoritativeState, finishes[i].Events,
+                    i + 2, finishes[i].CompletedTick);
+                Assert.Equal("betweenGames", waiting.Phase);
+                Assert.Null(waiting.Snapshot);
+                Assert.Empty(waiting.Events);
+            }
         }
     }
 
@@ -169,9 +191,85 @@ public sealed class MatchReplayIndexTests
         await run.Act("bob", new SurrenderCommand());
         var journal = run.Journal.Entries;
         var last = journal[^1].CompletedEventSequence;
-        Assert.Throws<InvalidDataException>(() => MatchReplayIndex.Build(Commands(journal), Events(journal).SkipLast(1), last));
-        Assert.Throws<InvalidDataException>(() => MatchReplayIndex.Build(Commands(journal).SkipLast(1), Events(journal), last));
+        var room = run.State.RoomId;
+        var log = new ReplayLogs();
+        var game = Assert.Single(Index(journal));
+        Unavailable(MatchReplayIndex.Read(room, log, Commands(journal), Events(journal).SkipLast(1), last));
+        Unavailable(MatchReplayIndex.Read(room, log, Commands(journal).SkipLast(1), Events(journal), last));
+        Unavailable(ReplayRead.Frame(room, log, game, 1, null, journal[^1].Events));
+        Unavailable(ReplayRead.Frame(room, log, game, 1, Checkpoint(journal[^1]), []));
+        // Both READY actions have the same tick, but only the latter opened the game.
+        Assert.Equal(journal[^3].CompletedTick, journal[^2].CompletedTick);
+        Unavailable(ReplayRead.Frame(room, log, game, 0, Checkpoint(journal[^3]), journal[^2].Events));
+        Assert.Equal(5, log.Messages.Count);
+        Assert.All(log.Messages, message =>
+        {
+            Assert.Contains(room, message);
+            Assert.Contains("REPLAY_INCONSISTENT", message);
+            Assert.DoesNotContain("alice", message);
+            Assert.DoesNotContain("bob", message);
+        });
+        Assert.Contains("index", log.Messages[0]);
+        Assert.Contains("frame", log.Messages[2]);
+
+        static void Unavailable<T>(ReplayReadResult<T> result) where T : class
+        {
+            Assert.Null(result.Value);
+            Assert.Equal("REPLAY_INCONSISTENT", result.ErrorCode);
+            Assert.Equal("这场回放不可用", result.Message);
+        }
     }
+
+    [Fact]
+    public async Task MissingSeriesFieldIsIncompatibleAndMissingArchiveCannotUseTheNextBoard()
+    {
+        var run = await StartRoom(MatchSessionOptions.ForConstructedSeries());
+        await OpenSeriesGame(run, sealedDeck: false);
+        await run.Act("bob", new SurrenderCommand());
+        var terminal = run.Journal.Entries[^1];
+        await OpenSeriesGame(run, sealedDeck: false);
+        await run.Act("bob", new SurrenderCommand());
+        var journal = run.Journal.Entries;
+        var log = new ReplayLogs();
+        var missingNumber = Events(journal).Select(row => row.Kind == "SERIES_GAME_COMPLETED"
+            ? row with { GameNumber = null } : row);
+        var result = MatchReplayIndex.Read(run.State.RoomId, log, Commands(journal), missingNumber, journal[^1].CompletedEventSequence);
+        Assert.Null(result.Value);
+        Assert.Equal("REPLAY_INCOMPATIBLE", result.ErrorCode);
+        Assert.Equal("版本不兼容", result.Message);
+        Assert.Contains(run.State.RoomId, Assert.Single(log.Messages));
+        var game = Index(journal)[0];
+        var checkpoint = Checkpoint(terminal);
+        var missing = ReplayRead.Frame(run.State.RoomId, log, game, 1,
+            checkpoint with { State = checkpoint.State with { LastCompletedSeriesGame = null } }, terminal.Events);
+        Assert.Null(missing.Value);
+        Assert.Equal("REPLAY_INCONSISTENT", missing.ErrorCode);
+        var forbidden = ReplayRead.Frame(run.State.RoomId, log, game, 1, checkpoint,
+            terminal.Events, "outsider");
+        Assert.Null(forbidden.Value);
+        Assert.Equal("REPLAY_VIEW_FORBIDDEN", forbidden.ErrorCode);
+    }
+
+    private sealed class ReplayLogs : ILogger
+    {
+        public List<string> Messages { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel level, EventId eventId, TState state, Exception? error,
+            Func<TState, Exception?, string> formatter)
+        {
+            Assert.Null(error);
+            Assert.Equal(LogLevel.Warning, level);
+            Messages.Add(formatter(state, error));
+        }
+    }
+
+    private static ReplayCheckpoint Checkpoint(MatchJournalEntry entry) =>
+        new(entry.CompletedTick, entry.CompletedEventSequence, entry.AuthoritativeState);
+
+    private static ViewingFrameDto Frame(ReplayGameIndex game, int index, MatchJournalEntry entry) =>
+        Assert.IsType<ViewingFrameDto>(ReplayRead.Frame(entry.RoomId, NullLogger.Instance, game, index,
+            Checkpoint(entry), entry.Events, clock: entry.Clock).Value);
 
     private static async Task<Run> StartRoom(MatchSessionOptions options)
     {
@@ -234,7 +332,8 @@ public sealed class MatchReplayIndexTests
         new(entry.CompletedTick, entry.StartedEventSequence, entry.CompletedEventSequence);
 
     private static IReadOnlyList<ReplayGameIndex> Index(List<MatchJournalEntry> entries, ReplayBaseline? baseline = null) =>
-        MatchReplayIndex.Build(Commands(entries), Events(entries), entries[^1].CompletedEventSequence, baseline);
+        Assert.IsAssignableFrom<IReadOnlyList<ReplayGameIndex>>(MatchReplayIndex.Read(entries[0].RoomId,
+            NullLogger.Instance, Commands(entries), Events(entries), entries[^1].CompletedEventSequence, baseline).Value);
 
     private static IEnumerable<ReplayCommandSpan> Commands(List<MatchJournalEntry> entries) =>
         entries.Select(entry => new ReplayCommandSpan(entry.CommandType, entry.Accepted, entry.CompletedTick,

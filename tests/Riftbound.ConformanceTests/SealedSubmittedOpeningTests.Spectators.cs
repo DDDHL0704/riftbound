@@ -27,10 +27,12 @@ public sealed partial class SealedSubmittedOpeningTests
         await run.Act("__spectator__", new ReadyCommand());
         await run.Act("bob", new ReadyCommand());
         AssertSpectatorCannotBecomeASeatedPlayer(run.State);
+        MatchViewingTests.AssertSeatViews(run.State, run.Journal.Entries[^1].Events);
         var replay = MatchReplayRedactor.BuildSpectatorFrame(run.Journal.Entries[^1]);
         AssertSpectatorCannotBecomeASeatedPlayer(run.State, replay.SpectatorSnapshot);
         await run.Cold();
         AssertSpectatorCannotBecomeASeatedPlayer(run.State);
+        MatchViewingTests.AssertSeatViews(run.State, run.Journal.Entries[^1].Events);
         var frame = run.Frame();
         Assert.Empty(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands, frame.Events,
             frame.PlayerViews, frame.AuthoritativeState, frame.CurrentTick, replay));

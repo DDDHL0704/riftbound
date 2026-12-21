@@ -157,7 +157,7 @@ public sealed class GameHubMessagePackTests
         }
     }
 
-    private static (IHubProtocol Json, IHubProtocol MessagePack) Protocols()
+    internal static (IHubProtocol Json, IHubProtocol MessagePack) Protocols()
     {
         var json = new JsonHubProtocolOptions();
         json.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -167,7 +167,7 @@ public sealed class GameHubMessagePackTests
         return (new JsonHubProtocol(Options.Create(json)), new MessagePackHubProtocol(Options.Create(messagePack)));
     }
 
-    private static InvocationMessage ReadInvocation(IHubProtocol protocol, InvocationMessage invocation, params Type[] parameterTypes)
+    internal static InvocationMessage ReadInvocation(IHubProtocol protocol, InvocationMessage invocation, params Type[] parameterTypes)
     {
         var bytes = new ReadOnlySequence<byte>(protocol.GetMessageBytes(invocation));
         Assert.True(protocol.TryParseMessage(ref bytes, new Binder(parameterTypes), out var decoded));
