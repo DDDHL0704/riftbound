@@ -365,8 +365,9 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
         }
 
         const string insertSql = """
-            insert into match_result_players (match_id, player_id, seat, score, won, legend_card_no, rating_change)
-            values (@match_id, @player_id, @seat, @score, @won, @legend, @rating);
+            insert into match_result_players (match_id, player_id, seat, score, won, legend_card_no, rating_change,
+                                              finished_at, history_mode)
+            values (@match_id, @player_id, @seat, @score, @won, @legend, @rating, @finished_at, @history_mode);
             """;
         foreach (var player in result.Players)
         {
@@ -376,6 +377,8 @@ public sealed partial class PostgresMatchResultStore(NpgsqlDataSource dataSource
             insert.Parameters.AddWithValue("seat", NormalizeRequired(player.Seat, nameof(player.Seat)));
             insert.Parameters.AddWithValue("score", Math.Max(0, player.Score));
             insert.Parameters.AddWithValue("won", player.Won);
+            insert.Parameters.AddWithValue("finished_at", result.FinishedAtUtc.ToUniversalTime());
+            insert.Parameters.AddWithValue("history_mode", NpgsqlDbType.Text, (object?)result.HistoryMode ?? DBNull.Value);
             insert.Parameters.AddWithValue("legend", NpgsqlDbType.Text, (object?)player.LegendCardNo ?? DBNull.Value);
             var rating = player.RatingChange is null ? null : JsonSerializer.Serialize(player.RatingChange, RatingJson);
             insert.Parameters.AddWithValue("rating", NpgsqlDbType.Jsonb, (object?)rating ?? DBNull.Value);

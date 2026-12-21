@@ -103,8 +103,35 @@ public class KeyedOperations(Func<string, string> normalize)
 
 public sealed class AccountOperations() : KeyedOperations(PlayerIdentityService.NormalizeHandle)
 {
-    public ValueTask<IDisposable> BeginRenameAsync(string oldHandle, string newHandle, CancellationToken cancellationToken) =>
-        BeginAsync(cancellationToken, oldHandle, newHandle);
+    // History and live commands can run together. Only a rename must wait for
+    // both, taking the history reservation first so it never stalls a live seat.
+    private readonly KeyedOperations history = new(PlayerIdentityService.NormalizeHandle);
+
+    public IDisposable? TryBeginHistory(string handle) => history.TryBegin(handle);
+
+    public async ValueTask<IDisposable> BeginRenameAsync(string oldHandle, string newHandle, CancellationToken cancellationToken)
+    {
+        var reads = await history.BeginAsync(cancellationToken, oldHandle, newHandle).ConfigureAwait(false);
+        try
+        {
+            var accounts = await BeginAsync(cancellationToken, oldHandle, newHandle).ConfigureAwait(false);
+            return new RenameLease(accounts, reads);
+        }
+        catch
+        {
+            reads.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class RenameLease(IDisposable accounts, IDisposable reads) : IDisposable
+    {
+        public void Dispose()
+        {
+            accounts.Dispose();
+            reads.Dispose();
+        }
+    }
 }
 
 public sealed class RoomOperations() : KeyedOperations(value => (value ?? string.Empty).Trim().ToUpperInvariant());
