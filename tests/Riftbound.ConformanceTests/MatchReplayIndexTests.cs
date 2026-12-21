@@ -119,7 +119,16 @@ public sealed class MatchReplayIndexTests
             Assert.Equal(3, end.Snapshot!.BestOf);
             Assert.Equal(sealedDeck ? MatchFormats.Sealed : MatchFormats.Constructed, end.Snapshot.Format);
             Assert.Equal(archive.State.WinnerPlayerId, end.Snapshot.Timing["winnerPlayerId"]);
-            Assert.Contains(end.Events, item => item.Kind == "SERIES_GAME_COMPLETED");
+            var winKind = i + 1 == games.Count ? "MATCH_WON" : "GAME_WON";
+            var lines = end.Events.Where(e => e.Kind is "PLAYER_SURRENDERED" or "GAME_WON" or "MATCH_WON"
+                or "SERIES_GAME_COMPLETED").ToArray();
+            Assert.Equal(new[] { "PLAYER_SURRENDERED", winKind, "SERIES_GAME_COMPLETED" }, lines.Select(e => e.Kind));
+            Assert.Equal($"{losers[i]} 认输", lines[0].Description);
+            Assert.Equal(losers[i], lines[0].Payload["playerId"]);
+            Assert.Contains(game.WinnerPlayerId!, lines[1].Description);
+            Assert.Equal("单局结果已记入比赛", lines[2].Description);
+            Assert.NotEqual(lines[1].Description, lines[2].Description);
+            Assert.DoesNotContain(finishes[i].Events, e => e.Kind == "PLAYER_SURRENDERED");
             if (i + 1 < games.Count)
             {
                 var waiting = ResolutionResult.BuildViewingFrame(finishes[i].AuthoritativeState, finishes[i].Events,

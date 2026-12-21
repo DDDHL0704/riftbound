@@ -9,36 +9,52 @@ public sealed partial record ResolutionResult
     {
         public IReadOnlyList<GameEvent> Events(IReadOnlyList<GameEvent> batch)
         {
+            if (batch.Count == 0) return [];
+            var describe = GameEventObjectRefProjector.ViewingDescriptions(state, viewer, visible);
             var result = new List<GameEvent>(batch.Count);
             foreach (var item in batch)
             {
                 // Choice windows and hand checks are private even when all their
-                // object references are removed. Never copy free text or nested payloads.
+                // object references are removed. Never pass through the live payload.
                 if (item.Kind is "ABILITY_NO_EFFECT" or "HAND_CHOICE_REQUESTED" or "HAND_CHOICE_RESOLVED"
                     or "CARD_CHOICE_REQUESTED" or "CARD_CHOICE_RESOLVED" or "RULE_CHOICE_REQUESTED"
                     or "PAYMENT_WINDOW_OPENED" or "PAYMENT_WINDOW_CLOSED" or "INSIGHT_REQUESTED")
                     continue;
-                result.Add(Event(item));
+                var projected = Event(item, describe);
+                // Surrender is a reason on the result in the journal. Split it only for display,
+                // without changing persisted events, sequence numbers or replay checkpoints.
+                if (item.Kind is "GAME_WON" or "MATCH_WON" && Read(item, "reason") == "SURRENDER"
+                    && Read(item, "surrenderedPlayerId") is { } loser && state.Seats.ContainsKey(loser)
+                    && projected.Payload.GetValueOrDefault("winnerPlayerId") is string winner && winner != loser)
+                {
+                    result.Add(new("PLAYER_SURRENDERED", $"{loser} 认输",
+                        new Dictionary<string, object?> { ["playerId"] = loser }));
+                    projected = projected with { Description = item.Kind == "GAME_WON"
+                        ? $"{winner} 赢得本局" : $"{winner} 赢得对局" };
+                }
+                result.Add(projected);
             }
             return result;
         }
 
-        private GameEvent Event(GameEvent item)
+        private static string? Read(GameEvent item, string key) => item.Payload.GetValueOrDefault(key) switch
+        {
+            string s => s,
+            JsonElement { ValueKind: JsonValueKind.String } json => json.GetString(),
+            _ => null
+        };
+
+        private GameEvent Event(GameEvent item, Func<GameEvent, string> describe)
         {
             if (string.IsNullOrEmpty(item.Kind) || item.Payload is null)
                 throw new JsonException("Unreadable viewing event.");
-            var text = Description(item.Kind);
             var payload = new Dictionary<string, object?>();
-            if (text is null) return new("GAME_UPDATED", "局面更新", payload);
+            if (!PublicEvent(item.Kind)) return new("GAME_UPDATED", "局面更新", payload);
+            if (string.IsNullOrWhiteSpace(item.Description))
+                throw new JsonException("Missing viewing event description.");
 
-            string? Read(string key) => item.Payload.GetValueOrDefault(key) switch
-            {
-                string s => s,
-                JsonElement { ValueKind: JsonValueKind.String } json => json.GetString(),
-                _ => null
-            };
             foreach (var key in PlayerFields)
-                if (Read(key) is { } player && state.Seats.ContainsKey(player)) payload[key] = player;
+                if (Read(item, key) is { } player && state.Seats.ContainsKey(player)) payload[key] = player;
             foreach (var key in NumberFields)
             {
                 var value = item.Payload.GetValueOrDefault(key);
@@ -50,7 +66,7 @@ public sealed partial record ResolutionResult
             List<GameEventObjectRef>? refs = null;
             foreach (var (key, role) in ReferenceFields)
             {
-                if (VisibleId(Read(key)) is not { } id) continue;
+                if (VisibleId(Read(item, key)) is not { } id) continue;
                 var card = state.CardObjects[id];
                 payload[key] = id;
                 (refs ??= []).Add(new(id, role, card.CardNo, card.OwnerId, card.ControllerId,
@@ -68,7 +84,7 @@ public sealed partial record ResolutionResult
                     .Select(card => card!.CardNo!).Order(StringComparer.Ordinal).ToArray();
                 if (faces.Length > 0) payload["revealedCardNos"] = faces;
             }
-            return new(item.Kind, text, payload, refs);
+            return new(item.Kind, describe(item), payload, refs);
         }
 
         private static readonly string[] PlayerFields = ["playerId", "controllerId", "winnerPlayerId", "loserPlayerId"];
@@ -79,47 +95,42 @@ public sealed partial record ResolutionResult
             ("cardObjectId", "卡牌"), ("unitObjectId", "单位"), ("objectId", "对象")
         ];
 
-        private static string? Description(string kind) => kind switch
-        {
-            "MATCH_STARTED" => "对局开始",
-            "MULLIGAN_COMPLETED" => "完成调度",
-            "MULLIGAN_PHASE_COMPLETED" => "调度阶段结束",
-            "TURN_START_BEGAN" or "TURN_PLAYER_ADVANCED" => "进入新回合",
-            "TURN_ENDED" => "回合结束",
-            "PRIORITY_PASSED" or "FOCUS_PASSED" => "让过",
-            "CARD_DRAWN" => "抽牌",
-            "CARD_PLAYED" => "打出卡牌",
-            "CARD_DISCARDED" => "弃牌",
-            "CARD_ADDED_TO_HAND" => "加入手牌",
-            "CARD_RETURNED_TO_HAND" or "UNIT_RETURNED_TO_HAND" => "返回手牌",
-            "CARD_HIDDEN" => "布置背面待命牌",
-            "HAND_REVEALED" or "CARDS_REVEALED" or "CARD_REVEALED" or "MAIN_DECK_CARDS_REVEALED" => "展示卡牌",
-            "CARDS_RECYCLED" => "回收卡牌",
-            "RUNES_CALLED" => "召唤符文",
-            "RUNE_RECYCLED" => "回收符文",
-            "RUNE_TAPPED" => "横置符文",
-            "COST_PAID" => "支付费用",
-            "STACK_ITEM_ADDED" => "加入结算链",
-            "STACK_ITEM_RESOLVED" => "结算完成",
-            "STACK_ITEM_COUNTERED" => "被反制",
-            "TRIGGER_QUEUED" => "技能触发",
-            "TRIGGER_RESOLVED" => "技能结算",
-            "UNIT_PLAYED_TO_BASE" or "UNIT_RECALLED_TO_BASE" or "UNIT_MOVED_TO_BASE" => "单位进入基地",
-            "UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_MOVED_TO_BATTLEFIELD" => "单位进入战场",
-            "UNIT_DESTROYED" => "单位被摧毁",
-            "UNIT_EXHAUSTED" => "单位横置",
-            "UNIT_READIED" => "单位重置",
-            "BATTLE_DECLARED" => "战斗开始",
-            "BATTLE_CLOSED" => "战斗结束",
-            "DAMAGE_APPLIED" => "造成伤害",
-            "DAMAGE_REMOVED" => "移除伤害",
-            "BATTLEFIELD_CONQUERED" => "征服战场",
-            "BATTLEFIELD_HELD" => "据守战场",
-            "SCORE_GAINED" => "获得分数",
-            "GAME_WON" or "SERIES_GAME_COMPLETED" => "本局结束",
-            "GAME_LOSS_AWARDED" => "本局判负",
-            "MATCH_WON" or "MATCH_DRAWN" => "对局结束",
-            _ => null
-        };
+        // Only admit public actions. New engine events may describe private choices or inspection.
+        private static bool PublicEvent(string kind) => kind is
+            "MATCH_STARTED" or "MULLIGAN_COMPLETED" or "MULLIGAN_PHASE_COMPLETED"
+            or "TURN_START_BEGAN" or "TURN_PLAYER_ADVANCED" or "TURN_ENDED" or "TURN_END_DECLARED"
+            or "TURN_END_STEP_STARTED" or "TURN_END_CLEANUP_STARTED" or "PRIORITY_PASSED" or "FOCUS_PASSED"
+            or "MAIN_PHASE_BEGAN" or "DRAW_PHASE_SKIPPED" or "EXTRA_TURN_SCHEDULED" or "UNTIL_END_OF_TURN_EXPIRED"
+            or "CARD_DRAWN" or "CARD_PLAYED" or "CARD_PLAYED_FROM_GRAVEYARD" or "CARD_DISCARDED" or "CARDS_DISCARDED"
+            or "CARD_ADDED_TO_HAND" or "CARD_RETURNED_TO_HAND" or "UNIT_RETURNED_TO_HAND" or "CARD_HIDDEN"
+            or "HAND_REVEALED" or "CARDS_REVEALED" or "CARD_REVEALED" or "MAIN_DECK_CARDS_REVEALED"
+            or "CARDS_RECYCLED" or "CARD_BANISHED" or "CARDS_BANISHED" or "CARDS_MILLED"
+            or "RUNES_CALLED" or "RUNE_RECYCLED" or "RUNE_TAPPED" or "RUNE_READIED" or "COST_PAID"
+            or "MANA_GAINED" or "POWER_GAINED" or "RUNE_POOL_CLEARED" or CoreRuleEngine.PowerSpentEvent
+            or "EXPERIENCE_GAINED" or "EXPERIENCE_SPENT" or "LEGEND_EXHAUSTED" or "LEGEND_READIED"
+            or "STACK_ITEM_ADDED" or "STACK_ITEM_RESOLVED" or "STACK_ITEM_COUNTERED" or "PERMANENT_CONFIRMED"
+            or "TRIGGER_QUEUED" or "TRIGGER_RESOLVED" or "TRIGGERS_MOVED_TO_STACK" or "TRIGGERS_ORDERED"
+            or "TRIGGER_CONFIRMED" or "TRIGGER_EXPIRED" or "TRIGGER_PAYMENT_DECLINED" or "DELAYED_UNIT_EVENT_TRIGGERED"
+            or "SPELL_DUEL_STARTED" or "SPELL_DUEL_CLOSED" or "SPELL_MODE_COMPLETED" or "STACK_ITEM_CONTROL_GAINED"
+            or "BATTLEFIELD_TRIGGER_RESOLVED" or "UNIT_TRIGGER_RESOLVED" or "LEGEND_TRIGGER_RESOLVED"
+            or "ABILITY_ACTIVATED" or "ABILITY_RESOLVED" or "LEGEND_ABILITY_ACTIVATED" or "LEGEND_ABILITY_RESOLVED"
+            or "RESOURCE_SKILL_RESOLVED" or "FRIENDLY_EQUIPMENT_SKILL_RESOLVED" or "SPELL_EXECUTION_COMPLETED"
+            or "UNIT_PLAYED_TO_BASE" or "UNIT_RECALLED_TO_BASE" or "UNIT_MOVED_TO_BASE"
+            or "UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_MOVED_TO_BATTLEFIELD" or "UNIT_TOKEN_CREATED"
+            or "UNIT_DESTROYED" or "UNIT_EXHAUSTED" or "UNIT_READIED" or "UNIT_BANISHED"
+            or "UNIT_RETURNED_TO_DECK" or "UNIT_RECALLED_TO_CONTROLLER_BASE" or "UNIT_CONTROL_GAINED" or "UNIT_CONTROL_RETURNED"
+            or "HERO_RETURNED_TO_CHAMPION_ZONE" or "TOKEN_CEASED_TO_EXIST" or "STANDBY_CARD_REMOVED"
+            or "UNIT_POWER_CHANGED" or "UNIT_STATUS_APPLIED" or "STATUS_EFFECT_APPLIED" or "KEYWORD_GRANTED"
+            or "EQUIPMENT_ATTACHED" or "EQUIPMENT_DETACHED" or "EQUIPMENT_DESTROYED" or "EQUIPMENT_TOKEN_CREATED"
+            or "EQUIPMENT_READIED" or "EQUIPMENT_EXHAUSTED" or "BOON_GRANTED" or "BOON_CONSUMED"
+            or "EQUIPMENT_MOVED_WITH_UNIT" or "EQUIPMENT_RECALLED_TO_BASE" or "EQUIPMENT_MOVED_TO_BATTLEFIELD"
+            or "BATTLE_DECLARED" or "BATTLE_CLOSED" or "BATTLE_RESULT_DETERMINED" or "BATTLE_CLEANUP_COMPLETED"
+            or "BATTLE_SKIPPED" or "BATTLE_NO_RESULT" or "BATTLE_RESPONSE_PRIORITY_OPENED" or "BATTLE_RESPONSE_PRIORITY_CLOSED"
+            or "BATTLE_DAMAGE_STEP_STARTED" or "BATTLE_DAMAGE_ASSIGNMENT_OPENED" or "COMBAT_DAMAGE_ASSIGNMENT_SUBMITTED"
+            or "COMBAT_DAMAGE_ASSIGNED" or "DAMAGE_APPLIED" or "DAMAGE_REMOVED" or "DAMAGE_PREVENTION_GRANTED"
+            or "BATTLEFIELD_CONQUERED" or "BATTLEFIELD_HELD" or "BATTLEFIELD_CONTROL_LOST" or "SCORE_GAINED"
+            or "BATTLEFIELD_CONTESTED" or "BATTLEFIELD_SCORE_PREVENTED" or "BATTLEFIELD_SCORE_REPLACED_BY_DRAW"
+            or "BATTLEFIELD_REPLACED" or "BATTLEFIELD_RESTORED" or "BATTLEFIELD_TOKEN_CREATED" or "SCORE_GAIN_PREVENTED"
+            or "GAME_WON" or "SERIES_GAME_COMPLETED" or "GAME_LOSS_AWARDED" or "MATCH_WON" or "MATCH_DRAWN";
     }
 }

@@ -95,7 +95,10 @@ public sealed class MatchReplayReaderTests(ITestOutputHelper output)
         Project(final, 1, alice);
         var last = (await Page(alice, from: 1, limit: 8).ReadAsync(closed, default)).Value!;
         Assert.Null(last.NextFrom);
-        Assert.Equal("matchEnded", Assert.Single(last.Frames).Frame.GetProperty("phase").GetString());
+        var end = Assert.Single(last.Frames).Frame.Deserialize<ViewingFrameDto>(Stored)!;
+        Assert.Equal("matchEnded", end.Phase);
+        Assert.Equal("bob 认输", Assert.Single(end.Events, e => e.Kind == "PLAYER_SURRENDERED").Description);
+        Assert.Equal("alice 赢得对局", Assert.Single(end.Events, e => e.Kind == "MATCH_WON").Description);
         Assert.Equal(2, (await Page(alice, limit: 8).ReadAsync(closed, default)).Value!.Frames.Count);
     }
 
