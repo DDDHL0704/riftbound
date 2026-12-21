@@ -7,6 +7,31 @@ export type ServerMessage<T> = {
   playerId: string;
   serverTick: number;
   payload: T;
+  /** Where an event batch sits in the room's history (#955); only event messages carry it. */
+  eventPosition?: EventPosition | null;
+};
+
+/**
+ * An event batch's step, the step of the batch before it on the same path (0 for a game's first), and the turn it
+ * ran in; a batch that begins a new turn names that one as next. Steps rise across rewind branches.
+ */
+export type EventPosition = {
+  gameNumber: number;
+  step: number;
+  previousStep: number;
+  turnNumber: number;
+  turnPlayerId: string;
+  nextTurnNumber: number;
+  nextTurnPlayerId: string;
+};
+
+/** One page of this seat's event batches for the current game (RequestEventHistory). */
+export type EventHistoryPage = {
+  gameNumber?: number | null;
+  headStep: number;
+  nextAfterStep?: number | null;
+  batches: ServerMessage<GameEvent[]>[];
+  error?: { code: string; message: string } | null;
 };
 
 export type PlayerSession = { playerId: string; seat: string; reconnectToken: string };
