@@ -1440,7 +1440,7 @@ public sealed partial class GameHubJoinTests
                     SpectatorMessages.Writer.TryWrite((id, message));
                 }));
             return Spectators = new(Sessions, connections, Identities, socialStore,
-                new LobbyHubContext(clients, new RecordingGroupManager()), NullLogger<SpectatorSubscriptions>.Instance);
+                new LobbyHubContext(clients, new RecordingGroupManager()), NullLogger<SpectatorSubscriptions>.Instance, tournaments);
         }
 
         public void EnableTournaments()
