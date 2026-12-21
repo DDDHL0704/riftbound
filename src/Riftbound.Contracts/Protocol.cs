@@ -79,7 +79,8 @@ public sealed record OnlinePlayersDto(IReadOnlyList<OnlinePlayerDto> Players, in
 public sealed record InviteOptionsDto(string OpeningRule = OpeningRules.Standard, int BestOf = 1);
 public sealed record RematchDto(string RoomId, string Format,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SetCode,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SealedPackChoiceDto>? Packs);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SealedPackChoiceDto>? Packs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false);
 public sealed record InviteDto(string InviteId, string From, InviteOptionsDto Options, DateTimeOffset ExpiresAtUtc)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -152,6 +153,7 @@ public static class ErrorCodes
     public const string RecoveryInconsistent = "RECOVERY_INCONSISTENT";
     public const string PromptExpired = "PROMPT_EXPIRED";
     public const string SealedPoolSourceInvalid = "SEALED_POOL_SOURCE_INVALID";
+    public const string DraftPoolUnplayable = "DRAFT_POOL_UNPLAYABLE";
     public const string SealedPoolReuseNotAllowed = "SEALED_POOL_REUSE_NOT_ALLOWED";
     public const string SealedPoolReuseDevelopmentOnly = "SEALED_POOL_REUSE_DEVELOPMENT_ONLY";
     public const string MatchResumeDisabled = "MATCH_RESUME_DISABLED";
@@ -256,7 +258,13 @@ public sealed record MatchmakingStatusDto(
     string? Message = null,
     int? MatchesRemaining = null);
 
-public sealed record RoomPreviewDto(string RoomId, string RoomType, int OpenSeats);
+public sealed record RoomPreviewDto(string RoomId, string RoomType, int OpenSeats)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DraftPackCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TwoPlayerDraft => DraftPackCount.HasValue;
+}
 
 public sealed record PublicMatchDto(
     string RoomId,
@@ -273,6 +281,10 @@ public sealed record PublicMatchDto(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DraftPackCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TwoPlayerDraft => DraftPackCount.HasValue;
 }
 
 public sealed record CreatePublicMatchResultDto(
