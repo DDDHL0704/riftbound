@@ -31,6 +31,10 @@ public sealed record MatchResultRecord(
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool? TournamentGameCompleted { get; init; }
+
+    // Scores in a single constructed game are battlefield points, even when they look like 2–1.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? BestOf { get; init; }
 }
 
 public static class MatchResultRecords
@@ -195,7 +199,10 @@ public static class MatchResultRecords
         };
         var result = new MatchResultRecord(state.RoomId, players, winner, finishedAtUtc, mode,
             RankedFinishReasons.IsGameLoss(reason) || mode == MatchModes.Tournament
-                && TournamentGameLossDecision.IsForfeitCode(reason) ? reason : null);
+                && TournamentGameLossDecision.IsForfeitCode(reason) ? reason : null)
+        {
+            BestOf = series?.BestOf ?? 1
+        };
         if (mode == MatchModes.Tournament)
         {
             var gameCompleted = state.SeriesState is { } seriesState
