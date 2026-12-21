@@ -58,6 +58,7 @@ export function useLobbyRecords(server: string, handle: string, version: number)
 /** One finished match from the player's side: result, opponent, both legends, then the rating change or the mode. */
 export function MatchRow({ m }: { m: PlayerMatch }) {
   const legends = m.myLegendCardNo || m.opponentLegendCardNo ? `${cardName(m.myLegendCardNo)} 对 ${cardName(m.opponentLegendCardNo)}` : "";
+  const games = m.myGameWins != null && m.opponentGameWins != null ? `${m.myGameWins}:${m.opponentGameWins}` : null;
   return (
     <li className="match">
       <span className={m.won ? "records__win" : "records__loss"}>{m.won ? "胜" : "负"}</span>
@@ -65,11 +66,14 @@ export function MatchRow({ m }: { m: PlayerMatch }) {
         <span className="records__opp">{m.mode === "practice" ? "电脑" : (m.opponent ?? "—")}</span>
         {legends && <small className="muted">{legends}</small>}
       </span>
-      {m.ratingDelta != null ? (
-        <span className={`records__score ${m.ratingDelta >= 0 ? "records__win" : "records__loss"}`}>{signed(m.ratingDelta)}</span>
-      ) : (
-        <span className="muted">{MODE_NAME[m.mode ?? ""] ?? ""}</span>
-      )}
+      <span className="match__end">
+        {m.ratingDelta != null ? (
+          <span className={`records__score ${m.ratingDelta >= 0 ? "records__win" : "records__loss"}`}>{signed(m.ratingDelta)}</span>
+        ) : (
+          <span className="muted">{MODE_NAME[m.mode ?? ""] ?? ""}</span>
+        )}
+        {games && <b>{games}</b>}
+      </span>
       <span className="muted">{when(m.finishedAtUtc)}</span>
     </li>
   );

@@ -406,7 +406,8 @@ export type LobbyStats = {
 };
 
 /** GET /lobby/matches: games being played, to watch from the lobby; public facts only, practice games left out. */
-export type LobbyMatch = { roomId: string; mode: string; players: { handle: string; score: number }[]; turn: number; startedAt?: string };
+/** `score` is the current game's points; `gameWins` (#1240) the games each has won, best-of-three only. */
+export type LobbyMatch = { roomId: string; mode: string; players: { handle: string; score: number; gameWins?: number }[]; turn: number; startedAt?: string };
 
 export type SealedSet = { setCode: string; name: string };
 /** Mirrors SealedPackChoiceDto: one entry of a custom pack mix. */
@@ -513,6 +514,9 @@ export type PlayerMatch = {
   finishReason?: string | null;
   ratingSuppressedReason?: string | null;
   voided?: boolean;
+  /** Best-of-three games won, this player's first (#1240); both or neither, and 0 is a real count. */
+  myGameWins?: number;
+  opponentGameWins?: number;
 };
 export type PlayerLegend = { legendCardNo: string; matches: number; wins: number; winRate: number };
 /** The hub's Rating message: this player's change from the ranked game that just ended. */
