@@ -5,6 +5,7 @@ namespace Riftbound.Engine;
 public static class PublicMatchStatuses
 {
     public const string Waiting = "WAITING";
+    public const string Playing = "PLAYING";
 }
 
 public static class RoomIdentifiers
@@ -69,10 +70,12 @@ public interface IPublicMatchDirectory
         CancellationToken cancellationToken);
 
     ValueTask<PublicMatchDto> CreateAsync(string roomId, string hostPlayerId, CreatePublicMatchOptionsDto options,
-        CancellationToken cancellationToken, bool hasPassword = false) =>
+        CancellationToken cancellationToken, bool hasPassword = false, DateTimeOffset? createdAt = null) =>
         throw new NotSupportedException("This directory does not support room format options.");
 
     ValueTask<IReadOnlyList<PublicMatchDto>> ListOpenAsync(CancellationToken cancellationToken);
+    ValueTask<IReadOnlySet<string>> WaitingRoomIdsAsync(CancellationToken cancellationToken);
+    ValueTask RestoreWaitingAsync(MatchSession room, string playerId, CancellationToken cancellationToken);
 
     ValueTask NotifyPlayerJoinedAsync(
         string roomId,
@@ -106,13 +109,13 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         CancellationToken cancellationToken) => CreateAsync(roomId, hostPlayerId, new(), cancellationToken);
 
     public async ValueTask<PublicMatchDto> CreateAsync(string roomId, string hostPlayerId, CreatePublicMatchOptionsDto options,
-        CancellationToken cancellationToken, bool hasPassword = false)
+        CancellationToken cancellationToken, bool hasPassword = false, DateTimeOffset? createdAt = null)
     {
         var normalizedOptions = PublicMatchCreation.Normalize(options);
         var normalizedRoomId = RoomIdentifiers.Normalize(roomId);
         var normalizedHostPlayerId = NormalizePlayerId(hostPlayerId);
-        var createdAt = clock();
-        var entry = new PublicMatchEntry(normalizedRoomId, normalizedHostPlayerId, createdAt, normalizedOptions, hasPassword);
+        var entry = new PublicMatchEntry(normalizedRoomId, normalizedHostPlayerId, createdAt ?? clock(),
+            normalizedOptions, hasPassword, normalizedOptions.ReuseSealedPoolsFromRoomId is not null);
 
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -130,14 +133,41 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         }
     }
 
+    public async ValueTask RestoreWaitingAsync(MatchSession room, string playerId, CancellationToken cancellationToken)
+    {
+        if (room.Mode is not (MatchModes.Friend or MatchModes.Sealed)) return;
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (matches.ContainsKey(room.RoomId) || room.Status != MatchStatuses.Seating
+                || room.Players is not [var host] || host != playerId) return;
+            matches.Add(room.RoomId, new(room.RoomId, host, room.CreatedAtUtc,
+                room.RematchOptions(), room.HasPassword, room.ReservedSeats));
+        }
+        finally { gate.Release(); }
+    }
+
+    // The authenticated list also shows reserved seats. The old directory still means open recruitment.
+    public async ValueTask<IReadOnlySet<string>> WaitingRoomIdsAsync(CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return Waiting().Select(m => m.RoomId).ToHashSet(StringComparer.Ordinal); }
+        finally { gate.Release(); }
+    }
+
+    private IEnumerable<PublicMatchEntry> Waiting()
+    {
+        var seated = connections?.ConnectedRoomSeats();
+        return matches.Values.Where(m => !m.Options.Practice && (seated is null || seated.Contains((m.HostPlayerId, m.RoomId))));
+    }
+
     public async ValueTask<IReadOnlyList<PublicMatchDto>> ListOpenAsync(CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return matches.Values
-                .Where(match => !match.Options.Practice && match.Options.ReuseSealedPoolsFromRoomId is null)
-                .Where(match => connections is null || connections.IsInRoom(match.HostPlayerId, match.RoomId))
+            return Waiting()
+                .Where(match => !match.Reserved)
                 .OrderBy(match => match.CreatedAt)
                 .ThenBy(match => match.RoomId, StringComparer.Ordinal)
                 .Select(match => match.ToDto())
@@ -195,7 +225,8 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         string HostPlayerId,
         DateTimeOffset CreatedAt,
         CreatePublicMatchOptionsDto Options,
-        bool HasPassword)
+        bool HasPassword,
+        bool Reserved)
     {
         public PublicMatchDto ToDto()
         {

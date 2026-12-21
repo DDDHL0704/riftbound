@@ -92,7 +92,7 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "invalid original room seat commit");
         await PostgresMatchPlayerStore.SavePlayerSessionInTransactionAsync(connection, transaction,
             entry.RoomId, entry.PlayerId, seat, reconnectTokenHash, cancellationToken, entry.OpeningSeed,
-            identityLockAlreadyHeld).ConfigureAwait(false);
+            identityLockAlreadyHeld, entry.RecordedAt).ConfigureAwait(false);
         await RecordInTransactionAsync(connection, transaction, entry, cancellationToken).ConfigureAwait(false);
     }
 

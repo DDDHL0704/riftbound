@@ -233,6 +233,8 @@ internal static class ProcessRestartAcceptance
         Check(seat.PlayerId == enteredPlayer, "Matchmaking returned the wrong player's seat.");
         await entered.InvokeAsync("JoinRoom", room, enteredPlayer, (string?)null, ct);
         var token = await ReadJoinedTokenAsync(enteredMessages, room, enteredPlayer, MessageType.JOIN, ct);
+        var rooms = await entered.InvokeAsync<RoomListDto>("ListPublicMatchesWithOptions", new RoomListQueryDto(), ct);
+        Check(rooms.Matches.All(row => row.RoomId != room), "A queue match appeared in the player-created room list.");
 
         // Only the entered player keeps a room credential across the API restart.
         var checkpoint = new MatchedLobbyCheckpoint(room, enteredPlayer, enteredKey, token, unenteredPlayer, unenteredKey, cancelledTournament);

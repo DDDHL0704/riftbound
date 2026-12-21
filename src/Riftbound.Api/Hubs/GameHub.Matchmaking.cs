@@ -74,6 +74,9 @@ public sealed partial class GameHub
         if (playerConnections?.TryEnterRoom(Context.ConnectionId, playerId, session.RoomId, watchGrace) == false)
             return false;
 
+        if (publicMatches is not null && session is MatchSession { Status: MatchStatuses.Seating } room)
+            await publicMatches.RestoreWaitingAsync(room, playerId, CancellationToken.None);
+
         ForgetQueues(playerId, matchmakingQueue, rankedQueue);
         if (socialLobby is not null && AccountHandle is { } handle)
         {

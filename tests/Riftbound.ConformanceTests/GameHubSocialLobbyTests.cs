@@ -242,7 +242,11 @@ public sealed partial class GameHubJoinTests
         await alice.OnDisconnectedAsync(null);
         await fixture.RestartFromRecovery(id);
         var (bob, _) = await fixture.Register("bob");
-        Assert.Equal(preview, await bob.PreviewRoom(id));
+        var cold = Assert.IsType<RoomPreviewDto>(await bob.PreviewRoom(id));
+        Assert.Equal(preview.RoomId, cold.RoomId);
+        Assert.Equal(preview.AllowSpectators, cold.AllowSpectators);
+        Assert.False(preview.CanJoin);
+        Assert.True(cold.CanJoin);
         Assert.Null(await fixture.Sessions.FindAsync(id, default));
         await bob.JoinRoom(id, "bob");
         var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
@@ -252,7 +256,7 @@ public sealed partial class GameHubJoinTests
     }
 
     [Fact]
-    public async Task RoomPreviewDoesNotReserveTheLastSeatOrExposePlayerData()
+    public async Task RoomPreviewDoesNotReserveTheLastSeatOrExposePrivatePlayerData()
     {
         var journal = new RecordingMatchJournal();
         var fixture = new SocialLobbyFixture(journal);
@@ -261,10 +265,14 @@ public sealed partial class GameHubJoinTests
         var (carol, c) = await fixture.Register("carol");
         var room = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice")).Match.RoomId;
         var preview = Assert.IsType<RoomPreviewDto>(await bob.PreviewRoom($" {room.ToLowerInvariant()} "));
-        Assert.Equal(new RoomPreviewDto(room, "constructed", 1), preview);
-        Assert.Equal(preview, await carol.PreviewRoom(room));
+        Assert.Equal((room, "constructed", 1, true), (preview.RoomId, preview.RoomType, preview.OpenSeats, preview.CanJoin));
+        Assert.Equal(preview.Players, (await carol.PreviewRoom(room))!.Players);
         var wire = System.Text.Json.JsonSerializer.SerializeToElement(preview, System.Text.Json.JsonSerializerOptions.Web);
-        Assert.Equal(["allowSpectators", "hasPassword", "openSeats", "roomId", "roomType"], wire.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["allowSpectators", "bestOf", "canJoin", "canSpectate", "capacity", "createdAt", "format",
+            "gameNumber", "hasPassword", "hostPlayerId", "mode", "openSeats", "openingRule", "phase", "players",
+            "requiresJoinPassword", "requiresSpectatorPassword", "roomId", "roomType", "seatCount", "seatPolicy",
+            "status", "turn", "twoPlayerDraft"], wire.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["handle", "score", "seat"], wire.GetProperty("players")[0].EnumerateObject().Select(p => p.Name).Order());
         Assert.False(wire.GetProperty("hasPassword").GetBoolean());
         Assert.True(wire.GetProperty("allowSpectators").GetBoolean());
         Assert.Single(journal.Entries);
@@ -280,7 +288,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(2, journal.Entries.Count);
         Assert.Equal(["LOBBY", "WAITING", "IN_MATCH"], fixture.Events.PresenceMessages
             .Where(entry => entry.Handle == "alice").Select(entry => entry.Status));
-        Assert.Equal(preview with { OpenSeats = 0 }, await alice.PreviewRoom(room));
+        Assert.True(await alice.PreviewRoom(room) is { OpenSeats: 0, CanJoin: false, Phase: "preparing" });
         Assert.Empty(await fixture.PublicMatches.ListOpenAsync(default));
     }
 
@@ -294,7 +302,8 @@ public sealed partial class GameHubJoinTests
         await fixture.RestartFromRecovery(room);
         var (bob, clients) = await fixture.Register("bob");
 
-        Assert.Equal(new RoomPreviewDto(room, "constructed", 1), await bob.PreviewRoom(room));
+        Assert.True(await bob.PreviewRoom(room) is { RoomType: "constructed", OpenSeats: 1, CanJoin: true } cold
+            && cold.RoomId == room);
         Assert.Null(await fixture.Sessions.FindAsync(room, default));
         await bob.JoinRoom(room, "bob");
 
@@ -1349,7 +1358,8 @@ public sealed partial class GameHubJoinTests
         private readonly IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { ["Riftbound:Admin:Handles:0"] = "admin" }).Build();
         private readonly PlayerConnections connections = new();
-        private readonly InMemoryPublicMatchDirectory publicMatches = new();
+        private InMemoryPublicMatchDirectory publicMatches;
+        private LobbyActivity activity;
         private readonly LobbyChat chat;
         private InMemoryMatchmakingQueue quick;
         private RankedMatchmakingQueue ranked;
@@ -1396,6 +1406,8 @@ public sealed partial class GameHubJoinTests
             chat = new(Clock);
             quick = new(Sessions, () => "RB-QUICK", canCreateSession);
             ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession);
+            publicMatches = new(Clock.GetUtcNow, connections);
+            activity = new(Sessions, publicMatches, quick, ranked, new InMemoryTournamentStore(), Clock);
         }
 
         public Task RestartFromRecovery(string roomId)
@@ -1413,6 +1425,8 @@ public sealed partial class GameHubJoinTests
             quick = new(Sessions, () => "RB-QUICK", canCreateSession, connections);
             ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession,
                 playerConnections: connections);
+            publicMatches = new(Clock.GetUtcNow, connections);
+            activity = new(Sessions, publicMatches, quick, ranked, new InMemoryTournamentStore(), Clock);
         }
 
         public ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(bool isRanked)
@@ -1440,7 +1454,7 @@ public sealed partial class GameHubJoinTests
                 playerIdentityStore: identityStore, playerConnections: connections,
                 matchmakingQueue: quick, rankedQueue: ranked, publicMatches: publicMatches, matchResultStore: Ladder,
                 socialLobby: Lobby, lobbyChat: chat, socialStore: socialStore, ladder: Ladder, clock: Clock, accountDeckStore: accountDecks,
-                announcements: Announcements, developmentMatchStore: developmentMatchStore)
+                announcements: Announcements, developmentMatchStore: developmentMatchStore, lobbyActivity: activity)
             {
                 Clients = clients, Groups = groups, Context = new TestHubCallerContext(id, null, connectionAborted)
             };

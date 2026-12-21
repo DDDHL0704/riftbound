@@ -24,6 +24,12 @@ public sealed partial class GameHubJoinTests
         var id = room.Match.RoomId;
         Assert.Equal(MatchFormats.Constructed, room.Match.Format);
         Assert.Equal(3, Assert.Single(await alice.ListPublicMatches()).BestOf);
+        var waiting = Assert.Single((await activity.Lobby.ListRoomsAsync(new(), "bob", default)).Matches);
+        Assert.Equal("waiting", waiting.Phase);
+        Assert.True(waiting.CanJoin);
+        Assert.Equal(room.Match.CreatedAt, waiting.CreatedAt);
+        Assert.Null(waiting.GameNumber);
+        Assert.Equal(0, Assert.Single(waiting.Players).GameWins);
         var session = Assert.IsType<MatchSession>(await registry.FindAsync(id, default));
         Assert.Equal(3, session.SnapshotFor("alice").BestOf);
         Assert.Null(session.SnapshotFor("alice").Series);
@@ -37,6 +43,17 @@ public sealed partial class GameHubJoinTests
         var surrender = CityRaw(new SurrenderCommand());
         for (var game = 1; game <= 2; game++)
         {
+            await activity.Refresh();
+            var ready = Assert.Single((await activity.Lobby.ListRoomsAsync(new(), "guest", default)).Matches);
+            Assert.Equal(game == 1 ? "preparing" : "betweenGames", ready.Phase);
+            Assert.Equal("PLAYING", ready.Status);
+            Assert.Equal(game, ready.GameNumber);
+            Assert.Equal(0, ready.OpenSeats);
+            Assert.False(ready.CanJoin);
+            Assert.Null(ready.Turn);
+            Assert.All(ready.Players, p => Assert.Null(p.Score));
+            Assert.Equal([game - 1, 0], ready.Players.Select(p => p.GameWins!.Value));
+            Assert.Empty((await activity.Lobby.GetMatchesAsync(default)).Matches);
             var chooser = session.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
             var hub = chooser == "alice" ? alice : bob;
             Assert.True((await hub.SubmitIntent(id, chooser, $"order-{game}", CityRaw(new ChoosePlayOrderCommand(true)))).Accepted);
@@ -53,6 +70,13 @@ public sealed partial class GameHubJoinTests
             }
             await activity.Refresh();
             var live = Assert.Single((await activity.Lobby.GetMatchesAsync(default)).Matches);
+            var row = Assert.Single((await activity.Lobby.ListRoomsAsync(new(Status: "PLAYING"), "bob", default)).Matches);
+            Assert.Equal("playing", row.Phase);
+            Assert.Equal(waiting.CreatedAt, row.CreatedAt);
+            Assert.Equal(live.Turn, row.Turn);
+            Assert.Equal(game, row.GameNumber);
+            Assert.Equal(ready.Players.Select(p => p.GameWins), row.Players.Select(p => p.GameWins));
+            Assert.All(row.Players, p => Assert.Equal(0, p.Score));
             Assert.Equal(game - 1, live.Players.Single(p => p.Handle == "alice").GameWins);
             Assert.Equal(0, live.Players.Single(p => p.Handle == "bob").GameWins);
             Assert.All(live.Players, p => Assert.Equal(0, p.Score));
@@ -74,6 +98,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(2, json.GetProperty("opponentGameWins").GetInt32());
         await activity.Refresh();
         Assert.Empty((await activity.Lobby.GetMatchesAsync(default)).Matches);
+        Assert.Empty((await activity.Lobby.ListRoomsAsync(new(), "alice", default)).Matches);
+        Assert.Null(await alice.PreviewRoom(id));
     }
 
     [Fact]
