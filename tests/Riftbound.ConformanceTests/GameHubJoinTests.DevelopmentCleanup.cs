@@ -338,6 +338,7 @@ public sealed partial class GameHubJoinTests
 
     [Theory]
     [InlineData("create")]
+    [InlineData("draft")]
     [InlineData("join")]
     [InlineData("reconnect")]
     public async Task SwitchingRoomsClosesTheSoloWaitingRoomOnTheOtherPage(string action)
@@ -361,6 +362,8 @@ public sealed partial class GameHubJoinTests
         const string destination = "DESTINATION";
         if (action == "create")
             Assert.NotNull(await second.CreatePublicMatch("alice"));
+        else if (action == "draft")
+            Assert.NotNull(await second.CreatePublicMatchWithOptions("alice", DraftSettings(false)));
         else if (action == "join")
         {
             await setup.Registry.GetOrCreatePlayerRoomAsync(destination, default);
