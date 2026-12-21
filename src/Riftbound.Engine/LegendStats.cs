@@ -13,12 +13,28 @@ public sealed partial class InMemoryMatchResultStore
 {
     private readonly Dictionary<string, HashSet<string>> rankedRoomsBySeason = new(StringComparer.Ordinal);
 
-    // The ladder lock keeps the season index and the result write together. A handle rename
-    // changes the result payload but leaves its indexed room and season intact.
+    private readonly Dictionary<string, HashSet<string>> roomsByPlayer = new(StringComparer.Ordinal);
+
+    // Save, overwrite and rename update both room indexes under the ladder lock.
     private void SaveResult(MatchResultRecord result)
     {
-        if (resultsByRoom.TryGetValue(result.RoomId, out var previous) && previous.Mode == MatchModes.Ranked)
-            rankedRoomsBySeason[LadderRules.SeasonAt(previous.FinishedAtUtc).Id].Remove(result.RoomId);
+        if (resultsByRoom.TryGetValue(result.RoomId, out var previous))
+        {
+            if (previous.Mode == MatchModes.Ranked)
+                rankedRoomsBySeason[LadderRules.SeasonAt(previous.FinishedAtUtc).Id].Remove(result.RoomId);
+            foreach (var player in previous.Players)
+            {
+                var ids = roomsByPlayer[player.PlayerId];
+                ids.Remove(result.RoomId);
+                if (ids.Count == 0) roomsByPlayer.Remove(player.PlayerId);
+            }
+        }
+        foreach (var player in result.Players)
+        {
+            if (!roomsByPlayer.TryGetValue(player.PlayerId, out var ids))
+                roomsByPlayer.Add(player.PlayerId, ids = new(StringComparer.Ordinal));
+            ids.Add(result.RoomId);
+        }
 
         if (result.Mode == MatchModes.Ranked)
         {
