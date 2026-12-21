@@ -30,11 +30,16 @@ internal static class EventPrivacyGuard
                 var live = GameEventObjectRefProjector.ProjectEvents(entry.Events, state, viewer);
                 var cold = GameEventObjectRefProjector.ProjectEvents(recovered, state, viewer);
                 Assert.Equal(JsonSerializer.Serialize(live), JsonSerializer.Serialize(cold));
-                Assert.Equal(entry.Events.Select(e => e.Kind), live.Select(e => e.Kind));
+                // Match every public event in order, skipping only another seat's hand check.
+                var expected = entry.Events.Where((e, index) => e.Kind != "ABILITY_NO_EFFECT"
+                    || !Equals(e.Payload.GetValueOrDefault("reason"), "NO_ELIGIBLE_HAND_UNIT")
+                    || Equals(entry.Events.Take(index).Last(item => item.Kind == "STACK_ITEM_RESOLVED")
+                        .Payload["controllerId"], viewer)).ToArray();
+                Assert.Equal(expected.Select(e => e.Kind), live.Select(e => e.Kind));
                 for (var i = 0; i < live.Count; i++)
                 {
                     var e = live[i];
-                    var original = JsonSerializer.SerializeToElement(entry.Events[i].Payload);
+                    var original = JsonSerializer.SerializeToElement(expected[i].Payload);
                     var revealed = RevealedObjects(e.Kind, original);
                     var allowed = new HashSet<string>(visible, StringComparer.Ordinal);
                     allowed.UnionWith(revealed);
@@ -53,7 +58,7 @@ internal static class EventPrivacyGuard
                         && card.CardNo is not null && !visibleFaces.Contains(card.CardNo))
                         .Select(card => card.CardNo!).ToHashSet(StringComparer.Ordinal);
                     Assert.DoesNotContain(wire, hiddenFaces.Contains);
-                    if (e.Kind == "MULLIGAN_COMPLETED" && !Equals(entry.Events[i].Payload["playerId"], viewer))
+                    if (e.Kind == "MULLIGAN_COMPLETED" && !Equals(expected[i].Payload["playerId"], viewer))
                         Assert.False(e.Payload.ContainsKey("setAsidePositions"));
                 }
             }

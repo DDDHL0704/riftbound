@@ -8,6 +8,54 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class GameHubJoinTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TranspositionMageKeepsHandEligibilityOutOfOpponentHistoryAndPassReceipt(bool foreignTarget)
+    {
+        var state = TranspositionMageActivatedAbilityTests.Position(targetOwnedByOpponent: foreignTarget, targetPower: 4);
+        var journal = new RecordingMatchJournal();
+        var session = new MatchSession(state, new CoreRuleEngine(), journal);
+        var ability = new ActivateAbilityCommand("MAGE", P4ActivatedAbilityCatalog.TranspositionMageAbilityId, ["TARGET"]);
+        Assert.True((await session.SubmitAsync("P1", "activate", ability, null, default)).Accepted);
+        Assert.True((await session.SubmitAsync("P1", "pass", new PassPriorityCommand(), null, default)).Accepted);
+
+        // The opponent's pass resolves the skill. The receipt must match their own broadcast.
+        var clients = new RecordingHubClients();
+        var hub = CreateHub(clients, new RecordingGroupManager(), "connection-2",
+            new FixedMatchSessionRegistry(session), authenticatedHandle: "P2");
+        var receipt = await hub.SubmitIntent(state.RoomId, "P2", "resolve", CityRaw(new PassPriorityCommand()));
+        Assert.True(receipt.Accepted, receipt.Message);
+        var opponent = EventsFor(clients, "P2");
+        var controller = EventsFor(clients, "P1");
+        var entry = journal.Entries[^1];
+        var reason = Assert.Single(entry.Events, e => e.Kind == "ABILITY_NO_EFFECT");
+        Assert.Equal("NO_ELIGIBLE_HAND_UNIT", reason.Payload["reason"]);
+        Assert.Equal(reason.Description, Assert.Single(controller, e => e.Kind == reason.Kind).Description);
+        Assert.Contains("TARGET", entry.AuthoritativeState.PlayerZones[foreignTarget ? "P2" : "P1"].Hand);
+        Assert.Null(entry.AuthoritativeState.PendingEffectPlay);
+        Assert.Null(entry.AuthoritativeState.PriorityPlayerId);
+        Assert.Equal(opponent.Count, receipt.Followup!.EventCount);
+        Assert.Equal(opponent.Select(e => e.Kind), receipt.Followup.EventKinds);
+        Assert.Equal(opponent.Select((e, index) => (index, e.Kind)), receipt.Followup.EventRefs!.Select(e => (e.Order, e.Kind)));
+        EventPrivacyGuard.AssertJournal(journal.Entries);
+
+        var history = await session.ReadEventHistoryAsync("P2", 0, 100, default);
+        Assert.Same(opponent, history.Batches[^1].Payload);
+        var stored = JsonSerializer.Deserialize<GameEvent[]>(JsonSerializer.Serialize(entry.Events))!;
+        var spectator = MatchReplayRedactor.BuildSpectatorFrame(entry with { Events = stored });
+        Assert.Equal(entry.CompletedEventSequence, spectator.EventSequence);
+        Assert.Contains(GameEventObjectRefProjector.ProjectEvents(stored, entry.AuthoritativeState, "P1"),
+            e => e.Description == reason.Description);
+        foreach (var visible in new[] { opponent, spectator.Events })
+        {
+            Assert.Equal(entry.Events.Where(e => e != reason).Select(e => e.Kind), visible.Select(e => e.Kind));
+            Assert.Contains(visible, e => e.Kind == "UNIT_RETURNED_TO_HAND");
+            Assert.DoesNotContain(visible, e => e.Description.Contains("符合战力限制", StringComparison.Ordinal));
+            Assert.DoesNotContain("NO_ELIGIBLE_HAND_UNIT", JsonSerializer.Serialize(visible), StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task EventHistoryMatchesLiveBatchesAndPaginatesAcrossMatchingTicks()
     {

@@ -207,6 +207,8 @@ public sealed class TranspositionMageActivatedAbilityTests
         Assert.DoesNotContain(game.Events(), item => item.Event.Kind == "UNIT_RETURNED_TO_HAND");
         Assert.Contains(game.Events(), item => item.Event.Kind == "ABILITY_NO_EFFECT"
             && Equals(item.Event.Payload["reason"], "TARGET_NO_LONGER_LEGAL"));
+        var opponent = GameEventObjectRefProjector.ProjectEvents(game.Events().Select(e => e.Event).ToArray(), game.State, "P2");
+        Assert.Contains(opponent, e => e.Kind == "ABILITY_NO_EFFECT" && Equals(e.Payload["reason"], "TARGET_NO_LONGER_LEGAL"));
         Assert.True(game.State.CardObjects["MAGE"].IsExhausted);
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
         await game.Replay();
