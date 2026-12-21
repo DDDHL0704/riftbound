@@ -203,7 +203,9 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   // Each way to play with rooms shows its own on a wall of room cards, and every mode card says how busy it is.
   const feed = useLobbyFeed(state.server);
   const hall = [...hallRooms(rooms, state.online, sets), ...matchRooms(feed.matches, state.online)];
-  const pulse = pulseOf(state.online, hall, feed.stats);
+  const pulse = pulseOf(state.online, feed.stats);
+  // A waiting host's row in the social column joins their table.
+  const tables = Object.fromEntries(hall.filter((r) => r.state === "open").map((r) => [r.host.handle, r.id]));
   const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf);
   // The server first says what the number opens (#1225): a tournament seat is claimed from its event, which knows
   // the pairing; a wrong number gets the server's own message.
@@ -537,7 +539,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <LegendMeta server={state.server} />
         </div>
       </div>
-      <SocialPanel state={state} onOpen={setViewing} talking={talking} onTalk={setTalking} />
+      <SocialPanel state={state} onOpen={setViewing} talking={talking} onTalk={setTalking} tables={tables} />
       </div>
       {viewing && (
         <ProfileSheet
