@@ -175,6 +175,14 @@ public sealed class GameHubMessagePackTests
         return Assert.IsType<InvocationMessage>(decoded);
     }
 
+    internal static JsonElement ReadCompletion(IHubProtocol protocol, object result)
+    {
+        var bytes = new ReadOnlySequence<byte>(protocol.GetMessageBytes(CompletionMessage.WithResult("1", result)));
+        Assert.True(protocol.TryParseMessage(ref bytes, new Binder([], typeof(JsonElement)), out var decoded));
+        Assert.True(bytes.IsEmpty);
+        return Assert.IsType<JsonElement>(Assert.IsType<CompletionMessage>(decoded).Result);
+    }
+
     private sealed class Binder(Type[] parameterTypes, Type? returnType = null) : IInvocationBinder
     {
         public IReadOnlyList<Type> GetParameterTypes(string methodName) => parameterTypes;
