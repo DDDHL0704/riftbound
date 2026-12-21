@@ -8,9 +8,11 @@ import { useFollow } from "./useFollow";
 import { BestOfPicker, RulePicker } from "./Pickers";
 
 // Players waiting alone at a table come first, since a game with them can start now; then those who can be invited,
-// those searching, those in a match, and (friends only) those away.
-const ORDER = ["WAITING", "LOBBY", "MATCHMAKING", "IN_MATCH", "OFFLINE"];
-const BUSY: Record<string, string> = { MATCHMAKING: "匹配中", IN_MATCH: "对局中" };
+// those searching, those in a match, and (friends only) those away. BUSY is what a stranger sees of someone in a
+// queue or a game the system paired; a status this page does not know sorts with the busy ones.
+const ORDER = ["WAITING", "LOBBY", "MATCHMAKING", "BUSY", "IN_MATCH", "OFFLINE"];
+const rank = (status: string) => (ORDER.includes(status) ? ORDER.indexOf(status) : ORDER.indexOf("IN_MATCH"));
+const BUSY: Record<string, string> = { MATCHMAKING: "匹配中", BUSY: "忙碌", IN_MATCH: "对局中" };
 const WHERE: Record<string, string> = { LOBBY: "在线", WAITING: "等人", OFFLINE: "离线", ...BUSY };
 // A host waiting for an opponent is not busy: their table can be joined.
 const busy = (status: string) => status !== "LOBBY" && status !== "WAITING";
@@ -148,7 +150,7 @@ function OnlineList({ state, online, onOpen, tables }: { state: ClientState; onl
   }, [free]);
   const others = online
     .filter((p) => p.handle !== state.handle)
-    .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.handle.localeCompare(b.handle));
+    .sort((a, b) => rank(a.status) - rank(b.status) || a.handle.localeCompare(b.handle));
   return others.length ? (
         <ul className="online__list">
           {others.map((p) => (
@@ -209,7 +211,7 @@ function FriendList({
 }) {
   const free = state.phase === "lobby";
   const { incoming, outgoing } = state.friendRequests;
-  const sorted = [...friends].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.handle.localeCompare(b.handle));
+  const sorted = [...friends].sort((a, b) => rank(a.status) - rank(b.status) || a.handle.localeCompare(b.handle));
   if (!incoming.length && !sorted.length && !outgoing.length) return <p className="online__alone">还没有好友。点玩家的名字打开资料，就能加好友。</p>;
   return (
     <ul className="online__list">

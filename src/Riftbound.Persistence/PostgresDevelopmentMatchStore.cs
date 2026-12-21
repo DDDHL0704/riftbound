@@ -457,7 +457,10 @@ public sealed record DevelopmentMatchCandidate(string RoomId, string Status, Dat
 
     public bool HasReusableSealedPools()
     {
-        return State is { SessionOptions.DeckFormat: OfficialDeckFormat.Sealed, PlayerSealedPools: { Count: 2 } pools }
+        // Resuming a draft preserves both players' selections. Reusing them as
+        // unopened sealed packs would bypass the entire draft in a new room.
+        return State is { SessionOptions: { DeckFormat: OfficialDeckFormat.Sealed, TwoPlayerDraftVersion: null },
+                PlayerSealedPools: { Count: 2 } pools }
             && Players.Count == 2
             && Players.All(player => pools.ContainsKey(player.PlayerId))
             && SealedRoomPools.Validate(State).Count == 0;

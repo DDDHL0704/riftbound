@@ -8,9 +8,9 @@ using Run = Riftbound.ConformanceTests.SealedSubmittedOpeningTests.Run;
 
 namespace Riftbound.ConformanceTests;
 
-public sealed class TwoPlayerDraftSessionTests(ITestOutputHelper output)
+public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
 {
-    private static Run Room(bool mixed = false) => new(options: (mixed
+    private static Run Room(bool mixed = false, bool rewind = false) => new(rewindAllowed: rewind, options: (mixed
         ? MatchSessionOptions.ForSealed([new("RAD", 4), new("SFD", 4), new("OGN", 4)], 3)
         : MatchSessionOptions.ForSealed("OGN", 3)) with { TwoPlayerDraftVersion = TwoPlayerDraft.Version });
 

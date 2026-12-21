@@ -121,24 +121,42 @@ public sealed class DevelopmentResumeEndpointTests
         CheckError(resume, 409, "RANKED_ROOM");
     }
 
-    [Fact]
-    public async Task ConcurrentParticipantsResumeTheSameSourceIntoOneSharedRoom()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConcurrentParticipantsResumeTheSameSourceIntoOneSharedRoom(bool twoPlayerDraft)
     {
         var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
         await identity.AuthenticateAsync("alice", OwnerKey, default);
         await identity.AuthenticateAsync("bob", VisitorKey, default);
         var engine = new CoreRuleEngine();
         var registry = new InMemoryMatchSessionRegistry(engine, NoopMatchJournal.Instance);
-        var sourceSession = await registry.GetOrCreatePlayerRoomAsync("resume-source", default);
-        await sourceSession.EnsurePlayerAsync("alice", default);
+        var options = twoPlayerDraft ? MatchSessionOptions.ForSealed("OGN", null, 3, true) : null;
+        var (sourceSession, _) = await registry.CreatePlayerRoomAsync("resume-source", "alice", options, default);
         await sourceSession.EnsurePlayerAsync("bob", default);
-        var seeded = await sourceSession.SeedScenarioAsync("alice", "resume-seed", "basic-play",
-            JsonSerializer.SerializeToElement(new { cmdType = "DEV_SEED_SCENARIO", scenarioId = "basic-play" }), default);
+        ResolutionResult seeded;
+        if (twoPlayerDraft)
+        {
+            var actor = sourceSession.PromptFor("alice").Actionable ? "alice" : "bob";
+            var prompt = sourceSession.PromptFor(actor);
+            var raw = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = 1,
+                copyId = Assert.Single(prompt.Candidates!).Sources![0].Id, promptId = prompt.PromptId, snapshotTick = prompt.SnapshotTick });
+            seeded = await sourceSession.SubmitAsync(actor, "pick-1", GameCommandJsonMapper.Map(raw), raw, default);
+        }
+        else
+            seeded = await sourceSession.SeedScenarioAsync("alice", "resume-seed", "basic-play",
+                JsonSerializer.SerializeToElement(new { cmdType = "DEV_SEED_SCENARIO", scenarioId = "basic-play" }), default);
         Assert.True(seeded.Accepted, seeded.ErrorMessage);
 
         var source = new DevelopmentMatchCandidate("RESUME-SOURCE", seeded.State.Status, DateTimeOffset.UtcNow,
             seeded.State with { RoomId = "RESUME-SOURCE" },
             [new("alice", "P1"), new("bob", "P2")], null) { UsesCurrentRuleInputs = true };
+        using var listing = new ServiceCollection().AddSingleton<IDevelopmentMatchStore>(new CandidateStore(source))
+            .BuildServiceProvider();
+        var list = await DevelopmentMatchEndpoints.ListAsync("alice", Request(OwnerKey), Development,
+            ResumeConfiguration(), identity, listing, registry, default);
+        var listed = Assert.Single(Assert.IsType<List<DevelopmentMatchListItem>>(Assert.IsAssignableFrom<IValueHttpResult>(list).Value));
+        Assert.Equal(twoPlayerDraft, listed.TwoPlayerDraft);
         var store = new ConcurrentResumeStore(source);
         var cleanup = new DevelopmentMatchCleanup(store, registry, new PlayerConnections(),
             NullLogger<DevelopmentMatchCleanup>.Instance);
@@ -156,6 +174,15 @@ public sealed class DevelopmentResumeEndpointTests
         var resumed = responses.Select(response => Assert.IsType<ResumeDevelopmentMatchResponse>(
             Assert.IsAssignableFrom<IValueHttpResult>(response).Value)).ToArray();
         Assert.Equal(resumed[0].RoomId, resumed[1].RoomId);
+        Assert.All(resumed, response => Assert.Equal(twoPlayerDraft, response.TwoPlayerDraft));
+        if (twoPlayerDraft)
+        {
+            var room = Assert.IsType<MatchSession>(await registry.FindAsync(resumed[0].RoomId, default));
+            Assert.Equal(2, room.SnapshotFor("alice").Draft!.PickNumber);
+            Assert.Equal(MatchStateHasher.HashValue(sourceSession.SnapshotFor("alice").Draft),
+                MatchStateHasher.HashValue(room.SnapshotFor("bob").Draft));
+            Assert.Equal(8, room.DraftPackCount);
+        }
         Assert.Equal(1, store.BaselineWrites);
         Assert.Equal(1, store.SourceRemovalAttempts);
         Assert.Equal("P1", resumed.Single(response => response.PlayerSession.PlayerId == "alice").PlayerSession.Seat);
