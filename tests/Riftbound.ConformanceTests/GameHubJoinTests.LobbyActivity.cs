@@ -54,29 +54,17 @@ public sealed partial class GameHubJoinTests
         Assert.Empty((await a.Lobby.GetMatchesAsync(default)).Matches);
         foreach (var handle in session.Players)
             Assert.True((await session.ReadyAsync(handle, "ready", null, default)).Accepted);
-        var started = a.Clock.GetUtcNow().UtcDateTime;
         Assert.Equal(new LobbyQueueDto(0, 1), Count(await a.Refresh()));
         var stats = await a.Lobby.GetStatsAsync(default);
         var list = await a.Lobby.GetMatchesAsync(default);
         Assert.Equal(stats.UpdatedAt, list.UpdatedAt);
-        var match = Assert.Single(list.Matches);
-        Assert.Equal(pair.RoomId, match.RoomId);
-        Assert.Equal(mode, match.Mode);
-        Assert.Equal(started, match.StartedAt);
-        Assert.Equal(new[] { "alice", "bob" }, match.Players.Select(p => p.Handle).Order());
-        var json = JsonSerializer.SerializeToElement(list, JsonSerializerOptions.Web);
-        Assert.Equal(["matches", "updatedAt"], Keys(json));
-        var row = json.GetProperty("matches")[0];
-        Assert.Equal(["mode", "players", "roomId", "startedAt", "turn"], Keys(row));
-        Assert.All(row.GetProperty("players").EnumerateArray(), p => Assert.Equal(["handle", "score"], Keys(p)));
-        Assert.EndsWith("Z", row.GetProperty("startedAt").GetString());
+        Assert.Empty(list.Matches);
+        Assert.Empty(await a.Rooms.ListOpenAsync(default));
 
         Assert.True((await session.SubmitAsync("bob", "end", new SurrenderCommand(), null, default)).Accepted);
         Assert.Same(list, await a.Lobby.GetMatchesAsync(default));
         Assert.Equal(new LobbyQueueDto(0, 0), Count(await a.Refresh()));
         Assert.Empty((await a.Lobby.GetMatchesAsync(default)).Matches);
-
-        static string[] Keys(JsonElement value) => value.EnumerateObject().Select(p => p.Name).Order().ToArray();
     }
 
     [Theory]
@@ -122,16 +110,32 @@ public sealed partial class GameHubJoinTests
         }
         foreach (var handle in session.Players)
             Assert.True((await session.ReadyAsync(handle, "ready", null, default)).Accepted);
+        var started = a.Clock.GetUtcNow().UtcDateTime;
         var playing = await a.Refresh();
         Assert.Equal(mode == MatchModes.Friend ? 1 : 0, playing.Friend.Playing);
         Assert.Equal(isSealed ? 1 : 0, playing.Sealed.Playing);
         Assert.Equal(practice ? 1 : 0, playing.Practice.Playing);
         var list = await a.Lobby.GetMatchesAsync(default);
         if (practice) Assert.Empty(list.Matches);
-        else Assert.Equal(mode, Assert.Single(list.Matches).Mode);
+        else
+        {
+            var match = Assert.Single(list.Matches);
+            Assert.Equal(session.RoomId, match.RoomId);
+            Assert.Equal(mode, match.Mode);
+            Assert.Equal(started, match.StartedAt);
+            Assert.Equal(new[] { "alice", "bob" }, match.Players.Select(p => p.Handle).Order());
+            var json = JsonSerializer.SerializeToElement(list, JsonSerializerOptions.Web);
+            Assert.Equal(["matches", "updatedAt"], Keys(json));
+            var row = json.GetProperty("matches")[0];
+            Assert.Equal(["mode", "players", "roomId", "startedAt", "turn"], Keys(row));
+            Assert.All(row.GetProperty("players").EnumerateArray(), p => Assert.Equal(["handle", "score"], Keys(p)));
+            Assert.EndsWith("Z", row.GetProperty("startedAt").GetString());
+        }
         Assert.True((await session.SubmitAsync("alice", "end", new SurrenderCommand(), null, default)).Accepted);
         Assert.Equal(seated, await a.Refresh());
         Assert.Empty((await a.Lobby.GetMatchesAsync(default)).Matches);
+
+        static string[] Keys(JsonElement value) => value.EnumerateObject().Select(p => p.Name).Order().ToArray();
     }
 
     [Fact]
@@ -152,7 +156,7 @@ public sealed partial class GameHubJoinTests
         var stats = await lobby.GetStatsAsync(default);
         Assert.Equal("""{"modes":{"ranked":{"queued":0,"playing":0},"quick":{"queued":0,"playing":0},"friend":{"waiting":0,"playing":0},"sealed":{"waiting":0,"playing":0},"practice":{"playing":0}},"tournament":{"registering":1},"updatedAt":"2026-12-18T00:00:00Z"}""",
             JsonSerializer.Serialize(stats, JsonSerializerOptions.Web));
-        Assert.Equal(MatchModes.Tournament, Assert.Single((await lobby.GetMatchesAsync(default)).Matches).Mode);
+        Assert.Empty((await lobby.GetMatchesAsync(default)).Matches);
         Assert.True((await run.Session.SubmitAsync(run.Session.Players[0], "end", new SurrenderCommand(), null, default)).Accepted);
         foreach (var handle in new[] { "anna", "ben", "carol", "dylan" })
         {
