@@ -1401,6 +1401,9 @@ public sealed partial class GameHubJoinTests
         private InMemoryMatchmakingQueue quick;
         private RankedMatchmakingQueue ranked;
         private readonly InMemoryAccountDeckStore accountDecks = new();
+        private readonly InMemoryTournamentStore tournaments = new();
+        private TournamentService? tournamentService;
+        private TournamentHubService? tournamentHub;
         private readonly InMemorySocialStore socialStore = new();
         private readonly Func<bool>? canCreateSession;
         private readonly ColdRestartJournal? coldJournal;
@@ -1439,6 +1442,15 @@ public sealed partial class GameHubJoinTests
             return Spectators = new(Sessions, connections, Identities, socialStore,
                 new LobbyHubContext(clients, new RecordingGroupManager()), NullLogger<SpectatorSubscriptions>.Instance);
         }
+
+        public void EnableTournaments()
+        {
+            tournamentService = new(tournaments, Identities, accountDecks, Clock);
+            tournamentHub = new(tournaments, tournamentService, new TournamentRoomService(tournaments, Sessions),
+                Sessions, Ladder, new MatchTournamentAdjudicationService(Ladder, Clock), connections,
+                new LobbyHubContext(new RecordingHubClients(), new RecordingGroupManager()), Clock,
+                NullLogger<TournamentHubService>.Instance, Lobby);
+        }
         public PlayerPrivacyEndpoints PrivacyEndpoints(params RecheckFriendSpectators[] spectators)
         {
             var (_, clients, groups) = Connect("privacy-notifications");
@@ -1468,7 +1480,7 @@ public sealed partial class GameHubJoinTests
             quick = new(Sessions, () => "RB-QUICK", canCreateSession);
             ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession);
             publicMatches = new(Clock.GetUtcNow, connections);
-            activity = new(Sessions, publicMatches, quick, ranked, new InMemoryTournamentStore(), Clock);
+            activity = new(Sessions, publicMatches, quick, ranked, tournaments, Clock);
         }
 
         public Task RestartFromRecovery(string roomId)
@@ -1487,7 +1499,7 @@ public sealed partial class GameHubJoinTests
             ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession,
                 playerConnections: connections);
             publicMatches = new(Clock.GetUtcNow, connections);
-            activity = new(Sessions, publicMatches, quick, ranked, new InMemoryTournamentStore(), Clock);
+            activity = new(Sessions, publicMatches, quick, ranked, tournaments, Clock);
         }
 
         public ValueTask<MatchmakingQueueResult?> MatchWaitingAsync(bool isRanked)
@@ -1516,7 +1528,8 @@ public sealed partial class GameHubJoinTests
                 matchmakingQueue: quick, rankedQueue: ranked, publicMatches: publicMatches, matchResultStore: Ladder,
                 socialLobby: Lobby, lobbyChat: chat, socialStore: socialStore, ladder: Ladder, clock: Clock, accountDeckStore: accountDecks,
                 announcements: Announcements, developmentMatchStore: developmentMatchStore, lobbyActivity: activity,
-                spectators: Spectators)
+                spectators: Spectators, tournamentHub: tournamentHub, tournamentService: tournamentService,
+                tournamentStore: tournamentHub is null ? null : tournaments)
             {
                 Clients = clients, Groups = groups, Context = new TestHubCallerContext(id, null, connectionAborted)
             };

@@ -855,7 +855,7 @@ public interface IMatchSessionRegistry
     ValueTask<bool> IsClosedRoomAsync(string roomId, CancellationToken cancellationToken) => ValueTask.FromResult(false);
     IEnumerable<MatchSession> LiveMatches() => [];
     IEnumerable<MatchSession> LobbySessions() => LiveMatches();
-    bool CanJoinFromLobby(string roomId, string viewer) => false;
+    MatchSession? FindLobbyRoom(string roomId) => null;
     IEnumerable<MatchSession> LiveRankedMatches() => [];
     ValueTask<IReadOnlyList<AdminMatchState>> ListAdminMatchesAsync(CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
     ValueTask<string?> FindActiveRoomForPlayerAsync(string playerId, CancellationToken cancellationToken) => ValueTask.FromResult<string?>(null);
@@ -1215,9 +1215,9 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
                 yield return room;
     }
 
-    public bool CanJoinFromLobby(string roomId, string viewer) =>
-        sessions.TryGetValue(RoomIdentifiers.Canonicalize(roomId), out var session)
-        && session is MatchSession room && room.CanJoinFromLobby(viewer);
+    // A listing is only a hint. Look up the currently published session without loading a save.
+    public MatchSession? FindLobbyRoom(string roomId) =>
+        sessions.GetValueOrDefault(RoomIdentifiers.Canonicalize(roomId)) as MatchSession;
 
     public IEnumerable<MatchSession> LiveRankedMatches()
     {

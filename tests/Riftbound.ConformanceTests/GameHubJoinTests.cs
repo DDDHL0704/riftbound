@@ -18300,6 +18300,8 @@ public sealed partial class GameHubJoinTests
         public Task FriendRequest(FriendRequestEventDto message) { FriendRequests.Add(message); return Task.CompletedTask; }
         public Task FriendAdded(FriendHandleDto message) { FriendsAdded.Add(message); return Task.CompletedTask; }
         public Task FriendRemoved(FriendHandleDto message) { FriendsRemoved.Add(message); return Task.CompletedTask; }
+        public int FriendActivityChanges { get; private set; }
+        public Task FriendActivityChanged() { FriendActivityChanges++; return Task.CompletedTask; }
         public Task DirectMessage(DirectMessageDto message)
         {
             DirectMessages.Add(message);

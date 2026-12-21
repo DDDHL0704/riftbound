@@ -27,7 +27,7 @@ public sealed partial class MatchSession
     private static bool IsReserved(MatchSessionOptions rules) =>
         rules.PrivatePlayerIds is not null || rules.SealedPoolOverridesByPlayer is not null;
 
-    internal bool CanJoinFromLobby(string viewer) =>
+    public bool CanJoinFromLobby(string viewer) =>
         CanJoinFromLobby(Volatile.Read(ref state), options, viewer);
 
     internal static bool CanJoinFromLobby(MatchState current, MatchSessionOptions rules, string viewer) =>

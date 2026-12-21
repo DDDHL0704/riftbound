@@ -7,6 +7,12 @@ public sealed partial class GameHub
 {
     private bool IsSpectating => spectators?.IsWatching(Context.ConnectionId) == true;
 
+    private bool HasPlayerSeat => Context.Items.ContainsKey(JoinedRoomItemKey);
+
+    private SpectatorSubscriptions? SpectatorEntries(string viewer) =>
+        AccountHandle == viewer && !HasPlayerSeat && playerConnections?.IsLobbyConnection(Context.ConnectionId, viewer) == true
+            ? spectators : null;
+
     // SignalR binds two arguments even for an unlocked room. The same write-only password
     // input as JoinRoomWithOptions keeps the secret out of both wire responses and logs.
     public Task<SpectatorResultDto<SpectatorFrameDto>> JoinSpectator(string roomId, JoinRoomOptionsDto? options) =>
@@ -42,7 +48,7 @@ public sealed partial class GameHub
     {
         if (AccountHandle is not { } handle)
             throw new MatchSessionException(ErrorCodes.AccountRequired, "需要注册账号。");
-        if (Context.Items.ContainsKey(JoinedRoomItemKey))
+        if (HasPlayerSeat)
             throw new MatchSessionException(ErrorCodes.PlayerInMatch, "请先离开当前席位。");
         return handle;
     }
