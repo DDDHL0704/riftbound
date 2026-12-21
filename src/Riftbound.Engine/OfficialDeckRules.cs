@@ -39,6 +39,9 @@ public static partial class OfficialDeckValidator
         "专属法术"
     };
 
+    private static bool HasMainDeckCategories(OfficialCard card) =>
+        card.CardCategoryNameList.Count > 0 && card.CardCategoryNameList.All(MainDeckCategories.Contains);
+
     public static OfficialDeckValidationResult Validate(
         OfficialDecklist decklist,
         OfficialCardCatalog catalog,
@@ -177,7 +180,7 @@ public static partial class OfficialDeckValidator
             {
                 errors.Add($"主牌堆中不能使用指示物{DeckCardLabel(card)}。");
             }
-            else if (card.CardCategoryNameList.Count == 0 || !card.CardCategoryNameList.All(MainDeckCategories.Contains))
+            else if (!HasMainDeckCategories(card))
             {
                 errors.Add($"主牌堆中的{DeckCardLabel(card)}属于{card.CardCategoryName}，不能放入主牌堆。");
             }
