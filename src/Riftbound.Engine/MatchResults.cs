@@ -35,6 +35,13 @@ public sealed record MatchResultRecord(
     // Scores in a single constructed game are battlefield points, even when they look like 2–1.
     [System.Text.Json.Serialization.JsonIgnore]
     public int? BestOf { get; init; }
+
+    // Draft still uses sealed gameplay and the existing sealed result category.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TwoPlayerDraft { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? HistoryMode => TwoPlayerDraft ? PlayerHistoryQuery.Draft : Mode;
 }
 
 public static class MatchResultRecords
@@ -201,7 +208,8 @@ public static class MatchResultRecords
             RankedFinishReasons.IsGameLoss(reason) || mode == MatchModes.Tournament
                 && TournamentGameLossDecision.IsForfeitCode(reason) ? reason : null)
         {
-            BestOf = series?.BestOf ?? 1
+            BestOf = series?.BestOf ?? 1,
+            TwoPlayerDraft = mode == MatchModes.Sealed && state.SessionOptions?.TwoPlayerDraftVersion is not null
         };
         if (mode == MatchModes.Tournament)
         {

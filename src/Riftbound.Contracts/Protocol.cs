@@ -339,6 +339,8 @@ public sealed record PlayerStreakDto(bool Won, int Count);
 public sealed record PlayerModeStatsDto(string Mode, int Matches, int Wins);
 public sealed record PlayerRatingPointDto(DateTimeOffset AtUtc, int Rating);
 
+public sealed record PlayerHistoryDto(IReadOnlyList<PlayerMatchDto> Items, string? NextCursor, long Total);
+
 public sealed record PlayerMatchDto(
     string RoomId,
     DateTimeOffset FinishedAtUtc,
@@ -363,6 +365,10 @@ public sealed record PlayerMatchDto(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Voided { get; init; }
+
+    // Only /history publishes this viewer-specific field. /matches stays unchanged.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ReplayAvailable { get; init; }
 }
 
 public sealed record PlayerLegendDto(string LegendCardNo, int Matches, int Wins, double WinRate);

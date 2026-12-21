@@ -424,6 +424,7 @@ internal static class SealedSeriesNetworkAcceptance
         Check(sets is not null && sets.Length == AdmittedSetCodes.Count
             && sets.Select(s => s.SetCode).ToHashSet(StringComparer.Ordinal).SetEquals(AdmittedSetCodes),
             "The real series directory must expose exactly the admitted OGN, SFD, UNL, VEN and RAD sets.");
+        Peer? previousPlayer = null;
         await RunCase("OGN", "OGN", 1);
         await RunCase("SFD", "SFD", 3);
         await RunCase("MIXED", null, 1, [new("OGN", 3), new("SFD", 3)]);
@@ -567,6 +568,8 @@ internal static class SealedSeriesNetworkAcceptance
                             && Series().GetProperty("wins").GetProperty(peers[0].Actor).GetInt32() == (bestOf == 1 ? 1 : 2)
                             && Series().GetProperty("wins").GetProperty(peers[1].Actor).GetInt32() == 0,
                             "The real public history must contain one series result with game wins.");
+                        await VerifyHistory();
+                        previousPlayer = peers[0];
                     }
                 }
                 await Save(Path.Combine(folder, mode + ".json"), new
@@ -586,6 +589,53 @@ internal static class SealedSeriesNetworkAcceptance
             JsonElement Series() => views[peers[0].Actor].Snapshot.GetProperty("series");
             async Task<PlayerMatchDto[]> History() => (await http.GetFromJsonAsync<PlayerMatchDto[]>(
                 "/players/" + peers[0].Actor + "/matches", ct))!.Where(m => m.RoomId == room).ToArray();
+
+            async Task VerifyHistory()
+            {
+                var path = $"/players/{peers[0].Actor}/history?mode=sealed&result=win";
+                var directory = $"/matches/{room}/replay";
+                var mine = await Read(peers[0], path);
+                var theirs = await Read(peers[1], path);
+                Check(mine.GetProperty("total").GetInt32() == 1
+                    && mine.GetProperty("items")[0].GetProperty("replayAvailable").GetBoolean()
+                    && !theirs.GetProperty("items")[0].GetProperty("replayAvailable").GetBoolean(),
+                    "History did not restrict the replay link to the profile owner.");
+                var index = await Read(peers[0], directory);
+                Check(index.GetProperty("games").GetArrayLength() == (bestOf == 3 ? 2 : 1)
+                    && !index.TryGetProperty("views", out _), "Unexpected replay directory.");
+                var page = directory + "/games/1/frames?from=0&limit=1&replayId=" + index.GetProperty("replayId").GetString();
+                foreach (var peer in peers)
+                {
+                    var step = await Read(peer, page);
+                    var table = step.GetProperty("frames")[0].GetProperty("frame").GetProperty("snapshot").GetProperty("table");
+                    Check(step.GetProperty("view").GetString() == "self" && step.GetProperty("nextFrom").GetInt32() == 1
+                        && table.GetProperty("viewerPlayerId").GetString() == peer.Actor
+                        && table.GetProperty("players").EnumerateArray().All(p =>
+                            (p.GetProperty("zones").GetProperty("hand").GetArrayLength() > 0) ==
+                            (p.GetProperty("playerId").GetString() == peer.Actor)), "Wrong hand in a private replay.");
+                }
+                if (previousPlayer is { } visitor)
+                {
+                    await Read(visitor, directory, System.Net.HttpStatusCode.Forbidden);
+                    await Read(visitor, page, System.Net.HttpStatusCode.Forbidden);
+                }
+
+                async Task<JsonElement> Read(Peer viewer, string target, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, target);
+                    request.Headers.Authorization = new("Bearer", viewer.Key);
+                    request.Headers.Add("X-Player-Handle", Uri.EscapeDataString(viewer.Actor));
+                    using var response = await http.SendAsync(request, ct);
+                    Check(response.StatusCode == status && response.Headers.CacheControl is { Private: true, NoStore: true },
+                        $"History access or caching failed ({response.StatusCode}).");
+                    var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+                    if (status == System.Net.HttpStatusCode.Forbidden)
+                        Check(body.GetProperty("code").GetString() == "REPLAY_VIEW_FORBIDDEN"
+                            && !body.TryGetProperty("frames", out _), "A third party received replay data.");
+                    return body;
+                }
+            }
+
             async Task Save(string path, object value) => await File.WriteAllTextAsync(path, JsonSerializer.Serialize(value, Json), ct);
 
             async Task Choose()

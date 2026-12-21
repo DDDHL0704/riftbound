@@ -142,7 +142,7 @@ public static class PlayerProfileEndpoints
             .ToArray();
     }
 
-    private static PlayerMatchDto ToDto(MatchResultRecord result, string playerId)
+    internal static PlayerMatchDto ToDto(MatchResultRecord result, string playerId)
     {
         var player = result.Players.First(entry => entry.PlayerId == playerId);
         var opponent = result.Players.FirstOrDefault(entry => entry.PlayerId != playerId);
