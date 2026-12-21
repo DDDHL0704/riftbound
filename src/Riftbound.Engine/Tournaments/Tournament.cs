@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 
@@ -21,7 +22,8 @@ public sealed class TournamentException(TournamentError code, string message) : 
 }
 
 public sealed record TournamentSettings(
-    string Title, TournamentFormat Format, TournamentGameFormat GameFormat, int Capacity, string? SealedSetCode = null);
+    string Title, TournamentFormat Format, TournamentGameFormat GameFormat, int Capacity, string? SealedSetCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AllowSpectators = null);
 
 // Server-side records. Deck and pool contents belong only in the entrant's private view.
 public sealed record TournamentEntry(

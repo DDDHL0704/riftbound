@@ -5,6 +5,7 @@ import { useCards } from "./game/cards";
 import { LobbyScreen, SetupScreen } from "./ui/Lobby";
 import { LoginScreen } from "./ui/Login";
 import { SealedScreen, sealedSetupOpen } from "./ui/Sealed";
+import { DraftScreen } from "./ui/sealed/DraftTable";
 import { Table } from "./ui/Table";
 import { resumePractice } from "./ai/practice";
 import { Ambient } from "./ui/Ambient";
@@ -37,6 +38,7 @@ export function App() {
   let screen;
   if (state.phase === "offline" || state.phase === "connecting") screen = <LoginScreen state={state} />;
   else if (state.phase === "lobby" || state.phase === "matchmaking") screen = <LobbyScreen state={state} />;
+  else if (state.snapshot?.draft) screen = <DraftScreen state={state} snapshot={state.snapshot} prompt={state.prompt} />;
   else if (state.snapshot && sealedSetupOpen(state.snapshot)) screen = <SealedScreen state={state} snapshot={state.snapshot} prompt={state.prompt} />;
   else if (!state.snapshot || state.snapshot.timing.roomStatus !== "IN_PROGRESS" && !state.snapshot.timing.winnerPlayerId)
     screen = <SetupScreen state={state} snapshot={state.snapshot} prompt={state.prompt} />;

@@ -26,7 +26,7 @@ internal static class TournamentStoreSqlAcceptance
                 Require(await identities.RegisterAsync(handle, "test-hash", default) == PlayerIdentityStatus.Registered,
                     "Account registration failed.");
 
-            var first = (await service.CreateAsync(handles[0], settings, default)).Id;
+            var first = (await service.CreateAsync(handles[0], settings with { AllowSpectators = false }, default)).Id;
             tournamentIds.Add(first);
             var second = (await service.CreateAsync(handles[0], settings, default)).Id;
             tournamentIds.Add(second);
@@ -73,6 +73,7 @@ internal static class TournamentStoreSqlAcceptance
             // Use fresh store instances and connections for the same tournament.
             var reopened = new PostgresTournamentStore(dataSource);
             var afterRestart = (await reopened.FindAsync(first, default))!;
+            Require(afterRestart.Settings.AllowSpectators == false, "Restart lost the tournament spectator setting.");
             Require(afterRestart.Rooms.Single() == room && afterRestart.Entries.Any(entry => entry.Handle == renamed)
                 && afterRestart.Organizer == renamedOrganizer, "Restart lost a room reservation or a renamed account.");
             var recoveredService = new TournamentService(reopened, identities, new PostgresAccountDeckStore(dataSource), TimeProvider.System);

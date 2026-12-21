@@ -17,5 +17,12 @@ public sealed record LobbyPlayerDto(string Handle, int Score)
 }
 
 public sealed record LobbyMatchDto(string RoomId, string Mode, IReadOnlyList<LobbyPlayerDto> Players,
-    int Turn, DateTime? StartedAt);
+    int Turn, DateTime? StartedAt)
+{
+    public bool AllowSpectators { get; init; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DraftPackCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TwoPlayerDraft => DraftPackCount.HasValue;
+}
 public sealed record LobbyMatchesDto(IReadOnlyList<LobbyMatchDto> Matches, DateTime UpdatedAt);

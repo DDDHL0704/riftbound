@@ -10,6 +10,7 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     internal const string Lobby = "LOBBY";
     private const string Offline = "OFFLINE";
     private const string Matchmaking = "MATCHMAKING";
+    private const string Busy = "BUSY";
     private const string Waiting = "WAITING";
     private const string InMatch = "IN_MATCH";
     private static readonly TimeSpan InviteLifetime = TimeSpan.FromSeconds(30);
@@ -36,7 +37,7 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal IReadOnlyList<PresenceDto> OnlinePlayers() =>
         accounts.OrderBy(entry => entry.Key, StringComparer.Ordinal)
-            .Select(entry => new PresenceDto(entry.Key, entry.Value.Presence.Status)).ToArray();
+            .Select(entry => new PresenceDto(entry.Key, entry.Value.Presence.PublicStatus)).ToArray();
 
     internal string Status(string handle) => accounts.TryGetValue(handle, out var account) ? account.Presence.Status : Offline;
 
@@ -149,14 +150,14 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     internal async Task RefreshAsync(string handle, IHubClients<IGameClient> clients)
     {
         if (!accounts.TryGetValue(handle, out var account)) return;
-        var (status, roomId) = account.Presence;
+        var (status, publicStatus, roomId) = account.Presence;
         // Leaving the result screen keeps LOBBY status. Only the last tab at that table ends a rematch.
         if (status == Lobby && invites.Count != 0) await EndInvitesAsync(handle, "CANCELLED", clients, leftRoomOnly: true);
-        if (status == account.PublishedStatus) return;
-        account.PublishedStatus = status;
+        if (publicStatus == account.PublishedStatus) return;
+        account.PublishedStatus = publicStatus;
         if (roomId is not null)
             logger?.LogInformation("Lobby presence {Status} in room {RoomId} for {PlayerId}", status, roomId, handle);
-        await clients.Group(AllAccounts).Presence(new(handle, status));
+        await clients.Group(AllAccounts).Presence(new(handle, publicStatus));
         if (status != Lobby) await EndInvitesAsync(handle, "CANCELLED", clients);
     }
 
@@ -219,12 +220,13 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         public bool Ranked { get; set; }
         public string? PublishedStatus { get; set; }
 
-        public (string Status, string? RoomId) Presence
+        // Invitations and friends use Status. Public lists and broadcasts share the same reduced view.
+        public (string Status, string PublicStatus, string? RoomId) Presence
         {
             get
             {
                 // Matchmaking and accepted invitations reserve both seats before either player joins.
-                if (AssignedRoom is { IsUnfinished: true } assigned) return (InMatch, assigned.RoomId);
+                if (AssignedRoom is { IsUnfinished: true } assigned) return Playing(assigned);
 
                 string? waitingRoom = null;
                 foreach (var room in Rooms.Values)
@@ -234,10 +236,13 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
                     if (room is { Mode: MatchModes.Friend or MatchModes.Sealed, Status: MatchStatuses.Seating, Players.Count: 1 })
                         waitingRoom = room.RoomId;
                     else
-                        return (InMatch, room.RoomId);
+                        return Playing(room);
                 }
-                if (waitingRoom is not null) return (Waiting, waitingRoom);
-                return (Quick || Ranked ? Matchmaking : Lobby, null);
+                if (waitingRoom is not null) return (Waiting, Waiting, waitingRoom);
+                return Quick || Ranked ? (Matchmaking, Busy, null) : (Lobby, Lobby, null);
+
+                static (string, string, string) Playing(IMatchSession room) =>
+                    (InMatch, room.Mode is MatchModes.Friend or MatchModes.Sealed ? InMatch : Busy, room.RoomId);
             }
         }
     }

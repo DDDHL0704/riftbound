@@ -76,10 +76,12 @@ public sealed record ChatReceiptDto(bool Accepted, string? MessageId, string? Er
 public sealed record PresenceDto(string Handle, string Status);
 public sealed record OnlinePlayerDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating);
 public sealed record OnlinePlayersDto(IReadOnlyList<OnlinePlayerDto> Players, int Count, string? ErrorCode = null);
-public sealed record InviteOptionsDto(string OpeningRule = OpeningRules.Standard, int BestOf = 1);
+public sealed record InviteOptionsDto(string OpeningRule = OpeningRules.Standard, int BestOf = 1,
+    bool AllowSpectators = true);
 public sealed record RematchDto(string RoomId, string Format,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SetCode,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SealedPackChoiceDto>? Packs);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SealedPackChoiceDto>? Packs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false);
 public sealed record InviteDto(string InviteId, string From, InviteOptionsDto Options, DateTimeOffset ExpiresAtUtc)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -152,6 +154,7 @@ public static class ErrorCodes
     public const string RecoveryInconsistent = "RECOVERY_INCONSISTENT";
     public const string PromptExpired = "PROMPT_EXPIRED";
     public const string SealedPoolSourceInvalid = "SEALED_POOL_SOURCE_INVALID";
+    public const string DraftPoolUnplayable = "DRAFT_POOL_UNPLAYABLE";
     public const string SealedPoolReuseNotAllowed = "SEALED_POOL_REUSE_NOT_ALLOWED";
     public const string SealedPoolReuseDevelopmentOnly = "SEALED_POOL_REUSE_DEVELOPMENT_ONLY";
     public const string MatchResumeDisabled = "MATCH_RESUME_DISABLED";
@@ -256,7 +259,14 @@ public sealed record MatchmakingStatusDto(
     string? Message = null,
     int? MatchesRemaining = null);
 
-public sealed record RoomPreviewDto(string RoomId, string RoomType, int OpenSeats);
+public sealed record RoomPreviewDto(string RoomId, string RoomType, int OpenSeats)
+{
+    public bool AllowSpectators { get; init; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DraftPackCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TwoPlayerDraft => DraftPackCount.HasValue;
+}
 
 public sealed record PublicMatchDto(
     string RoomId,
@@ -273,6 +283,11 @@ public sealed record PublicMatchDto(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mode { get; init; }
+    public bool AllowSpectators { get; init; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DraftPackCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TwoPlayerDraft => DraftPackCount.HasValue;
 }
 
 public sealed record CreatePublicMatchResultDto(
@@ -305,7 +320,14 @@ public sealed record PlayerProfileDto(
     int Rating,
     string Tier,
     int? Rank,
-    PlayerSeasonDto Season);
+    PlayerSeasonDto Season,
+    PlayerStreakDto? Streak,
+    IReadOnlyList<PlayerModeStatsDto> Modes,
+    IReadOnlyList<PlayerRatingPointDto> RatingHistory);
+
+public sealed record PlayerStreakDto(bool Won, int Count);
+public sealed record PlayerModeStatsDto(string Mode, int Matches, int Wins);
+public sealed record PlayerRatingPointDto(DateTimeOffset AtUtc, int Rating);
 
 public sealed record PlayerMatchDto(
     string RoomId,

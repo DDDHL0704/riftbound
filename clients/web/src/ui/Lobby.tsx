@@ -4,7 +4,7 @@ import { client, isQuickRoom, readableError, type ClientState } from "../net/cli
 import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
 import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
-import { MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, readPoolInfo, readSealedSetup, rememberSealedSetup, type SealedSetup } from "../game/sealed";
+import { DRAFT_PACKS, MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, readPoolInfo, readSealedSetup, rememberSealedSetup, type SealedSetup } from "../game/sealed";
 import { deckProblems, newDeckFrom, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
 import { RoomCode } from "./RoomCode";
@@ -86,6 +86,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [mixing, setMixing] = useState(false);
   const [mix, setMix] = useState<Record<string, number>>({});
   const [packCount, setPackCount] = useState(OFFICIAL_PACKS);
+  // A two-player draft (unofficial, #1252): one table of packs both players pick from; always best of three.
+  const [drafting, setDrafting] = useState(false);
   // The last sealed room this account opened here: the tray shows it as one line and opens the same again in one
   // click; 修改 brings back the full form, filled in with it.
   const [last, setLast] = useState<SealedSetup | null>(null);
@@ -182,6 +184,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       if (saved) {
         setMixing(saved.mixed);
         setBestOf(saved.bestOf);
+        setDrafting(Boolean(saved.draft));
         if (saved.mixed) setMix(Object.fromEntries(list.map((s) => [s.setCode, saved.packs.find((p) => p.setCode === s.setCode)?.count ?? 0])));
         else {
           setSealedSet(saved.packs[0].setCode);
@@ -213,7 +216,13 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const mixOk = mixTotal >= MIX_MIN_PACKS && mixTotal <= MIX_MAX_PACKS;
   const bump = (setCode: string, by: number) => setMix((m) => ({ ...m, [setCode]: Math.max(0, Math.min(MIX_MAX_PACKS, (m[setCode] ?? 0) + by)) }));
   // Six packs of one set stay the official room; any other count is sent as a one-set pack list.
-  const singlePacks = packCount === OFFICIAL_PACKS ? undefined : [{ setCode: sealedSet, count: packCount }];
+  // Each way has its own default count (six packs each, eight for the draft table); only another count is sent.
+  const usualPacks = drafting ? DRAFT_PACKS : OFFICIAL_PACKS;
+  const singlePacks = packCount === usualPacks ? undefined : [{ setCode: sealedSet, count: packCount }];
+  const draftMode = (on: boolean) => {
+    setDrafting(on);
+    setPackCount((n) => (n === (on ? OFFICIAL_PACKS : DRAFT_PACKS) ? (on ? DRAFT_PACKS : OFFICIAL_PACKS) : n));
+  };
   const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
   // Each way to play with rooms shows its own on a wall of room cards, and every mode card says how busy it is.
   const feed = useLobbyFeed(state.server);
@@ -240,10 +249,13 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   };
   // Only a room the server actually opened becomes the one to repeat.
   const createSealed = () => {
-    const setup: SealedSetup = { mixed: mixing, packs: mixing ? packs : [{ setCode: sealedSet, count: packCount }], bestOf };
-    void (mixing ? client.createSealedRoom(null, bestOf, packs) : client.createSealedRoom(singlePacks ? null : sealedSet, bestOf, singlePacks)).then(
-      (id) => id && rememberSealedSetup(state.server, state.handle, setup),
-    );
+    const rounds = drafting ? 3 : bestOf;
+    const setup: SealedSetup = { mixed: mixing, packs: mixing ? packs : [{ setCode: sealedSet, count: packCount }], bestOf: rounds, draft: drafting };
+    void (
+      mixing
+        ? client.createSealedRoom(null, rounds, packs, undefined, drafting)
+        : client.createSealedRoom(singlePacks ? null : sealedSet, rounds, singlePacks, undefined, drafting)
+    ).then((id) => id && rememberSealedSetup(state.server, state.handle, setup));
   };
   const repeating = Boolean(last) && !tweaking;
   // A mix outside 6–12 packs (or no set yet) cannot open a room from either button.
@@ -458,6 +470,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               {repeating && last ? (
                 <>
                   <span className="rcard__terms tray__last">
+                    {last.draft && <span>两人轮抽</span>}
                     {last.packs.map((p) => (
                       <span key={p.setCode} className="rcard__pack">
                         {sets.find((s) => s.setCode === p.setCode)?.name ?? p.setCode} <b>{p.count}</b>
@@ -471,6 +484,15 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 </>
               ) : (
                 <>
+                  <Seg
+                    label="玩法"
+                    value={drafting ? "draft" : "solo"}
+                    options={[
+                      ["solo", "各自开包"],
+                      ["draft", "两人轮抽"],
+                    ]}
+                    onChange={(v) => draftMode(v === "draft")}
+                  />
                   <Seg
                     label="卡包"
                     value={mixing ? "mix" : "one"}
@@ -512,16 +534,20 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                       </span>
                     </>
                   )}
-                  <BestOfPicker value={bestOf} onChange={setBestOf} />
+                  {!drafting && <BestOfPicker value={bestOf} onChange={setBestOf} />}
                 </>
               )}
               <button className={go} disabled={matching || !sealedReady} onClick={createSealed}>
-                {repeating ? "照上次开新包" : "创建现开房间"}
+                {repeating ? "照上次开新包" : drafting ? "创建轮抽房间" : "创建现开房间"}
               </button>
-              {mixing && (
-                <p className="tray__note">
-                  非官方玩法，合计 {MIX_MIN_PACKS}–{MIX_MAX_PACKS} 包，双方相同
-                </p>
+              {drafting ? (
+                !repeating && <p className="tray__note">非官方玩法：两人轮流从同一桌 {mixing ? mixTotal : packCount} 包里挑牌，各挑 36 张，三局两胜</p>
+              ) : (
+                mixing && (
+                  <p className="tray__note">
+                    非官方玩法，合计 {MIX_MIN_PACKS}–{MIX_MAX_PACKS} 包，双方相同
+                  </p>
+                )
               )}
             </div>
           )}

@@ -76,7 +76,7 @@ export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
  * A rematch (#1242): the finished room it was asked from and what the new private table repeats. Sealed deals new
  * packs: one set (six each) or the mix in order.
  */
-export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null };
+export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null; twoPlayerDraft?: boolean };
 /** An invitation to this player. `deadline` is this browser's clock: the server lets it lapse 30 s after sending. */
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number; rematch?: RematchTerms };
 /** The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. */
@@ -275,6 +275,7 @@ const ERROR_TEXT: Record<string, string> = {
   ROOM_FULL: "房间已满。",
   PLAYER_NOT_IN_ROOM: "你不在这个房间里。",
   INVALID_RECONNECT_TOKEN: "重连凭证已失效，请重新加入。",
+  DRAFT_POOL_UNPLAYABLE: "这桌牌无法让双方都组出合法主牌，请重新建房。",
 };
 
 const STALE_TEXT = "行动窗口已更新：局面刚刚变化，请按最新提示重新操作。";
@@ -784,8 +785,9 @@ export class GameClient {
   /**
    * One set (official six packs) or, with `packs`, a custom ordered mix where setCode stays empty.
    * `reuseFrom` opens the same pools as that earlier room, each player getting their own back (ADR 0009, dev only).
+   * `draft` opens a two-player draft (#1252): always best of three, eight packs of one set unless `packs` says.
    */
-  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string) {
+  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, draft = false) {
     this.set({ snapshot: null, prompt: null, log: [], plays: null });
     const result = await this.connection!.invoke<{ match: { roomId: string } } | null>(
       "CreatePublicMatchWithOptions",
@@ -793,6 +795,7 @@ export class GameClient {
       {
         ...(packs ? { format: "sealed", setCode: null, bestOf, packs } : { format: "sealed", setCode, bestOf }),
         ...(reuseFrom ? { reuseSealedPoolsFromRoomId: reuseFrom } : {}),
+        ...(draft ? { twoPlayerDraft: true, bestOf: 3 } : {}),
       },
     );
     return result?.match.roomId ?? null;
