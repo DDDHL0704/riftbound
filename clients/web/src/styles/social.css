@@ -1,8 +1,9 @@
 /* ---------- the lobby's social column: who is online, invitations, lobby chat (#1083) ---------- */
 
-/* The lobby and its social column. Wide screens put the column on the lobby's left, both centred together so the
-   chat sits beside the play area rather than at the window's edge; the column stays in view while the page scrolls,
-   and the lobby widens with the screen. Narrower screens put the column after the records. */
+/* The lobby and its social column. Wide screens put the column on the lobby's right, with what is coming up above
+   the chat, both centred together so the chat sits beside the play area rather than at the window's edge; the column
+   stays in view while the page scrolls, and the lobby widens with the screen. Narrower screens put the column after
+   the records. */
 .lobby-shell {
   position: relative;
   width: min(1120px, 100%);
@@ -17,8 +18,8 @@
   }
   .lobby-shell--social {
     width: min(1880px, 100%);
-    grid-template-columns: clamp(260px, 18vw, 340px) minmax(0, 1fr);
-    grid-template-areas: "social lobby";
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 21vw, 360px);
+    grid-template-areas: "lobby social";
     align-items: start;
     gap: 28px;
   }
@@ -33,6 +34,25 @@
     top: 5vh;
     height: min(880px, calc(95vh - 24px));
   }
+}
+
+.social > .activity {
+  padding: 14px 16px 0;
+}
+
+/* The top bar's way to the chat, where the column falls below the lobby. */
+.lobby__chatlink {
+  display: none;
+}
+@media (max-width: 1279px) {
+  .lobby__nav > .lobby__chatlink {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+.lobby__chatlink .social__dot {
+  position: static;
 }
 
 .social {
@@ -267,13 +287,62 @@
   text-align: center;
 }
 
-/* The lobby chat fills what the list leaves. */
+/* The lobby chat fills what the list leaves; folded, it is one line at the column's foot that lights up with unread lines. */
 .lobbychat {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   padding: 14px 16px 16px;
+}
+.lobbychat.is-shut {
+  flex: none;
+  margin-top: auto;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.lobbychat h2 {
+  margin: 0 0 10px;
+}
+.lobbychat.is-shut h2 {
+  margin: 0;
+}
+.lobbychat__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.lobbychat__toggle::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+.lobbychat__toggle[aria-expanded="false"]::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+.lobbychat__toggle:hover {
+  color: var(--text);
+}
+.social .lobbychat__unread {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--brass);
+  color: #1b1426;
+  font-family: var(--font-num);
+  font-size: 12px;
+  text-align: center;
 }
 .lobbychat__lines {
   flex: 1 1 auto;
