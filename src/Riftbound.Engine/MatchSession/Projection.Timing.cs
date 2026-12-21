@@ -897,6 +897,7 @@ public sealed partial record ResolutionResult
     private static IReadOnlyDictionary<string, ActionPromptDto> BuildPromptsCore(MatchState state)
     {
         using var cacheScope = new ActionPromptBuilder.PromptBuildCacheScope(state);
+        if (state.Draft is { } draft && state.Seats.Count == 2) return DraftRoom.Prompts(state, draft);
         if (RoomMatchSeries.ChoosingPrompts(state) is { } seriesPrompts) return seriesPrompts;
         if (state.PendingRuleChoice is not null) return CoreRuleEngine.BuildRuleChoicePrompts(state);
         if (state.Status != MatchStatuses.InProgress)

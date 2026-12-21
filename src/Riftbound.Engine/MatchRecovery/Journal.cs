@@ -524,6 +524,10 @@ public static partial class MatchRecoveryValidator
                     || !step.TryGetInt64(out var number) || number <= 0)
                     errors.Add($"command {command.ClientIntentId} raw {normalizedCommandType} {field} must be a positive integer");
                 break;
+            case CommandTypes.DraftPick:
+                if (DraftPickCommand.Read(rawCommand) is null)
+                    errors.Add($"command {command.ClientIntentId} raw DRAFT_PICK requires pickNumber and copyId");
+                break;
             case CommandTypes.ChoosePlayOrder:
                 if (!rawCommand.TryGetProperty("goFirst", out var goFirst)
                     || goFirst.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
@@ -908,7 +912,8 @@ public static partial class MatchRecoveryValidator
 
         return recoveredCommandType switch
         {
-            CommandTypes.ChoosePlayOrder
+            CommandTypes.DraftPick
+                or CommandTypes.ChoosePlayOrder
                 or CommandTypes.ChooseSeriesBattlefield
                 or CommandTypes.SubmitDeck
                 or CommandTypes.Mulligan

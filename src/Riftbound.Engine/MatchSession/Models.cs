@@ -1029,6 +1029,9 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int SealedBestOf { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TwoPlayerDraftVersion { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int ConstructedBestOf { get; init; }
 
@@ -1089,6 +1092,7 @@ public sealed record MatchSessionOptions(
             || MatchStateHasher.HashValue(MatchmakingDecks) == MatchStateHasher.HashValue(other.MatchmakingDecks))
         && SealedSetCode == other.SealedSetCode
         && SealedBestOf == other.SealedBestOf
+        && TwoPlayerDraftVersion == other.TwoPlayerDraftVersion
         && ConstructedBestOf == other.ConstructedBestOf
         && (SealedPacks ?? []).SequenceEqual(other.SealedPacks ?? [])
         && (ReferenceEquals(SealedPoolOverridesByPlayer, other.SealedPoolOverridesByPlayer)
@@ -1109,6 +1113,7 @@ public sealed record MatchSessionOptions(
         if (MatchmakingDecks is not null) hash.Add(MatchStateHasher.HashValue(MatchmakingDecks), StringComparer.Ordinal);
         hash.Add(SealedSetCode, StringComparer.Ordinal);
         hash.Add(SealedBestOf);
+        hash.Add(TwoPlayerDraftVersion, StringComparer.Ordinal);
         hash.Add(ConstructedBestOf);
         foreach (var pack in SealedPacks ?? []) hash.Add(pack);
         hash.Add(MatchStateHasher.HashValue(SealedPoolOverridesByPlayer), StringComparer.Ordinal);

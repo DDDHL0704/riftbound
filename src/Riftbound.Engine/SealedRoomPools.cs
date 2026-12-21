@@ -19,7 +19,8 @@ public static class SealedRoomPools
 {
     private const string MixedGeneratorVersion = SealedPackGenerator.Version + "+mixed-v1";
 
-    public static string? OptionError(MatchSessionOptions options) => OptionError(options, 6, 12);
+    public static string? OptionError(MatchSessionOptions options) => options.TwoPlayerDraftVersion is null
+        ? OptionError(options, 6, 12) : TwoPlayerDraft.OptionError(options);
 
     internal static string? OptionError(MatchSessionOptions options, int minPacks, int maxPacks)
     {
@@ -193,6 +194,10 @@ public static class SealedRoomPools
                 CityOpeningRules.View(state, viewerPlayerId)))
             return "snapshot opening rule or private setup disagrees with its viewer";
         var sealedRoom = state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed;
+        if (snapshot.TwoPlayerDraft != (state.SessionOptions?.TwoPlayerDraftVersion is not null)
+            || (snapshot.Draft is not null || state.Draft is not null)
+                && MatchStateHasher.HashValue(snapshot.Draft) != MatchStateHasher.HashValue(DraftRoom.ViewFor(state, viewerPlayerId)))
+            return "snapshot draft disagrees with its viewer";
         var expectedPool = viewerPlayerId is null ? null : ViewFor(state, viewerPlayerId);
         return snapshot.Format != (sealedRoom ? MatchFormats.Sealed : MatchFormats.Constructed)
             || snapshot.SetCode != state.SessionOptions?.SealedSetCode
@@ -212,6 +217,8 @@ public static class SealedRoomPools
     {
         var options = state.SessionOptions ?? MatchSessionOptions.Default;
         if (OptionError(options) is { } error) return [error];
+        if (options.TwoPlayerDraftVersion is not null) return DraftRoom.Validate(state);
+        if (state.Draft is not null || state.CompletedDraft is not null) return ["unexpected draft in a non-draft room"];
         if (options.DeckFormat != OfficialDeckFormat.Sealed)
             return state.PlayerSealedPools is null ? [] : ["non-sealed room contains sealed pools"];
         var pools = state.PlayerSealedPools;
@@ -277,7 +284,7 @@ public static class SealedRoomPools
             && pool.GeneratorVersion == (options.SealedPacks is null ? SealedPackGenerator.Version : MixedGeneratorVersion);
     }
 
-    private static bool IsCardNoInSet(string cardNo, SealedSetDefinition set) =>
+    internal static bool IsCardNoInSet(string cardNo, SealedSetDefinition set) =>
         cardNo.StartsWith(set.SetCode + "·", StringComparison.Ordinal)
         || set.SetCode == "UNL" && cardNo.StartsWith("UNL-", StringComparison.Ordinal);
 }

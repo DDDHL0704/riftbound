@@ -171,6 +171,7 @@ public static class CommandTypes
     public const string Unready = "UNREADY";
     public const string SetStopAtEveryWindow = "SET_STOP_AT_EVERY_WINDOW";
     public const string SubmitDeck = "SUBMIT_DECK";
+    public const string DraftPick = "DRAFT_PICK";
     public const string ChoosePlayOrder = "CHOOSE_PLAY_ORDER";
     public const string ChooseSeriesBattlefield = "CHOOSE_SERIES_BATTLEFIELD";
     public const string Mulligan = "MULLIGAN";
@@ -354,6 +355,19 @@ public sealed record SetStopAtEveryWindowCommand(bool Enabled) : GameCommand(Com
 
 public sealed record StopAtEveryWindowReceiptDto(
     bool Accepted, string ClientIntentId, bool? StopAtEveryWindow, string? ErrorCode, string? Message);
+
+public sealed record DraftPickCommand(int PickNumber, string CopyId) : GameCommand(CommandTypes.DraftPick)
+{
+    public static DraftPickCommand? Read(JsonElement cmd)
+    {
+        if (!cmd.TryGetProperty("pickNumber", out var number) || number.ValueKind != JsonValueKind.Number
+            || !number.TryGetInt32(out var pick) || pick < 1
+            || !cmd.TryGetProperty("copyId", out var id) || id.ValueKind != JsonValueKind.String
+            || id.GetString() is not { Length: > 0 } copyId || copyId != copyId.Trim())
+            return null;
+        return new(pick, copyId);
+    }
+}
 
 public sealed record ChoosePlayOrderCommand(bool GoFirst) : GameCommand(CommandTypes.ChoosePlayOrder);
 
@@ -654,6 +668,12 @@ public sealed record SnapshotDto(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MatchClockDto? Clock { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DraftDto? Draft { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TwoPlayerDraft { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GameSummaryDto>? GameSummaries { get; init; }
