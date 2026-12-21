@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
-const { module: { remainingDraft } } = await runnerImport("./src/ui/useChatDraft.ts", { configFile: false });
+const { module: { remainingDraft } } = await runnerImport("./src/game/chatDraft.ts", { configFile: false });
 
 test("clear just the submitted portion, including original whitespace", () => {
   assert.equal(remainingDraft(" 你好 ", " 你好 "), "");

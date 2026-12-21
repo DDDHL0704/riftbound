@@ -29,11 +29,13 @@ function read(): CustomDeck[] {
 }
 
 // Another tab of this browser saved or deleted a deck: take its list, so a save here keeps that deck (AUD-019).
-window.addEventListener("storage", (e) => {
-  if (e.key !== KEY && e.key !== null) return;
-  decks = read();
-  listeners.forEach((fn) => fn());
-});
+// The deck rules' test loads this module in Node, which has no window.
+if (typeof window !== "undefined")
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY && e.key !== null) return;
+    decks = read();
+    listeners.forEach((fn) => fn());
+  });
 
 function write(next: CustomDeck[]) {
   decks = next;
