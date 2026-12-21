@@ -65,7 +65,6 @@ public sealed partial class GameHubJoinTests
         Assert.Same(list, await a.Lobby.GetMatchesAsync(default));
         Assert.Equal(new LobbyQueueDto(0, 0), Count(await a.Refresh()));
         Assert.Empty((await a.Lobby.GetMatchesAsync(default)).Matches);
-
     }
 
     [Theory]
