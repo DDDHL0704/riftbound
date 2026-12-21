@@ -6436,7 +6436,7 @@ public sealed partial class MatchSession : IMatchSession
 
     public PlayerSessionDto EnsurePlayer(string playerId)
     {
-        if (RewindAllowed || options.DeckFormat == OfficialDeckFormat.Sealed || MatchMode == MatchModes.Ranked
+        if (HasPassword || RewindAllowed || options.DeckFormat == OfficialDeckFormat.Sealed || MatchMode == MatchModes.Ranked
             || options.PrivatePlayerIds is not null)
             return EnsurePlayerAsync(playerId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         var normalizedPlayerId = NormalizePlayerId(playerId);

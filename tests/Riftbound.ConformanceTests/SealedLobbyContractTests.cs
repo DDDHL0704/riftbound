@@ -241,8 +241,10 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(await directory.ListOpenAsync(default));
     }
 
-    [Fact]
-    public async Task DevelopmentRoomCanReuseAnOriginalParticipantsPoolsWithoutReusingTheOpeningSeed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DevelopmentRoomCanReuseAnOriginalParticipantsPoolsWithoutReusingTheOpeningSeed(bool locked)
     {
         var engine = new CoreRuleEngine();
         var sourceJournal = new CapturingJournal();
@@ -264,8 +266,10 @@ public sealed partial class GameHubJoinTests
             publicMatches: directory, developmentMatchStore: store);
         await alice.Authenticate("Alice", "alice-reuse-pools-key");
 
+        var password = locked ? Guid.NewGuid().ToString("N") : null;
         var created = await alice.CreatePublicMatchWithOptions("Alice", new CreatePublicMatchOptionsDto(
-            Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source", AllowSpectators: false));
+            Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source", AllowSpectators: false,
+            Access: locked ? "password" : "public") { Password = password });
 
         Assert.NotNull(created);
         Assert.False(created.Match.AllowSpectators);
@@ -277,7 +281,7 @@ public sealed partial class GameHubJoinTests
         var intruderClients = new RecordingHubClients();
         var intruder = CreateHub(intruderClients, new RecordingGroupManager(), "reuse-other", registry,
             authenticatedHandle: "mallory");
-        await intruder.JoinRoom(created.Match.RoomId, "mallory");
+        await intruder.JoinRoomWithOptions(created.Match.RoomId, "mallory", new() { Password = password });
         Assert.Equal(ErrorCodes.SealedPoolReuseNotAllowed,
             Assert.IsType<ErrorDto>(Assert.Single(intruderClients.CallerClient.Errors).Payload).Code);
         Assert.Empty(intruderClients.CallerClient.Snapshots);
@@ -288,6 +292,11 @@ public sealed partial class GameHubJoinTests
             publicMatches: directory, developmentMatchStore: store);
         await bob.Authenticate("Bob", "bob-reuse-pools-key");
         await bob.JoinRoom(created.Match.RoomId, "Bob");
+        if (locked)
+        {
+            Assert.Single(newRoomJournal.Entries);
+            await bob.JoinRoomWithOptions(created.Match.RoomId, "Bob", new() { Password = password });
+        }
         var newSession = Assert.IsAssignableFrom<IMatchSession>(await registry.FindAsync(created.Match.RoomId, default));
         Assert.False(newSession.AllowSpectators);
         Assert.Equal(JsonSerializer.Serialize(sourceSession.SnapshotFor("bob").SealedPool),
