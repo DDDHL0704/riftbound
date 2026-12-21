@@ -1,6 +1,6 @@
 import { AdminPage } from "./Admin";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { client, isQuickRoom, readableError, type ClientState } from "../net/client";
+import { client, isQuickRoom, readableError, watchRefusal, type ClientState } from "../net/client";
 import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
 import type { PreconstructedDeck, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
@@ -31,7 +31,7 @@ import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile, TournamentSummary
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel, useChatUnread } from "./Social";
 import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
-import { bestOfText, hallRooms, modeLine, pulseOf, sortRooms, useLobbyFeed, useRoomList, type HallRoom } from "./lobby/hall";
+import { bestOfText, hallRooms, modeLine, pulseOf, sortRooms, useLobbyFeed, useRoomList, watchableRoom, type HallRoom } from "./lobby/hall";
 import { PasswordBox, passwordOk, refusalText, RoomLockPicker } from "./lobby/RoomLock";
 import { LoadFailed, RoomWall, WaitingRow } from "./lobby/RoomWall";
 import { Activity } from "./lobby/Activity";
@@ -90,7 +90,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     <RoomLockPicker locked={locked} password={roomPassword} spectators={spectators} onLocked={setLocked} onPassword={setRoomPassword} onSpectators={setSpectators} />
   );
   // The locked room whose password is being asked, with why it was refused before.
-  const [asking, setAsking] = useState<{ roomId: string; note?: string } | null>(null);
+  const [asking, setAsking] = useState<{ roomId: string; note?: string; watch?: boolean } | null>(null);
   const [sets, setSets] = useState<SealedSet[]>([]);
   const [setsRead, setSetsRead] = useState<"loading" | "ok" | "failed">("loading");
   const [setsTry, setSetsTry] = useState(0);
@@ -231,6 +231,20 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const joinRoom = (room: HallRoom) => void join(room.id, !room.mine && room.askPassword);
   // A waiting host's row in the social column joins their table.
   const tables = Object.fromEntries(hall.filter((r) => r.state === "open" && !r.mine && r.canJoin).map((r) => [r.host.handle, () => joinRoom(r)]));
+  // Watching a locked room asks its password first, as sitting down does.
+  const watch = async (roomId: string, ask = false) => {
+    if (ask) return setAsking({ roomId, watch: true });
+    const code = await client.watchRoom(roomId);
+    if (code === "ROOM_PASSWORD_REQUIRED") setAsking({ roomId, watch: true });
+    else if (code) client.toast(watchRefusal(code), "info");
+  };
+  const watchRoom = (room: HallRoom) => void watch(room.id, room.watchPassword);
+  // A friend's row leads to the match they play: a quick or ranked one from the friend list, a room of their own from
+  // the room list (both players' rows lead there).
+  const watchable: Record<string, () => void> = Object.fromEntries(
+    hall.filter(watchableRoom).flatMap((r) => [r.host, r.guest].flatMap((p) => (p ? [[p.handle, () => watchRoom(r)] as const] : []))),
+  );
+  for (const f of state.friends ?? []) if (f.canSpectate && f.roomId) watchable[f.handle] = () => void watch(f.roomId!);
   const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf, false, lock);
   // The server first says what the number opens (#1225): a tournament seat is claimed from its event, which knows
   // the pairing; a wrong number gets the server's own message.
@@ -247,6 +261,8 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     }
     setCode("");
     const mine = room.players?.some((p) => p.handle.toLowerCase() === state.handle.toLowerCase());
+    // A match under way that this account may watch is watched; any other code is a seat to take.
+    if (room.canSpectate) return void watch(room.roomId, room.requiresSpectatorPassword);
     void join(room.roomId, room.requiresJoinPassword ?? (room.hasPassword && !mine));
   };
   // Only a room the server actually opened becomes the one to repeat.
@@ -564,6 +580,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               active={mode === "rooms"}
               canJoin={joinable}
               onJoin={joinRoom}
+              onWatch={watchRoom}
               failed={overview.failed}
               retry={roomsTry}
               onRetry={() => setRoomsTry((n) => n + 1)}
@@ -646,9 +663,10 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         unread={unread}
         extra={activity}
         tables={tables}
+        watchable={watchable}
       />
       </div>
-      {asking && <PasswordBox key={asking.roomId} roomId={asking.roomId} note={asking.note} onClose={() => setAsking(null)} />}
+      {asking && <PasswordBox key={asking.roomId} roomId={asking.roomId} note={asking.note} watch={asking.watch} onClose={() => setAsking(null)} />}
       {viewing && (
         <ProfileSheet
           key={viewing}

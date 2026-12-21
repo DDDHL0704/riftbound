@@ -207,6 +207,9 @@
   font-size: 12px;
   color: #5be49b;
 }
+.online__table--match {
+  color: var(--muted);
+}
 .online__table .btn {
   min-height: 26px;
   padding: 0 10px;
