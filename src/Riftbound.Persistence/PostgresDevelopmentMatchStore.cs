@@ -421,6 +421,15 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         }
         if (sourceRoomId is not null)
         {
+            await using var inherit = new NpgsqlCommand("""
+                update matches as resumed set room_password_hash = original.room_password_hash
+                from matches as original
+                where resumed.match_id = @resumed and original.match_id = @source
+                """, connection, transaction);
+            inherit.Parameters.AddWithValue("source", RoomIdentifiers.Canonicalize(sourceRoomId));
+            inherit.Parameters.AddWithValue("resumed", state.RoomId);
+            if (await inherit.ExecuteNonQueryAsync(cancellationToken) != 1)
+                throw new MatchSessionException(ErrorCodes.MatchNotFound, "原房间不存在，无法续开。");
             await using var link = new NpgsqlCommand("""
                 insert into development_resume_links (source_room_id, resumed_room_id)
                 values (@source_room_id, @resumed_room_id);

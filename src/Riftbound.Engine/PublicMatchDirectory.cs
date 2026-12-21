@@ -69,7 +69,8 @@ public interface IPublicMatchDirectory
         CancellationToken cancellationToken);
 
     ValueTask<PublicMatchDto> CreateAsync(string roomId, string hostPlayerId, CreatePublicMatchOptionsDto options,
-        CancellationToken cancellationToken) => throw new NotSupportedException("This directory does not support room format options.");
+        CancellationToken cancellationToken, bool hasPassword = false) =>
+        throw new NotSupportedException("This directory does not support room format options.");
 
     ValueTask<IReadOnlyList<PublicMatchDto>> ListOpenAsync(CancellationToken cancellationToken);
 
@@ -105,13 +106,13 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         CancellationToken cancellationToken) => CreateAsync(roomId, hostPlayerId, new(), cancellationToken);
 
     public async ValueTask<PublicMatchDto> CreateAsync(string roomId, string hostPlayerId, CreatePublicMatchOptionsDto options,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool hasPassword = false)
     {
         var normalizedOptions = PublicMatchCreation.Normalize(options);
         var normalizedRoomId = RoomIdentifiers.Normalize(roomId);
         var normalizedHostPlayerId = NormalizePlayerId(hostPlayerId);
         var createdAt = clock();
-        var entry = new PublicMatchEntry(normalizedRoomId, normalizedHostPlayerId, createdAt, normalizedOptions);
+        var entry = new PublicMatchEntry(normalizedRoomId, normalizedHostPlayerId, createdAt, normalizedOptions, hasPassword);
 
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -193,7 +194,8 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         string RoomId,
         string HostPlayerId,
         DateTimeOffset CreatedAt,
-        CreatePublicMatchOptionsDto Options)
+        CreatePublicMatchOptionsDto Options,
+        bool HasPassword)
     {
         public PublicMatchDto ToDto()
         {
@@ -207,6 +209,7 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
                 Options.Format, Options.SetCode, Options.BestOf, Options.Packs, Options.OpeningRule)
             {
                 AllowSpectators = Options.AllowSpectators,
+                HasPassword = HasPassword,
                 Mode = Options.Practice ? MatchModes.Practice : Options.TwoPlayerDraft ? MatchModes.Sealed : null,
                 DraftPackCount = Options.TwoPlayerDraft ? TwoPlayerDraft.PackCount(Options.Packs) : null
             };

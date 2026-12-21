@@ -44,7 +44,11 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
     public ValueTask RecordRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
         CancellationToken cancellationToken) => RecordRoomSeatsAsync([new(entry, reconnectTokenHash)], cancellationToken);
 
-    public async ValueTask RecordRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, CancellationToken cancellationToken)
+    public ValueTask RecordRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, CancellationToken cancellationToken) =>
+        RecordRoomSeatsAsync(seats, cancellationToken, null);
+
+    internal async ValueTask RecordRoomSeatsAsync(IReadOnlyList<RoomSeatWrite> seats, CancellationToken cancellationToken,
+        RoomPassword? password)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -61,6 +65,19 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
         foreach (var write in seats)
             await RecordSeatInTransactionAsync(connection, transaction, write, cancellationToken, identityLockAlreadyHeld: true)
                 .ConfigureAwait(false);
+        if (password is not null)
+        {
+            var host = seats.Single().Entry;
+            if (host.AuthoritativeState.Seats.Count != 1 || host.AuthoritativeState.Seats[host.PlayerId] != "P1")
+                throw new InvalidOperationException("Only the first seat can set a room password.");
+            await using var command = new NpgsqlCommand(
+                "update matches set room_password_hash = @hash where match_id = @room and room_password_hash is null",
+                connection, transaction);
+            command.Parameters.AddWithValue("room", host.RoomId);
+            command.Parameters.AddWithValue("hash", password.EncodeForStorage());
+            if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+                throw new InvalidOperationException("Could not set the room password.");
+        }
         cancellationToken.ThrowIfCancellationRequested();
         await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
     }

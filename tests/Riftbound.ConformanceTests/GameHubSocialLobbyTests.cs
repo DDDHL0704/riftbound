@@ -264,7 +264,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(new RoomPreviewDto(room, "constructed", 1), preview);
         Assert.Equal(preview, await carol.PreviewRoom(room));
         var wire = System.Text.Json.JsonSerializer.SerializeToElement(preview, System.Text.Json.JsonSerializerOptions.Web);
-        Assert.Equal(["allowSpectators", "openSeats", "roomId", "roomType"], wire.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["allowSpectators", "hasPassword", "openSeats", "roomId", "roomType"], wire.EnumerateObject().Select(p => p.Name).Order());
+        Assert.False(wire.GetProperty("hasPassword").GetBoolean());
         Assert.True(wire.GetProperty("allowSpectators").GetBoolean());
         Assert.Single(journal.Entries);
         Assert.Single(await fixture.PublicMatches.ListOpenAsync(default));
@@ -1377,7 +1378,7 @@ public sealed partial class GameHubJoinTests
         public List<IReadOnlyList<string>> ResultGroups { get; } = [];
 
         public SocialLobbyFixture(IMatchJournal? journal = null, Func<bool>? canCreateSession = null,
-            bool recoveryEnabled = false, CleanupStore? developmentMatchStore = null)
+            bool recoveryEnabled = false, CleanupStore? developmentMatchStore = null, TimeProvider? roomClock = null)
         {
             this.canCreateSession = canCreateSession;
             this.developmentMatchStore = developmentMatchStore;
@@ -1388,7 +1389,8 @@ public sealed partial class GameHubJoinTests
                 Sessions = new(new CoreRuleEngine(), coldJournal, NoopMatchRecoveryStore.Instance, coldPlayers);
             }
             else
-                Sessions = new(new CoreRuleEngine(), journal ?? NoopMatchJournal.Instance);
+                Sessions = new(new CoreRuleEngine(), journal ?? NoopMatchJournal.Instance, NoopMatchRecoveryStore.Instance,
+                    NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: roomClock);
             identity = new(identityStore);
             Lobby = new(Clock);
             chat = new(Clock);

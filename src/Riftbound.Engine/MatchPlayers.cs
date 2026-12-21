@@ -5,6 +5,13 @@ namespace Riftbound.Engine;
 
 public interface IMatchPlayerStore
 {
+    ValueTask<StoredRoomLock?> ReadRoomLockAsync(string roomId, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<StoredRoomLock?>(null);
+
+    ValueTask CommitLockedHostAsync(MatchJournalEntry entry, string reconnectTokenHash, RoomPassword password,
+        IMatchJournal journal, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("The player store cannot commit a room password.");
+
     ValueTask SavePlayerSessionAsync(
         string roomId,
         string playerId,
@@ -37,6 +44,10 @@ public sealed class NoopMatchPlayerStore : IMatchPlayerStore
     private NoopMatchPlayerStore()
     {
     }
+
+    public ValueTask CommitLockedHostAsync(MatchJournalEntry entry, string reconnectTokenHash, RoomPassword password,
+        IMatchJournal journal, CancellationToken cancellationToken) =>
+        CommitRoomSeatAsync(entry, reconnectTokenHash, journal, cancellationToken);
 
     public ValueTask CommitRoomSeatAsync(MatchJournalEntry entry, string reconnectTokenHash,
         IMatchJournal journal, CancellationToken cancellationToken)

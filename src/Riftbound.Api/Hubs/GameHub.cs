@@ -1416,7 +1416,13 @@ public sealed partial class GameHub(
         }
 
         CreatePublicMatchOptionsDto normalizedOptions;
-        try { normalizedOptions = PublicMatchCreation.Normalize(options); }
+        RoomPassword? password;
+        try
+        {
+            password = RoomPassword.Create(options);
+            // Normalize reconstructs just the format settings. No credentials go to the directory or game.
+            normalizedOptions = PublicMatchCreation.Normalize(options);
+        }
         catch (ArgumentException exception)
         {
             await SendClientError(
@@ -1509,14 +1515,16 @@ public sealed partial class GameHub(
             };
             (session, playerSession, match) = await SwitchRoomAsync(roomId, normalizedPlayerId, async leavePreviousRooms =>
             {
-                // A draft can fail its shared-pool check while seating the host. Keep the old room until then.
-                if (!normalizedOptions.TwoPlayerDraft) await leavePreviousRooms();
+                // A failed lock write or draft pool check must leave the original room intact.
+                var deferLeaving = normalizedOptions.TwoPlayerDraft || password is not null;
+                if (!deferLeaving) await leavePreviousRooms();
                 if (IsAtRoomLimit())
                     throw new MatchSessionException(ErrorCodes.ServerBusy, RoomCapacity.BusyMessage);
                 var (destination, seat) = await sessions.CreatePlayerRoomAsync(
-                    roomId, normalizedPlayerId, roomOptions, Context.ConnectionAborted);
-                if (normalizedOptions.TwoPlayerDraft) await leavePreviousRooms(destination);
-                var listing = await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions, Context.ConnectionAborted);
+                    roomId, normalizedPlayerId, roomOptions, Context.ConnectionAborted, password);
+                if (deferLeaving) await leavePreviousRooms(destination);
+                var listing = await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions,
+                    Context.ConnectionAborted, destination.HasPassword);
                 await ApplyRoomEntryAsync(normalizedPlayerId, destination);
                 return (destination, seat, listing);
             });
@@ -1579,7 +1587,13 @@ public sealed partial class GameHub(
         }
     }
 
-    public async Task JoinRoom(string roomId, string playerId, string? reconnectToken = null)
+    public Task JoinRoom(string roomId, string playerId, string? reconnectToken = null) =>
+        JoinRoomCoreAsync(roomId, playerId, null);
+
+    public Task JoinRoomWithOptions(string roomId, string playerId, JoinRoomOptionsDto options) =>
+        JoinRoomCoreAsync(roomId, playerId, options?.ReadPassword());
+
+    private async Task JoinRoomCoreAsync(string roomId, string playerId, string? password)
     {
         try { roomId = NormalizeRoomId(roomId); }
         catch (ArgumentException exception)
@@ -1598,11 +1612,12 @@ public sealed partial class GameHub(
         PlayerSessionDto playerSession;
         try
         {
+            var approval = await sessions.PrepareRoomJoinAsync(roomId, normalizedPlayerId, password, Context.ConnectionAborted);
             (session, playerSession) = await SwitchRoomAsync(roomId, normalizedPlayerId, async leavePreviousRooms =>
             {
                 using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
                 var (destination, seat) = await sessions.JoinPlayerRoomAsync(
-                    roomId, normalizedPlayerId, Context.ConnectionAborted);
+                    roomId, normalizedPlayerId, Context.ConnectionAborted, approval);
 
                 await leavePreviousRooms(destination);
                 if (publicMatches is not null)

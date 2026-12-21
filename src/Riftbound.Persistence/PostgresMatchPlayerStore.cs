@@ -9,6 +9,38 @@ namespace Riftbound.Persistence;
 
 public sealed class PostgresMatchPlayerStore(NpgsqlDataSource dataSource) : IMatchPlayerStore
 {
+    public async ValueTask<StoredRoomLock?> ReadRoomLockAsync(string roomId, CancellationToken cancellationToken)
+    {
+        // No game commands, events, pool contents or projections cross this boundary.
+        const string sql = """
+            select m.room_password_hash, m.status,
+                array(select player_id from match_players where match_id = m.match_id),
+                case when m.status = 'SEATING' then (
+                    select array_agg(owner_id) from jsonb_object_keys((
+                        select payload->'sessionOptions'->'sealedPoolOverridesByPlayer'
+                        from state_snapshots where match_id = m.match_id
+                        order by last_event_sequence desc, state_tick desc limit 1
+                    )) as owners(owner_id)
+                ) end
+            from matches m where m.match_id = @room and m.room_password_hash is not null
+              and not exists (select 1 from development_removed_rooms where room_id = m.match_id)
+            """;
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("room", roomId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        return new(RoomPassword.FromStorage(reader.GetString(0)), reader.GetString(1),
+            reader.GetFieldValue<string[]>(2), reader.IsDBNull(3) ? null : reader.GetFieldValue<string[]>(3));
+    }
+
+    public ValueTask CommitLockedHostAsync(MatchJournalEntry entry, string reconnectTokenHash, RoomPassword password,
+        IMatchJournal journal, CancellationToken cancellationToken)
+    {
+        if (journal is not PostgresMatchJournal atomic)
+            throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "room lock requires an atomic seat commit");
+        return atomic.RecordRoomSeatsAsync([new(entry, reconnectTokenHash)], cancellationToken, password);
+    }
+
     public async ValueTask SavePlayerSessionAsync(
         string roomId,
         string playerId,

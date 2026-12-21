@@ -11,9 +11,9 @@ internal static class DevelopmentResumeSqlAcceptance
     public static async Task RunAsync(NpgsqlDataSource dataSource, string output)
     {
         Directory.CreateDirectory(output);
-        var originalRoom = "N-RESUME-SOURCE-" + Guid.NewGuid().ToString("N");
-        var resumedRoom = "N-RESUME-NEW-" + Guid.NewGuid().ToString("N");
-        var evictionRoom = "N-FINISHED-EVICTION-" + Guid.NewGuid().ToString("N");
+        var originalRoom = "N-RESUME-SOURCE-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+        var resumedRoom = "N-RESUME-NEW-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+        var evictionRoom = "N-FINISHED-EVICTION-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
         var engine = new CoreRuleEngine();
         var journal = new PostgresMatchJournal(dataSource);
         var players = new PostgresMatchPlayerStore(dataSource);
@@ -22,9 +22,40 @@ internal static class DevelopmentResumeSqlAcceptance
         var store = new PostgresDevelopmentMatchStore(dataSource);
         try
         {
-            var original = new MatchSession(originalRoom, engine, journal, players);
-            await original.EnsurePlayerAsync("dhl", default);
-            await original.EnsurePlayerAsync("zzy", default);
+            var input = Guid.NewGuid().ToString("N");
+            var password = RoomPassword.Create(new(Access: "password") { Password = input })!;
+            var unsupported = new InMemoryMatchSessionRegistry(engine, NoopMatchJournal.Instance, recoveries, players);
+            try
+            {
+                await unsupported.CreatePlayerRoomAsync(originalRoom, "dhl", MatchSessionOptions.Default, default, password);
+                throw new InvalidOperationException("A locked host was accepted without an atomic journal.");
+            }
+            catch (MatchSessionException e) when (e.Code == ErrorCodes.RecoveryInconsistent) { }
+            Check(unsupported.ActiveCount == 0 && await unsupported.FindAsync(originalRoom, default) is null
+                && await recoveries.LoadAsync(originalRoom, default) is null,
+                "Failed host registration left a published room or durable seat.");
+            var host = await NewRegistry().CreatePlayerRoomAsync(originalRoom, "dhl", MatchSessionOptions.Default, default, password);
+            var locked = NewRegistry();
+            Check(host.Session.HasPassword && (await locked.PreviewRoomAsync(originalRoom, "zzy", default)).HasPassword,
+                "The lock was missing after the first seat commit.");
+            foreach (var attempt in new[] { null, Guid.NewGuid().ToString("N") })
+            {
+                try
+                {
+                    await locked.PrepareRoomJoinAsync(originalRoom, "zzy", attempt, default);
+                    throw new InvalidOperationException("Cold admission accepted missing or incorrect credentials.");
+                }
+                catch (MatchSessionException e) when (e.Code == (attempt is null
+                    ? ErrorCodes.RoomPasswordRequired : ErrorCodes.RoomPasswordInvalid)) { }
+            }
+            Check(await locked.FindAsync(originalRoom, default) is null, "Rejected admission published a cold room.");
+            var approval = await locked.PrepareRoomJoinAsync(originalRoom, "zzy", input, default);
+            var (original, _) = await locked.JoinPlayerRoomAsync(originalRoom, "zzy", default, approval);
+            var frame = await recoveries.LoadAsync(originalRoom, default);
+            var encoded = password.EncodeForStorage();
+            var history = JsonSerializer.Serialize(frame);
+            Check(frame is { IsConsistent: true } && encoded.Split(':').Skip(1).Append(input).All(s => !history.Contains(s)),
+                "The recovered game includes room credentials or lost consistency.");
             var seeded = await original.SeedScenarioAsync("dhl", "resume-seed", "basic-play",
                 JsonSerializer.SerializeToElement(new { cmdType = "DEV_SEED_SCENARIO", scenarioId = "basic-play" }), default);
             Check(seeded.Accepted, "Source game setup was rejected.");
@@ -44,6 +75,9 @@ internal static class DevelopmentResumeSqlAcceptance
             await store.CreateResumeBaselineAsync(originalRoom, baseline, default);
             var registry = NewRegistry();
             var resumed = await registry.CreateDevelopmentResumeAsync(resumedRoom, baseline, default);
+            Check(resumed.HasPassword && await players.ReadRoomLockAsync(resumedRoom, default) is not null,
+                "The resumed room did not retain the original lock.");
+            await registry.VerifySpectatorPasswordAsync(resumed, "viewer", input, default);
             var playerSessions = new Dictionary<string, PlayerSessionDto>(StringComparer.Ordinal)
             {
                 ["dhl"] = await resumed.EnsurePlayerAsync("dhl", default),
@@ -67,6 +101,7 @@ internal static class DevelopmentResumeSqlAcceptance
 
             var coldRegistry = NewRegistry();
             var cold = await coldRegistry.GetOrCreateAsync(resumedRoom, default);
+            Check(cold.HasPassword, "Cold recovery lost the resumed room lock.");
             Check(JsonSerializer.Serialize(cold.SnapshotFor("dhl")) == JsonSerializer.Serialize(continued.Snapshots["dhl"]),
                 "Cold recovery changed the resumed player's current projection.");
             Check(JsonSerializer.Serialize(cold.PromptFor("zzy")) == JsonSerializer.Serialize(continued.Prompts["zzy"]),
