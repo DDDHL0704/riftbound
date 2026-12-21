@@ -38,7 +38,7 @@ public sealed class PlayerProfileEndpointTests
         var now = DateTimeOffset.Parse("2026-12-11T12:00:00Z");
         var clock = new LadderTests.TestClock(now);
         Task<PlayerProfileDto> Profile(string handle) =>
-            PlayerProfileEndpoints.GetPlayerProfileAsync(handle, store, store, clock, default);
+            PlayerProfileEndpoints.GetPlayerProfileAsync(handle, store, store, clock, new InMemoryPlayerIdentityStore(), default);
         var empty = await Profile("alice");
         Assert.Null(empty.Streak);
         Assert.Empty(empty.Modes);
@@ -80,7 +80,7 @@ public sealed class PlayerProfileEndpointTests
             var change = saved.Players.Single(p => p.PlayerId == "alice").RatingChange!;
             expected.Add(new(saved.FinishedAtUtc, change.After));
         }
-        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("alice", store, store, clock, default);
+        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("alice", store, store, clock, new InMemoryPlayerIdentityStore(), default);
         Assert.Equal(expected, profile.RatingHistory);
         Assert.Equal(expected[^2].Rating, expected[^1].Rating);
         Assert.Null(profile.Streak);
@@ -121,7 +121,7 @@ public sealed class PlayerProfileEndpointTests
                 DateTimeOffset.Parse("2026-06-29T02:00:00Z")),
             CancellationToken.None);
 
-        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("Alice", store, store, TimeProvider.System, CancellationToken.None);
+        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("Alice", store, store, TimeProvider.System, new InMemoryPlayerIdentityStore(), CancellationToken.None);
         Assert.Equal("alice", profile.Handle);
         Assert.Equal(2, profile.TotalMatches);
         Assert.Equal(1, profile.Wins);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -7,13 +8,24 @@ namespace Riftbound.Api;
 
 public static class PlayerProfileEndpoints
 {
+    private const int PlayerNamesLimit = 100;
     private const int RecentMatchLimit = 20;
     private const int LadderLimit = 50;
     private const int LegacyLeaderboardLimit = 100;
 
+    public static void MapPlayerProfileEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/player-names", GetPlayerNamesAsync);
+        app.MapPut("/players/{handle}/display-name", SetDisplayNameAsync);
+        app.MapGet("/players/{handle}", GetPlayerProfileAsync);
+        app.MapGet("/players/{handle}/matches", GetPlayerMatchesAsync);
+        app.MapGet("/players/{handle}/legends", GetPlayerLegendsAsync);
+        app.MapPut("/players/{handle}/avatar", SetPlayerAvatarAsync);
+    }
+
     public static async Task<PlayerProfileDto> GetPlayerProfileAsync(
         string handle, IMatchResultStore matchResults, ILadderStore ladder, TimeProvider clock,
-        CancellationToken cancellationToken)
+        IPlayerIdentityStore identities, CancellationToken cancellationToken)
     {
         var playerId = PlayerIdentityService.NormalizeHandle(handle);
         var season = LadderRules.SeasonAt(clock.GetUtcNow());
@@ -21,11 +33,54 @@ public static class PlayerProfileEndpoints
             .ConfigureAwait(false);
         var stats = profileData.MatchStats;
         var standing = profileData.Standing;
-        return new(playerId, stats.TotalMatches, stats.Wins, stats.Losses, stats.WinRate, standing.AvatarCardNo,
-            standing.Rating, LadderRules.Tier(standing.Rating, standing.Rank), standing.Rank,
+        var names = await identities.GetDisplayNamesAsync([playerId], cancellationToken);
+        return new(playerId, names.GetValueOrDefault(playerId, playerId), stats.TotalMatches, stats.Wins, stats.Losses,
+            stats.WinRate, standing.AvatarCardNo, standing.Rating, LadderRules.Tier(standing.Rating, standing.Rank), standing.Rank,
             new(season.Id, standing.Wins, standing.Losses, standing.Games == 0 ? 0 : (double)standing.Wins / standing.Games),
             profileData.Streak, profileData.Modes, profileData.RatingHistory);
     }
+
+    public static async Task<IResult> GetPlayerNamesAsync(string[] handles, IPlayerIdentityStore identities,
+        CancellationToken cancellationToken)
+    {
+        var players = handles.Select(PlayerIdentityService.NormalizeHandle).Where(h => h.Length > 0)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        if (players.Length > PlayerNamesLimit)
+            return Results.BadRequest(new ErrorDto(ErrorCodes.InvalidPayload, $"每次最多查询 {PlayerNamesLimit} 个不同的登录名。"));
+
+        var names = await identities.GetDisplayNamesAsync(players, cancellationToken);
+        return Results.Ok(players.Select(h => new PlayerNameDto(h, names.GetValueOrDefault(h, h))).ToArray());
+    }
+
+    public static async Task<IResult> SetDisplayNameAsync(string handle, SetDisplayNameDto input, HttpRequest request,
+        IPlayerIdentityStore identities, AccountOperations accountOperations, ILogger<PlayerIdentityService> logger,
+        CancellationToken cancellationToken)
+    {
+        var playerId = PlayerIdentityService.NormalizeHandle(handle);
+        if (playerId.Length == 0 || BearerKey(request) is not { } key)
+            return Results.Unauthorized();
+
+        // Reject newlines even at the edges, then count text elements rather than UTF-16 code units.
+        var name = input.DisplayName?.Trim();
+        if (string.IsNullOrEmpty(name) || input.DisplayName!.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029')
+            || new StringInfo(name).LengthInTextElements > 16)
+            return Results.BadRequest(new ErrorDto(ErrorCodes.InvalidPayload, "昵称须为 1～16 个字，不能包含换行或控制字符。"));
+
+        using var operation = await accountOperations.BeginAsync(cancellationToken, playerId);
+        var status = await identities.SetDisplayNameAsync(playerId, PlayerKeyHasher.Hash(key), name, cancellationToken);
+        if (status == PlayerIdentityStatus.HandleClaimed)
+            return Results.Conflict(new ErrorDto(ErrorCodes.DisplayNameTaken, "这个名字已被占用。"));
+        if (status != PlayerIdentityStatus.Verified)
+            return Results.Unauthorized();
+
+        logger.LogInformation("Player {PlayerId} changed display name", playerId);
+        return Results.Ok(new PlayerNameDto(playerId, name));
+    }
+
+    private static string? BearerKey(HttpRequest request) =>
+        AuthenticationHeaderValue.TryParse(request.Headers.Authorization.ToString(), out var authorization)
+        && string.Equals(authorization.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase)
+        && PlayerIdentityService.HasValidKey(authorization.Parameter) ? authorization.Parameter : null;
 
     public static async Task<LadderDto> GetLadderAsync(
         int? limit, string? me, ILadderStore ladder, TimeProvider clock, CancellationToken cancellationToken)
@@ -55,10 +110,7 @@ public static class PlayerProfileEndpoints
         PlayerIdentityService identity, ILadderStore ladder, AccountOperations accountOperations, CancellationToken cancellationToken)
     {
         var playerId = PlayerIdentityService.NormalizeHandle(handle);
-        if (playerId.Length == 0
-            || !AuthenticationHeaderValue.TryParse(request.Headers.Authorization.ToString(), out var authorization)
-            || !string.Equals(authorization.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase)
-            || !PlayerIdentityService.HasValidKey(authorization.Parameter))
+        if (playerId.Length == 0 || BearerKey(request) is not { } key)
             return Results.Unauthorized();
 
         string? cardNo = null;
@@ -73,7 +125,7 @@ public static class PlayerProfileEndpoints
             cardNo = card.CardNo;
         }
         using var operation = await accountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
-        return await ladder.TrySetAccountAvatarAsync(playerId, cardNo, authorization.Parameter!, identity, cancellationToken)
+        return await ladder.TrySetAccountAvatarAsync(playerId, cardNo, key, identity, cancellationToken)
             .ConfigureAwait(false) ? Results.NoContent() : Results.Unauthorized();
     }
 
