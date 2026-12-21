@@ -72,7 +72,7 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var status = await CheckAsync(connection, handle, keyHash, cancellationToken,
-            accountSignIn: true, transaction: transaction, lockIdentity: true);
+            accountSignIn: true, transaction: transaction);
         if (status == PlayerIdentityStatus.Verified)
         {
             // Keep the row lock through binding's identity check so a rename cannot
@@ -91,6 +91,44 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return await CheckAsync(connection, handle, keyHash, cancellationToken) == PlayerIdentityStatus.Verified;
+    }
+
+    public async ValueTask<IReadOnlyDictionary<string, string>> GetDisplayNamesAsync(string[] handles, CancellationToken cancellationToken)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (handles.Length == 0) return names;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "select handle, display_name from player_identity where handle = any(@handles) and display_name is not null", connection);
+        command.Parameters.AddWithValue("handles", handles);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            names.Add(reader.GetString(0), reader.GetString(1));
+        return names;
+    }
+
+    public async ValueTask<PlayerIdentityStatus> SetDisplayNameAsync(string handle, string keyHash, string displayName,
+        CancellationToken cancellationToken)
+    {
+        var key = PlayerIdentityService.NormalizeHandle(displayName);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await LockNameAsync(connection, transaction, key, cancellationToken);
+        if (await CheckAsync(connection, handle, keyHash, cancellationToken, transaction: transaction, registeredWrite: true)
+            != PlayerIdentityStatus.Verified)
+            return PlayerIdentityStatus.WrongKey;
+        if (await NameTakenAsync(connection, transaction, key, handle, writingHandle: false, cancellationToken))
+            return PlayerIdentityStatus.HandleClaimed;
+
+        await using var update = new NpgsqlCommand(
+            "update player_identity set display_name=@name, display_name_key=@key where handle=@handle",
+            connection, transaction);
+        update.Parameters.AddWithValue("handle", handle);
+        update.Parameters.AddWithValue("name", displayName);
+        update.Parameters.AddWithValue("key", key);
+        await update.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return PlayerIdentityStatus.Verified;
     }
 
     public async ValueTask<PlayerIdentityStatus> ResetKeyAsync(string handle, string keyHash, CancellationToken cancellationToken)
@@ -142,6 +180,9 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         try
         {
+            await LockNameAsync(connection, transaction, newHandle, cancellationToken);
+            if (await NameTakenAsync(connection, transaction, newHandle, handle, writingHandle: true, cancellationToken))
+                return PlayerIdentityStatus.HandleClaimed;
             var related = await LoadSocialRenameParticipantsAsync(connection, transaction, handle, cancellationToken)
                 .ConfigureAwait(false);
             foreach (var participant in SocialPair.OrderForLocks(related.Append(handle)))
@@ -282,23 +323,57 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         return handles.ToArray();
     }
 
+    // Separate unique indexes cannot stop a handle and a nickname from claiming the same key.
+    // Take the lock before reading: a new statement sees the previous holder's commit.
+    private static async Task LockNameAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        string key, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "select pg_advisory_xact_lock(hashtextextended(@name, 2))", connection, transaction);
+        command.Parameters.AddWithValue("name", key);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task<bool> NameTakenAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        string key, string owner, bool writingHandle, CancellationToken cancellationToken)
+    {
+        // On rename the PK update must wait for an in-flight release of the target handle.
+        // A plain SELECT can still see that old row and would incorrectly reject the rename.
+        var sql = writingHandle
+            ? "select exists (select 1 from player_identity where display_name_key = @name and handle <> @owner)"
+            : "select exists (select 1 from player_identity where (handle = @name or display_name_key = @name) and handle <> @owner)";
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("name", key);
+        command.Parameters.AddWithValue("owner", owner);
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
     private static async Task<bool> InsertAsync(NpgsqlConnection connection, string handle, string keyHash, bool isRegistered, CancellationToken cancellationToken)
     {
-        const string sql = "insert into player_identity(handle,key_hash,key_salt_handle,is_registered) values(@handle,@key,@handle,@registered) on conflict(handle) do nothing";
-        await using var command = new NpgsqlCommand(sql, connection);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await LockNameAsync(connection, transaction, handle, cancellationToken);
+        const string sql = """
+            insert into player_identity(handle,key_hash,key_salt_handle,is_registered)
+            select @handle,@key,@handle,@registered
+            where not exists (select 1 from player_identity where display_name_key=@handle)
+            on conflict(handle) do nothing
+            """;
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("handle", handle);
         command.Parameters.AddWithValue("key", keyHash);
         command.Parameters.AddWithValue("registered", isRegistered);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+        var inserted = await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+        await transaction.CommitAsync(cancellationToken);
+        return inserted;
     }
 
     private async Task<PlayerIdentityStatus> CheckAsync(NpgsqlConnection connection, string handle, string keyHash,
         CancellationToken cancellationToken, bool accountSignIn = false, NpgsqlTransaction? transaction = null,
-        bool lockIdentity = false)
+        bool registeredWrite = false)
     {
         await using var command = new NpgsqlCommand(
             "select key_hash, banned, is_registered, ban_until_utc from player_identity where handle=@handle"
-                + (lockIdentity ? " for key share" : string.Empty), connection, transaction);
+                + (registeredWrite ? " and is_registered for update" : accountSignIn ? " for key share" : string.Empty), connection, transaction);
         command.Parameters.AddWithValue("handle", handle);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return PlayerIdentityStatus.UnknownHandle;

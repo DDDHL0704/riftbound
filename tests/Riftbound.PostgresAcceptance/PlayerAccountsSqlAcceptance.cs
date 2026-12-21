@@ -20,6 +20,7 @@ internal static class PlayerAccountsSqlAcceptance
         {
             await CheckRegistrationAsync(dataSource, registrationHandle);
             await CheckSignInAsync(dataSource, signInHandle);
+            await CheckDisplayNamesAsync(dataSource);
             await CheckTemporaryBanAsync(dataSource, banHandle);
             await CheckSocialEligibilityAsync(dataSource, signInHandle, practiceHandle, preMigrationHandle);
             await CheckRenameTransactionAsync(dataSource);
@@ -69,6 +70,50 @@ internal static class PlayerAccountsSqlAcceptance
         Check(await second.VerifyAsync(handle, winnerKey, default)
             && !await second.VerifyAsync(handle, loserKey, default),
             "PostgreSQL registration did not preserve the winning key.");
+    }
+
+    private static async Task CheckDisplayNamesAsync(NpgsqlDataSource dataSource)
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..12];
+        var alice = "a" + suffix;
+        var bob = "b" + suffix;
+        var renamed = "c" + suffix;
+        var race = "d" + suffix;
+        var name = "Rain" + suffix;
+        var key = PlayerKeyHasher.Hash(AccountKey);
+        var first = new PostgresPlayerIdentityStore(dataSource);
+        var second = new PostgresPlayerIdentityStore(dataSource);
+        try
+        {
+            Check(await first.RegisterAsync(alice, key, default) == PlayerIdentityStatus.Registered
+                && await second.RegisterAsync(bob, key, default) == PlayerIdentityStatus.Registered,
+                "Display name accounts did not register.");
+            Check(await first.SetDisplayNameAsync(alice, key, name, default) == PlayerIdentityStatus.Verified
+                && await second.SetDisplayNameAsync(bob, key, name.ToUpperInvariant(), default) == PlayerIdentityStatus.HandleClaimed
+                && await second.ClaimOrVerifyAsync(name.ToLowerInvariant(), key, default) == PlayerIdentityStatus.HandleClaimed
+                && await second.RenameAsync(bob, name.ToLowerInvariant(), default) == PlayerIdentityStatus.HandleClaimed,
+                "A nickname was claimed by another account.");
+            Check(await first.RenameAsync(alice, renamed, default) == PlayerIdentityStatus.Verified
+                && await first.SetDisplayNameAsync(renamed, key, bob, default) == PlayerIdentityStatus.HandleClaimed
+                && await first.SetDisplayNameAsync(renamed, PlayerKeyHasher.Hash(OtherKey), race, default) == PlayerIdentityStatus.WrongKey,
+                "Rename, handle reservation or owner verification failed.");
+            var names = await second.GetDisplayNamesAsync([alice, renamed, bob], default);
+            Check(names.Count == 1 && names[renamed] == name, "A rejected write or rename changed the nickname.");
+
+            // Different connections must serialize the two columns even when neither has a row for the key yet.
+            var results = await Task.WhenAll(
+                first.SetDisplayNameAsync(renamed, key, race.ToUpperInvariant(), default).AsTask(),
+                second.RegisterAsync(race, key, default).AsTask());
+            Check(results.Count(status => status == PlayerIdentityStatus.HandleClaimed) == 1
+                && results.Count(status => status is PlayerIdentityStatus.Verified or PlayerIdentityStatus.Registered) == 1,
+                "Registration and nickname must have exactly one winner.");
+        }
+        finally
+        {
+            await using var cleanup = dataSource.CreateCommand("delete from player_identity where handle = any(@handles)");
+            cleanup.Parameters.AddWithValue("handles", new[] { alice, bob, renamed, race, name.ToLowerInvariant() });
+            await cleanup.ExecuteNonQueryAsync();
+        }
     }
 
     private static async Task CheckSignInAsync(NpgsqlDataSource dataSource, string handle)
