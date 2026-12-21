@@ -35,6 +35,7 @@ public sealed partial class GameHubJoinTests
         foreach (var round in new[] { 1, 2 })
         {
             var details = (await viewer.GetTournament(tournament.Id))!;
+            Assert.All(details.Pairings, pair => Assert.False(pair.CanSpectate));
             var pairings = details.Pairings.Where(p => p.Round == round).ToArray();
             Assert.Equal(2, pairings.Length);
             foreach (var pair in pairings)
@@ -58,8 +59,16 @@ public sealed partial class GameHubJoinTests
                     Assert.Null(friend.RoomId);
                 });
                 Assert.Null(await viewer.PreviewRoom(target.RoomId));
+                var live = Assert.Single((await viewer.GetTournament(tournament.Id))!.Pairings, p => p.CanSpectate);
+                Assert.Equal((round, target.Table, target.RoomId), (live.Round, live.Table, live.RoomId));
+                var watch = FrameData(await viewer.JoinSpectator(live.RoomId!, new()));
                 Assert.True((await second.SubmitIntent(target.RoomId, pair.SecondPlayer!, "end",
                     CityRaw(new SurrenderCommand()))).Accepted);
+                var final = await fixture.ReadSpectatorAsync<SpectatorFrameDto>("viewer");
+                Assert.Equal((watch.WatchId, "matchEnded"), (final.WatchId, final.Frame.Phase));
+                Assert.Equal(new SpectatorEndedDto(target.RoomId, watch.WatchId, "finished"),
+                    await fixture.ReadSpectatorAsync<SpectatorEndedDto>("viewer"));
+                Assert.DoesNotContain((await viewer.GetTournament(tournament.Id))!.Pairings, p => p.CanSpectate);
             }
         }
         Assert.Equal(4, tables.Count);

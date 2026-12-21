@@ -10,7 +10,8 @@ public sealed partial class GameHub
         RunTournamentAsync<TournamentListDto>(async (_, token) => await tournamentHub!.ListAsync(status, cursor, token));
 
     public Task<TournamentDetailDto?> GetTournament(Guid tournamentId) =>
-        RunTournamentAsync<TournamentDetailDto>(async (handle, token) => await tournamentHub!.GetAsync(tournamentId, handle, token));
+        RunTournamentAsync<TournamentDetailDto>(async (handle, token) =>
+            await tournamentHub!.GetAsync(tournamentId, handle, token, SpectatorEntries(handle)));
 
     public Task<TournamentSummaryDto?> CreateTournament(TournamentCreateRequest request) =>
         EditTournamentAsync((handle, token) =>

@@ -13,6 +13,7 @@ internal static class ProcessRestartAcceptance
 {
     private sealed record Peer(string Actor, string Key, string Token, JsonElement Snapshot);
     private sealed record Checkpoint(string Room, Peer[] Peers);
+    private sealed record LiveTable(Guid Tournament, string Room, long Tick);
     private sealed record MatchedLobbyCheckpoint(string Room, string EnteredPlayer, string EnteredKey,
         string EnteredToken, string UnenteredPlayer, string UnenteredKey, Guid? CancelledTournament);
 
@@ -149,8 +150,10 @@ internal static class ProcessRestartAcceptance
                 else
                     await PrepareMatchedLobbySeatAsync(url, checkpointPath, mode, ct);
             }
+            await VerifyTournamentSpectatingAsync(url, Path.Combine(folder, "live-table.json"), recover, ct);
             var receipt = new { status = "PASSED", phase = args[0], room = checkpoint.Room, actualJoinedPlayers = 2,
                 originalPrivateViewsEqual = recover, originalReconnectReceiptsRotated = recover,
+                tournamentSpectatingRecovered = recover,
                 matchedLobbySeatRecovered = recover, hiddenCredentialsExposed = false, wholeBackendCertified = false };
             using var result = new FileStream(Path.Combine(folder, args[0] + ".json"), FileMode.CreateNew);
             await JsonSerializer.SerializeAsync(result, receipt, Json, ct);
@@ -161,6 +164,90 @@ internal static class ProcessRestartAcceptance
         finally
         {
             foreach (var client in clients) await client.DisposeAsync();
+        }
+    }
+
+    private static async Task VerifyTournamentSpectatingAsync(string url, string path, bool recover, CancellationToken ct)
+    {
+        await using var viewer = NewHub(url);
+        var suffix = Guid.NewGuid().ToString("N");
+        await Authenticate(viewer, "Register", "audience-" + suffix[..12], suffix, ct);
+        if (recover)
+        {
+            var saved = JsonSerializer.Deserialize<LiveTable>(await File.ReadAllTextAsync(path, ct), Json)!;
+            // The tournament sweep owns recovery. The audience must not bring a saved room online.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            while (!(await viewer.InvokeAsync<TournamentDetailDto>("GetTournament", saved.Tournament, timeout.Token))
+                   .Pairings.Any(pair => pair.RoomId == saved.Room && pair.CanSpectate))
+                await Task.Delay(250, timeout.Token);
+            Check(await Watch(saved.Room) == saved.Tick, "The recovered live table changed its position.");
+            return;
+        }
+
+        using var http = new HttpClient { BaseAddress = new Uri(url) };
+        var decks = await http.GetFromJsonAsync<JsonElement[]>("/decks/preconstructed", ct);
+        var deck = decks!.Single(d => d.GetProperty("id").GetString() == "lillia-lowcurve").Deserialize<MatchmakingDeckDto>(Json)!;
+        var registration = new DeckDto("registration", "报名卡组", deck.LegendCardNo, deck.ChampionCardNo,
+            deck.Battlefields, deck.RuneDeck, deck.MainDeck, [], deck.AdditionalLegendCardNos);
+        var tournament = await viewer.InvokeAsync<TournamentSummaryDto>("CreateTournament",
+            new TournamentCreateRequest("直播恢复", "Swiss", "Constructed", 4), ct);
+        var players = new Dictionary<string, HubConnection>();
+        try
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var name = $"table{i}-" + suffix[..12];
+                var hub = NewHub(url);
+                players.Add(name, hub);
+                await Authenticate(hub, "Register", name, Guid.NewGuid().ToString("N"), ct);
+                Check((await hub.InvokeAsync<SaveDecksResultDto>("SaveDecks", new[] { registration }, ct)).Accepted
+                    && await hub.InvokeAsync<TournamentSummaryDto>("RegisterTournament", tournament.Id, registration.Id, ct)
+                        is not null, "A player could not register for the live table.");
+            }
+            await viewer.InvokeAsync("StartTournament", tournament.Id, ct);
+            var detail = await viewer.InvokeAsync<TournamentDetailDto>("GetTournament", tournament.Id, ct);
+            Check(detail.MyMatch is null && detail.Pairings.All(p => !p.CanSpectate), "A reserved table was advertised.");
+            var pair = detail.Pairings.First();
+            var seats = new[] { pair.FirstPlayer!, pair.SecondPlayer! };
+            foreach (var name in seats)
+            {
+                var target = (await players[name].InvokeAsync<TournamentDetailDto>("GetTournament", tournament.Id, ct)).MyMatch!;
+                Check(await players[name].InvokeAsync<PlayerSessionDto>("JoinTournamentMatch",
+                    new TournamentMatchTargetRequest(tournament.Id, target.Round, target.Table, target.Attempt, target.RoomId), ct)
+                    is not null, "A tournament seat could not be claimed.");
+            }
+            var kickoff = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var update = viewer.On<TournamentUpdatedDto>("TournamentUpdated", notice =>
+            {
+                if (notice.Tournament.Id == tournament.Id) kickoff.TrySetResult();
+            });
+            foreach (var name in seats)
+                Check((await players[name].InvokeAsync<CommandReceiptDto>("Ready", pair.RoomId, name, "ready", ct)).Accepted,
+                    "The live table did not start.");
+            await kickoff.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            var live = (await viewer.InvokeAsync<TournamentDetailDto>("GetTournament", tournament.Id, ct)).Pairings.Single(p => p.CanSpectate);
+            Check(live.RoomId == pair.RoomId, "The wrong tournament table was advertised.");
+            var table = new LiveTable(tournament.Id, live.RoomId!, await Watch(live.RoomId!));
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(table, Json), ct);
+        }
+        finally
+        {
+            foreach (var player in players.Values) await player.DisposeAsync();
+        }
+
+        async Task<long> Watch(string room)
+        {
+            var receipt = await viewer.InvokeAsync<JsonElement>("JoinSpectator", room, new { }, ct);
+            var watch = receipt.GetProperty("data");
+            var board = watch.GetProperty("frame").GetProperty("snapshot");
+            var seats = board.GetProperty("table").GetProperty("players");
+            Check(watch.GetProperty("roomId").GetString() == room && seats.GetArrayLength() == 2
+                && seats.EnumerateArray().All(p => p.GetProperty("perspective").GetString() == "spectator"
+                    && p.GetProperty("zones").GetProperty("hand").GetArrayLength() == 0
+                    && p.GetProperty("zones").GetProperty("handHidden").GetInt32() > 0),
+                "The tournament audience did not receive a masked board.");
+            return board.GetProperty("tick").GetInt64();
         }
     }
 
