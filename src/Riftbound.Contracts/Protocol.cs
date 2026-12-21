@@ -97,7 +97,11 @@ public sealed record InviteReceiptDto(bool Accepted, string? InviteId, DateTimeO
 public sealed record LobbyChatMessageDto(string MessageId, string PlayerId, string Text, DateTimeOffset SentAtUtc);
 public sealed record LobbyChatHistoryDto(IReadOnlyList<LobbyChatMessageDto> Messages, string? ErrorCode = null);
 public sealed record FriendDto(string Handle, string Status, string? AvatarCardNo, string Tier, int Rating, int Unread,
-    string DisplayName);
+    string DisplayName)
+{
+    public string? RoomId { get; init; }
+    public bool CanSpectate => RoomId is not null;
+}
 public sealed record FriendRequestDto(string Handle, DateTimeOffset CreatedAtUtc);
 public sealed record FriendRequestEventDto(string From);
 public sealed record FriendHandleDto(string Handle);

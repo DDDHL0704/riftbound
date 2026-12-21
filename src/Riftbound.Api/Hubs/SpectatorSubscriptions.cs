@@ -89,8 +89,8 @@ public sealed class SpectatorSubscriptions(
         {
             try
             {
-                if (!BothAllow(players, await identities.ReadPrivacyAsync(players, token))
-                    || !await IsFriendAsync(viewer, players, token)) throw Disabled();
+                if (!await AllowsMatchmadeAsync(viewer, players, await identities.ReadPrivacyAsync(players, token), token))
+                    throw Disabled();
             }
             catch (Exception ex) when (ex is DbException or TimeoutException)
             {
@@ -187,18 +187,62 @@ public sealed class SpectatorSubscriptions(
         finally { Remove(watch.ConnectionId, watch.Id, reason); }
     }
 
+    // The list can offer a password challenge. Only JoinAsync verifies it and creates a subscription.
+    internal bool CanOfferRoom(RoomPreviewDto row, string viewer) =>
+        row.Mode is MatchModes.Friend or MatchModes.Sealed && row.Phase is "playing" or "betweenGames"
+        && sessions.FindLobbyRoom(row.RoomId) is { } room && room.Mode == row.Mode
+        && EligibilityError(room, viewer) is null;
+
+    internal async Task<Dictionary<string, string>> FriendRoomsAsync(string viewer,
+        List<(string Friend, MatchSession Room)> candidates, CancellationToken token)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var matches = candidates.Where(c => IsMatchmade(c.Room) && EligibilityError(c.Room, viewer) is null)
+            .GroupBy(c => c.Room).ToArray();
+        if (matches.Length == 0) return result;
+
+        IReadOnlyDictionary<string, PlayerPrivacyDto> settings;
+        try
+        {
+            var handles = matches.SelectMany(group => group.Key.Players).Distinct(StringComparer.Ordinal).ToArray();
+            settings = await identities.ReadPrivacyAsync(handles, token);
+        }
+        catch (Exception ex) when (ex is DbException or TimeoutException)
+        {
+            logger.LogWarning("Friend spectator settings unavailable ({ErrorType})", ex.GetType().Name);
+            return result;
+        }
+        foreach (var group in matches)
+        {
+            var room = group.Key;
+            if (sessions.FindLobbyRoom(room.RoomId) != room || EligibilityError(room, viewer) is not null) continue;
+            var players = room.Players;
+            foreach (var (friend, _) in group)
+                if (await AllowsMatchmadeAsync(viewer, players, settings, token, friend))
+                    result.TryAdd(friend, room.RoomId);
+        }
+        return result;
+    }
+
     private static void RequireEligible(MatchSession room, string viewer, bool resuming = false)
     {
+        if (EligibilityError(room, viewer, resuming) is { } error)
+            throw new MatchSessionException(error.Code, error.Message);
+    }
+
+    private static ErrorDto? EligibilityError(MatchSession room, string viewer, bool resuming = false)
+    {
         if (room.Mode is not (MatchModes.Friend or MatchModes.Sealed or MatchModes.Quick or MatchModes.Ranked))
-            throw new MatchSessionException(ErrorCodes.SpectatingUnsupported, "该模式暂不支持观战。");
+            return new(ErrorCodes.SpectatingUnsupported, "该模式暂不支持观战。");
         if (room.Status == MatchStatuses.Finished)
-            throw new MatchSessionException(ErrorCodes.MatchFinished, "对局已结束。");
-        if (!room.IsUnfinished) throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
+            return new(ErrorCodes.MatchFinished, "对局已结束。");
+        if (!room.IsUnfinished) return new(ErrorCodes.MatchNotFound, "找不到房间。");
         var players = room.Players;
-        if (players.Contains(viewer)) throw new MatchSessionException(ErrorCodes.PlayerInMatch, "请回到自己的席位。");
+        if (players.Contains(viewer)) return new(ErrorCodes.PlayerInMatch, "请回到自己的席位。");
         if (players.Count != 2 || !resuming && !room.HasStartedGame)
-            throw new MatchSessionException(ErrorCodes.MatchNotStarted, "对局尚未开始。");
-        if (!IsMatchmade(room) && !room.AllowSpectators) throw Disabled();
+            return new(ErrorCodes.MatchNotStarted, "对局尚未开始。");
+        if (!IsMatchmade(room) && !room.AllowSpectators) return new(ErrorCodes.SpectatingDisabled, "当前不能观战。");
+        return null;
     }
 
     private static bool IsMatchmade(MatchSession room) => room.Mode is MatchModes.Quick or MatchModes.Ranked;
@@ -207,6 +251,12 @@ public sealed class SpectatorSubscriptions(
 
     private static bool BothAllow(IReadOnlyList<string> players, IReadOnlyDictionary<string, PlayerPrivacyDto> settings) =>
         players.Count == 2 && players.All(player => settings.GetValueOrDefault(player)?.FriendsMaySpectate == true);
+
+    // ListFriendsAsync already confirmed the relation. Admission and sync always read it afresh.
+    private async ValueTask<bool> AllowsMatchmadeAsync(string viewer, IReadOnlyList<string> players,
+        IReadOnlyDictionary<string, PlayerPrivacyDto> settings, CancellationToken token, string? confirmedFriend = null) =>
+        BothAllow(players, settings) && (confirmedFriend is not null
+            ? players.Contains(confirmedFriend) : await IsFriendAsync(viewer, players, token));
 
     private async Task<bool> IsFriendAsync(string viewer, IReadOnlyList<string> players, CancellationToken token) =>
         await social.AreFriendsAsync(viewer, players[0], token) || await social.AreFriendsAsync(viewer, players[1], token);
