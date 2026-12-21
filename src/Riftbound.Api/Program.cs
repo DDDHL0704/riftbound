@@ -92,6 +92,7 @@ builder.Services.AddSingleton<PlayerConnections>();
 builder.Services.AddSingleton<LobbyChat>();
 builder.Services.AddSingleton<DirectMessageChat>();
 builder.Services.AddSingleton<SocialLobby>();
+builder.Services.AddSingleton<PlayerPrivacyEndpoints>();
 builder.Services.AddSingleton<LobbyActivity>();
 builder.Services.AddHostedService<InviteExpiryService>();
 builder.Services.AddSingleton<IRuleEngine, CoreRuleEngine>();
@@ -303,6 +304,9 @@ app.MapGet("/matches", async (IPublicMatchDirectory publicMatches, CancellationT
 app.MapDevelopmentMatchEndpoints();
 
 app.MapPlayerProfileEndpoints();
+var privacy = app.Services.GetRequiredService<PlayerPrivacyEndpoints>();
+app.MapGet("/players/{handle}/privacy", privacy.GetAsync);
+app.MapPut("/players/{handle}/privacy", privacy.PutAsync);
 app.MapGet("/lobby/summary", HomeEndpoints.GetSummaryAsync);
 app.MapGet("/lobby/stats", (LobbyActivity lobby, CancellationToken ct) => lobby.GetStatsAsync(ct));
 app.MapGet("/lobby/matches", (LobbyActivity lobby, CancellationToken ct) => lobby.GetMatchesAsync(ct));

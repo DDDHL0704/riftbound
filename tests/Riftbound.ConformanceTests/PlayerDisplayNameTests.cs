@@ -95,6 +95,19 @@ public sealed class PlayerDisplayNameTests
     }
 
     [Fact]
+    public async Task DisplayNameAndPrivacyChangesPreserveEachOther()
+    {
+        var store = new InMemoryPlayerIdentityStore();
+        var key = PlayerKeyHasher.Hash(Guid.NewGuid().ToString("N"));
+        Assert.Equal(PlayerIdentityStatus.Registered, await store.RegisterAsync("alice", key, default));
+        await store.UpdatePrivacyAsync("alice", new(ShowInOnlineList: false), default);
+        Assert.Equal(PlayerIdentityStatus.Verified, await store.SetDisplayNameAsync("alice", key, "小雨", default));
+        Assert.False((await store.ReadPrivacyAsync(["alice"], default))["alice"].ShowInOnlineList);
+        await store.UpdatePrivacyAsync("alice", new(InvitesFrom: InvitePolicies.Friends), default);
+        Assert.Equal("小雨", (await store.GetDisplayNamesAsync(["alice"], default))["alice"]);
+    }
+
+    [Fact]
     public async Task ConcurrentRegistrationAndDisplayNameHaveOneWinner()
     {
         var store = new InMemoryPlayerIdentityStore();

@@ -33,10 +33,10 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal static string AccountGroup(string handle) => $"account:{Uri.EscapeDataString(handle)}";
 
-    internal int OnlineCount => accounts.Count;
+    internal int OnlineCount { get; private set; }
 
     internal IReadOnlyList<PresenceDto> OnlinePlayers() =>
-        accounts.OrderBy(entry => entry.Key, StringComparer.Ordinal)
+        accounts.Where(entry => entry.Value.Privacy.ShowInOnlineList).OrderBy(entry => entry.Key, StringComparer.Ordinal)
             .Select(entry => new PresenceDto(entry.Key, entry.Value.Presence.PublicStatus)).ToArray();
 
     internal string Status(string handle) => accounts.TryGetValue(handle, out var account) ? account.Presence.Status : Offline;
@@ -44,14 +44,33 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     internal IMatchSession? RoomFor(string handle, string connection) =>
         accounts.GetValueOrDefault(handle)?.Rooms.GetValueOrDefault(connection);
 
-    internal bool AtFinishedRoom(string handle, string roomId) =>
-        accounts.TryGetValue(handle, out var account) && account.Rooms.Values.Any(
+    internal IMatchSession? FinishedRoom(string handle, string roomId) =>
+        accounts.GetValueOrDefault(handle)?.Rooms.Values.FirstOrDefault(
             room => room is { Status: MatchStatuses.Finished } && room.RoomId == roomId);
 
-    internal bool Connect(string handle, string connection, IMatchSession? assignedRoom = null)
+    internal bool AtFinishedRoom(string handle, string roomId) => FinishedRoom(handle, roomId) is not null;
+
+    internal bool RequiresFriendInvite(string handle) =>
+        accounts.GetValueOrDefault(handle)?.Privacy.InvitesFrom == InvitePolicies.Friends;
+
+    internal bool RematchAllowsSpectators(IMatchSession source, string first, string second) =>
+        source.Mode is MatchModes.Quick or MatchModes.Ranked
+            ? accounts.GetValueOrDefault(first)?.Privacy.FriendsMaySpectate == true
+                && accounts.GetValueOrDefault(second)?.Privacy.FriendsMaySpectate == true
+            : source.AllowSpectators;
+
+    internal async Task ApplyPrivacyAsync(string handle, PlayerPrivacyDto privacy, IHubClients<IGameClient> clients)
+    {
+        using var entry = await EnterAsync(CancellationToken.None);
+        if (!accounts.TryGetValue(handle, out var account)) return;
+        account.Privacy = privacy;
+        await RefreshAsync(handle, clients);
+    }
+
+    internal bool Connect(string handle, string connection, PlayerPrivacyDto privacy, IMatchSession? assignedRoom = null)
     {
         if (!accounts.TryGetValue(handle, out var account))
-            accounts.Add(handle, account = new Account());
+            accounts.Add(handle, account = new Account(privacy));
         if (!account.Rooms.TryAdd(connection, null)) return false;
         if (assignedRoom is not null) account.AssignedRoom = assignedRoom;
         return true;
@@ -59,7 +78,7 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal async Task ConnectAsync(string handle, string connection, IHubClients<IGameClient> clients)
     {
-        if (Connect(handle, connection))
+        if (Connect(handle, connection, new()))
             await RefreshAsync(handle, clients);
     }
 
@@ -72,7 +91,11 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
             return;
         }
         accounts.Remove(handle);
-        await clients.Group(AllAccounts).Presence(new(handle, Offline));
+        if (account.PublishedStatus is not null)
+        {
+            OnlineCount--;
+            await clients.Group(AllAccounts).Presence(new(handle, Offline));
+        }
         await EndInvitesAsync(handle, "OFFLINE", clients);
     }
 
@@ -153,12 +176,18 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         var (status, publicStatus, roomId) = account.Presence;
         // Leaving the result screen keeps LOBBY status. Only the last tab at that table ends a rematch.
         if (status == Lobby && invites.Count != 0) await EndInvitesAsync(handle, "CANCELLED", clients, leftRoomOnly: true);
-        if (publicStatus == account.PublishedStatus) return;
-        account.PublishedStatus = publicStatus;
-        if (roomId is not null)
-            logger?.LogInformation("Lobby presence {Status} in room {RoomId} for {PlayerId}", status, roomId, handle);
-        await clients.Group(AllAccounts).Presence(new(handle, publicStatus));
-        if (status != Lobby) await EndInvitesAsync(handle, "CANCELLED", clients);
+        // Withdraw a previously visible row once. Hidden accounts still leave invitations when busy.
+        var visible = account.Privacy.ShowInOnlineList ? publicStatus : null;
+        if (visible != account.PublishedStatus)
+        {
+            if (visible is null) OnlineCount--;
+            else if (account.PublishedStatus is null) OnlineCount++;
+            account.PublishedStatus = visible;
+            if (visible is not null && roomId is not null)
+                logger?.LogInformation("Lobby presence {Status} in room {RoomId} for {PlayerId}", visible, roomId, handle);
+            await clients.Group(AllAccounts).Presence(new(handle, visible ?? Offline));
+        }
+        if (status != Lobby && invites.Count != 0) await EndInvitesAsync(handle, "CANCELLED", clients);
     }
 
     internal PendingInvite AddInvite(string from, string to, InviteOptionsDto options, RematchDto? rematch = null)
@@ -212,8 +241,9 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         public bool Accepting { get; set; }
     }
 
-    private sealed class Account
+    private sealed class Account(PlayerPrivacyDto privacy)
     {
+        public PlayerPrivacyDto Privacy { get; set; } = privacy;
         public Dictionary<string, IMatchSession?> Rooms { get; } = new(StringComparer.Ordinal);
         public IMatchSession? AssignedRoom { get; set; }
         public bool Quick { get; set; }

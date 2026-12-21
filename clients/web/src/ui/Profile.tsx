@@ -4,6 +4,7 @@ import { client } from "../net/client";
 import { cardInfo, cardName, useCards } from "../game/cards";
 import { avatarChoices, form, tierClass } from "../game/profile";
 import type { Ladder, PlayerLegend, PlayerMatch, PlayerProfile } from "../game/types";
+import { MatchHistory } from "./MatchHistory";
 import { RatingChart } from "./RatingChart";
 
 export { tierClass };
@@ -123,6 +124,7 @@ export function ProfileSheet({
   const [decks, setDecks] = useState<PlazaDeck[]>([]);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [history, setHistory] = useState(false);
   useEffect(() => {
     const who = encodeURIComponent(handle);
     let alive = true;
@@ -136,10 +138,10 @@ export function ProfileSheet({
     };
   }, [server, handle]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (picking ? setPicking(false) : onClose());
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (picking ? setPicking(false) : history ? setHistory(false) : onClose());
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [picking, onClose]);
+  }, [picking, history, onClose]);
 
   const choose = async (cardNo: string | null) => {
     if (await client.setAvatar(cardNo)) {
@@ -182,10 +184,12 @@ export function ProfileSheet({
 
         {picking ? (
           <AvatarPicker current={profile?.avatarCardNo ?? null} name={handle} onPick={(c) => void choose(c)} />
+        ) : history ? (
+          <MatchHistory server={server} handle={handle} own={own} onBack={() => setHistory(false)} />
         ) : failed ? (
           <p className="muted">资料没有读到，请稍后再试。</p>
         ) : (
-          profile && <ProfileBody profile={profile} matches={matches} legends={legends} decks={decks} />
+          profile && <ProfileBody profile={profile} matches={matches} legends={legends} decks={decks} own={own} onHistory={() => setHistory(true)} />
         )}
       </div>
     </div>
@@ -197,11 +201,15 @@ function ProfileBody({
   matches,
   legends,
   decks,
+  own,
+  onHistory,
 }: {
   profile: PlayerProfile;
   matches: PlayerMatch[] | "failed" | null;
   legends: PlayerLegend[];
   decks: PlazaDeck[];
+  own: boolean;
+  onHistory: () => void;
 }) {
   const s = profile.season;
   const list = Array.isArray(matches) ? matches : [];
@@ -255,7 +263,12 @@ function ProfileBody({
             </section>
           )}
           <section className="profile__recent">
-            <h3>最近对局</h3>
+            <div className="profile__section-head">
+              <h3>最近对局</h3>
+              <button className="btn btn--ghost btn--small" onClick={onHistory}>
+                {own ? "我的过往对局" : "过往对局"}
+              </button>
+            </div>
             {matches === "failed" ? (
               <p className="muted small">战绩没有读到，请稍后再试。</p>
             ) : list.length ? (
@@ -337,7 +350,7 @@ function Rate({ wins, games }: { wins: number; games: number }) {
  * The picture to choose: any official card (#1256). It opens on the legends and the plain letter; typing searches
  * every card by name or number.
  */
-function AvatarPicker({ current, name, onPick }: { current: string | null; name: string; onPick: (cardNo: string | null) => void }) {
+export function AvatarPicker({ current, name, onPick }: { current: string | null; name: string; onPick: (cardNo: string | null) => void }) {
   const cards = useCards();
   const [query, setQuery] = useState("");
   const choices = useMemo(() => avatarChoices(cards, query), [cards, query]);

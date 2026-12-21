@@ -1,6 +1,7 @@
 using Npgsql;
 using NpgsqlTypes;
 using System.Text;
+using Riftbound.Contracts;
 using Riftbound.Engine;
 
 namespace Riftbound.Persistence;
@@ -14,6 +15,41 @@ public sealed class PostgresPlayerIdentityStore(NpgsqlDataSource dataSource, Tim
         await using var command = new NpgsqlCommand("select exists(select 1 from player_identity where handle = @handle and is_registered)", connection);
         command.Parameters.AddWithValue("handle", normalizedHandle);
         return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
+    }
+
+    public async ValueTask<IReadOnlyDictionary<string, PlayerPrivacyDto>> ReadPrivacyAsync(string[] handles, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            select handle, allow_friend_spectators, invite_policy, show_in_online_list
+            from player_identity where handle = any(@handles) and is_registered
+            """;
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("handles", handles);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var result = new Dictionary<string, PlayerPrivacyDto>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken))
+            result.Add(reader.GetString(0), new(reader.GetBoolean(1), reader.GetString(2), reader.GetBoolean(3)));
+        return result;
+    }
+
+    public async ValueTask<PlayerPrivacyDto?> UpdatePrivacyAsync(string handle, PlayerPrivacyUpdateDto update, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            update player_identity
+            set allow_friend_spectators = coalesce(@spectate, allow_friend_spectators),
+                invite_policy = coalesce(@invites, invite_policy),
+                show_in_online_list = coalesce(@visible, show_in_online_list)
+            where handle = @handle and is_registered
+            returning allow_friend_spectators, invite_policy, show_in_online_list
+            """;
+        await using var command = dataSource.CreateCommand(sql);
+        command.Parameters.AddWithValue("handle", handle);
+        command.Parameters.Add("spectate", NpgsqlDbType.Boolean).Value = (object?)update.FriendsMaySpectate ?? DBNull.Value;
+        command.Parameters.Add("invites", NpgsqlDbType.Text).Value = (object?)update.InvitesFrom ?? DBNull.Value;
+        command.Parameters.Add("visible", NpgsqlDbType.Boolean).Value = (object?)update.ShowInOnlineList ?? DBNull.Value;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? new(reader.GetBoolean(0), reader.GetString(1), reader.GetBoolean(2)) : null;
     }
 
     public async ValueTask<PlayerIdentityStatus> ClaimOrVerifyAsync(string handle, string keyHash, CancellationToken cancellationToken)
