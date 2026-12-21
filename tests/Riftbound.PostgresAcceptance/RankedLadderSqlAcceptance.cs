@@ -81,7 +81,11 @@ internal static class RankedLadderSqlAcceptance
                 && standings[unranked] is { Rating: LadderRules.StartingRating, Rank: null }, "incorrect batched standings");
             var profile = await results.GetPlayerProfileDataAsync(december.Id, alice, results, default);
             Check(profile.MatchStats is { TotalMatches: 1, Wins: 1, Losses: 0 }
-                && profile.Standing is { Rating: 1016, Rank: 1, Wins: 1, Losses: 0 },
+                && profile.Standing is { Rating: 1016, Rank: 1, Wins: 1, Losses: 0 }
+                && profile.Streak is { Won: true, Count: 1 }
+                && profile.Modes is [{ Mode: MatchModes.Ranked, Matches: 1, Wins: 1 }]
+                && profile.RatingHistory is [{ Rating: 1000 }, { Rating: 1016 }]
+                && profile.RatingHistory[0].AtUtc == DateTimeOffset.Parse("2026-11-30T16:00:00Z"),
                 "PostgreSQL profile did not read career and current-season results from one snapshot");
 
             clock.Advance(TimeSpan.FromSeconds(1));
@@ -165,14 +169,18 @@ internal static class RankedLadderSqlAcceptance
                     + JsonSerializer.Serialize(renamedHistory));
             var renamedProfile = await results.GetPlayerProfileDataAsync(december.Id, renamed, results, default);
             Check(renamedProfile.MatchStats is { TotalMatches: 3, Wins: 3 }
-                && renamedProfile.Standing is { Rating: 1016, Rank: 1 },
+                && renamedProfile.Standing is { Rating: 1016, Rank: 1 }
+                && renamedProfile.Modes.Any(row => row is { Mode: "", Matches: 1, Wins: 1 })
+                && renamedProfile.Streak is { Won: true, Count: 3 },
                 "PostgreSQL profile mixed renamed career results and current-season standings.");
             await results.RecordMatchResultAsync(new MatchResultRecord(tournamentHistoryRoom,
-                [new(renamed, "P1", 1, false), new(bob, "P2", 0, true)], bob, clock.GetUtcNow(), MatchModes.Tournament)
+                [new(renamed, "P1", 1, false, ""), new(bob, "P2", 0, true)], bob, clock.GetUtcNow(), MatchModes.Tournament)
                 { TournamentGameCompleted = false }, default);
             Check((await results.ListMatchResultsForPlayerAsync(renamed, 20, default))
                     .Single(match => match.RoomId == tournamentHistoryRoom) is { TournamentGameCompleted: false },
                 "The one-query recent history did not preserve tournament completion metadata.");
+            Check((await results.ListPlayerLegendsAsync(renamed, default)).All(row => !string.IsNullOrWhiteSpace(row.LegendCardNo)),
+                "Blank legends appeared in player statistics.");
             var renamedResult = await results.GetMatchResultAsync(room, default);
             Check(renamedResult?.WinnerPlayerId == renamed
                 && renamedResult.Players.Any(player => player.PlayerId == renamed && player.RatingChange?.PlayerId == renamed),
@@ -224,6 +232,14 @@ internal static class RankedLadderSqlAcceptance
                 && (await results.GetMatchResultAsync(boostRooms[3], default)) is { RatingSuppressedReason: "DAILY_OPPONENT_LIMIT" } kept
                 && kept.Players.All(player => player.RatingChange is { Delta: 0 }),
                 "PostgreSQL recalculated a settled daily limit after a void");
+            var boostProfile = await results.GetPlayerProfileDataAsync(december.Id, boostBob, results, default);
+            Check(boostProfile.Streak is { Won: false, Count: 4 }
+                && boostProfile.Modes is [{ Mode: MatchModes.Ranked, Matches: 4, Wins: 0 }]
+                && boostProfile.RatingHistory.Count == 5 && boostProfile.RatingHistory[0].Rating == 1000
+                && boostProfile.RatingHistory[1].AtUtc == boostStart.AddSeconds(1)
+                && boostProfile.RatingHistory[2].Rating == boostProfile.RatingHistory[3].Rating
+                && boostProfile.RatingHistory[^1].Rating == fifth!.Players.Single(p => p.PlayerId == boostBob).RatingChange!.After,
+                "Profile missed a void or changed the recorded zero-delta or post-game rating.");
 
             await results.RecordFinalMatchResultAsync(new(voidRoom,
                 [new(voidAlice, "P1", 8, true, "LEGEND-VOID-A"), new(voidBob, "P2", 0, false, "LEGEND-VOID-B")], voidAlice,

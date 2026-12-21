@@ -23,7 +23,8 @@ public static class PlayerProfileEndpoints
         var standing = profileData.Standing;
         return new(playerId, stats.TotalMatches, stats.Wins, stats.Losses, stats.WinRate, standing.AvatarCardNo,
             standing.Rating, LadderRules.Tier(standing.Rating, standing.Rank), standing.Rank,
-            new(season.Id, standing.Wins, standing.Losses, standing.Games == 0 ? 0 : (double)standing.Wins / standing.Games));
+            new(season.Id, standing.Wins, standing.Losses, standing.Games == 0 ? 0 : (double)standing.Wins / standing.Games),
+            profileData.Streak, profileData.Modes, profileData.RatingHistory);
     }
 
     public static async Task<LadderDto> GetLadderAsync(
@@ -64,9 +65,11 @@ public static class PlayerProfileEndpoints
         if (avatar.CardNo is not null)
         {
             var catalog = await OfficialCardCatalog.LoadRuntimeAsync(cancellationToken).ConfigureAwait(false);
-            var card = catalog.Cards.FirstOrDefault(card => card.CardCategoryName == "传奇"
-                && string.Equals(card.CardNo, avatar.CardNo.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (card is null) return Results.BadRequest(new ErrorDto(ErrorCodes.InvalidPayload, "头像必须选用传奇牌。"));
+            var requested = avatar.CardNo.Trim();
+            var card = catalog.Cards.FirstOrDefault(card =>
+                string.Equals(card.CardNo, requested, StringComparison.OrdinalIgnoreCase));
+            if (card is null || card.CardNo.StartsWith("LGC", StringComparison.OrdinalIgnoreCase))
+                return Results.BadRequest(new ErrorDto(ErrorCodes.InvalidPayload, "请选择正式卡牌作为头像。"));
             cardNo = card.CardNo;
         }
         using var operation = await accountOperations.BeginAsync(cancellationToken, playerId).ConfigureAwait(false);
