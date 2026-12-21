@@ -1493,6 +1493,29 @@ export class GameClient {
       this.set({ pending: false });
     }
   }
+
+  /**
+   * 手动让过 (#1237): every window stops for this player for the rest of the match, a battle's response window
+   * included. Before answering, the server sends this player's prompt again carrying `stopAtEveryWindow`.
+   */
+  async setStopAtEveryWindow(enabled: boolean) {
+    if (!this.connection) return false;
+    try {
+      const receipt = await this.connection.invoke<{ accepted: boolean; errorCode?: string | null; message?: string | null }>(
+        "SetStopAtEveryWindow",
+        this.state.roomId,
+        this.state.handle,
+        `web-${Date.now().toString(36)}-${++seq}`,
+        { enabled },
+      );
+      if (receipt.accepted) return true;
+      this.toast(readableError(receipt.errorCode ?? undefined, receipt.message ?? undefined));
+    } catch (error) {
+      const wait = rateLimitWait(error);
+      this.toast(wait !== null ? tooFast(wait) : "手动让过没有设置成，请再试一次。");
+    }
+    return false;
+  }
 }
 
 export const client = new GameClient();

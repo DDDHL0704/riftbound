@@ -190,6 +190,28 @@ export function useEndTurnCheck(leftover: string[], promptId: string | undefined
   return { armed: armed && leftover.length > 0, press, disarm: () => setArmed(false) };
 }
 
+// 手动让过 (#1237): the server keeps it for the match and sends it in this player's prompt. A press stops auto-pass
+// here at once; the pressed value stands in until the server's answer, which comes after the prompt carrying it.
+let stopPressed: boolean | null = null;
+const stopListeners = new Set<() => void>();
+const pressStop = (next: boolean | null) => {
+  stopPressed = next;
+  stopListeners.forEach((l) => l());
+};
+const subscribeStop = (listener: () => void) => {
+  stopListeners.add(listener);
+  return () => void stopListeners.delete(listener);
+};
+export function useStopAtEveryWindow(prompt: Prompt | null) {
+  const pressed = useSyncExternalStore(subscribeStop, () => stopPressed);
+  return pressed ?? Boolean(prompt?.stopAtEveryWindow);
+}
+export async function setStopAtEveryWindow(enabled: boolean) {
+  pressStop(enabled);
+  await client.setStopAtEveryWindow(enabled);
+  pressStop(null);
+}
+
 /**
  * Auto-pass: in a priority or focus window where this player has nothing at all to respond with,
  * pass after a short beat. Any playable card or ability (`respondable`) or a half-built choice (`busy`) stops it.
