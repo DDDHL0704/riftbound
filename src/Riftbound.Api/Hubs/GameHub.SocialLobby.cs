@@ -45,7 +45,17 @@ public sealed partial class GameHub
         if (options is null || !OpeningRules.IsValid(options.OpeningRule) || options.BestOf is not (1 or 3))
             return InviteRejected(ErrorCodes.InvalidPayload);
 
+        // Keep the recipient's policy stable without holding the lobby lock during a friendship lookup.
+        using var operation = await PlayerOperations.BeginAsync(Context.ConnectionAborted, from, target);
+        if (AccountHandle != from) return InviteRejected(ErrorCodes.AccountRequired);
+        bool friendsOnly;
+        using (await EnterSocialLobbyAsync())
+            friendsOnly = socialLobby!.RequiresFriendInvite(target);
+        if (friendsOnly && (socialStore is null || !await socialStore.AreFriendsAsync(from, target, Context.ConnectionAborted)))
+            return new(false, null, null, ErrorCodes.NotFriends, "对方只接受好友的邀请。");
+
         using var entry = await EnterSocialLobbyAsync();
+        operation.Dispose();
         if (await CheckInviteAsync(from, target) is { } error) return InviteRejected(error);
         return await SendInviteAsync(from, target, options);
     }
@@ -72,7 +82,8 @@ public sealed partial class GameHub
             if (socialLobby.IncomingRematch(target, from, roomId) is not { } reverse)
             {
                 var rules = room.RematchOptions();
-                return await SendInviteAsync(from, target, new(rules.OpeningRule, rules.BestOf, rules.AllowSpectators),
+                var allowSpectators = socialLobby.RematchAllowsSpectators(room, from, target);
+                return await SendInviteAsync(from, target, new(rules.OpeningRule, rules.BestOf, allowSpectators),
                     new(roomId, rules.Format, rules.SetCode, rules.Packs, rules.TwoPlayerDraft));
             }
             incoming = reverse;
@@ -121,11 +132,10 @@ public sealed partial class GameHub
     {
         var rules = invite.Options;
         if (invite.Rematch is { Format: MatchFormats.Sealed } source)
-            return MatchSessionOptions.ForSealed(source.SetCode, source.Packs, rules.BestOf, source.TwoPlayerDraft)
-                with { AllowSpectators = rules.AllowSpectators };
+            return MatchSessionOptions.ForSealed(source.SetCode, source.Packs, rules.BestOf, source.TwoPlayerDraft);
         var constructed = rules.BestOf == 3 ? MatchSessionOptions.ForConstructedSeries(rules.OpeningRule)
             : MatchSessionOptions.ForOpeningRule(rules.OpeningRule);
-        return constructed with { Mode = MatchModes.Friend, AllowSpectators = rules.AllowSpectators };
+        return constructed with { Mode = MatchModes.Friend };
     }
 
     private async Task<InviteResultDto> ResolveInviteAsync(string inviteId, bool respond, bool accept)
@@ -134,6 +144,7 @@ public sealed partial class GameHub
         var lobby = socialLobby!;
         SocialLobby.PendingInvite invite;
         IDisposable? operation;
+        bool allowSpectators;
         string handle;
         using (await EnterSocialLobbyAsync())
         {
@@ -157,6 +168,11 @@ public sealed partial class GameHub
                 return new(inviteId, null, ErrorCode: ErrorCodes.PlayerBusy);
             }
             invite = pending;
+            allowSpectators = invite.Message.Options.AllowSpectators;
+            // Either player can turn off matching spectators while a rematch invitation is pending.
+            if (invite.Message.Rematch is { } source)
+                allowSpectators &= lobby.FinishedRoom(handle, source.RoomId) is { } original
+                    && lobby.RematchAllowsSpectators(original, invite.Message.From, invite.To);
             invite.Accepting = true;
         }
 
@@ -165,7 +181,10 @@ public sealed partial class GameHub
         IMatchSession? session = null;
         try
         {
-            var options = InvitedRoomOptions(invite.Message) with { RewindAllowed = true, PrivatePlayerIds = participants };
+            var options = InvitedRoomOptions(invite.Message) with
+            {
+                RewindAllowed = true, PrivatePlayerIds = participants, AllowSpectators = allowSpectators
+            };
             using var roomOperation = await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId);
             var room = await sessions.CreatePairAsync(roomId, options, invite.Message.From, invite.To, CancellationToken.None);
             session = room.Session;
