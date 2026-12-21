@@ -345,6 +345,14 @@
   align-items: center;
   gap: 10px;
 }
+.result__rematch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 .result__back {
   position: absolute;
   top: 14px;

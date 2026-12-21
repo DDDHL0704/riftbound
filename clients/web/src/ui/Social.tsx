@@ -31,7 +31,7 @@ function Waiting({ roomId, free }: { roomId?: string; free: boolean }) {
 }
 
 /** Whole seconds until `deadline` (this browser's clock), redrawn every second while there is one. */
-function useSecondsLeft(deadline: number | undefined) {
+export function useSecondsLeft(deadline: number | undefined) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (!deadline) return;
@@ -423,6 +423,20 @@ export function InviteNotice({ state }: { state: ClientState }) {
   );
 }
 
+/** The sealed sets' names by code, read when `wanted`; a code stands in until they arrive. */
+function useSetNames(wanted: boolean) {
+  const [names, setNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!wanted) return;
+    let alive = true;
+    void client.listSealedSets().then((list) => alive && list && setNames(Object.fromEntries(list.map((s) => [s.setCode, s.name]))));
+    return () => {
+      alive = false;
+    };
+  }, [wanted]);
+  return names;
+}
+
 function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: OnlinePlayer }) {
   // The bar draws itself. The alternative text ticks against the real deadline, even without animations.
   const seconds = useSecondsLeft(invite.deadline);
@@ -433,7 +447,13 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
     setAnswering(true);
     void client.respondInvite(invite.inviteId, accept);
   };
-  const rules = [openingTag(invite.options.openingRule) ?? "标准开局", invite.options.bestOf === 3 ? "三局两胜" : "单局"].join("，");
+  const rematch = invite.rematch;
+  const sets = useSetNames(rematch?.format === "sealed");
+  const terms =
+    rematch?.format === "sealed"
+      ? ["现开", rematch.packs?.length ? rematch.packs.map((p) => `${sets[p.setCode] ?? p.setCode} ${p.count} 包`).join(" + ") : `${sets[rematch.setCode ?? ""] ?? rematch.setCode ?? ""} 6 包`]
+      : [openingTag(invite.options.openingRule) ?? "标准开局"];
+  const rules = [...terms, invite.options.bestOf === 3 ? "三局两胜" : "单局"].join("，");
   // A keyboard player lands on 接受 when the invitation arrives, unless they are typing somewhere (P1-14).
   const accept = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -445,7 +465,7 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
     <div className="invite" role="alertdialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-rules`}>
       <Avatar cardNo={sender?.avatarCardNo} name={invite.from} size={44} />
       <div className="invite__text">
-        <strong id={`${id}-title`}>{invite.from} 邀请你对战</strong>
+        <strong id={`${id}-title`}>{rematch ? `${invite.from} 想再来一场` : `${invite.from} 邀请你对战`}</strong>
         <span id={`${id}-rules`}>
           {rules}
           <span className="invite__seconds">剩 {seconds} 秒</span>
