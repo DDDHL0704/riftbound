@@ -12,6 +12,44 @@ public sealed class RoomConfigurationRecoveryTests
     private static readonly MatchSessionOptions Standard = new(false, OfficialDeckFormat.ChinaStandard20260724);
 
     [Fact]
+    public void LegacySpectatorDefaultsDoNotChangeRecordedOptionsOrTheirHash()
+    {
+        var legacy = new { AllowLegacyReadyWithoutDeck = false, DeckFormat = Standard.DeckFormat };
+        var options = JsonSerializer.Deserialize<MatchSessionOptions>(JsonSerializer.Serialize(legacy))!;
+        Assert.Null(options.AllowSpectators);
+        Assert.True(options.EffectiveAllowSpectators);
+        Assert.Equal(MatchStateHasher.HashValue(legacy), MatchStateHasher.HashValue(options));
+        var enabled = options with { AllowSpectators = true };
+        Assert.Equal(options, enabled);
+        Assert.Equal(options.GetHashCode(), enabled.GetHashCode());
+        var disabled = options with { AllowSpectators = false };
+        Assert.NotEqual(options, disabled);
+        Assert.NotEqual(MatchStateHasher.HashValue(legacy), MatchStateHasher.HashValue(disabled));
+    }
+
+    [Fact]
+    public async Task SpectatorSettingSurvivesReplayAndCannotBeChangedByExplicitReopen()
+    {
+        var journal = new Journal();
+        var closed = Standard with { AllowSpectators = false };
+        var live = new MatchSession("RB-CLOSED", new CoreRuleEngine(), journal, NoopMatchPlayerStore.Instance, closed);
+        await live.EnsurePlayerAsync("alice", default);
+        var frame = RoundTrip(Frame(journal.Entries));
+        Assert.False(frame.AuthoritativeState!.SessionOptions!.AllowSpectators);
+        Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, new CoreRuleEngine(), default));
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance, new RecoveryStore(frame));
+        Assert.False((await registry.PreviewRoomAsync(frame.RoomId, "bob", default)).AllowSpectators);
+        var error = await Assert.ThrowsAsync<MatchSessionException>(async () =>
+            await registry.GetOrCreateAsync(frame.RoomId, Standard, default));
+        Assert.Equal(ErrorCodes.InvalidPayload, error.Code);
+        Assert.Null(await registry.FindAsync(frame.RoomId, default));
+        var restored = await registry.GetOrCreateAsync(frame.RoomId, closed, default);
+        Assert.False(restored.AllowSpectators);
+        await Assert.ThrowsAsync<MatchSessionException>(async () => await registry.GetOrCreateAsync(frame.RoomId, Standard, default));
+        Assert.False((await registry.GetOrCreateAsync(frame.RoomId, default)).AllowSpectators);
+    }
+
+    [Fact]
     public async Task OneRegistryCreatesRoomsWithIndependentRulesAndKeepsExistingRoomRules()
     {
         var journal = new Journal();

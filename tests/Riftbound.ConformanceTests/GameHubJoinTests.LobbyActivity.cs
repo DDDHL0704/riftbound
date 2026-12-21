@@ -127,7 +127,8 @@ public sealed partial class GameHubJoinTests
             var json = JsonSerializer.SerializeToElement(list, JsonSerializerOptions.Web);
             Assert.Equal(["matches", "updatedAt"], Keys(json));
             var row = json.GetProperty("matches")[0];
-            Assert.Equal(["mode", "players", "roomId", "startedAt", "turn"], Keys(row));
+            Assert.Equal(["allowSpectators", "mode", "players", "roomId", "startedAt", "turn"], Keys(row));
+            Assert.True(row.GetProperty("allowSpectators").GetBoolean());
             Assert.All(row.GetProperty("players").EnumerateArray(), p => Assert.Equal(["handle", "score"], Keys(p)));
             Assert.EndsWith("Z", row.GetProperty("startedAt").GetString());
         }

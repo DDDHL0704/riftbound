@@ -35,7 +35,7 @@ public static class DevelopmentMatchEndpoints
                 .ConfigureAwait(false);
             entries.Add(new DevelopmentMatchListItem(match.RoomId, match.Status, match.UpdatedAt, match.Players,
                 match.CanResume(normalizedPlayerId), match.ResumeErrorFor(normalizedPlayerId), canRecoverDirectly,
-                match.State?.SessionOptions?.TwoPlayerDraftVersion is not null));
+                match.State?.SessionOptions?.TwoPlayerDraftVersion is not null, match.State?.SessionOptions?.AllowSpectators ?? true));
         }
         return Results.Ok(entries);
     }
@@ -70,7 +70,7 @@ public static class DevelopmentMatchEndpoints
                         return Error(403, "NOT_A_PARTICIPANT", "只有原对局参与者可以续开。");
                     var existingPlayerSession = await existing.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
                     return Results.Ok(new ResumeDevelopmentMatchResponse(resumedRoomId, roomId, existingPlayerSession,
-                        existing.DraftPackCount.HasValue));
+                        existing.DraftPackCount.HasValue, existing.AllowSpectators));
                 }
 
                 var candidate = await store.FindUnfinishedAsync(roomId, cancellationToken).ConfigureAwait(false);
@@ -129,7 +129,7 @@ public static class DevelopmentMatchEndpoints
             await services.GetRequiredService<DevelopmentMatchCleanup>().RemoveResumedSourceAsync(source)
                 .ConfigureAwait(false);
             return Results.Ok(new ResumeDevelopmentMatchResponse(newRoomId, source.RoomId, playerSession,
-                source.State!.SessionOptions?.TwoPlayerDraftVersion is not null));
+                source.State!.SessionOptions?.TwoPlayerDraftVersion is not null, source.State.SessionOptions?.AllowSpectators ?? true));
         }
         catch (MatchSessionException exception)
         {
@@ -215,7 +215,9 @@ public sealed record RemoveDevelopmentMatchRequest(string PlayerId);
 public sealed record ResumeDevelopmentMatchRequest(string PlayerId);
 public sealed record DevelopmentMatchListItem(string RoomId, string Status, DateTimeOffset UpdatedAt,
     IReadOnlyList<DevelopmentMatchPlayer> Players, bool CanResume, string? ResumeError, bool CanRecoverDirectly,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false,
+    bool AllowSpectators = true);
 public sealed record ResumeDevelopmentMatchResponse(string RoomId, string SourceRoomId, PlayerSessionDto PlayerSession,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false,
+    bool AllowSpectators = true);
 public sealed record DevelopmentMatchError(string ErrorCode, string Message);
