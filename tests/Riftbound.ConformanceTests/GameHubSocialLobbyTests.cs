@@ -1414,6 +1414,18 @@ public sealed partial class GameHubJoinTests
         public PlayerConnections Connections => connections;
         public InMemoryMatchResultStore Ladder { get; } = new();
         public RecordingGameClient Events { get; } = new();
+        public SpectatorSubscriptions? Spectators { get; private set; }
+        public List<IReadOnlyList<string>> CountGroups { get; } = [];
+        public List<string> EndRecipients { get; } = [];
+
+        public SpectatorSubscriptions EnableSpectators()
+        {
+            var clients = new RecordingHubClients(
+                routeGroups: groups => { CountGroups.Add(groups); return Events; },
+                routeClient: id => { EndRecipients.Add(id); return Events; });
+            return Spectators = new(Sessions, connections, Identities, socialStore,
+                new LobbyHubContext(clients, new RecordingGroupManager()), NullLogger<SpectatorSubscriptions>.Instance);
+        }
         public PlayerPrivacyEndpoints PrivacyEndpoints(params RecheckFriendSpectators[] spectators)
         {
             var (_, clients, groups) = Connect("privacy-notifications");
@@ -1490,7 +1502,8 @@ public sealed partial class GameHubJoinTests
                 playerIdentityStore: Identities, playerConnections: connections,
                 matchmakingQueue: quick, rankedQueue: ranked, publicMatches: publicMatches, matchResultStore: Ladder,
                 socialLobby: Lobby, lobbyChat: chat, socialStore: socialStore, ladder: Ladder, clock: Clock, accountDeckStore: accountDecks,
-                announcements: Announcements, developmentMatchStore: developmentMatchStore, lobbyActivity: activity)
+                announcements: Announcements, developmentMatchStore: developmentMatchStore, lobbyActivity: activity,
+                spectators: Spectators)
             {
                 Clients = clients, Groups = groups, Context = new TestHubCallerContext(id, null, connectionAborted)
             };

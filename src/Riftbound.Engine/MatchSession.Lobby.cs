@@ -13,6 +13,17 @@ public sealed partial class MatchSession
 
     internal bool ReservedSeats => IsReserved(options);
 
+    public bool HasStartedGame
+    {
+        get
+        {
+            var current = Volatile.Read(ref state);
+            // A skipped game can advance a series without either player having started play.
+            return current.Status == MatchStatuses.InProgress
+                || current.SeriesState?.Games.Any(game => game.Started) == true;
+        }
+    }
+
     private static bool IsReserved(MatchSessionOptions rules) =>
         rules.PrivatePlayerIds is not null || rules.SealedPoolOverridesByPlayer is not null;
 

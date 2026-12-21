@@ -247,6 +247,13 @@ public sealed class PlayerConnections(TimeProvider? timeProvider = null)
                 .Select(c => (c.PlayerId, c.RoomId!)).ToHashSet();
     }
 
+    public bool IsLobbyConnection(string connectionId, string playerId)
+    {
+        lock (gate)
+            return connections.TryGetValue(connectionId, out var connection)
+                && connection.PlayerId == playerId && connection.RoomId is null;
+    }
+
     public bool IsConnectionInRoom(string connectionId, string roomId)
     {
         lock (gate)
