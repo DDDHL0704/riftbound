@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { motion } from "motion/react";
-import { client } from "../../net/client";
+import { client, type OutgoingInvite } from "../../net/client";
 import type { GameSummary, MatchSeries, RatingChange, SnapshotPlayer } from "../../game/types";
 import { signed, tierClass } from "../Profile";
 import { Confetti } from "../Ambient";
 import { SeriesGames } from "../Series";
+import { useSecondsLeft } from "../Social";
 
 /** The end-of-game screen: result, score (and series score), what each side did, and the way out. */
 export function ResultPanel({
@@ -16,6 +18,8 @@ export function ResultPanel({
   matchContinues,
   rating,
   reason,
+  rematchable,
+  outgoing,
   onLook,
 }: {
   winner: string;
@@ -30,6 +34,10 @@ export function ResultPanel({
   rating?: RatingChange | null;
   /** How the game was decided (endReason), when this tab saw it. */
   reason?: string | null;
+  /** The match can be played again at a new table (#1242): not against the computer, nor in a tournament. */
+  rematchable: boolean;
+  /** The invitation this player is waiting on, a rematch from this room among them. */
+  outgoing: OutgoingInvite | null;
   /** Hides this screen to look at the final board. */
   onLook: () => void;
 }) {
@@ -65,15 +73,50 @@ export function ResultPanel({
             回到比赛
           </button>
         ) : (
-          <button className="btn btn--primary" onClick={() => client.leaveRoom()}>
-            返回大厅
-          </button>
+          <>
+            <button className="btn btn--primary" onClick={() => client.leaveRoom()}>
+              返回大厅
+            </button>
+            {rematchable && <Rematch outgoing={outgoing} />}
+          </>
         )}
         <button className="btn btn--ghost" onClick={onLook}>
           看看终局
         </button>
       </div>
     </motion.div>
+  );
+}
+
+/**
+ * 再来一场 asks the opponent for another match on the same terms at a new private table (#1242); the opponent sees
+ * it as an invitation. Both asking is a yes, and either leaving this screen ends it.
+ */
+function Rematch({ outgoing }: { outgoing: OutgoingInvite | null }) {
+  const waiting = outgoing?.rematch && outgoing.rematch === client.state.roomId ? outgoing : null;
+  const left = useSecondsLeft(waiting?.deadline);
+  const [asking, setAsking] = useState(false);
+  if (waiting)
+    return (
+      <span className="result__rematch">
+        等 {waiting.to} 回应 · {left} 秒
+        <button className="btn btn--ghost btn--small" onClick={() => void client.cancelInvite()}>
+          取消
+        </button>
+      </span>
+    );
+  return (
+    <button
+      className="btn"
+      disabled={asking}
+      onClick={async () => {
+        setAsking(true);
+        await client.inviteRematch();
+        setAsking(false);
+      }}
+    >
+      再来一场
+    </button>
   );
 }
 
