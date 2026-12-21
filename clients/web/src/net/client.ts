@@ -125,6 +125,7 @@ const OUTCOME_TEXT: Record<string, string> = {
 };
 
 const NO_REQUESTS: FriendRequests = { incoming: [], outgoing: [] };
+const sameRoom = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {}, tournamentMatch: null };
 
 // The tournament each account last joined on this device, by account and server, so the lobby can find the room
@@ -172,6 +173,8 @@ export type ClientState = {
   /** Invitations to this player still waiting for an answer, oldest first. */
   invites: IncomingInvite[];
   outgoing: OutgoingInvite | null;
+  /** How many accounts watch this player's room (#1270); a count for another room is an old one. */
+  spectators: { roomId: string; count: number; revision: number } | null;
   /** Whether the signed-in account may use the admin page (AmIAdmin, #1086). */
   admin: boolean;
   /** This account's friends, kept current by Presence and the friend events. Null for a server without friends. */
@@ -343,6 +346,7 @@ export class GameClient {
       lobbyChat: [],
       invites: [],
       outgoing: null,
+      spectators: null,
       admin: false,
       friends: null,
       friendRequests: NO_REQUESTS,
@@ -548,6 +552,12 @@ export class GameClient {
       this.set({ session, roomId: m.roomId, phase: "room", queue: null, queued: false });
       save(this.ns, { server, handle: this.state.handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
     });
+    // Sent to the players on taking a seat, on reconnecting and when the number changes; zero included.
+    connection.on("SpectatorCountChanged", (m: { roomId: string; count: number; revision: number }) => {
+      const now = this.state.spectators;
+      if (now && sameRoom(now.roomId, m.roomId) && m.revision <= now.revision) return;
+      this.set({ spectators: m });
+    });
     connection.on("Snapshot", (m: ServerMessage<Snapshot>) => {
       if (m.playerId !== this.state.handle) return;
       const current = this.state.snapshot;
@@ -657,7 +667,8 @@ export class GameClient {
     });
     connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…" }));
     connection.onreconnected(async () => {
-      this.set({ connectionNote: "" });
+      // A restarted server counts revisions from zero again; the count is sent anew once the seat is back.
+      this.set({ connectionNote: "", spectators: null });
       // The search belonged to the dropped connection and ended with it. A pairing made before the drop is sent
       // again at sign-in below (#1141), so this goes first and a room found meanwhile still wins.
       if (this.state.phase === "matchmaking") {
