@@ -92,7 +92,9 @@ export function SealedScreen({ state, snapshot, prompt }: { state: ClientState; 
   }, [registeredKey]);
 
   let body;
-  if (series?.phase === "choosing_play_order") body = <PlayOrder series={series} meId={state.handle} prompt={prompt} pending={state.pending} drawn={lock === "all"} />;
+  if (series?.phase === "choosing_play_order") body = (
+      <PlayOrder series={series} meId={state.handle} prompt={prompt} pending={state.pending} drawn={lock === "all"} summaries={snapshot.gameSummaries} />
+    );
   else if (!pool) body = <p className="sealed__wait muted">{prompt?.reason ?? "等待服务器发放卡包…"}</p>;
   else if (lock === "none" && (stayOnPacks || draft.packsOpened < pool.packs.length))
     body = (

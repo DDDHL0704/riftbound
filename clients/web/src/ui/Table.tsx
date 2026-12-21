@@ -1124,8 +1124,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               me={me}
               opp={opp}
               series={series}
-              tally={state.tally}
-              turns={snapshot.turnNumber}
+              summaries={snapshot.gameSummaries ?? []}
               matchContinues={matchContinues}
               rating={snapshot.ranked && state.rating?.roomId === state.roomId ? state.rating : null}
               reason={endReason(state.eventBatches, meId, oppName)}

@@ -156,6 +156,11 @@ export type MatchSeries = {
   lockedDeck?: SealedLockedDeck | null;
 };
 
+/** What one player did in one finished game, as the server counted it (GameSummaryRules). */
+export type GamePlayerStats = { cardsPlayed: number; battlefieldsConquered: number; battlefieldsHeld: number; cardsDrawn: number };
+/** One finished game of a match: its number, how many turns it ran and each player's counts, in seat order. */
+export type GameSummary = { gameNumber: number; turnCount: number; players: Record<string, GamePlayerStats> };
+
 export type SealedLockedDeck = { legendCardNo: string; championCardNo: string; mainDeck: string[]; runeDeck: string[]; battlefields: string[] };
 
 export type Snapshot = {
@@ -196,6 +201,8 @@ export type Snapshot = {
   /** Ordered custom pack mix (unofficial); absent for a single-set room. */
   sealedPacks?: SealedPackChoice[] | null;
   sideboardCounts?: Record<string, number> | null;
+  /** Every finished game of this match so far; absent before the first one ends. */
+  gameSummaries?: GameSummary[] | null;
   openingRule?: string;
   /** Present in city rooms and constructed best-of-three rooms; deck, battlefield and sideboard are the viewer's own. */
   openingSetup?: OpeningSetup | null;
