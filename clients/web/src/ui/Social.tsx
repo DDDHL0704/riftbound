@@ -7,10 +7,28 @@ import { useChatDraft } from "./useChatDraft";
 import { useFollow } from "./useFollow";
 import { BestOfPicker, RulePicker } from "./Pickers";
 
-// Players who can be invited come first, then those searching, then those in a match, then (friends only) those away.
-const ORDER = ["LOBBY", "MATCHMAKING", "IN_MATCH", "OFFLINE"];
+// Players waiting alone at a table come first, since a game with them can start now; then those who can be invited,
+// those searching, those in a match, and (friends only) those away.
+const ORDER = ["WAITING", "LOBBY", "MATCHMAKING", "IN_MATCH", "OFFLINE"];
 const BUSY: Record<string, string> = { MATCHMAKING: "匹配中", IN_MATCH: "对局中" };
-const WHERE: Record<string, string> = { LOBBY: "在线", OFFLINE: "离线", ...BUSY };
+const WHERE: Record<string, string> = { LOBBY: "在线", WAITING: "等人", OFFLINE: "离线", ...BUSY };
+// A host waiting for an opponent is not busy: their table can be joined.
+const busy = (status: string) => status !== "LOBBY" && status !== "WAITING";
+
+/** 等人, and 加入 when the lobby lists that player's open table (`roomId`). */
+function Waiting({ roomId, free }: { roomId?: string; free: boolean }) {
+  return (
+    <span className="online__table">
+      <i className="live" aria-hidden />
+      等人
+      {roomId && (
+        <button className="btn btn--small" disabled={!free} onClick={() => void client.joinRoom(roomId)}>
+          加入
+        </button>
+      )}
+    </span>
+  );
+}
 
 /** Whole seconds until `deadline` (this browser's clock), redrawn every second while there is one. */
 function useSecondsLeft(deadline: number | undefined) {
@@ -33,11 +51,14 @@ export function SocialPanel({
   onOpen,
   talking,
   onTalk,
+  tables = {},
 }: {
   state: ClientState;
   onOpen: (handle: string) => void;
   talking: string | null;
   onTalk: (handle: string | null) => void;
+  /** Each waiting host's open table, from the lobby's room list. */
+  tables?: Record<string, string>;
 }) {
   const [tab, setTab] = useState<"online" | "friends">("online");
   if (!state.online) return null;
@@ -64,9 +85,9 @@ export function SocialPanel({
           </h2>
         )}
         {friends && tab === "friends" ? (
-          <FriendList state={state} friends={friends} talking={friend?.handle ?? null} onOpen={onOpen} onTalk={onTalk} />
+          <FriendList state={state} friends={friends} talking={friend?.handle ?? null} onOpen={onOpen} onTalk={onTalk} tables={tables} />
         ) : (
-          <OnlineList state={state} online={state.online} onOpen={onOpen} />
+          <OnlineList state={state} online={state.online} onOpen={onOpen} tables={tables} />
         )}
       </section>
       {friend ? <DirectChat key={friend.handle} state={state} friend={friend} onOpen={onOpen} onBack={() => onTalk(null)} /> : <LobbyChat state={state} onOpen={onOpen} />}
@@ -83,7 +104,7 @@ function useInvite(state: ClientState) {
   return { outgoing, left, free };
 }
 
-function OnlineList({ state, online, onOpen }: { state: ClientState; online: OnlinePlayer[]; onOpen: (handle: string) => void }) {
+function OnlineList({ state, online, onOpen, tables }: { state: ClientState; online: OnlinePlayer[]; onOpen: (handle: string) => void; tables: Record<string, string> }) {
   const [inviting, setInviting] = useState<string | null>(null);
   const { outgoing, left, free } = useInvite(state);
   useEffect(() => {
@@ -95,7 +116,7 @@ function OnlineList({ state, online, onOpen }: { state: ClientState; online: Onl
   return others.length ? (
         <ul className="online__list">
           {others.map((p) => (
-            <li key={p.handle} className={p.status === "LOBBY" ? undefined : "is-busy"}>
+            <li key={p.handle} className={busy(p.status) ? "is-busy" : undefined}>
               <button className="online__who" onClick={() => onOpen(p.handle)}>
                 <Avatar cardNo={p.avatarCardNo} name={p.handle} size={28} />
                 <span className="online__name">{p.handle}</span>
@@ -108,6 +129,8 @@ function OnlineList({ state, online, onOpen }: { state: ClientState; online: Onl
                     收回
                   </button>
                 </span>
+              ) : p.status === "WAITING" ? (
+                <Waiting roomId={tables[p.handle]} free={free} />
               ) : p.status === "LOBBY" ? (
                 <button
                   className="btn btn--small"
@@ -139,13 +162,16 @@ function FriendList({
   talking,
   onOpen,
   onTalk,
+  tables,
 }: {
   state: ClientState;
   friends: Friend[];
   talking: string | null;
   onOpen: (handle: string) => void;
   onTalk: (handle: string) => void;
+  tables: Record<string, string>;
 }) {
+  const free = state.phase === "lobby";
   const { incoming, outgoing } = state.friendRequests;
   const sorted = [...friends].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.handle.localeCompare(b.handle));
   if (!incoming.length && !sorted.length && !outgoing.length) return <p className="online__alone">还没有好友。点玩家的名字打开资料，就能加好友。</p>;
@@ -169,7 +195,7 @@ function FriendList({
         </li>
       ))}
       {sorted.map((f) => (
-        <li key={f.handle} className={`${f.status === "LOBBY" ? "" : "is-busy"} ${f.handle === talking ? "is-on" : ""}`}>
+        <li key={f.handle} className={`${busy(f.status) ? "is-busy" : ""} ${f.handle === talking ? "is-on" : ""}`}>
           <button className="online__who" aria-label={`和 ${f.handle} 私聊`} onClick={() => onTalk(f.handle)}>
             <Avatar cardNo={f.avatarCardNo} name={f.handle} size={28} />
             <span className="online__name">{f.handle}</span>
@@ -179,6 +205,8 @@ function FriendList({
             <b className="friend__unread" aria-label={`${f.unread} 条未读`}>
               {f.unread}
             </b>
+          ) : f.status === "WAITING" ? (
+            <Waiting roomId={tables[f.handle]} free={free} />
           ) : (
             <span className="online__busy">{WHERE[f.status] ?? ""}</span>
           )}
