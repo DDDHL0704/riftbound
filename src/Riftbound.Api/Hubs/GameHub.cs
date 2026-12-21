@@ -2110,8 +2110,11 @@ public sealed partial class GameHub(
             || session.Mode == MatchModes.Tournament
             || result.State.SessionOptions?.ConstructedBestOf == 3
             || command is SubmitDeckCommand && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed);
-        var receiptEvents = !suppressDuplicateViews
-            ? result.Events
+        // Counts, kinds and indices must describe this caller's batch, including when
+        // their pass resolves an ability with a private explanation for the other seat.
+        var receiptEvents = !suppressDuplicateViews && result.EventMessages
+            .FirstOrDefault(message => message.PlayerId == normalizedPlayerId)?.Payload is IReadOnlyList<GameEvent> visible
+            ? visible
             : Array.Empty<GameEvent>();
         MatchResultRecord? rankedResult = null;
         if (matchResultStore is not null)

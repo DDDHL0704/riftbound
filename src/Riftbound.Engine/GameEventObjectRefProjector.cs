@@ -59,7 +59,21 @@ public static class GameEventObjectRefProjector
         foreach (var item in events)
             view.RecordPublicRuneRecycle(item);
         view.RecordHiddenTimingAliases();
-        return events.Select(view.Project).ToArray();
+
+        var projected = new List<GameEvent>(events.Count);
+        string? resolvingController = null;
+        foreach (var item in events)
+        {
+            // The stack completion precedes its effects. Its controller checked their hand,
+            // even if the source changed hands or the returned unit belongs to the opponent.
+            if (item.Kind == "STACK_ITEM_RESOLVED")
+                resolvingController = ReadText(item.Payload.GetValueOrDefault("controllerId"));
+            if (item.Kind == "ABILITY_NO_EFFECT" && ReadText(item.Payload.GetValueOrDefault("reason")) == "NO_ELIGIBLE_HAND_UNIT"
+                && (viewerPlayerId is null || viewerPlayerId != resolvingController))
+                continue;
+            projected.Add(view.Project(item));
+        }
+        return projected;
     }
 
     private sealed class EventView(MatchState state, string viewer)
