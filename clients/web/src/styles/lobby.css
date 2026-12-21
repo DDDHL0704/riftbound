@@ -85,48 +85,68 @@
   color: var(--text);
 }
 
-/* ---------- the ways to play: one row of short tabs, each with a sliver of its art and how busy it is ---------- */
+/* ---------- the ways to play: one row of equal tiles, each filled with its art and showing how busy it is ---------- */
 
 .modebar {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  /* Room for the focus ring, which the scrolling row would otherwise cut off. */
-  margin: -4px;
-  padding: 4px;
-}
-.modebar::-webkit-scrollbar {
-  display: none;
+  container-type: inline-size;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 .modebar__item {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  height: 44px;
-  padding: 0 16px 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  position: relative;
+  /* Its own stacking context, so the art, its shade and the words layer inside the tile only. */
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 3px;
+  /* Taller as the row widens, so the zoomed art keeps the face in view. */
+  height: clamp(86px, 10cqi, 120px);
+  padding: 10px 14px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
   background: rgba(30, 24, 48, 0.72);
-  color: var(--muted);
+  color: rgba(241, 235, 223, 0.86);
   font: inherit;
-  font-size: 15px;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
   white-space: nowrap;
   cursor: pointer;
   transition:
     color 0.2s,
     border-color 0.2s,
-    background-color 0.2s;
+    box-shadow 0.2s;
+}
+/* Dark at the bottom, where the name sits, so it reads over any art. */
+.modebar__item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(14, 10, 24, 0) 20%, rgba(14, 10, 24, 0.82));
+}
+.modebar__item > span {
+  position: relative;
+  z-index: 2;
+  max-width: 100%;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
 }
 .modebar__item:hover:not(:disabled) {
   color: var(--text);
-  border-color: var(--line-strong);
+  border-color: rgba(237, 230, 214, 0.4);
 }
 .modebar__item[aria-selected="true"] {
   color: var(--text);
-  border-color: rgba(255, 210, 122, 0.65);
-  background: linear-gradient(180deg, rgba(240, 181, 74, 0.2), rgba(240, 181, 74, 0.07));
+  border-color: rgba(255, 210, 122, 0.8);
+  box-shadow:
+    0 0 0 1px rgba(255, 210, 122, 0.35),
+    0 8px 24px rgba(240, 181, 74, 0.18);
 }
 .modebar__item:disabled {
   cursor: not-allowed;
@@ -137,12 +157,24 @@
   outline-offset: 2px;
 }
 .modebar__art {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  object-position: var(--origin, 55% 18%);
-  filter: saturate(0.6) brightness(0.75);
+  object-position: var(--tile, 55% 20%);
+  /* Zoomed in on the face, past the print's frame and corner icons. */
+  transform: scale(1.6);
+  transform-origin: var(--tile, 55% 20%);
+  filter: saturate(0.55) brightness(0.6);
+  transition:
+    filter 0.3s,
+    transform 0.4s ease-out;
+}
+.modebar__item:hover:not(:disabled) .modebar__art {
+  filter: saturate(0.8) brightness(0.8);
+  transform: scale(1.68);
 }
 .modebar__item[aria-selected="true"] .modebar__art {
   filter: none;
@@ -152,6 +184,8 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
   color: #8fe3b0;
 }
 .modebar__live::before {
@@ -399,6 +433,19 @@
 @media (max-width: 760px) {
   .gate--lobby {
     padding: 24px 14px 48px;
+  }
+  /* Six tiles in two rows of three, so every way to play shows without scrolling sideways. */
+  .modebar {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .modebar__item {
+    height: clamp(68px, 20cqi, 88px);
+    padding: 8px 10px 9px;
+    border-radius: 12px;
+    font-size: 16px;
+    letter-spacing: 0.03em;
   }
   .seg {
     display: flex;

@@ -44,17 +44,18 @@ const SECOND_PLAYER_RULE = "后手补偿：第一个回合召出 3 张符文，�
 type Mode = "ranked" | "quick" | "friend" | "practice" | "sealed" | "tournament";
 
 /**
- * Each way to play is a card showing a full-art legend print, zoomed in on the illustration; `origin` is the
- * zoom point, chosen per print so its frame and corner icons fall out of view.
+ * Each way to play is a tile filled with a full-art legend print. `tile` is the point the tile zooms in on, chosen
+ * per print so the face shows and the frame and corner icons fall out of view; `origin` places the same art in the
+ * open tray.
  */
 // Most played first: sealed rooms between friends, then the other rooms, practice, and the queues.
-const MODES: { id: Mode; name: string; art: string; origin: string }[] = [
-  { id: "sealed", name: "现开赛", art: "UNL-237/219", origin: "58% 18%" },
-  { id: "friend", name: "好友对战", art: "SFD·224/221", origin: "36% 16%" },
-  { id: "practice", name: "人机练习", art: "UNL-231/219", origin: "55% 18%" },
-  { id: "quick", name: "快速匹配", art: "UNL-226/219", origin: "55% 18%" },
-  { id: "ranked", name: "排位赛", art: "UNL-229/219", origin: "55% 18%" },
-  { id: "tournament", name: "小比赛", art: "UNL-234/219", origin: "55% 18%" },
+const MODES: { id: Mode; name: string; art: string; origin: string; tile: string }[] = [
+  { id: "sealed", name: "现开赛", art: "UNL-237/219", origin: "58% 18%", tile: "60% 17%" },
+  { id: "friend", name: "好友对战", art: "SFD·224/221", origin: "36% 16%", tile: "40% 17%" },
+  { id: "practice", name: "人机练习", art: "UNL-231/219", origin: "55% 18%", tile: "80% 14%" },
+  { id: "quick", name: "快速匹配", art: "UNL-226/219", origin: "55% 18%", tile: "80% 17%" },
+  { id: "ranked", name: "排位赛", art: "UNL-229/219", origin: "55% 18%", tile: "55% 25%" },
+  { id: "tournament", name: "小比赛", art: "UNL-234/219", origin: "55% 18%", tile: "53% 42%" },
 ];
 
 const MODE_KEY = "riftbound.web.lobbyMode";
@@ -408,7 +409,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 aria-selected={mode === m.id}
                 aria-controls={`tray-${m.id}`}
                 className="modebar__item"
-                style={vars({ "--origin": m.origin })}
+                style={vars({ "--tile": m.tile })}
                 disabled={matching && m.id !== queue}
                 onClick={() => pickMode(m.id)}
               >
