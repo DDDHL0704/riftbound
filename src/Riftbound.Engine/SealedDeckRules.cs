@@ -46,6 +46,12 @@ public static class SealedDeckRules
 
 public static partial class OfficialDeckValidator
 {
+    private static bool RequiresSealedLegend(OfficialCard card) =>
+        card.CardCategoryNameList.Any(category => category.StartsWith("专属", StringComparison.Ordinal) && category != "专属法术");
+
+    internal static bool CanUseInSealedMainDeckWithoutLegend(OfficialCard card) =>
+        !OfficialRuleDomainBehaviorCatalog.IsTokenCard(card) && HasMainDeckCategories(card) && !RequiresSealedLegend(card);
+
     private static OfficialDeckValidationResult ValidateSealed(
         OfficialDecklist submitted,
         OfficialCardCatalog catalog,
@@ -82,7 +88,7 @@ public static partial class OfficialDeckValidator
         foreach (var cardNo in deck.MainDeck.Distinct(StringComparer.Ordinal))
         {
             if (cardsByNo.TryGetValue(cardNo, out var card)
-                && card.CardCategoryNameList.Any(category => category.StartsWith("专属", StringComparison.Ordinal) && category != "专属法术")
+                && RequiresSealedLegend(card)
                 && (legend is null || !string.Equals(card.Hero, legend.Hero, StringComparison.Ordinal)))
                 errors.Add($"专属牌{DeckCardLabel(card)}与所选传奇英雄标签不匹配（非专属法术仍遵守核心 103.3.d.2）。");
         }
