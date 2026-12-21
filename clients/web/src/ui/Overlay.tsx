@@ -10,7 +10,7 @@ import { cue } from "../game/sound";
 import { rewoundTo } from "./Rewind";
 import { chainTargets } from "../game/chainTargets";
 import { Coach, useFirstTip } from "./Guide";
-import { setAutoPass, useAutoPassPreference } from "./table/hooks";
+import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
 
 const TEMPO: { action: string; label: string }[] = [
   { action: "PASS_PRIORITY", label: "让过" },
@@ -34,18 +34,18 @@ type DockProps = {
 };
 
 /**
- * 手动让过 turns auto-pass off from the table (the same switch as 自动让过 in the settings): every priority and
- * focus window then waits for the player's own pass, even with nothing to respond with. It stays in the dock while
- * the opponent acts, so it can be set before the next window opens.
+ * 手动让过 (#1237): for the rest of the match every window waits for the player's own pass, even with nothing to
+ * respond with; the server then also opens a battle's response window it would otherwise skip, and the page stops
+ * passing on its own. It stays in the dock while the opponent acts, so it can be set before the next window opens.
  */
-function ManualPass() {
-  const autoPass = useAutoPassPreference();
+function ManualPass({ prompt }: { prompt: Prompt | null }) {
+  const on = useStopAtEveryWindow(prompt);
   return (
     <button
-      className={`dock__manual${autoPass ? "" : " is-on"}`}
-      aria-pressed={!autoPass}
-      title="开启后，每个响应窗口都停下，等你自己让过"
-      onClick={() => setAutoPass(!autoPass)}
+      className={`dock__manual${on ? " is-on" : ""}`}
+      aria-pressed={on}
+      title="开启后，本场每个响应窗口都停下，等你自己让过"
+      onClick={() => void setStopAtEveryWindow(!on)}
     >
       手动让过
     </button>
@@ -61,14 +61,14 @@ export function Dock({ prompt, pending, endTurn, respond, waiting }: DockProps) 
   if (waiting !== undefined)
     return (
       <div className="dock" onClick={(e) => e.stopPropagation()}>
-        <ManualPass />
+        <ManualPass prompt={prompt} />
         <p className="dock__wait">{waiting.startsWith("等待") ? waiting : "等待对手"}</p>
       </div>
     );
   return (
     <div className={`dock${respond ? " dock--respond" : ""}`} onClick={(e) => e.stopPropagation()}>
       {tip && <Coach text={`可以打出发光的牌或技能来应对，不应对就按「${tempo.at(-1)?.label ?? "让过"}」。`} onClose={dismissTip} />}
-      <ManualPass />
+      <ManualPass prompt={prompt} />
       {runes.length >= 2 && (
         <button
           className="btn dock__runes"

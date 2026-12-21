@@ -34,21 +34,19 @@ export function RoomWall({
   rooms,
   canJoin,
   onJoin,
-  onCreate,
-  canCreate,
   failed,
   onRetry,
+  lead,
 }: {
   rooms: HallRoom[];
   /** The player can take a seat now (a deck is ready, no search runs). */
   canJoin: boolean;
   onJoin: (id: string) => void;
-  onCreate: () => void;
-  /** The tray's own create button is enabled; the empty wall's button follows it. */
-  canCreate: boolean;
   /** The last read of the public rooms failed: the wall says so instead of claiming nobody opened one. */
   failed: boolean;
   onRetry: () => void;
+  /** Joining is the lobby's main action now (someone waits and nothing calls the player back to a table). */
+  lead: boolean;
 }) {
   useMinute();
   const [show, setShow] = useState<"all" | "open">("all");
@@ -111,25 +109,19 @@ export function RoomWall({
         <ul className="wall__grid">
           {shown.map((r) => (
             <li key={r.id}>
-              <RoomCard room={r} canJoin={canJoin} onJoin={onJoin} />
+              <RoomCard room={r} canJoin={canJoin} onJoin={onJoin} lead={lead} />
             </li>
           ))}
         </ul>
-      ) : failed ? null : (
-        <div className="wall__empty">
-          <span>{rooms.length ? "没有符合条件的房间" : "还没有人开房间"}</span>
-          {!rooms.length && (
-            <button className="btn" disabled={!canCreate} onClick={onCreate}>
-              开一个
-            </button>
-          )}
-        </div>
+      ) : (
+        // The lobby leaves an empty wall out; this is what the filters left.
+        rooms.length > 0 && <div className="wall__empty">没有符合条件的房间</div>
       )}
     </div>
   );
 }
 
-function RoomCard({ room, canJoin, onJoin }: { room: HallRoom; canJoin: boolean; onJoin: (id: string) => void }) {
+function RoomCard({ room, canJoin, onJoin, lead }: { room: HallRoom; canJoin: boolean; onJoin: (id: string) => void; lead: boolean }) {
   const playing = room.state === "playing";
   const seated = room.guest ? 2 : 1;
   return (
@@ -170,12 +162,39 @@ function RoomCard({ room, canJoin, onJoin }: { room: HallRoom; canJoin: boolean;
           <span className="muted">{waited(room.openedAt)}</span>
         )}
         {room.state === "open" && (
-          <button className="btn btn--small btn--primary" disabled={!canJoin} onClick={() => onJoin(room.id)}>
+          <button className={`btn btn--small${lead ? " btn--primary" : ""}`} disabled={!canJoin} onClick={() => onJoin(room.id)}>
             加入
           </button>
         )}
       </footer>
     </article>
+  );
+}
+
+const MODE_NAME: Record<string, string> = { sealed: "现开", friend: "好友房" };
+
+/** A room someone waits in under another way to play, as one line above the open one's options. */
+export function WaitingRow({ room, lead, onJoin }: { room: HallRoom; lead: boolean; onJoin: (id: string) => void }) {
+  useMinute();
+  return (
+    <div className="waitrow">
+      <Avatar cardNo={room.host.avatarCardNo} name={room.host.handle} size={36} />
+      <strong>{room.host.handle}</strong>
+      <span className="rcard__terms">
+        <span>{MODE_NAME[room.mode] ?? room.mode}</span>
+        {(room.packs ?? []).map((p) => (
+          <span key={p.name} className="rcard__pack">
+            {p.name} <b>{p.count}</b>
+          </span>
+        ))}
+        {room.bestOf != null && <span>{bestOfText(room.bestOf)}</span>}
+        {room.opening && <span>{room.opening}</span>}
+      </span>
+      <span className="muted small">{waited(room.openedAt)}</span>
+      <button className={`btn${lead ? " btn--primary" : ""} waitrow__go`} onClick={() => onJoin(room.id)}>
+        加入
+      </button>
+    </div>
   );
 }
 
@@ -210,7 +229,7 @@ export function QueuePulse({ mode, pulse, games }: { mode: "ranked" | "quick"; p
         <ul className="wall__grid">
           {games.map((g) => (
             <li key={g.id}>
-              <RoomCard room={g} canJoin={false} onJoin={() => undefined} />
+              <RoomCard room={g} canJoin={false} onJoin={() => undefined} lead={false} />
             </li>
           ))}
         </ul>
