@@ -556,6 +556,27 @@ export type PlayerMatch = {
   /** Best-of-three games won, this player's first (#1240); both or neither, and 0 is a real count. */
   myGameWins?: number;
   opponentGameWins?: number;
+  /** Only in the player's own paged history (#1268): whether a replay can be read; never for someone else's. */
+  replayAvailable?: boolean;
+};
+/** A finished match's replay (#1268): who sat where (displayName is the handle), this player's seat, and the games. */
+export type ReplayDirectory = {
+  roomId: string;
+  replayId: string;
+  mode: string;
+  format: string;
+  bestOf: number;
+  players: { seat: string; playerId: string; displayName: string }[];
+  selfSeat: string;
+  games: { gameNumber: number; frameCount: number; startKind: "opening" | "resumed" | "skipped" | "unavailable"; winnerSeat: string | null }[];
+};
+/** One step of a replay as this player saw it (#1244's viewing frame); no board between the games of a series. */
+export type ReplayFrame = {
+  gameNumber: number;
+  phase: "playing" | "gameEnded" | "matchEnded" | "betweenGames";
+  wins: Record<string, number> | null;
+  snapshot: Snapshot | null;
+  events: GameEvent[];
 };
 export type PlayerLegend = { legendCardNo: string; matches: number; wins: number; winRate: number };
 /** The hub's Rating message: this player's change from the ranked game that just ended. */
