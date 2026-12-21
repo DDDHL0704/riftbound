@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { client } from "../net/client";
+import { useDisplayName } from "./Name";
 import { enabledCandidate } from "../game/actions";
 import { cardInfo, cardName, useCards } from "../game/cards";
 import { seriesScore } from "../game/sealed";
@@ -125,6 +126,7 @@ export function PlayOrder({
   summaries?: GameSummary[] | null;
 }) {
   const chooser = series.playOrderChooserPlayerId;
+  const chooserName = useDisplayName(chooser);
   const canChoose = Boolean(enabledCandidate(prompt, "CHOOSE_PLAY_ORDER"));
   const first = series.gameNumber === 1;
   return (
@@ -143,7 +145,7 @@ export function PlayOrder({
           </div>
         </>
       ) : (
-        <p className="muted">{chooser && chooser !== meId ? `${first ? "" : drawn ? "上一局打平。" : `第 ${series.gameNumber - 1} 局你获胜。`}等待 ${chooser} 决定先后手…` : (prompt?.reason ?? "等待服务器…")}</p>
+        <p className="muted">{chooser && chooser !== meId ? `${first ? "" : drawn ? "上一局打平。" : `第 ${series.gameNumber - 1} 局你获胜。`}等待 ${chooserName} 决定先后手…` : (prompt?.reason ?? "等待服务器…")}</p>
       )}
       {!first && summaries && <SeriesGames summaries={summaries} meId={meId} perGame />}
     </section>

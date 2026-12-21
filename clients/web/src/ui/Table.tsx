@@ -26,6 +26,7 @@ import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
 import { LastPlayed, Stage } from "./Stage";
 import { Danmaku } from "./Danmaku";
+import { useDisplayName } from "./Name";
 import { Rail } from "./Rail";
 import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
 import { RankedWarning } from "./table/Clock";
@@ -867,7 +868,10 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const firstPlayerId = snapshot.timing.turnPlayerId || snapshot.activePlayerId;
   // In practice the opponent's name is the bot's generated handle; it reads as 电脑, as in the record.
   const practice = usePractice();
-  const oppName = practice?.roomId === state.roomId ? "电脑" : opp?.name || "对手";
+  const vsComputer = practice?.roomId === state.roomId;
+  // The opponent's nickname, looked up as anywhere else; the computer has no account and keeps its own name.
+  const oppNick = useDisplayName(vsComputer ? null : opp?.id);
+  const oppName = vsComputer ? "电脑" : oppNick || "对手";
   const firstTurnText = firstPlayerId ? (firstPlayerId === meId ? "你先手" : `${oppName}先手`) : undefined;
   // A new game opens with its battlefields and first player before the mulligan, once per game in this browser.
   // It waits for the battlefields: the first mulligan snapshot may arrive before the table is laid out.
