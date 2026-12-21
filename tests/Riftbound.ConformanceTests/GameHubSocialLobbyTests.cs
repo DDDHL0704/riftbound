@@ -14,6 +14,42 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class GameHubJoinTests
 {
     [Fact]
+    public async Task SocialLobbyListsShowCurrentNamesWithoutChangingHandlesOrPublicVisibility()
+    {
+        var fixture = new SocialLobbyFixture();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var (carol, _) = await fixture.Register("carol");
+        Assert.True((await alice.RequestFriend("bob")).Accepted);
+        Assert.True((await bob.RespondFriend("alice", true)).Accepted);
+        Assert.True((await alice.RequestFriend("carol")).Accepted);
+        Assert.True((await carol.RespondFriend("alice", true)).Accepted);
+
+        var hash = PlayerKeyHasher.Hash(SocialLobbyFixture.Key);
+        Assert.Equal(PlayerIdentityStatus.Verified, await fixture.Identities.SetDisplayNameAsync("bob", hash, "小雨", default));
+        var online = await alice.ListOnlinePlayers();
+        Assert.Equal("小雨", Assert.Single(online.Players, row => row.Handle == "bob").DisplayName);
+        Assert.Equal("alice", Assert.Single(online.Players, row => row.Handle == "alice").DisplayName);
+        var friends = await alice.ListFriends();
+        Assert.Equal("小雨", Assert.Single(friends.Friends, row => row.Handle == "bob").DisplayName);
+        Assert.Equal("carol", Assert.Single(friends.Friends, row => row.Handle == "carol").DisplayName);
+        var (json, binary) = GameHubMessagePackTests.Protocols();
+        foreach (var protocol in new[] { json, binary })
+        {
+            var players = GameHubMessagePackTests.ReadCompletion(protocol, online).GetProperty("players");
+            var contacts = GameHubMessagePackTests.ReadCompletion(protocol, friends).GetProperty("friends");
+            Assert.Equal("小雨", players[1].GetProperty("displayName").GetString());
+            Assert.Equal("小雨", contacts[0].GetProperty("displayName").GetString());
+        }
+
+        Assert.Equal(PlayerIdentityStatus.Verified, await fixture.Identities.SetDisplayNameAsync("bob", hash, "晴天", default));
+        Assert.Equal("晴天", Assert.Single((await alice.ListOnlinePlayers()).Players, row => row.Handle == "bob").DisplayName);
+        await fixture.PrivacyEndpoints().PutAsync("bob", new(ShowInOnlineList: false), Request(SocialLobbyFixture.Key), default);
+        Assert.DoesNotContain((await alice.ListOnlinePlayers()).Players, row => row.Handle == "bob");
+        Assert.Equal("晴天", Assert.Single((await alice.ListFriends()).Friends, row => row.Handle == "bob").DisplayName);
+    }
+
+    [Fact]
     public async Task SocialLobbyRejectsAnonymousAndPracticeConnections()
     {
         var fixture = new SocialLobbyFixture();
@@ -134,7 +170,7 @@ public sealed partial class GameHubJoinTests
         await bob.JoinRoom("RB-LOBBY", "bob");
         Assert.Equal(new LobbySummaryDto(2, 1), await HomeEndpoints.GetSummaryAsync(fixture.Lobby, fixture.Sessions, default));
         var player = (await bob.ListOnlinePlayers()).Players[0];
-        Assert.Equal(new OnlinePlayerDto("alice", "IN_MATCH", "OGN-001", "白银", 1000), player);
+        Assert.Equal(new OnlinePlayerDto("alice", "IN_MATCH", "OGN-001", "白银", 1000, "alice"), player);
         await secondTab.LeaveRoom();
         await secondTab.OnDisconnectedAsync(null);
 
@@ -1344,7 +1380,7 @@ public sealed partial class GameHubJoinTests
     private sealed class SocialLobbyFixture
     {
         public const string Key = "registered-test-key-1234";
-        private readonly InMemoryPlayerIdentityStore identityStore = new();
+        public InMemoryPlayerIdentityStore Identities { get; } = new();
         private readonly PlayerIdentityService identity;
         private readonly IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { ["Riftbound:Admin:Handles:0"] = "admin" }).Build();
@@ -1391,7 +1427,7 @@ public sealed partial class GameHubJoinTests
             else
                 Sessions = new(new CoreRuleEngine(), journal ?? NoopMatchJournal.Instance, NoopMatchRecoveryStore.Instance,
                     NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: roomClock);
-            identity = new(identityStore);
+            identity = new(Identities);
             Lobby = new(Clock);
             chat = new(Clock);
             quick = new(Sessions, () => "RB-QUICK", canCreateSession);
@@ -1437,7 +1473,7 @@ public sealed partial class GameHubJoinTests
                 return Events;
             }, forwardMatchmaking);
             var hub = new GameHub(Sessions, configuration: configuration, playerIdentity: identity,
-                playerIdentityStore: identityStore, playerConnections: connections,
+                playerIdentityStore: Identities, playerConnections: connections,
                 matchmakingQueue: quick, rankedQueue: ranked, publicMatches: publicMatches, matchResultStore: Ladder,
                 socialLobby: Lobby, lobbyChat: chat, socialStore: socialStore, ladder: Ladder, clock: Clock, accountDeckStore: accountDecks,
                 announcements: Announcements, developmentMatchStore: developmentMatchStore)

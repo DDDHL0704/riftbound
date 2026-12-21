@@ -20,7 +20,8 @@ public sealed partial class GameHubJoinTests
         Assert.True(run.Live.RewindAllowed);
 
         var results = new InMemoryMatchResultStore();
-        var publisher = PlazaHub(new(), new(), results, "practice-publisher");
+        var identities = new InMemoryPlayerIdentityStore();
+        var publisher = PlazaHub(identities, new(), results, "practice-publisher");
         await Register(publisher, "alice");
         var deck = await SaveLegalDeck(publisher);
         Assert.True((await publisher.PublishDeck("practice-deck", deck.Id, "Practice deck", null)).Accepted);
@@ -46,7 +47,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal((roomId, expectedMode, opponent), (recent.RoomId, recent.Mode, recent.Opponent));
         Assert.Null(recent.RatingDelta);
         Assert.Empty(clients.GroupClient.Ratings);
-        Assert.Empty((await PlayerProfileEndpoints.GetLadderAsync(null, "alice", results, TimeProvider.System, default)).Entries);
+        Assert.Empty((await PlayerProfileEndpoints.GetLadderAsync(null, "alice", results, TimeProvider.System,
+            identities, default)).Entries);
         Assert.Equal(0, Assert.Single((await PlazaPage(results, "new")).Items).Matches);
     }
 }
