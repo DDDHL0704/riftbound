@@ -396,6 +396,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var projected = new List<GameEvent>(events.Count);
         var cursor = 0;
+        var covered = 0;
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             var first = reader.GetInt64(0);
@@ -415,6 +416,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                     return [];
                 }
                 projected.AddRange(GameEventObjectRefProjector.ProjectEvents(batch, state));
+                covered += batch.Count;
             }
             catch (JsonException)
             {
@@ -422,7 +424,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                 return [];
             }
         }
-        if (projected.Count == events.Count) return projected;
+        // Check coverage before projection. Private explanations have no spectator event.
+        if (covered == events.Count) return projected;
         errors.Add("spectator event history is missing command checkpoints");
         return [];
     }
