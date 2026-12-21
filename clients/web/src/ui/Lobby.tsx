@@ -4,7 +4,7 @@ import { client, isQuickRoom, readableError, type ClientState } from "../net/cli
 import { cardInfo, useCards } from "../game/cards";
 import { DeckPreview } from "./DeckPreview";
 import type { PreconstructedDeck, PublicMatch, SealedPackChoice, SealedSet, Snapshot, Prompt, UnfinishedMatch } from "../game/types";
-import { MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, readPoolInfo } from "../game/sealed";
+import { MIX_MAX_PACKS, MIX_MIN_PACKS, OFFICIAL_PACKS, readPoolInfo, readSealedSetup, rememberSealedSetup, type SealedSetup } from "../game/sealed";
 import { deckProblems, newDeckFrom, type CustomDeck } from "../game/decks";
 import { DeckBuilder } from "./DeckBuilder";
 import { RoomCode } from "./RoomCode";
@@ -29,7 +29,7 @@ import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile, TournamentSummary
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel } from "./Social";
 import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
-import { hallRooms, matchRooms, modeLine, pulseOf, useLobbyFeed } from "./lobby/hall";
+import { bestOfText, hallRooms, matchRooms, modeLine, pulseOf, useLobbyFeed } from "./lobby/hall";
 import { QueuePulse, RoomWall } from "./lobby/RoomWall";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
@@ -73,6 +73,10 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [mixing, setMixing] = useState(false);
   const [mix, setMix] = useState<Record<string, number>>({});
   const [packCount, setPackCount] = useState(OFFICIAL_PACKS);
+  // The last sealed room this account opened here: the tray shows it as one line and opens the same again in one
+  // click; 修改 brings back the full form, filled in with it.
+  const [last, setLast] = useState<SealedSetup | null>(null);
+  const [tweaking, setTweaking] = useState(false);
   // Bumped when the header and the ladder should be read again: the player changed their picture, a game ended
   // somewhere, or the lobby came back into view.
   const [version, setVersion] = useState(0);
@@ -144,6 +148,17 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     void client.listSealedSets().then((list) => {
       if (!alive) return;
       setSets(list);
+      const saved = readSealedSetup(state.server, state.handle, list);
+      setLast(saved);
+      if (saved) {
+        setMixing(saved.mixed);
+        setBestOf(saved.bestOf);
+        if (saved.mixed) setMix(Object.fromEntries(list.map((s) => [s.setCode, saved.packs.find((p) => p.setCode === s.setCode)?.count ?? 0])));
+        else {
+          setSealedSet(saved.packs[0].setCode);
+          setPackCount(saved.packs[0].count);
+        }
+      }
       setSealedSet((current) => current || list[0]?.setCode || "");
       // Start the mix as an even split of the first two sets, which adds up to the official six.
       setMix((current) => (Object.keys(current).length ? current : Object.fromEntries(list.map((s, i) => [s.setCode, i < 2 ? (list.length > 1 ? 3 : 6) : 0]))));
@@ -151,7 +166,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     return () => {
       alive = false;
     };
-  }, [state.server]);
+  }, [state.server, state.handle]);
 
   const matching = state.phase === "matchmaking";
   const queue: Mode = state.queue === "ranked" ? "ranked" : "quick";
@@ -175,7 +190,14 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const hall = [...hallRooms(rooms, state.online, sets), ...matchRooms(feed.matches, state.online)];
   const pulse = pulseOf(state.online, hall, feed.stats);
   const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf);
-  const createSealed = () => void (mixing ? client.createSealedRoom(null, bestOf, packs) : client.createSealedRoom(singlePacks ? null : sealedSet, bestOf, singlePacks));
+  // Only a room the server actually opened becomes the one to repeat.
+  const createSealed = () => {
+    const setup: SealedSetup = { mixed: mixing, packs: mixing ? packs : [{ setCode: sealedSet, count: packCount }], bestOf };
+    void (mixing ? client.createSealedRoom(null, bestOf, packs) : client.createSealedRoom(singlePacks ? null : sealedSet, bestOf, singlePacks)).then(
+      (id) => id && rememberSealedSetup(state.server, state.handle, setup),
+    );
+  };
+  const repeating = Boolean(last) && !tweaking;
   // A mix outside 6–12 packs (or no set yet) cannot open a room from either button.
   const sealedReady = mixing ? mixOk : Boolean(sealedSet);
   const roomWall = (m: "friend" | "sealed", onCreate: () => void, canJoin: boolean, canCreate: boolean) => (
@@ -345,54 +367,72 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} />
           {sets.length > 0 && (
             <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
-              <Seg
-                label="卡包"
-                value={mixing ? "mix" : "one"}
-                options={[
-                  ["one", "单一系列"],
-                  ["mix", "自由组合"],
-                ]}
-                onChange={(v) => setMixing(v === "mix")}
-              />
-              {mixing ? (
-                <div className="tray__mix" aria-label="卡包组合">
-                  {sets.map((s) => (
-                    <span key={s.setCode} className={`mix${(mix[s.setCode] ?? 0) > 0 ? " mix--on" : ""}`}>
-                      <span>{s.name}</span>
-                      <button className="mix__step" aria-label={`${s.name}少一包`} disabled={(mix[s.setCode] ?? 0) === 0} onClick={() => bump(s.setCode, -1)}>
-                        −
-                      </button>
-                      <b>{mix[s.setCode] ?? 0}</b>
-                      <button className="mix__step" aria-label={`${s.name}多一包`} disabled={mixTotal >= MIX_MAX_PACKS} onClick={() => bump(s.setCode, 1)}>
-                        ＋
-                      </button>
-                    </span>
-                  ))}
-                  <span className={`small${mixOk ? " muted" : " mix__bad"}`}>
-                    共 {mixTotal} 包{mixOk ? "" : `，需 ${MIX_MIN_PACKS}–${MIX_MAX_PACKS} 包`}
+              {repeating && last ? (
+                <>
+                  <span className="rcard__terms tray__last">
+                    {last.packs.map((p) => (
+                      <span key={p.setCode} className="rcard__pack">
+                        {sets.find((s) => s.setCode === p.setCode)?.name ?? p.setCode} <b>{p.count}</b>
+                      </span>
+                    ))}
+                    <span>{bestOfText(last.bestOf)}</span>
                   </span>
-                </div>
+                  <button className="btn btn--ghost btn--small" onClick={() => setTweaking(true)}>
+                    修改
+                  </button>
+                </>
               ) : (
                 <>
-                  <Seg label="系列" value={sealedSet} options={sets.map((s) => [s.setCode, s.name] as const)} onChange={setSealedSet} />
-                  <span className="mix mix--on mix--count" aria-label="包数">
-                    <button className="mix__step" aria-label="少一包" disabled={packCount <= MIX_MIN_PACKS} onClick={() => setPackCount((n) => n - 1)}>
-                      −
-                    </button>
-                    <b>{packCount}</b> 包
-                    <button className="mix__step" aria-label="多一包" disabled={packCount >= MIX_MAX_PACKS} onClick={() => setPackCount((n) => n + 1)}>
-                      ＋
-                    </button>
-                  </span>
+                  <Seg
+                    label="卡包"
+                    value={mixing ? "mix" : "one"}
+                    options={[
+                      ["one", "单一系列"],
+                      ["mix", "自由组合"],
+                    ]}
+                    onChange={(v) => setMixing(v === "mix")}
+                  />
+                  {mixing ? (
+                    <div className="tray__mix" aria-label="卡包组合">
+                      {sets.map((s) => (
+                        <span key={s.setCode} className={`mix${(mix[s.setCode] ?? 0) > 0 ? " mix--on" : ""}`}>
+                          <span>{s.name}</span>
+                          <button className="mix__step" aria-label={`${s.name}少一包`} disabled={(mix[s.setCode] ?? 0) === 0} onClick={() => bump(s.setCode, -1)}>
+                            −
+                          </button>
+                          <b>{mix[s.setCode] ?? 0}</b>
+                          <button className="mix__step" aria-label={`${s.name}多一包`} disabled={mixTotal >= MIX_MAX_PACKS} onClick={() => bump(s.setCode, 1)}>
+                            ＋
+                          </button>
+                        </span>
+                      ))}
+                      <span className={`small${mixOk ? " muted" : " mix__bad"}`}>
+                        共 {mixTotal} 包{mixOk ? "" : `，需 ${MIX_MIN_PACKS}–${MIX_MAX_PACKS} 包`}
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <Seg label="系列" value={sealedSet} options={sets.map((s) => [s.setCode, s.name] as const)} onChange={setSealedSet} />
+                      <span className="mix mix--on mix--count" aria-label="包数">
+                        <button className="mix__step" aria-label="少一包" disabled={packCount <= MIX_MIN_PACKS} onClick={() => setPackCount((n) => n - 1)}>
+                          −
+                        </button>
+                        <b>{packCount}</b> 包
+                        <button className="mix__step" aria-label="多一包" disabled={packCount >= MIX_MAX_PACKS} onClick={() => setPackCount((n) => n + 1)}>
+                          ＋
+                        </button>
+                      </span>
+                    </>
+                  )}
+                  <BestOfPicker value={bestOf} onChange={setBestOf} />
                 </>
               )}
-              <BestOfPicker value={bestOf} onChange={setBestOf} />
               <button
                 className="btn btn--primary tray__go"
                 disabled={matching || !sealedReady}
                 onClick={createSealed}
               >
-                创建现开房间
+                {repeating ? "照上次开新包" : "创建现开房间"}
               </button>
               {mixing && (
                 <p className="tray__note">
