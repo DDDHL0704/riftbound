@@ -14,6 +14,7 @@ public static class PersistenceServiceCollectionExtensions
     {
         var connectionString = configuration.GetConnectionString("Riftbound");
         services.AddSingleton<TournamentService>();
+        services.AddSingleton<MatchReplayReader>();
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             services.AddSingleton<IAdminAuditStore, InMemoryAdminAuditStore>();
