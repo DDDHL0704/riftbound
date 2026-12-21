@@ -132,6 +132,7 @@ public sealed class TerminalFaceDownDisclosureTests
         Assert.Equal(physicalCard, MatchStateHasher.HashValue(state.CardObjects["SHADOW"]));
         AssertPublicFaceDownCardAndHiddenZones(state, ended.Snapshots);
         FullGameEndToEndTests.AssertNoHiddenZoneLeak(ended);
+        MatchViewingTests.AssertStandbyViews(ended, "OGN·057/298");
         var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, Commands(journal), state, engine, default, Events(journal));
         Assert.True(replay.IsMatch, string.Join("; ", replay.Errors));
         await AssertRestoredTerminalSession(initial, ended, journal, new PassPriorityCommand());
