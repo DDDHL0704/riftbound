@@ -521,6 +521,8 @@ export type LadderEntry = { rank: number; playerId: string; rating: number; tier
 export type Ladder = { season: { id: string; endsAtUtc: string }; entries: LadderEntry[]; me: LadderEntry | null };
 export type PlayerProfile = {
   handle: string;
+  /** The nickname to show (#1259); the handle itself until the player picks one. */
+  displayName: string;
   totalMatches: number;
   wins: number;
   losses: number;
