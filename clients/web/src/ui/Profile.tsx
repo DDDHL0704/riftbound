@@ -230,7 +230,7 @@ export function ProfileSheet({
 }
 
 /** Each legend once (its first print in the catalog), by name, plus the plain letter. */
-function AvatarPicker({ current, name, onPick }: { current: string | null; name: string; onPick: (cardNo: string | null) => void }) {
+export function AvatarPicker({ current, name, onPick }: { current: string | null; name: string; onPick: (cardNo: string | null) => void }) {
   const cards = useCards();
   const legends = useMemo(() => {
     const first = new Map<string, string>();

@@ -1,0 +1,192 @@
+import { useRef, useState, type ReactNode } from "react";
+import { MOTION_SPEEDS, setMotionSpeed, useMotionSpeed, type MotionSpeed } from "../game/motion";
+import { setFriendOnlineAlert, setTabAlert, setTurnChime, useFriendOnlineAlert, useTabAlert, useTurnChime } from "../game/prefs";
+import { cue, setAmbienceEnabled, setSoundEnabled, setSoundVolume, useAmbienceEnabled, useSoundEnabled, useSoundVolume } from "../game/sound";
+import { client } from "../net/client";
+import { PasswordForm } from "./Account";
+import { Seg } from "./Pickers";
+import { Avatar, AvatarPicker } from "./Profile";
+import { setAutoPass, setEndTurnCheck, useAutoPassPreference, useEndTurnCheckPreference } from "./table/hooks";
+import { useShortcutLayer } from "./table/shortcuts";
+import { TableLook } from "./TableLook";
+import { useDialogFocus } from "./useDialogFocus";
+
+/** A setting's name on the left and its control on the right. */
+function Row({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
+  return (
+    <label className="prefs__row" title={title}>
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function Switch({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange?: (on: boolean) => void }) {
+  return <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange?.(e.target.checked)} />;
+}
+
+/**
+ * The player's settings, from the lobby's 设置 (12-21): the match, sound, alerts, privacy and the account. Everything
+ * but privacy and the account is kept in this browser; the table's own popover (Guide.tsx) shares the match and
+ * sound switches, so a change in either place is the same setting. Privacy is kept by the server and waits for its
+ * contract, so it shows the defaults and cannot change yet.
+ */
+export function SettingsPage({ avatarCardNo, onClose, onChanged }: { avatarCardNo: string | null; onClose: () => void; onChanged: () => void }) {
+  const handle = client.state.handle;
+  const autoPass = useAutoPassPreference();
+  const endTurnCheck = useEndTurnCheckPreference();
+  const motion = useMotionSpeed();
+  const sound = useSoundEnabled();
+  const volume = useSoundVolume();
+  const turnChime = useTurnChime();
+  const ambience = useAmbienceEnabled();
+  const tabAlert = useTabAlert();
+  const friendOnline = useFriendOnlineAlert();
+  const [avatar, setAvatar] = useState(avatarCardNo);
+  const [picking, setPicking] = useState(false);
+  const [password, setPassword] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogFocus(panel);
+  // Esc folds an open avatar list or password form first, then closes the page.
+  useShortcutLayer(true, () => (picking ? setPicking(false) : password ? setPassword(false) : onClose()));
+
+  const choose = async (cardNo: string | null) => {
+    if (!(await client.setAvatar(cardNo))) return;
+    setAvatar(cardNo);
+    setPicking(false);
+    onChanged();
+  };
+
+  return (
+    <div
+      className="prefs"
+      onClick={(e) => {
+        // The lobby closes its popovers on any click; this page closes only from outside its box.
+        e.stopPropagation();
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div ref={panel} className="prefs__box" role="dialog" aria-label="设置">
+        <header className="prefs__head">
+          <h2>设置</h2>
+          <button className="btn btn--ghost btn--small" onClick={onClose}>
+            关闭
+          </button>
+        </header>
+        <div className="prefs__groups">
+          <section className="prefs__group">
+            <h3>对局</h3>
+            <Row label="自动让过" title="对手行动后，如果你没有任何可以响应的牌或技能，自动让过">
+              <Switch checked={autoPass} onChange={setAutoPass} />
+            </Row>
+            <Row label="结束回合前二次确认" title="还有能打的牌或能移动的单位时，结束回合要再按一次">
+              <Switch checked={endTurnCheck} onChange={setEndTurnCheck} />
+            </Row>
+            <div className="prefs__row">
+              <span>动画速度</span>
+              <Seg<MotionSpeed> label="动画速度" value={motion} options={MOTION_SPEEDS} onChange={setMotionSpeed} />
+            </div>
+            <TableLook />
+          </section>
+
+          <section className="prefs__group">
+            <h3>声音</h3>
+            <Row label="音效">
+              <Switch checked={sound} onChange={setSoundEnabled} />
+            </Row>
+            <Row label="总音量">
+              <span className="prefs__range">
+                <input
+                  type="range"
+                  min={5}
+                  max={100}
+                  value={Math.round(volume * 100)}
+                  disabled={!sound}
+                  onChange={(e) => setSoundVolume(Number(e.target.value) / 100)}
+                  onPointerUp={() => cue("score-me")}
+                />
+                <span className="muted">{Math.round(volume * 100)}%</span>
+              </span>
+            </Row>
+            <Row label="轮到我时的提示音">
+              <Switch checked={turnChime} disabled={!sound} onChange={setTurnChime} />
+            </Row>
+            <Row label="背景氛围">
+              <Switch checked={ambience} disabled={!sound} onChange={setAmbienceEnabled} />
+            </Row>
+          </section>
+
+          <section className="prefs__group">
+            <h3>通知</h3>
+            <Row label="标签页提醒" title="切到别的标签页时，轮到你或有人邀请你，标签页标题会闪，浏览器允许时还会弹系统通知">
+              <Switch checked={tabAlert} onChange={setTabAlert} />
+            </Row>
+            <Row label="好友上线提醒" title="切到别的标签页时，好友上线会让标签页标题闪">
+              <Switch checked={tabAlert && friendOnline} disabled={!tabAlert} onChange={setFriendOnlineAlert} />
+            </Row>
+          </section>
+
+          <section className="prefs__group">
+            <h3>隐私</h3>
+            <Row label="允许好友观战我的匹配对局">
+              <Switch checked disabled />
+            </Row>
+            <div className="prefs__row">
+              <span>谁能邀请我</span>
+              <span className="prefs__off">
+                <Seg<"all" | "friends">
+                  label="谁能邀请我"
+                  value="all"
+                  options={[
+                    ["all", "所有人"],
+                    ["friends", "只有好友"],
+                  ]}
+                  onChange={() => undefined}
+                />
+              </span>
+            </div>
+            <Row label="在线名单里显示我">
+              <Switch checked disabled />
+            </Row>
+            <p className="prefs__note muted">这三项存在服务器上，服务器支持后就能改。</p>
+          </section>
+
+          <section className="prefs__group prefs__group--account">
+            <h3>账号</h3>
+            <div className="prefs__row">
+              <span>昵称</span>
+              <span className="prefs__value">
+                <b>{handle}</b>
+                <button className="btn btn--ghost btn--small" disabled title="服务器还不能改昵称">
+                  修改
+                </button>
+              </span>
+            </div>
+            <div className="prefs__row">
+              <span>头像卡图</span>
+              <span className="prefs__value">
+                <Avatar cardNo={avatar} name={handle} size={40} />
+                <button className="btn btn--ghost btn--small" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+                  {picking ? "收起" : "更换"}
+                </button>
+              </span>
+            </div>
+            {picking && <AvatarPicker current={avatar} name={handle} onPick={(c) => void choose(c)} />}
+            <div className="prefs__row">
+              <span>密码</span>
+              {!password && (
+                <button className="btn btn--ghost btn--small" onClick={() => setPassword(true)}>
+                  修改密码
+                </button>
+              )}
+            </div>
+            {password && <PasswordForm onCancel={() => setPassword(false)} onDone={() => setPassword(false)} />}
+            <button className="btn btn--ghost prefs__out" onClick={() => void client.signOut()}>
+              退出登录
+            </button>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

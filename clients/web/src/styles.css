@@ -32,6 +32,8 @@
 @import "./styles/lobby.css";
 @import "./styles/hall.css";
 @import "./styles/profile.css";
+@import "./styles/prefs.css";
 @import "./styles/home.css";
 @import "./styles/tournament.css";
 @import "./styles/social.css";
+@import "./styles/motion.css";

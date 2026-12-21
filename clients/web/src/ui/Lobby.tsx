@@ -22,7 +22,8 @@ import { DailyCard } from "./DailyCard";
 import { Gallery } from "./Gallery";
 import { DeckLibrary } from "./DeckLibrary";
 import { DeckPlaza } from "./DeckPlaza";
-import { resetGuide, SettingsPanel } from "./Guide";
+import { resetGuide } from "./Guide";
+import { SettingsPage } from "./Settings";
 import { ReportPanel } from "./Account";
 import { LegendMeta } from "./Notices";
 import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile, TournamentSummary } from "../game/types";
@@ -356,7 +357,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 >
                   {p === "report" ? "反馈" : "设置"}
                 </button>
-                {pop === p && (p === "report" ? <ReportPanel lobby onClose={() => setPop(null)} /> : <SettingsPanel account onClose={() => setPop(null)} />)}
+                {pop === p && (p === "report" ? <ReportPanel lobby onClose={() => setPop(null)} /> : <SettingsPage avatarCardNo={records.profile?.avatarCardNo ?? null} onClose={() => setPop(null)} onChanged={() => setVersion((v) => v + 1)} />)}
               </span>
             ))}
           </nav>
