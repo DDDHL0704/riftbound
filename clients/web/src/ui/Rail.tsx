@@ -140,6 +140,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   const settingsOpen = panel === "settings" || panel === "settings-guide";
   const canRewind = canRequestRewind(snapshot, prompt);
   useShortcutLayer(panel === "rewind" && canRewind, () => setPanel(null));
+  const watchers = state.spectators && state.spectators.roomId.toUpperCase() === state.roomId.toUpperCase() ? state.spectators.count : 0;
   const [pinned, setPinned] = useState<string | null>(null);
   const toured = useRef(guideSeen());
   useEffect(() => {
@@ -278,6 +279,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
         <span className="muted">
           <RoomCode code={state.roomId} />
           {snapshot.series && snapshot.series.bestOf > 1 && ` · 第 ${snapshot.series.gameNumber} 局 ${snapshot.series.wins[meId] ?? 0}:${Object.entries(snapshot.series.wins).find(([id]) => id !== meId)?.[1] ?? 0}`}
+          {watchers > 0 && ` · ${watchers} 人观战`}
         </span>
         <button className="btn btn--ghost btn--small" onClick={() => setPanel(panel === "report" ? null : "report")} aria-expanded={panel === "report"}>
           反馈
