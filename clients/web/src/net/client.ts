@@ -3,13 +3,14 @@ import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
-import { recordPlays, settlePlays, type Plays } from "../game/plays";
+import { playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
 import { isUndoRewind, restoredText } from "../game/rewind";
 import type {
   AccountDeck,
   AccountDecks,
   CommandReceipt,
+  EventHistoryPage,
   GameEvent,
   PlayCostQuote,
   PlayerSession,
@@ -36,7 +37,18 @@ import { checkForUpdate } from "./version";
  * facts (who acted, the cards named, a payment's runes) come from the event itself, as the server projected it.
  */
 /** `settled` marks a refusal that a later accepted command of this player has moved past (P1-09). */
-export type LogEntry = { id: number; tick: number; kind: string; text: string; tone: "event" | "error" | "info"; cards?: string[]; settled?: boolean } & LogFacts;
+/** A log line; an event's line also says which game and event step it came from, so the history can fill gaps. */
+export type LogEntry = {
+  id: number;
+  tick: number;
+  kind: string;
+  text: string;
+  tone: "event" | "error" | "info";
+  cards?: string[];
+  settled?: boolean;
+  game?: number;
+  step?: number;
+} & LogFacts;
 
 /** A line someone in the room typed; it flies across the table once and stays in the log. */
 export type ChatLine = { id: string; playerId: string; text: string };
@@ -349,6 +361,65 @@ export class GameClient {
     return target && isUndoRewind(target) ? restoredText(target.turnNumber) : e.description;
   }
 
+  /** The log lines for one event batch, tagged with its game and step when the server sends its position. */
+  private eventEntries(m: ServerMessage<GameEvent[]>): Omit<LogEntry, "id">[] {
+    const events = m.payload || [];
+    const facts = logFacts(events);
+    const at = m.eventPosition ? { game: m.eventPosition.gameNumber, step: m.eventPosition.step } : {};
+    return events.map((e, i) => {
+      const cards = revealedCards(e);
+      return { tick: m.serverTick, kind: e.kind, text: this.eventText(e), tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i], ...at };
+    });
+  }
+
+  /**
+   * After a reload or a dropped connection, reads this seat's event batches of the current game back from the
+   * server (RequestEventHistory, already hidden as this seat sees them) and fills in what the log and the plays
+   * list missed. Only batches on the path the game now stands on are added to the log, walked from the newest back
+   * through each one's previous step, so a branch a rewind left stays out; each goes before the first line of a
+   * later step. Nothing animates again: the batches never reach `eventBatches`.
+   */
+  private async fillHistory() {
+    const connection = this.connection;
+    const roomId = this.state.roomId;
+    if (!connection || !roomId || this.ns) return;
+    const batches: ServerMessage<GameEvent[]>[] = [];
+    let game: number | null | undefined;
+    for (let after = 0; ; ) {
+      const page = await connection.invoke<EventHistoryPage>("RequestEventHistory", roomId, after, 100).catch(() => null);
+      if (!page || page.error || this.connection !== connection || this.state.roomId !== roomId) return;
+      // A new game that began between two pages makes the earlier pages another game's.
+      if (game !== undefined && page.gameNumber !== game) return;
+      game = page.gameNumber;
+      batches.push(...page.batches.filter((b) => b.eventPosition));
+      if (page.nextAfterStep == null) break;
+      after = page.nextAfterStep;
+    }
+    const snapshot = this.state.snapshot;
+    if (!batches.length || game == null || (snapshot?.series?.gameNumber ?? 1) !== game) return;
+    const byStep = new Map(batches.map((b) => [b.eventPosition!.step, b]));
+    const path: ServerMessage<GameEvent[]>[] = [];
+    for (let b = byStep.get(Math.max(...byStep.keys())); b; b = byStep.get(b.eventPosition!.previousStep)) path.unshift(b);
+
+    const log = [...this.state.log];
+    const have = new Set(log.filter((e) => e.game === game && e.step !== undefined).map((e) => e.step));
+    for (const b of path) {
+      const step = b.eventPosition!.step;
+      if (have.has(step)) continue;
+      const entries = this.eventEntries(b).map((e) => ({ ...e, id: ++seq }));
+      const at = log.findIndex((e) => e.game === game && e.step !== undefined && e.step > step);
+      log.splice(at < 0 ? log.length : at, 0, ...entries);
+    }
+    this.set({
+      log: log.slice(-300),
+      plays: playsFromHistory(
+        batches.map((b) => ({ position: b.eventPosition!, events: b.payload || [] })),
+        this.state.plays,
+        snapshot,
+      ),
+    });
+  }
+
   private pushLog(entries: Omit<LogEntry, "id">[]) {
     if (!entries.length) return;
     const log = [...this.state.log, ...entries.map((e) => ({ ...e, id: ++seq }))].slice(-300);
@@ -471,13 +542,7 @@ export class GameClient {
         eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20),
         plays: recordPlays(this.state.plays, events, this.state.snapshot),
       });
-      const facts = logFacts(events);
-      this.pushLog(
-        events.map((e, i) => {
-          const cards = revealedCards(e);
-          return { tick: m.serverTick, kind: e.kind, text: this.eventText(e), tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i] };
-        }),
-      );
+      this.pushLog(this.eventEntries(m));
     });
     connection.on("Chat", (m: ServerMessage<ChatMessage>) => {
       const c = m.payload;
@@ -578,6 +643,7 @@ export class GameClient {
       const resume = loadSaved(this.ns);
       if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) {
         await connection.invoke("Reconnect", resume.roomId, this.state.handle, resume.reconnectToken);
+        await this.fillHistory();
       }
     });
     // Only the live connection reports a drop; a connection replaced or refused (name taken) keeps its own note.
@@ -610,6 +676,7 @@ export class GameClient {
     if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
       this.set({ phase: "room", roomId: saved.roomId });
       await connection.invoke("Reconnect", saved.roomId, normalized, saved.reconnectToken);
+      void this.fillHistory();
     } else {
       save(this.ns, { server, handle: normalized, key: this.key });
       this.set({ phase: "lobby" });
