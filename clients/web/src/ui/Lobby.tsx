@@ -30,7 +30,7 @@ import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel } from "./Social";
 import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
 import { bestOfText, hallRooms, matchRooms, modeLine, pulseOf, useLobbyFeed } from "./lobby/hall";
-import { QueuePulse, RoomWall } from "./lobby/RoomWall";
+import { LoadFailed, QueuePulse, RoomWall } from "./lobby/RoomWall";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
 
@@ -64,10 +64,15 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [picked, setPicked] = useState<Mode>(savedMode);
   const [code, setCode] = useState("");
   const [rooms, setRooms] = useState<PublicMatch[]>([]);
+  // Each list the lobby reads remembers whether its last read failed; retrying bumps its counter to read again now.
+  const [roomsFailed, setRoomsFailed] = useState(false);
+  const [roomsTry, setRoomsTry] = useState(0);
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [roomRule, setRoomRule] = useState<OpeningRule>("STANDARD");
   const [roomBestOf, setRoomBestOf] = useState<1 | 3>(1);
   const [sets, setSets] = useState<SealedSet[]>([]);
+  const [setsRead, setSetsRead] = useState<"loading" | "ok" | "failed">("loading");
+  const [setsTry, setSetsTry] = useState(0);
   const [sealedSet, setSealedSet] = useState("");
   const [bestOf, setBestOf] = useState<1 | 3>(1);
   const [mixing, setMixing] = useState(false);
@@ -120,16 +125,20 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     const refresh = () =>
       client
         .listRooms()
-        // A practice room waits only for the computer; it is nobody else's to join.
-        .then((r) => alive && setRooms(r.filter((room) => room.hostPlayerId !== state.handle && room.mode !== "practice")))
-        .catch(() => undefined);
+        .then((r) => {
+          if (!alive) return;
+          // A practice room waits only for the computer; it is nobody else's to join.
+          setRooms(r.filter((room) => room.hostPlayerId !== state.handle && room.mode !== "practice"));
+          setRoomsFailed(false);
+        })
+        .catch(() => alive && setRoomsFailed(true));
     void refresh();
     const timer = setInterval(refresh, 4000);
     return () => {
       alive = false;
       clearInterval(timer);
     };
-  }, [state.handle]);
+  }, [state.handle, roomsTry]);
 
   // For the tournament card's count; the list itself is read by its tray.
   useEffect(() => {
@@ -145,8 +154,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
 
   useEffect(() => {
     let alive = true;
+    setSetsRead("loading");
     void client.listSealedSets().then((list) => {
       if (!alive) return;
+      setSetsRead(list ? "ok" : "failed");
+      if (!list) return;
       setSets(list);
       const saved = readSealedSetup(state.server, state.handle, list);
       setLast(saved);
@@ -166,12 +178,13 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     return () => {
       alive = false;
     };
-  }, [state.server, state.handle]);
+  }, [state.server, state.handle, setsTry]);
 
   const matching = state.phase === "matchmaking";
   const queue: Mode = state.queue === "ranked" ? "ranked" : "quick";
-  // The sealed card appears once the server lists its sets; a server without any has no sealed play.
-  const modes = MODES.filter((m) => m.id !== "sealed" || sets.length > 0);
+  // A server that answers with no sets has no sealed play; while the sets load, or when they could not be read, the
+  // card stays so the way in does not vanish.
+  const modes = MODES.filter((m) => m.id !== "sealed" || sets.length > 0 || setsRead !== "ok");
   // While a search runs its tray stays open, since that is where it is cancelled.
   const mode: Mode = matching ? queue : modes.some((m) => m.id === picked) ? picked : "quick";
   const pickMode = (m: Mode) => {
@@ -202,7 +215,15 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const sealedReady = mixing ? mixOk : Boolean(sealedSet);
   const roomWall = (m: "friend" | "sealed", onCreate: () => void, canJoin: boolean, canCreate: boolean) => (
     <div className="tray__rooms">
-      <RoomWall rooms={hall.filter((r) => r.mode === m)} canJoin={canJoin} onJoin={(id) => void client.joinRoom(id)} onCreate={onCreate} canCreate={canCreate} />
+      <RoomWall
+        rooms={hall.filter((r) => r.mode === m)}
+        canJoin={canJoin}
+        onJoin={(id) => void client.joinRoom(id)}
+        onCreate={onCreate}
+        canCreate={canCreate}
+        failed={roomsFailed}
+        onRetry={() => setRoomsTry((n) => n + 1)}
+      />
     </div>
   );
   const editDeck = (d: PreconstructedDeck) => setEditing("custom" in d ? (d as CustomDeck) : newDeckFrom(d));
@@ -365,6 +386,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             {roomWall("friend", createFriendRoom, !matching && !blocked, !matching && !blocked)}
           </div>
           <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} />
+          {sets.length === 0 && setsRead !== "ok" && (
+            <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
+              {setsRead === "failed" ? <LoadFailed text="现开系列没有读到。" onRetry={() => setSetsTry((n) => n + 1)} /> : <span className="muted">正在读取现开系列…</span>}
+            </div>
+          )}
           {sets.length > 0 && (
             <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
               {repeating && last ? (
@@ -525,16 +551,30 @@ const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用�
  */
 function Unfinished({ handle, disabled }: { handle: string; disabled: boolean }) {
   const [list, setList] = useState<UnfinishedMatch[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   // Removal deletes the match for the other player too: the row says so and asks again (P1-08).
   const [confirming, setConfirming] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    void client.listUnfinished().then((l) => alive && setList(l));
+    void client.listUnfinished().then((l) => {
+      if (!alive) return;
+      setFailed(!l);
+      setList(l ?? []);
+    });
     return () => {
       alive = false;
     };
-  }, [handle]);
+  }, [handle, tries]);
+  if (failed)
+    return (
+      <ul className="rooms rooms--mine" aria-label="未完成的对局">
+        <li>
+          <LoadFailed text="未完成的对局没有读到。" onRetry={() => setTries((n) => n + 1)} />
+        </li>
+      </ul>
+    );
   if (!list.length) return null;
   const run = async (task: () => Promise<unknown>) => {
     setBusy(true);
