@@ -36,6 +36,15 @@ public sealed class GameEventPrivacyTests
         Assert.DoesNotContain(Card, serialized);
         Assert.DoesNotContain(Face, serialized);
         Assert.DoesNotContain(name, opponent.Description);
+        foreach (var viewer in new string?[] { null, "P2" })
+        {
+            var frame = ResolutionResult.BuildViewingFrame(state, [original], 1, state.Tick, selfPlayerId: viewer);
+            var line = Assert.Single(frame.Events);
+            Assert.Equal(opponent.Description, line.Description);
+            Assert.DoesNotContain(name, line.Description);
+            Assert.DoesNotContain(Card, JsonSerializer.Serialize(line));
+            Assert.DoesNotContain(Face, JsonSerializer.Serialize(line));
+        }
         Assert.All(opponent.ObjectRefs!, reference => Assert.True(reference.IsHidden && reference.CardNo is null));
         Assert.Equal("STACK-1-HIDDEN", opponent.Payload["stackItemId"]);
         Assert.Equal(["STACK-1-HIDDEN"], Assert.IsType<string[]>(opponent.Payload["stackItemIds"]));

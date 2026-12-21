@@ -357,6 +357,8 @@ public sealed partial class GameHubJoinTests
             var terminal = await fixture.ReadSpectatorAsync<SpectatorFrameDto>("carol");
             Assert.Equal(watch.WatchId, terminal.WatchId);
             Assert.Equal("matchEnded", terminal.Frame.Phase);
+            Assert.Equal("bob 认输", Assert.Single(terminal.Frame.Events, e => e.Kind == "PLAYER_SURRENDERED").Description);
+            Assert.Equal("alice 赢得对局", Assert.Single(terminal.Frame.Events, e => e.Kind == "MATCH_WON").Description);
             Assert.NotNull(terminal.Frame.Snapshot);
         }
         Assert.Equal(new SpectatorEndedDto(id, watch.WatchId, reason),
