@@ -718,14 +718,20 @@ export class GameClient {
     return { Authorization: `Bearer ${this.key}`, "Content-Type": "application/json" };
   }
 
-  /** This player's unfinished matches (ADR 0008); empty when the server is not a development server with saves. */
-  async listUnfinished(): Promise<UnfinishedMatch[]> {
+  /**
+   * This player's unfinished matches (ADR 0008): empty when the server keeps no saves (404 without the feature, 503
+   * PERSISTENCE_UNAVAILABLE without a database), null when the list could not be read, so the lobby can offer a retry.
+   */
+  async listUnfinished(): Promise<UnfinishedMatch[] | null> {
     try {
       const url = `${this.state.server.replace(/\/$/, "")}/dev/players/${encodeURIComponent(this.state.handle)}/unfinished-matches`;
       const response = await fetch(url, { headers: this.devHeaders() });
-      return response.ok ? ((await response.json()) as UnfinishedMatch[]) : [];
+      if (response.ok) return (await response.json()) as UnfinishedMatch[];
+      if (response.status === 404) return [];
+      const body: { errorCode?: string } = await response.json().catch(() => ({}));
+      return response.status === 503 && body.errorCode === "PERSISTENCE_UNAVAILABLE" ? [] : null;
     } catch {
-      return [];
+      return null;
     }
   }
 
@@ -811,13 +817,13 @@ export class GameClient {
     return { quote, added: taps };
   }
 
-  /** The sets the server currently opens for sealed; empty when it cannot say. */
-  async listSealedSets(): Promise<SealedSet[]> {
+  /** The sets the server currently opens for sealed (empty when it opens none); null when they could not be read. */
+  async listSealedSets(): Promise<SealedSet[] | null> {
     try {
       const response = await fetch(`${this.state.server.replace(/\/$/, "")}/sealed/sets`);
-      return response.ok ? ((await response.json()) as SealedSet[]) : [];
+      return response.ok ? ((await response.json()) as SealedSet[]) : null;
     } catch {
-      return [];
+      return null;
     }
   }
 
