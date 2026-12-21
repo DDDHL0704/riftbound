@@ -15,7 +15,7 @@ public sealed partial class GameHubJoinTests
     public async Task RematchDealsFreshPrivatePoolsOnlyAfterAcceptance(bool mixed)
     {
         var settings = mixed
-            ? new CreatePublicMatchOptionsDto(MatchFormats.Sealed, BestOf: 3, Packs: [new("OGN", 4), new("SFD", 3)])
+            ? new CreatePublicMatchOptionsDto(MatchFormats.Sealed, BestOf: 3, Packs: [new("OGN", 4), new("SFD", 3)], AllowSpectators: false)
             : new CreatePublicMatchOptionsDto(MatchFormats.Sealed, "OGN");
         var (fixture, alice, bob, source, journal) = await FinishForRematch(settings);
         var (other, otherClients) = await fixture.Register("other");
@@ -30,7 +30,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(fixture.Clock.GetUtcNow().AddSeconds(30), sent.ExpiresAtUtc);
         var invite = Assert.Single(fixture.Events.Invites);
         Assert.Equal("account:alice", Assert.Single(fixture.InviteGroups));
-        Assert.Equal(new InviteOptionsDto(BestOf: settings.BestOf), invite.Options);
+        Assert.Equal(new InviteOptionsDto(BestOf: settings.BestOf, AllowSpectators: settings.AllowSpectators), invite.Options);
         var rematch = Assert.IsType<RematchDto>(invite.Rematch);
         Assert.Equal(source, rematch.RoomId);
         Assert.Equal(MatchFormats.Sealed, rematch.Format);
@@ -58,6 +58,7 @@ public sealed partial class GameHubJoinTests
         Assert.True(fixture.Connections.IsInRoom("bob", id));
         var next = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
         Assert.Equal(MatchModes.Sealed, next.Mode);
+        Assert.Equal(settings.AllowSpectators, next.AllowSpectators);
         var state = journal.Entries[^1].AuthoritativeState;
         Assert.Null(state.SessionOptions!.SealedPoolOverridesByPlayer);
         Assert.Empty(state.PlayerDecklists);
@@ -103,7 +104,7 @@ public sealed partial class GameHubJoinTests
     [InlineData(OpeningRules.S5CityMode2)]
     public async Task RematchCrossedInvitationsReserveOneConstructedSeries(string rule)
     {
-        var (fixture, alice, bob, source, journal) = await FinishForRematch(new(BestOf: 3, OpeningRule: rule));
+        var (fixture, alice, bob, source, journal) = await FinishForRematch(new(BestOf: 3, OpeningRule: rule, AllowSpectators: false));
         Task<InviteReceiptDto>[] clicks;
         using (await fixture.Lobby.EnterAsync(default))
             clicks = [alice.InviteRematch(source), bob.InviteRematch(source)];
@@ -111,6 +112,7 @@ public sealed partial class GameHubJoinTests
         var invite = Assert.Single(fixture.Events.Invites);
         Assert.Equal(MatchFormats.Constructed, invite.Rematch!.Format);
         Assert.Equal(rule, invite.Options.OpeningRule);
+        Assert.False(invite.Options.AllowSpectators);
         Assert.Equal(3, invite.Options.BestOf);
         Assert.All(receipts, receipt =>
         {
@@ -127,6 +129,7 @@ public sealed partial class GameHubJoinTests
         var next = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
         Assert.Equal(MatchModes.Friend, next.Mode);
         Assert.Equal(rule, next.OpeningRule);
+        Assert.False(next.AllowSpectators);
         Assert.Equal(3, next.SnapshotFor("bob").Series!.BestOf);
         Assert.Empty(seats[^1].AuthoritativeState.PlayerDecklists);
     }
@@ -177,10 +180,15 @@ public sealed partial class GameHubJoinTests
         var (bob, _) = await fixture.Register("bob");
         var created = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatchWithOptions("alice", settings));
         var id = created.Match.RoomId;
+        Assert.Equal(settings.AllowSpectators, created.Match.AllowSpectators);
+        Assert.Equal(settings.AllowSpectators, (await bob.PreviewRoom(id))!.AllowSpectators);
         await bob.JoinRoom(id, "bob");
         var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
         var isSealed = settings.Format == MatchFormats.Sealed;
         var series = settings.BestOf == 3;
+        if (settings.TwoPlayerDraft)
+            for (var number = 1; number <= 72; number++)
+                await PickFromHub(room, alice, bob, number);
         for (var game = 1; game <= (series ? 2 : 1); game++)
         {
             Assert.Equal(ErrorCodes.RematchUnavailable, (await alice.InviteRematch(id)).ErrorCode);
@@ -199,9 +207,19 @@ public sealed partial class GameHubJoinTests
             }
             await Act("alice", new ReadyCommand());
             await Act("bob", new ReadyCommand());
+            if (settings.TwoPlayerDraft)
+            {
+                var listed = Assert.IsType<LobbyMatchDto>(room.LobbyMatch());
+                Assert.Equal(MatchModes.Sealed, listed.Mode);
+                Assert.True(listed.TwoPlayerDraft);
+                Assert.Equal(settings.AllowSpectators, listed.AllowSpectators);
+                Assert.Equal(settings.Packs?.Sum(pack => pack.Count) ?? 8, listed.DraftPackCount);
+            }
             await Act("bob", new SurrenderCommand());
         }
         Assert.Equal(MatchStatuses.Finished, room.Status);
+        Assert.All(journal.Entries, entry => Assert.Equal(settings.AllowSpectators,
+            entry.AuthoritativeState.SessionOptions!.EffectiveAllowSpectators));
         return (fixture, alice, bob, id, journal);
 
         async Task Act(string player, GameCommand command)

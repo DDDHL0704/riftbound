@@ -315,12 +315,19 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
         return ValueTask.CompletedTask;
     }
 
+    private MatchResultRecord[] PlayerResults(string playerId)
+    {
+        lock (ladderGate)
+            return roomsByPlayer.TryGetValue(playerId, out var rooms)
+                ? rooms.Select(room => resultsByRoom[room]).ToArray() : [];
+    }
+
     public ValueTask<IReadOnlyList<PlayerLegendDto>> ListPlayerLegendsAsync(string playerId, CancellationToken cancellationToken)
     {
         var normalized = NormalizeRequired(playerId, nameof(playerId));
-        var entries = resultsByRoom.Values.Where(result => !result.Voided)
+        var entries = PlayerResults(normalized).Where(result => !result.Voided)
             .SelectMany(result => result.Players)
-            .Where(player => player.PlayerId == normalized && player.LegendCardNo is not null)
+            .Where(player => player.PlayerId == normalized && !string.IsNullOrWhiteSpace(player.LegendCardNo))
             .GroupBy(player => player.LegendCardNo!, StringComparer.Ordinal)
             .Select(group => new PlayerLegendDto(group.Key, group.Count(), group.Count(player => player.Won),
                 (double)group.Count(player => player.Won) / group.Count()))
@@ -341,7 +348,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
         CancellationToken cancellationToken)
     {
         var normalizedPlayerId = NormalizeRequired(playerId, nameof(playerId));
-        var playerResults = resultsByRoom.Values.Where(result => !result.Voided)
+        var playerResults = PlayerResults(normalizedPlayerId).Where(result => !result.Voided)
             .SelectMany(result => result.Players)
             .Where(player => string.Equals(player.PlayerId, normalizedPlayerId, StringComparison.Ordinal))
             .ToArray();
@@ -402,9 +409,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
     {
         var normalizedPlayerId = NormalizeRequired(playerId, nameof(playerId));
         var safeLimit = Math.Clamp(limit, 1, 100);
-        var results = resultsByRoom.Values
-            .Where(result => result.Players.Any(player =>
-                string.Equals(player.PlayerId, normalizedPlayerId, StringComparison.Ordinal)))
+        var results = PlayerResults(normalizedPlayerId)
             .OrderByDescending(result => result.FinishedAtUtc)
             .ThenBy(result => result.RoomId, StringComparer.Ordinal)
             .Take(safeLimit)
@@ -432,7 +437,7 @@ public sealed partial class InMemoryMatchResultStore : IMatchResultStore, ILadde
                         }
                         : player).ToArray()
                 };
-                resultsByRoom[pair.Key] = updated;
+                SaveResult(updated);
             }
             foreach (var pair in standings.Where(pair => pair.Key.PlayerId == oldPlayerId).ToArray())
             {

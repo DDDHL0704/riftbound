@@ -774,6 +774,8 @@ public interface IMatchSession
     string RoomId { get; }
     string Status => MatchStatuses.Empty;
     string Mode => "friend";
+    int? DraftPackCount => null;
+    bool AllowSpectators => true;
     long EventSequence => 0;
     DateTimeOffset CreatedAtUtc => DateTimeOffset.UtcNow;
     IReadOnlyList<string> Players => [];
@@ -860,6 +862,8 @@ public interface IMatchSessionRegistry
         ValueTask.FromResult(FindActiveMatchmaking(playerId, unclaimedOnly: true));
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
         ValueTask.CompletedTask;
+    MatchSessionOptions PlayerRoomDefaults => MatchSessionOptions.Default with { RewindAllowed = true };
+
     ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
         GetOrCreateAsync(roomId, cancellationToken);
 
@@ -872,20 +876,26 @@ public interface IMatchSessionRegistry
         return (session, await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
     }
 
-    ValueTask<RoomPreviewDto> PreviewRoomAsync(string roomId, CancellationToken cancellationToken) =>
+    ValueTask<RoomPreviewDto> PreviewRoomAsync(string roomId, string playerId, CancellationToken cancellationToken) =>
         throw new NotSupportedException("This registry does not support room previews.");
+
+    internal static MatchSessionException RoomNotFound() =>
+        new(ErrorCodes.MatchNotFound, "找不到房间，请核对房间号。");
 
     async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinPlayerRoomAsync(
         string roomId, string playerId, CancellationToken cancellationToken)
     {
         var session = await FindAsync(roomId, cancellationToken).ConfigureAwait(false)
-            ?? throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间，请核对房间号。");
+            ?? throw RoomNotFound();
         return await JoinExistingAsync(session, playerId, cancellationToken).ConfigureAwait(false);
     }
 
     internal static async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinExistingAsync(
         IMatchSession session, string playerId, CancellationToken cancellationToken)
     {
+        // MATCHED clients use JoinRoom to enter their assigned seats. Never admit a new player here.
+        if (session.Mode is MatchModes.Quick or MatchModes.Ranked && session.TickForSeatedPlayer(playerId) is null)
+            throw RoomNotFound();
         if (session.Mode == MatchModes.Tournament)
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面领取席位。");
         return (session, await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
@@ -984,6 +994,13 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RewindAllowed { get; init; }
 
+    // Old state hashes include the serialized options. Keep an absent flag absent on recovery.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AllowSpectators { get; init; }
+
+    [JsonIgnore]
+    public bool EffectiveAllowSpectators => AllowSpectators ?? true;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? OpeningRule { get; init; }
 
@@ -1032,6 +1049,9 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TwoPlayerDraftVersion { get; init; }
 
+    [JsonIgnore]
+    public int? DraftPackCount => TwoPlayerDraftVersion is null ? null : TwoPlayerDraft.PackCount(SealedPacks);
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int ConstructedBestOf { get; init; }
 
@@ -1047,29 +1067,29 @@ public sealed record MatchSessionOptions(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, SealedPoolGeneration>? SealedPoolOverridesByPlayer { get; init; }
 
-    public static MatchSessionOptions ForSealed(string setCode, int bestOf = 1)
-    {
-        var options = new MatchSessionOptions(false, OfficialDeckFormat.Sealed)
-        {
-            HideSubmittedDeckIdentities = true,
-            SealedSetCode = setCode?.Trim().ToUpperInvariant(),
-            SealedBestOf = bestOf
-        };
-        SealedRoomPools.RequireOptions(options);
-        return options;
-    }
+    public static MatchSessionOptions ForSealed(string setCode, int bestOf = 1) =>
+        ForSealed(setCode, null, bestOf, false);
 
     public static MatchSessionOptions ForSealed(IReadOnlyList<SealedPackChoiceDto> packs, int bestOf = 1)
     {
         ArgumentNullException.ThrowIfNull(packs);
+        return ForSealed(null, packs, bestOf, false);
+    }
+
+    // Creation and accepted rematches must validate the same version and ordered pack mix.
+    public static MatchSessionOptions ForSealed(string? setCode, IReadOnlyList<SealedPackChoiceDto>? packs,
+        int bestOf, bool twoPlayerDraft)
+    {
         var options = new MatchSessionOptions(false, OfficialDeckFormat.Sealed)
         {
             HideSubmittedDeckIdentities = true,
-            SealedPacks = packs.Select(pack => pack is null ? null! : pack with
+            SealedSetCode = string.IsNullOrWhiteSpace(setCode) ? null : setCode.Trim().ToUpperInvariant(),
+            SealedPacks = packs?.Select(pack => pack is null ? null! : pack with
             {
                 SetCode = (pack.SetCode ?? string.Empty).Trim().ToUpperInvariant()
             }).ToImmutableArray(),
-            SealedBestOf = bestOf
+            SealedBestOf = bestOf,
+            TwoPlayerDraftVersion = twoPlayerDraft ? TwoPlayerDraft.Version : null
         };
         SealedRoomPools.RequireOptions(options);
         return options;
@@ -1082,6 +1102,7 @@ public sealed record MatchSessionOptions(
         && AllowLegacyReadyWithoutDeck == other.AllowLegacyReadyWithoutDeck
         && DeckFormat == other.DeckFormat
         && RewindAllowed == other.RewindAllowed
+        && EffectiveAllowSpectators == other.EffectiveAllowSpectators
         && HideSubmittedDeckIdentities == other.HideSubmittedDeckIdentities
         && OpeningRule == other.OpeningRule
         && Mode == other.Mode
@@ -1104,6 +1125,7 @@ public sealed record MatchSessionOptions(
         hash.Add(AllowLegacyReadyWithoutDeck);
         hash.Add(DeckFormat);
         hash.Add(RewindAllowed);
+        hash.Add(EffectiveAllowSpectators);
         hash.Add(HideSubmittedDeckIdentities);
         hash.Add(OpeningRule, StringComparer.Ordinal);
         hash.Add(Mode, StringComparer.Ordinal);
@@ -1462,14 +1484,16 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         return recovery;
     }
 
+    public MatchSessionOptions PlayerRoomDefaults => sessionOptions with { RewindAllowed = true };
+
     public ValueTask<IMatchSession> GetOrCreatePlayerRoomAsync(string roomId, CancellationToken cancellationToken) =>
-        GetOrCreateCoreAsync(roomId, sessionOptions with { RewindAllowed = true }, false, cancellationToken);
+        GetOrCreateCoreAsync(roomId, PlayerRoomDefaults, false, cancellationToken);
 
     public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> CreatePlayerRoomAsync(
         string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken)
     {
         roomId = RoomIdentifiers.Canonicalize(roomId);
-        var creationOptions = options ?? sessionOptions with { RewindAllowed = true };
+        var creationOptions = options ?? PlayerRoomDefaults;
         RequireRoomOptions(creationOptions);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.ContainsKey(roomId)
@@ -1505,6 +1529,9 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
         // A cold room still exists. Publish it only after recovery and seat validation both succeed.
         var recovery = await RequireRoomRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false);
+        if (recovery.AuthoritativeState is { SessionOptions.Mode: MatchModes.Quick or MatchModes.Ranked } state
+            && !state.Seats.ContainsKey(playerId))
+            throw IMatchSessionRegistry.RoomNotFound();
         var session = await CreateSessionAsync(roomId, sessionOptions, recovery, cancellationToken).ConfigureAwait(false);
         var joined = await IMatchSessionRegistry.JoinExistingAsync(session, playerId, cancellationToken).ConfigureAwait(false);
         lock (capacityGate) PublishSession(roomId, session);
@@ -1513,27 +1540,37 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
     private async ValueTask<MatchRecoveryFrame> RequireRoomRecoveryAsync(string roomId, CancellationToken cancellationToken) =>
         await LoadNewRoomRecoveryAsync(roomId, roomId, cancellationToken).ConfigureAwait(false)
-            ?? throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间，请核对房间号。");
+            ?? throw IMatchSessionRegistry.RoomNotFound();
 
-    public async ValueTask<RoomPreviewDto> PreviewRoomAsync(string roomId, CancellationToken cancellationToken)
+    public async ValueTask<RoomPreviewDto> PreviewRoomAsync(string roomId, string playerId, CancellationToken cancellationToken)
     {
         roomId = RoomIdentifiers.Canonicalize(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.TryGetValue(roomId, out var live))
-            return Preview(live.Mode, live.Players.Count);
+        {
+            var players = live.Players;
+            return Preview(live.Mode, players.Count, live.DraftPackCount, live.AllowSpectators,
+                players.Contains(playerId, StringComparer.Ordinal));
+        }
 
         // Preview must not install a recovered session, rotate tokens or deal sealed pools.
         var recovery = await RequireRoomRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false);
-        if (recovery.RoomId != roomId || !recovery.IsConsistent || recovery.AuthoritativeState is not { } state)
+        if (recovery.RoomId != roomId || recovery.AuthoritativeState is not { } state)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "这场对局暂时无法恢复。");
-        return Preview((state.SessionOptions ?? MatchSessionOptions.Default).EffectiveMode, state.Seats.Count);
+        var options = state.SessionOptions ?? MatchSessionOptions.Default;
+        var preview = Preview(options.EffectiveMode, state.Seats.Count, options.DraftPackCount,
+            options.EffectiveAllowSpectators, state.Seats.ContainsKey(playerId));
+        if (!recovery.IsConsistent)
+            throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "这场对局暂时无法恢复。");
+        return preview;
 
-        RoomPreviewDto Preview(string mode, int seats) => new(roomId, mode switch
+        RoomPreviewDto Preview(string mode, int seats, int? draftPackCount, bool allowSpectators, bool seated) => new(roomId, mode switch
         {
-            MatchModes.Tournament => MatchModes.Tournament,
+            MatchModes.Tournament when seated => MatchModes.Tournament,
             MatchModes.Sealed => MatchFormats.Sealed,
-            _ => MatchFormats.Constructed
-        }, 2 - seats);
+            MatchModes.Friend => MatchFormats.Constructed,
+            _ => throw IMatchSessionRegistry.RoomNotFound()
+        }, 2 - seats) { DraftPackCount = draftPackCount, AllowSpectators = allowSpectators };
     }
 
     public ValueTask<PairedRoom> CreateQuickPairAsync(string roomId, string firstPlayer, string secondPlayer,
@@ -1747,6 +1784,10 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (!explicitCreation) return;
         if (session.MatchMode != creationOptions.Mode)
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的模式不可更改。");
+        if (session.AllowSpectators != creationOptions.EffectiveAllowSpectators)
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的观战设置不可更改。");
+        if (session is MatchSession match && !match.MatchesDraftRules(creationOptions))
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的轮抽设置不可更改。");
         if (session.OpeningRule != (creationOptions.OpeningRule ?? OpeningRules.Standard))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "已创建对局的开局规则不可更改。");
         if (session.RewindAllowed != creationOptions.RewindAllowed)

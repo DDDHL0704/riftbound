@@ -34,6 +34,8 @@ public static class SealedRoomPools
         if (options.SealedPoolOverridesByPlayer is { } overrides
             && overrides.Any(entry => string.IsNullOrWhiteSpace(entry.Key) || entry.Value is null))
             return "复用的现开卡池不完整。";
+        if (options.SealedPoolOverridesByPlayer?.Values.Any(pool => pool.GeneratorVersion == TwoPlayerDraft.Version) == true)
+            return "两人轮抽的选牌结果不能复用为普通现开卡池。";
         if (options.SealedPacks is { } choices)
         {
             if (options.SealedSetCode is not null) return "请选择自定义卡包组合或单一系列。";
@@ -284,7 +286,7 @@ public static class SealedRoomPools
             && pool.GeneratorVersion == (options.SealedPacks is null ? SealedPackGenerator.Version : MixedGeneratorVersion);
     }
 
-    internal static bool IsCardNoInSet(string cardNo, SealedSetDefinition set) =>
+    private static bool IsCardNoInSet(string cardNo, SealedSetDefinition set) =>
         cardNo.StartsWith(set.SetCode + "·", StringComparison.Ordinal)
         || set.SetCode == "UNL" && cardNo.StartsWith("UNL-", StringComparison.Ordinal);
 }

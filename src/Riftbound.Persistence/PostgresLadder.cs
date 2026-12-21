@@ -103,28 +103,50 @@ public sealed partial class PostgresMatchResultStore
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
             .ConfigureAwait(false);
 
+        var window = LadderRules.GetSeasonWindow(season)!;
+        // Filter on the (player_id, match_id) index before the window. A draw breaks
+        // both streaks, while voided games never enter the ordered results.
         await using var command = new NpgsqlCommand("""
-            select count(*)::int, count(*) filter (where p.won)::int
-            from match_result_players p
-            join match_results r on r.match_id=p.match_id
-            where p.player_id=@player and r.voided=false;
+            with mine as (
+                select coalesce(r.mode, '') as mode, p.won,
+                       bool_and(p.won) over recent as winning,
+                       bool_and(not p.won and r.winner_player_id is not null) over recent as losing
+                from match_result_players p join match_results r using (match_id)
+                where p.player_id = @player and not r.voided
+                window recent as (order by r.finished_at desc, r.match_id rows unbounded preceding)
+            )
+            select mode, count(*)::int, count(*) filter (where won)::int,
+                   count(*) filter (where winning)::int, count(*) filter (where losing)::int
+            from mine group by mode;
+
+            select r.finished_at, (p.rating_change->>'after')::int, (p.rating_change->>'delta')::int
+            from match_result_players p join match_results r using (match_id)
+            where p.player_id = @player and r.mode = 'ranked' and not r.voided
+              and r.finished_at >= @start and r.finished_at < @end and p.rating_change is not null
+            order by r.finished_at, r.match_id desc;
             """, connection, transaction);
         command.Parameters.AddWithValue("player", playerId);
-        int totalMatches;
-        int wins;
+        AddSeasonParameters(command, window);
+        var modes = new List<PlayerModeStatsDto>();
+        var ranked = new List<(DateTimeOffset AtUtc, int After, int Delta)>();
+        int winning = 0, losing = 0;
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
-            await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-            totalMatches = reader.GetInt32(0);
-            wins = reader.GetInt32(1);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                modes.Add(new(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2)));
+                winning += reader.GetInt32(3);
+                losing += reader.GetInt32(4);
+            }
+            await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                ranked.Add((reader.GetFieldValue<DateTimeOffset>(0), reader.GetInt32(1), reader.GetInt32(2)));
         }
-
-        var stats = new PlayerMatchStatsRecord(playerId, totalMatches, wins, totalMatches - wins,
-            totalMatches == 0 ? 0 : (double)wins / totalMatches);
+        PlayerStreakDto? streak = winning + losing == 0 ? null : new(winning > 0, winning + losing);
         var standing = await FindStandingAsync(connection, transaction, season, playerId, cancellationToken)
             .ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new(stats, standing);
+        return PlayerProfileDataRecord.From(standing, window, modes, streak, ranked);
     }
 
     public async ValueTask<LadderDto> GetLadderAsync(LadderSeasonDto season, int limit, string? playerId,
@@ -264,6 +286,9 @@ public sealed partial class PostgresMatchResultStore
                 select player_id, row_number() over (order by {StandingOrder})::int as rank
                 from ladder_standings
                 where season_id = @season and games > 0
+                  -- Keep every tie, but skip the lower ladder and skip ranking entirely for unranked profiles.
+                  and rating >= (select min(rating) from ladder_standings
+                                 where season_id = @season and player_id = any(@players) and games > 0)
             )
             select s.season_id, s.rating, s.games, s.wins, s.losses, s.reached_order, a.card_no, ranked.rank, p.player_id
             from unnest(@players) as p(player_id)

@@ -23,7 +23,7 @@ public enum DeckWithdrawal { Missing, Forbidden, Withdrawn }
 
 public enum DeckPlazaSort { New, Used, WinRate }
 
-public sealed record DeckPlazaQuery(DeckPlazaSort Sort, string[] Legends, int Limit, DeckPlazaCursor? After);
+public sealed record DeckPlazaQuery(DeckPlazaSort Sort, string[] Legends, int Limit, DeckPlazaCursor? After, string? Author = null);
 
 public readonly record struct DeckPlazaCursor(decimal Score, DateTimeOffset PublishedAtUtc, long Id)
     : IComparable<DeckPlazaCursor>

@@ -33,6 +33,7 @@ public sealed partial class MatchSession
         var current = Volatile.Read(ref state);
         return MatchMode == MatchModes.Tournament && options.TournamentId == expected.TournamentId
             && options.DeckFormat == expected.DeckFormat && options.MatchBestOf == expected.MatchBestOf
+            && AllowSpectators == expected.EffectiveAllowSpectators
             && current.Seats.Count == 2
             && current.Seats.OrderBy(entry => entry.Value, StringComparer.Ordinal)
                 .Select(entry => renamedHandles.GetValueOrDefault(entry.Key, entry.Key))

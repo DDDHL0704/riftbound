@@ -183,7 +183,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal("LADDER", Assert.IsType<MatchmakingStatusDto>(Assert.Single(aliceFeed.MatchmakingMessages).Payload).RoomId);
         Assert.Empty(await alice.ListPublicMatches());
         await outsider.JoinRoom("LADDER", "outsider");
-        Assert.Equal(ErrorCodes.PlayerNotInRoom, Assert.IsType<ErrorDto>(outsiderClients.CallerClient.Errors.Last().Payload).Code);
+        Assert.Equal(ErrorCodes.MatchNotFound, Assert.IsType<ErrorDto>(outsiderClients.CallerClient.Errors.Last().Payload).Code);
 
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
         var deck = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)

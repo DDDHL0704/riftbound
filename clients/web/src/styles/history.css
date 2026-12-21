@@ -7,10 +7,6 @@
   gap: 12px;
 }
 
-/* The list needs the width for both legends' names, so the card widens while it shows. */
-.profile__box:has(.history) {
-  width: min(1040px, 100%);
-}
 .history {
   display: grid;
   /* The mode filter never wraps; without the zero minimums it would widen the card past a phone screen. */
