@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.SignalR.Protocol;
 using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -7,6 +9,96 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class GameHubJoinTests
 {
+    [Fact]
+    public async Task SpectatorLiveSendsOnlyCommittedBoardsAndResetsBothDirectionsOfARewind()
+    {
+        var journal = new TournamentRoomJournal();
+        var fixture = new SocialLobbyFixture(journal);
+        fixture.EnableSpectators();
+        var (alice, _) = await fixture.Register("alice");
+        var (bob, _) = await fixture.Register("bob");
+        var (viewer, _) = await fixture.Register("carol");
+        var id = (await alice.CreatePublicMatch("alice"))!.Match.RoomId;
+        await bob.JoinRoom(id, "bob");
+        var deck = await QueueDeckAsync();
+        foreach (var name in new[] { "alice", "bob" })
+            await Play(name, "deck", new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
+                deck.MainDeck, deck.RuneDeck, deck.Battlefields));
+        await Play("alice", "ready", new ReadyCommand());
+        await Play("bob", "ready", new ReadyCommand());
+
+        var session = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
+        var initial = journal.Entries[^1].AuthoritativeState;
+        var join = await viewer.JoinSpectator(id, new());
+        var first = FrameData(join);
+        Assert.Equal((id, 0L, 1), (first.RoomId, first.Seq, first.Frame.GameNumber));
+        Assert.All(first.Frame.Snapshot!.Table.Players, seat =>
+        {
+            Assert.Equal("spectator", seat.Perspective);
+            Assert.Empty(seat.Zones.Hand);
+            Assert.True(seat.Zones.HandHidden > 0);
+        });
+        var actor = initial.ActivePlayerId;
+        var other = actor == "alice" ? "bob" : "alice";
+        var mulligan = new MulliganCommand(initial.PlayerZones[actor].Hand.Take(1).ToArray());
+        await Play(actor, "mulligan", mulligan);
+        var played = await Read(1, false);
+        var (json, binary) = GameHubMessagePackTests.Protocols();
+        foreach (var protocol in new[] { json, binary })
+        {
+            var receipt = GameHubMessagePackTests.ReadCompletion(protocol, join);
+            var wire = GameHubMessagePackTests.ReadInvocation(protocol,
+                new InvocationMessage("SpectatorFrame", [played]), typeof(JsonElement));
+            Assert.Equal(JsonValueKind.Null, receipt.GetProperty("error").ValueKind);
+            var push = Assert.IsType<JsonElement>(Assert.Single(wire.Arguments));
+            foreach (var data in new[] { receipt.GetProperty("data"), push })
+            {
+                Assert.Equal(first.WatchId, data.GetProperty("watchId").GetString());
+                var encoded = data.GetRawText();
+                foreach (var zone in initial.PlayerZones.Values)
+                    foreach (var hidden in zone.Hand.Concat(zone.MainDeck).Concat(zone.RuneDeck))
+                        Assert.DoesNotContain(JsonSerializer.Serialize(hidden), encoded);
+                foreach (var key in new[] { "reconnectToken", "prompt", "rewindTargets", "sealedPool", "queuedDeck" })
+                    Assert.DoesNotContain(JsonSerializer.Serialize(key), encoded);
+            }
+        }
+
+        await Play(actor, "mulligan", mulligan);
+        var target = session.SnapshotFor(other).RewindTargets!.Last();
+        await Play(other, "request", new RequestRewindCommand(target.Step));
+        await Read(2, false);
+        var request = session.SnapshotFor(actor).RewindRequest!;
+        await Play(actor, "accept", new AcceptRewindCommand(request.RequestStep));
+        var restored = await Read(3, true);
+        Assert.True(restored.Frame.Snapshot!.Tick > played.Frame.Snapshot!.Tick);
+        var undo = session.SnapshotFor(other).RewindTargets!.Last();
+        Assert.Equal(RewindTargetKinds.UndoRewind, undo.Kind);
+        await Play(other, "undo", new RequestRewindCommand(undo.Step));
+        await Read(4, false);
+        await Play(actor, "undo-accept", new AcceptRewindCommand(session.SnapshotFor(actor).RewindRequest!.RequestStep));
+        var back = await Read(5, true);
+        var sync = FrameData(await viewer.SyncSpectator(first.WatchId));
+        Assert.Equal((back.Seq, back.Frame.Snapshot!.Tick), (sync.Seq, sync.Frame.Snapshot!.Tick));
+        Assert.Equal(new SpectatorLeftDto(first.WatchId, true), viewer.LeaveSpectator(first.WatchId).Data);
+        await Play("bob", "finish", new SurrenderCommand());
+        Assert.False(fixture.SpectatorMessages.Reader.TryRead(out _));
+
+        async Task Play(string name, string intent, GameCommand command)
+        {
+            var receipt = await (name == "alice" ? alice : bob).SubmitIntent(id, name, intent, CityRaw(command));
+            Assert.True(receipt.Accepted, receipt.Message);
+        }
+
+        async Task<SpectatorFrameDto> Read(long seq, bool reset)
+        {
+            var pushed = await fixture.ReadSpectatorAsync<SpectatorFrameDto>("carol");
+            Assert.Equal((id, first.WatchId, seq, reset), (pushed.RoomId, pushed.WatchId, pushed.Seq, pushed.Reset));
+            Assert.Equal(session.SnapshotFor(actor).Tick, pushed.Frame.Snapshot!.Tick);
+            if (reset) Assert.Empty(pushed.Frame.Events);
+            return pushed;
+        }
+    }
+
     [Fact]
     public async Task SpectatorSubscriptionCountsAccountsAcrossTabsAndResendsToReconnectingPlayer()
     {
@@ -21,30 +113,30 @@ public sealed partial class GameHubJoinTests
         await bob.JoinRoom(id, "bob");
         Assert.Equal(new SpectatorCountDto(id, 0, 0), Assert.Single(aliceClients.CallerClient.SpectatorCounts));
         Assert.Equal(new SpectatorCountDto(id, 0, 0), Assert.Single(bobClients.CallerClient.SpectatorCounts));
-        await ExpectSpectatorError(ErrorCodes.MatchNotStarted, () => carol.SubscribeSpectatorAsync(id));
+        await ExpectSpectatorError(ErrorCodes.MatchNotStarted, () => carol.JoinSpectator(id, new()));
         Assert.True((await alice.Ready(id, "alice", "ready")).Accepted);
         Assert.True((await bob.Ready(id, "bob", "ready")).Accepted);
         var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
         var sequence = room.EventSequence;
-        var first = await carol.SubscribeSpectatorAsync(id);
-        Assert.Same(first, await carol.SubscribeSpectatorAsync(id));
+        var first = FrameData(await carol.JoinSpectator(id, new()));
+        Assert.Equal(first.WatchId, FrameData(await carol.JoinSpectator(id, new())).WatchId);
         var tab = fixture.Connect("carol-new");
         Assert.True((await tab.Hub.SignIn("carol", SocialLobbyFixture.Key)).Authenticated);
         var groupsBefore = tab.Groups.Added.Count;
-        var second = await tab.Hub.SubscribeSpectatorAsync(id);
-        Assert.NotEqual(first.Id, second.Id);
+        var second = FrameData(await tab.Hub.JoinSpectator(id, new()));
+        Assert.NotEqual(first.WatchId, second.WatchId);
         Assert.Equal(groupsBefore, tab.Groups.Added.Count);
         Assert.Empty(fixture.Connections.RoomIdsFor("carol"));
         Assert.Empty(viewer.CallerClient.JoinedMessages);
         Assert.Empty(viewer.CallerClient.Snapshots);
         Assert.Empty(viewer.CallerClient.Prompts);
         Assert.Equal(new SpectatorCountDto(id, 1, 1), Assert.Single(fixture.Events.SpectatorCounts));
-        await ExpectSpectatorError(ErrorCodes.SpectatorNotJoined, () => dan.RecheckSpectatorAsync(second.Id));
-        dan.UnsubscribeSpectator(second.Id);
-        var other = await dan.SubscribeSpectatorAsync(id);
+        await ExpectSpectatorError(ErrorCodes.SpectatorNotJoined, () => dan.SyncSpectator(second.WatchId));
+        dan.LeaveSpectator(second.WatchId);
+        var other = FrameData(await dan.JoinSpectator(id, new()));
         Assert.Equal(new SpectatorCountDto(id, 2, 2), subscriptions.Count(room));
         await carol.OnDisconnectedAsync(null);
-        Assert.Same(second, await tab.Hub.RecheckSpectatorAsync(second.Id));
+        Assert.Equal(second.WatchId, FrameData(await tab.Hub.SyncSpectator(second.WatchId)).WatchId);
         Assert.Equal(sequence, room.EventSequence);
         Assert.Equal(["alice", "bob"], room.Players);
 
@@ -53,8 +145,8 @@ public sealed partial class GameHubJoinTests
         Assert.True((await reconnected.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
         await reconnected.Hub.Reconnect(id, "alice", created.PlayerSession.ReconnectToken);
         Assert.Equal(new SpectatorCountDto(id, 2, 2), Assert.Single(reconnected.Clients.CallerClient.SpectatorCounts));
-        dan.UnsubscribeSpectator(other.Id);
-        dan.UnsubscribeSpectator(other.Id);
+        dan.LeaveSpectator(other.WatchId);
+        dan.LeaveSpectator(other.WatchId);
         await tab.Hub.SignOut();
         Assert.Equal(new SpectatorCountDto(id, 0, 4), subscriptions.Count(room));
         Assert.Equal([1, 2, 1, 0], fixture.Events.SpectatorCounts.Select(c => c.Count));
@@ -81,22 +173,22 @@ public sealed partial class GameHubJoinTests
         var password = NewRoomPassword();
         var (_, _, locked) = await StartSpectatorRoom(fixture, "dave", "erin",
             new(Access: "password") { Password = password });
-        await ExpectSpectatorError(ErrorCodes.AccountRequired, () => fixture.Connect("guest").Hub.SubscribeSpectatorAsync(room));
-        await ExpectSpectatorError(ErrorCodes.PlayerInMatch, () => alice.SubscribeSpectatorAsync(locked, password));
+        await ExpectSpectatorError(ErrorCodes.AccountRequired, () => fixture.Connect("guest").Hub.JoinSpectator(room, new()));
+        await ExpectSpectatorError(ErrorCodes.PlayerInMatch, () => alice.JoinSpectator(locked, new() { Password = password }));
         var aliceTab = fixture.Connect("alice-lobby");
         Assert.True((await aliceTab.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
-        await ExpectSpectatorError(ErrorCodes.PlayerInMatch, () => aliceTab.Hub.SubscribeSpectatorAsync(room));
+        await ExpectSpectatorError(ErrorCodes.PlayerInMatch, () => aliceTab.Hub.JoinSpectator(room, new()));
 
-        var first = await carol.SubscribeSpectatorAsync(room);
-        await ExpectSpectatorError(ErrorCodes.RoomPasswordRequired, () => carol.SubscribeSpectatorAsync(locked));
-        await ExpectSpectatorError(ErrorCodes.RoomPasswordInvalid, () => carol.SubscribeSpectatorAsync(locked, NewRoomPassword()));
-        Assert.Same(first, await carol.RecheckSpectatorAsync(first.Id));
-        var second = await carol.SubscribeSpectatorAsync(locked, password);
-        Assert.Equal(new SpectatorEndedDto(room, first.Id, "replaced"), Assert.Single(fixture.Events.SpectatorEnds));
-        Assert.Equal(["carol"], fixture.EndRecipients);
-        carol.UnsubscribeSpectator(first.Id);
-        await ExpectSpectatorError(ErrorCodes.SpectatorNotJoined, () => carol.RecheckSpectatorAsync(first.Id));
-        Assert.Same(second, await carol.RecheckSpectatorAsync(second.Id));
+        var first = FrameData(await carol.JoinSpectator(room, new()));
+        await ExpectSpectatorError(ErrorCodes.RoomPasswordRequired, () => carol.JoinSpectator(locked, new()));
+        await ExpectSpectatorError(ErrorCodes.RoomPasswordInvalid, () => carol.JoinSpectator(locked, new() { Password = NewRoomPassword() }));
+        Assert.Equal(first.WatchId, FrameData(await carol.SyncSpectator(first.WatchId)).WatchId);
+        var second = FrameData(await carol.JoinSpectator(locked, new() { Password = password }));
+        Assert.Equal(new SpectatorEndedDto(room, first.WatchId, "replaced"), Assert.Single(fixture.Events.SpectatorEnds));
+        Assert.Equal(Assert.Single(fixture.Events.SpectatorEnds), await fixture.ReadSpectatorAsync<SpectatorEndedDto>("carol"));
+        carol.LeaveSpectator(first.WatchId);
+        await ExpectSpectatorError(ErrorCodes.SpectatorNotJoined, () => carol.SyncSpectator(first.WatchId));
+        Assert.Equal(second.WatchId, FrameData(await carol.SyncSpectator(second.WatchId)).WatchId);
         Assert.Equal(ErrorCodes.SpectatorReadOnly, (await carol.Pass(locked, "carol", "pass")).ErrorCode);
         Assert.Equal(ErrorCodes.SpectatorReadOnly, (await carol.RequestEventHistory(locked, 0, 10)).Error?.Code);
         await carol.RequestSnapshot(locked, "carol");
@@ -110,7 +202,11 @@ public sealed partial class GameHubJoinTests
         await carol.OnDisconnectedAsync(null);
         var after = fixture.Connect("carol-after");
         Assert.True((await after.Hub.SignIn("carol", SocialLobbyFixture.Key)).Authenticated);
-        await ExpectSpectatorError(ErrorCodes.RoomPasswordRequired, () => after.Hub.SubscribeSpectatorAsync(locked));
+        await ExpectSpectatorError(ErrorCodes.SpectatorNotJoined, () => after.Hub.SyncSpectator(second.WatchId));
+        await ExpectSpectatorError(ErrorCodes.RoomPasswordRequired, () => after.Hub.JoinSpectator(locked, new()));
+        var joined = FrameData(await after.Hub.JoinSpectator(locked, new() { Password = password }));
+        Assert.NotEqual(second.WatchId, joined.WatchId);
+        Assert.Equal(0, joined.Seq);
         Assert.False(subscriptions.IsWatching("carol"));
     }
 
@@ -137,31 +233,37 @@ public sealed partial class GameHubJoinTests
         Assert.True((await bob.Ready(id, "bob", "ready")).Accepted);
 
         Assert.True((await carol.RequestFriend("alice")).Accepted);
-        await ExpectSpectatorError(ErrorCodes.SpectatingDisabled, () => carol.SubscribeSpectatorAsync(id));
+        await ExpectSpectatorError(ErrorCodes.SpectatingDisabled, () => carol.JoinSpectator(id, new()));
         Assert.True((await alice.RespondFriend("carol", true)).Accepted);
         await api.PutAsync("carol", new(false), Request(SocialLobbyFixture.Key), default);
-        var watch = await carol.SubscribeSpectatorAsync(id);
+        var watch = FrameData(await carol.JoinSpectator(id, new()));
+        var actor = watch.Frame.Snapshot!.ActivePlayerId;
+        var played = await (actor == "alice" ? alice : bob).SubmitIntent(id, actor, "keep", CityRaw(new MulliganCommand([])));
+        Assert.True(played.Accepted, played.Message);
+        var pushed = await fixture.ReadSpectatorAsync<SpectatorFrameDto>("carol");
+        Assert.Equal((watch.WatchId, 1L), (pushed.WatchId, pushed.Seq));
+        Assert.All(pushed.Frame.Snapshot!.Table.Players, seat => Assert.Empty(seat.Zones.Hand));
         Assert.True((await carol.RequestFriend("bob")).Accepted);
         Assert.True((await bob.RespondFriend("carol", true)).Accepted);
         Assert.True((await alice.RemoveFriend("carol")).Accepted);
-        Assert.Same(watch, await carol.RecheckSpectatorAsync(watch.Id));
+        Assert.Equal(watch.WatchId, FrameData(await carol.SyncSpectator(watch.WatchId)).WatchId);
         Assert.True((await carol.RemoveFriend("bob")).Accepted);
-        Assert.Equal(new SpectatorEndedDto(id, watch.Id, "revoked"), Assert.Single(fixture.Events.SpectatorEnds));
+        Assert.Equal(new SpectatorEndedDto(id, watch.WatchId, "revoked"), Assert.Single(fixture.Events.SpectatorEnds));
 
         Assert.True((await alice.RequestFriend("carol")).Accepted);
         Assert.True((await carol.RespondFriend("alice", true)).Accepted);
         Assert.True((await dan.RequestFriend("bob")).Accepted);
         Assert.True((await bob.RespondFriend("dan", true)).Accepted);
-        await carol.SubscribeSpectatorAsync(id);
-        await dan.SubscribeSpectatorAsync(id);
+        FrameData(await carol.JoinSpectator(id, new()));
+        FrameData(await dan.JoinSpectator(id, new()));
         await api.PutAsync("bob", new(false), Request(SocialLobbyFixture.Key), default);
         Assert.False(subscriptions.IsWatching("carol"));
         Assert.False(subscriptions.IsWatching("dan"));
         Assert.Equal(0, fixture.Events.SpectatorCounts[^1].Count);
-        await ExpectSpectatorError(ErrorCodes.SpectatingDisabled, () => carol.SubscribeSpectatorAsync(id));
+        await ExpectSpectatorError(ErrorCodes.SpectatingDisabled, () => carol.JoinSpectator(id, new()));
         await api.PutAsync("bob", new(true), Request(SocialLobbyFixture.Key), default);
         Assert.False(subscriptions.IsWatching("carol"));
-        await carol.SubscribeSpectatorAsync(id);
+        FrameData(await carol.JoinSpectator(id, new()));
         await api.PutAsync("alice", new(false), Request(SocialLobbyFixture.Key), default);
         Assert.False(subscriptions.IsWatching("carol"));
         Assert.All(fixture.Events.SpectatorEnds, e => Assert.Equal("revoked", e.Reason));
@@ -183,7 +285,7 @@ public sealed partial class GameHubJoinTests
         var id = (await alice.CreatePublicMatchWithOptions("alice", settings))!.Match.RoomId;
         await bob.JoinRoom(id, "bob");
         var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
-        await ExpectSpectatorError(ErrorCodes.MatchNotStarted, () => carol.SubscribeSpectatorAsync(id));
+        await ExpectSpectatorError(ErrorCodes.MatchNotStarted, () => carol.JoinSpectator(id, new()));
         if (draft)
             for (var number = 1; number <= 72; number++)
                 await PickFromHub(room, alice, bob, number);
@@ -197,13 +299,23 @@ public sealed partial class GameHubJoinTests
                 deck.MainDeck, deck.RuneDeck, deck.Battlefields));
         }
         await Act("alice", new ReadyCommand());
-        await ExpectSpectatorError(ErrorCodes.MatchNotStarted, () => carol.SubscribeSpectatorAsync(id));
+        await ExpectSpectatorError(ErrorCodes.MatchNotStarted, () => carol.JoinSpectator(id, new()));
         await Act("bob", new ReadyCommand());
-        var watch = await carol.SubscribeSpectatorAsync(id);
+        var watch = FrameData(await carol.JoinSpectator(id, new()));
+        Assert.Equal("playing", watch.Frame.Phase);
         await Act("bob", new SurrenderCommand());
+        var terminal = await fixture.ReadSpectatorAsync<SpectatorFrameDto>("carol");
+        Assert.Equal((1, "gameEnded", 1L), (terminal.Frame.GameNumber, terminal.Frame.Phase, terminal.Seq));
+        Assert.NotNull(terminal.Frame.Snapshot);
+        Assert.Contains(terminal.Frame.Events, e => e.Kind == "SERIES_GAME_COMPLETED");
+        var waiting = await fixture.ReadSpectatorAsync<SpectatorFrameDto>("carol");
+        Assert.Equal((2, "betweenGames", 2L), (waiting.Frame.GameNumber, waiting.Frame.Phase, waiting.Seq));
+        Assert.Null(waiting.Frame.Snapshot);
+        Assert.Empty(waiting.Frame.Events);
+        Assert.Equal(1, waiting.Frame.Wins!["alice"]);
         Assert.Equal(MatchStatuses.Seating, room.Status);
-        Assert.Same(watch, await carol.RecheckSpectatorAsync(watch.Id));
-        await dan.SubscribeSpectatorAsync(id);
+        Assert.Equal(watch.WatchId, FrameData(await carol.SyncSpectator(watch.WatchId)).WatchId);
+        Assert.Equal("betweenGames", FrameData(await dan.JoinSpectator(id, new())).Frame.Phase);
         Assert.Equal(2, subscriptions.Count(room).Count);
         Assert.Empty(fixture.Events.SpectatorEnds);
 
@@ -226,23 +338,30 @@ public sealed partial class GameHubJoinTests
         var (admin, _) = await fixture.Register("admin");
         var (carol, _) = await fixture.Register("carol");
         var (_, bob, id) = await StartSpectatorRoom(fixture, "alice", "bob");
-        var watch = await carol.SubscribeSpectatorAsync(id);
+        var watch = FrameData(await carol.JoinSpectator(id, new()));
         if (reason == "finished")
             Assert.True((await bob.SubmitIntent(id, "bob", "end", CityRaw(new SurrenderCommand()))).Accepted);
         else if (reason == "closed")
             Assert.True((await admin.AdminEndMatch(id)).Accepted);
         else
             Assert.True((await admin.AdminBanPlayer("carol", "moderation", null)).Accepted);
+        if (reason == "finished")
+        {
+            var terminal = await fixture.ReadSpectatorAsync<SpectatorFrameDto>("carol");
+            Assert.Equal(watch.WatchId, terminal.WatchId);
+            Assert.Equal("matchEnded", terminal.Frame.Phase);
+            Assert.NotNull(terminal.Frame.Snapshot);
+        }
+        Assert.Equal(new SpectatorEndedDto(id, watch.WatchId, reason),
+            await fixture.ReadSpectatorAsync<SpectatorEndedDto>("carol"));
         Assert.False(subscriptions.IsWatching("carol"));
-        Assert.Equal(new SpectatorEndedDto(id, watch.Id, reason), Assert.Single(fixture.Events.SpectatorEnds));
-        Assert.Equal(["carol"], fixture.EndRecipients);
         Assert.Equal([1, 0], fixture.Events.SpectatorCounts.Select(c => c.Count));
         await ExpectSpectatorError(reason switch
         {
             "closed" => ErrorCodes.MatchNotFound,
             "finished" => ErrorCodes.MatchFinished,
             _ => ErrorCodes.AccountRequired
-        }, () => carol.SubscribeSpectatorAsync(id));
+        }, () => carol.JoinSpectator(id, new()));
     }
 
     [Fact]
@@ -252,14 +371,13 @@ public sealed partial class GameHubJoinTests
         fixture.EnableSpectators();
         var (viewer, _) = await fixture.Register("viewer");
         var (_, _, id) = await StartSpectatorRoom(fixture, "alice", "bob", new(AllowSpectators: false));
-        await ExpectSpectatorError(ErrorCodes.SpectatingDisabled, () => viewer.SubscribeSpectatorAsync(id));
+        await ExpectSpectatorError(ErrorCodes.SpectatingDisabled, () => viewer.JoinSpectator(id, new()));
         var (host, _) = await fixture.Register("host");
         var practice = (await host.CreatePublicMatchWithOptions("host", new(Practice: true)))!.Match.RoomId;
-        await ExpectSpectatorError(ErrorCodes.SpectatingUnsupported, () => viewer.SubscribeSpectatorAsync(practice));
-        await ExpectSpectatorError(ErrorCodes.MatchNotFound, () => viewer.SubscribeSpectatorAsync("RB-MISSING"));
+        await ExpectSpectatorError(ErrorCodes.SpectatingUnsupported, () => viewer.JoinSpectator(practice, new()));
+        await ExpectSpectatorError(ErrorCodes.MatchNotFound, () => viewer.JoinSpectator("RB-MISSING", new()));
         Assert.Null(await fixture.Sessions.FindAsync("RB-MISSING", default));
         Assert.Empty(fixture.Events.SpectatorCounts);
-        Assert.DoesNotContain(typeof(GameHub).GetMethods(), method => method.Name.Contains("Spectator"));
     }
 
     private static async Task<(GameHub First, GameHub Second, string Id)> StartSpectatorRoom(SocialLobbyFixture fixture,
@@ -277,9 +395,19 @@ public sealed partial class GameHubJoinTests
         return (a, b, id);
     }
 
-    private static async Task ExpectSpectatorError(string code, Func<Task<SpectatorWatch>> attempt)
+    private static SpectatorFrameDto FrameData(SpectatorResultDto<SpectatorFrameDto> receipt)
     {
-        var error = await Assert.ThrowsAsync<MatchSessionException>(attempt);
-        Assert.Equal(code, error.Code);
+        Assert.Null(receipt.Error);
+        var data = Assert.IsType<SpectatorFrameDto>(receipt.Data);
+        Assert.True(data.Reset);
+        Assert.Empty(data.Frame.Events);
+        return data;
+    }
+
+    private static async Task ExpectSpectatorError(string code, Func<Task<SpectatorResultDto<SpectatorFrameDto>>> attempt)
+    {
+        var receipt = await attempt();
+        Assert.Null(receipt.Data);
+        Assert.Equal(code, receipt.Error?.Code);
     }
 }

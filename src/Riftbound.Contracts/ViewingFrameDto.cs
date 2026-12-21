@@ -1,5 +1,9 @@
 namespace Riftbound.Contracts;
 
+public sealed record SpectatorResultDto<T>(T? Data, ErrorDto? Error) where T : class;
+public sealed record SpectatorFrameDto(string RoomId, string WatchId, long Seq, bool Reset, ViewingFrameDto Frame);
+public sealed record SpectatorLeftDto(string WatchId, bool Left);
+
 // A viewing frame is shared by replay and live spectators. It never carries a
 // player session, an action prompt, or the private setup fields of SnapshotDto.
 public sealed record ViewingFrameDto(
