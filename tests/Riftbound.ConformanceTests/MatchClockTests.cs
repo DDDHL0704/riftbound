@@ -11,6 +11,34 @@ public sealed partial class MatchClockTests
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [Fact]
+    public async Task StopAtEveryWindowAsLastCommandKeepsThePreviousClockCheckpoint()
+    {
+        var time = new TestClock();
+        var engine = new CoreRuleEngine();
+        var opening = await OpenAsync(engine, time);
+        var first = opening.Started.State.ActivePlayerId;
+        var second = opening.Started.State.OpeningSecondActionPlayerId!;
+        time.Advance(800);
+        var move = await ActAsync(opening.Session, first, "first", new MulliganCommand([]));
+        var setting = new SetStopAtEveryWindowCommand(true);
+        time.Advance(300);
+        await ActAsync(opening.Session, first, "wait", setting);
+        Assert.Null(opening.Journal.Entries[^1].Clock);
+        time.Advance(400);
+        Assert.Equal(700, opening.Session.SnapshotFor(first).Clock!.PlayerElapsedMs[second]);
+        var frame = Frame(opening.Journal, move.State);
+        var cold = await new InMemoryMatchSessionRegistry(engine, opening.Journal,
+                new RecoveryStore(frame), NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: time)
+            .GetOrCreateAsync(frame.RoomId, default);
+        Assert.Equal(800, cold.SnapshotFor(first).Clock!.MatchElapsedMs);
+        Assert.True(cold.PromptFor(first).StopAtEveryWindow);
+        Assert.False(cold.PromptFor(second).StopAtEveryWindow);
+        var count = opening.Journal.Entries.Count;
+        await ActAsync(cold, first, "wait", setting);
+        Assert.Equal(count, opening.Journal.Entries.Count);
+    }
+
+    [Fact]
     public async Task NormalOpeningAndTurnsFollowTheActionablePromptsAndFreezeAtGameEnd()
     {
         var time = new TestClock();
@@ -241,7 +269,7 @@ public sealed partial class MatchClockTests
 
     private static MatchRecoveryFrame Frame(Journal journal, MatchState state)
     {
-        var last = journal.Entries[^1];
+        var last = journal.Entries.Last(entry => entry.CommandType != CommandTypes.SetStopAtEveryWindow);
         var commands = journal.Entries.Select(entry => new RecoveredCommand(entry.PlayerId, entry.ClientIntentId,
             entry.CommandType, entry.RawCommand, entry.StartedTick, entry.CompletedTick,
             entry.StartedEventSequence, entry.CompletedEventSequence, entry.Accepted, entry.ErrorMessage)

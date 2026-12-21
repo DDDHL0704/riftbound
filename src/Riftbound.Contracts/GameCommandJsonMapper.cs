@@ -23,6 +23,10 @@ public static class GameCommandJsonMapper
         {
             "READY" => new ReadyCommand(),
             CommandTypes.Unready => new UnreadyCommand(),
+            CommandTypes.SetStopAtEveryWindow => cmd.TryGetProperty("enabled", out var enabled)
+                && enabled.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    ? new SetStopAtEveryWindowCommand(enabled.GetBoolean())
+                    : new UnsupportedCommand(CommandTypes.SetStopAtEveryWindow, cmd.Clone()),
             CommandTypes.RequestRewind => new RequestRewindCommand(RewindStep(cmd, "targetStep")),
             CommandTypes.AcceptRewind => new AcceptRewindCommand(RewindStep(cmd, "requestStep")),
             CommandTypes.RejectRewind => new RejectRewindCommand(RewindStep(cmd, "requestStep")),
