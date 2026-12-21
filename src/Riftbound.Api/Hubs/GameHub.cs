@@ -2103,9 +2103,13 @@ public sealed partial class GameHub(
                 true, result.ServerTick, "ACCEPTED", "已保存设置。");
         }
 
+        if (command is DraftPickCommand pick && !result.IsDuplicate && (pick.PickNumber == 1 || result.State.PlayerSealedPools is not null))
+            logger?.LogInformation("Draft in room {RoomId} for {PlayerId} reached pick {PickNumber}",
+                roomId, normalizedPlayerId, pick.PickNumber);
         // The original command receipt remains valid. Broadcasting its old views could
         // move a client back to an earlier game or undo a later readiness update.
         var suppressDuplicateViews = result.IsDuplicate && (result.SuppressDuplicateReplay
+            || command is DraftPickCommand
             || rankedClock is not null && session.Mode == MatchModes.Ranked
             || session.Mode == MatchModes.Tournament
             || result.State.SessionOptions?.ConstructedBestOf == 3
@@ -2117,7 +2121,9 @@ public sealed partial class GameHub(
             ? visible
             : Array.Empty<GameEvent>();
         MatchResultRecord? rankedResult = null;
-        if (matchResultStore is not null)
+        // A restored duplicate can carry the room's current (even finished) state.
+        // A pregame pick must never retry settlement of that later result.
+        if (matchResultStore is not null && command is not DraftPickCommand)
         {
             var time = clock ?? TimeProvider.System;
             var state = result.State;

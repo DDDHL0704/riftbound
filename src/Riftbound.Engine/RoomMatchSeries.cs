@@ -39,6 +39,7 @@ public static class RoomMatchSeries
 
     public static MatchSeriesDto? ViewFor(MatchState state, string? viewerPlayerId = null)
     {
+        if (state.Draft is not null) return null;
         MatchSeries? series;
         try { series = Current(state); }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException) { return null; }
@@ -72,7 +73,7 @@ public static class RoomMatchSeries
 
     internal static ResolutionResult Choose(MatchState state, string playerId, ChoosePlayOrderCommand command)
     {
-        if (Current(state) is not { Phase: MatchSeriesPhase.ChoosingPlayOrder } series)
+        if (state.Draft is not null || Current(state) is not { Phase: MatchSeriesPhase.ChoosingPlayOrder } series)
             return ResolutionResult.Rejected(state, "当前不在选择先后手阶段。", ErrorCodes.PhaseNotAllowed);
         if (playerId != series.PlayOrderChooserPlayerId)
             return ResolutionResult.Rejected(state, "只有本局指定玩家可以选择先后手。", ErrorCodes.PhaseNotAllowed);
@@ -175,7 +176,7 @@ public sealed partial class MatchSession
     {
         var terminal = new CompletedSeriesGame(series.GameNumber, result.State with
         {
-            SeriesState = null, LastCompletedSeriesGame = null, PlayerSealedPools = null, SessionOptions = null,
+            SeriesState = null, LastCompletedSeriesGame = null, PlayerSealedPools = null, CompletedDraft = null, SessionOptions = null,
             SealedBattlefieldHistory = null, ConstructedBattlefields = null, CityOpening = null,
             GameSummaries = result.State.GameSummaries?.TakeLast(1).ToArray()
         });
@@ -188,7 +189,7 @@ public sealed partial class MatchSession
             {
                 Tick = next.Tick, Seed = next.Seed, RngCursor = next.RngCursor,
                 RecycleShuffleVersion = next.RecycleShuffleVersion,
-                SessionOptions = next.SessionOptions, PlayerSealedPools = next.PlayerSealedPools,
+                SessionOptions = next.SessionOptions, PlayerSealedPools = next.PlayerSealedPools, CompletedDraft = next.CompletedDraft,
                 SeriesState = completed.State, LastCompletedSeriesGame = terminal,
                 GameSummaries = next.GameSummaries,
                 SealedBattlefieldHistory = next.SealedBattlefieldHistory,
