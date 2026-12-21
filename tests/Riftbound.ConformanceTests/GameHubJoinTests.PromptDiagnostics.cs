@@ -26,6 +26,7 @@ public sealed partial class GameHubJoinTests
         Assert.True(expectedPrompt.Remove("inspection"));
         Assert.True(expectedPrompt.Remove("objectContexts"));
         Assert.True(expectedPrompt.Remove("serverFlow"));
+        expectedPrompt["stopAtEveryWindow"] = false;
         Assert.True(JsonNode.DeepEquals(expected, JsonSerializer.SerializeToNode(message, hub)));
     }
 

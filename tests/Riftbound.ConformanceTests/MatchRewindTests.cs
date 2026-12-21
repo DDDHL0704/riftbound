@@ -13,6 +13,35 @@ public sealed class MatchRewindTests
     private static readonly string[] Players = ["alice", "bob"];
 
     [Fact]
+    public async Task StopAtEveryWindowDoesNotAnswerOrRewindAnOutstandingRequest()
+    {
+        var engine = new CoreRuleEngine();
+        var journal = new SealedSubmittedOpeningTests.Journal();
+        var store = new PlayerStore();
+        IMatchSession live = new MatchSession("rewind-stop", engine, journal, store, Room);
+        var actor = (await OpenConstructed(live)).State.ActivePlayerId;
+        var other = Other(actor);
+        Accepted(await Send(live, actor, "first", new MulliganCommand([])));
+        var step = live.SnapshotFor(actor).RewindTargets!.Last().Step;
+        var pending = await Request(live, other, "request", step);
+        var prompt = live.PromptFor(actor);
+        var history = await live.ReadEventHistoryAsync(actor, 0, 100, default);
+        Accepted(await Send(live, actor, "z", new SetStopAtEveryWindowCommand(true)));
+        Accepted(await Send(live, actor, "a", new SetStopAtEveryWindowCommand(false)));
+        Assert.Equal(pending, live.SnapshotFor(actor).RewindRequest);
+        Assert.Equal(prompt.PromptId, live.PromptFor(actor).PromptId);
+        Assert.Equal(history.Batches.Count, (await live.ReadEventHistoryAsync(actor, 0, 100, default)).Batches.Count);
+        live = await Recover(journal, store, engine);
+        Assert.False(live.PromptFor(actor).StopAtEveryWindow);
+        Assert.Equal(pending, live.SnapshotFor(actor).RewindRequest);
+        Accepted(await Send(live, actor, "on", new SetStopAtEveryWindowCommand(true)));
+        Accepted(await Send(live, actor, "agree", new AcceptRewindCommand(pending.RequestStep), prompt));
+        live = await Recover(journal, store, engine);
+        Assert.True(live.PromptFor(actor).StopAtEveryWindow);
+        Assert.False(live.PromptFor(other).StopAtEveryWindow);
+    }
+
+    [Fact]
     public async Task RewindRestoresExactStateAndRepeatsRandomDrawsInMemory()
     {
         var session = new MatchSession("rewind-memory", new CoreRuleEngine(), NoopMatchJournal.Instance,
@@ -575,7 +604,7 @@ public sealed class MatchRewindTests
     private static async Task<IMatchSession> Recover(SealedSubmittedOpeningTests.Journal journal,
         PlayerStore players, IRuleEngine engine)
     {
-        var last = journal.Entries[^1];
+        var last = journal.Entries.Last(entry => entry.CommandType != CommandTypes.SetStopAtEveryWindow);
         var entries = journal.Entries;
         var commands = entries.Select(entry => new RecoveredCommand(entry.PlayerId, entry.ClientIntentId,
             entry.CommandType, entry.RawCommand, entry.StartedTick, entry.CompletedTick, entry.StartedEventSequence,
