@@ -1029,10 +1029,12 @@ public sealed partial class GameHub(
             return await enter();
         });
 
-    private async Task<T> SwitchRoomAsync<T>(string roomId, string playerId, Func<Func<ValueTask>, ValueTask<T>> enter)
+    private delegate ValueTask LeavePreviousRooms(IMatchSession? joinedRoom = null);
+
+    private async Task<T> SwitchRoomAsync<T>(string roomId, string playerId, Func<LeavePreviousRooms, ValueTask<T>> enter)
     {
         List<RoomSwitchNotice> notices = [];
-        string? lobbyHandle = null;
+        IReadOnlyList<string> presencePlayers = [];
         try
         {
             using var account = await PlayerOperations.BeginAsync(Context.ConnectionAborted, playerId);
@@ -1042,9 +1044,11 @@ public sealed partial class GameHub(
 
             return await enter(LeavePreviousRoomsAsync);
 
-            async ValueTask LeavePreviousRoomsAsync()
+            async ValueTask LeavePreviousRoomsAsync(IMatchSession? joinedRoom)
             {
-                lobbyHandle = AccountHandle;
+                // Filling the last seat changes the host's presence too. Publish after releasing the room locks.
+                if (socialLobby is not null)
+                    presencePlayers = joinedRoom?.Players ?? (AccountHandle is { } handle ? [handle] : []);
                 foreach (var previousRoom in previousRooms)
                     await LeavePreviousRoomAsync(previousRoom, playerId, notices);
             }
@@ -1061,12 +1065,13 @@ public sealed partial class GameHub(
                 }
             }
 
-            if (lobbyHandle is not null)
+            if (presencePlayers.Count > 0)
             {
-                try { await RefreshRoomPresenceAsync(socialLobby, Clients, [lobbyHandle]); }
+                try { await RefreshRoomPresenceAsync(socialLobby, Clients, presencePlayers); }
                 catch (Exception exception)
                 {
-                    logger?.LogWarning(exception, "Could not publish lobby presence after switching rooms for {PlayerId}", playerId);
+                    logger?.LogWarning(exception, "Could not publish lobby presence after switching to {RoomId} for {PlayerId}",
+                        roomId, playerId);
                 }
             }
         }
@@ -1586,7 +1591,7 @@ public sealed partial class GameHub(
 
                 // Never discard a waiting room on a rejected join. Once the new seat is
                 // committed, a cleanup failure must not report that accepted seat as rejected.
-                try { await leavePreviousRooms(); }
+                try { await leavePreviousRooms(destination); }
                 catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException)
                 {
                     logger?.LogWarning(ex, "Could not close previous room after joining {RoomId} for {PlayerId}",
