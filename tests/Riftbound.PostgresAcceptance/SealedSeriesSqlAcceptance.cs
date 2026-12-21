@@ -22,6 +22,7 @@ internal static class SealedSeriesSqlAcceptance
         await Run("SFD", 3);
         await Run("MIXED-OGN-SFD", 1, [new("OGN", 3), new("SFD", 3)]);
         await RunPoolReuse();
+        await TwoPlayerDraftSqlAcceptance.RunAsync(source, output);
 
         async Task RunPoolReuse()
         {
