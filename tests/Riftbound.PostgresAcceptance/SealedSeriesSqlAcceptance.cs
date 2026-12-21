@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -174,6 +175,7 @@ internal static class SealedSeriesSqlAcceptance
             var players = new PostgresMatchPlayerStore(source);
             var recovery = new PostgresMatchRecoveryStore(source);
             var results = new PostgresMatchResultStore(source);
+            var replayReader = new MatchReplayReader(NullLogger<MatchReplayReader>.Instance, source);
             var adjudications = new MatchTournamentAdjudicationService(results);
             IMatchSession session = new MatchSession(MatchState.Create(room) with
             {
@@ -193,6 +195,8 @@ internal static class SealedSeriesSqlAcceptance
             Check(firstPool == MatchStateHasher.HashValue(session.SnapshotFor("alice").SealedPool), "Second seat changed the first player's pool.");
             originalPools = MatchStateHasher.HashValue(State().PlayerSealedPools);
             await Cold("both-seats-before-order");
+            Check((await replayReader.DirectoryAsync(room, "alice", default)).ErrorCode == "REPLAY_NOT_FINISHED",
+                "An active room opened as a finished replay.");
 
             var losers = bestOf == 1 ? new[] { "bob" } : new[] { "bob", "alice", "bob" };
             for (var game = 1; game <= losers.Length; game++)
@@ -246,6 +250,8 @@ internal static class SealedSeriesSqlAcceptance
                 finally { await Execute($"alter table match_results drop constraint {constraint}"); }
                 Check(failed && State().Status == MatchStatuses.Finished, "Real result SQL failure must retain the committed final game.");
                 Check(await results.GetMatchResultAsync(room, default) is null, "Failed result transaction left a partial result.");
+                Check((await replayReader.DirectoryAsync(room, "alice", default)).ErrorCode == "REPLAY_UNAVAILABLE",
+                    "A failed results transaction published a replay.");
                 var failedRows = await Rows(["matches", "match_players", .. HistoryTables, "match_results", "match_result_players"]);
                 Check(failedRows["match_results"].Length == 0 && failedRows["match_result_players"].Length == 0,
                     "Failed final-result transaction left public player-result rows.");
@@ -259,6 +265,7 @@ internal static class SealedSeriesSqlAcceptance
                 Check(MatchStateHasher.HashValue(history) == MatchStateHasher.HashValue(await Rows(HistoryTables)),
                     "Repairing the public result rewrote original authoritative history.");
                 var recorded = await results.GetMatchResultAsync(room, default) ?? throw new InvalidOperationException("Final public result missing after retry.");
+                await VerifyReplay(replayReader, room, bestOf, losers);
                 Check(recorded.BestOf == bestOf && recorded.WinnerPlayerId == "alice"
                     && recorded.Players.Single(p => p.PlayerId == "alice").Score == (bestOf == 1 ? 1 : 2)
                     && recorded.Players.Single(p => p.PlayerId == "bob").Score == (bestOf == 1 ? 0 : 1), "Public result contains core points instead of series wins.");
@@ -402,6 +409,48 @@ internal static class SealedSeriesSqlAcceptance
                 await JsonSerializer.SerializeAsync(gzip, value, value.GetType(), Json);
             }
         }
+    }
+
+    private static async Task VerifyReplay(MatchReplayReader reader, string room, int bestOf, string[] losers)
+    {
+        var result = await reader.DirectoryAsync(room, "alice", default);
+        var directory = result.Value ?? throw new InvalidOperationException($"Missing replay directory: {result.ErrorCode}");
+        Check(directory.BestOf == bestOf && directory.Format == MatchFormats.Sealed && directory.Games.Count == losers.Length
+            && directory.SelfSeat == directory.Players.Single(p => p.PlayerId == "alice").Seat, "Wrong replay directory.");
+        foreach (var game in directory.Games)
+        {
+            var number = game.GameNumber;
+            Check(game.FrameCount == 4 && game.StartKind == "opening"
+                && game.WinnerSeat == directory.Players.Single(p => p.PlayerId != losers[number - 1]).Seat,
+                "Expected opening, both mulligans and the game result.");
+            var first = await Page("alice", 0, 1);
+            Check(first.NextFrom == 1 && first.Frames.Single().Index == 0, "First replay step skipped a frame.");
+            var other = await Page("bob", 0, 1);
+            var overlap = await Page("alice", 0, 2);
+            Check(overlap.NextFrom == 2 && overlap.Frames.Select(f => f.Index).SequenceEqual([0, 1])
+                && JsonElement.DeepEquals(first.Frames[0].Frame, overlap.Frames[0].Frame),
+                "A mixed cache hit changed the first player's view or lost the second frame.");
+            foreach (var (page, viewer) in new[] { (overlap, "alice"), (other, "bob") })
+            {
+                var table = Board(page).Snapshot!.Table;
+                Check(page.View == "self" && table.ViewerPlayerId == viewer
+                    && table.Players.Single(p => p.PlayerId == viewer).Zones.Hand.Count > 0
+                    && table.Players.Single(p => p.PlayerId != viewer).Zones.Hand.Count == 0,
+                    "Replay hands did not follow the authorized seat.");
+            }
+            var end = await Page("bob", game.FrameCount - 1, 8);
+            Check(end.NextFrom is null && end.Frames.Single().Index == game.FrameCount - 1
+                && Board(end).Phase == (number == losers.Length ? "matchEnded" : "gameEnded"),
+                "Replay selected a different game's terminal snapshot.");
+
+            async Task<ReplayPage> Page(string player, int from, int limit)
+            {
+                var page = await reader.PageAsync(room, player, directory.ReplayId, number, from, limit);
+                return page.Value ?? throw new InvalidOperationException($"Missing replay game {number}, frame {from}: {page.ErrorCode}");
+            }
+        }
+
+        static ViewingFrameDto Board(ReplayPage page) => page.Frames[0].Frame.Deserialize<ViewingFrameDto>(Json)!;
     }
 
     private static OfficialDecklist Deck(SealedPoolGeneration pool, OfficialCardCatalog catalog, int bestOf,

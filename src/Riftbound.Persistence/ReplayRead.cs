@@ -5,7 +5,8 @@ using Riftbound.Engine;
 
 namespace Riftbound.Persistence;
 
-internal sealed record ReplayReadResult<T>(T? Value, string? ErrorCode = null, string? Message = null) where T : class;
+public sealed record ReplayReadResult<T>(T? Value, string? ErrorCode = null, string? Message = null,
+    int? RetryAfterSeconds = null, int? GameNumber = null, int? FrameIndex = null) where T : class;
 
 // The rule tick in State can move backwards. These are the actual row keys
 // from state_snapshots, not values copied from the requested index position.
@@ -49,10 +50,17 @@ internal static class ReplayRead
         }
         catch (Exception error) when (error is InvalidDataException or JsonException)
         {
-            var code = error is JsonException ? "REPLAY_INCOMPATIBLE" : "REPLAY_INCONSISTENT";
-            logger.LogWarning("Replay unavailable in room {RoomId} at {Stage}, game {GameNumber}, frame {FrameIndex}: {ErrorCode}",
-                roomId, frameIndex is null ? "index" : "frame", gameNumber, frameIndex, code);
-            return new(null, code, error is JsonException ? "版本不兼容" : "这场回放不可用");
+            return Failure<T>(roomId, logger, error, gameNumber, frameIndex);
         }
+    }
+
+    internal static ReplayReadResult<T> Failure<T>(string roomId, ILogger logger, Exception error,
+        int? gameNumber = null, int? frameIndex = null) where T : class
+    {
+        var code = error is JsonException ? "REPLAY_INCOMPATIBLE" : "REPLAY_INCONSISTENT";
+        logger.LogWarning("Replay unavailable in room {RoomId} at {Stage}, game {GameNumber}, frame {FrameIndex}: {ErrorCode}",
+            roomId, frameIndex is null ? "index" : "frame", gameNumber, frameIndex, code);
+        return new(null, code, error is JsonException ? "版本不兼容" : "这场回放不可用",
+            GameNumber: gameNumber, FrameIndex: frameIndex);
     }
 }

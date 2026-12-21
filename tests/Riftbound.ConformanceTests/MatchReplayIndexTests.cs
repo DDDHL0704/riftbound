@@ -271,6 +271,15 @@ public sealed class MatchReplayIndexTests
         Assert.IsType<ViewingFrameDto>(ReplayRead.Frame(entry.RoomId, NullLogger.Instance, game, index,
             Checkpoint(entry), entry.Events, clock: entry.Clock).Value);
 
+    internal static async Task<(ReplayGameIndex Game, MatchJournalEntry Opening, MatchJournalEntry Final)> FinishedOpening()
+    {
+        var run = await StartRoom(MatchSessionOptions.ForOpeningRule(OpeningRules.Standard));
+        await RegisterDecks(run);
+        var opening = await Ready(run);
+        await run.Act("bob", new SurrenderCommand());
+        return (Assert.Single(Index(run.Journal.Entries)), opening, run.Journal.Entries[^1]);
+    }
+
     private static async Task<Run> StartRoom(MatchSessionOptions options)
     {
         var run = new Run(options: options, rewindAllowed: true);
