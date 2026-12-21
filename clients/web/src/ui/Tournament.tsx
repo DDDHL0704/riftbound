@@ -27,7 +27,7 @@ export const tournamentRules = (t: TournamentSummary) => `${FORMAT_NAME[t.format
 /** A tournament its organizer called off before it began (the server's status for it starts with Cancel). */
 const cancelled = (t: TournamentSummary) => /^cancel/i.test(t.status);
 
-function stage(t: TournamentSummary) {
+export function stage(t: TournamentSummary) {
   if (t.status === "Registration") return `${t.entrants}/${t.capacity} 人报名`;
   if (t.status === "Running") return `第 ${t.currentRound}/${t.totalRounds} 轮`;
   return cancelled(t) ? "已取消" : "已结束";
