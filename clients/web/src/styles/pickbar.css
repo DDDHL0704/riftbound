@@ -317,6 +317,18 @@
 .result__stats tbody tr + tr {
   border-top: 1px solid var(--line);
 }
+/* A best-of-three's games side by side, each cell 你 : 对手. */
+.result__stats--games td {
+  font-size: 16px;
+  white-space: nowrap;
+}
+.result__stats--games td i {
+  font-style: normal;
+  color: var(--muted);
+}
+.result__stats--games thead th:first-child {
+  text-align: left;
+}
 
 /* How the game was decided, under the score; and the way to look at the final board and come back. */
 .result p.result__why {
