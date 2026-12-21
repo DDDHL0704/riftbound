@@ -210,6 +210,23 @@ internal static class RankedLadderSqlAcceptance
                 "Reusing a retired handle granted access to another account's cached replay.");
             var currentDirectory = (await replayReader.DirectoryAsync(room, renamed, default)).Value
                 ?? throw new InvalidOperationException("Renamed account lost its ranked replay.");
+            var historyQuery = new PlayerHistoryQuery(renamed, 2, null, null, null, true);
+            var pageOne = await results.ReadHistoryAsync(historyQuery, default);
+            var pageTwo = await results.ReadHistoryAsync(historyQuery with { Before = pageOne.Next }, default);
+            var allRows = pageOne.Items.Concat(pageTwo.Items).ToArray();
+            Check(pageOne is { Total: 4, Items.Count: 2, Next: not null }
+                && pageTwo is { Total: 4, Items.Count: 2, Next: null }
+                && allRows.Select(row => row.Result.RoomId).SequenceEqual(new[] { tournamentHistoryRoom, rewindRoom, legacyRoom, room })
+                && allRows.Where(row => row.ReplayAvailable).Select(row => row.Result.RoomId).SequenceEqual(new[] { rewindRoom, room }),
+                "History skipped a same-time result or advertised a result without a board.");
+            var rankedHistory = historyQuery with { Mode = MatchModes.Ranked, Won = true };
+            Check((await results.ReadHistoryAsync(rankedHistory, default)) is
+                { Total: 1, Items: [{ ReplayAvailable: true, Result.Players.Count: 2 }] }
+                && (await results.ReadHistoryAsync(rankedHistory with { IncludeReplay = false }, default)) is
+                    { Total: 1, Items: [{ ReplayAvailable: false }] }
+                && (await results.ReadHistoryAsync(rankedHistory with { Won = false }, default)).Total == 0
+                && (await results.ReadHistoryAsync(historyQuery with { PlayerId = alice }, default)).Total == 0,
+                "History filters or replay ownership failed after an account rename.");
             var afterRename = (await replayReader.PageAsync(room, renamed, currentDirectory.ReplayId, 1, 0, 1)).Value;
             Check(originalDirectory.SelfSeat == currentDirectory.SelfSeat
                 && currentDirectory.Players.Single(p => p.PlayerId == alice).DisplayName == renamed
@@ -269,6 +286,12 @@ internal static class RankedLadderSqlAcceptance
             Check(await results.VoidMatchAsync(voidRoom, "retry", "other-admin", default),
                 "PostgreSQL repeated void request was not idempotent");
             var voided = await results.GetMatchResultAsync(voidRoom, default);
+            var voidHistory = new PlayerHistoryQuery(voidAlice, 20, null, MatchModes.Ranked, null, true);
+            Check((await results.ReadHistoryAsync(voidHistory, default)) is
+                    { Total: 1, Items: [{ ReplayAvailable: false, Result.Voided: true }] }
+                && (await results.ReadHistoryAsync(voidHistory with { Won = true }, default)).Total == 0
+                && (await results.ReadHistoryAsync(voidHistory with { Won = false }, default)).Total == 0,
+                "A voided result must be visible only without the win/loss filter.");
             Check(voided is { Voided: true, VoidReason: "verified report", VoidedBy: var voidActor }
                 && voidActor == "admin-" + suffix
                 && (await results.GetStandingAsync("2026-12", voidAlice, default)) is
