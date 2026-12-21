@@ -1569,7 +1569,7 @@ public sealed partial class GameHub(
 
         try
         {
-            return await sessions.PreviewRoomAsync(roomId, Context.ConnectionAborted);
+            return await sessions.PreviewRoomAsync(roomId, playerId, Context.ConnectionAborted);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException)
         {
