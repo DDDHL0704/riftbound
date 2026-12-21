@@ -72,6 +72,36 @@
 .prefs h3 + .settings__row {
   border-top: 0;
 }
+/* The nickname being changed takes the row's place: the box, its count, then 保存 and 取消. */
+.prefs__name {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 46px;
+  padding: 6px 0;
+}
+.prefs h3 + .prefs__name {
+  border-top: 0;
+}
+.prefs__name .input {
+  height: 34px;
+  min-width: 0;
+}
+.prefs__count {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.prefs__count.is-over,
+.prefs__name-error {
+  color: var(--ember);
+}
+.prefs__name-error {
+  grid-column: 2 / -1;
+  margin: 0;
+  font-size: 12px;
+}
 .prefs__value {
   display: inline-flex;
   align-items: center;
