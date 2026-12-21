@@ -191,6 +191,12 @@ public sealed partial class TwoPlayerDraftSessionTests(ITestOutputHelper output)
         }
         Assert.Equal("alice", run.State.WinnerPlayerId);
         Assert.Equal(MatchStatuses.Finished, run.State.Status);
+        var history = new InMemoryMatchResultStore();
+        await history.RecordFinalMatchResultAsync(MatchResultRecords.FromFinishedState(run.State, DateTimeOffset.UtcNow), default);
+        Assert.Equal(MatchModes.Sealed, Assert.Single(await history.ListMatchResultsForPlayerAsync("alice", 20, default)).Mode);
+        var draftHistory = await history.ReadHistoryAsync(new("alice", 20, null, "draft", true, true), default);
+        Assert.Equal("draft", Assert.Single(draftHistory.Items).Result.Mode);
+        Assert.Empty((await history.ReadHistoryAsync(new("alice", 20, null, "sealed", null, true), default)).Items);
     }
 
     private void MeasureCheckpoints(Run run)

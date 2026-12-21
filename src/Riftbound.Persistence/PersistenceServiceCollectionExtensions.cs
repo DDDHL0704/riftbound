@@ -15,6 +15,8 @@ public static class PersistenceServiceCollectionExtensions
         var connectionString = configuration.GetConnectionString("Riftbound");
         services.AddSingleton<TournamentService>();
         services.AddSingleton<MatchReplayReader>();
+        services.AddSingleton<IPlayerHistoryStore>(provider =>
+            (IPlayerHistoryStore)provider.GetRequiredService<IMatchResultStore>());
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             services.AddSingleton<IAdminAuditStore, InMemoryAdminAuditStore>();
