@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Riftbound.Api;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -39,6 +40,9 @@ public sealed partial class GameHubJoinTests
         Assert.NotNull(recorded);
         Assert.Equal("alice", recorded.WinnerPlayerId);
         Assert.Equal(new[] { 1, 0 }, recorded.Players.Select(player => player.Score));
+        var recent = Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default));
+        Assert.Null(recent.MyGameWins);
+        Assert.Null(recent.OpponentGameWins);
         if (prior is not null) Assert.Equal(prior, recorded);
         Assert.Single(await store.ListMatchResultsForPlayerAsync("alice", 10, default));
         Assert.Single(await store.ListMatchResultsForPlayerAsync("bob", 10, default));
@@ -64,6 +68,12 @@ public sealed partial class GameHubJoinTests
             game++;
             if (game > 1) await run.Choose();
             await SealedSubmittedOpeningTests.OpenCurrentGame(run, 3);
+            var live = Assert.IsType<MatchSession>(run.Live).LobbyMatch()!;
+            var players = JsonSerializer.SerializeToElement(live.Players, JsonSerializerOptions.Web);
+            Assert.Equal(game > 1 ? 1 : 0, players.EnumerateArray().Single(p => p.GetProperty("handle").GetString() == "alice")
+                .GetProperty("gameWins").GetInt32());
+            Assert.Equal(game > 2 ? 1 : 0, players.EnumerateArray().Single(p => p.GetProperty("handle").GetString() == "bob")
+                .GetProperty("gameWins").GetInt32());
             var hub = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "series-game-" + game,
                 new FixedMatchSessionRegistry(run.Live), matchResultStore: store, authenticatedHandle: loser);
             var receipt = await hub.SubmitIntent(run.State.RoomId, loser, "hub-game-result-" + game,
@@ -77,8 +87,12 @@ public sealed partial class GameHubJoinTests
                 Assert.Equal("alice", recorded.WinnerPlayerId);
                 Assert.Equal(new[] { "alice:2:True", "bob:1:False" }, recorded.Players
                     .Select(player => $"{player.PlayerId}:{player.Score}:{player.Won}"));
-                Assert.Single(await store.ListMatchResultsForPlayerAsync("alice", 10, default));
-                Assert.Single(await store.ListMatchResultsForPlayerAsync("bob", 10, default));
+                var alice = Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", 10, store, default));
+                var bob = Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("bob", 10, store, default));
+                Assert.Equal(2, alice.MyGameWins);
+                Assert.Equal(1, alice.OpponentGameWins);
+                Assert.Equal(1, bob.MyGameWins);
+                Assert.Equal(2, bob.OpponentGameWins);
             }
             await run.Cold();
         }
