@@ -56,7 +56,14 @@ export function useLobbyRecords(server: string, handle: string, version: number)
       setProfile,
     );
     fill(get<PlayerMatch[]>(server, `/players/${who}/matches?limit=8`), setMatches);
-    fill(get<Ladder>(server, `/ladder?limit=50&me=${who}`), setLadder);
+    fill(
+      get<Ladder>(server, `/ladder?limit=50&me=${who}`).then((l) => {
+        // The ladder names each player (#1265): no lookup for them.
+        client.noteNames([...l.entries, ...(l.me ? [l.me] : [])].map((e) => ({ handle: e.playerId, displayName: e.displayName })));
+        return l;
+      }),
+      setLadder,
+    );
     return () => {
       alive = false;
     };

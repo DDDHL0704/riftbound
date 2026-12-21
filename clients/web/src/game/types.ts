@@ -384,45 +384,47 @@ export type CommandReceipt = {
   serverTick: number;
 };
 
-/** Mirrors PublicMatchDto. */
-export type PublicMatch = {
+/**
+ * A room players opened, as the room list (ListPublicMatchesWithOptions, #1266) and PreviewRoom give it: handles only,
+ * nicknames come from /player-names. WAITING has one seat taken; PLAYING is full, its `phase` saying how far it is,
+ * with `turn` and `score` only while a game is being played. `canJoin` is for this account; a locked room asks its
+ * password when `requiresJoinPassword`.
+ */
+export type RoomRow = {
   roomId: string;
-  hostPlayerId: string;
-  seatCount: number;
-  capacity: number;
-  status: string;
-  format?: string;
-  setCode?: string | null;
-  bestOf?: number;
-  sealedPacks?: SealedPackChoice[] | null;
-  openingRule?: string;
-  /** "practice" for a room the player opened to play the computer (#1144); absent otherwise. */
+  roomType: "constructed" | "sealed" | "tournament" | string;
+  openSeats: number;
   mode?: string | null;
-  /** A two-player draft room and its packs in total (#1252). */
+  status?: "WAITING" | "PLAYING" | null;
+  phase?: "waiting" | "preparing" | "playing" | "betweenGames" | null;
+  bestOf?: number | null;
+  openingRule?: string | null;
+  setCode?: string | null;
+  sealedPacks?: SealedPackChoice[] | null;
   twoPlayerDraft?: boolean;
-  draftPackCount?: number;
-  /** When the room opened (ISO 8601 UTC); older servers leave it out. */
+  /** Packs on a two-player draft table in total (#1252). */
+  draftPackCount?: number | null;
+  hostPlayerId?: string | null;
+  players?: { handle: string; seat: string; score: number | null; gameWins?: number | null }[];
+  /** The game being played now: its number in a best of three, and its turn. */
+  gameNumber?: number | null;
+  turn?: number | null;
   createdAt?: string | null;
+  hasPassword?: boolean;
+  canJoin?: boolean;
+  requiresJoinPassword?: boolean;
+  allowSpectators?: boolean;
 };
+
+/** What the room list asks for: constructed (friend) or sealed rooms, drafts or not, waiting or full; a page at a time. */
+export type RoomQuery = { mode?: "friend" | "sealed"; twoPlayerDraft?: boolean; status?: "WAITING" | "PLAYING"; limit?: number; cursor?: string };
+export type RoomPage = { matches: RoomRow[]; updatedAt: string; nextCursor: string | null };
 
 /** GET /lobby/stats: how many search, play and wait in each way to play, numbers only. Older servers answer 404. */
 export type LobbyStats = {
   modes?: Partial<Record<"ranked" | "quick" | "friend" | "sealed" | "practice", { queued?: number; playing?: number; waiting?: number }>>;
   tournament?: { registering?: number };
   updatedAt?: string;
-};
-
-/** GET /lobby/matches: games being played, to watch from the lobby; public facts only, practice games left out. */
-/** `score` is the current game's points; `gameWins` (#1240) the games each has won, best-of-three only. */
-export type LobbyMatch = {
-  roomId: string;
-  mode: string;
-  players: { handle: string; score: number; gameWins?: number }[];
-  turn: number;
-  startedAt?: string;
-  /** A two-player draft room and its packs in total (#1252). */
-  twoPlayerDraft?: boolean;
-  draftPackCount?: number;
 };
 
 /** One card of a two-player draft table: `copyId` is its pack and slot ("p03-s07"). */
@@ -517,7 +519,7 @@ export type PlayCostQuote = {
 };
 
 /** GET /ladder and the profile endpoints (#1076). A season is a Beijing-time calendar month, "2026-12". */
-export type LadderEntry = { rank: number; playerId: string; rating: number; tier: string; wins: number; losses: number; avatarCardNo: string | null };
+export type LadderEntry = { rank: number; playerId: string; displayName?: string; rating: number; tier: string; wins: number; losses: number; avatarCardNo: string | null };
 export type Ladder = { season: { id: string; endsAtUtc: string }; entries: LadderEntry[]; me: LadderEntry | null };
 export type PlayerProfile = {
   handle: string;
