@@ -776,6 +776,7 @@ public interface IMatchSession
     string Mode => "friend";
     int? DraftPackCount => null;
     bool AllowSpectators => true;
+    bool HasPassword => false;
     long EventSequence => 0;
     DateTimeOffset CreatedAtUtc => DateTimeOffset.UtcNow;
     IReadOnlyList<string> Players => [];
@@ -868,8 +869,10 @@ public interface IMatchSessionRegistry
         GetOrCreateAsync(roomId, cancellationToken);
 
     async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> CreatePlayerRoomAsync(
-        string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken)
+        string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken,
+        RoomPassword? password = null)
     {
+        if (password is not null) throw new NotSupportedException("This registry does not support room passwords.");
         var session = options is null
             ? await GetOrCreatePlayerRoomAsync(roomId, cancellationToken).ConfigureAwait(false)
             : await GetOrCreateAsync(roomId, options, cancellationToken).ConfigureAwait(false);
@@ -882,22 +885,30 @@ public interface IMatchSessionRegistry
     internal static MatchSessionException RoomNotFound() =>
         new(ErrorCodes.MatchNotFound, "找不到房间，请核对房间号。");
 
+    ValueTask<RoomJoinApproval?> PrepareRoomJoinAsync(string roomId, string playerId, string? password,
+        CancellationToken cancellationToken) => ValueTask.FromResult<RoomJoinApproval?>(null);
+
+    ValueTask VerifySpectatorPasswordAsync(IMatchSession room, string viewerId, string? password,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+
     async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinPlayerRoomAsync(
-        string roomId, string playerId, CancellationToken cancellationToken)
+        string roomId, string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null)
     {
         var session = await FindAsync(roomId, cancellationToken).ConfigureAwait(false)
             ?? throw RoomNotFound();
-        return await JoinExistingAsync(session, playerId, cancellationToken).ConfigureAwait(false);
+        return await JoinExistingAsync(session, playerId, cancellationToken, approval).ConfigureAwait(false);
     }
 
     internal static async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinExistingAsync(
-        IMatchSession session, string playerId, CancellationToken cancellationToken)
+        IMatchSession session, string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval)
     {
         // MATCHED clients use JoinRoom to enter their assigned seats. Never admit a new player here.
         if (session.Mode is MatchModes.Quick or MatchModes.Ranked && session.TickForSeatedPlayer(playerId) is null)
             throw RoomNotFound();
         if (session.Mode == MatchModes.Tournament)
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面领取席位。");
+        if (session is MatchSession match)
+            return (match, await match.JoinSeatAsync(playerId, approval, cancellationToken).ConfigureAwait(false));
         return (session, await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
     }
 
@@ -1145,6 +1156,7 @@ public sealed record MatchSessionOptions(
 
 public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 {
+    private readonly RoomPasswordChecks passwordChecks;
     private readonly IRuleEngine ruleEngine;
     private readonly IMatchJournal journal;
     private readonly IMatchRecoveryStore recoveryStore;
@@ -1340,6 +1352,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         TimeSpan? finishedSessionRetention = null)
     {
         this.timeProvider = timeProvider;
+        passwordChecks = new(timeProvider ?? TimeProvider.System);
         this.ruleEngine = ruleEngine;
         this.journal = journal;
         this.recoveryStore = recoveryStore;
@@ -1490,7 +1503,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         GetOrCreateCoreAsync(roomId, PlayerRoomDefaults, false, cancellationToken);
 
     public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> CreatePlayerRoomAsync(
-        string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken)
+        string roomId, string playerId, MatchSessionOptions? options, CancellationToken cancellationToken,
+        RoomPassword? password = null)
     {
         roomId = RoomIdentifiers.Canonicalize(roomId);
         var creationOptions = options ?? PlayerRoomDefaults;
@@ -1504,7 +1518,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         try
         {
             var session = new MatchSession(roomId, ruleEngine, journal, playerStore, creationOptions, timeProvider);
-            var player = await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false);
+            var player = await session.SeatHostAsync(playerId, password, cancellationToken).ConfigureAwait(false);
             lock (capacityGate)
             {
                 PublishSession(roomId, session);
@@ -1519,13 +1533,44 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         }
     }
 
+    // The hub has verified the connection's identity. Check the password before taking transition locks.
+    public async ValueTask<RoomJoinApproval?> PrepareRoomJoinAsync(string roomId, string playerId, string? password,
+        CancellationToken cancellationToken)
+    {
+        roomId = RoomIdentifiers.Canonicalize(roomId);
+        RoomPassword? required;
+        if (sessions.TryGetValue(roomId, out var live))
+        {
+            if (live is not MatchSession { HasPassword: true } match) return null;
+            required = match.PasswordForNewSeat(playerId);
+        }
+        else
+        {
+            var stored = await playerStore.ReadRoomLockAsync(roomId, cancellationToken).ConfigureAwait(false);
+            required = stored?.ForNewSeat(playerId);
+        }
+        if (required is null) return null;
+        await passwordChecks.VerifyAsync(required, playerId, password, cancellationToken).ConfigureAwait(false);
+        return new(roomId, playerId, required);
+    }
+
+    // The subscription owner checks identity, room eligibility and spectator permissions separately.
+    public ValueTask VerifySpectatorPasswordAsync(IMatchSession room, string viewerId, string? password,
+        CancellationToken cancellationToken)
+    {
+        if (!sessions.TryGetValue(room.RoomId, out var live) || !ReferenceEquals(live, room) || live is not MatchSession match)
+            throw IMatchSessionRegistry.RoomNotFound();
+        return match.PasswordLock is { } required
+            ? passwordChecks.VerifyAsync(required, viewerId, password, cancellationToken) : ValueTask.CompletedTask;
+    }
+
     public async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinPlayerRoomAsync(
-        string roomId, string playerId, CancellationToken cancellationToken)
+        string roomId, string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null)
     {
         roomId = RoomIdentifiers.Canonicalize(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
         if (sessions.TryGetValue(roomId, out var live))
-            return await IMatchSessionRegistry.JoinExistingAsync(live, playerId, cancellationToken).ConfigureAwait(false);
+            return await IMatchSessionRegistry.JoinExistingAsync(live, playerId, cancellationToken, approval).ConfigureAwait(false);
 
         // A cold room still exists. Publish it only after recovery and seat validation both succeed.
         var recovery = await RequireRoomRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false);
@@ -1533,7 +1578,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             && !state.Seats.ContainsKey(playerId))
             throw IMatchSessionRegistry.RoomNotFound();
         var session = await CreateSessionAsync(roomId, sessionOptions, recovery, cancellationToken).ConfigureAwait(false);
-        var joined = await IMatchSessionRegistry.JoinExistingAsync(session, playerId, cancellationToken).ConfigureAwait(false);
+        var joined = await IMatchSessionRegistry.JoinExistingAsync(session, playerId, cancellationToken, approval).ConfigureAwait(false);
         lock (capacityGate) PublishSession(roomId, session);
         return joined;
     }
@@ -1550,7 +1595,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         {
             var players = live.Players;
             return Preview(live.Mode, players.Count, live.DraftPackCount, live.AllowSpectators,
-                players.Contains(playerId, StringComparer.Ordinal));
+                players.Contains(playerId, StringComparer.Ordinal)) with { HasPassword = live.HasPassword };
         }
 
         // Preview must not install a recovered session, rotate tokens or deal sealed pools.
@@ -1562,7 +1607,10 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             options.EffectiveAllowSpectators, state.Seats.ContainsKey(playerId));
         if (!recovery.IsConsistent)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "这场对局暂时无法恢复。");
-        return preview;
+        return preview with
+        {
+            HasPassword = await playerStore.ReadRoomLockAsync(roomId, cancellationToken).ConfigureAwait(false) is not null
+        };
 
         RoomPreviewDto Preview(string mode, int seats, int? draftPackCount, bool allowSpectators, bool seated) => new(roomId, mode switch
         {
@@ -1710,6 +1758,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             var session = MatchSession.CreateDevelopmentResume(state, ruleEngine, journal, playerStore, timeProvider);
             if (beforeCreate is not null)
                 await beforeCreate(cancellationToken).ConfigureAwait(false);
+            session.PasswordLock = (await playerStore.ReadRoomLockAsync(roomId, cancellationToken).ConfigureAwait(false))?.Password;
             lock (capacityGate)
             {
                 PublishSession(roomId, session);
@@ -1856,7 +1905,9 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
         try
         {
-            return MatchSession.Restore(recovery, ruleEngine, journal, playerStore, MatchSessionOptions.Default, replayed, timeProvider);
+            var restored = MatchSession.Restore(recovery, ruleEngine, journal, playerStore, MatchSessionOptions.Default, replayed, timeProvider);
+            restored.PasswordLock = (await playerStore.ReadRoomLockAsync(roomId, cancellationToken).ConfigureAwait(false))?.Password;
+            return restored;
         }
         catch (MatchSessionException ex) when (ex.Code == ErrorCodes.RecoveryInconsistent)
         {
