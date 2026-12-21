@@ -560,6 +560,51 @@ public sealed class MatchRewindTests
         await run.Cold();
     }
 
+    [Fact]
+    public async Task SpectatorFeedSharesProjectionAndReplacesBacklogWithoutWaitingForAReader()
+    {
+        var session = new MatchSession("live", new CoreRuleEngine(), NoopMatchJournal.Instance,
+            NoopMatchPlayerStore.Instance, Room);
+        var opening = await OpenConstructed(session);
+        using var fast = session.CreateSpectatorFeed();
+        using var slow = session.CreateSpectatorFeed();
+        fast.Capture();
+        slow.Capture();
+        var player = opening.State.ActivePlayerId;
+        Accepted(await Send(session, player, "keep", new MulliganCommand([])));
+        var step = session.SnapshotFor(player).RewindTargets!.Last().Step;
+        Assert.True(fast.Updates.TryRead(out var first));
+        Assert.False(first.Frame.IsValueCreated);
+        Assert.True(slow.Updates.TryPeek(out var shared));
+        Assert.Same(first.Frame, shared.Frame);
+        Assert.Same(first.Frame.Value, shared.Frame.Value);
+
+        // Let four more commits pass without draining the second reader.
+        for (var i = 0; i < 2; i++)
+        {
+            var pending = await Request(session, player, "request-" + i, step);
+            Accepted(await Send(session, player, "cancel-" + i, new CancelRewindCommand(pending.RequestStep)));
+            Assert.True(fast.Updates.TryRead(out var requested));
+            Assert.True(fast.Updates.TryRead(out var cancelled));
+            Assert.False(requested.Reset || cancelled.Reset);
+        }
+        Assert.True(slow.Updates.TryRead(out var latest));
+        Assert.True(latest.Reset);
+        Assert.Equal(5, latest.Seq);
+        Assert.Equal(session.SnapshotFor(player).Tick, latest.Frame.Value.Snapshot!.Tick);
+        Assert.False(slow.Updates.TryRead(out _));
+        slow.Dispose();
+        var request = await Request(session, player, "next", step);
+        Assert.True(slow.Updates.Completion.IsCompleted);
+        var current = fast.Capture();
+        Assert.Equal(6, current.Seq);
+        Assert.Empty(current.Frame.Value.Events);
+        Assert.False(fast.Updates.TryRead(out _));
+        Accepted(await Send(session, player, "drop", new CancelRewindCommand(request.RequestStep)));
+        Assert.True(fast.Updates.TryRead(out var final));
+        Assert.Equal(7, final.Seq);
+    }
+
     private static async Task<ResolutionResult> OpenConstructed(IMatchSession session)
     {
         var catalog = await OfficialCardCatalog.LoadDefaultAsync();

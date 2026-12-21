@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1416,13 +1417,25 @@ public sealed partial class GameHubJoinTests
         public RecordingGameClient Events { get; } = new();
         public SpectatorSubscriptions? Spectators { get; private set; }
         public List<IReadOnlyList<string>> CountGroups { get; } = [];
-        public List<string> EndRecipients { get; } = [];
+        public Channel<(string Recipient, object Message)> SpectatorMessages { get; } =
+            Channel.CreateUnbounded<(string, object)>();
+
+        public async Task<T> ReadSpectatorAsync<T>(string connection)
+        {
+            var (recipient, message) = await SpectatorMessages.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(connection, recipient);
+            return Assert.IsType<T>(message);
+        }
 
         public SpectatorSubscriptions EnableSpectators()
         {
             var clients = new RecordingHubClients(
                 routeGroups: groups => { CountGroups.Add(groups); return Events; },
-                routeClient: id => { EndRecipients.Add(id); return Events; });
+                routeClient: id => new RecordingGameClient(forwardSpectator: message =>
+                {
+                    if (message is SpectatorEndedDto ended) Events.SpectatorEnds.Add(ended);
+                    SpectatorMessages.Writer.TryWrite((id, message));
+                }));
             return Spectators = new(Sessions, connections, Identities, socialStore,
                 new LobbyHubContext(clients, new RecordingGroupManager()), NullLogger<SpectatorSubscriptions>.Instance);
         }

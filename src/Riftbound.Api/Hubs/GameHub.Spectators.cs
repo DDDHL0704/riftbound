@@ -7,14 +7,36 @@ public sealed partial class GameHub
 {
     private bool IsSpectating => spectators?.IsWatching(Context.ConnectionId) == true;
 
-    // Keep these internal until the first frame and live updates can be sent together.
-    internal Task<SpectatorWatch> SubscribeSpectatorAsync(string roomId, string? password = null) =>
-        spectators!.JoinAsync(Context.ConnectionId, RequireViewer(), roomId, password, Context.ConnectionAborted);
+    // SignalR binds two arguments even for an unlocked room. The same write-only password
+    // input as JoinRoomWithOptions keeps the secret out of both wire responses and logs.
+    public Task<SpectatorResultDto<SpectatorFrameDto>> JoinSpectator(string roomId, JoinRoomOptionsDto? options) =>
+        SpectatorFrameAsync((service, viewer) =>
+            service.JoinAsync(Context.ConnectionId, viewer, roomId, options?.ReadPassword(), Context.ConnectionAborted));
 
-    internal Task<SpectatorWatch> RecheckSpectatorAsync(string watchId) =>
-        spectators!.SyncAsync(Context.ConnectionId, RequireViewer(), watchId, Context.ConnectionAborted);
+    public Task<SpectatorResultDto<SpectatorFrameDto>> SyncSpectator(string watchId) =>
+        SpectatorFrameAsync((service, viewer) =>
+            service.SyncAsync(Context.ConnectionId, viewer, watchId, Context.ConnectionAborted));
 
-    internal void UnsubscribeSpectator(string watchId) => spectators?.Leave(Context.ConnectionId, watchId);
+    public SpectatorResultDto<SpectatorLeftDto> LeaveSpectator(string watchId)
+    {
+        if (AccountHandle is null) return new(null, new(ErrorCodes.AccountRequired, "需要注册账号。"));
+        if (string.IsNullOrWhiteSpace(watchId)) return new(null, new(ErrorCodes.InvalidPayload, "请提供订阅号。"));
+        spectators?.Leave(Context.ConnectionId, watchId);
+        return new(new(watchId, true), null);
+    }
+
+    private async Task<SpectatorResultDto<SpectatorFrameDto>> SpectatorFrameAsync(
+        Func<SpectatorSubscriptions, string, Task<SpectatorFrameDto>> read)
+    {
+        try
+        {
+            var viewer = RequireViewer();
+            if (spectators is null) return new(null, new(ErrorCodes.SpectatingUnsupported, "暂不支持观战。"));
+            return new(await read(spectators, viewer), null);
+        }
+        catch (MatchSessionException ex) { return new(null, new(ex.Code, ex.Message)); }
+        catch (ArgumentException) { return new(null, new(ErrorCodes.InvalidPayload, "无效的观战请求。")); }
+    }
 
     private string RequireViewer()
     {

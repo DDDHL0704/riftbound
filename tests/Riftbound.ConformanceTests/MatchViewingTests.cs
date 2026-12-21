@@ -19,6 +19,8 @@ public sealed class MatchViewingTests
         var journal = new SealedSubmittedOpeningTests.Journal();
         var initial = StandbyInlineResourcePaymentTests.Position(false);
         var session = new MatchSession(initial, new CoreRuleEngine(), journal);
+        using var live = session.CreateSpectatorFeed();
+        live.Capture();
         async Task<ResolutionResult> Submit(string player, GameCommand command)
         {
             var result = await session.SubmitAsync(player, "view-" + journal.Entries.Count, command,
@@ -29,6 +31,13 @@ public sealed class MatchViewingTests
         var hidden = await Submit("P1", new HideCardCommand("SHADOW", "OGN·135/298", "BATTLEFIELD:F",
             ["STANDBY_A", "RECYCLE_RUNE:HIDE-RUNE"]));
         var ended = await Submit(loser, new SurrenderCommand());
+        foreach (var result in new[] { hidden, ended })
+        {
+            Assert.True(live.Updates.TryRead(out var message));
+            var streamed = message.Frame.Value;
+            Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(View(result), Json),
+                JsonSerializer.SerializeToElement(streamed with { Snapshot = streamed.Snapshot! with { Clock = null } }, Json)));
+        }
         EventPrivacyGuard.AssertJournal(journal.Entries);
         FullGameEndToEndTests.AssertNoHiddenZoneLeak(ended);
         Assert.Contains("SHADOW", ended.Snapshots["P2"].Table!.Players.Single(p => p.PlayerId == "P1").Zones.Battlefields);
