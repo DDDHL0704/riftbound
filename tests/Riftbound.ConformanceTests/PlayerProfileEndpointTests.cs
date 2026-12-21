@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Riftbound.Api;
 using Riftbound.CardCatalog;
@@ -8,6 +9,27 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class PlayerProfileEndpointTests
 {
+    [Theory]
+    [InlineData(1, false, 2, 1)]
+    [InlineData(null, false, 2, 0)]
+    [InlineData(3, true, 2, 1)]
+    [InlineData(3, false, 1, 0)]
+    [InlineData(3, false, 2, null)]
+    public async Task RecentMatchesOmitBothGameWinsWithoutAValidSeriesScore(
+        int? bestOf, bool voided, int winnerScore, int? loserScore)
+    {
+        var store = new InMemoryMatchResultStore();
+        var players = new List<MatchResultPlayerRecord> { new("alice", "P1", winnerScore, true) };
+        if (loserScore is { } score) players.Add(new("bob", "P2", score, false));
+        await store.RecordMatchResultAsync(new MatchResultRecord("history", players, "alice",
+            DateTimeOffset.UtcNow, Voided: voided) { BestOf = bestOf }, default);
+        var match = Assert.Single(await PlayerProfileEndpoints.GetPlayerMatchesAsync("alice", null, store, default));
+        var json = JsonSerializer.SerializeToElement(match, JsonSerializerOptions.Web);
+        Assert.False(json.TryGetProperty("myGameWins", out _));
+        Assert.False(json.TryGetProperty("opponentGameWins", out _));
+        Assert.Equal(voided, match.Voided);
+    }
+
     [Fact]
     public async Task PlayerProfileEndpointsReturnStatsAndRecentPublicMatches()
     {

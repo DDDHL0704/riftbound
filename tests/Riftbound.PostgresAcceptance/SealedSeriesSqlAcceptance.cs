@@ -259,7 +259,8 @@ internal static class SealedSeriesSqlAcceptance
                 Check(MatchStateHasher.HashValue(history) == MatchStateHasher.HashValue(await Rows(HistoryTables)),
                     "Repairing the public result rewrote original authoritative history.");
                 var recorded = await results.GetMatchResultAsync(room, default) ?? throw new InvalidOperationException("Final public result missing after retry.");
-                Check(recorded.WinnerPlayerId == "alice" && recorded.Players.Single(p => p.PlayerId == "alice").Score == (bestOf == 1 ? 1 : 2)
+                Check(recorded.BestOf == bestOf && recorded.WinnerPlayerId == "alice"
+                    && recorded.Players.Single(p => p.PlayerId == "alice").Score == (bestOf == 1 ? 1 : 2)
                     && recorded.Players.Single(p => p.PlayerId == "bob").Score == (bestOf == 1 ? 0 : 1), "Public result contains core points instead of series wins.");
                 var beforeDuplicate = await Rows(["matches", "match_results", "match_result_players"]);
                 await Task.WhenAll(Enumerable.Range(1, 8).Select(index => new PostgresMatchResultStore(source)
@@ -277,8 +278,9 @@ internal static class SealedSeriesSqlAcceptance
                 await Finish(finalId);
                 Check(MatchStateHasher.HashValue(beforeDuplicate) == MatchStateHasher.HashValue(await Rows(["matches", "match_results", "match_result_players"])),
                     "Duplicate result retry changed the original result or finish time.");
-                Check((await results.ListMatchResultsForPlayerAsync("alice", 100, default)).Count(r => r.RoomId == room) == 1,
-                    "A series must appear once in public match history.");
+                var recent = (await results.ListMatchResultsForPlayerAsync("alice", 100, default)).Single(r => r.RoomId == room);
+                Check(recent.BestOf == bestOf && recent.Players.SequenceEqual(recorded.Players),
+                    "Public match history must preserve the series format and both scores.");
                 await Cold("completed-result");
                 await Save("original-nine-tables-final.json.gz", await Rows(["matches", "match_players", .. HistoryTables, "match_results", "match_result_players"]));
                 await Save("receipt.json.gz", new

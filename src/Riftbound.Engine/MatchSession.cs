@@ -6263,8 +6263,13 @@ public sealed partial class MatchSession : IMatchSession
         }
         if (current.Status != MatchStatuses.InProgress || Mode == MatchModes.Practice) return null;
         current = CoreRuleEngine.VisibleRuleChoiceState(current);
+        // Keep the current game's battlefield points separate from completed games in the series.
+        var wins = current.SeriesState is { BestOf: 3 } ? RoomMatchSeries.Current(current)?.Wins : null;
         var players = ResolutionResult.SnapshotSeats(current)
-            .Select(seat => new LobbyPlayerDto(seat.Key, current.PlayerScores.GetValueOrDefault(seat.Key))).ToArray();
+            .Select(seat => new LobbyPlayerDto(seat.Key, current.PlayerScores.GetValueOrDefault(seat.Key))
+            {
+                GameWins = wins?[seat.Key]
+            }).ToArray();
         return new(RoomId, Mode, players, current.TurnNumber, startedAt?.UtcDateTime);
     }
 
