@@ -151,6 +151,7 @@ public sealed partial class GameHubJoinTests
             clients.CallerClient.MatchmakingMessages.Last().Payload).State);
         Assert.False(limits.TryHubMethod("alice-connection", "unknown", "CountedMethod").Allowed);
 
+        await registry.GetOrCreatePlayerRoomAsync("LEAVE-RATE-LIMIT", default);
         await hub.JoinRoom("LEAVE-RATE-LIMIT", "alice");
         Assert.True(connections.IsInRoom("alice", "LEAVE-RATE-LIMIT"));
         await InvokeAsync(nameof(GameHub.LeaveRoom));
@@ -184,6 +185,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(MatchmakingStates.Cancelled, (await hub.CancelMatchmaking("alice")).State);
         Assert.Equal(MatchmakingStates.Queued, (await hub.EnqueueRankedMatchmaking("alice", deck)).State);
         Assert.Equal(MatchmakingStates.Cancelled, (await hub.CancelRankedMatchmaking("alice")).State);
+        await registry.GetOrCreatePlayerRoomAsync(roomId, default);
         await hub.JoinRoom(roomId, "alice");
         Assert.True(connections.LeaveRoom(connectionId, roomId));
         var sent = clients.CallerClient.MatchmakingMessages.Count;

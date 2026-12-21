@@ -14,6 +14,7 @@ public sealed partial class GameHubJoinTests
         var registry = new InMemoryMatchSessionRegistry(new PlaceholderRuleEngine(), NoopMatchJournal.Instance);
         var alice = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "alice", registry, authenticatedHandle: "alice");
         var bob = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "bob", registry, authenticatedHandle: "bob");
+        await registry.GetOrCreatePlayerRoomAsync(room, default);
         await alice.JoinRoom(room, "alice");
         await bob.JoinRoom(room, "bob");
         Assert.True((await alice.Ready(room, "alice", "ready")).Accepted);

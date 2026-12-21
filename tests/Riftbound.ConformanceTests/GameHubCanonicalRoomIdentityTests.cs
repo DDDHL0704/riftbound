@@ -20,6 +20,7 @@ public sealed partial class GameHubJoinTests
         var groups = new RecordingGroupManager();
         var hub = CreateHub(clients, groups, "canonical-first", registry, playerIdentity: identity);
         Assert.True((await hub.Authenticate(firstAlias, "canonical-owner-key-1234")).Authenticated);
+        await registry.GetOrCreatePlayerRoomAsync("canonical-room", default);
         await hub.JoinRoom("canonical-room", firstAlias);
         await hub.JoinRoom("canonical-room", secondAlias);
         await hub.RequestSnapshot("canonical-room", secondAlias);
