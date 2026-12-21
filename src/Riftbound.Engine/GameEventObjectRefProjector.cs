@@ -76,7 +76,16 @@ public static class GameEventObjectRefProjector
         return projected;
     }
 
-    private sealed class EventView(MatchState state, string viewer)
+    // Use the exact board chosen for this step, including the archived board at a series boundary.
+    // Viewing never inherits a live player's temporary inspection or game-end disclosure rights.
+    internal static Func<GameEvent, string> ViewingDescriptions(MatchState state, string viewer,
+        IReadOnlySet<string> visible)
+    {
+        var view = new EventView(state, viewer, visible);
+        return item => view.Project(item).Description;
+    }
+
+    private sealed class EventView(MatchState state, string viewer, IReadOnlySet<string>? viewingObjects = null)
     {
         private readonly Dictionary<string, bool> hidden = new(StringComparer.Ordinal);
         private readonly HashSet<string> publicRecycledRunes = new(StringComparer.Ordinal);
@@ -114,6 +123,9 @@ public static class GameEventObjectRefProjector
             if (!hidden.TryGetValue(id, out var value))
             {
                 if (!state.CardObjects.TryGetValue(id, out var card)) return false;
+                // The payload walker also visits handles and other plain strings. Only known
+                // card instances are subject to the read-only board's visibility set.
+                if (viewingObjects is not null) return !viewingObjects.Contains(id);
                 var location = ResolutionResult.ResolveObjectLocation(state, id);
                 value = card.IsFaceDown
                     ? !CoreRuleEngine.CanInspectFaceDown(state, id, viewer)
@@ -138,7 +150,8 @@ public static class GameEventObjectRefProjector
             var hiddenReferences = new HashSet<string>(StringComparer.Ordinal);
             bool Hide(string id)
             {
-                if (reveals.Contains(id) || !IsHidden(id)) return false;
+                // A read-only reveal exposes faces separately, never the hidden instance or its position.
+                if ((viewingObjects is null && reveals.Contains(id)) || !IsHidden(id)) return false;
                 hiddenReferences.Add(id);
                 return true;
             }
