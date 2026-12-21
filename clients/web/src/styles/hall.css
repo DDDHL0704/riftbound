@@ -185,3 +185,11 @@
 .qpulse .wall__grid {
   margin-top: 14px;
 }
+
+/* A lobby list that could not be read: what is missing, and a button to read it again. */
+.loadfail {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
