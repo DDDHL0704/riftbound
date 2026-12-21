@@ -35,11 +35,80 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal int OnlineCount { get; private set; }
 
+    // This subscription only routes empty refresh hints. Never use it for disclosure or admission.
+    private readonly Dictionary<string, HashSet<string>> followers = new(StringComparer.Ordinal);
+    private long friendRevision;
+    internal long FriendRevision => Volatile.Read(ref friendRevision);
+
+    internal void FollowFriends(string owner, IReadOnlyList<FriendRecord> friends, long? revision)
+    {
+        if (revision != FriendRevision || !accounts.TryGetValue(owner, out var account)) return;
+        var current = friends.Select(f => f.Handle).ToHashSet(StringComparer.Ordinal);
+        foreach (var previous in account.Following)
+            if (!current.Contains(previous)) Unfollow(owner, previous);
+        foreach (var friend in current)
+        {
+            if (!followers.TryGetValue(friend, out var audience))
+                followers.Add(friend, audience = new(StringComparer.Ordinal));
+            audience.Add(owner);
+        }
+        account.Following = current;
+    }
+
+    private void Unfollow(string owner, string friend)
+    {
+        if (followers.TryGetValue(friend, out var audience) && audience.Remove(owner) && audience.Count == 0)
+            followers.Remove(friend);
+    }
+
+    internal async Task ForgetFriendAsync(string handle, string? other = null)
+    {
+        using var entry = await EnterAsync(CancellationToken.None);
+        // Don't let an older in-flight ListFriends restore a removed or renamed handle.
+        Interlocked.Increment(ref friendRevision);
+        if (other is null)
+        {
+            if (followers.Remove(handle, out var audience))
+                foreach (var viewer in audience) accounts[viewer].Following.Remove(handle);
+        }
+        else
+        {
+            accounts.GetValueOrDefault(handle)?.Following.Remove(other);
+            accounts.GetValueOrDefault(other)?.Following.Remove(handle);
+            Unfollow(handle, other);
+            Unfollow(other, handle);
+        }
+    }
+
+    internal async Task NotifyFriendsAsync(IEnumerable<string> changed, IHubClients<IGameClient> clients)
+    {
+        var audience = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var player in changed)
+            if (followers.TryGetValue(player, out var viewers)) audience.UnionWith(viewers);
+        if (audience.Count == 0) return;
+        var groups = audience.Select(AccountGroup).ToArray();
+        try { await clients.Groups(groups).FriendActivityChanged(); }
+        catch (Exception ex) { logger?.LogWarning("Friend refresh unavailable ({ErrorType})", ex.GetType().Name); }
+    }
+
     internal IReadOnlyList<PresenceDto> OnlinePlayers() =>
         accounts.Where(entry => entry.Value.Privacy.ShowInOnlineList).OrderBy(entry => entry.Key, StringComparer.Ordinal)
             .Select(entry => new PresenceDto(entry.Key, entry.Value.Presence.PublicStatus)).ToArray();
 
     internal string Status(string handle) => accounts.TryGetValue(handle, out var account) ? account.Presence.Status : Offline;
+
+    internal string FriendStatus(string handle, List<(string Friend, MatchSession Room)>? candidates)
+    {
+        if (!accounts.TryGetValue(handle, out var account)) return Offline;
+        var status = account.Presence.Status;
+        if (status == InMatch && candidates is not null)
+        {
+            // A second tab may be waiting at a different table. Include the assigned seat before the player enters.
+            foreach (var room in account.Tables)
+                candidates.Add((handle, room));
+        }
+        return status;
+    }
 
     internal IMatchSession? RoomFor(string handle, string connection) =>
         accounts.GetValueOrDefault(handle)?.Rooms.GetValueOrDefault(connection);
@@ -62,9 +131,18 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     internal async Task ApplyPrivacyAsync(string handle, PlayerPrivacyDto privacy, IHubClients<IGameClient> clients)
     {
         using var entry = await EnterAsync(CancellationToken.None);
-        if (!accounts.TryGetValue(handle, out var account)) return;
-        account.Privacy = privacy;
-        await RefreshAsync(handle, clients);
+        if (accounts.TryGetValue(handle, out var account))
+        {
+            var changed = account.Privacy.FriendsMaySpectate != privacy.FriendsMaySpectate;
+            account.Privacy = privacy;
+            await RefreshAsync(handle, clients);
+            if (!changed) return;
+        }
+        // Either seat can disable the table, including a disconnected player editing their settings.
+        var players = accounts.Values.SelectMany(a => a.Tables)
+            .Where(r => r.Mode is MatchModes.Quick or MatchModes.Ranked && r.IsUnfinished && r.HasStartedGame)
+            .Distinct().Select(r => r.Players).Where(seats => seats.Contains(handle)).SelectMany(seats => seats);
+        await NotifyFriendsAsync(players, clients);
     }
 
     internal bool Connect(string handle, string connection, PlayerPrivacyDto privacy, IMatchSession? assignedRoom = null)
@@ -91,6 +169,8 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
             return;
         }
         accounts.Remove(handle);
+        foreach (var friend in account.Following) Unfollow(handle, friend);
+        await NotifyFriendsAsync([handle], clients);
         if (account.PublishedStatus is not null)
         {
             OnlineCount--;
@@ -174,6 +254,11 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     {
         if (!accounts.TryGetValue(handle, out var account)) return;
         var (status, publicStatus, roomId) = account.Presence;
+        if (account.FriendPresence != (status, roomId))
+        {
+            account.FriendPresence = (status, roomId);
+            await NotifyFriendsAsync([handle], clients);
+        }
         // Leaving the result screen keeps LOBBY status. Only the last tab at that table ends a rematch.
         if (status == Lobby && invites.Count != 0) await EndInvitesAsync(handle, "CANCELLED", clients, leftRoomOnly: true);
         // Withdraw a previously visible row once. Hidden accounts still leave invitations when busy.
@@ -246,6 +331,9 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         public PlayerPrivacyDto Privacy { get; set; } = privacy;
         public Dictionary<string, IMatchSession?> Rooms { get; } = new(StringComparer.Ordinal);
         public IMatchSession? AssignedRoom { get; set; }
+        public IEnumerable<MatchSession> Tables => Rooms.Values.Prepend(AssignedRoom).OfType<MatchSession>().Distinct();
+        public HashSet<string> Following { get; set; } = new(StringComparer.Ordinal);
+        public (string? Status, string? RoomId) FriendPresence { get; set; }
         public bool Quick { get; set; }
         public bool Ranked { get; set; }
         public string? PublishedStatus { get; set; }

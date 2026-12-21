@@ -57,6 +57,8 @@ public interface IGameClient
 
     Task FriendRemoved(FriendHandleDto message);
 
+    Task FriendActivityChanged() => Task.CompletedTask;
+
     Task DirectMessage(DirectMessageDto message);
 
     Task TournamentUpdated(TournamentUpdatedDto message) => Task.CompletedTask;
@@ -233,6 +235,7 @@ public sealed partial class GameHub(
             if (tournamentStore is InMemoryTournamentStore memoryTournaments)
                 memoryTournaments.RenameAccount(oldName, newName);
             disconnected = await ClearQueuesAndRevokeAsync(oldName);
+            if (socialLobby is not null) await socialLobby.ForgetFriendAsync(oldName);
         }
 
         operation.Dispose();
@@ -1585,7 +1588,7 @@ public sealed partial class GameHub(
         {
             if (lobbyActivity is null)
                 throw new MatchSessionException(ErrorCodes.ServerBusy, "房间列表暂不可用。");
-            return await lobbyActivity.ListRoomsAsync(query, viewer, Context.ConnectionAborted);
+            return await lobbyActivity.ListRoomsAsync(query, viewer, Context.ConnectionAborted, SpectatorEntries(viewer));
         }
         catch (MatchSessionException error)
         {
@@ -1610,7 +1613,8 @@ public sealed partial class GameHub(
 
         try
         {
-            return await sessions.PreviewRoomAsync(roomId, playerId, Context.ConnectionAborted);
+            var row = await sessions.PreviewRoomAsync(roomId, playerId, Context.ConnectionAborted);
+            return SpectatorEntries(playerId)?.CanOfferRoom(row, playerId) == true ? row with { CanSpectate = true } : row;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException)
         {
@@ -2223,6 +2227,13 @@ public sealed partial class GameHub(
             using var lobbyEntry = await EnterSocialLobbyAsync(CancellationToken.None);
             foreach (var seatedPlayer in result.State.Seats.Keys)
                 await socialLobby.RefreshAsync(seatedPlayer, Clients);
+        }
+        // Both seats already appeared busy when paired. The public status does not change at kickoff.
+        if (socialLobby is not null && !result.IsDuplicate && session.Mode is MatchModes.Quick or MatchModes.Ranked
+            && result.Events.Any(e => e.Kind == "MATCH_STARTED"))
+        {
+            using var lobbyEntry = await EnterSocialLobbyAsync(CancellationToken.None);
+            await socialLobby.NotifyFriendsAsync(result.State.Seats.Keys, Clients);
         }
         if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
             await PublishResolutionAsync(Clients, result, clockView, session);

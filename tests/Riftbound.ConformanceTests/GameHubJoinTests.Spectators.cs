@@ -286,6 +286,7 @@ public sealed partial class GameHubJoinTests
         await bob.JoinRoom(id, "bob");
         var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
         await ExpectSpectatorError(ErrorCodes.MatchNotStarted, () => carol.JoinSpectator(id, new()));
+        Assert.False(Assert.Single((await carol.ListPublicMatchesWithOptions(new()))!.Matches).CanSpectate);
         if (draft)
             for (var number = 1; number <= 72; number++)
                 await PickFromHub(room, alice, bob, number);
@@ -301,6 +302,8 @@ public sealed partial class GameHubJoinTests
         await Act("alice", new ReadyCommand());
         await ExpectSpectatorError(ErrorCodes.MatchNotStarted, () => carol.JoinSpectator(id, new()));
         await Act("bob", new ReadyCommand());
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(Assert.Single((await carol.ListPublicMatchesWithOptions(new()))!.Matches).CanSpectate);
         var watch = FrameData(await carol.JoinSpectator(id, new()));
         Assert.Equal("playing", watch.Frame.Phase);
         await Act("bob", new SurrenderCommand());
@@ -314,6 +317,10 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(waiting.Frame.Events);
         Assert.Equal(1, waiting.Frame.Wins!["alice"]);
         Assert.Equal(MatchStatuses.Seating, room.Status);
+        fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(Assert.Single((await dan.ListPublicMatchesWithOptions(new()))!.Matches) is
+            { Phase: "betweenGames", CanSpectate: true, Turn: null });
+        Assert.True((await dan.PreviewRoom(id))!.CanSpectate);
         Assert.Equal(watch.WatchId, FrameData(await carol.SyncSpectator(watch.WatchId)).WatchId);
         Assert.Equal("betweenGames", FrameData(await dan.JoinSpectator(id, new())).Frame.Phase);
         Assert.Equal(2, subscriptions.Count(room).Count);
