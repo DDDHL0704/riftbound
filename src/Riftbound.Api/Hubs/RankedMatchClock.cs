@@ -28,6 +28,7 @@ public sealed class RankedMatchClock : BackgroundService
     private readonly SocialLobby? lobby;
     private readonly IPublicMatchDirectory? publicMatches;
     private readonly IDevelopmentMatchStore? store;
+    private readonly SpectatorSubscriptions? spectators;
     private readonly SemaphoreSlim initializationGate = new(1, 1);
     private readonly ConcurrentDictionary<string, byte> checksInFlight = new(StringComparer.Ordinal);
     private bool initialized;
@@ -35,7 +36,7 @@ public sealed class RankedMatchClock : BackgroundService
     internal RankedMatchClock(IMatchSessionRegistry sessions, PlayerConnections connections, TimeProvider clock,
         RankedClockLimits limits, MatchTournamentAdjudicationService adjudication, IHubClients<IGameClient> clients,
         ILogger<RankedMatchClock> logger, SocialLobby? lobby = null, IPublicMatchDirectory? publicMatches = null,
-        IDevelopmentMatchStore? store = null)
+        IDevelopmentMatchStore? store = null, SpectatorSubscriptions? spectators = null)
     {
         this.sessions = sessions;
         this.connections = connections;
@@ -47,6 +48,7 @@ public sealed class RankedMatchClock : BackgroundService
         this.lobby = lobby;
         this.publicMatches = publicMatches;
         this.store = store;
+        this.spectators = spectators;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -276,6 +278,7 @@ public sealed class RankedMatchClock : BackgroundService
                 new TournamentGameLossDecision(1, loser.Player, loser.Reason), cancellationToken,
                 publishResult: false).ConfigureAwait(false);
             if (!result.Accepted) return null;
+            spectators?.EndRoom(roomId, "finished");
             ForgetRoom(roomId);
             if (!result.IsDuplicate)
                 logger.LogInformation("Ranked room {RoomId} awarded a loss to {PlayerId}: {Reason}",
@@ -305,6 +308,7 @@ public sealed class RankedMatchClock : BackgroundService
             token => store?.VoidUnfinishedRankedAsync(roomId, reasonCode, token) ?? ValueTask.FromResult(true),
             cancellationToken).ConfigureAwait(false);
         if (closed != DevelopmentMatchRemoval.Removed) return null;
+        spectators?.EndRoom(roomId, "closed");
         ForgetRoom(roomId);
         logger.LogInformation("Ranked room {RoomId} closed for {Players}: {ReasonCode}",
             roomId, string.Join(", ", players), reasonCode);

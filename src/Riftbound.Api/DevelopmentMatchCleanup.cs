@@ -1,3 +1,4 @@
+using Riftbound.Api.Hubs;
 using Riftbound.Engine;
 using Riftbound.Persistence;
 
@@ -5,7 +6,7 @@ namespace Riftbound.Api;
 
 internal sealed class DevelopmentMatchCleanup(
     IDevelopmentMatchStore store, IMatchSessionRegistry sessions, PlayerConnections connections,
-    ILogger<DevelopmentMatchCleanup> logger)
+    ILogger<DevelopmentMatchCleanup> logger, SpectatorSubscriptions? spectators = null)
 {
     // Give a prospective opponent time to join an empty room.
     internal static readonly TimeSpan EmptyRoomAge = TimeSpan.FromHours(1);
@@ -67,9 +68,12 @@ internal sealed class DevelopmentMatchCleanup(
             token => store.DeleteUnfinishedAsync(match.RoomId, reason == "manual" ? null : match.UpdatedAt, token),
             cancellationToken).ConfigureAwait(false);
         if (result == DevelopmentMatchRemoval.Removed)
+        {
+            spectators?.EndRoom(match.RoomId, "closed");
             logger.LogInformation(
                 "Removed development room {RoomId} ({Reason}), status {Status}, players {Players}",
                 match.RoomId, reason, match.Status, string.Join(", ", match.Players.Select(player => player.PlayerId)));
+        }
         return result;
     }
 
