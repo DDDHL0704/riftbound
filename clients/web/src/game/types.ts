@@ -225,6 +225,10 @@ export type Snapshot = {
   sealedPool?: SealedPool | null;
   /** Ordered custom pack mix (unofficial); absent for a single-set room. */
   sealedPacks?: SealedPackChoice[] | null;
+  /** A two-player draft room (#1248, unofficial): both pick from one table, then build from their 36 picks. */
+  twoPlayerDraft?: boolean;
+  /** The shared table while both seats are picking; gone after the 72nd pick, when the pools are split. */
+  draft?: DraftTable | null;
   sideboardCounts?: Record<string, number> | null;
   /** Every finished game of this match so far; absent before the first one ends. */
   gameSummaries?: GameSummary[] | null;
@@ -394,6 +398,9 @@ export type PublicMatch = {
   openingRule?: string;
   /** "practice" for a room the player opened to play the computer (#1144); absent otherwise. */
   mode?: string | null;
+  /** A two-player draft room and its packs in total (#1252). */
+  twoPlayerDraft?: boolean;
+  draftPackCount?: number;
   /** When the room opened (ISO 8601 UTC); older servers leave it out. */
   createdAt?: string | null;
 };
@@ -407,7 +414,31 @@ export type LobbyStats = {
 
 /** GET /lobby/matches: games being played, to watch from the lobby; public facts only, practice games left out. */
 /** `score` is the current game's points; `gameWins` (#1240) the games each has won, best-of-three only. */
-export type LobbyMatch = { roomId: string; mode: string; players: { handle: string; score: number; gameWins?: number }[]; turn: number; startedAt?: string };
+export type LobbyMatch = {
+  roomId: string;
+  mode: string;
+  players: { handle: string; score: number; gameWins?: number }[];
+  turn: number;
+  startedAt?: string;
+  /** A two-player draft room and its packs in total (#1252). */
+  twoPlayerDraft?: boolean;
+  draftPackCount?: number;
+};
+
+/** One card of a two-player draft table: `copyId` is its pack and slot ("p03-s07"). */
+export type DraftCard = { copyId: string; cardNo: string; setCode: string; foil: boolean };
+/** Mirrors DraftDto (#1248). Seats are the players' `seat` ("P1"/"P2"); picks go A, B, B, A, 36 each. */
+export type DraftTable = {
+  firstPickSeat: string;
+  activeSeat: string;
+  /** The next pick, counted over the whole table from 1. */
+  pickNumber: number;
+  picksPerPlayer: number;
+  cards: DraftCard[];
+  picks: { pickNumber: number; seat: string; copyId: string }[];
+  /** Why some cards left on the table cannot be picked now: they would leave a seat short of a legal main deck. */
+  blockedPickReason?: string | null;
+};
 
 export type SealedSet = { setCode: string; name: string };
 /** Mirrors SealedPackChoiceDto: one entry of a custom pack mix. */
@@ -499,6 +530,12 @@ export type PlayerProfile = {
   tier: string;
   rank: number | null;
   season: { id: string; wins: number; losses: number; winRate: number };
+  /** Wins or losses in a row from the newest match, across modes and seasons; null with no match or after a draw. */
+  streak: { won: boolean; count: number } | null;
+  /** Every non-voided match by mode, most played first; matches from before modes were recorded have mode "". */
+  modes: { mode: string; matches: number; wins: number }[];
+  /** This season's rating, oldest first: the season's starting rating, then one point after each ranked match. */
+  ratingHistory: { atUtc: string; rating: number }[];
 };
 /** One finished match from the player's side; results recorded before #1076 have no mode, legends or rating. */
 export type PlayerMatch = {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { OnlinePlayer } from "../../net/client";
 import { openingTag } from "../../game/opening";
+import { OFFICIAL_PACKS } from "../../game/sealed";
 import type { LobbyMatch, LobbyStats, PublicMatch, SealedSet, TournamentSummary } from "../../game/types";
 
 /*
@@ -24,6 +25,10 @@ export type HallRoom = {
   opening?: string;
   /** A sealed room's packs, by set name. */
   packs?: { name: string; count: number }[];
+  /** A two-player draft (unofficial): a sealed room whose two players pick from one table. */
+  draft?: boolean;
+  /** Packs on a draft table being played, where the game feed gives only their total. */
+  packTotal?: number;
   openedAt?: number;
   game?: { turn: number; score: [number, number]; games?: [number, number] };
 };
@@ -54,7 +59,12 @@ export function hallRooms(list: PublicMatch[], online: OnlinePlayer[] | null, se
       host: who(r.hostPlayerId),
       bestOf: r.bestOf ?? 1,
       opening: sealed ? undefined : (openingTag(r.openingRule) ?? undefined),
-      packs: sealed ? (r.sealedPacks?.length ? r.sealedPacks.map((p) => ({ name: setName(p.setCode), count: p.count })) : [{ name: setName(r.setCode), count: 6 }]) : undefined,
+      packs: sealed
+        ? r.sealedPacks?.length
+          ? r.sealedPacks.map((p) => ({ name: setName(p.setCode), count: p.count }))
+          : [{ name: setName(r.setCode), count: r.draftPackCount ?? OFFICIAL_PACKS }]
+        : undefined,
+      draft: r.twoPlayerDraft === true,
       openedAt: time(r.createdAt),
     };
   });
@@ -76,6 +86,8 @@ export function matchRooms(list: LobbyMatch[], online: OnlinePlayer[] | null): H
       host: who(m.players[0].handle),
       guest: who(m.players[1].handle),
       openedAt: time(m.startedAt),
+      draft: m.twoPlayerDraft === true,
+      packTotal: m.draftPackCount,
       game: {
         turn: m.turn,
         score: [m.players[0].score, m.players[1].score],

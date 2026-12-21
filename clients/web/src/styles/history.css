@@ -1,0 +1,151 @@
+/* ---------- every match a player finished (MatchHistory.tsx) ---------- */
+
+.profile__section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.history {
+  display: grid;
+  /* The mode filter never wraps; without the zero minimums it would widen the card past a phone screen. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.history__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.history__total {
+  font-size: 13px;
+}
+.history__back {
+  margin-left: auto;
+}
+
+.history__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity 0.2s;
+}
+.history__list.is-loading {
+  opacity: 0.5;
+}
+/* One line per match on a wide screen: result, when, mode, opponent, legends, score, rating, replay. */
+.history__row {
+  display: grid;
+  grid-template-columns: 2.4em 8.5em 5em minmax(5em, 9em) minmax(0, 1fr) 2.6em 3em 4.2em;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 4px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.history__row:first-child {
+  border-top: 0;
+}
+.history__result {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+.history__when {
+  font-variant-numeric: tabular-nums;
+}
+.history__opp {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.history__legends {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.history__legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.history__legend > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history__games,
+.history__delta {
+  font-family: var(--font-num);
+  font-size: 16px;
+  text-align: right;
+}
+.history__replay {
+  justify-self: end;
+}
+.history__more {
+  justify-self: center;
+}
+
+/* On a phone each match takes three lines: opponent, score and rating; both legends; when and mode. 回放 sits beside the last two. */
+@media (max-width: 760px) {
+  .history__bar .seg {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  /* The win/loss filter keeps its natural width so 返回资料 fits beside it. */
+  .history__bar .seg + .seg {
+    width: auto;
+  }
+  .history__bar .seg + .seg .seg__opt {
+    flex: none;
+    padding: 0 16px;
+  }
+  .history__row {
+    grid-template-columns: 2em auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "result opp opp games delta"
+      "result legends legends legends replay"
+      "result when mode mode replay";
+    gap: 3px 10px;
+    padding: 9px 2px;
+  }
+  .history__result {
+    grid-area: result;
+  }
+  .history__opp {
+    grid-area: opp;
+  }
+  .history__games {
+    grid-area: games;
+  }
+  .history__delta {
+    grid-area: delta;
+  }
+  .history__when {
+    grid-area: when;
+  }
+  .history__mode {
+    grid-area: mode;
+    color: var(--muted);
+  }
+  .history__legends {
+    grid-area: legends;
+  }
+  .history__replay {
+    grid-area: replay;
+    align-self: center;
+  }
+  .history__when,
+  .history__mode {
+    font-size: 12px;
+  }
+}

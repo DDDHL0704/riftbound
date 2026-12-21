@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Riftbound.Api;
 using Riftbound.CardCatalog;
 using Riftbound.Engine;
+using Riftbound.Contracts;
 using Xunit;
 
 namespace Riftbound.ConformanceTests;
@@ -28,6 +29,71 @@ public sealed class PlayerProfileEndpointTests
         Assert.False(json.TryGetProperty("myGameWins", out _));
         Assert.False(json.TryGetProperty("opponentGameWins", out _));
         Assert.Equal(voided, match.Voided);
+    }
+
+    [Fact]
+    public async Task ProfileCountsAllModesAndSkipsVoidsAcrossLongStreaksAndRenames()
+    {
+        var store = new InMemoryMatchResultStore();
+        var now = DateTimeOffset.Parse("2026-12-11T12:00:00Z");
+        var clock = new LadderTests.TestClock(now);
+        Task<PlayerProfileDto> Profile(string handle) =>
+            PlayerProfileEndpoints.GetPlayerProfileAsync(handle, store, store, clock, default);
+        var empty = await Profile("alice");
+        Assert.Null(empty.Streak);
+        Assert.Empty(empty.Modes);
+        Assert.Equal(new PlayerRatingPointDto(DateTimeOffset.Parse("2026-11-30T16:00:00Z"), 1000),
+            Assert.Single(empty.RatingHistory));
+        await Record("old", null, "bob", -30);
+        for (var i = 1; i <= 24; i++)
+            await Record($"win-{i}", i % 2 == 0 ? MatchModes.Sealed : MatchModes.Practice, "alice", -i);
+        await Record("invalid", MatchModes.Ranked, "bob", -10);
+        Assert.True(await store.VoidMatchAsync("invalid", "void", "admin", default));
+        await store.RenamePlayerAsync("alice", "renamed", default);
+        Assert.Empty((await Profile("alice")).Modes);
+        var profile = await Profile(" Renamed ");
+        Assert.Equal(new PlayerStreakDto(true, 24), profile.Streak);
+        Assert.Equal(25, profile.TotalMatches);
+        Assert.Equal([new PlayerModeStatsDto("practice", 12, 12), new("sealed", 12, 12), new("", 1, 0)], profile.Modes);
+        Assert.Single(profile.RatingHistory);
+        Assert.Equal(new PlayerStreakDto(false, 24), (await Profile("bob")).Streak);
+        Assert.Empty(await PlayerProfileEndpoints.GetPlayerLegendsAsync("renamed", store, default));
+
+        async Task Record(string room, string? mode, string winner, int minutes) =>
+            await store.RecordMatchResultAsync(new(room,
+                [new("alice", "P1", 0, winner == "alice", ""), new("bob", "P2", 0, winner == "bob")],
+                winner, now.AddMinutes(minutes), mode), default);
+    }
+
+    [Fact]
+    public async Task ProfileUsesSeasonResetAndRecordedRatingsIncludingZeroChanges()
+    {
+        var store = new InMemoryMatchResultStore();
+        var start = DateTimeOffset.Parse("2026-11-30T16:00:00Z");
+        var clock = new LadderTests.TestClock(start.AddDays(1));
+        await Play(-1, "alice");
+        var expected = new List<PlayerRatingPointDto> { new(start, 1008) };
+        for (var i = 0; i < 4; i++)
+        {
+            await Play(i, i == 3 ? null : "alice");
+            var saved = (await store.GetMatchResultAsync($"rank-{i}", default))!;
+            var change = saved.Players.Single(p => p.PlayerId == "alice").RatingChange!;
+            expected.Add(new(saved.FinishedAtUtc, change.After));
+        }
+        var profile = await PlayerProfileEndpoints.GetPlayerProfileAsync("alice", store, store, clock, default);
+        Assert.Equal(expected, profile.RatingHistory);
+        Assert.Equal(expected[^2].Rating, expected[^1].Rating);
+        Assert.Null(profile.Streak);
+        Assert.Equal(5, Assert.Single(profile.Modes).Matches);
+        var wire = JsonSerializer.SerializeToElement(profile, JsonSerializerOptions.Web);
+        Assert.Equal(JsonValueKind.Null, wire.GetProperty("streak").ValueKind);
+        Assert.Equal(4, wire.GetProperty("modes")[0].GetProperty("wins").GetInt32());
+        Assert.Equal(start, wire.GetProperty("ratingHistory")[0].GetProperty("atUtc").GetDateTimeOffset());
+
+        async Task Play(int index, string? winner) =>
+            await store.RecordFinalMatchResultAsync(new($"rank-{index}",
+                [new("alice", "P1", 0, winner == "alice"), new("bob", "P2", 0, winner == "bob")],
+                winner, start.AddMinutes(index), MatchModes.Ranked), default);
     }
 
     [Fact]
@@ -112,7 +178,7 @@ public sealed class PlayerProfileEndpointTests
     }
 
     [Fact]
-    public async Task AvatarRequiresTheOwnersKeyAndOnlyAcceptsLegends()
+    public async Task AvatarAcceptsOfficialCardsButRejectsPreviewsAndUnknownNumbers()
     {
         const string key = "player-avatar-alice-key";
         var identity = new PlayerIdentityService(new InMemoryPlayerIdentityStore());
@@ -129,8 +195,11 @@ public sealed class PlayerProfileEndpointTests
 
         request.Headers.Authorization = "Bearer " + key;
         Assert.Equal(204, await Update(legend.ToLowerInvariant()));
-        Assert.Equal(400, await Update(unit));
         Assert.Equal(legend, (await store.GetStandingAsync("2026-12", "alice", default)).AvatarCardNo);
+        Assert.Equal(204, await Update($" {unit.ToLowerInvariant()} "));
+        Assert.Equal(400, await Update("lgc·041/239"));
+        Assert.Equal(400, await Update("NOT-A-CARD"));
+        Assert.Equal(unit, (await store.GetStandingAsync("2026-12", "alice", default)).AvatarCardNo);
         Assert.Equal(204, await Update(null));
         Assert.Null((await store.GetStandingAsync("2026-12", "alice", default)).AvatarCardNo);
 

@@ -1050,7 +1050,16 @@ public sealed partial class GameHub(
                 if (socialLobby is not null)
                     presencePlayers = joinedRoom?.Players ?? (AccountHandle is { } handle ? [handle] : []);
                 foreach (var previousRoom in previousRooms)
-                    await LeavePreviousRoomAsync(previousRoom, playerId, notices);
+                {
+                    // Once a new seat has committed, cleanup cannot turn it into a rejected entry.
+                    try { await LeavePreviousRoomAsync(previousRoom, playerId, notices); }
+                    catch (Exception ex) when (joinedRoom is not null
+                        && ex is InvalidOperationException or System.Data.Common.DbException)
+                    {
+                        logger?.LogWarning(ex, "Could not close {PreviousRoomId} after joining {RoomId} for {PlayerId}",
+                            previousRoom, roomId, playerId);
+                    }
+                }
             }
         }
         finally
@@ -1479,35 +1488,37 @@ public sealed partial class GameHub(
         PublicMatchDto match;
         try
         {
-            MatchSessionOptions? roomOptions = normalizedOptions.Format == MatchFormats.Sealed
-                ? (normalizedOptions.Packs is { } packs
-                    ? MatchSessionOptions.ForSealed(packs, normalizedOptions.BestOf)
-                    : MatchSessionOptions.ForSealed(normalizedOptions.SetCode!, normalizedOptions.BestOf)) with
-                    { RewindAllowed = true, SealedPoolOverridesByPlayer = poolOverrides }
+            var roomOptions = normalizedOptions.Format == MatchFormats.Sealed
+                ? MatchSessionOptions.ForSealed(normalizedOptions.SetCode, normalizedOptions.Packs,
+                    normalizedOptions.BestOf, normalizedOptions.TwoPlayerDraft) with
+                    { SealedPoolOverridesByPlayer = poolOverrides }
                 : normalizedOptions.BestOf == 3
-                    ? MatchSessionOptions.ForConstructedSeries(normalizedOptions.OpeningRule) with { RewindAllowed = true }
-                    : normalizedOptions.OpeningRule != OpeningRules.Standard
-                        ? MatchSessionOptions.ForOpeningRule(normalizedOptions.OpeningRule) with { RewindAllowed = true }
-                        : null;
-            if (normalizedOptions.Practice)
-                roomOptions = (roomOptions ?? MatchSessionOptions.ForOpeningRule(OpeningRules.Standard)) with
-                {
-                    Mode = MatchModes.Practice,
-                    RewindAllowed = true
-                };
-            (session, playerSession, match) = await SwitchRoomAsync(roomId, normalizedPlayerId, async () =>
+                    ? MatchSessionOptions.ForConstructedSeries(normalizedOptions.OpeningRule)
+                    : normalizedOptions.Practice || normalizedOptions.OpeningRule != OpeningRules.Standard
+                        ? MatchSessionOptions.ForOpeningRule(normalizedOptions.OpeningRule)
+                        : sessions.PlayerRoomDefaults;
+            roomOptions = roomOptions with
             {
+                Mode = normalizedOptions.Practice ? MatchModes.Practice : roomOptions.Mode,
+                RewindAllowed = true,
+                AllowSpectators = normalizedOptions.AllowSpectators
+            };
+            (session, playerSession, match) = await SwitchRoomAsync(roomId, normalizedPlayerId, async leavePreviousRooms =>
+            {
+                // A draft can fail its shared-pool check while seating the host. Keep the old room until then.
+                if (!normalizedOptions.TwoPlayerDraft) await leavePreviousRooms();
                 if (IsAtRoomLimit())
                     throw new MatchSessionException(ErrorCodes.ServerBusy, RoomCapacity.BusyMessage);
                 var (destination, seat) = await sessions.CreatePlayerRoomAsync(
                     roomId, normalizedPlayerId, roomOptions, Context.ConnectionAborted);
-                var listing = normalizedOptions.Format == MatchFormats.Sealed || normalizedOptions.OpeningRule != OpeningRules.Standard
-                    || normalizedOptions.BestOf == 3 || normalizedOptions.Practice
-                    ? await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions, Context.ConnectionAborted)
-                    : await publicMatches.CreateAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
+                if (normalizedOptions.TwoPlayerDraft) await leavePreviousRooms(destination);
+                var listing = await publicMatches.CreateAsync(roomId, normalizedPlayerId, normalizedOptions, Context.ConnectionAborted);
                 await ApplyRoomEntryAsync(normalizedPlayerId, destination);
                 return (destination, seat, listing);
             });
+            if (match.TwoPlayerDraft)
+                logger?.LogInformation("Created draft room {RoomId} for {PlayerId} with {PackCount} shared packs",
+                    roomId, normalizedPlayerId, match.DraftPackCount);
             if (normalizedOptions.ReuseSealedPoolsFromRoomId is { } reusedRoom)
                 logger?.LogInformation("Created sealed room {RoomId} from pools of room {SourceRoomId} for {PlayerId}",
                     roomId, reusedRoom, normalizedPlayerId);
@@ -1555,7 +1566,7 @@ public sealed partial class GameHub(
 
         try
         {
-            return await sessions.PreviewRoomAsync(roomId, Context.ConnectionAborted);
+            return await sessions.PreviewRoomAsync(roomId, playerId, Context.ConnectionAborted);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException)
         {
@@ -1589,14 +1600,7 @@ public sealed partial class GameHub(
                 var (destination, seat) = await sessions.JoinPlayerRoomAsync(
                     roomId, normalizedPlayerId, Context.ConnectionAborted);
 
-                // Never discard a waiting room on a rejected join. Once the new seat is
-                // committed, a cleanup failure must not report that accepted seat as rejected.
-                try { await leavePreviousRooms(destination); }
-                catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException)
-                {
-                    logger?.LogWarning(ex, "Could not close previous room after joining {RoomId} for {PlayerId}",
-                        roomId, normalizedPlayerId);
-                }
+                await leavePreviousRooms(destination);
                 if (publicMatches is not null)
                     await publicMatches.NotifyPlayerJoinedAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
                 await ApplyRoomEntryAsync(normalizedPlayerId, destination);

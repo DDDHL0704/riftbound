@@ -6245,6 +6245,10 @@ public sealed partial class MatchSession : IMatchSession
     public string RoomId { get; }
     public string Status => Volatile.Read(ref state).Status;
     public string Mode => options.EffectiveMode;
+    public int? DraftPackCount => options.DraftPackCount;
+    public bool AllowSpectators => options.EffectiveAllowSpectators;
+    internal bool MatchesDraftRules(MatchSessionOptions requested) =>
+        options.TwoPlayerDraftVersion is null && requested.TwoPlayerDraftVersion is null || options == requested;
     public long EventSequence => Volatile.Read(ref lastEventSequence);
     public DateTimeOffset CreatedAtUtc { get; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<string> Players => Volatile.Read(ref state).Seats.Keys.Order(StringComparer.Ordinal).ToArray();
@@ -6252,7 +6256,8 @@ public sealed partial class MatchSession : IMatchSession
     // Only carry the public format. Registered decks, pool overrides and tournament seats belong to the old room.
     public CreatePublicMatchOptionsDto RematchOptions() => new(
         options.DeckFormat == OfficialDeckFormat.Sealed ? MatchFormats.Sealed : MatchFormats.Constructed,
-        options.SealedSetCode, options.MatchBestOf, options.SealedPacks, OpeningRule);
+        options.SealedSetCode, options.MatchBestOf, options.SealedPacks, OpeningRule,
+        TwoPlayerDraft: options.TwoPlayerDraftVersion is not null, AllowSpectators: AllowSpectators);
 
     private DateTimeOffset? gameStartedAt;
 
@@ -6275,7 +6280,8 @@ public sealed partial class MatchSession : IMatchSession
             {
                 GameWins = wins?[seat.Key]
             }).ToArray();
-        return new(RoomId, Mode, players, current.TurnNumber, startedAt?.UtcDateTime);
+        return new(RoomId, Mode, players, current.TurnNumber, startedAt?.UtcDateTime)
+            { DraftPackCount = DraftPackCount, AllowSpectators = AllowSpectators };
     }
 
     private MatchResultRecord? tournamentFinish;

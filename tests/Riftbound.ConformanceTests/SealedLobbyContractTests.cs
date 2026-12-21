@@ -265,9 +265,10 @@ public sealed partial class GameHubJoinTests
         await alice.Authenticate("Alice", "alice-reuse-pools-key");
 
         var created = await alice.CreatePublicMatchWithOptions("Alice", new CreatePublicMatchOptionsDto(
-            Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source"));
+            Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source", AllowSpectators: false));
 
         Assert.NotNull(created);
+        Assert.False(created.Match.AllowSpectators);
         var aliceSnapshot = Assert.IsType<SnapshotDto>(Assert.Single(aliceClients.CallerClient.Snapshots).Payload);
         Assert.Equal(JsonSerializer.Serialize(sourceSession.SnapshotFor("alice").SealedPool),
             JsonSerializer.Serialize(aliceSnapshot.SealedPool));
@@ -288,6 +289,7 @@ public sealed partial class GameHubJoinTests
         await bob.Authenticate("Bob", "bob-reuse-pools-key");
         await bob.JoinRoom(created.Match.RoomId, "Bob");
         var newSession = Assert.IsAssignableFrom<IMatchSession>(await registry.FindAsync(created.Match.RoomId, default));
+        Assert.False(newSession.AllowSpectators);
         Assert.Equal(JsonSerializer.Serialize(sourceSession.SnapshotFor("bob").SealedPool),
             JsonSerializer.Serialize(newSession.SnapshotFor("bob").SealedPool));
         Assert.Empty(SealedRoomPools.Validate(newRoomJournal.Entries[^1].AuthoritativeState));
@@ -335,7 +337,8 @@ public sealed partial class GameHubJoinTests
         var enabledRoom = await enabled.CreatePublicMatchWithOptions("Alice", new CreatePublicMatchOptionsDto(
             Format: MatchFormats.Sealed, SetCode: "OGN", ReuseSealedPoolsFromRoomId: "sealed-source"));
         Assert.NotNull(enabledRoom);
-        Assert.Single(await directory.ListOpenAsync(default));
+        Assert.Empty(await directory.ListOpenAsync(default));
+        Assert.Empty(await enabled.ListPublicMatches());
 
         static async Task<DevelopmentMatchCandidate> CreateSourceAsync()
         {
