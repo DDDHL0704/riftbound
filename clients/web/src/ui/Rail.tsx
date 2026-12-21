@@ -32,6 +32,7 @@ import { useRailFold } from "./table/railFold";
 import { actionOf, LogIcon } from "./LogIcon";
 import { itemised, LogText, PaymentText, RevealedCards } from "./LogLine";
 import { useDisplayName, useNameOf } from "./Name";
+import { handleIn, renameIn } from "../game/logNames";
 
 type RailProps = {
   state: ClientState;
@@ -1356,20 +1357,16 @@ function Log({ entries, objects, meId, oppId, full }: { entries: ClientState["lo
     if (!ids.length) return null;
     return new RegExp(ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
   }, [objects]);
-  // Player handles read as "你" for this player; the opponent keeps the name they chose.
-  const me = useMemo(() => new RegExp(`(^|[^\\w])${meId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w]) ?`, "g"), [meId]);
+  // Player handles read as "你" for this player and as the nickname for the opponent.
+  const me = useMemo(() => handleIn(meId, true), [meId]);
   // In practice the computer's generated handle reads as "电脑".
   const practice = usePractice();
   const bot = useMemo(() => {
     const handle = practice ? practiceHandle() : null;
-    return handle ? new RegExp(`(^|[^\\w])${handle}(?![\\w]) ?`, "g") : null;
+    return handle ? handleIn(handle, true) : null;
   }, [practice]);
-  // The server writes the opponent's handle into its lines; they read with the nickname shown everywhere else.
   const oppNick = useDisplayName(practice ? null : oppId);
-  const opp = useMemo(
-    () => (oppId && oppNick && oppNick !== oppId ? new RegExp(`(^|[^\\w])${oppId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "g") : null),
-    [oppId, oppNick],
-  );
+  const opp = useMemo(() => (oppId && oppNick && oppNick !== oppId ? handleIn(oppId) : null), [oppId, oppNick]);
   const byName = useMemo(() => {
     const map = new Map<string, { cardNo: string; objectId: string }>();
     for (const [objectId, o] of Object.entries(objects)) if (o?.cardNo) map.set(cardName(o.cardNo), { cardNo: o.cardNo, objectId });
@@ -1404,8 +1401,8 @@ function Log({ entries, objects, meId, oppId, full }: { entries: ClientState["lo
       <div className="log__scroll" ref={box} onScroll={onScroll}>
       <ol>
         {rows.map(({ entry, count, first, more }) => {
-          const named = readable(entry.text, objects, pattern).replace(me, "$1你");
-          const text = bot ? named.replace(bot, "$1电脑") : opp ? named.replace(opp, (_, before: string) => before + oppNick) : named;
+          const named = renameIn(readable(entry.text, objects, pattern), me, "你");
+          const text = bot ? renameIn(named, bot, "电脑") : opp ? renameIn(named, opp, oppNick) : named;
           // Each side's lines carry its colour down their left edge (yours brass, the opponent's glacier).
           const side = entry.actor ? (entry.actor === meId ? " is-me" : " is-opp") : "";
           // A new turn starts a new block in the record.
