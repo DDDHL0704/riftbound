@@ -1,4 +1,8 @@
-import type { GameEvent, ReplayFrame } from "./types";
+import type { LogEntry } from "../net/client";
+import { cardName } from "./cards";
+import { logFacts } from "./logFacts";
+import { revealedCards } from "./reveal";
+import type { GameEvent, GameObject, ReplayFrame } from "./types";
 
 /** Frames asked for at a time (#1268 allows 1–8); the page after the one on screen is read ahead. */
 export const FRAME_PAGE = 4;
@@ -171,4 +175,37 @@ export function replayText(e: GameEvent, card: ReplayCardName, turnPlayer?: stri
       return `${who} 完成起手调度`;
   }
   return e.description;
+}
+
+/** Every card on a frame's board, by object id. */
+export function frameObjects(frame: ReplayFrame) {
+  const all: Record<string, GameObject> = {};
+  for (const p of Object.values(frame.snapshot?.players ?? {})) Object.assign(all, p.objects);
+  return all;
+}
+
+/**
+ * One frame's events as record lines, numbered from `nextId`. Cards go by name as that frame showed them: the
+ * event's own references, else the frame's board; both hold only what the viewer could see, and a face-down card
+ * goes by the words the server uses for it. `tick` groups one frame's lines as one action.
+ */
+export function frameLines(frame: ReplayFrame, tick: number, nextId: () => number): LogEntry[] {
+  const facts = logFacts(frame.events);
+  const objects = frameObjects(frame);
+  const fields = new Map((frame.snapshot?.table?.battlefields ?? []).map((b) => [b.battlefieldObjectId, b.cardNo]));
+  const turnPlayer = frame.snapshot?.activePlayerId;
+  return frame.events.flatMap((e, i): LogEntry[] => {
+    const card: ReplayCardName = (objectId, fallback = "一张牌") => {
+      const ref = e.objectRefs?.find((r) => r.objectId === objectId && !r.isHidden);
+      const object = objects[objectId];
+      if (ref?.isFaceDown || object?.isFaceDown) return "背面待命牌";
+      const cardNo = ref?.cardNo ?? object?.cardNo ?? fields.get(objectId);
+      return cardNo && cardNo !== "HIDDEN" ? cardName(cardNo) : fallback;
+    };
+    const text = replayText(e, card, turnPlayer);
+    if (text === null) return [];
+    const cards = revealedCards(e);
+    const actor = e.kind === "TURN_PLAYER_ADVANCED" ? turnPlayer : facts[i].actor;
+    return [{ id: nextId(), tick, kind: e.kind, text, tone: "event", ...(cards.length ? { cards } : {}), ...facts[i], ...(actor ? { actor } : {}) }];
+  });
 }
