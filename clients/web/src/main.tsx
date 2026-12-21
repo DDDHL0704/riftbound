@@ -4,6 +4,8 @@ import { App } from "./App";
 import { loadCards } from "./game/cards";
 import { registerArtCache } from "./game/art";
 import { client } from "./net/client";
+// Puts the chosen 动画速度 into effect before anything animates.
+import "./game/motion";
 // Keeps the decks in step with the signed-in account.
 import "./net/accountDecks";
 import "./styles.css";
