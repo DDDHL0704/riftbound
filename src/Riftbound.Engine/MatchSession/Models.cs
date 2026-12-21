@@ -811,6 +811,8 @@ public interface IMatchSession
 
     ActionPromptDto PromptFor(string playerId);
 
+    ActionPromptDto WithWindowPreference(ActionPromptDto prompt) => prompt;
+
     ValueTask<EventHistoryPageDto> ReadEventHistoryAsync(string playerId, long afterStep, int limit,
         CancellationToken cancellationToken);
 
