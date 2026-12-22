@@ -55,6 +55,9 @@ var antiCheatRateLimitSettings = AntiCheatRateLimitSettings.From(builder.Configu
 builder.Services.AddSingleton(antiCheatRateLimitSettings);
 builder.Services.AddSingleton<InMemoryAntiCheatRateLimiter>();
 builder.Services.AddHostedService<AntiCheatRateLimitCleanupService>();
+builder.Services.AddHostedService(services => new MatchWarmupService(
+    services.GetRequiredService<IHostApplicationLifetime>(),
+    services.GetRequiredService<ILogger<MatchWarmupService>>(), OfficialCardCatalog.LoadRuntimeAsync));
 builder.Services.AddRateLimiter(options => AntiCheatHttpRateLimiting.Configure(
     options, antiCheatRateLimitSettings, TimeProvider.System));
 signalR.AddHubOptions<GameHub>(options => options.AddFilter<AntiCheatHubFilter>());
