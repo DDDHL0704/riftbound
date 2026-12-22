@@ -148,6 +148,33 @@ public sealed class JayceLegendEquipmentReadyTests
     }
 
     [Fact]
+    public async Task OnlyEquipmentWhoseWardCanBePaidIsOffered()
+    {
+        static string[]? Offered(MatchState state, string ability)
+            => CommonCostTests.Requirements(new VenBasicFlowSpellTests.Driver(state), CommandTypes.LegendAct)
+                .SingleOrDefault(r => Equals(r["abilityId"], ability)) is { } row
+                    ? CommonCostTests.Targets(row).Select(c => c.Id).Order(StringComparer.Ordinal).ToArray() : null;
+        static MatchState WithPower(MatchState state, int power) => state with {
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(20, power) } };
+
+        // 警觉的收藏家让对手的装备都有法盾，每选一件多付 1 符能。
+        var state = RadGearTestPosition.Put(Position(empowered: true), "COLLECTOR", "RAD·037/167", "P2", "BASE");
+        Assert.Equal(new[] { "GEAR" }, Offered(WithPower(state, 0), One));
+        Assert.Null(Offered(WithPower(state, 0), Two));
+        state = WithPower(RadGearTestPosition.Put(state, "P2-GEAR-TWO", "SFD·022/221", "P2", "BASE"), 1);
+        Assert.Equal(new[] { "GEAR", "P2-GEAR-JAYCE", "P2-GEAR-TWO" }, Offered(state, Two));
+        // 场上只有对手的装备时，两件合起来要 2 符能，付不起就整个不提示。
+        Assert.Null(Offered(LocalDestructionRecallTests.At(state, "GEAR", "P2", "BASE"), Two));
+
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.Act("P1", ActOn(Two, "GEAR", "P2-GEAR-JAYCE"));
+        await game.Top();
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        Assert.False(game.State.CardObjects["GEAR"].IsExhausted);
+        Assert.False(game.State.CardObjects["P2-GEAR-JAYCE"].IsExhausted);
+    }
+
+    [Fact]
     public async Task OneDepartingTargetDoesNotPreventTheOtherEquipmentFromReadying()
     {
         var state = Position(empowered: true);

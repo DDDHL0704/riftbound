@@ -49,14 +49,13 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [choice.Id]));
     }
 
-    // CN OGN·023 (31229), 392/393 and 460.1: this costs red power at
-    // destruction, is optional, and never removes the target's damage.
+    // CN OGN·023 errata explicitly clears damage before exhaustion and recall.
     [Theory]
     [InlineData(false, "pay")] [InlineData(true, "pay")]
     [InlineData(false, "decline")] [InlineData(true, "decline")]
     [InlineData(false, "no-red")] [InlineData(true, "no-red")]
     [InlineData(false, "rune")] [InlineData(true, "rune")]
-    public async Task SmuggledWeaponPaysAnIndependentOptionalRedCostAndPreservesDamage(bool borrowed, string mode)
+    public async Task SmuggledWeaponPaysAnIndependentOptionalRedCostAndClearsDamage(bool borrowed, string mode)
     {
         var initial = SmuggledWeaponPosition(borrowed, mode);
         var command = SmuggledWeapon(initial, borrowed);
@@ -90,8 +89,8 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
             if (mode == "rune") Assert.Contains("RECALL-RUNE", game.State.PlayerZones["P1"].RuneDeck);
             Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
             Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
-            Assert.Equal(1, game.State.CardObjects["ALLY"].Damage);
-            Assert.Equal(["P2"], game.State.CardObjects["ALLY"].DamageMarkedByPlayerIds);
+            Assert.Equal(0, game.State.CardObjects["ALLY"].Damage);
+            Assert.Empty(game.State.CardObjects["ALLY"].DamageMarkedByPlayerIds ?? []);
             Assert.Equal(initial.CardObjects["ALLY"].ObjectGeneration, game.State.CardObjects["ALLY"].ObjectGeneration);
             Assert.Equal(mode == "rune" ? 0 : 1, game.State.RunePools["P1"].PowerByTrait.GetValueOrDefault(RuneTrait.Red));
             Assert.Equal(2, game.State.RunePools["P1"].PowerByTrait[RuneTrait.Blue]);
@@ -164,7 +163,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
     }
 
     [Fact]
-    public async Task SmuggledWeaponCannotEraseLethalDamageOrReuseTheSameGrant()
+    public async Task SmuggledWeaponClearsLethalDamageAndConsumesTheGrant()
     {
         var initial = AttackDamageDistributionTests.Spell(SmuggledWeaponPosition(false), "LETHAL", "OGN·133/298", "P1");
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
@@ -175,11 +174,12 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Act("P1", new PlayCardCommand("LETHAL", "OGN·133/298", []));
         await game.Top();
         await PaySmuggledRecall(game);
-        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        Assert.Equal(0, game.State.CardObjects["ALLY"].Damage);
         var recall = Assert.Single(game.Events(), e => e.Event.Kind == "UNIT_RECALLED_TO_BASE");
-        Assert.Equal(4, recall.Event.Payload["damage"]);
+        Assert.Equal(0, recall.Event.Payload["damage"]);
         Assert.Single(game.Events(), e => e.Event.Kind == "COST_PAID" && Equals(e.Event.Payload.GetValueOrDefault("reason"), "PAID_RECALL"));
-        Assert.Single(game.Events(), e => e.Event.Kind == "UNIT_DESTROYED" && Equals(e.Event.Payload.GetValueOrDefault("targetObjectId"), "ALLY"));
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "UNIT_DESTROYED" && Equals(e.Event.Payload.GetValueOrDefault("targetObjectId"), "ALLY"));
         Assert.Equal(1, game.State.RunePools["P1"].PowerByTrait[RuneTrait.Red]);
         Assert.Empty(PaidRecallGrants(game.State));
         await game.Replay();
@@ -254,7 +254,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["PAY"]));
         Assert.Contains("HOST", game.State.PlayerZones["P2"].Base);
         Assert.True(game.State.CardObjects["HOST"].IsExhausted);
-        Assert.Equal(1, game.State.CardObjects["HOST"].Damage);
+        Assert.Equal(0, game.State.CardObjects["HOST"].Damage);
         Assert.Empty(PaidRecallGrants(game.State));
         await game.Replay();
     }

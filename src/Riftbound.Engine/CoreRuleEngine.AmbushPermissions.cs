@@ -14,6 +14,9 @@ public sealed partial class CoreRuleEngine
         var field = destination["BATTLEFIELD:".Length..];
         if (!state.CardObjects.TryGetValue(field, out var battlefield) || !IsBattlefieldCardObject(battlefield)
             || battlefield.IsFaceDown || !IsObjectOnField(state.PlayerZones, field)) return false;
+        // The sacrifice grants Ambush at its original battlefield, even if it was the last ally there.
+        if (destroyedCosts is not null && AdditionalCostPlayLocationAllowed(state, behavior, destination, destroyedCosts))
+            return true;
         // The currently implemented destruction replacements recall to Base or
         // otherwise remove the chosen unit from the battlefield. Its departure
         // is part of paying the cost, before the final timing check (358.4).

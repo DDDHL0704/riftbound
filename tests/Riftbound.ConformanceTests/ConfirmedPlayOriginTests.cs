@@ -66,7 +66,7 @@ public sealed class ConfirmedPlayOriginTests
         var initial = Fizz(StayAway);
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects)
             { ["C"] = initial.CardObjects["C"] with { ManaCost = 3 } } };
-        var entered = await Act(initial, "P1", new PlayCardCommand("F", "SFD·140/221", []));
+        var entered = await Act(initial, "P1", new PlayCardCommand("F", "SFD·140/221", ["C"]));
         var opened = await Top(entered.State);
         Assert.Equal("GRAVEYARD", opened.State.PendingEffectPlay!.SourceZone);
         Assert.DoesNotContain("C", opened.State.PlayerZones["P1"].Hand);

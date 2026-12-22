@@ -101,7 +101,7 @@ public sealed class BattlefieldMovementOpeningTests
     public async Task MutationGardenGrantsExperienceOnlyToItsOccupants()
     {
         const string gardenCard = "UNL-213/219";
-        const string ability = "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
+        const string ability = "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
         var game = await BattlefieldOpening.Start("mutation-garden-opening", "OGN·294/298", gardenCard);
         var garden = game.Battlefield("P2", gardenCard);
         var unit = await game.PlayUnitToBase();

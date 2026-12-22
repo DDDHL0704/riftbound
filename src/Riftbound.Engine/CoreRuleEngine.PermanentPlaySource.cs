@@ -43,16 +43,20 @@ public sealed partial class CoreRuleEngine
         return effect with { SourceObjectId = "HIDDEN" };
     }
 
+    // CN 124: an old skill cannot affect a later entry of the same physical card.
+    private static CardObjectState? CurrentPlaySource(MatchState state, StackItemState item,
+        IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards)
+        => item.SourceConfirmed && PlayInstructionSource(state, item) is { } source
+            && cards.TryGetValue(source.ObjectId, out var card)
+            && card.ObjectGeneration == source.Generation && IsFaceUpNonStandbyUnit(card)
+            && IsObjectOnField(zones, source.ObjectId) ? card : null;
+
     private static void ResolvePermanentPlaySourceInstructions(MatchState state, StackItemState item,
         CardBehaviorDefinition behavior, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, List<GameEvent> events)
     {
-        // A printed instruction referring to "me" keeps the object that entered,
-        // even when a response returns and replays the physical card (CN 124).
-        if (!item.SourceConfirmed || PlayInstructionSource(state, item) is not { } source
-            || !cards.TryGetValue(source.ObjectId, out var card)
-            || card.ObjectGeneration != source.Generation || !IsFaceUpNonStandbyUnit(card)
-            || !IsObjectOnField(zones, source.ObjectId)) return;
+        if (CurrentPlaySource(state, item, zones, cards) is not { } card) return;
+        var source = new ObjectBinding(card.ObjectId, card.ObjectGeneration);
         if (behavior.AddsRegisteredLegendWhileSourceOnField)
             AddRegisteredLegend(state, item, source, zones, cards, events);
         if (behavior.GrantsSourceEphemeralIfOpponentTurn && state.TurnPlayerId != item.ControllerId)

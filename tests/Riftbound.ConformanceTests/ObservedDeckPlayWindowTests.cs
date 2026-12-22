@@ -111,7 +111,7 @@ public sealed class ObservedDeckPlayWindowTests
     {
         var initial = DeckObservationPlayTests.WithNocturne(AttackDeckPlayTests.Position(), "ATK_TOP", "P1");
         var driver = new StandbyDefendObserverTests.Driver(initial);
-        await AttackDeckPlayTests.Attack(driver); await driver.Top(); await AttackDeckPlayTests.Reveal(driver);
+        await AttackDeckPlayTests.Attack(driver); await driver.Top();
         await DeckObservationPlayTests.Decide(driver, true);
         if (driver.State.PendingCardChoice is { } choice)
             await driver.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));

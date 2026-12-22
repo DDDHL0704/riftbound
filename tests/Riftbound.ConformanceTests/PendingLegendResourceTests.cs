@@ -135,7 +135,7 @@ public sealed class PendingLegendResourceTests
         var game = new Driver(initial); var probe = new Dictionary<string, object?>();
         try
         {
-            await game.Act("P1", new PlayCardCommand("F", "SFD·140/221", [])); await game.Top();
+            await game.Act("P1", new PlayCardCommand("F", "SFD·140/221", ["C"])); await game.Top();
             var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
             Assert.Contains("C", pending.Sources.Keys); Assert.True(pending.IgnoreBaseMana); Assert.False(pending.IgnoreBasePower);
             await Bank(game, profile, probe);
@@ -189,7 +189,7 @@ public sealed class PendingLegendResourceTests
                 await game.Act("P1", new ChooseCardsCommand(c.ChoiceId, c.ChoiceWindow, ["GEAR"]));
             }
             else await game.Act("P1", new PlayCardCommand(window == "effect-play" ? "F" : "CARD",
-                window == "effect-play" ? "SFD·140/221" : "OGN·268/298", window == "effect-play" ? [] : ["FIELD"]));
+                window == "effect-play" ? "SFD·140/221" : "OGN·268/298", [window == "effect-play" ? "C" : "FIELD"]));
             await game.Top();
             Assert.Equal(1, game.State.PlayerCardsPlayedThisTurn["P1"]); Assert.Equal(RunePool.Empty, game.State.RunePools["P1"]);
             var before = game.State;
