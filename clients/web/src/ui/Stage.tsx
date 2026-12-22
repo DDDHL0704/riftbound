@@ -447,7 +447,7 @@ export function LastPlayed({ meId, plays, onHover, onOpen }: { meId: string; pla
             className={`lastplayed__card lastplayed__card--${side}${record.id === newest ? " is-newest" : ""}${pile ? " is-pile" : ""}`}
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
-            onMouseEnter={(e) => onHover(cardNo, undefined, e.currentTarget.getBoundingClientRect())}
+            onMouseEnter={(e) => onHover(cardNo, undefined, e.currentTarget)}
             onMouseLeave={() => onHover(null)}
             onClick={(e) => {
               e.stopPropagation();
