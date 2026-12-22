@@ -23,7 +23,7 @@ internal static class CombatAssignmentSqlAcceptance
     private static async Task RunBranch(NpgsqlDataSource source, string output, string branch)
     {
         Directory.CreateDirectory(output);
-        var room = "combat-assignment-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("combat-assignment-" + Guid.NewGuid().ToString("N"));
         var multipleDefenders = branch == "multiple-defenders";
         var natural = branch.StartsWith("natural-source-", StringComparison.Ordinal);
         var conquestContinuation = natural || branch == "declared-source-second" || branch.StartsWith("vayne-secondary-", StringComparison.Ordinal);

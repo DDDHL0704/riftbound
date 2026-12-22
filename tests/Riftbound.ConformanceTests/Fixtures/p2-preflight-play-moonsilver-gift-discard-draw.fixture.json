@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "fixtureId": "p2-preflight-play-moonsilver-gift-discard-draw",
-  "description": "Moonsilver Gift discards another friendly hand card, then draws two cards.",
+  "description": "Moonsilver Gift's controller discards a hand card while it resolves, then draws two cards.",
   "source": "manual-pdf-faq-preflight",
   "auditStatus": "RULE_AUDITED",
   "rulesVersion": "rules-260330",
@@ -61,7 +61,13 @@
         "championZone": ["P2-CHAMPION-001"]
       }
     },
-    "cardObjects": {}
+    "cardObjects": {
+      "P1-DISCARD-001": {
+        "cardNo": "OGN·219/298",
+        "ownerId": "P1",
+        "controllerId": "P1"
+      }
+    }
   },
   "commands": [
     {
@@ -71,7 +77,7 @@
         "cmdType": "PLAY_CARD",
         "sourceObjectId": "P1-SPELL-MOONSILVER-GIFT",
         "cardNo": "UNL-125/219",
-        "targetObjectIds": ["P1-DISCARD-001"],
+        "targetObjectIds": [],
         "optionalCosts": []
       }
     },
@@ -88,15 +94,26 @@
       "cmd": {
         "cmdType": "PASS_PRIORITY"
       }
+    },
+    {
+      "playerId": "P1",
+      "clientIntentId": "intent-p2-preflight-moonsilver-gift-discard",
+      "cmd": {
+        "cmdType": "PAY_COST",
+        "paymentId": "REPLACEMENT:2:0",
+        "paymentWindow": "RULE_REPLACEMENT",
+        "paymentChoiceIds": ["HAND:0"]
+      }
     }
   ],
   "expected": {
-    "finalTick": 3,
+    "finalTick": 4,
     "eventKinds": [
       "CARD_PLAYED",
       "COST_PAID",
       "STACK_ITEM_ADDED",
       "PRIORITY_PASSED",
+      "RULE_CHOICE_REQUESTED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
       "CARD_DISCARDED",
@@ -123,17 +140,18 @@
           "controllerId": "P1",
           "sourceObjectId": "P1-SPELL-MOONSILVER-GIFT",
           "cardNo": "UNL-125/219",
-          "targetObjectIds": ["P1-DISCARD-001"],
+          "targetObjectIds": [],
           "effectKind": "MOONSILVER_GIFT_DISCARD_1_DRAW_2"
         }
       },
       { "kind": "PRIORITY_PASSED" },
+      { "kind": "RULE_CHOICE_REQUESTED", "payload": { "playerId": "P1", "choiceId": "REPLACEMENT:2:0" } },
       { "kind": "PRIORITY_PASSED" },
       { "kind": "STACK_ITEM_RESOLVED" },
       {
         "kind": "CARD_DISCARDED",
-        "tick": 3,
-        "sequence": 7,
+        "tick": 4,
+        "sequence": 8,
         "payload": {
           "playerId": "P1",
           "sourceObjectId": "P1-SPELL-MOONSILVER-GIFT",
@@ -143,8 +161,8 @@
       },
       {
         "kind": "CARD_DRAWN",
-        "tick": 3,
-        "sequence": 8,
+        "tick": 4,
+        "sequence": 9,
         "payload": {
           "playerId": "P1",
           "count": 2

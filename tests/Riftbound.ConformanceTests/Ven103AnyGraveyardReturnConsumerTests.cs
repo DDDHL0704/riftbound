@@ -206,7 +206,8 @@ public sealed class Ven103AnyGraveyardReturnConsumerTests
         if (run.State.PriorityPlayerId != "P2") await run.Act(run.State.PriorityPlayerId!, new PassPriorityCommand());
         await run.Act("P2", new PlayCardCommand("REFILL", "UNL-103/219", ["GRAVE", "OWN2"], "RECYCLE_OPPONENT_GRAVEYARD_UP_TO_3")); await run.Top();
         Assert.Equal(2, run.State.PlayerZones["P1"].MainDeck.Count);
-        await run.Act("P1", new PlayCardCommand("MOON", "UNL-125/219", ["OWN"])); await run.Top();
+        await run.Act("P1", new PlayCardCommand("MOON", "UNL-125/219", [])); await run.Top();
+        await run.Act("P1", SpellResolutionRegressionTests.DiscardChoice(run.State, "OWN"));
         Assert.Contains("OWN", run.State.PlayerZones["P1"].Graveyard); Assert.True(run.State.CardObjects["OWN"].ObjectGeneration > binding);
         JsonRestore(initial, run); await run.Top();
         Assert.Contains("OWN", run.State.PlayerZones["P1"].Graveyard); Assert.DoesNotContain("OWN", run.State.PlayerZones["P1"].Hand);

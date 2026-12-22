@@ -82,8 +82,8 @@ internal sealed class PaymentReconnectEvidence : IAsyncDisposable
         await File.WriteAllTextAsync(Path.Combine(folder, "current-session-tokens.json"), JsonSerializer.Serialize(joined, Json));
         var after = await Capture(source, room);
         var rotation = new Rotation(before!, after, supplied.ToDictionary(p => p.Key, p => Hash(p.Value)), joined.ToDictionary(p => p.Key, p => Hash(p.Value)));
+        await Write("reconnect-" + mode + ".json", rotation); // first, so that a failure leaves the rows it is about
         ValidateRotation(rotation);
-        await Write("reconnect-" + mode + ".json", rotation);
     }
     internal async Task<CommandReceiptDto> Reject(string recipient, string claimedPlayer, string code, Func<Task<CommandReceiptDto>> action, CancellationToken token)
     {

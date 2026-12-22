@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
@@ -436,10 +437,12 @@ public sealed class RadResourceObserverUnitTests
         return initial with { CardObjects = cards, ObjectLocations = locations, PlayerZones = zones };
     }
 
-    [Fact]
-    public async Task RepairerCanBePaidWithYellowPowerToPlayFromItsGraveyardAfterASevenCostCard()
+    [Theory]
+    [InlineData("BASE")]
+    [InlineData("BATTLEFIELD:BF")]
+    public async Task RepairerCanBePaidWithYellowPowerToPlayFromItsGraveyardAfterASevenCostCard(string destination)
     {
-        var game = new Driver(RepairerPosition("OGN·088/298"));
+        var game = new Driver(RadUnitEffectTestFixture.Place(RepairerPosition("OGN·088/298"), "ALLY", "P1", "BATTLEFIELD", "BF"));
         await game.Act("P1", new PlayCardCommand("HIGH", "OGN·088/298", [], Destination: "BASE"));
         var item = Assert.Single(game.State.StackItems, item => item.HighCostPlayObserver?.CardNo == Repairer);
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
@@ -453,10 +456,12 @@ public sealed class RadResourceObserverUnitTests
         }
         Assert.NotNull(game.State.PendingEffectPlay);
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Graveyard);
-        await game.Act("P1", new PlayCardCommand("UNIT", Repairer, [], Destination: "BASE"));
+        if (destination != "BASE") Assert.Contains(destination, JsonSerializer.Serialize(game.PromptFor("P1")));
+        await game.Act("P1", new PlayCardCommand("UNIT", Repairer, [], Destination: destination));
         if (game.State.StackItems.Count > 0 && game.State.PriorityPlayerId is not null)
             await game.Top();
-        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Base);
+        Assert.Equal(destination == "BASE" ? "BASE" : "BATTLEFIELD", game.State.ObjectLocations["UNIT"].Zone);
+        if (destination != "BASE") Assert.Equal("BF", game.State.ObjectLocations["UNIT"].BattlefieldObjectId);
         Assert.DoesNotContain("UNIT", game.State.PlayerZones["P1"].Graveyard);
         Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
         Assert.Equal(19, game.State.RunePools["P1"].TotalPower);

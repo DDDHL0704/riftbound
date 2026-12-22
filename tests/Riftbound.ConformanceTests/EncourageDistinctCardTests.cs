@@ -91,15 +91,18 @@ public sealed class EncourageDistinctCardTests
         var beforeMana = game.State.RunePools["P1"].Mana;
         var beforeHand = game.State.PlayerZones["P1"].Hand.Count;
         var beforeBase = game.State.PlayerZones["P1"].Base.Count;
-        await game.Act("P1", new PlayCardCommand("UNIT", no,
-            no == "OGN·020/298" ? ["SPARE1", "SPARE2"] : [], Destination: "BASE"));
+        await game.Act("P1", new PlayCardCommand("UNIT", no, [], Destination: "BASE"));
         Assert.Equal(beforeMana - mana, game.State.RunePools["P1"].Mana);
         if (no == "OGN·016/298")
         {
             var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
             await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
         }
-        while (game.State.StackItems.Count > 0) await game.Top();
+        while (game.State.StackItems.Count > 0)
+        {
+            await game.Top();
+            await PlayDiscardEffectTests.ChooseDiscards(game);
+        }
         if (no == "OGN·020/298")
         {
             Assert.Contains("SPARE1", game.State.PlayerZones["P1"].Graveyard);
