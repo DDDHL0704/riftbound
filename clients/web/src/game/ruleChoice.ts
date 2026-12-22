@@ -1,5 +1,5 @@
 import { choiceObjectIds, traitColor } from "./actions";
-import { nameObjectIds } from "./cards";
+import { cardName, nameObjectIds } from "./cards";
 import type { Choice, GameObject } from "./types";
 
 /**
@@ -47,9 +47,11 @@ export const onlyGains = (id: string) => /^(TAP_RUNE|RECYCLE_RUNE|RESOURCE|LEGEN
 const DESTRUCTION = "DESTRUCTION_REPLACEMENT";
 /** Saving a unit for power: 腕豪, 来路不明的武器 (PAY asks its controller when that is the other player), 鲜血祭坛. */
 const PAID_RESCUE = /^(SETT|PAID_RECALL|ALTAR):|^PAY$/;
+/** What replaces a destruction without being asked for: 中娅沙漏, 索拉卡, a banish or a recall already on the unit. */
+const APPLIES_ANYWAY = /^(GEAR|ATTACHED_GEAR|LOCAL_RECALL|GRAVEYARD_BANISH|RECALL|BANISH):/;
 /** What saves the unit and the runes that pay for it, shorter than the server's words, which name every rune by its id. */
 const SAVED_BY: Record<string, { rune: string; by: string }> = {
-  SETT: { rune: "符文", by: "腕豪将其召回" },
+  SETT: { rune: "符文", by: "休眠腕豪并消耗增益召回" },
   PAID_RECALL: { rune: "红色符文", by: "来路不明的武器将其召回，保留伤害" },
 };
 
@@ -57,6 +59,24 @@ const SAVED_BY: Record<string, { rune: string; by: string }> = {
 export function rescuedUnits(choices: Choice[], kind: string | null | undefined): string[] {
   if (kind !== DESTRUCTION || !choices.some((c) => PAID_RESCUE.test(c.id))) return [];
   return [...new Set(choices.filter((c) => c.id !== "DECLINE" && !onlyGains(c.id)).flatMap((c) => c.objectIds?.slice(0, 1) ?? []))];
+}
+
+/**
+ * Giving up refuses every optional effect for all the units at once, paid or not, and leaves the others in force:
+ * 中娅沙漏 is still used up. The words say as much of that as the question holds.
+ */
+function giveUp(choices: Choice[], objects: Record<string, GameObject>) {
+  const anyway = choices.filter((c) => APPLIES_ANYWAY.test(c.id));
+  const refused = choices.filter((c) => c.id !== "DECLINE" && !anyway.includes(c));
+  const paid = refused.filter((c) => PAID_RESCUE.test(c.id) || onlyGains(c.id));
+  const units = new Set(refused.filter((c) => !onlyGains(c.id)).map((c) => c.objectIds?.[0]));
+  const several = units.size > 1 || (paid.length > 0 && paid.length < refused.length);
+  // An option names its unit, then the card that saves it; an effect already on the unit names the unit twice or once.
+  const names = anyway.map((c) => {
+    const source = c.objectIds?.find((id) => id !== c.objectIds![0]);
+    return source ? cardName(objects[source]?.cardNo) : c.id.startsWith("BANISH:") ? "放逐" : "召回";
+  });
+  return `${several ? "都" : ""}${paid.length === refused.length ? "不支付" : "不使用"}${names.length ? `，${[...new Set(names)].join("、")}仍会生效` : ""}`;
 }
 
 function rescuesOf(choices: Choice[], objects: Record<string, GameObject>, kind: string | null | undefined): Rescue[] {
@@ -131,9 +151,9 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
     if (runeVerb || (options.length > 1 && new Set(options.map((o) => o.object.objectId)).size === options.length)) parts.groups.push({ verb, options });
     else parts.rest.push(...options.map((o) => o.choice));
   }
-  // 鲜血祭坛 has runes recycled first and paid after. Beside 腕豪's runes, which save the unit at once, its line says so.
-  if (parts.rescues.some((r) => r.groups.length))
-    for (const g of parts.groups) if (g.options[0].choice.id.startsWith("RECYCLE_RUNE:")) g.verb += "，可支付鲜血祭坛";
+  // Among the ways to save a unit only 鲜血祭坛 has runes recycled first and paid after, and one rune is not enough.
+  if (kind === DESTRUCTION)
+    for (const g of parts.groups) if (g.options[0].choice.id.startsWith("RECYCLE_RUNE:")) g.verb += "，攒够 3 点可支付鲜血祭坛";
   parts.amounts.sort((a, b) => a.n - b.n);
   // Mana only helps a question that asks for mana; otherwise tapping stays with the other rare ways to pay.
   const asksMana = parts.rest.some((c) => c.label.includes("法力"));
@@ -144,6 +164,17 @@ export function ruleChoiceParts(choices: Choice[], objects: Record<string, GameO
   }
   parts.long = !parts.rescues.length && !parts.amounts.length && !parts.groups.length && parts.rest.filter((c) => !/DECLINE/.test(c.id)).length > LONG_LIST;
   return parts;
+}
+
+/**
+ * The cards and places on the table that answer the question when clicked, each with its answer. One that several
+ * options name (a rune to tap or to recycle, one 中娅沙漏 for two dying units) answers nothing there: which of them is
+ * meant is chosen in the decision box, where each says what it does.
+ */
+export function answersOnTable(choices: Choice[]): Map<string, string> {
+  const named = new Map<string, string[]>();
+  for (const c of choices) for (const id of choiceObjectIds(c)) named.set(id, [...(named.get(id) ?? []), c.id]);
+  return new Map([...named].flatMap(([id, options]) => (options.length === 1 ? [[id, options[0]] as const] : [])));
 }
 
 /** Worth laying out: units to save, amounts, repeated per-object options or a long list, which read badly as a column of buttons. */
@@ -157,7 +188,7 @@ type RuleTitle = {
   /** A line under the title: fixed, or made from the server's sentence (which names the card and the stakes). */
   note?: string | ((reason: string, choices: Choice[]) => string | undefined);
   /** Giving up, where the server words it for a rulebook. */
-  decline?: (choices: Choice[]) => string;
+  decline?: (choices: Choice[], objects: Record<string, GameObject>) => string;
   /** Asked while the top of the chain resolves, so the box can name that card. */
   stack?: boolean;
 };
@@ -168,7 +199,12 @@ type RuleTitle = {
  * server's own title, which already says what is chosen.
  */
 const RULE_TITLE: Record<string, RuleTitle> = {
-  INSTRUCTION_POWER_PAYMENT: { title: "支付几点符能", note: "付几点，就造成几点伤害", stack: true },
+  INSTRUCTION_POWER_PAYMENT: {
+    title: "支付几点符能",
+    // Splitting the payment by colour asks step by step, and only the server's sentence says the total and the colour.
+    note: (r) => (r.startsWith("结算此指令") ? "付几点，就造成几点伤害" : r),
+    stack: true,
+  },
   MODE_INSTRUCTION_PAYMENT: { title: "是否支付符能", note: REASON, stack: true },
   IMPOSED_MOVEMENT_POWER_PAYMENT: { title: "支付移动费用", note: REASON },
   TOKEN_HASTE_PAYMENT: { title: "是否支付急速", note: REASON },
@@ -179,8 +215,7 @@ const RULE_TITLE: Record<string, RuleTitle> = {
     title: "单位即将被摧毁",
     // Beside each unit stands what saves it, which says as much.
     note: (r, choices) => (!r.startsWith("当前可用") ? r : rescuedUnits(choices, DESTRUCTION).length ? undefined : "可以用下面的效果代替摧毁"),
-    // Only the optional effects are given up: 中娅沙漏 and the like still save the unit, so this never says it dies.
-    decline: (choices) => (choices.some((c) => PAID_RESCUE.test(c.id) || onlyGains(c.id)) ? "不支付" : "不使用"),
+    decline: giveUp,
   },
   DESTRUCTION_REPLACEMENT_POWER_PAYMENT: { title: "选择支付的符能", note: REASON },
   DISTRIBUTED_DAMAGE_AMOUNT: { title: "分配伤害", note: REASON },
@@ -222,8 +257,8 @@ const RULE_TITLE: Record<string, RuleTitle> = {
 };
 
 /** The options, giving up in plainer words where this kind of question has them. */
-export function plainDecline(choices: Choice[], kind: string | null | undefined): Choice[] {
-  const label = kind ? RULE_TITLE[kind]?.decline?.(choices) : undefined;
+export function plainDecline(choices: Choice[], kind: string | null | undefined, objects: Record<string, GameObject>): Choice[] {
+  const label = kind ? RULE_TITLE[kind]?.decline?.(choices, objects) : undefined;
   return label ? choices.map((c) => (c.id === "DECLINE" ? { ...c, label } : c)) : choices;
 }
 
