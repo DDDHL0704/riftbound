@@ -106,9 +106,7 @@ public sealed partial class CoreRuleEngine
             cards[id] = ApplyPowerModifier(state, target, behavior, item, id, ability.PowerModifierAmount, out var modified);
             events.Add(modified);
         }
-        else if (ReadyByEffectPermittedByFieldRules(state.PlayerZones, cards, target)
-            && !AttachedRuleTextRules.Instances(state, target)
-            .Any(instance => CardStaticAbilitySpecRules.CardCannotBecomeActive(instance.CardNo)))
+        else if (ReadyByEffectPermittedByFieldRules(state.PlayerZones, cards, target))
         {
             AddReadiedObservation(state.PlayerZones, cards, target, events);
             cards[id] = target with { IsExhausted = false };

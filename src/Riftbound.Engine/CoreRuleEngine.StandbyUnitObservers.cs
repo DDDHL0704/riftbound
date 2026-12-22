@@ -201,9 +201,7 @@ public sealed partial class CoreRuleEngine
         if (item.EffectKind == StandbyHiddenReadyEffect)
         {
             if (cards.TryGetValue(item.SourceObjectId, out var source) && source.ObjectGeneration == context.Source.Generation
-                && source.IsExhausted && IsFaceUpNonStandbyUnit(source) && IsObjectOnField(state.PlayerZones, source.ObjectId)
-                && !AttachedRuleTextRules.Instances(state, source)
-                    .Any(instance => CardStaticAbilitySpecRules.CardCannotBecomeActive(instance.CardNo)))
+                && source.IsExhausted && IsFaceUpNonStandbyUnit(source) && IsObjectOnField(state.PlayerZones, source.ObjectId))
             {
                 var behavior = new CardBehaviorDefinition(context.CardNo, "藏匿后活跃来源", 0, item.EffectKind, 0, 0,
                     ReadiesTarget: true);

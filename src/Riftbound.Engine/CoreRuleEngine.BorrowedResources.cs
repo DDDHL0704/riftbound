@@ -20,7 +20,7 @@ public sealed partial class CoreRuleEngine
         BorrowedExhaustSpec spec, out int maximum)
         => ResourceQuantityRules.TryConversionMaximum(state.RunePools.GetValueOrDefault(player, RunePool.Empty),
             spec.Conversion == "MANA_TO_POWER", ManaPurposeForActivatedAbility(state, source.ObjectId),
-            BorrowedPowerPurpose(source), out maximum, state);
+            PowerPurposeForActivatedAbility(source), out maximum, state);
 
     private static BorrowedExhaustSpec EffectiveBorrowedResourceSpec(MatchState state, string player,
         CardObjectState source, BorrowedExhaustSpec spec)
@@ -77,7 +77,7 @@ public sealed partial class CoreRuleEngine
             {
                 var conversionPlan = new PaymentCostRules.PaymentPlan(plan.PaymentId + ":CONVERSION", "RESOURCE_CONVERSION", intent.PlayerId,
                     genericPowerCost: converted, totalPowerCost: converted, sourceObjectId: source.ObjectId,
-                    abilityId: ability.Id, powerPurpose: BorrowedPowerPurpose(source));
+                    abilityId: ability.Id, powerPurpose: PowerPurposeForActivatedAbility(source));
                 var paid = PaymentCostRules.TryCommitPayment(conversionPlan, payment.RunePools, state: context);
                 if (!paid.Accepted) return RejectWithCorePrompts(state, "符能不足。", ErrorCodes.InsufficientCost);
                 pool = paid.RunePools[intent.PlayerId];

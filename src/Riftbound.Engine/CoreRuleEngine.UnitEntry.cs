@@ -109,7 +109,6 @@ public sealed partial class CoreRuleEngine
             IsExhausted = behavior.SourceReadyWhenWinningScoreDistanceExceeds is { } distance
                     && playerScores is not null
                     && EffectiveWinningScore(playerZones, cardObjects) - playerScores.GetValueOrDefault(stackItem.ControllerId) > distance
-                    && !CardStaticAbilitySpecRules.CardCannotBecomeActive(behavior.CardNo)
                 || entersReadyFromSourceUnitStaticAbility
                 || entersReadyFromOtherFriendlyStaticAbility
                 || entersReadyFromGlobalUnitAbility

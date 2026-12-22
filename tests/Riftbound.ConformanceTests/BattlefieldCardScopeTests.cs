@@ -239,22 +239,21 @@ public sealed class BattlefieldCardScopeTests
         Restore(result.State);
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("P2")]
-    public async Task EnergyHubOnlyOffersTheActualControllersRunes(string? controller)
+    // 据守发生在回合开始阶段，守住一场战斗不算；能量枢纽的付款不该出现在声明战斗里。
+    [Fact]
+    public async Task DeclaringABattleAtTheEnergyHubTakesNoRunes()
     {
-        var state = (await Position("SFD·214/221", controller, "P1")) with {
+        var state = (await Position("SFD·214/221", "P2", "P1")) with {
             RunePools = new Dictionary<string, RunePool> { ["P1"] = new(0, 3), ["P2"] = new(0, 3) } };
         var ready = await BeforeBattle(state);
         var candidate = Assert.Single(ResolutionResult.BuildPrompts(ready)["P1"].Candidates!,
             c => c.Action == CommandTypes.DeclareBattle);
         var requirement = Assert.Single(Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(
             candidate.Metadata!["sourceRequirements"]));
-        var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(requirement["paymentResourceChoices"]);
-        Assert.Equal(controller is null ? Array.Empty<string>() : ["RECYCLE_RUNE:P2-RUNE"], choices.Select(c => c.Id));
-        Assert.Equal(controller is null ? 0 : 3, requirement["availablePower"]);
-        await Reject(ready, "P1", new DeclareBattleCommand("BF", ["ALLY"], ["ENEMY"], ["COMBAT_ASSIGNMENT", "RECYCLE_RUNE:RUNE"]));
+        Assert.DoesNotContain(requirement.Keys, key => key.StartsWith("paymentResource", StringComparison.Ordinal)
+            || key.StartsWith("availablePower", StringComparison.Ordinal));
+        foreach (var rune in new[] { "RUNE", "P2-RUNE" })
+            await Reject(ready, "P1", new DeclareBattleCommand("BF", ["ALLY"], ["ENEMY"], ["COMBAT_ASSIGNMENT", $"RECYCLE_RUNE:{rune}"]));
     }
 
     private static async Task<MatchState> MaduliPosition(string field, int defense)
