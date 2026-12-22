@@ -35,6 +35,11 @@ public sealed class PrintedAlternativeEchoTests
             RepeatChoices: selected.Length == 0 ? null : Modes.Take(selected.Length).ToArray());
     }
 
+    [Fact]
+    public void EveryEffectACardOffersIsNamedInChinese()
+        => Assert.All(CardBehaviorRegistry.GetAll().Select(card => card.Mode).Distinct(),
+            mode => Assert.Matches(@"\p{IsCJKUnifiedIdeographs}", ActionPromptBuilder.PlayCardModeLabel(mode)));
+
     [Theory]
     [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)]
     [InlineData(4)] [InlineData(5)] [InlineData(6)] [InlineData(7)]
@@ -52,7 +57,8 @@ public sealed class PrintedAlternativeEchoTests
         var requirements = Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(candidate.Metadata!["sourceRequirements"]);
         var requirement = Assert.Single(requirements, requirement => requirement["sourceObjectId"] is "UNIT" && requirement["mode"] is "DRAW_1");
         var costs = Assert.IsAssignableFrom<IReadOnlyList<ActionPromptChoiceDto>>(requirement["optionalCostChoices"]);
-        Assert.All(Fees, id => Assert.Contains(costs, cost => cost.Id == id));
+        Assert.Equal(["卡牌回响：1 法力", "卡牌回响：1 任意符能", "卡牌回响：1 法力 + 1 任意符能"],
+            Fees.Select(id => Assert.Single(costs, cost => cost.Id == id).Label));
         var game = new Driver(initial); await game.Act("P1", command);
         var item = Assert.Single(game.State.StackItems); Assert.Equal(count + 1, item.EffectRepeatCount);
         Assert.Single(game.Events(), entry => entry.Event.Kind == "CARD_PLAYED");
