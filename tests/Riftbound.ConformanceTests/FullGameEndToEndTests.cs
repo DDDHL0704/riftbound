@@ -54,7 +54,7 @@ public sealed partial class FullGameEndToEndTests
     private const string OrnnFriendlyEquipmentStaticAuraCardNo = "SFD·085/221";
     private const string BaronNashorOtherFriendlyStaticAuraCardNo = "UNL-147/219";
     private const string ScarletPigeonSourceCombatStaticAuraCardNo = "UNL-154/219";
-    private const string DuneDrakeSourceAttackingReadyEnemyStaticAuraCardNo = "OGN·131/298";
+    private const string DuneDrakeAttackTriggerCardNo = "OGN·131/298";
     private const string WaterbenderSourceLoneBattleStaticAuraCardNo = "OGN·055/298";
     private const string ReliableSiegeDogSourceSameLocationStaticAuraCardNo = "SFD·159/221";
     private const string SettSameBattlefieldBoonCountStaticAuraCardNo = "OGN·240/298";
@@ -3194,7 +3194,7 @@ public sealed partial class FullGameEndToEndTests
             session,
             current,
             "P1",
-            DuneDrakeSourceAttackingReadyEnemyStaticAuraCardNo,
+            DuneDrakeAttackTriggerCardNo,
             "b0-fiercewing-controlled-dragon-active-entry-stage-dragon");
 
         var played = await PlaySpecificUnitToBattlefieldAsync(
@@ -4665,10 +4665,10 @@ public sealed partial class FullGameEndToEndTests
     }
 
     [Fact]
-    public async Task OfficialDeckMidgameAppliesDuneDrakeSourceAttackingReadyEnemyStaticAuraAndScoreVictoryActionLogReplaysToFinalStateHash()
+    public async Task OfficialDeckMidgameAppliesDuneDrakeAttackTriggerAndScoreVictoryActionLogReplaysToFinalStateHash()
     {
         var catalog = await OfficialCardCatalog.LoadDefaultAsync(CancellationToken.None);
-        var p1Deck = BuildDuneDrakeSourceAttackingReadyEnemyStaticAuraOfficialDeck(catalog);
+        var p1Deck = BuildDuneDrakeAttackTriggerOfficialDeck(catalog);
         var p2Deck = BuildSlowBattlefieldLowCurveOfficialDeck(catalog, RumbleLegendCardNo, RumbleChampionCardNo);
         var openingInitialState = BuildSeatedInitialState("b0-full-game-dune-drake-source-attacking-ready-enemy-static-aura-replay-room", LowCurveReplaySeed);
         var (_, openingResult) = await DriveOfficialLowCurveDecksToEstablishedBattlefieldsAsync(
@@ -4676,7 +4676,7 @@ public sealed partial class FullGameEndToEndTests
             NoopMatchJournal.Instance,
             p1Deck,
             p2Deck);
-        var initialState = BuildDuneDrakeSourceAttackingReadyEnemyStaticAuraMidgameInitialState(openingResult.State);
+        var initialState = BuildDuneDrakeAttackTriggerMidgameInitialState(openingResult.State);
         var journal = new RecordingMatchJournal();
         var session = new MatchSession(initialState, new CoreRuleEngine(), journal);
         var current = AcceptedCurrentResult(initialState);
@@ -4684,27 +4684,27 @@ public sealed partial class FullGameEndToEndTests
             session,
             current,
             "P1",
-            DuneDrakeSourceAttackingReadyEnemyStaticAuraCardNo,
-            "b0-dune-drake-source-attacking-ready-enemy-aura-stage-source");
+            DuneDrakeAttackTriggerCardNo,
+            "b0-dune-drake-attack-trigger-stage-source");
         current = await DriveOpponentUnitToBattlefieldAsync(
             session,
             current,
             "P2",
             "P1",
-            "b0-dune-drake-source-attacking-ready-enemy-aura-stage-defender");
+            "b0-dune-drake-attack-trigger-stage-defender");
 
-        var battleResult = await DriveContestedBattlefieldToDuneDrakeSourceAttackingReadyEnemyStaticAuraBattleAsync(
+        var battleResult = await DriveContestedBattlefieldToDuneDrakeAttackTriggerBattleAsync(
             session,
             current,
             "P1",
-            "b0-dune-drake-source-attacking-ready-enemy-aura-battle");
+            "b0-dune-drake-attack-trigger-battle");
 
-        AssertDuneDrakeSourceAttackingReadyEnemyStaticAuraDamage(battleResult);
+        AssertDuneDrakeAttackTriggerDamage(battleResult);
 
         var result = await DriveBattleCloseToScoreVictoryAsync(
             session,
             battleResult,
-            "b0-dune-drake-source-attacking-ready-enemy-aura-score");
+            "b0-dune-drake-attack-trigger-score");
 
         await AssertActionLogReplaysToFinalStateHashOnlyAsync(initialState, journal, result);
         Assert.Contains(journal.Entries, entry => string.Equals(entry.CommandType, CommandTypes.PlayCard, StringComparison.Ordinal));
@@ -9495,7 +9495,7 @@ public sealed partial class FullGameEndToEndTests
             var otherDragonObjectId = FindBaseUnitByCardNo(
                 beforePlay.State,
                 "P1",
-                DuneDrakeSourceAttackingReadyEnemyStaticAuraCardNo)
+                DuneDrakeAttackTriggerCardNo)
                 ?? throw new InvalidOperationException("B0 Fiercewing controlled-Dragon active-entry assertion could not locate the other Dragon in P1 base.");
             Assert.Contains(otherDragonObjectId, beforePlay.State.PlayerZones["P1"].Base);
             Assert.Contains("龙", beforePlay.State.CardObjects[otherDragonObjectId].Tags);
@@ -10260,18 +10260,16 @@ public sealed partial class FullGameEndToEndTests
         AssertNoHiddenZoneLeak(result);
     }
 
-    private static void AssertDuneDrakeSourceAttackingReadyEnemyStaticAuraDamage(ResolutionResult result)
+    private static void AssertDuneDrakeAttackTriggerDamage(ResolutionResult result)
     {
         var attackerDamageEvent = CombatTestDriver.DamageMatching(result, gameEvent =>
             string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
             && gameEvent.Payload.TryGetValue("combatRole", out var combatRole)
             && string.Equals(combatRole as string, "ATTACKER", StringComparison.Ordinal)
             && gameEvent.Payload.TryGetValue("basePower", out var basePower)
-            && basePower is 5
-            && gameEvent.Payload.TryGetValue("staticPowerBonus", out var staticPowerBonus)
-            && staticPowerBonus is 2, 5);
-        Assert.Equal(5, attackerDamageEvent.Payload["basePower"]);
-        Assert.Equal(2, attackerDamageEvent.Payload["staticPowerBonus"]);
+            && basePower is 7, 7);
+        Assert.Equal(7, attackerDamageEvent.Payload["basePower"]);
+        Assert.False(attackerDamageEvent.Payload.ContainsKey("staticPowerBonus"));
         Assert.Equal(7, attackerDamageEvent.Payload["combatPower"]);
         Assert.Equal(7, attackerDamageEvent.Payload["damage"]);
         Assert.Contains(result.Events, gameEvent => string.Equals(gameEvent.Kind, "BATTLE_CLOSED", StringComparison.Ordinal));
@@ -14948,7 +14946,7 @@ public sealed partial class FullGameEndToEndTests
         throw new InvalidOperationException($"B0 source-combat static aura driver could not open a legal battle task: {DescribeState(result.State)}");
     }
 
-    private static async ValueTask<ResolutionResult> DriveContestedBattlefieldToDuneDrakeSourceAttackingReadyEnemyStaticAuraBattleAsync(
+    private static async ValueTask<ResolutionResult> DriveContestedBattlefieldToDuneDrakeAttackTriggerBattleAsync(
         MatchSession session,
         ResolutionResult current,
         string auraControllerId,
@@ -14957,6 +14955,16 @@ public sealed partial class FullGameEndToEndTests
         var result = current;
         for (var turnIndex = 0; turnIndex < 20; turnIndex++)
         {
+            if (result.State.StackItems.Count > 0)
+            {
+                var skill = Assert.Single(result.State.StackItems);
+                Assert.Equal(DuneDrakeAttackTriggerCardNo, skill.CardNo);
+                Assert.Equal(5, result.State.CardObjects[skill.SourceObjectId].Power);
+                result = await ResolveStackPassPassAsync(session, result, $"{intentPrefix}-trigger-{turnIndex}");
+                Assert.Equal(7, result.State.CardObjects[skill.SourceObjectId].Power);
+                continue;
+            }
+
             if (string.Equals(result.State.TimingState, TimingStates.SpellDuelOpen, StringComparison.Ordinal)
                 || !string.IsNullOrWhiteSpace(result.State.FocusPlayerId))
             {
@@ -14978,7 +14986,7 @@ public sealed partial class FullGameEndToEndTests
                     continue;
                 }
 
-                return await SubmitDuneDrakeSourceAttackingReadyEnemyStaticAuraDeclareBattleAsync(
+                return await SubmitDuneDrakeAttackTriggerDeclareBattleAsync(
                     session,
                     result,
                     auraControllerId,
@@ -14989,14 +14997,14 @@ public sealed partial class FullGameEndToEndTests
                 || !string.Equals(result.State.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
                 || result.State.PendingTaskQueue.HasTasks)
             {
-                throw new InvalidOperationException($"B0 Dune Drake source-attacking-ready-enemy static aura driver cannot advance to battle: {DescribeState(result.State)}");
+                throw new InvalidOperationException($"B0 Dune Drake attack trigger driver cannot advance to battle: {DescribeState(result.State)}");
             }
 
             result = await EndTurnAsync(session, result.State.ActivePlayerId, $"{intentPrefix}-end-to-reopen-{turnIndex}");
             AssertNoHiddenZoneLeak(result);
         }
 
-        throw new InvalidOperationException($"B0 Dune Drake source-attacking-ready-enemy static aura driver could not open a legal battle task: {DescribeState(result.State)}");
+        throw new InvalidOperationException($"B0 Dune Drake attack trigger driver could not open a legal battle task: {DescribeState(result.State)}");
     }
 
     private static async ValueTask<ResolutionResult> DriveContestedBattlefieldToSourceLoneBattleStaticAuraBattleAsync(
@@ -21220,7 +21228,7 @@ public sealed partial class FullGameEndToEndTests
         return result;
     }
 
-    private static async ValueTask<ResolutionResult> SubmitDuneDrakeSourceAttackingReadyEnemyStaticAuraDeclareBattleAsync(
+    private static async ValueTask<ResolutionResult> SubmitDuneDrakeAttackTriggerDeclareBattleAsync(
         MatchSession session,
         ResolutionResult current,
         string auraControllerId,
@@ -21230,15 +21238,15 @@ public sealed partial class FullGameEndToEndTests
         var playerId = current.State.ActivePlayerId;
         var opponentId = OpponentOf(current.State, playerId);
         var candidate = EnabledCandidate(current.Prompts[playerId], CommandTypes.DeclareBattle)
-            ?? throw new InvalidOperationException($"B0 Dune Drake source-attacking-ready-enemy static aura driver could not find DECLARE_BATTLE for {playerId}.");
+            ?? throw new InvalidOperationException($"B0 Dune Drake attack trigger driver could not find DECLARE_BATTLE for {playerId}.");
         var sourceObjectId = FindBattlefieldUnitByCardNo(
             current.State,
             playerId,
-            DuneDrakeSourceAttackingReadyEnemyStaticAuraCardNo,
+            DuneDrakeAttackTriggerCardNo,
             readyOnly: false)
-            ?? throw new InvalidOperationException("B0 Dune Drake source-attacking-ready-enemy static aura driver could not find a ready Dune Drake.");
+            ?? throw new InvalidOperationException("B0 Dune Drake attack trigger driver could not find a ready Dune Drake.");
         var battlefieldId = current.State.ObjectLocations[sourceObjectId].BattlefieldObjectId
-            ?? throw new InvalidOperationException("B0 Dune Drake source-attacking-ready-enemy static aura driver could not locate Dune Drake's battlefield.");
+            ?? throw new InvalidOperationException("B0 Dune Drake attack trigger driver could not locate Dune Drake's battlefield.");
         var legalSourceIds = candidate.Sources?.Select(choice => choice.Id).ToHashSet(StringComparer.Ordinal)
             ?? [];
         var legalTargetIds = candidate.Targets?.Select(choice => choice.Id).ToHashSet(StringComparer.Ordinal)
@@ -21254,7 +21262,7 @@ public sealed partial class FullGameEndToEndTests
             battlefieldId,
             legalTargetIds)
             ?? throw new InvalidOperationException(
-                $"B0 Dune Drake source-attacking-ready-enemy static aura driver could not find a legal defender: {DescribeState(current.State)}");
+                $"B0 Dune Drake attack trigger driver could not find a legal defender: {DescribeState(current.State)}");
         var command = new DeclareBattleCommand(
             battlefieldId,
             [sourceObjectId],
@@ -21278,27 +21286,9 @@ public sealed partial class FullGameEndToEndTests
 
         var battleDeclared = Assert.Single(declared.Events, gameEvent => string.Equals(gameEvent.Kind, "BATTLE_DECLARED", StringComparison.Ordinal));
         AssertAllBattlefieldParticipants(current.State, battleDeclared);
-        if (declared.State.BattleState.IsActive)
-        {
-            var staticAura = Assert.Single(declared.State.ContinuousEffects, effect =>
-                string.Equals(effect.Layer, ContinuousEffectLayers.StaticAura, StringComparison.Ordinal)
-                && string.Equals(effect.SourceObjectId, sourceObjectId, StringComparison.Ordinal)
-                && string.Equals(effect.TargetObjectId, sourceObjectId, StringComparison.Ordinal));
-            Assert.Equal($"STATIC_AURA:{StaticAuraKinds.SourceAttackingReadyEnemyUnitPower}:{sourceObjectId}", staticAura.EffectId);
-            Assert.Equal(DuneDrakeSourceAttackingReadyEnemyStaticAuraCardNo, staticAura.SourceCardNo);
-            Assert.Equal(StaticAuraKinds.SourceAttackingReadyEnemyUnitPower, staticAura.EffectKind);
-            Assert.Equal(2, staticAura.PowerDelta);
-            Assert.Equal(5, staticAura.BasePower);
-            Assert.Equal(7, staticAura.EffectivePower);
-            Assert.Equal("CoreRuleEngine.ResolveSourceAttackingReadyEnemyUnitPowerBonus", staticAura.SourcePath);
-            Assert.Equal("SOURCE_ATTACKING_AND_READY_ENEMY_PUBLIC_UNITS_AT_SAME_BATTLEFIELD", staticAura.Condition);
-            Assert.Equal("RECOMPUTED_FROM_CURRENT_SAME_BATTLEFIELD_READY_ENEMY_UNIT_LOCATIONS", staticAura.Lifecycle);
-            Assert.Equal([defenderObjectId], Assert.IsAssignableFrom<IReadOnlyList<string>>(staticAura.ParticipantObjectIds));
-            Assert.Equal([sourceObjectId], Assert.IsAssignableFrom<IReadOnlyList<string>>(staticAura.SourceDependencyObjectIds));
-            Assert.Equal([sourceObjectId], Assert.IsAssignableFrom<IReadOnlyList<string>>(staticAura.TargetDependencyObjectIds));
-            Assert.Equal([defenderObjectId], Assert.IsAssignableFrom<IReadOnlyList<string>>(staticAura.ParticipantDependencyObjectIds));
-        }
-
+        Assert.DoesNotContain(declared.State.ContinuousEffects, effect =>
+            effect.Layer == ContinuousEffectLayers.StaticAura && effect.SourceObjectId == sourceObjectId);
+        Assert.Empty(declared.State.StackItems);
         var result = await PassOpenBattleResponseAsync(session, declared, $"{intentId}-battle-response");
         result = await ResolveOpenBattleDamageAssignmentsAsync(session, result, $"{intentId}-assign-damage");
         result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment");
@@ -24889,7 +24879,7 @@ public sealed partial class FullGameEndToEndTests
                 ]));
     }
 
-    private static OfficialDecklist BuildDuneDrakeSourceAttackingReadyEnemyStaticAuraOfficialDeck(OfficialCardCatalog catalog)
+    private static OfficialDecklist BuildDuneDrakeAttackTriggerOfficialDeck(OfficialCardCatalog catalog)
     {
         return WithSlowBattlefields(
             catalog,
@@ -24898,7 +24888,7 @@ public sealed partial class FullGameEndToEndTests
                 PoppyLegendCardNo,
                 PoppyChampionCardNo,
                 [
-                    DuneDrakeSourceAttackingReadyEnemyStaticAuraCardNo
+                    DuneDrakeAttackTriggerCardNo
                 ]));
     }
 
@@ -25002,7 +24992,7 @@ public sealed partial class FullGameEndToEndTests
                 PoppyLegendCardNo,
                 PoppyChampionCardNo,
                 [
-                    DuneDrakeSourceAttackingReadyEnemyStaticAuraCardNo,
+                    DuneDrakeAttackTriggerCardNo,
                     FiercewingControlledDragonActiveEntryCardNo
                 ]));
     }
@@ -32442,12 +32432,12 @@ public sealed partial class FullGameEndToEndTests
             new RunePool(mana: 7, power: 0, new Dictionary<string, int>(StringComparer.Ordinal)));
     }
 
-    private static MatchState BuildDuneDrakeSourceAttackingReadyEnemyStaticAuraMidgameInitialState(MatchState state)
+    private static MatchState BuildDuneDrakeAttackTriggerMidgameInitialState(MatchState state)
     {
         var prepared = BuildSpecificCardsMidgameInitialState(
             state,
             "P1",
-            [DuneDrakeSourceAttackingReadyEnemyStaticAuraCardNo],
+            [DuneDrakeAttackTriggerCardNo],
             new RunePool(mana: 7, power: 0, new Dictionary<string, int>(StringComparer.Ordinal)));
         var field = BattlefieldObjectIdForPlayer(prepared, "P1");
         prepared = ClearFixtureBattlefieldUnitsToBase(prepared, field);
@@ -32709,7 +32699,7 @@ public sealed partial class FullGameEndToEndTests
             {
                 ["P1"] = (
                     includeOtherDragon
-                        ? [DuneDrakeSourceAttackingReadyEnemyStaticAuraCardNo, FiercewingControlledDragonActiveEntryCardNo]
+                        ? [DuneDrakeAttackTriggerCardNo, FiercewingControlledDragonActiveEntryCardNo]
                         : [FiercewingControlledDragonActiveEntryCardNo],
                     new RunePool(mana: 12, power: 0, new Dictionary<string, int>(StringComparer.Ordinal))),
                 ["P2"] = (

@@ -102,6 +102,11 @@ public sealed partial class ConformanceFixtureRunnerTests
                     Battlefields = p2Battlefields
                 }
             },
+            ObjectLocations = new Dictionary<string, ObjectLocationState>
+            {
+                [p1Battlefields[0]] = new("P1", "BATTLEFIELD", "BATTLEFIELD:P1-MAIN"),
+                [p2Battlefields[0]] = new("P2", "BATTLEFIELD", "BATTLEFIELD:P1-MAIN")
+            },
             CardObjects = cardObjects
         };
     }

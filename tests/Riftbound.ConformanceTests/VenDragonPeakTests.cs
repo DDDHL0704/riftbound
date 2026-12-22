@@ -30,6 +30,17 @@ public sealed class VenDragonPeakTests
     }
 
     [Fact]
+    public async Task MountainDrakeQualifiesByPrintedTraitWithoutARegisteredDragonTag()
+    {
+        const string no = "OGN·142/298";
+        var game = new Driver(Position(no, null));
+        await game.PlayQuoted("P1", new PlayCardCommand("UNIT", no, [], Destination: "BATTLEFIELD:BF", OptionalCosts: [Fee]));
+        Assert.Equal("BF", game.State.ObjectLocations["UNIT"].BattlefieldObjectId);
+        Assert.Equal(11, game.State.RunePools["P1"].Mana);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task TheOpponentsDragonUsesItsOwnersResourcesAndTheSameAdditionalCost()
     {
         var initial = HandDiscardObserverTests.Put(Position(Dragon, "P1"), "P2-DRAGON", Dragon, "P2", "HAND");

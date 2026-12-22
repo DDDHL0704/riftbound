@@ -16,6 +16,7 @@ public sealed partial record UnitEventAbilitySpec(string Timing, string Effect, 
     int RuneCallCount = 0, int OtherEnemyDamageAmount = 0, bool SourceInLegendZone = false,
     int IndependentExperienceGain = 0, int RequiredOpponentVictoryDistance = 0,
     bool RequiresIsolatedEnemyHere = false,
+    bool RequiresReadyEnemyHere = false,
     bool TargetsAnotherFriendlyHere = false, string? GrantedCombatKeyword = null,
     bool RequiresPlayedUnitToken = false, PermanentDestructionCostSpec? LeadingDestruction = null,
     int MinimumPlayedCardPowerCost = 0, bool FriendlyGroupAtSourceHere = false);
@@ -282,6 +283,7 @@ public sealed partial record CardBehaviorDefinition(
     int HasteReadyPowerCost = 0,
     string HasteReadyPowerTrait = "",
     int LevelExperienceThreshold = 0,
+    // Read only when normalizing saves made before level bonuses became fully continuous.
     int LevelSourceUnitPowerBonus = 0,
     string LevelSourceUnitTags = "",
     int LevelDrawOnPlayCount = 0,
@@ -5250,7 +5252,8 @@ public static class CardBehaviorRegistry
             0,
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 5,
-            SourceUnitTags: "龙"),
+            SourceUnitTags: "龙",
+            UnitEventAbility: new("ATTACK", "MIGHT_SELF", 2, RequiresReadyEnemyHere: true)),
         new(
             "OGN·167/298",
             "余火修士",
