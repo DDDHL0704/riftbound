@@ -254,7 +254,7 @@ public static class CardPermissionKeywordRules
             && string.Equals(state.FocusPlayerId, playerId, StringComparison.Ordinal);
     }
 
-    private static bool HasReactionPermission(MatchState state, string playerId, CardBehaviorDefinition behavior)
+    internal static bool HasReactionPermission(MatchState state, string playerId, CardBehaviorDefinition behavior)
         => behavior.CanPlayDuringPriority || HasSourceKeyword(behavior, CardPermissionKeywordNames.Reaction)
             || HasSpellDuelReactionGrant(state, playerId, behavior);
 

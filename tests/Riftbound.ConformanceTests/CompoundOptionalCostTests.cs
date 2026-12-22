@@ -470,7 +470,7 @@ public sealed class CompoundOptionalCostTests
             await driver.Act("P1", new PlayCardCommand("PREREQUISITE", "OGN·057/298", ["HOST"]));
             await driver.Top();
         }
-        await AttackDeckPlayTests.Attack(driver); await driver.Top(); await AttackDeckPlayTests.Reveal(driver);
+        await AttackDeckPlayTests.Attack(driver); await driver.Top();
         await DeckPlaySequenceTests.Select(driver, Source);
         Assert.NotNull(driver.State.PendingEffectPlay);
     }

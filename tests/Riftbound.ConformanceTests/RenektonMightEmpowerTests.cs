@@ -95,10 +95,10 @@ public sealed class RenektonMightEmpowerTests
         var cost = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         Assert.Equal("EMPOWER_REMOVAL_COST", cost.ChoiceWindow);
         await game.Act("P1", new ChooseCardsCommand(cost.ChoiceId, cost.ChoiceWindow, ["HOST"]));
-        Assert.False(game.State.CardObjects["HOST"].IsEmpowered);
-        Assert.Equal(11, ArmamentMightTests.Might(game.State));
         var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["MERCHANT"]));
+        Assert.False(game.State.CardObjects["HOST"].IsEmpowered);
+        Assert.Equal(11, ArmamentMightTests.Might(game.State));
         if (extort) {
             await game.Act("P1", new PassPriorityCommand());
             await game.Act("P2", new PlayCardCommand("EXTORT", "OGN·095/298", ["HOST"])); await game.Top();

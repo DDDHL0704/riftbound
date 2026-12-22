@@ -100,7 +100,7 @@ class AlternativeEchoAuditTests(unittest.TestCase):
     def test_actual_cost_planner_charges_every_selected_resource_and_counts_extra_executions(self):
         for old in ['EchoCostRules.Selected(state, playerId, behavior, normalizedOptionalCosts)',
             'echoCosts.Sum(cost => cost.Mana)', 'echoCosts.Sum(cost => cost.GenericPower)',
-            'PrintedPowerCostRules.Combine(typed, cost.TypedPower)', 'effectRepeatCount = 1 + echoCosts.Count']:
+            'PrintedPowerCostRules.Combine(typed, cost.TypedPower)', 'effectRepeatCount += echoCosts.Count']:
             self.missing(sources=self.change('CoreRuleEngine.cs', 'TryBuildOptionalCostPlan', old))
 
     def test_live_plan_and_quote_use_the_same_repeat_validation(self):

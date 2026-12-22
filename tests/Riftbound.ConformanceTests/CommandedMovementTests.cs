@@ -191,7 +191,7 @@ public sealed class CommandedMovementTests
         var s=OfficialGraveyardRecastTests.Kaisa("OGN·112/298");
         s=s with {CardObjects=new Dictionary<string,CardObjectState>(s.CardObjects) {["C"]=s.CardObjects["C"] with {CardNo=Spell}},
             PlayerScores=new Dictionary<string,int>(s.PlayerScores) {["P1"]=4}};
-        var conquered=await ConquestLifecycleRegressionTests.Conquer(s);var opened=await Top(conquered.State);Assert.NotNull(opened.State.PendingEffectPlay);
+        var conquered=await ConquestLifecycleRegressionTests.Conquer(s);var opened=await RecastTestDriver.Open(conquered,"C");
         var seed=Position();var cards=new Dictionary<string,CardObjectState>(opened.State.CardObjects);
         foreach(var id in new[]{"A","BF2","ANCHOR","D"})cards[id]=seed.CardObjects[id];
         s=opened.State with {CardObjects=cards};s=At(At(At(At(s,"A","P1","BASE"),"BF2","P1","BATTLEFIELD","BF2"),"ANCHOR","P1","BATTLEFIELD","BF2"),"D","P2","BASE");Restore(s);

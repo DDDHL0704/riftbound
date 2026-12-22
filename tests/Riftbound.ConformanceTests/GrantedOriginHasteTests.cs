@@ -208,7 +208,7 @@ public sealed class GrantedOriginHasteTests
     internal static async Task<StandbyDefendObserverTests.Driver> Reveal(MatchState initial, string branch)
     {
         var driver = AttackDeckPlayTests.Driver(initial, "origin-haste-" + branch);
-        await AttackDeckPlayTests.Attack(driver); await driver.Top(); await AttackDeckPlayTests.Reveal(driver);
+        await AttackDeckPlayTests.Attack(driver); await driver.Top();
         await DeckPlaySequenceTests.Select(driver, Source); Assert.NotNull(driver.State.PendingEffectPlay);
         return driver;
     }

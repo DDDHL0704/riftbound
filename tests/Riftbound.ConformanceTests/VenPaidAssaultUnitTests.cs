@@ -34,6 +34,23 @@ public sealed class VenPaidAssaultUnitTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData("GRAVE", true)] [InlineData("OTHER_GRAVE", false)]
+    public async Task BanishingAnOwnedCardAsTheCostIsSeenByTheZedLegend(string grave, bool triggers)
+    {
+        var game = new Driver(ZedLegendBanishTests.Legend(Position()));
+        await game.Act("P1", new PlayCardCommand("UNIT", "VEN·101", [], OptionalCosts: ["SPEND_MANA:1"]));
+        foreach (var id in new[] { "ENEMY", grave })
+        {
+            var choice = game.State.PendingCardChoice!;
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
+        }
+        Assert.Contains(grave, game.State.PlayerZones[triggers ? "P1" : "P2"].Banished);
+        Assert.Equal(triggers ? 1 : 0, game.State.StackItems.Count(i => i.EffectKind == "CONTROLLER_OWNED_BANISH_EMPOWER_SOURCE"));
+        while (game.State.StackItems.Count > 0) await game.Top();
+        Assert.Equal(triggers, game.State.CardObjects["LEGEND"].IsEmpowered); await game.Replay();
+    }
+
     [Fact]
     public async Task DecliningThePlayFeeHasNoTriggerAndAnUnaffordableExtraFeeChangesNothing()
     {

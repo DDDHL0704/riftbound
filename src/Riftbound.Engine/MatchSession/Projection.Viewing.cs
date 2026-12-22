@@ -126,9 +126,12 @@ public sealed partial record ResolutionResult
                 card.IsAttacking, card.IsDefending, card.Damage, card.Power, card.ManaCost,
                 BasePower = ResolveBasePower(card), EffectivePower = SnapshotEffectivePower(state, card, location),
                 card.IsEmpowered, card.EmpowermentCount, BoonCount = BoonRules.Count(card),
+                CannotTakeDamage = DamageImmunityRules.CannotTakeDamage(state, card),
                 Tags = card.Tags.Where(tag => tag is CardObjectTags.UnitCard or CardObjectTags.LegendCard
                     or CardObjectTags.EquipmentCard or CardObjectTags.RuneCard or CardObjectTags.SpellCard
-                    or CardObjectTags.Standby or CardObjectTags.Ephemeral or "眩晕").ToArray(),
+                    or CardObjectTags.Standby or CardObjectTags.Ephemeral)
+                    // A stun is mostly kept as a turn effect. Viewers are not sent those: they see the mark.
+                    .Concat(IsStunnedForBattle(card) ? ["眩晕"] : []).ToArray(),
                 AttachedToObjectId = VisibleId(card.AttachedToObjectId),
                 Location = location is null ? null : BuildObjectLocationSnapshotView(location, card, true)
             };
