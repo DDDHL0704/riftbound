@@ -7,6 +7,9 @@ export type PracticeSetup = { level: Level; deckId: string };
 const KEY = "riftbound.web.practice.rooms";
 const KEPT = 20;
 
+/** Stands for the room being opened, until it has a number. */
+export const NEW_ROOM = "";
+
 function read(): Record<string, PracticeSetup> {
   try {
     return JSON.parse(localStorage.getItem(KEY) || "{}");
@@ -26,7 +29,7 @@ export function savePracticeSetup(roomId: string, setup: PracticeSetup): void {
   }
 }
 
-/** A match continued in a new room (续开) keeps its computer. */
+/** The room just opened gets the setup chosen for it, and a match continued in a new room (续开) keeps its computer. */
 export function movePracticeSetup(from: string, to: string): void {
   const setup = practiceSetup(from);
   if (setup) savePracticeSetup(to, setup);
