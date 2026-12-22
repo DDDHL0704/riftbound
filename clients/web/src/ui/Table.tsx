@@ -65,7 +65,6 @@ import {
   placeFiltered,
   quoteStale,
   rewind,
-  sharedPlaces,
   skipDeadTargets,
   skipped,
   targetOptions,
@@ -91,6 +90,7 @@ import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
 import { quantityChoice } from "../game/quantity";
+import { answersOnTable, rescuedUnits } from "../game/ruleChoice";
 
 export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
 
@@ -150,15 +150,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // A number asked midway through an effect is answered in the decision box; the unit it is for stays marked.
   const quantity = useMemo(() => quantityChoice(prompt), [prompt]);
   // A choice the server asks midway through an action (where Yasuo's unit goes, which unit moves) names
-  // things on the table: they light up and answer it when clicked, like a pick.
+  // things on the table: they light up and answer it when clicked, like a pick, unless several answers name the same one.
   const ruleChoice = useMemo(() => {
     const cand = enabledCandidate(prompt, "PAY_COST");
     const md = cand?.metadata;
     const first = cand?.selectionSteps?.[0];
     if (!cand || !md || md.paymentWindow !== "RULE_REPLACEMENT" || !first || md.cost?.mana || md.cost?.power || quantity) return null;
-    const map = new Map<string, string>();
-    for (const c of first.choices) for (const id of choiceObjectIds(c)) map.set(id, c.id);
-    return { md, map };
+    return { md, map: answersOnTable(first.choices) };
   }, [prompt, quantity]);
   // A card choice (the decision box's cards) is answered on the board too: its cards light up and toggle on click.
   const cardChoice = useCardChoice(prompt, objects);
@@ -355,14 +353,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const skipAllowed = !targets || targets.canSkip;
   const stepChoices = useMemo(() => {
     let choices = targets?.choices ?? currentStep?.choices ?? [];
-    // Spells that move their targets to one chosen place list each target's legal destinations (#478):
-    // the chosen place must suit every moving target, so later targets must still share one with the earlier ones.
-    const perTarget: Record<string, Choice[]> | null = pick?.action.requirement?.destinationChoicesByTargetObjectId ?? null;
-    if (perTarget && pick && currentStep?.role === "target") return placeFiltered(pick, currentStep, choices);
-    if (perTarget && pick && currentStep?.role === "destination") {
-      const ok = sharedPlaces(perTarget, pick.sel.targets.filter((id) => perTarget[id]));
-      return ok ? choices.filter((c) => ok.has(c.id)) : choices;
-    }
+    // Spells that move their targets to one chosen place list each target's legal destinations (#478).
+    if (pick?.action.requirement?.destinationChoicesByTargetObjectId) return placeFiltered(pick, currentStep, choices);
     // Older prompts without per-target data: a target's own location is never a legal destination (CN 355.4).
     if (currentStep?.role === "destination" && pick?.action.requirement?.destinationLabel === "移动目的地" && pick.sel.targets.length) {
       const at = pick.sel.targets.map((id) => objects[id]?.location).filter(Boolean);
@@ -427,8 +419,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       cardChoice.choices.length > 0 &&
       cardChoice.choices.every((c) => legal.has(c.id) && ON_TABLE.has(String(objects[c.id]?.location?.zone ?? ""))),
   );
-  // A rule choice whose every answer lies on the table (a unit to return or destroy, where a unit goes) is answered
-  // there with one click, so the decision box waits at the edge too instead of covering those cards.
+  // A rule choice whose every answer can be clicked on the table (a unit to return or destroy, where a unit goes) is
+  // answered there, so the decision box waits at the edge too instead of covering those cards.
   const ruleOnTable = Boolean(
     ruleChoice &&
       !pick &&
@@ -437,13 +429,20 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         return (
           options.length > 0 &&
           options.every((c) =>
-            choiceObjectIds(c).some((id) => id === "BASE" || id.startsWith("BASE:") || ON_TABLE.has(String(objects[id]?.location?.zone ?? ""))),
+            choiceObjectIds(c).some(
+              (id) => ruleChoice.map.has(id) && (id === "BASE" || id.startsWith("BASE:") || ON_TABLE.has(String(objects[id]?.location?.zone ?? ""))),
+            ),
           )
         );
       })(),
   );
-  // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike.
-  const badges = useMemo(() => duplicateBadges([...legal.keys()], objects), [legal, objects]);
+  // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. So do
+  // units about to be destroyed, which the box offers to save.
+  const choiceKind = snapshot.timing.pendingPayment?.choiceKind;
+  const badges = useMemo(() => {
+    const dying = rescuedUnits(enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices ?? [], choiceKind);
+    return duplicateBadges(dying.length ? dying : [...legal.keys()], objects);
+  }, [prompt, choiceKind, legal, objects]);
 
   const submitPick = (picked: Pick) => {
     setPick(null);
