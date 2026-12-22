@@ -38,7 +38,7 @@ public sealed partial class CoreRuleEngine
                 .Select(source => ("empoweredSpell", source.Mana, source.MinimumMana)));
             reductions.AddRange(FriendlyCombatSpellCostReducers(state, playerId, behavior)
                 .Select(source => ("combatSpell", source.FriendlyManaReduction, source.MinimumFriendlyMana)));
-            reductions.AddRange(FlowSpellCostReducers(state, playerId, behavior)
+            reductions.AddRange(FlowSpellCostReducers(state, playerId, behavior, sourceObjectId)
                 .Select(source => ("spell", source.StaticFlowSpellCostReductionMana, source.StaticFlowSpellCostReductionMinimumManaCost)));
         }
         reductions.Add(("timeAssassin", behavior.PlaysSourceToBaseAsUnit

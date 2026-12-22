@@ -15,15 +15,15 @@ public sealed class CommonTriggerTimingTests
     private const string Return = "OGN·104/298";
     private const string Guide = "RAD·057/167";
 
-    private static MatchState Change(MatchState state, string id, Func<CardObjectState, CardObjectState> change)
+    internal static MatchState Change(MatchState state, string id, Func<CardObjectState, CardObjectState> change)
         => state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
             [id] = change(state.CardObjects[id]) } };
 
-    private static MatchState Turn(MatchState state, string player)
+    internal static MatchState Turn(MatchState state, string player)
         => player == "P1" ? state with { CardPlays = new(state.TurnNumber, [], []) }
             : state with { TurnPlayerId = player, ActivePlayerId = player, TurnNumber = 2, CardPlays = new(2, [], []) };
 
-    private static async Task Respond(Driver game, string player, GameCommand command)
+    internal static async Task Respond(Driver game, string player, GameCommand command)
     {
         while (game.State.PriorityPlayerId != player)
             await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
@@ -104,7 +104,7 @@ public sealed class CommonTriggerTimingTests
     }
 
     // Orders waiting skills as they stand, answers the guide's windows and empties the chain.
-    private static async Task Settle(Driver game, string answer)
+    internal static async Task Settle(Driver game, string answer)
     {
         for (var step = 0; step < 20; step++)
             if (game.State.PendingPayment is { } payment)

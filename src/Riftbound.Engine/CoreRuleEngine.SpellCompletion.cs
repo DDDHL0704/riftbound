@@ -149,7 +149,7 @@ public sealed partial class CoreRuleEngine
                     && (spell is null || !state.PlayerZones[owner].Graveyard.Contains(played.SourceObjectId))) continue;
                 if (kind == TriggerKinds.BattlefieldFriendlySpellDraw)
                 {
-                    if (BattlefieldFriendlySpellDrawUsedThisTurn(state, played.ControllerId, source.ObjectId)
+                    if (BattlefieldFriendlySpellDrawUsedThisTurn(state, source.ObjectId)
                         || !(played.ModeExecutions?.SelectMany(m => m.Execution.TargetObjectIds) ?? played.RepeatExecutions?.SelectMany(e => e.TargetObjectIds) ?? played.TargetObjectIds).Any(id => state.CardObjects.GetValueOrDefault(id)?.ControllerId == played.ControllerId
                             && BattlefieldLocalRules.AtUnit(state, id)?.ObjectId == source.ObjectId)) continue;
                     effects.Add(BuildBattlefieldFriendlySpellDrawUsedEffectId(played.ControllerId, source.ObjectId));

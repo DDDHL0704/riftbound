@@ -70,9 +70,16 @@ public sealed partial class CoreRuleEngine
             {
                 var target = item.TargetObjectIds[returnIndex];
                 if (IsLegalChosenCardTarget(current, item.ControllerId, target, returnIndex, item.TargetObjectIds,
-                        PlayCardTargetScopeForBehavior(behavior), behavior)
-                    && TryReturnTargetToHand(current, zones, cards, target, out var owner, out var equipment))
-                    events.Add(BuildReturnedToHandEvent(behavior.DisplayName, item, target, owner, equipment));
+                        PlayCardTargetScopeForBehavior(behavior), behavior))
+                {
+                    if (TryReplaceEmpoweredTargetEvent(current, item, cards[target], "RETURN_TO_HAND", out var replacement, out var replaced))
+                    {
+                        cards[target] = replacement;
+                        events.Add(replaced);
+                    }
+                    else if (TryReturnTargetToHand(current, zones, cards, target, out var owner, out var equipment))
+                        events.Add(BuildReturnedToHandEvent(behavior.DisplayName, item, target, owner, equipment));
+                }
             }
             var friendlyCountMatches = spec.RequiredFriendlyUnitCount is not { } required
                 || affected.Count(id => IsPlayerControlledFieldUnitObject(current, item.ControllerId, id)) == required;

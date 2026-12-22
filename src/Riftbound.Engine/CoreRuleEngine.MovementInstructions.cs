@@ -46,7 +46,9 @@ public sealed partial class CoreRuleEngine
         if (context.Kind == TriggerKinds.UnitFirstMovementMillPlayer)
         {
             if (context.SelectedPlayerId is null || !state.Seats.ContainsKey(context.SelectedPlayerId)) throw new InvalidOperationException("Unconfirmed movement player.");
-            MillMovementCards(zones, cards, context.SelectedPlayerId, item.SourceObjectId, spec.MillCount!.Value, events);
+            var burn = ApplyBurnToPlayer(state, zones, cards, state.PlayerScores, context.SelectedPlayerId, spec.MillCount!.Value,
+                state.RngCursor, item, events);
+            result = result with { PlayerScores = burn.PlayerScores, WinnerPlayerId = burn.WinnerPlayerId, RngCursor = burn.RngCursor };
         }
         else if (context.Kind == TriggerKinds.UnitMovedAllPlayersDrawOrDiscard)
         {
