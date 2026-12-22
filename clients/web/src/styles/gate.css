@@ -11,6 +11,17 @@
     radial-gradient(ellipse 50% 50% at 50% 100%, rgba(114, 196, 222, 0.1), transparent 70%),
     var(--ink);
 }
+/* The page that stands in when drawing the app failed. */
+.pagefail {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 24px;
+  text-align: center;
+  font-size: 16px;
+}
 .gate__title {
   margin: 0;
   font-family: var(--font-display);

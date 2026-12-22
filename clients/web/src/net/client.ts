@@ -926,9 +926,11 @@ export class GameClient {
   }
 
   private async callForSeat(roomId: string, method: SeatMethod, args: unknown[]): Promise<SeatRefusal | null> {
-    // Nobody who is watching gets a seat, so the watch ends on the server first, one still being asked for too. Its
-    // board stays on this page until the seat is given; without one the watch goes on.
-    await this.watchAsked;
+    // Nobody who is watching gets a seat, so the watch ends on the server first, one still being asked for too, and one
+    // asked for in the meantime. Its board stays on this page until the seat is given; without one the watch goes on.
+    let asked;
+    do await (asked = this.watchAsked);
+    while (asked !== this.watchAsked);
     const watched = this.state.watching;
     this.leaveWatch();
     const seat = { roomId, method, given: false, withdrawn: false, code: "", text: "" };
@@ -987,8 +989,10 @@ export class GameClient {
     if (!refusal) return void this.fillHistory();
     // Dropped once more, it is asked for again as soon as the connection is back.
     if (refusal.dropped) return;
+    // The unfinished games leave out a tournament's: the way back into one is on its own page, which opens now.
+    const cup = refusal.code === "INVALID_RECONNECT_TOKEN" && this.tournamentOf(roomId);
     this.backToTournament();
-    this.toast(ROOM_LOST[refusal.code] ?? refusal.text, "info");
+    this.toast(cup ? "没能自动接回这局，点「进入对局」就能回去。" : ROOM_LOST[refusal.code] ?? refusal.text, "info");
   }
 
   /**
