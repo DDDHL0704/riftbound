@@ -104,7 +104,6 @@
       "RULE_CHOICE_REQUESTED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
-      "TRIGGER_RESOLVED",
       "CARD_DISCARDED"
     ],
     "events": [
@@ -169,9 +168,6 @@
       },
       {
         "kind": "STACK_ITEM_RESOLVED"
-      },
-      {
-        "kind": "TRIGGER_RESOLVED"
       },
       {
         "kind": "CARD_DISCARDED",
