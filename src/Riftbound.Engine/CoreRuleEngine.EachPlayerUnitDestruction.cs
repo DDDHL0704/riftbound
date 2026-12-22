@@ -32,7 +32,7 @@ public sealed partial class CoreRuleEngine
             _ => !(player == item.ControllerId && spec.ExemptsControllerIfExperiencePaid
                 && item.UnitEvent.SourceOptionalExperiencePaid) });
         return ResolveRequiredUnitDestructions(state, item, players,
-            spec.RequiredUnitDestructionScope == DefendingPlayerHereDestructionScope ? origin!.Battlefield : null);
+            here: spec.RequiredUnitDestructionScope == DefendingPlayerHereDestructionScope);
     }
 
     internal const string KingsEdictEffect = "KINGS_EDICT_DESTROY_OTHER_PLAYER_CHOSEN_ENEMY_UNIT";
@@ -113,11 +113,8 @@ public sealed partial class CoreRuleEngine
     }
 
     private static StackResolutionResult ResolveRequiredUnitDestructions(MatchState state, StackItemState item,
-        IEnumerable<string> players, ObjectBinding? battlefield = null)
+        IEnumerable<string> players, bool here = false)
     {
-        if (battlefield is not null
-            && BattlefieldLocalRules.Battlefield(state, battlefield.ObjectId)?.ObjectGeneration != battlefield.Generation)
-            return NoopStackResolutionResult(state);
         var zones = NormalizeZonesForSeats(state); var cards = state.CardObjects.ToDictionary();
         var pools = state.RunePools; var events = new List<GameEvent>(); var triggers = new List<TriggerQueueItemState>();
         var destroyedOwners = new List<string>();
@@ -128,8 +125,7 @@ public sealed partial class CoreRuleEngine
             var current = state with { PlayerZones = zones, CardObjects = cards, RunePools = pools,
                 ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones) };
             var legal = FriendlyDestructionChoices(current, player, CardObjectTags.UnitCard)
-                .Where(card => battlefield is null || IsObjectLocatedAtBattlefield(zones, current.ObjectLocations,
-                    card.ObjectId, battlefield.ObjectId)).ToArray();
+                .Where(card => !here || UnitEventTargetIsHere(current, item, card.ObjectId)).ToArray();
             if (legal.Length == 0) continue;
             var id = RuleChoices.Value!.Choose(player, "选择必须摧毁的一名自己控制的单位。",
                 legal.Select(card => new RuleChoiceOption(card.ObjectId,

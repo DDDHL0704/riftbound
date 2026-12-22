@@ -14,27 +14,33 @@ public sealed class AlbusFerrosBoonRuneTests
     [InlineData(2, 3, "BATTLEFIELD:BF")]
     [InlineData(2, 1, "BASE")]
     [InlineData(2, 0, "BASE")]
-    public async Task PaysTheChosenBoonsBeforeResponsesAndCallsOnlyAvailableRunesAfterThem(int count, int runes, string destination)
+    public async Task BoonsAreChosenAndConsumedWhileTheConfirmedSkillResolves(int count, int runes, string destination)
     {
         var game = await Open(Position(runes), destination);
-        var selected = count == 1 ? new[] { "ALLY" } : new[] { "SECOND", "ALLY" };
-        var choice = game.State.PendingCardChoice!;
-        Assert.Equal(0, choice.RequiredCount); Assert.Equal(2, choice.MaxCount);
-        Assert.Equal(new[] { "ALLY", "SECOND" }, choice.LegalObjectIds);
-        Assert.Null(game.State.PriorityPlayerId);
-        await Pay(game, selected);
+        await Confirm(game);
+        // Both players respond while every boon is still on its unit.
         var item = Assert.Single(game.State.StackItems);
         Assert.Empty(item.TargetObjectIds);
-        Assert.Null(item.TriggerCost!.ConsumedBoon);
-        Assert.Equal(selected, item.TriggerCost.ConsumedBoons!.Select(b => b.ObjectId));
+        Assert.Equal(new ObjectBinding("UNIT", game.State.CardObjects["UNIT"].ObjectGeneration), item.TriggerCost!.Source);
+        Assert.NotNull(game.State.PriorityPlayerId);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "BOON_CONSUMED" or "RUNES_CALLED");
+
+        await game.Top();
+        Assert.Equal(new[] { "ALLY", "SECOND", "DONE" }, Options(game));
+        await game.ColdCheckpoint();
+        var selected = count == 1 ? new[] { "ALLY" } : new[] { "SECOND", "ALLY" };
+        foreach (var id in selected) await Pick(game, id);
+        if (count == 1)
+        {
+            Assert.Equal(new[] { "SECOND", "DONE" }, Options(game));
+            await Pick(game, "DONE");
+        }
+        Assert.Empty(game.State.StackItems); Assert.Null(game.State.PendingRuleChoice);
         Assert.All(selected, id => {
             Assert.DoesNotContain(CardObjectTags.Boon, game.State.CardObjects[id].Tags);
             Assert.Equal(4, game.State.CardObjects[id].Power);
         });
-        Assert.Equal(runes, game.State.PlayerZones["P1"].RuneDeck.Count);
-        Assert.NotNull(game.State.PriorityPlayerId);
-        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "RUNES_CALLED");
-        await game.Top();
+        Assert.Equal(count == 1, game.State.CardObjects["SECOND"].Tags.Contains(CardObjectTags.Boon));
         var called = Math.Min(count, runes);
         Assert.Equal(runes - called, game.State.PlayerZones["P1"].RuneDeck.Count);
         for (var i = 1; i <= called; i++)
@@ -48,89 +54,80 @@ public sealed class AlbusFerrosBoonRuneTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task WithNoPayableBoonTheOptionalAbilityIsNotConfirmed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConfirmingWithoutConsumingAnyBoonCallsNoRune(bool boons)
     {
-        var game = new Driver(Position(boons: false));
-        await game.Act("P1", new PlayCardCommand("UNIT", Albus, [], Destination: "BASE"));
-        Assert.Empty(game.State.StackItems);
-        Assert.Null(game.State.PendingCardChoice);
-        Assert.Equal(3, game.State.PlayerZones["P1"].RuneDeck.Count);
-        Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "BOON_CONSUMED" or "RUNES_CALLED");
-        await game.Replay();
+        var game = await Open(Position(boons: boons));
+        await Confirm(game); await game.Top();
+        if (boons) await Pick(game, "DONE");
+        AssertNothingConsumed(game); await game.Replay();
     }
 
     [Fact]
-    public async Task SelectingNoBoonsDeclinesWithoutSpendingOrCallingRunes()
+    public async Task DecliningTheSkillLeavesTheBoonsAlone()
     {
         var game = await Open(Position());
-        await Pay(game, []);
-        Assert.Empty(game.State.StackItems);
+        await Confirm(game, use: false);
         Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["ALLY"].Tags);
         Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["SECOND"].Tags);
-        Assert.Equal(3, game.State.PlayerZones["P1"].RuneDeck.Count);
-        Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "BOON_CONSUMED" or "RUNES_CALLED");
-        await game.Replay();
+        AssertNothingConsumed(game); await game.Replay();
     }
 
     [Fact]
-    public async Task EnemyEquipmentNonBoonDuplicateAndWrongPlayerPaymentsAreAtomicRejections()
+    public async Task OnlyTheControllerPicksAndOnlyFromTheirOwnUnitsWithABoon()
     {
         var game = await Open(Boon(Boon(Position(), "ENEMY"), "GEAR"));
-        var choice = game.State.PendingCardChoice!;
-        foreach (var ids in new[] { new[] { "ENEMY" }, new[] { "GEAR" }, new[] { "UNIT" }, new[] { "ALLY", "ALLY" } })
-            await Reject(game.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ids));
-        await Reject(game.State, "P2", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
-        await Pay(game, ["ALLY", "SECOND"]);
-        await game.Top();
+        await Confirm(game); await game.Top();
+        Assert.Equal(new[] { "ALLY", "SECOND", "DONE" }, Options(game));
+        var request = game.State.PendingRuleChoice!.Request;
+        foreach (var id in new[] { "ENEMY", "GEAR", "UNIT" })
+            await Reject(game.State, "P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [id]));
+        await Reject(game.State, "P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["ALLY", "SECOND"]));
+        await Reject(game.State, "P2", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["ALLY"]));
+        await Pick(game, "ALLY"); await Pick(game, "SECOND");
         Assert.Equal(2, game.Events().Count(e => e.Event.Kind == "BOON_CONSUMED"));
         await game.Replay();
     }
 
     [Theory]
-    [InlineData("UNIT")]
-    [InlineData("ALLY")]
-    public async Task ReturningTheSourceOrAPaidUnitInResponseDoesNotRefundOrCancelTheRuneCalls(string returned)
+    [InlineData("UNIT", 2)]
+    [InlineData("ALLY", 1)]
+    public async Task ReturningAUnitInResponseOnlyTakesAwayItsOwnBoon(string returned, int left)
     {
         var initial = AttackDamageDistributionTests.Spell(Position(runes: 4), "RETURN", "OGN·104/298", "P1");
         var game = await Open(initial);
-        await Pay(game, ["ALLY", "SECOND"]);
-        var generation = game.State.CardObjects[returned].ObjectGeneration;
+        await Confirm(game);
         if (game.State.PriorityPlayerId != "P1") await game.Act("P2", new PassPriorityCommand());
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", [returned]));
         await game.Top();
-        Assert.Equal(generation + 1, game.State.CardObjects[returned].ObjectGeneration);
         Assert.Contains(returned, game.State.PlayerZones["P1"].Hand);
         Assert.Equal(3, game.State.PlayerZones["P1"].RuneDeck.Count);
-        var runeCallsBeforeAbility = game.Events().Count(e => e.Event.Kind == "RUNES_CALLED");
         await game.Top();
-        Assert.Single(game.State.PlayerZones["P1"].RuneDeck);
-        var albusCall = Assert.Single(game.Events().Where(e => e.Event.Kind == "RUNES_CALLED").Skip(runeCallsBeforeAbility));
-        Assert.Equal(2, Convert.ToInt32(albusCall.Event.Payload["count"]));
-        Assert.DoesNotContain(CardObjectTags.Boon, game.State.CardObjects["ALLY"].Tags);
-        Assert.DoesNotContain(CardObjectTags.Boon, game.State.CardObjects["SECOND"].Tags);
-        Assert.Equal(2, game.Events().Count(e => e.Event.Kind == "BOON_CONSUMED"));
+        Assert.Equal(left == 2 ? ["ALLY", "SECOND", "DONE"] : new[] { "SECOND", "DONE" }, Options(game));
+        foreach (var id in new[] { "SECOND", "ALLY" }.Take(left)) await Pick(game, id);
+        Assert.Equal(3 - left, game.State.PlayerZones["P1"].RuneDeck.Count);
+        Assert.Equal(left, game.Events().Count(e => e.Event.Kind == "BOON_CONSUMED"));
         await game.Replay();
     }
 
     [Fact]
-    public async Task CostConsumptionCanDestroyTheDamagedUnitAndStillPaysForItsRune()
+    public async Task AUnitThatDiesWithoutItsBoonStillCallsARune()
     {
         var initial = Position();
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
             ["ALLY"] = initial.CardObjects["ALLY"] with { Damage = 4 } } };
         var game = await Open(initial);
-        var generation = game.State.CardObjects["ALLY"].ObjectGeneration;
-        await Pay(game, ["ALLY", "SECOND"]);
+        await Confirm(game); await game.Top();
+        await Pick(game, "ALLY"); await Pick(game, "SECOND");
         Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
-        Assert.Equal(new ObjectBinding("ALLY", generation), Assert.Single(game.State.StackItems).TriggerCost!.ConsumedBoons![0]);
-        await game.Top();
         Assert.Single(game.State.PlayerZones["P1"].RuneDeck);
         await game.Replay();
     }
 
     [Fact]
-    public async Task AUnitKilledByPayingItsBoonQueuesLastBreathBeforeThePaidRuneAbility()
+    public async Task ALastBreathCausedByAConsumedBoonWaitsUntilTheRunesAreCalled()
     {
         var initial = Position();
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
@@ -138,62 +135,16 @@ public sealed class AlbusFerrosBoonRuneTests
         initial = Boon(initial, "SECOND");
         var game = await Open(initial);
         var deck = game.State.PlayerZones["P1"].MainDeck.Count;
-        await Pay(game, ["SECOND", "ALLY"]);
+        await Confirm(game); await game.Top();
+        await Pick(game, "SECOND"); await Pick(game, "ALLY");
         Assert.Contains("SECOND", game.State.PlayerZones["P1"].Graveyard);
-        Assert.Equal(2, game.State.StackItems.Count);
+        Assert.Single(game.State.PlayerZones["P1"].RuneDeck);
+        Assert.Equal("SECOND", Assert.Single(game.State.StackItems).SourceObjectId);
         Assert.Equal(deck, game.State.PlayerZones["P1"].MainDeck.Count);
         await game.Top();
         Assert.Equal(deck - 1, game.State.PlayerZones["P1"].MainDeck.Count);
-        Assert.Equal(3, game.State.PlayerZones["P1"].RuneDeck.Count);
-        await game.Top();
-        Assert.Single(game.State.PlayerZones["P1"].RuneDeck);
         Assert.Equal(2, game.Events().Count(e => e.Event.Kind == "BOON_CONSUMED"));
         await game.Replay();
-    }
-
-    [Theory]
-    [InlineData("missing")]
-    [InlineData("partial")]
-    [InlineData("rebound")]
-    [InlineData("unjournalled")]
-    public async Task RecoveryRejectsForgedBoonCountsBindingsOrUnacceptedPayment(string mutation)
-    {
-        var initial = Boon(Position(), "ENEMY");
-        var game = await Open(initial);
-        MatchState forged;
-        if (mutation == "unjournalled")
-        {
-            var choice = game.State.PendingCardChoice!;
-            var command = new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY", "SECOND"]);
-            var simulated = await new CoreRuleEngine().ResolveAsync(game.State,
-                new("albus-unjournalled", "P1", command.CmdType), command, default);
-            Assert.True(simulated.Accepted, simulated.ErrorMessage);
-            forged = simulated.State with { Tick = game.State.Tick, CardObjects = game.State.CardObjects };
-        }
-        else
-        {
-            await Pay(game, ["ALLY", "SECOND"]);
-            var item = Assert.Single(game.State.StackItems);
-            var receipt = item.TriggerCost! with { ConsumedBoons = mutation switch {
-                "missing" => null,
-                "partial" => [item.TriggerCost!.ConsumedBoons![0]],
-                _ => [item.TriggerCost!.ConsumedBoons![0], new("ENEMY", game.State.CardObjects["ENEMY"].ObjectGeneration)] } };
-            forged = game.State with { StackItems = [item with { TriggerCost = receipt }] };
-        }
-        var sequence = game.Events().Last().Sequence;
-        var snapshots = ResolutionResult.BuildSnapshots(forged); var prompts = ResolutionResult.BuildPrompts(forged);
-        var views = forged.Seats.Keys.ToDictionary(p => p, p => new RecoveredPlayerView(p, forged.Tick, sequence,
-            snapshots[p], forged.Tick, sequence, prompts[p]));
-        var spectator = MatchReplayRedactor.BuildSpectatorFrame(forged.RoomId, forged.Tick, sequence, [], forged);
-        var errors = MatchRecoveryValidator.Validate(forged.RoomId, sequence, game.Commands(), game.Events(), views, forged, forged.Tick, spectator);
-        Assert.Contains(errors, e => mutation == "missing" ? e.Contains("invalid trigger cost receipt", StringComparison.Ordinal)
-            : e.Contains("boon cost", StringComparison.Ordinal) && e.Contains("payment history", StringComparison.Ordinal));
-        var frame = new MatchRecoveryFrame(forged.RoomId, forged.Tick, sequence, game.Commands(), game.Events(), views,
-            errors, forged, initial, spectator) { OpeningSeed = initial.Seed };
-        Assert.Throws<MatchSessionException>(() => MatchSession.Restore(frame, new CoreRuleEngine(), NoopMatchJournal.Instance));
-        var replay = await MatchActionLogReplayer.VerifyFinalStateAsync(initial, game.Commands(), forged,
-            new CoreRuleEngine(), default, game.Events());
-        Assert.False(replay.IsMatch);
     }
 
     private static MatchState Position(int runes = 3, bool boons = true)
@@ -221,13 +172,34 @@ public sealed class AlbusFerrosBoonRuneTests
     {
         var game = new Driver(initial);
         await game.Act("P1", new PlayCardCommand("UNIT", Albus, [], Destination: destination));
-        Assert.Equal("TRIGGER_COST_CONFIRMATION", Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice).ChoiceWindow);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("TRIGGER_OPTIONAL_CONFIRMATION", choice.ChoiceWindow);
+        Assert.Equal(0, choice.RequiredCount); Assert.Equal(1, choice.MaxCount);
+        Assert.Equal(new[] { "UNIT" }, choice.LegalObjectIds);
+        Assert.Null(game.State.PriorityPlayerId);
         return game;
     }
-    private static async Task Pay(Driver game, IReadOnlyList<string> ids)
+    private static async Task Confirm(Driver game, bool use = true)
     {
         var choice = game.State.PendingCardChoice!;
-        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ids));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, use ? ["UNIT"] : []));
+    }
+    private static string[] Options(Driver game)
+    {
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal("CONSUME_ANY_NUMBER_OF_BOONS", request.Kind); Assert.Equal("P1", request.PlayerId);
+        return request.Options.Select(option => option.Id).ToArray();
+    }
+    private static async Task Pick(Driver game, string option)
+    {
+        Assert.Contains(option, Options(game));
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [option]));
+    }
+    private static void AssertNothingConsumed(Driver game)
+    {
+        Assert.Empty(game.State.StackItems); Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal(3, game.State.PlayerZones["P1"].RuneDeck.Count);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "BOON_CONSUMED" or "RUNES_CALLED");
     }
     private static async Task Reject(MatchState state, string player, GameCommand command)
     {

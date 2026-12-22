@@ -1001,8 +1001,8 @@
       "text": "当我据守一处战场时，给予此处的所有单位{{增益}}。（未拥有增益的单位获得一个{{S}}+1增益。）",
       "scope": "当我据守一处战场时，给予此处的所有单位{{增益}}。（未拥有增益的单位获得一个{{S}}+1增益。）",
       "status": "route",
-      "reason": "来源据守时独立入链；结算向同一真实战场全部公开单位授予增益，包含敌方和来源自身，不波及其他位置",
-      "rules": "核心383.4.d、383.3、702–705 增益；UNL-043 官方中文牌面",
+      "reason": "来源据守时独立入链；结算时按来源当时所在的位置，向该处全部公开单位授予增益，包含敌方和来源自身，不波及其他位置；来源已离场则没有可引用的位置",
+      "rules": "核心383.4.d、383.3、359.3.f.2、702–705 增益；UNL-043 官方中文牌面",
       "runtime": {
         "legacyRoutes": {
           "HeldDefinition": {
@@ -1016,7 +1016,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.Hold.cs",
           "contains": [
             "case \"BOON\": case \"BOON_ALL\":",
-            "HeldUnitsAt(state, field)",
+            "IsWhereSourceIs(state, item.SourceObjectId, context.SourceGeneration, id)",
             "GrantLegendBoon("
           ]
         }
@@ -1026,6 +1026,12 @@
           "path": "tests/Riftbound.ConformanceTests/UnlPrintedClauseAuditTests.cs",
           "methods": [
             "AnnouncerHoldGrantsBoonOnlyAtTheHeldField"
+          ]
+        },
+        {
+          "path": "tests/Riftbound.ConformanceTests/TriggerDecisionTimingTests.cs",
+          "methods": [
+            "AnnouncerBoonsTheUnitsWhereItIsWhenItsSkillResolves"
           ]
         }
       ]
@@ -1369,9 +1375,9 @@
           ]
         },
         {
-          "path": "src/Riftbound.Engine/CoreRuleEngine.Conquest.cs",
+          "path": "src/Riftbound.Engine/CoreRuleEngine.UnitConquestFacts.cs",
           "contains": [
-            "cardObjects[objectId].Tags.Contains(CardObjectTags.UnitCard)"
+            "IsFaceUpNonStandbyUnit(unit) && IsObjectOnField(zones, id)"
           ]
         }
       ],

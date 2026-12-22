@@ -312,8 +312,6 @@ public sealed partial class CoreRuleEngine
         if (context.Kind is TriggerKinds.UnitFirstMovementMillPlayer or TriggerKinds.UnitMovedAllPlayersDrawOrDiscard
             || unitSpec is { MillCount: > 0, Optional: true, PowerDelta: > 0 })
             return ResolveMovementInstruction(state, item, unitSpec!, events);
-        if (unitSpec?.MaximumControlledRunes is { } maximum && EmpowerRules.ControlledRunes(state, item.ControllerId) > maximum)
-            return NoopStackResolutionResult(state) with { Events = events };
         if (context.Kind == TriggerKinds.UnitMovedDrawDiscardTypes)
             return ResolveMovementDrawDiscardTypes(state, item, events[0]);
         if (unitSpec is not null && UnitMovedTriggerSpecRules.IsMovementRevealTrigger(unitSpec))

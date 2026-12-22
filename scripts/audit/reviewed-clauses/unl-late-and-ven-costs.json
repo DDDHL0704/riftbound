@@ -323,7 +323,7 @@
       "text": "当我进攻时，你可以选择支付{{1}}，将此处的一名敌方单位移动到其基地。",
       "scope": "当我进攻时，你可以选择支付{{1}}，将此处的一名敌方单位移动到其基地。",
       "status": "route",
-      "reason": "实际进攻后先支付1法力并确认当前此处敌方单位；对方可响应。结算重查原代际目标和来源当前此处，共享移动费用、限制和原始移动声明将该单位移动到其控制者基地。 不能移动的敌方单位仍可被确认并支付1法力，结算中的共享执行器会取消受阻的移动，费用不会退还。",
+      "reason": "实际进攻后先选此处一名敌方单位，再把1法力和它的法盾费用一次付清；放弃支付等于没有触发，不计为选过目标。对方可响应。结算重查原代际目标和来源当前此处，共享移动费用、限制和原始移动声明将该单位移动到其控制者基地。 不能移动的敌方单位仍可被确认并支付1法力，结算中的共享执行器会取消受阻的移动，费用不会退还。",
       "rules": "核心355.4、355.18、383、403–407、449–451；悚悚魄罗官方中文牌面 核心355.9、358.3.a：移动受阻不阻止确认和支付牌面费用。",
       "runtime": {
         "behaviors": [
@@ -1047,6 +1047,12 @@
             "CruelRevivalComparesBothCostComponents",
             "CruelRevivalKeepsChildAdditionalDestructionCost",
             "CruelRevivalCannotSelectTheUnitPaidAsItsCost"
+          ]
+        },
+        {
+          "path": "tests/Riftbound.ConformanceTests/TriggerDecisionTimingTests.cs",
+          "methods": [
+            "ATakenOverRevivalStaysWithinTheDestroyedUnitsCost"
           ]
         }
       ]
@@ -1902,7 +1908,7 @@
       "text": "当我进攻时，防守方必须摧毁其在此处的一名单位。",
       "scope": "当我进攻时，防守方必须摧毁其在此处的一名单位。",
       "status": "route",
-      "reason": "真实争夺建立进攻角色时捕获独立技能，并保存原防守玩家和原战场；双方响应后仅该防守玩家在结算中挑选其当前位于该战场的一名单位并为摧毁负责，不选为敌方技能目标。来源返手后仍结算，目标响应离场后不再列入选择。战斗声明使用仍在参与的公开绑定和指示物记录，保留原始历史与严格恢复校验，不重复触发进攻。",
+      "reason": "真实争夺建立进攻角色时捕获独立技能，并保存原防守玩家和原战场；双方响应后仅该防守玩家在结算中挑选其与来源当前同处的一名单位并为摧毁负责，不选为敌方技能目标。来源离场或回到基地后，此处没有可摧毁的单位；目标响应离场后不再列入选择。战斗声明使用仍在参与的公开绑定和指示物记录，保留原始历史与严格恢复校验，不重复触发进攻。",
       "rules": "中国区核心303.2.a、355.10.e、355.18、383.2–383.4、403、412.1／412.5、466进攻与防守角色；厄塔汗官方中文牌面。",
       "runtime": {
         "behaviors": [
@@ -1963,7 +1969,7 @@
           "methods": [
             "AnActualAttackEarnsAnUntargetedSkillAndOnlyTheDefenderChoosesAUnitHereAtResolution",
             "DeclaringCombatAfterTheEarnedSkillDoesNotCaptureTheAttackAgain",
-            "ReturningTheAttackerDoesNotChangeTheCapturedDefenderOrBattlefield",
+            "AnAttackerNoLongerAtTheBattlefieldMakesNobodyDestroyAUnitThere",
             "ARealDefenderReturnResponseRemovesOnlyThatUnitFromTheLaterChoice",
             "AProtectedDefenderCanBePickedWithoutBecomingAnEnemySkillTarget",
             "BecomingADefenderDoesNotEarnTheAttackInstruction",
