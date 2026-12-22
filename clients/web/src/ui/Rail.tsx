@@ -7,7 +7,7 @@ import { cardName, choiceCardNo, nameObjectIds, paymentChoiceLabel } from "../ga
 import { choiceObjectIds, enabledCandidate, isRecycle, isTap } from "../game/actions";
 import { fillByIndex, suggestCombat, suggestEffect, type Assignment, type Required } from "../game/decisions";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
-import { needsLayout, ruleChoiceParts, ruleChoiceTitle } from "../game/ruleChoice";
+import { needsLayout, plainDecline, ruleChoiceParts, ruleChoiceTitle } from "../game/ruleChoice";
 import { RuleChoiceBody } from "./table/RuleChoice";
 import { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords, type QuantityChoice } from "../game/quantity";
 import { Card, EffectText, holdToRead, type HoverHandler } from "./Card";
@@ -58,9 +58,10 @@ type RailProps = {
 function ruleChoiceLabel(prompt: Prompt | null, kind: string | null | undefined, objects: Record<string, GameObject>): { title: string; note?: string; stack?: boolean } | undefined {
   const pay = enabledCandidate(prompt, "PAY_COST");
   if (pay?.metadata?.paymentWindow !== "RULE_REPLACEMENT" || !pay.label) return undefined;
-  const t: { title: string; note?: string; stack?: boolean } = ruleChoiceTitle(kind, prompt?.reason ?? undefined, objects) ?? { title: pay.label };
+  const choices = pay.selectionSteps?.[0]?.choices ?? [];
+  const t: { title: string; note?: string; stack?: boolean } = ruleChoiceTitle(kind, prompt?.reason ?? undefined, objects, choices) ?? { title: pay.label };
   // A note that only repeats a button (支付 1 紫色符能，以此抽一张牌, once the pool can pay it) is left out.
-  return t.note && pay.selectionSteps?.[0]?.choices.some((c) => c.label === t.note) ? { ...t, note: undefined } : t;
+  return t.note && choices.some((c) => c.label === t.note) ? { ...t, note: undefined } : t;
 }
 
 /**
@@ -120,7 +121,8 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
   // A number asked midway through an effect: the server's sentence says what it is for.
   const quantity = actionable ? quantityChoice(prompt) : null;
   const quantityText = quantity ? quantityWords(prompt?.reason) : null;
-  const rule = ruleChoiceLabel(prompt, snapshot.timing.pendingPayment?.choiceKind, objects);
+  const ruleKind = snapshot.timing.pendingPayment?.choiceKind;
+  const rule = ruleChoiceLabel(prompt, ruleKind, objects);
   // Asked while the top of the chain resolves: that card is the one asking.
   const ruleTop = rule?.stack ? snapshot.stack[snapshot.stack.length - 1] : undefined;
   const ruleSource = ruleTop?.sourceObjectId
@@ -267,7 +269,9 @@ export function Rail({ state, snapshot, prompt, objects, onHover, plays, cardCho
         {quantity ? (
           <QuantityPanel prompt={prompt} q={quantity} pending={state.pending} />
         ) : (
-          enabledCandidate(prompt, "PAY_COST") && <PayPanel prompt={prompt} objects={objects} pool={snapshot.players[meId]?.runePool} onHover={onHover} />
+          enabledCandidate(prompt, "PAY_COST") && (
+            <PayPanel prompt={prompt} kind={ruleKind} objects={objects} pool={snapshot.players[meId]?.runePool} onHover={onHover} badges={badges} link={link} />
+          )
         )}
         <GenericPanel prompt={prompt} />
       </DecisionBox>
@@ -960,15 +964,19 @@ function QuantityPanel({ prompt, q, pending }: { prompt: Prompt | null; q: Quant
 
 function PayPanel({
   prompt,
+  kind,
   objects,
   pool,
   onHover,
+  badges,
+  link,
 }: {
   prompt: Prompt | null;
+  /** Which question a rule choice is. */
+  kind?: string | null;
   objects: Record<string, GameObject>;
   pool?: { mana: number; power: number };
-  onHover: RailProps["onHover"];
-}) {
+} & Pick<RailProps, "onHover" | "badges" | "link">) {
   const cand = enabledCandidate(prompt, "PAY_COST");
   const [recycles, setRecycles] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -979,12 +987,24 @@ function PayPanel({
   if (!cand) return null;
   const md = cand.metadata ?? {};
   if (md.serverPaymentState === "WAIT") return null;
-  const steps = cand.selectionSteps ?? [];
   // A choice midway through an effect, offered as one flat list: laid out by what each option does.
-  if (md.paymentWindow === "RULE_REPLACEMENT" && steps.length === 1) {
-    const parts = ruleChoiceParts(steps[0].choices, objects);
+  const ruleChoice = md.paymentWindow === "RULE_REPLACEMENT";
+  const steps = (cand.selectionSteps ?? []).map((s) => (ruleChoice ? { ...s, choices: plainDecline(s.choices, kind) } : s));
+  if (ruleChoice && steps.length === 1) {
+    const parts = ruleChoiceParts(steps[0].choices, objects, kind);
     if (needsLayout(parts))
-      return <RuleChoiceBody key={prompt?.promptId} parts={parts} paymentId={md.paymentId} paymentWindow={md.paymentWindow} objects={objects} onHover={onHover} />;
+      return (
+        <RuleChoiceBody
+          key={prompt?.promptId}
+          parts={parts}
+          paymentId={md.paymentId}
+          paymentWindow={md.paymentWindow}
+          objects={objects}
+          onHover={onHover}
+          badges={badges}
+          link={link}
+        />
+      );
   }
   const tableObject = (c: Choice) =>
     choiceObjectIds(c)
@@ -1003,7 +1023,9 @@ function PayPanel({
   const spend: Choice[] = md.paymentChoices ?? [];
   const resources: Choice[] = steps.length ? steps.slice(1).flatMap((s) => s.choices as Choice[]) : md.paymentResourceChoices ?? [];
   const recycleOptions = resources.filter((c, i) => isRecycle(c.id) && resources.findIndex((x) => x.id === c.id) === i);
-  const cost = md.cost as { mana?: number; power?: number; powerByTrait?: Record<string, number> } | undefined;
+  // Each option of a rule choice can be paid as it stands and says what it costs, and the server takes exactly one:
+  // nothing is worked out from the pool, and no rune is tapped or recycled on top of it.
+  const cost = ruleChoice ? undefined : (md.cost as { mana?: number; power?: number; powerByTrait?: Record<string, number> } | undefined);
   const decline = (id: string) => client.submit({ cmdType: "PAY_COST", paymentId: md.paymentId, paymentWindow: md.paymentWindow, paymentChoiceIds: [id] });
   // The pay command itself taps runes for mana the pool lacks.
   const tapChoices = [...resources, ...((md.paymentResourceChoices ?? []) as Choice[])].map((c) => c.id).filter((id, i, all) => isTap(id) && all.indexOf(id) === i);

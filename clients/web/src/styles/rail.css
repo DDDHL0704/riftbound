@@ -345,6 +345,10 @@ body:has(.decide .decide__body > *) .rail__title {
 .choices--cards {
   gap: 12px;
 }
+/* Room for the runes' glow, which the box's scrolling body would cut off at its edge. */
+.choices--runes {
+  padding: 3px;
+}
 /* Numbers to pick from: equal cells, as many to a row as fit (four in the box at the edge). */
 .choices--numbers {
   display: grid;
@@ -368,6 +372,27 @@ body:has(.decide .decide__body > *) .rail__title {
 }
 .rulechoice__more > * + * {
   margin-top: 8px;
+}
+/* Giving up stays in sight where the options above it scroll (a phone on its side). */
+.rulechoice > .btn:not(.btn--primary) {
+  position: sticky;
+  bottom: 0;
+  z-index: 4; /* over the numbers and marks at the cards' corners */
+  background: linear-gradient(var(--glass-hi), var(--glass-hi)), #1a1426;
+}
+/* A unit about to be destroyed, and beside it what saves it. */
+.rescue {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+/* Room for the marks at its corners, which the box's scrolling body would cut off. */
+.rescue > .choices__slot {
+  margin: 10px 6px 6px;
+}
+.rescue p {
+  color: var(--text);
 }
 /* An ability's effects to choose from: one row each. */
 .choices--options {

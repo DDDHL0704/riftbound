@@ -1,6 +1,7 @@
 import { buildCommand, enabledCandidate, initialSelection, isRecycle, isTap, objectActions, powerFrom, type ObjectAction, type Selection } from "../game/actions";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
+import { onlyGains } from "../game/ruleChoice";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
 
 /*
@@ -206,7 +207,8 @@ function payOptions(ctx: Ctx): Option[] {
   const resources: Choice[] = steps.length ? steps.slice(1).flatMap((s) => s.choices) : md.paymentResourceChoices ?? [];
   const taps = [...resources, ...((md.paymentResourceChoices ?? []) as Choice[])].map((c) => c.id).filter((id, i, all) => isTap(id) && all.indexOf(id) === i);
   const recycles = resources.map((c) => c.id).filter((id, i, all) => isRecycle(id) && all.indexOf(id) === i);
-  const cost = md.cost as { mana?: number; power?: number } | undefined;
+  // A rule choice's options can each be paid as they stand, and the server takes exactly one of them.
+  const cost = md.paymentWindow === "RULE_REPLACEMENT" ? undefined : (md.cost as { mana?: number; power?: number } | undefined);
   const missingMana = Math.max(0, (cost?.mana ?? 0) - (pool?.mana ?? 0));
   const missingPower = Math.max(0, (cost?.power ?? 0) - (pool?.power ?? 0));
   const canPay = taps.length >= missingMana && recycles.length >= missingPower;
@@ -217,7 +219,7 @@ function payOptions(ctx: Ctx): Option[] {
   // A rule choice may offer runes to tap or recycle before it can be paid (MODE_INSTRUCTION_PAYMENT); those only gain
   // resources and ask again, so they are not an answer. With power of another colour floating, taking them would
   // recycle rune after rune.
-  const accept = first.find((c) => !/DECLINE/.test(c.id) && !isTap(c.id) && !isRecycle(c.id));
+  const accept = first.find((c) => !/DECLINE/.test(c.id) && !onlyGains(c.id));
   const out: Option[] = [];
   if (canPay && (accept || !steps.length)) out.push({ key: "pay", cmd: steps.length ? pay([accept!.id]) : pay(spend.map((c) => c.id)), pause: 500 });
   if (decline) out.push({ key: "decline", cmd: { ...base, paymentChoiceIds: [decline.id] }, pause: 500 });

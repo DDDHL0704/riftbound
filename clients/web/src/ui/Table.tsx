@@ -91,6 +91,7 @@ import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
 import { quantityChoice } from "../game/quantity";
+import { rescuedUnits } from "../game/ruleChoice";
 
 export type Hover = { cardNo: string; object?: GameObject; rect?: DOMRect } | null;
 
@@ -442,8 +443,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         );
       })(),
   );
-  // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike.
-  const badges = useMemo(() => duplicateBadges([...legal.keys()], objects), [legal, objects]);
+  // Offered cards that look alike get a number, shown on the board and in the decision box or pick bar alike. So do
+  // units about to be destroyed, which the box offers to save.
+  const choiceKind = snapshot.timing.pendingPayment?.choiceKind;
+  const badges = useMemo(() => {
+    const dying = rescuedUnits(enabledCandidate(prompt, "PAY_COST")?.selectionSteps?.[0]?.choices ?? [], choiceKind);
+    return duplicateBadges(dying.length ? dying : [...legal.keys()], objects);
+  }, [prompt, choiceKind, legal, objects]);
 
   const submitPick = (picked: Pick) => {
     setPick(null);
