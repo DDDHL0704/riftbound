@@ -59,7 +59,7 @@ public sealed class ForeignAttachedEquipmentTargetingTests
 
     [Theory]
     [InlineData("loose")] [InlineData("missing-host")] [InlineData("different-zone")]
-    [InlineData("different-battlefield")] [InlineData("hidden-host")] [InlineData("non-unit-host")]
+    [InlineData("different-battlefield")] [InlineData("hidden-host")] [InlineData("spell-host")]
     [InlineData("unit-gear")] [InlineData("unknown-controller")]
     public async Task AForeignLocationNeedsARealLegalAttachmentRatherThanOnlyAnAttachmentId(string mutation)
     {
@@ -73,7 +73,8 @@ public sealed class ForeignAttachedEquipmentTargetingTests
             case "different-battlefield": state = state with { ObjectLocations = new Dictionary<string, ObjectLocationState>(state.ObjectLocations) {
                 ["ALLY"] = new("P1", "BATTLEFIELD", "OTHER") } }; break;
             case "hidden-host": host = host with { IsFaceDown = true }; break;
-            case "non-unit-host": host = host with { Tags = [CardObjectTags.EquipmentCard] }; break;
+            // An equipment that has stopped being a unit keeps its armament (DOC-17), so only another type is no host.
+            case "spell-host": host = host with { Tags = [CardObjectTags.SpellCard] }; break;
             case "unit-gear": gear = gear with { Tags = [..gear.Tags, CardObjectTags.UnitCard] }; break;
             case "unknown-controller": gear = gear with { ControllerId = "MISSING" }; break;
         }

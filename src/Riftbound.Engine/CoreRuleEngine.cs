@@ -865,7 +865,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 UnitConquestTriggerSpecRules.IsUnitConquestPayReturnSelfToHandTrigger,
                 out var trigger)
             || !string.Equals(RuntimeTriggerEffectKind(trigger), effectKind, StringComparison.Ordinal)
-            || !TryReturnTargetToHand(state.ObjectLocations, playerZones, cardObjects, sourceObjectId, out var ownerPlayerId, out _))
+            || !TryReturnTargetToHand(state, playerZones, cardObjects, sourceObjectId, out var ownerPlayerId, out _))
         {
             return RejectWithCorePrompts(
                 state,
@@ -3463,7 +3463,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     additionalCostTargetObjectId,
                     removalResult,
                     "ADDITIONAL_COST"));
-                if (removalResult.WasDestroyed)
+                if (removalResult.WasDestroyed && removalResult.WasUnit)
                 {
                     destroyedAdditionalCostOwnerIds.Add(removalResult.OwnerPlayerId);
                 }
@@ -3480,10 +3480,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         foreach (var additionalCostTargetObjectId in plan.ReturnedAdditionalCostTargetObjectIds)
         {
-            if (!TryReturnTargetToHand(state.ObjectLocations, playerZones, cardObjects, additionalCostTargetObjectId, out var returnedOwnerPlayerId, out var returnedWasEquipment))
-            {
-                continue;
-            }
+            if (!TryReturnTargetToHand(state, playerZones, cardObjects, additionalCostTargetObjectId,
+                    out var returnedOwnerPlayerId, out var returnedWasEquipment))
+                return RejectWithCorePrompts(state, "所选卡牌已无法返回手牌，额外费用未支付。", ErrorCodes.InvalidTarget);
 
             events.Add(BuildReturnedToHandEvent(
                 behavior.DisplayName,
@@ -3494,7 +3493,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 "ADDITIONAL_COST"));
         }
 
-        var discardedOptionalCostObjectIds = ResolveHandDiscards(state with { ObjectLocations = objectLocations },
+        var discardState = behavior.PlaysSourceToBaseAsUnit ? WithoutNextUnitGrants(state, intent.PlayerId) : state;
+        var discardedOptionalCostObjectIds = ResolveHandDiscards(discardState with { ObjectLocations = objectLocations },
             playerZones, cardObjects, runePools, intent.PlayerId, plan.DiscardedOptionalCostTargetObjectIds, events).Discarded;
         foreach (var discardedOptionalCostTargetObjectId in discardedOptionalCostObjectIds)
         {
@@ -4150,12 +4150,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             OwnerId = string.IsNullOrWhiteSpace(cardObject.OwnerId) ? playerId : cardObject.OwnerId,
             ControllerId = string.IsNullOrWhiteSpace(cardObject.ControllerId) ? playerId : cardObject.ControllerId
         };
-    }
-
-    private static bool FieldIdentityMatchesZone(CardObjectState cardObject, string playerId)
-    {
-        return string.IsNullOrWhiteSpace(cardObject.ControllerId)
-            || string.Equals(cardObject.ControllerId, playerId, StringComparison.Ordinal);
     }
 
     private static bool FieldIdentityExplicitlyMatchesZone(CardObjectState cardObject, string playerId)
@@ -5300,8 +5294,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         if (!IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(
-                state.PlayerZones,
-                state.CardObjects,
+                state,
                 intent.PlayerId,
                 command.SourceObjectId,
                 targetObjectIds[0]))
@@ -5503,30 +5496,17 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return true;
     }
 
-    private static bool IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        IReadOnlyDictionary<string, CardObjectState> cardObjects,
+    internal static bool IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(
+        MatchState state,
         string playerId,
         string sourceObjectId,
         string targetObjectId)
     {
-        if (string.Equals(sourceObjectId, targetObjectId, StringComparison.Ordinal)
-            || !cardObjects.TryGetValue(targetObjectId, out var targetState)
-            || targetState.IsFaceDown
-            || string.IsNullOrWhiteSpace(targetState.CardNo)
-            || !targetState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            || targetState.IsFaceDown
-            || targetState.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
-            || targetState.Tags.Contains(CardObjectTags.SpellCard, StringComparer.Ordinal)
-            || targetState.Tags.Contains(CardObjectTags.RuneCard, StringComparer.Ordinal)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(targetState, playerId)
-            || !playerZones.TryGetValue(playerId, out var zones))
-        {
-            return false;
-        }
-
-        return zones.Base.Contains(targetObjectId, StringComparer.Ordinal)
-            || zones.Battlefields.Contains(targetObjectId, StringComparer.Ordinal);
+        // CN 178.2: an equipment made into a unit is a friendly unit as well.
+        return !string.Equals(sourceObjectId, targetObjectId, StringComparison.Ordinal)
+            && state.CardObjects.TryGetValue(targetObjectId, out var targetState)
+            && !string.IsNullOrWhiteSpace(targetState.CardNo)
+            && IsPlayerControlledFieldUnitObject(state, playerId, targetObjectId);
     }
 
     private static ResolutionResult ResolveRenataGlascDrawAbility(
@@ -7763,32 +7743,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         => unitObjectId != equipmentObjectId && IsControlledArmamentTarget(state, playerId, equipmentObjectId,
             ability.RequiresUnattachedArmamentSecondTarget, ability.RequiresAttachedArmamentSecondTarget);
 
-    private static bool IsControlledArmamentTarget(MatchState state, string playerId, string equipmentObjectId,
+    internal static bool IsControlledArmamentTarget(MatchState state, string playerId, string equipmentObjectId,
         bool requiresUnattached, bool requiresAttached)
     {
-        if (!IsControlledFieldObject(state, playerId, equipmentObjectId)
-            || !state.CardObjects.TryGetValue(equipmentObjectId, out var equipmentState)
-            || string.IsNullOrWhiteSpace(equipmentState.CardNo)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(equipmentState, playerId)
-            || equipmentState.IsFaceDown
-            || !equipmentState.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
-            || !equipmentState.Tags.Contains("武装", StringComparer.Ordinal))
-        {
-            return false;
-        }
-
-        var isAttached = !string.IsNullOrWhiteSpace(equipmentState.AttachedToObjectId);
-        if (requiresUnattached && isAttached)
-        {
-            return false;
-        }
-
-        if (requiresAttached && !isAttached)
-        {
-            return false;
-        }
-
-        return true;
+        if (!IsFriendlyEquipmentObject(state, playerId, equipmentObjectId)) return false;
+        var equipment = state.CardObjects[equipmentObjectId];
+        return !string.IsNullOrWhiteSpace(equipment.CardNo) && equipment.Tags.Contains("武装", StringComparer.Ordinal)
+            && !(string.IsNullOrWhiteSpace(equipment.AttachedToObjectId) ? requiresAttached : requiresUnattached);
     }
 
     private static bool IsValidOwnedTeemoUnitTarget(
@@ -18741,11 +18702,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         foreach (var objectId in objectIds.Where(objectId => !string.IsNullOrWhiteSpace(objectId)))
         {
             var preciseBattlefieldObjectId = string.Empty;
-            if (string.Equals(zone, MoveUnitBattlefieldZone, StringComparison.Ordinal)
-                && currentLocations.TryGetValue(objectId, out var currentLocation)
-                && string.Equals(currentLocation.Zone, MoveUnitBattlefieldZone, StringComparison.Ordinal))
+            if (string.Equals(zone, MoveUnitBattlefieldZone, StringComparison.Ordinal))
             {
-                preciseBattlefieldObjectId = currentLocation.BattlefieldObjectId ?? string.Empty;
+                preciseBattlefieldObjectId = (currentLocations.TryGetValue(objectId, out var currentLocation)
+                        && string.Equals(currentLocation.Zone, MoveUnitBattlefieldZone, StringComparison.Ordinal)
+                    ? currentLocation.BattlefieldObjectId
+                    : RuleChoices.Value?.DiscardPlayBattlefields.GetValueOrDefault(objectId)) ?? string.Empty;
             }
 
             next[objectId] = new ObjectLocationState(
@@ -19322,7 +19284,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && IsVisibleFieldUnitObject(state.CardObjects, objectId);
     }
 
-    private static bool IsLegalAzirSwiftSwapTarget(
+    internal static bool IsLegalAzirSwiftSwapTarget(
         MatchState state,
         string playerId,
         string sourceObjectId,
@@ -19970,9 +19932,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static bool IsFriendlyUnitOrEquipmentObject(MatchState state, string playerId, string objectId)
     {
-        return IsPlayerControlledFieldObject(state, playerId, objectId)
-            && (CardObjectHasTag(state.CardObjects, objectId, CardObjectTags.UnitCard)
-                || CardObjectHasTag(state.CardObjects, objectId, CardObjectTags.EquipmentCard));
+        return IsFriendlyEquipmentObject(state, playerId, objectId)
+            || IsPlayerControlledFieldObject(state, playerId, objectId)
+                && CardObjectHasTag(state.CardObjects, objectId, CardObjectTags.UnitCard);
     }
 
     internal static bool AreAttachDetachTargetsAllowed(
@@ -19992,21 +19954,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var unitObjectId = targetObjectIds[0];
         var equipmentObjectId = targetObjectIds[1];
-        if (!IsFieldUnitObject(state, unitObjectId)
-            || !IsEquipmentObject(state, equipmentObjectId)
-            || !CardObjectHasTag(state.CardObjects, equipmentObjectId, "武装")
-            || !TryGetFieldControllerId(state.PlayerZones, unitObjectId, out var unitControllerId)
-            || !TryGetFieldControllerId(state.PlayerZones, equipmentObjectId, out var equipmentControllerId)
-            || !string.Equals(unitControllerId, equipmentControllerId, StringComparison.Ordinal)
-            || !state.CardObjects.TryGetValue(unitObjectId, out var unitState)
-            || !state.CardObjects.TryGetValue(equipmentObjectId, out var equipmentState))
-        {
-            return false;
-        }
-
-        return !unitState.IsFaceDown && !equipmentState.IsFaceDown
-            && FieldIdentityMatchesZone(unitState, unitControllerId)
-            && FieldIdentityMatchesZone(equipmentState, equipmentControllerId);
+        return IsFieldUnitObject(state, unitObjectId)
+            && !state.CardObjects[unitObjectId].IsFaceDown
+            && CardObjectHasTag(state.CardObjects, equipmentObjectId, "武装")
+            && IsFriendlyEquipmentObject(state,
+                EffectiveFieldControllerId(state.PlayerZones, unitObjectId, state.CardObjects[unitObjectId]), equipmentObjectId);
     }
 
     private static bool PlayCardTargetsExposeKnownCardNumbers(
@@ -20082,13 +20034,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && IsPrivateZoneObjectControlledByPlayerOrLegacyOwned(state, playerId, objectId);
     }
 
+    // CN 718.5.f: a weapon keeps its controller while its host lies in another player's area,
+    // so control decides for that weapon and the area decides for everything else.
     private static bool IsEnemyFieldObject(MatchState state, string playerId, string objectId)
     {
         var location = FindFieldObjectLocation(state.PlayerZones, objectId);
-        return location is not null
-            && !string.Equals(location.Value.PlayerId, playerId, StringComparison.Ordinal)
-            && state.CardObjects.TryGetValue(objectId, out var cardObject)
-            && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, location.Value.PlayerId);
+        if (location is null || !state.CardObjects.TryGetValue(objectId, out var cardObject)) return false;
+        return SourceObjectControlledByPlayerOrLegacyOwned(cardObject, location.Value.PlayerId)
+            ? !string.Equals(location.Value.PlayerId, playerId, StringComparison.Ordinal)
+            : IsEnemyEquipmentObject(state, playerId, objectId);
     }
 
     private static bool IsEnemyBattlefieldUnitObject(MatchState state, string playerId, string objectId)
@@ -20135,7 +20089,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && IsCardObjectControlledByPlayerOrLegacyOwned(state.CardObjects, entry.Key, objectId));
     }
 
-    private static bool IsEquipmentObject(MatchState state, string objectId)
+    internal static bool IsEquipmentObject(MatchState state, string objectId)
     {
         return IsFieldObject(state.PlayerZones, objectId)
             && (IsFieldObjectControlledByZonePlayer(state.PlayerZones, state.CardObjects, objectId)
@@ -20144,13 +20098,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && CardObjectHasTag(state.CardObjects, objectId, CardObjectTags.EquipmentCard);
     }
 
-    private static bool IsFriendlyEquipmentObject(MatchState state, string playerId, string objectId)
+    internal static bool IsFriendlyEquipmentObject(MatchState state, string playerId, string objectId)
     {
         return IsEquipmentObject(state, objectId)
             && EffectiveFieldControllerId(state.PlayerZones, objectId, state.CardObjects[objectId]) == playerId;
     }
 
-    private static bool IsEnemyEquipmentObject(MatchState state, string playerId, string objectId)
+    internal static bool IsEnemyEquipmentObject(MatchState state, string playerId, string objectId)
     {
         return IsEquipmentObject(state, objectId)
             && EffectiveFieldControllerId(state.PlayerZones, objectId, state.CardObjects[objectId]) != playerId;
@@ -20951,9 +20905,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     internal static IReadOnlyList<string> MandatoryPlayAdditionalCostCandidates(MatchState state, string playerId, CardBehaviorDefinition behavior)
     {
-        if (!state.PlayerZones.TryGetValue(playerId, out var zones)) return [];
+        if (!state.PlayerZones.ContainsKey(playerId)) return [];
         var choices = new List<string>();
-        foreach (var id in zones.Base.Concat(zones.Battlefields).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        // A weapon stays its controller's while its host lies among another player's cards (CN 718.5.f).
+        foreach (var id in state.PlayerZones.Values.SelectMany(zones => zones.Base.Concat(zones.Battlefields))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             if (behavior.RequiresDestroyFriendlyUnitAdditionalCost && CanDestroyFriendlyUnitAsAdditionalCost(state, playerId, id))
                 choices.Add(DestroyFriendlyUnitAdditionalCostPrefix + id);
@@ -22011,7 +21967,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 state.RngCursor);
         }
 
-        behavior = OptionalExperienceTargetDefinition(ShowcaseDefinition(StandbyDefinition(PermanentPlayDefinition(behavior, IsStackItemBattlefieldDestination(stackItem)), stackItem.PlayedFromStandby), stackItem), stackItem.OptionalCosts);
+        behavior = OptionalExperienceTargetDefinition(ShowcaseDefinition(StandbyDefinition(PermanentPlayDefinition(behavior, IsStackItemBattlefieldDestination(stackItem)), stackItem), stackItem), stackItem.OptionalCosts);
         if (stackItem.SourceConfirmed && behavior.SourceStaticLimits?.DeclaresSpellNameAndProhibitsItOnEnemyBattlefield == true)
             return ResolveSpellNameDeclaration(state, stackItem);
         behavior = behavior with { StandbyPlayFrom = stackItem.PlayedFromStandby };
@@ -22749,7 +22705,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         else if (behavior.DestroysAllEquipment)
         {
-            var targets = GetFieldEquipmentObjectIds(playerZones, cardObjects);
+            var targets = GetFieldEquipmentObjectIds(state with { PlayerZones = playerZones, CardObjects = cardObjects });
             using var replacements = PrepareDestructionReplacements(state with { PlayerScores = playerScores, PlayerExperience = playerExperience },
                 playerZones, cardObjects, runePools, targets, stackItem);
             events.AddRange(replacements.Events);
@@ -23615,7 +23571,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         }
                         if (behavior.ReturnsTargetToHandIfAlreadyHasStatusEffect
                             && targetState.UntilEndOfTurnEffects.Contains(primaryStatusEffectId, StringComparer.Ordinal)
-                            && TryReturnTargetToHand(resolvedObjectLocations ?? state.ObjectLocations, playerZones, cardObjects, targetObjectId, out var statusReturnOwnerPlayerId, out _))
+                            && TryReturnTargetToHand(state with { ObjectLocations = resolvedObjectLocations ?? state.ObjectLocations },
+                                playerZones, cardObjects, targetObjectId, out var statusReturnOwnerPlayerId, out _))
                         {
                             events.Add(new GameEvent(
                                 "UNIT_RETURNED_TO_HAND",
@@ -23830,7 +23787,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     }
 
                     if ((behavior.ReturnsTargetToHand || removalAction == "RETURN_TO_HAND")
-                        && TryReturnTargetToHand(resolvedObjectLocations ?? state.ObjectLocations, playerZones, cardObjects, targetObjectId, out var normalReturnedOwnerPlayerId, out var normalReturnedWasEquipment))
+                        && TryReturnTargetToHand(state with { ObjectLocations = resolvedObjectLocations ?? state.ObjectLocations },
+                            playerZones, cardObjects, targetObjectId, out var normalReturnedOwnerPlayerId, out var normalReturnedWasEquipment))
                     {
                         events.Add(BuildReturnedToHandEvent(
                             behavior.DisplayName,
@@ -25863,16 +25821,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .ToArray();
     }
 
-    private static IReadOnlyList<string> GetFieldEquipmentObjectIds(
-        IReadOnlyDictionary<string, PlayerZones> playerZones,
-        IReadOnlyDictionary<string, CardObjectState> cardObjects)
+    private static IReadOnlyList<string> GetFieldEquipmentObjectIds(MatchState state)
     {
-        return playerZones
+        return state.PlayerZones
             .OrderBy(entry => entry.Key, StringComparer.Ordinal)
             .SelectMany(entry => entry.Value.Base.Concat(entry.Value.Battlefields))
-            .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
-            .Where(objectId => IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, objectId))
-            .Where(objectId => CardObjectHasTag(cardObjects, objectId, CardObjectTags.EquipmentCard))
+            .Where(objectId => IsEquipmentObject(state, objectId))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
     }
@@ -26128,22 +26082,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         out IReadOnlyDictionary<string, ObjectLocationState> locations)
     {
         locations = state.ObjectLocations;
-        if (stackItem.TargetObjectIds.Count != 2) return false;
+        if (!AreAttachDetachTargetsAllowed(state with { PlayerZones = playerZones, CardObjects = cardObjects },
+                behavior, stackItem.TargetObjectIds)) return false;
         var unitId = stackItem.TargetObjectIds[0]; var gearId = stackItem.TargetObjectIds[1];
-        if (!IsFieldObject(playerZones, unitId) || !IsFieldObject(playerZones, gearId)
-            || !cardObjects.TryGetValue(unitId, out var unit) || !cardObjects.TryGetValue(gearId, out var gear)
-            || !gear.Tags.Contains(CardObjectTags.EquipmentCard) || !gear.Tags.Contains(CardEquipmentKeywordNames.Weapon)
-            || !TryGetFieldControllerId(playerZones, unitId, out var controller)
-            || !TryGetFieldControllerId(playerZones, gearId, out var gearController) || controller != gearController
-            || !FieldIdentityMatchesZone(unit, controller) || !FieldIdentityMatchesZone(gear, gearController)) return false;
+        var gear = cardObjects[gearId];
         if (gear.AttachedToObjectId == unitId)
         {
             using var detachInstruction = new MightInstructionScope(state, playerZones, cardObjects, events);
             cardObjects[gearId] = gear with { AttachedToObjectId = null };
             events.Add(new("EQUIPMENT_DETACHED", "卸除武装", new Dictionary<string, object?> {
                 ["sourceObjectId"] = stackItem.SourceObjectId, ["unitObjectId"] = unitId,
-                ["equipmentObjectId"] = gearId, ["controllerId"] = controller, ["ownerId"] = gear.OwnerId,
-                ["attachingPlayerId"] = stackItem.ControllerId }));
+                ["equipmentObjectId"] = gearId, ["controllerId"] = EffectiveFieldControllerId(playerZones, gearId, gear),
+                ["ownerId"] = gear.OwnerId, ["attachingPlayerId"] = stackItem.ControllerId }));
             locations = ReconcileObjectLocations(state.ObjectLocations, playerZones); return true;
         }
         return TryAttachEquipment(state, playerZones, cardObjects, state.ObjectLocations, stackItem.ControllerId,
@@ -29173,7 +29123,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static bool TryReturnTargetToHand(
-        IReadOnlyDictionary<string, ObjectLocationState> locations,
+        MatchState state,
         Dictionary<string, PlayerZones> playerZones,
         Dictionary<string, CardObjectState> cardObjects,
         string targetObjectId,
@@ -29184,26 +29134,27 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         ownerPlayerId = string.Empty;
         wasEquipment = false;
-        var beforeZones = groupStart?.PlayerZones ?? playerZones;
-        var beforeCards = groupStart?.CardObjects ?? cardObjects;
+        // Cards returned together all leave the field as it stood when the first of them left.
+        var before = groupStart ?? state with { PlayerZones = playerZones, CardObjects = cardObjects };
         foreach (var (playerId, zones) in playerZones)
         {
             var isInBase = zones.Base.Contains(targetObjectId, StringComparer.Ordinal);
             var isInBattlefield = zones.Battlefields.Contains(targetObjectId, StringComparer.Ordinal);
             var isInChampion = includeChampionZone && zones.ChampionZone.Contains(targetObjectId, StringComparer.Ordinal);
+            // A weapon on a unit another player has taken lies among that player's cards (CN 718.5.f).
             if ((!isInBase && !isInBattlefield && !isInChampion)
-                || !IsCardObjectControlledByPlayerOrLegacyOwned(beforeCards, playerId, targetObjectId)
-                    && (groupStart is null || !HasValidFieldEquipmentAttachment(groupStart, targetObjectId)))
+                || !IsCardObjectControlledByPlayerOrLegacyOwned(before.CardObjects, playerId, targetObjectId)
+                    && !HasValidFieldEquipmentAttachment(before, targetObjectId))
             {
                 continue;
             }
 
-            var targetState = beforeCards.GetValueOrDefault(targetObjectId) ?? new CardObjectState(targetObjectId);
+            var targetState = before.CardObjects.GetValueOrDefault(targetObjectId) ?? new CardObjectState(targetObjectId);
             ownerPlayerId = NonFieldDestinationOwner(playerZones, targetState, playerId);
             wasEquipment = targetState.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal);
             if (isInBattlefield)
-                CaptureBattlefieldUnitReturn(beforeZones, beforeCards, locations, targetState, ownerPlayerId);
-            CaptureFieldDeparture(beforeZones, beforeCards, targetObjectId);
+                CaptureBattlefieldUnitReturn(before.PlayerZones, before.CardObjects, before.ObjectLocations, targetState, ownerPlayerId);
+            CaptureFieldDeparture(before.PlayerZones, before.CardObjects, targetObjectId);
             DetachEquipmentFromRemovedHost(cardObjects, targetObjectId);
             playerZones[playerId] = zones with
             {

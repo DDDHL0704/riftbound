@@ -55,6 +55,21 @@ public sealed partial class CoreRuleEngine
             && ReadNextUnitPlayGrant(m) is { Kind: "HASTE" } grant && grant.ControllerId == player
             && RuleChoices.Value?.ConsumedNextUnitPlayGrants.Contains(m) != true).ToArray();
 
+    // CN 337.1.b: chain items are confirmed in the order they were added. While a unit is being paid for,
+    // "the next unit you play" is that one, not a unit its payment plays.
+    private static MatchState WithoutNextUnitGrants(MatchState state, string player)
+    {
+        var effects = state.UntilEndOfTurnEffects;
+        var next = new[] { "PLAY_BOON", UnitEventReadyBoonGrantKind }
+            .SelectMany(kind => ActiveUnitPlayGrants(effects, player, kind))
+            .Where(grant => CardBehaviorRegistry.TryGetByCardNo(grant.CardNo, out var behavior) && behavior.TurnUnitPlayGrantNextOnly)
+            .Select(grant => grant.Marker)
+            .Concat(ActiveNextUnitPlayGrants(effects, player))
+            .Concat(effects.Where(effect => ReadActivatedPlayGrant(effect) is { Kind: "NEXT_UNIT_READY" } grant && grant.ControllerId == player))
+            .ToHashSet(StringComparer.Ordinal);
+        return state with { UntilEndOfTurnEffects = effects.Where(effect => !next.Contains(effect)).ToArray() };
+    }
+
     private static bool HasNextUnitHasteGrant(MatchState state, string player)
         => ActiveNextUnitPlayGrants(state.UntilEndOfTurnEffects, player).Length > 0;
 

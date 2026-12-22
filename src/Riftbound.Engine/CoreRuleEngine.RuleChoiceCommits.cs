@@ -23,9 +23,11 @@ public sealed partial class CoreRuleEngine
             // when the containing command is replayed by a later answer.
             frame.CompletionTick = frame.AnswerTick;
             var completed = RecordHandDiscardObservers(RecordDeathObservers(context, result));
-            completed = StampNewTriggerQueueTimes(context, completed with {
-                State = completed.State with { Tick = frame.AnswerTick } });
-            completed = QueueInstructionUnitEvents(context, completed, exhaustEventStart);
+            completed = QueueInstructionUnitEvents(context, completed with {
+                State = completed.State with { Tick = frame.AnswerTick } }, exhaustEventStart);
+            // Every skill earned here gets its step now. One that got it at the end of the command would no longer be the
+            // one this answer already published (UncommittedRuleChoiceEvents).
+            completed = StampNewTriggerQueueTimes(context, completed);
             if (paidPower) {
                 completed = RefreshRuleDerivedKeywordLayers(completed);
                 completed = RecordMightyTransitions(context, completed, beforeMight);

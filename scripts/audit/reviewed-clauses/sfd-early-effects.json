@@ -248,7 +248,7 @@
           "contains": [
             "behavior.AttachesOrDetachesSecondTargetEquipmentToFirstTarget",
             "TryAttachOrDetachSecondTargetEquipmentToFirstTarget(",
-            "!string.Equals(unitControllerId, equipmentControllerId, StringComparison.Ordinal)"
+            "EffectiveFieldControllerId(state.PlayerZones, unitObjectId, state.CardObjects[unitObjectId]), equipmentObjectId)"
           ]
         }
       ],
@@ -293,7 +293,7 @@
           "contains": [
             "behavior.AttachesOrDetachesSecondTargetEquipmentToFirstTarget",
             "TryAttachOrDetachSecondTargetEquipmentToFirstTarget(",
-            "!string.Equals(unitControllerId, equipmentControllerId, StringComparison.Ordinal)"
+            "EffectiveFieldControllerId(state.PlayerZones, unitObjectId, state.CardObjects[unitObjectId]), equipmentObjectId)"
           ]
         }
       ],
