@@ -17,7 +17,7 @@ globalThis.document = { querySelector: () => null };
 // SignalR writes every failed try to the console.
 console.error = console.warn = () => undefined;
 const { module } = await runnerImport("./src/net/client.ts", { configFile: false });
-const { GameClient, forgetRefused, heldSeat } = module;
+const { GameClient, forgetPutOut, forgetRefused, heldSeat, saveChanged } = module;
 
 const ACCOUNT = "riftbound.web.account";
 const keysOf = (ns = "") => `riftbound.web.${ns && `${ns}.`}keys`;
@@ -134,6 +134,55 @@ test("a login the server turned down is forgotten, unless another tab has signed
   forgetRefused("", refused);
   assert.equal(get(ACCOUNT), null);
   assert.deepEqual(get(keysOf()), { cat: "her-key" });
+});
+
+describe("a password changed in one tab, which puts the others out", () => {
+  const ann = { server: "http://here", handle: "ann" };
+  const old = { ...ann, key: "old-key", method: "SignIn" };
+  const seat = { ...ann, key: "old-key", roomId: "RB-1", reconnectToken: "token" };
+  const before = () => {
+    put(ACCOUNT, ann);
+    put(keysOf(), { ann: "old-key", cat: "her-key" });
+    put("riftbound.web.session", seat, sessionStorage);
+  };
+  const changed = () => {
+    assert.deepEqual(get(ACCOUNT), ann);
+    assert.deepEqual(get(keysOf()), { ann: "new-key", cat: "her-key" });
+    // The tab that changed it is in the same room as before, and gets back there with the new key.
+    assert.deepEqual(JSON.parse(sessionStorage.getItem("riftbound.web.session")), { ...seat, key: "new-key" });
+    assert.deepEqual(heldSeat(""), { ...old, key: "new-key" });
+  };
+
+  test("the new key is saved a moment after another tab was put out, or a moment before: it stays", async () => {
+    before();
+    const other = forgetPutOut("", old);
+    await sleep(100);
+    // Two tabs see each other's writes a moment late: were it forgotten at once, one would undo what the other did.
+    assert.equal(get(keysOf()).ann, "old-key");
+    saveChanged("", ann, "new-key");
+    await other;
+    changed();
+    await forgetPutOut("", old);
+    changed();
+  });
+
+  test("the answer comes only after the other tab took the login off this device: it is put back", async () => {
+    before();
+    await forgetPutOut("", old);
+    assert.equal(get(ACCOUNT), null);
+    assert.deepEqual(get(keysOf()), { cat: "her-key" });
+    saveChanged("", ann, "new-key");
+    changed();
+  });
+
+  test("a device signed in to another account since stays with that one", async () => {
+    before();
+    put(ACCOUNT, { ...ann, handle: "cat" });
+    await forgetPutOut("", old);
+    saveChanged("", ann, "new-key");
+    assert.equal(get(ACCOUNT).handle, "cat");
+    assert.deepEqual(get(keysOf()), { ann: "new-key", cat: "her-key" });
+  });
 });
 
 test("back to a match, the device's own account signs in; any other name shows its key; signed out, neither", () => {
