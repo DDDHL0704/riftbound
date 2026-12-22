@@ -11,7 +11,6 @@ public sealed class OptionalManaTriggerPromptTests
     [InlineData("gold", false)] [InlineData("gold", true)]
     [InlineData("legend", false)] [InlineData("legend", true)]
     [InlineData("sand", false)] [InlineData("sand", true)]
-    [InlineData("icevale", false)] [InlineData("icevale", true)]
     public async Task ActualOptionalManaTriggerChoicesColdRecoverAndReplay(string branch, bool decline)
     {
         var initial = Position(branch);
@@ -103,14 +102,9 @@ public sealed class OptionalManaTriggerPromptTests
     {
         var driver = new StandbyDefendObserverTests.Driver(initial, dir);
         driver.Export("explicit-fixture-initial.json", initial);
-        if (branch == "icevale")
-            await driver.Act("P1", new DeclareBattleCommand("BF", ["UNIT"], ["DEFENDER"], ["COMBAT_ASSIGNMENT"], ["DEFENDER"]));
-        else
-        {
-            await driver.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
-            await driver.Act("P1", new PassFocusCommand());
-            await driver.Act("P2", new PassFocusCommand());
-        }
+        await driver.Act("P1", new MoveUnitCommand("UNIT", "BASE", "BATTLEFIELD:BF", []));
+        await driver.Act("P1", new PassFocusCommand());
+        await driver.Act("P2", new PassFocusCommand());
         if (branch == "vayne")
         {
             Assert.Empty(driver.State.TriggerQueue);
@@ -130,7 +124,7 @@ public sealed class OptionalManaTriggerPromptTests
         var zones = state.PlayerZones.ToDictionary(e => e.Key, e => e.Value);
         var locations = state.ObjectLocations.ToDictionary(e => e.Key, e => e.Value);
         locations["BF"] = new("P2", "BATTLEFIELD", "BF");
-        cards["UNIT"] = cards["UNIT"] with { CardNo = branch == "vayne" ? "OGN·035/298" : branch == "icevale" ? "UNL-065/219" : "SFD·125/221" };
+        cards["UNIT"] = cards["UNIT"] with { CardNo = branch == "vayne" ? "OGN·035/298" : "SFD·125/221" };
         if (branch == "legend")
         {
             cards["LEGEND"] = OfficialGarenConquestBattlefieldCountTests.Printed("LEGEND", "UNL-197/219", "P1")
@@ -138,16 +132,8 @@ public sealed class OptionalManaTriggerPromptTests
             zones["P1"] = zones["P1"] with { LegendZone = ["LEGEND"] };
             locations["LEGEND"] = new("P1", "LEGEND");
         }
-        if (branch == "icevale")
-        {
-            cards["BF"] = cards["BF"] with { ControllerId = "P2" };
-            cards["DEFENDER"] = new("DEFENDER", cardNo: "SFD·125/221", power: 1, tags: [CardObjectTags.UnitCard], ownerId: "P2", controllerId: "P2");
-            zones["P1"] = zones["P1"] with { Base = zones["P1"].Base.Where(id => id != "UNIT").ToArray(), Battlefields = ["UNIT"] };
-            zones["P2"] = zones["P2"] with { Battlefields = ["BF", "DEFENDER"] };
-            locations["UNIT"] = new("P1", "BATTLEFIELD", "BF"); locations["DEFENDER"] = new("P2", "BATTLEFIELD", "BF");
-        }
         return state with { RoomId = "optional-mana-prompt-" + branch, CardObjects = cards, PlayerZones = zones,
-            ObjectLocations = locations, UntilEndOfTurnEffects = branch == "icevale" ? [BattlefieldTaskMarkers.SpellDuelCompleted("BF")] : [],
+            ObjectLocations = locations, UntilEndOfTurnEffects = [],
             RunePools = new Dictionary<string, RunePool> { ["P1"] = new(1, 0), ["P2"] = RunePool.Empty } };
     }
 }

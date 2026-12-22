@@ -347,7 +347,13 @@ public sealed partial class CoreRuleEngine
             case "NEXT_ECHO":
                 effects = EchoCostRules.AddBaseCostGrant(effects, player);
                 break;
-            case "UNIT_TAX": effects = AddUntilEndOfTurnEffect(effects, BuildBattlefieldHeldUnitCostIncreaseEffectId(player, context.Amount)); break;
+            case "UNIT_TAX":
+                // A repeated hold effect adds to the increase that is already there.
+                TryGetBattlefieldHeldUnitCostIncreaseMana(state, player, out var present);
+                effects = AddUntilEndOfTurnEffect(
+                    effects.Where(e => !e.StartsWith(BattlefieldHeldUnitCostIncreaseEffectPrefix + player, StringComparison.Ordinal)).ToArray(),
+                    BuildBattlefieldHeldUnitCostIncreaseEffectId(player, present + context.Amount));
+                break;
             default: throw new InvalidOperationException($"Unimplemented captured Hold effect: {context.Kind}");
         }
         return Result();
@@ -361,6 +367,7 @@ public sealed partial class CoreRuleEngine
         {
             if (!cards.TryGetValue(id, out var card)) return;
             var owner = NonFieldDestinationOwner(zones, card, player);
+            CaptureBattlefieldUnitReturn(zones, cards, state.ObjectLocations, card, owner);
             CaptureFieldDeparture(zones, cards, id);
             DetachEquipmentFromRemovedHost(cards, id);
             foreach (var p in zones.Keys.ToArray()) zones[p] = zones[p] with { Base = RemoveFromZone(zones[p].Base, id),
