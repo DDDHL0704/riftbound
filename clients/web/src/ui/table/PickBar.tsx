@@ -23,6 +23,8 @@ import {
 
 type PickBarProps = {
   pick: Pick;
+  /** The card being played or used; one an effect hands over may have no object on the table. */
+  cardNo?: string;
   step?: ActionStep;
   choices: Choice[];
   otherActions: ObjectAction[];
@@ -199,12 +201,12 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
   );
 }
 
-export function PickBar({ pick, step, choices, otherActions, onOtherAction, extraPower, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onLegend, onLegendRune, onConfirm, onBack, onCancel }: PickBarProps) {
+export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherAction, extraPower, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onLegend, onLegendRune, onConfirm, onBack, onCancel }: PickBarProps) {
   const src = objects[pick.action.sourceObjectId];
-  const info = cardInfo(src?.cardNo);
+  const info = cardInfo(cardNo);
   const moving = pick.action.cmdType === "MOVE_UNIT";
   const payment = paymentLine(pick);
-  const recycles = neededPower(pick) > 0 ? payingRecycles(pick) : [];
+  const recycles = neededPower(pick) > 0 || pick.ownRunes ? payingRecycles(pick) : [];
   const [tip, dismissTip] = useFirstTip("recycle", !step && recycles.length > 0);
   // While it fades out after the prompt changed, its choices belong to a prompt that is gone.
   const leaving = !useIsPresent();
@@ -239,10 +241,10 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
       exit={{ opacity: 0, y: -10 }}
       transition={{ duration: 0.16 }}
     >
-      {info?.image && <img className="pickbar__thumb" src={info.image} alt="" data-card-no={src?.cardNo} data-object-id={src?.objectId} />}
+      {info?.image && <img className="pickbar__thumb" src={info.image} alt="" data-card-no={cardNo} data-object-id={src?.objectId} />}
       <div className="pickbar__body">
         <p className="pickbar__title">
-          <strong>{info?.name ?? cardName(src?.cardNo)}</strong>
+          <strong>{info?.name ?? cardName(cardNo)}</strong>
           <span>{pick.action.label}</span>
           {pickDetail(pick) && <em className="pickbar__detail">{pickDetail(pick)}</em>}
         </p>
@@ -328,7 +330,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
             )
           : (
             <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={payment?.short || !legendReady(pick)}>
-              确认{pick.action.label}
+              确认{pick.action.label.split(" · ")[0]}
             </button>
           )}
       </div>
