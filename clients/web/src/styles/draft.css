@@ -1,5 +1,10 @@
 /* ---- two-player draft: the pack in hand, the player it goes to next, and this player's own picks ---- */
 
+/* Room for the scroll bar is always kept: the pack's height follows from the width, and a bar that this height calls
+   for would take some of the width away again, back and forth. */
+html:has(.draft) {
+  scrollbar-gutter: stable;
+}
 .draft {
   display: grid;
   grid-template: auto 1fr / minmax(0, 1fr);

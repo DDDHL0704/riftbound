@@ -20,17 +20,24 @@ export type PackCard = DraftCard & { key: string };
 
 /**
  * The cards of a pack, each with a key it keeps while the pack shrinks: a copyId does not, as the server numbers the
- * rest anew once a card is taken. Copies alike are counted, and which of them has gone makes no difference.
+ * rest anew once a card is taken. Copies alike are counted, passing over the number of the one just taken (`gone`).
  */
-export function packCards(cards: DraftCard[]): PackCard[] {
+export function packCards(cards: DraftCard[], gone?: PackCard | null): PackCard[] {
   const seen = new Map<string, number>();
   return cards.map((c) => {
     const kind = c.foil ? `${c.cardNo}*` : c.cardNo;
-    const n = (seen.get(kind) ?? 0) + 1;
+    let n = (seen.get(kind) ?? 0) + 1;
+    if (gone?.key === `${kind}/${n}`) n++;
     seen.set(kind, n);
     return { ...c, key: `${kind}/${n}` };
   });
 }
+
+/**
+ * What goes on to the other player. Once a pick is confirmed the server sends only the rest, so all of it; confirmed
+ * last, the packs change hands at once and the last view of this one still holds the card just taken.
+ */
+export const passedOn = (cards: PackCard[], confirmed: boolean, taken: PackCard | null) => (confirmed ? cards : cards.filter((c) => c.copyId !== taken?.copyId));
 
 const RATIO = 1.398;
 

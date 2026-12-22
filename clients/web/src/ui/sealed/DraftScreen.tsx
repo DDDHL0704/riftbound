@@ -5,7 +5,7 @@ import { client, type ClientState } from "../../net/client";
 import { preloadArt } from "../../game/art";
 import { cardInfo, cardName, COLOR_HEX, isNeutralColor, useCards } from "../../game/cards";
 import { MAIN_CATEGORIES } from "../../game/decks";
-import { costBins, DRAFT_ROUNDS, draftSetsText, fanSpots, fitPack, gridSpots, packCards, packHeight, passSide, type PackCard } from "../../game/draft";
+import { costBins, DRAFT_ROUNDS, draftSetsText, fanSpots, fitPack, gridSpots, packCards, packHeight, passedOn, passSide, type PackCard } from "../../game/draft";
 import { SEALED_MAIN_MIN } from "../../game/sealed";
 import { cue } from "../../game/sound";
 import type { DraftHand, DraftPick, Prompt, Snapshot } from "../../game/types";
@@ -35,8 +35,8 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
   const sets = snapshot.draftSets ?? [];
 
   const [chosen, setChosen] = useState<string | null>(null);
-  // The card confirmed last, by its copyId in the pack it was picked from.
-  const [taken, setTaken] = useState<string | null>(null);
+  // The card confirmed last, as it lay in the pack it was picked from.
+  const [taken, setTaken] = useState<PackCard | null>(null);
   const [zoom, setZoom] = useState<string | null>(null);
   const [peek, setPeekState] = useState<{ no: string; rect: DOMRect } | null>(null);
   const setPeek: Peek = (no, rect) => hoverable && setPeekState(no && rect ? { no, rect } : null);
@@ -52,7 +52,7 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
 
   // Within a pack the cards lie by domain and cost, so the same pack looks alike when it comes back.
   const cards = useMemo(
-    () => packCards([...draft.cards].sort((a, b) => DOMAIN_ORDER.indexOf(domain(a.cardNo)) - DOMAIN_ORDER.indexOf(domain(b.cardNo)) || byCost(a.cardNo, b.cardNo) || Number(a.foil) - Number(b.foil))),
+    () => packCards([...draft.cards].sort((a, b) => DOMAIN_ORDER.indexOf(domain(a.cardNo)) - DOMAIN_ORDER.indexOf(domain(b.cardNo)) || byCost(a.cardNo, b.cardNo) || Number(a.foil) - Number(b.foil)), draft.confirmed ? taken : null),
     [draft.cards, catalog], // eslint-disable-line react-hooks/exhaustive-deps
   );
   useEffect(() => preloadArt(cards.map((c) => c.cardNo)), [cards]);
@@ -72,9 +72,8 @@ export function DraftScreen({ state, snapshot, prompt }: { state: ClientState; s
   const selected = draft.confirmed ? undefined : cards.length === 1 ? cards[0] : cards.find((c) => c.copyId === chosen);
   const confirm = () => {
     if (!selected || state.pending) return;
-    const copyId = selected.copyId;
-    setTaken(copyId);
-    void client.submit({ cmdType: "DRAFT_PICK", pickNumber: draft.pickNumber, copyId }, prompt?.promptId).then((r) => !r?.accepted && setTaken(null));
+    setTaken(selected);
+    void client.submit({ cmdType: "DRAFT_PICK", pickNumber: draft.pickNumber, copyId: selected.copyId }, prompt?.promptId).then((r) => !r?.accepted && setTaken(null));
   };
 
   return (
@@ -207,7 +206,7 @@ function Chosen({ cardNo, onZoom }: { cardNo: string; onZoom: (no: string) => vo
 const SLIDE = { duration: 0.5, ease: [0.3, 0.7, 0.2, 1] as const };
 
 /** The area the pack in hand lies in. A pack that changes hands slides out on `side` while the next comes in opposite. */
-function PackField(props: { draft: DraftHand; cards: PackCard[]; side: "left" | "right"; taken: string | null; selected: string | null; onSelect: (id: string) => void; onPeek: Peek }) {
+function PackField(props: { draft: DraftHand; cards: PackCard[]; side: "left" | "right"; taken: PackCard | null; selected: string | null; onSelect: (id: string) => void; onPeek: Peek }) {
   const { draft, cards, side } = props;
   const field = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<{ w: number; h: number } | null>(null);
@@ -219,9 +218,12 @@ function PackField(props: { draft: DraftHand; cards: PackCard[]; side: "left" | 
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  // A phone keeps four cards a row readable, and scrolls when that is taller than the screen.
-  const phone = Math.min(area?.w ?? 0, window.innerHeight) < 600;
-  const limits = phone ? { gap: 7, min: 74, max: 240 } : { gap: 12, min: 112, max: 240 };
+  // A phone keeps four cards a row readable, and scrolls when that is taller than the screen; so does a window too narrow
+  // for five of the larger cards beside a scroll bar. The bar's room counts in, whether or not there is one: a bar that
+  // comes and goes must not switch between the two sizes.
+  const full = (area?.w ?? 0) + Math.max(0, window.innerWidth - document.body.offsetWidth);
+  const small = full < 625 || window.innerHeight < 600;
+  const limits = small ? { gap: 7, min: 74, max: 240 } : { gap: 12, min: 112, max: 240 };
   return (
     <div className="draft__field" ref={field} style={{ minHeight: area ? packHeight(cards.length, area.w, limits) : undefined }}>
       {area && (
@@ -250,7 +252,7 @@ function Pack({
   /** The first pick of a pack: it was opened, not handed over. */
   fresh: boolean;
   gathered: boolean;
-  taken: string | null;
+  taken: PackCard | null;
   selected: string | null;
   area: { w: number; h: number };
   limits: { gap: number; min: number; max: number };
@@ -268,8 +270,7 @@ function Pack({
   const { w, h } = area;
   const away = side === "right" ? w : -w;
   const spread = present && open && !gathered;
-  // Confirmed last, the pack is passed on at once, and the last view of it still holds the card just taken.
-  const cards = present || gathered ? all : all.filter((c) => c.copyId !== taken);
+  const cards = present ? all : passedOn(all, gathered, taken);
   const fit = fitPack(cards.length, w, h, limits);
   const spots = spread ? gridSpots(cards.length, w, h, fit, limits.gap) : fanSpots(cards.length, w, h);
   return (
