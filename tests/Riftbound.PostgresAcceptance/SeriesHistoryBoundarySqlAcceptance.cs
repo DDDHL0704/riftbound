@@ -94,7 +94,8 @@ internal static class SeriesHistoryBoundarySqlAcceptance
                 }
 
                 await Act("bob", new SurrenderCommand());
-                Check(state.Status == MatchStatuses.Seating && state.SeriesState!.Games.Count == 1,
+                Check(state.Status == MatchStatuses.Seating
+                    && state.SeriesState!.Games is [{ Completed: true }, { Started: false }],
                     "The first game must finish into the between-games seating state.");
                 await Cold("between-games");
                 var nextChooser = session.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
