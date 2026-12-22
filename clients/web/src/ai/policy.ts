@@ -157,8 +157,10 @@ function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
     case "LEGEND_ACT":
       return 4;
     case "REVEAL_CARD":
-    case "ASSEMBLE_EQUIPMENT":
       return 3;
+    case "ASSEMBLE_EQUIPMENT":
+      // It keeps its units rather than destroy one for 破败王者之刃.
+      return sel.optionalCosts.some((c) => c.startsWith("DESTROY_FRIENDLY_UNIT:")) ? 0 : 3;
     case "HIDE_CARD":
       return 1;
     default:
