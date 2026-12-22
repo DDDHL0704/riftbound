@@ -1719,56 +1719,27 @@ public sealed partial class ConformanceFixtureRunnerTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task P79DuneDrakeGainsPowerWhenAttackingReadyEnemyUnit()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task P79DuneDrakeGainsPowerWhenAttackingReadyEnemyUnit(bool hasStandby)
     {
+        const string source = "P1-DUNE-DRAKE";
         var state = DuneDrakeBattleState(duneDrakeAttacks: true);
+        // CN 811.5. A face-up standby keyword does not suppress the attack skill.
+        if (hasStandby) state = WithStandbyTag(state, source);
 
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-dune-drake-ready-enemy-static", "P1", "DECLARE_BATTLE"),
-            new DeclareBattleCommand(
-                "BATTLEFIELD:P1-MAIN",
-                ["P1-DUNE-DRAKE"],
-                ["P2-DUNE-DEFENDER"],
-                ["COMBAT_ASSIGNMENT"]),
-            CancellationToken.None);
+        var declared = await OfficialInsightAndSpellLockTests.Act(state, "P1",
+            new DeclareBattleCommand("BATTLEFIELD:P1-MAIN", [source], ["P2-DUNE-DEFENDER"], ["COMBAT_ASSIGNMENT"]));
+        Assert.Equal(source, Assert.Single(declared.State.StackItems).SourceObjectId);
+        Assert.Equal(5, declared.State.CardObjects[source].Power);
 
-        Assert.True(result.Accepted, result.ErrorMessage);
-        var duneDamageEvent = Assert.Single(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["sourceObjectId"] as string, "P1-DUNE-DRAKE", StringComparison.Ordinal));
-        Assert.Equal("P2-DUNE-DEFENDER", duneDamageEvent.Payload["targetObjectId"]);
-        Assert.Equal(5, duneDamageEvent.Payload["basePower"]);
-        Assert.Equal(0, duneDamageEvent.Payload["keywordBonus"]);
-        Assert.Equal(2, duneDamageEvent.Payload["staticPowerBonus"]);
-        Assert.Equal(7, duneDamageEvent.Payload["combatPower"]);
-        Assert.Equal(7, duneDamageEvent.Payload["damage"]);
-    }
-
-    [Fact]
-    public async Task P79DuneDrakeSkipsSourceCombatPowerWhenSourceIsStandby()
-    {
-        // 811.5: a face-up keyword does not suppress the source combat ability.
-        var state = WithStandbyTag(DuneDrakeBattleState(duneDrakeAttacks: true), "P1-DUNE-DRAKE");
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-p7-9-dune-drake-standby-source-static", "P1", "DECLARE_BATTLE"),
-            new DeclareBattleCommand(
-                "BATTLEFIELD:P1-MAIN",
-                ["P1-DUNE-DRAKE"],
-                ["P2-DUNE-DEFENDER"],
-                ["COMBAT_ASSIGNMENT"]),
-            CancellationToken.None);
-
-        Assert.True(result.Accepted, result.ErrorMessage);
-        var duneDamageEvent = Assert.Single(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["sourceObjectId"] as string, "P1-DUNE-DRAKE", StringComparison.Ordinal));
-        Assert.Equal(5, duneDamageEvent.Payload["basePower"]);
-        Assert.Equal(2, duneDamageEvent.Payload["staticPowerBonus"]);
-        Assert.Equal(7, duneDamageEvent.Payload["combatPower"]);
+        var resolved = await OfficialInsightAndSpellLockTests.ResolveTop(declared.State);
+        var change = Assert.Single(resolved.Events, e => e.Kind == "UNIT_POWER_CHANGED");
+        Assert.Equal(source, change.Payload["targetObjectId"]);
+        Assert.Equal(2, change.Payload["powerDelta"]);
+        Assert.Equal(7, resolved.State.CardObjects[source].Power);
+        Assert.Equal(2, resolved.State.CardObjects[source].UntilEndOfTurnPowerModifier);
     }
 
     [Fact]

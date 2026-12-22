@@ -28,7 +28,7 @@ public sealed partial class CoreRuleEngine
                     a => a.Kind == StaticAbilityKinds.BattlefieldFilteredUnitPlayAdditionalPower
                         && a.Amount > 0 && a.TargetFilter is not null
                         && a.TargetFilter.StartsWith(StaticAuraTargetFilters.TagPrefix, StringComparison.Ordinal)
-                        && ParseDelimitedValues(behavior.SourceUnitTags).Contains(a.TargetFilter[StaticAuraTargetFilters.TagPrefix.Length..]),
+                        && PrintedCardFactory.PrintedTags(behavior.CardNo).Contains(a.TargetFilter[StaticAuraTargetFilters.TagPrefix.Length..], StringComparer.Ordinal),
                     out var ability))
                 yield return (field, ability);
     }

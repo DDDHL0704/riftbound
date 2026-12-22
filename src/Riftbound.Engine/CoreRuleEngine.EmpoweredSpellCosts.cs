@@ -109,6 +109,14 @@ public sealed partial class CoreRuleEngine
             || BattlefieldFriendlyTargetSpellPowerReduction(state, player, behavior, possibleTargets) > 0
             || TargetedSpellReducers(state, player, behavior, possibleTargets).Count != 0;
 
+    // Repeatedly targeting one reducer or several units on one discount battlefield
+    // still earns each of those reductions only once.
+    internal static (int Flexible, string? PowerField) TargetSpellDiscount(MatchState state, string player,
+        CardBehaviorDefinition behavior, string id)
+        => (TargetedSpellReducers(state, player, behavior, [id]).Sum(source => source.Amount),
+            BattlefieldFriendlyTargetSpellPowerReduction(state, player, behavior, [id]) > 0
+                ? state.ObjectLocations[id].BattlefieldObjectId : null);
+
     private static IReadOnlyList<ActionPromptChoiceDto> SpellPowerChoices(IReadOnlyList<SpellPowerReductionOption> options)
         => options.Where(a => a.ChoiceId.Length > 0).DistinctBy(a => a.ChoiceId)
             .Select(a => new ActionPromptChoiceDto(a.ChoiceId, "减去 " + SpellPowerReductionLabel(a.ChoiceId),

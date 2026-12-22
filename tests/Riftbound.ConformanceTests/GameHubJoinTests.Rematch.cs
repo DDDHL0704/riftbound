@@ -190,7 +190,7 @@ public sealed partial class GameHubJoinTests
         var isSealed = settings.Format == MatchFormats.Sealed;
         var series = settings.BestOf == 3;
         if (settings.TwoPlayerDraft)
-            for (var number = 1; number <= 72; number++)
+            for (var number = 1; number <= 104; number++)
                 await PickFromHub(room, alice, bob, number);
         for (var game = 1; game <= (series ? 2 : 1); game++)
         {
@@ -216,7 +216,8 @@ public sealed partial class GameHubJoinTests
                 Assert.Equal(MatchModes.Sealed, listed.Mode);
                 Assert.True(listed.TwoPlayerDraft);
                 Assert.Equal(settings.AllowSpectators, listed.AllowSpectators);
-                Assert.Equal(settings.Packs?.Sum(pack => pack.Count) ?? 8, listed.DraftPackCount);
+                Assert.Equal(8, listed.DraftPackCount);
+                Assert.Equal(room.SnapshotFor("alice").DraftSets, listed.DraftSets);
             }
             await Act("bob", new SurrenderCommand());
         }

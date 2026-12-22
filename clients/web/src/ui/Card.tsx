@@ -22,6 +22,16 @@ function boonCountOf(object?: GameObject) {
 export type HoverHandler = (cardNo: string | null, object?: GameObject, rect?: DOMRect) => void;
 
 /**
+ * What the enlarged card stands beside: the hovered card, or the whole decision box while that waits at the table's
+ * edge, so its other cards and buttons stay in sight. There the room is on the left, the log is right behind the box.
+ */
+export function previewAnchor(el: Element): DOMRect {
+  const at = el.getBoundingClientRect();
+  const box = el.closest(".decide.is-side");
+  return box ? new DOMRect(box.getBoundingClientRect().x, at.y, window.innerWidth, at.height) : at;
+}
+
+/**
  * Touch has no hover, and a scaled-down table leaves the beside-the-card preview tiny. Holding a previewable card
  * opens it large (CardZoom, mounted by the table); the tap that ends the hold does nothing else, and a finger that
  * moves first (a drag, a scroll) cancels it.
@@ -146,7 +156,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
         aria-disabled={!onClick && !onPointerDown ? true : undefined}
         tabIndex={!onClick && !onPointerDown ? -1 : undefined}
         title={title ?? (hidden ? "背面朝上" : undefined)}
-        onMouseEnter={(e) => onHover?.(hidden ? null : no, object, e.currentTarget.getBoundingClientRect())}
+        onMouseEnter={(e) => onHover?.(hidden ? null : no, object, previewAnchor(e.currentTarget))}
         onMouseLeave={() => onHover?.(null)}
         aria-label={hidden ? "背面朝上的卡牌" : info?.name ?? no ?? "卡牌"}
       >
@@ -263,14 +273,17 @@ export function HoverPreview({ cardNo, object, rect, docked, note }: { cardNo: s
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const spine = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--spine-w")) || 60;
-  const left = docked ? spine + 24 : rect.right + gap + width < vw - 8 ? rect.right + gap : Math.max(8, rect.left - gap - width);
+  const onLeft = !docked && rect.right + gap + width >= vw - 8;
+  const left = docked ? spine + 24 : onLeft ? Math.max(8, rect.left - gap - width) : rect.right + gap;
   const top = docked
     ? Math.max(8, Math.min(vh * 0.42 - height / 2, vh - height - 8))
     : Math.min(Math.max(8, rect.top + rect.height / 2 - height / 2), vh - height - 8);
-  // Keywords on this card that the catalog explains, shown in a column on whichever side has room.
+  // Keywords on this card that the catalog explains, shown in a column on whichever side has room, first the one away
+  // from what is hovered.
   const keywords = keywordsOf(info.effect);
   const glossW = 220;
-  const glossSide = left + width + 10 + glossW <= vw - 8 ? "right" : left - 10 - glossW >= 8 ? "left" : null;
+  const room = { left: left - 10 - glossW >= 8, right: left + width + 10 + glossW <= vw - 8 };
+  const glossSide = (onLeft ? (["left", "right"] as const) : (["right", "left"] as const)).find((side) => room[side]);
   return (
     <motion.aside
       className="hoverpreview"

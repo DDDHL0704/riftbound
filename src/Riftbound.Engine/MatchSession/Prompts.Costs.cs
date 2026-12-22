@@ -25,9 +25,9 @@ internal static partial class ActionPromptBuilder
         internal readonly Dictionary<string, IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice>> LegendPayments = new(StringComparer.Ordinal);
         internal readonly Dictionary<PromptPlayCostKey, IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice>> PlayLegendPayments = [];
         internal readonly Dictionary<PromptPlayCostKey, bool> PlayCosts = [];
+        internal readonly Dictionary<PromptPlayCostKey, PlayTargetOptions> PlayTargets = [];
         internal readonly Dictionary<PromptSourceKey, IReadOnlyList<CardBehaviorDefinition>> PlayBehaviors = [];
         internal readonly Dictionary<string, IReadOnlyList<ActivateAbilityPromptRequirement>> ActivateAbilitySources = new(StringComparer.Ordinal);
-        internal readonly Dictionary<string, IReadOnlyList<(string SourceObjectId, CardBehaviorDefinition Behavior)>> PlayablePlayCardSources = new(StringComparer.Ordinal);
         internal readonly Dictionary<string, IReadOnlyList<(string SourceObjectId, CardBehaviorDefinition Behavior)>> PlayCardChoices = new(StringComparer.Ordinal);
     }
 
@@ -69,48 +69,12 @@ internal static partial class ActionPromptBuilder
     {
         if (checkPayment && !CoreRuleEngine.HasMandatoryPlayAdditionalCostChoices(state, playerId, behavior))
             return false;
-        var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
-        if (minTargetCount == 0)
-        {
+        var condition = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
+        if (PromptMinTargetCount(state, playerId, behavior, condition, sourceObjectId) == 0
+            && (!checkPayment || behavior.AnyNumberOfTargets || behavior.RequiredTargetCount < 3))
             return true;
-        }
 
-        for (var targetIndex = 0; targetIndex < minTargetCount; targetIndex++)
-        {
-            if (PromptTargetChoicesForIndex(state, playerId, behavior, targetIndex, sourceObjectId).Count == 0)
-            {
-                return false;
-            }
-        }
-
-        return !PlayCardRequiresServerTargetSelection(state, playerId, behavior, sourceObjectId, checkPayment)
-            || (checkPayment
-                ? PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId)
-                : PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId, quote: null)).Count > 0;
-    }
-
-    private static bool PlayCardRequiresServerTargetSelection(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior,
-        string? sourceObjectId = null,
-        bool checkPayment = true)
-    {
-        var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies, checkPayment);
-        if (maxTargetCount == 0)
-        {
-            return false;
-        }
-
-        var choicesByIndex = Enumerable.Range(0, maxTargetCount)
-            .Select(targetIndex => PromptTargetChoicesForIndex(state, playerId, behavior, targetIndex, sourceObjectId)
-                .Select(choice => choice.Id)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray())
-            .ToArray();
-        return PlayCardHasServerTargetSelectionConstraint(state, playerId, behavior, choicesByIndex);
+        return PlayCardTargets(state, playerId, behavior, sourceObjectId, firstOnly: true, checkPayment: checkPayment).HasSelection;
     }
 
     private static bool PromptTargetCountConditionApplies(
@@ -190,78 +154,85 @@ internal static partial class ActionPromptBuilder
             .ToArray();
     }
 
-    private static IReadOnlyList<IReadOnlyList<string>> PlayCardLegalTargetSelections(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior,
-        string? sourceObjectId = null)
+    private sealed record PlayTargetOptions(
+        IReadOnlyList<ActionPromptChoiceDto>[] Choices,
+        IReadOnlyList<IReadOnlyList<string>> Selections,
+        bool HasSelection,
+        int MaximumMana = 0);
+
+    private static PlayTargetOptions PlayCardTargets(MatchState state, string playerId,
+        CardBehaviorDefinition behavior, string? sourceObjectId, bool firstOnly = false, bool checkPayment = true)
     {
-        if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
-        {
-            // A target must be payable under one complete branch, including its Ward tax.
-            return PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId, (targets, ward) =>
-                AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId,
-                    additionalPower: ward, targets: targets).Count > 0);
-        }
+        var cache = checkPayment ? BuildCacheFor(state)?.PlayTargets : null;
+        var key = new PromptPlayCostKey(playerId, sourceObjectId, behavior);
+        if (cache is not null && cache.TryGetValue(key, out var cached)) return cached;
 
         var runePool = state.RunePools.GetValueOrDefault(playerId) ?? RunePool.Empty;
-        return PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId, (targets, ward) =>
+        IReadOnlyDictionary<string, int>? resources = null;
+        var maximumMana = 0;
+        bool Quote(IReadOnlyList<string> targets, int ward)
         {
+            if (CoreRuleEngine.HasOptionalUnitPaymentSelection(behavior))
+                return AffordableOptionalSacrificePlayCosts(state, playerId, behavior, sourceObjectId,
+                    additionalPower: ward, targets: targets).Count > 0;
+
             var mana = CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior,
                 targets: targets, sourceObjectId: sourceObjectId).Total;
             mana = Math.Max(0, mana - CoreRuleEngine.AvailableOptionalPlayManaReduction(state, playerId, behavior));
-            return CanPayPlayPowerCosts(state, playerId, runePool,
-                PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, sourceObjectId), behavior, ward, "",
-                targets: targets, manaCost: mana,
-                availableMana: PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId));
-        });
+            // A discount on a different target must not hide the tap needed for this choice.
+            resources ??= PlayCardPaymentResourcePowerByTraitForBehavior(state, playerId, behavior, sourceObjectId);
+            if (!CanPayPlayPowerCosts(state, playerId, runePool, resources, behavior, ward, "",
+                    targets: targets, manaCost: mana,
+                    availableMana: PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, requiredMana: mana)))
+                return false;
+            maximumMana = Math.Max(maximumMana, mana);
+            return true;
+        }
+
+        var result = BuildPlayCardTargets(state, playerId, behavior, sourceObjectId, checkPayment ? Quote : null, firstOnly);
+        if (firstOnly) return result;
+        result = result with { MaximumMana = maximumMana };
+        cache?.Add(key, result);
+        return result;
     }
 
     internal static IReadOnlyList<IReadOnlyList<string>> PlayCardLegalTargetSelections(
-        MatchState state,
-        string playerId,
-        CardBehaviorDefinition behavior,
-        string? sourceObjectId,
+        MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId,
         Func<IReadOnlyList<string>, int, bool>? quote)
+        => BuildPlayCardTargets(state, playerId, behavior, sourceObjectId, quote, firstOnly: quote is null).Selections;
+
+    private static PlayTargetOptions BuildPlayCardTargets(
+        MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId,
+        Func<IReadOnlyList<string>, int, bool>? quote, bool firstOnly)
     {
-        // Unbounded grouped targets use the server quote for each submitted set;
-        // enumerating every permutation here grows factorially with zero-power units.
-        if (behavior.AnyNumberOfTargets) return [];
-        var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
-        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies, checkPayment: quote is not null);
-        if (maxTargetCount == 0)
-        {
-            return [];
-        }
+        var condition = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
+        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, condition, sourceObjectId);
+        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, condition, checkPayment: quote is not null);
+        var count = firstOnly && behavior.AnyNumberOfTargets ? minTargetCount : maxTargetCount;
+        var choices = Enumerable.Range(0, count)
+            .Select(index => PromptTargetChoicesForIndex(state, playerId, behavior, index, sourceObjectId)).ToArray();
+        if (maxTargetCount < minTargetCount || choices.Take(minTargetCount).Any(row => row.Count == 0)
+            || minTargetCount > 1 && !behavior.AllowsRepeatedTargets && choices.Take(minTargetCount)
+                .SelectMany(row => row).Select(choice => choice.Id).Distinct(StringComparer.Ordinal).Count() < minTargetCount)
+            return new(choices, [], false);
 
-        var choicesByIndex = Enumerable.Range(0, maxTargetCount)
-            .Select(targetIndex => PromptTargetChoicesForIndex(state, playerId, behavior, targetIndex, sourceObjectId)
-                .Select(choice => choice.Id)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray())
-            .ToArray();
-        if (!PlayCardHasServerTargetSelectionConstraint(state, playerId, behavior, choicesByIndex))
-        {
-            return [];
-        }
-
-        // Single-target legality is fixed at each position. Only relations
-        // between selected objects need to be checked for each combination.
-        for (var index = 0; index < choicesByIndex.Length; index++)
-        {
-            choicesByIndex[index] = choicesByIndex[index]
-                .Where(id => IsPlayCardTargetAllowedInSelection(state, playerId, behavior, id, index, sourceObjectId))
-                .ToArray();
-        }
+        // Unbounded groups are quoted on submission, never expanded into permutations.
+        if (behavior.AnyNumberOfTargets || maxTargetCount == 0) return new(choices, [], true);
+        var choicesByIndex = choices.Select(row => row.Select(choice => choice.Id)
+            .Distinct(StringComparer.Ordinal).ToArray()).ToArray();
+        var possibleTargets = choicesByIndex.SelectMany(row => row).Distinct(StringComparer.Ordinal).ToArray();
+        var hasRelation = HasPlayCardTargetRelation(behavior);
+        var independent = !hasRelation && maxTargetCount >= 3;
+        var targetDiscounts = quote is not null && CoreRuleEngine.HasTargetDependentPlayPayment(
+            state, playerId, behavior, possibleTargets);
+        var spellshieldByTarget = quote is null || behavior.IgnoresSpellshield
+            ? null : CoreRuleEngine.SpellshieldByTarget(state, playerId, possibleTargets);
+        if (!hasRelation && !targetDiscounts && spellshieldByTarget?.Values.Any(cost => cost.Tax > 0) != true)
+            return new(choices, [], true);
 
         // All selections here share the same state, player and source. When
         // no target changes the price except spellshield, quote once per tax.
-        var possibleTargets = quote is null ? [] : choicesByIndex.SelectMany(choices => choices).Distinct(StringComparer.Ordinal).ToArray();
-        Dictionary<int, bool>? paymentByWard = quote is null || CoreRuleEngine.HasTargetDependentPlayPayment(
-            state, playerId, behavior, possibleTargets) ? null : new();
-        var spellshieldByTarget = quote is null || behavior.IgnoresSpellshield
-            ? null : CoreRuleEngine.SpellshieldByTarget(state, playerId, possibleTargets);
+        Dictionary<int, bool>? paymentByWard = targetDiscounts ? null : new();
 
         int TaxForSelection(IReadOnlyList<string> targets)
         {
@@ -293,6 +264,13 @@ internal static partial class ActionPromptBuilder
             return result;
         }
 
+        if (independent || behavior.TargetsShareLocation)
+        {
+            if (quote is null) return new(choices, [], true);
+            return AffordableTargetChoices(state, playerId, behavior, choices, choicesByIndex, minTargetCount,
+                spellshieldByTarget, targetDiscounts, CanPay, firstOnly);
+        }
+
         var legalSelections = new List<IReadOnlyList<string>>();
         var hasGroupConstraint = CoreRuleEngine.HasTargetGroupConstraint(behavior);
         for (var targetCount = minTargetCount; targetCount <= maxTargetCount; targetCount++)
@@ -303,22 +281,32 @@ internal static partial class ActionPromptBuilder
                 if (IsLegalPlayCardTargetCombination(state, playerId, behavior, emptySelection) && CanPay(emptySelection))
                 {
                     legalSelections.Add(emptySelection);
-                    if (quote is null) break;
+                    if (firstOnly) break;
                 }
 
                 continue;
             }
 
-            if (choicesByIndex.Take(targetCount).Any(choices => choices.Length == 0))
+            if (choicesByIndex.Take(targetCount).Any(row => row.Length == 0))
             {
                 continue;
             }
 
             BuildTargetSelections(0, targetCount, []);
-            if (quote is null && legalSelections.Count > 0) break;
+            if (firstOnly && legalSelections.Count > 0) break;
         }
 
-        return legalSelections;
+        // CN 355.11.a: the picker only offers required targets that can be
+        // extended to a complete choice. It uses the ordered list for later steps.
+        if (!firstOnly && minTargetCount > 1 && legalSelections.Count > 0)
+        {
+            for (var i = 0; i < minTargetCount; i++)
+            {
+                var ids = legalSelections.Select(selection => selection[i]).ToHashSet(StringComparer.Ordinal);
+                choices[i] = choices[i].Where(choice => ids.Contains(choice.Id)).ToArray();
+            }
+        }
+        return new(choices, legalSelections, legalSelections.Count > 0);
 
         void BuildTargetSelections(int targetIndex, int targetCount, List<string> currentSelection)
         {
@@ -345,8 +333,8 @@ internal static partial class ActionPromptBuilder
                 if (!hasGroupConstraint || CoreRuleEngine.HasValidTargetGroup(state, behavior, currentSelection))
                     BuildTargetSelections(targetIndex + 1, targetCount, currentSelection);
                 currentSelection.RemoveAt(currentSelection.Count - 1);
-                // The reason only needs to know whether any target set exists.
-                if (quote is null && legalSelections.Count > 0) return;
+                // Availability and disabled reasons only need one witness.
+                if (firstOnly && legalSelections.Count > 0) return;
             }
         }
     }
@@ -378,9 +366,7 @@ internal static partial class ActionPromptBuilder
             return state.StackItems.Select(item => item.StackItemId);
         }
 
-        if (string.Equals(targetScope, CardTargetScopes.FriendlyHandCard, StringComparison.Ordinal)
-            || string.Equals(targetScope, CardTargetScopes.FriendlyHandCardThenBattlefieldUnit, StringComparison.Ordinal)
-                && targetIndex == 0)
+        if (string.Equals(targetScope, CardTargetScopes.FriendlyHandCard, StringComparison.Ordinal))
         {
             return state.PlayerZones.TryGetValue(playerId, out var zones) ? zones.Hand : [];
         }
@@ -463,6 +449,10 @@ internal static partial class ActionPromptBuilder
         int targetIndex)
     {
         return IsPromptEffectSpecificTargetAllowed(state, playerId, behavior, objectId)
+            // Repel needs the chosen unit as well. A counter with no such dependency
+            // can reject an ineligible stack item before any combination is built.
+            && (behavior.RequiresTargetStackItemTargetsFirstTarget
+                || CoreRuleEngine.IsStackItemTargetConditionAllowed(state, playerId, objectId, targetIndex, [], behavior))
             && CoreRuleEngine.IsArmamentTargetConditionAllowed(state, behavior, objectId, targetIndex)
             && TemporaryUnitEffectRules.ThreatAllowsTarget(state, playerId, objectId, behavior)
             && TargetProtectionRules.IsLegalPlayCardSpellOrSkillTarget(state, playerId, behavior, objectId)
@@ -711,7 +701,7 @@ internal static partial class ActionPromptBuilder
 
     private static IReadOnlyList<ActionPromptChoiceDto>? PlayCardTargetChoices(MatchState state, string playerId)
     {
-        var choices = PlayablePlayCardBehaviorSources(state, playerId)
+        var choices = PlayCardChoices(state, playerId)
             .SelectMany(entry => PlayCardTopLevelTargetChoicesForBehavior(state, playerId, entry.Behavior, entry.SourceObjectId))
             .GroupBy(choice => choice.Id, StringComparer.Ordinal)
             .Select(group => group.First())
@@ -725,28 +715,11 @@ internal static partial class ActionPromptBuilder
         CardBehaviorDefinition behavior,
         string? sourceObjectId = null)
     {
-        var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
-        var choicesByIndex = Enumerable.Range(0, maxTargetCount)
-            .Select(targetIndex => PromptTargetChoicesForIndex(state, playerId, behavior, targetIndex, sourceObjectId))
-            .ToArray();
-        var choiceIdsByIndex = choicesByIndex
-            .Select(choices => choices
-                .Select(choice => choice.Id)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray())
-            .ToArray();
-        if (!PlayCardHasServerTargetSelectionConstraint(state, playerId, behavior, choiceIdsByIndex))
-        {
-            return choicesByIndex.SelectMany(choices => choices);
-        }
-
-        var legalTargetIds = PlayCardLegalTargetSelections(state, playerId, behavior, sourceObjectId)
-            .SelectMany(selection => selection)
-            .ToHashSet(StringComparer.Ordinal);
-        return choicesByIndex
-            .SelectMany(choices => choices)
-            .Where(choice => legalTargetIds.Contains(choice.Id));
+        var targets = PlayCardTargets(state, playerId, behavior, sourceObjectId);
+        var choices = targets.Choices.SelectMany(row => row);
+        if (targets.Selections.Count == 0) return choices;
+        var legalIds = targets.Selections.SelectMany(selection => selection).ToHashSet(StringComparer.Ordinal);
+        return choices.Where(choice => legalIds.Contains(choice.Id));
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto>? DestinationsFor(
@@ -919,7 +892,7 @@ internal static partial class ActionPromptBuilder
 
     private static IReadOnlyList<ActionPromptChoiceDto>? PlayCardOptionalCostChoices(MatchState state, string playerId)
     {
-        var choices = PlayablePlayCardBehaviorSources(state, playerId)
+        var choices = PlayCardChoices(state, playerId)
             .SelectMany(entry => PlayCardOptionalCostChoicesForBehavior(
                 state,
                 playerId,
@@ -1244,7 +1217,7 @@ internal static partial class ActionPromptBuilder
             }
             var powerCost = trigger.PowerCost.GetValueOrDefault();
 
-            var paymentPlayerId = ResolveBattlefieldPaymentControllerId(state, battlefieldObjectId, battlefieldState);
+            var paymentPlayerId = battlefieldState.ControllerId;
             if (string.IsNullOrWhiteSpace(paymentPlayerId)
                 || state.UntilEndOfTurnEffects.Contains(
                     BattlefieldTaskMarkers.ScoreGainedThisTurn(battlefieldObjectId, paymentPlayerId),
@@ -1401,9 +1374,8 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<ActionPromptChoiceDto> battlefieldChoices)
     {
         return DeclareBattleHeldScoreBattlefieldChoices(state, battlefieldChoices)
-            .Select(choice => state.CardObjects.TryGetValue(choice.Id, out var battlefieldState)
-                ? ResolveBattlefieldPaymentControllerId(state, choice.Id, battlefieldState)
-                : string.Empty)
+            .Select(choice => state.CardObjects[choice.Id].ControllerId)
+            .OfType<string>()
             .Where(playerId => !string.IsNullOrWhiteSpace(playerId))
             .Select(playerId => state.RunePools.TryGetValue(playerId, out var runePool) ? runePool.TotalPower : 0)
             .DefaultIfEmpty(0)
@@ -1429,26 +1401,6 @@ internal static partial class ActionPromptBuilder
                 });
     }
 
-    private static string ResolveBattlefieldPaymentControllerId(
-        MatchState state,
-        string battlefieldObjectId,
-        CardObjectState battlefieldState)
-    {
-        if (!string.IsNullOrWhiteSpace(battlefieldState.ControllerId))
-        {
-            return battlefieldState.ControllerId;
-        }
-
-        if (!string.IsNullOrWhiteSpace(battlefieldState.OwnerId))
-        {
-            return battlefieldState.OwnerId;
-        }
-
-        return state.PlayerZones
-            .FirstOrDefault(entry => entry.Value.Battlefields.Contains(battlefieldObjectId, StringComparer.Ordinal))
-            .Key ?? string.Empty;
-    }
-
     private static bool IsObjectLocatedAtBattlefield(
         MatchState state,
         string objectId,
@@ -1461,30 +1413,7 @@ internal static partial class ActionPromptBuilder
 
     private static IEnumerable<CardBehaviorDefinition> PlayablePlayCardBehaviors(MatchState state, string playerId)
     {
-        return PlayablePlayCardBehaviorSources(state, playerId).Select(entry => entry.Behavior);
-    }
-
-    private static IEnumerable<(string SourceObjectId, CardBehaviorDefinition Behavior)> PlayablePlayCardBehaviorSources(
-        MatchState state,
-        string playerId)
-    {
-        var cache = BuildCacheFor(state)?.PlayablePlayCardSources;
-        if (cache is not null && cache.TryGetValue(playerId, out var cached))
-            return cached;
-        if (!state.PlayerZones.ContainsKey(playerId))
-            return [];
-
-        var sources = PlayCardChoices(state, playerId)
-            .Select(choice => choice.SourceObjectId)
-            .Distinct(StringComparer.Ordinal)
-            .SelectMany(objectId => PlayCardPromptBehaviorsForSource(state, playerId, objectId)
-                .Select(behavior => (SourceObjectId: objectId, Behavior: behavior)));
-        if (cache is null)
-            return sources;
-
-        var result = sources.ToArray();
-        cache.Add(playerId, result);
-        return result;
+        return PlayCardChoices(state, playerId).Select(entry => entry.Behavior);
     }
 
     private static IReadOnlyList<ActionPromptChoiceDto> PlayCardDiscardHandManaReductionOptionalCostChoices(

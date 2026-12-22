@@ -35,11 +35,11 @@ public sealed partial class GameHubJoinTests
         var id = created.Match.RoomId;
         await bob.JoinRoom(id, "bob");
         var room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
-        var original = room.SnapshotFor("alice").Draft!;
+        var original = journal.Entries[^1].AuthoritativeState.Draft!;
         var seed = journal.Entries[^1].AuthoritativeState.Seed;
         await CheckPreparing();
 
-        for (var pick = 1; pick <= 71; pick++)
+        for (var pick = 1; pick <= 103; pick++)
         {
             await PickFromHub(room, alice, bob, pick);
             if (pick != 35) continue;
@@ -60,9 +60,9 @@ public sealed partial class GameHubJoinTests
         ReplayBaseline? baseline = null;
         if (resume)
         {
-            // Copy the real 71st checkpoint through the resume endpoint, not the old command stream.
+            // Copy the real 103rd checkpoint through the resume endpoint, not the old command stream.
             var source = journal.Entries[^1].AuthoritativeState;
-            var before = room.SnapshotFor("alice").Draft;
+            var before = source.Seats.Keys.ToDictionary(player => player, player => room.SnapshotFor(player).Draft);
             await alice.OnDisconnectedAsync(null);
             await bob.OnDisconnectedAsync(null);
             var resumed = await ResumeDraft(fixture, source);
@@ -78,21 +78,20 @@ public sealed partial class GameHubJoinTests
             await alice.Reconnect(id, "alice", resumed.PlayerSession.ReconnectToken);
             await bob.JoinRoom(id, "bob");
             foreach (var player in new[] { "alice", "bob" })
-                Assert.Equal(MatchStateHasher.HashValue(before), MatchStateHasher.HashValue(room.SnapshotFor(player).Draft));
+                Assert.Equal(MatchStateHasher.HashValue(before[player]), MatchStateHasher.HashValue(room.SnapshotFor(player).Draft));
         }
 
         await CheckPreparing();
-        await PickFromHub(room, alice, bob, 72);
+        await PickFromHub(room, alice, bob, 104);
         var split = journal.Entries[^1].AuthoritativeState;
         Assert.Equal(seed, split.Seed);
-        Assert.Equal(72, split.CompletedDraft!.Picks.Distinct().Count());
-        Assert.Equal(original.FirstPickSeat, split.CompletedDraft.FirstPickSeat);
-        Assert.Equal(resume ? 1 : 72, journal.Entries.Count(e => e.RoomId == id && e.CommandType == CommandTypes.DraftPick));
+        Assert.Equal(104, split.CompletedDraft!.Picks.SelectMany(p => p).Distinct().Count());
+        Assert.Equal(resume ? 1 : 104, journal.Entries.Count(e => e.RoomId == id && e.CommandType == CommandTypes.DraftPick));
         foreach (var player in new[] { "alice", "bob" })
         {
             var view = room.SnapshotFor(player);
             Assert.Null(view.Draft);
-            Assert.Equal(36, view.SealedPool!.Pool.Sum(row => row.Count));
+            Assert.Equal(52, view.SealedPool!.Pool.Sum(row => row.Count));
         }
         await CheckPreparing();
 
@@ -191,7 +190,7 @@ public sealed partial class GameHubJoinTests
         Assert.NotEqual(id, next.RoomId);
         Assert.Equal(allow, next.SessionOptions!.EffectiveAllowSpectators);
         Assert.NotEqual(seed, next.Seed);
-        Assert.Empty(next.Draft!.Picks);
+        Assert.All(next.Draft!.Picks, picks => Assert.Empty(picks));
         Assert.False(original.Cards.SequenceEqual(next.Draft.Cards));
         Assert.Null(next.PlayerSealedPools);
         await ExpectSpectatorError(ErrorCodes.MatchNotStarted, () => viewer.JoinSpectator(next.RoomId, new()));
@@ -280,7 +279,7 @@ public sealed partial class GameHubJoinTests
 
     private static void CheckDraftPrivacy(string json, MatchState board, string? self)
     {
-        foreach (var key in new[] { "draft", "completedDraft", "copyId", "pickNumber", "sealedPool", "playerSealedPools",
+        foreach (var key in new[] { "draft", "completedDraft", "picked", "copyId", "pickNumber", "sealedPool", "playerSealedPools",
             "openingSetup", "mainDeck", "sideboard", "playerDecklists", "prompt", "promptId", "rawCommand", "seed", "reconnectToken" })
             Assert.DoesNotContain($"\"{key}\":", json);
         Assert.DoesNotContain("DRAFT_", json);
@@ -360,7 +359,7 @@ public sealed partial class TwoPlayerDraftSessionTests
         await run.Join("bob");
         var times = new List<double>();
         var bytes = new List<int>();
-        for (var i = 1; i <= 72; i++)
+        for (var i = 1; i <= 104; i++)
         {
             var (player, raw) = NextPick(run.Live);
             bytes.Add(JsonSerializer.SerializeToUtf8Bytes(run.Live.PromptFor(player), JsonSerializerOptions.Web).Length);
@@ -371,7 +370,7 @@ public sealed partial class TwoPlayerDraftSessionTests
         }
         MeasureCheckpoints(run);
         times.Sort();
-        output.WriteLine($"72 picks: active prompt JSON bytes mean={bytes.Average():F0} max={bytes.Max()} " +
-            $"in-memory submit ms p50={times[35]:F3} p95={times[68]:F3} max={times[^1]:F3}");
+        output.WriteLine($"104 picks: active prompt JSON bytes mean={bytes.Average():F0} max={bytes.Max()} " +
+            $"in-memory submit ms p50={times[51]:F3} p95={times[98]:F3} max={times[^1]:F3}");
     }
 }

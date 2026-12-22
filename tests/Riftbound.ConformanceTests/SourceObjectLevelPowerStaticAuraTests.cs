@@ -265,7 +265,7 @@ public sealed class SourceObjectLevelPowerStaticAuraTests
     {
         var state = BuildMaterializedMossStepperBattleState();
 
-        Assert.DoesNotContain(
+        Assert.Single(
             state.ContinuousEffects,
             effect => string.Equals(effect.EffectKind, StaticAuraKinds.SourceObjectPower, StringComparison.Ordinal)
                 && string.Equals(effect.SourceObjectId, MossStepperObjectId, StringComparison.Ordinal));
@@ -284,8 +284,8 @@ public sealed class SourceObjectLevelPowerStaticAuraTests
         var damageEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "DAMAGE_APPLIED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["sourceObjectId"] as string, MossStepperObjectId, StringComparison.Ordinal));
-        Assert.Equal(4, damageEvent.Payload["basePower"]);
-        Assert.False(damageEvent.Payload.ContainsKey("staticPowerBonus"));
+        Assert.Equal(3, damageEvent.Payload["basePower"]);
+        Assert.Equal(1, damageEvent.Payload["staticPowerBonus"]);
         Assert.Equal(4, damageEvent.Payload["combatPower"]);
         Assert.Equal(4, damageEvent.Payload["damage"]);
     }

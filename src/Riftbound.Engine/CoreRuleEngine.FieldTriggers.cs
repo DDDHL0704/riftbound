@@ -292,7 +292,7 @@ public sealed partial class CoreRuleEngine
                     : item.FieldContext.Kind == AttackGraveyardBanishKind ? "可选择自己废牌堆中的一名单位，或不选以放弃；双方响应后，实际放逐才使来源本回合获得强攻"
                     : item.FieldContext.Kind == "STANDBY_DEFEND" ? "选择此处一名敌方单位；确认目标和法盾费用后开放响应，结算时展示并按待命关键词造成伤害、回收"
                     : item.FieldContext.Kind is "COMBAT_MIGHT" or DisarmKind ? "选择此处一名敌方单位，本回合降低战力；确认目标和法盾费用后开放响应"
-                    : item.FieldContext.Kind == CombatMightDamageKind ? "选择此处一名敌方单位；确认目标和法盾费用后开放响应，结算时按来源当前战力造成伤害"
+                    : item.FieldContext.Kind == CombatMightDamageKind ? CombatDamageChoiceReason(item.FieldContext.CardNo)
                     : item.FieldContext.Kind == CombatKeywordDoubleKind ? "选择此处你控制的一名单位，使其本回合坚守数值翻倍；确认后双方可以响应。"
                     : item.FieldContext.Kind == EmpoweredBanishKind ? "选择一名符合战力上限的敌方战场单位放逐；确认目标和法盾费用后双方可以响应"
                     : item.FieldContext.Kind == EmpoweredAttackDestroyKind ? "选择此处一名战力低于来源的敌方单位；确认目标和法盾费用后双方可以响应。"

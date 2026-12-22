@@ -117,8 +117,8 @@ public sealed class DestructionGraveyardSourceOccupationTests
         Assert.Empty(skill.TargetObjectIds);
         var candidates = ResolutionResult.BuildPrompts(state)["P2"].Candidates!.Where(c => c.Action == CommandTypes.PlayCard).ToArray();
         Trace($"counter-options-{delayed}", new { state, candidates });
-        var descriptor = Assert.Single(candidates.SelectMany(c => c.Targets ?? []), choice => choice.Id == skill.StackItemId);
-        Assert.Contains("技能", descriptor.Label);
+        // None of the three can counter this skill, so the prompt must not offer it to them either.
+        Assert.DoesNotContain(candidates.SelectMany(c => c.Targets ?? []), choice => choice.Id == skill.StackItemId);
         foreach (var command in new[] {
             new PlayCardCommand("WINDWALL", "OGN·064/298", [skill.StackItemId]),
             new PlayCardCommand("REPULSE", "UNL-106/219", ["TARGET", skill.StackItemId]),

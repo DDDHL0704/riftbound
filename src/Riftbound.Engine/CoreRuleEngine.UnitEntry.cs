@@ -40,14 +40,6 @@ public sealed partial class CoreRuleEngine
             playerZones,
             cardObjects,
             stackItem.ControllerId);
-        var levelApplies = ControllerMeetsLevelExperienceThreshold(
-            behavior,
-            stackItem.ControllerId,
-            playerExperience);
-        if (levelApplies)
-        {
-            unitPower += behavior.LevelSourceUnitPowerBonus;
-        }
         unitPower += friendlyEquipmentPowerBonus;
 
         var hasteReadyOptionalCostPaid = IsHasteReadyOptionalCostPaidForPlayUnit(
@@ -134,7 +126,6 @@ public sealed partial class CoreRuleEngine
             Tags = existingState.Tags
                 .Concat([CardObjectTags.UnitCard])
                 .Concat(ParseDelimitedValues(behavior.SourceUnitTags))
-                .Concat(levelApplies ? ParseDelimitedValues(behavior.LevelSourceUnitTags) : [])
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(tag => tag, StringComparer.Ordinal)
                 .ToArray()

@@ -598,7 +598,6 @@ public static class StaticAuraKinds
     public const string FriendlyArmamentProvidedKeyword = "FRIENDLY_ARMAMENT_PROVIDED_KEYWORD";
     public const string SourceAttackingWithAnotherUnitPower = "SOURCE_ATTACKING_WITH_ANOTHER_UNIT_POWER";
     public const string SourceLoneBattlePower = "SOURCE_LONE_BATTLE_POWER";
-    public const string SourceAttackingReadyEnemyUnitPower = "SOURCE_ATTACKING_READY_ENEMY_UNIT_POWER";
 }
 
 public static class StaticAuraTargetScopes
@@ -644,7 +643,6 @@ public static class StaticAuraParticipantScopes
     public const string OtherFriendlyFilteredPublicUnits = "OTHER_FRIENDLY_FILTERED_PUBLIC_UNITS";
     public const string BattlefieldPublicUnits = "BATTLEFIELD_PUBLIC_UNITS";
     public const string AttackingBattlefieldPublicUnits = "ATTACKING_BATTLEFIELD_PUBLIC_UNITS";
-    public const string ReadyEnemyBattlefieldPublicUnits = "READY_ENEMY_BATTLEFIELD_PUBLIC_UNITS";
 }
 
 public static class StaticAuraTargetFilters
@@ -929,7 +927,6 @@ public sealed record StaticAuraSpec(
     string? GrantedKeyword = null,
     int? RequiredAttackingUnitCount = null,
     int? RequiredDefendingUnitCount = null,
-    int? RequiredReadyEnemyUnitCount = null,
     int? RequiredParticipantCount = null,
     int? RequiredPlayerExperience = null,
     string? PowerMultiplierZone = null,

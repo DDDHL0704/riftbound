@@ -1,0 +1,320 @@
+// Run from clients/web with node --test scripts/ruleChoice.test.mjs. Vite resolves the app's TypeScript imports.
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { runnerImport } from "vite";
+
+const load = async (file) => (await runnerImport(file, { configFile: false })).module;
+const { answersOnTable, askedOnTable, namedCards, needsLayout, plainDecline, rescuedUnits, ruleChoiceParts, ruleChoiceTitle } = await load("./src/game/ruleChoice.ts");
+const { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, quantityChoice, quantityWords } = await load("./src/game/quantity.ts");
+// The decision box's cards are drawn without a browser: loading them only asks for the page's address and script tag.
+Object.assign(globalThis, { document: { querySelector: () => null }, location: new URL("http://127.0.0.1/") });
+const { duplicateBadges } = await load("./src/ui/table/cardChoice.ts");
+const { RuleChoiceBody } = await load("./src/ui/table/RuleChoice.tsx");
+
+/* A small table: three of my units (two alike), my runes, two 中娅沙漏, the legend 腕豪, and a unit and a rune of the other player. */
+const object = (objectId, cardNo, type, controllerId = "甲") => ({ objectId, cardNo, controllerId, tags: [`CARD_TYPE:${type}`] });
+const [A, B, C] = ["甲-MAIN-OGN-210-298-01", "甲-MAIN-OGN-210-298-02", "甲-MAIN-OGN-136-298-03"];
+const THEIR_UNIT = "乙-MAIN-OGN-136-298-01";
+const LEGEND = "甲-LEGEND-OGN-269-298-01";
+const FIELD = "甲-BATTLEFIELD-UNL-206-219-01";
+const [GLASS, GLASS_2] = ["甲-MAIN-OGN-077-298-05", "甲-MAIN-OGN-077-298-06"];
+const [RED, BLUE] = ["甲-RUNE-UNL-R01-01", "甲-RUNE-UNL-R03-02"];
+const THEIR_RED = "乙-RUNE-UNL-R01-01";
+const objects = Object.fromEntries(
+  [
+    object(A, "OGN·210/298", "UNIT"),
+    object(B, "OGN·210/298", "UNIT"),
+    object(C, "OGN·136/298", "UNIT"),
+    object(THEIR_UNIT, "OGN·136/298", "UNIT", "乙"),
+    object(LEGEND, "OGN·269/298", "LEGEND"),
+    object(FIELD, "UNL-206/219", "BATTLEFIELD"),
+    object(GLASS, "OGN·077/298", "EQUIPMENT"),
+    object(GLASS_2, "OGN·077/298", "EQUIPMENT"),
+    object(RED, "UNL-R01", "RUNE"),
+    object(BLUE, "UNL-R03", "RUNE"),
+    object(THEIR_RED, "UNL-R01", "RUNE", "乙"),
+  ].map((o) => [o.objectId, o]),
+);
+
+/* The options as the server words them. The pool shows only in which of them it offers. */
+const sett = (unit, pay, text) => ({ id: `SETT:${unit}:${LEGEND}:${pay}`, label: `莽莽魄罗（${unit}）：${text}，休眠腕豪并消耗增益召回`, objectIds: [unit, LEGEND] });
+const settRune = (unit, rune) => sett(unit, `RUNE:${rune}`, `回收符文 ${rune} 支付`);
+const GRANT = "AB12".repeat(16);
+const weaponRune = (rune) => ({ id: `PAID_RECALL:${A}:${GRANT}:RUNE:${rune}`, label: `回收红色符文 ${rune} 支付，改为休眠召回（保留伤害）`, objectIds: [A] });
+const weaponPool = { id: `PAID_RECALL:${A}:${GRANT}`, label: "支付 1 点红色符能，改为休眠召回（保留伤害）", objectIds: [A] };
+const mirrorRune = (rune) => ({ id: `PAY:RUNE:${rune}`, label: `回收符文 ${rune}，支付 1 点符能：获得控制权`, objectIds: [rune] });
+const mirrorPool = { id: "PAY:TRAIT:red", label: "支付 1 点红色符能：获得控制权" };
+const recycle = (rune) => ({ id: `RECYCLE_RUNE:${rune}`, label: "回收符文获得 1 点符能，之后继续选择", objectIds: [rune] });
+const altar = { id: `ALTAR:${A}:${FIELD}`, label: `莽莽魄罗（${A}）：支付 3 点任意符能，鲜血祭坛休眠召回`, objectIds: [A, FIELD] };
+const glass = (unit, gear = GLASS) => ({ id: `GEAR:${unit}:${gear}`, label: `莽莽魄罗（${unit}）：由中娅沙漏（${gear}）替换，摧毁沙漏并休眠召回`, objectIds: [unit, gear] });
+const tap = (rune) => ({ id: `TAP_RUNE:${rune}`, label: "横置符文获得 1 法力，之后继续选择", objectIds: [rune] });
+const sacrificeOf = (ally) => ({ id: `SACRIFICE_RECALL:${A}:${ally}`, label: `摧毁友方单位 ${ally}，移除 ${A} 的伤害并休眠召回（此技能每回合限一次）`, objectIds: [...new Set([A, ally])] });
+const sacrifice = sacrificeOf(B);
+const banish = { id: `BANISH:${A}:0`, label: `莽莽魄罗（${A}）：应用 乙 的惩戒效果，改为放逐`, objectIds: [A] };
+const recall = { id: `RECALL:${A}`, label: `莽莽魄罗（${A}）：应用本回合效果，移除伤害并休眠召回`, objectIds: [A, A] };
+const GIVE_UP = { id: "DECLINE", label: "不使用可选替换；仍需执行适用的强制替换" };
+const LET_GO = { id: "DECLINE", label: "不支付：尝试无效化该法术" };
+/** An option that is the card itself, under its name; the catalog is not loaded here, so a card goes by its number. */
+const pick = (id) => ({ id, label: objects[id].cardNo, objectIds: [id] });
+const SKIP = { id: "SKIP", label: "不返手" };
+
+const DESTRUCTION = "DESTRUCTION_REPLACEMENT";
+const MIRROR = "OPTIONAL_SPELL_CONTROL_PAYMENT";
+
+/** The question laid out: each unit beside its buttons and its rune rows, then the rows and buttons for them all. */
+function shown(choices, kind = DESTRUCTION) {
+  const parts = ruleChoiceParts(plainDecline(choices, kind, objects), objects, kind);
+  // Laid out, so every option is offered as it is; the pool is never weighed against a cost.
+  assert.ok(needsLayout(parts));
+  const rows = (groups) => Object.fromEntries(groups.map((g) => [g.verb, g.options.map((o) => [o.object.objectId, o.choice.id])]));
+  const buttons = (list) => list.map((c) => [c.label, c.id]);
+  return { units: parts.rescues.map((r) => ({ unit: r.unit.objectId, buttons: buttons(r.answers), runes: rows(r.groups) })), runes: rows(parts.groups), buttons: buttons(parts.rest) };
+}
+/** A rune row: every rune answers with the option that recycles it. */
+const row = (option, ...runes) => runes.map((r) => [r, option(r).id]);
+const NOT_PAID = ["不支付", "DECLINE"];
+const GLASS_STAYS = "，OGN·077/298仍会生效";
+const BY_SETT = "休眠腕豪并消耗增益召回";
+
+test("腕豪, pool empty: a click on a rune pays with it", () => {
+  const settA = (rune) => settRune(A, rune);
+  assert.deepEqual(shown([settA(RED), settA(BLUE), GIVE_UP]), {
+    units: [{ unit: A, buttons: [], runes: { [`回收一枚符文，${BY_SETT}`]: row(settA, RED, BLUE) } }],
+    runes: {},
+    buttons: [NOT_PAID],
+  });
+});
+
+test("腕豪, power in the pool: it can pay instead of a rune", () => {
+  const [any, blue] = [sett(A, "ANY", "支付 1 通用符能"), sett(A, "TRAIT:blue", "支付 1 蓝色符能")];
+  const [{ buttons, runes }] = shown([any, blue, settRune(A, RED), GIVE_UP]).units;
+  assert.deepEqual(buttons, [[`支付 1 点通用符能，${BY_SETT}`, any.id], [`支付 1 点蓝色符能，${BY_SETT}`, blue.id]]);
+  assert.deepEqual(Object.keys(runes), [`回收一枚符文，${BY_SETT}`]);
+});
+
+test("来路不明的武器, pool empty: a red rune pays, and the line says when it is the other player's", () => {
+  const line = "回收一枚红色符文，来路不明的武器将其召回，保留伤害";
+  assert.deepEqual(shown([weaponRune(RED), GIVE_UP]), { units: [{ unit: A, buttons: [], runes: { [line]: row(weaponRune, RED) } }], runes: {}, buttons: [NOT_PAID] });
+  assert.deepEqual(shown([weaponRune(THEIR_RED), GIVE_UP]).units[0].runes, { [`对手${line}`]: row(weaponRune, THEIR_RED) });
+});
+
+test("来路不明的武器, red power in the pool: it can pay instead", () => {
+  const [{ buttons }] = shown([weaponPool, weaponRune(RED), GIVE_UP]).units;
+  assert.deepEqual(buttons, [["支付 1 点红色符能，来路不明的武器将其召回，保留伤害", weaponPool.id]]);
+});
+
+test("the weapon's controller is asked beside the unit; with the rune already chosen the pool may be empty", () => {
+  const ask = [{ id: "PAY", label: "支付 1 点红色符能，改为休眠召回", objectIds: [A] }, { id: "DECLINE", label: "不支付召回费用" }];
+  assert.deepEqual(shown(ask), { units: [{ unit: A, buttons: [["支付 1 点红色符能，改为休眠召回", "PAY"]], runes: {} }], runes: {}, buttons: [NOT_PAID] });
+  const reason = "是否支付来路不明的武器授予的召回费用？";
+  assert.equal(ruleChoiceTitle(DESTRUCTION, reason, objects, ask).note, reason);
+});
+
+test("灵魂折镜: a rune pays even when only one is left, and so does power in the pool", () => {
+  const line = "回收一枚符文：获得控制权";
+  const letGo = [LET_GO.label, "DECLINE"];
+  assert.deepEqual(shown([LET_GO, mirrorRune(BLUE)], MIRROR), { units: [], runes: { [line]: row(mirrorRune, BLUE) }, buttons: [letGo] });
+  assert.deepEqual(shown([LET_GO, mirrorPool, mirrorRune(RED), mirrorRune(BLUE)], MIRROR), {
+    units: [],
+    runes: { [line]: row(mirrorRune, RED, BLUE) },
+    buttons: [letGo, [mirrorPool.label, mirrorPool.id]],
+  });
+});
+
+test("units dying together each stand beside what saves them", () => {
+  const choices = [glass(A), settRune(A, RED), glass(B), settRune(B, RED), GIVE_UP];
+  assert.deepEqual(rescuedUnits(choices, DESTRUCTION), [A, B]);
+  const saved = (unit) => ({ unit, buttons: [["摧毁OGN·077/298，让OGN·210/298休眠召回", glass(unit).id]], runes: { [`回收一枚符文，${BY_SETT}`]: [[RED, settRune(unit, RED).id]] } });
+  assert.deepEqual(shown(choices), { units: [saved(A), saved(B)], runes: {}, buttons: [[`都不支付${GLASS_STAYS}`, "DECLINE"]] });
+  // Alike cards are numbered in this order; a rune is never one of them.
+  assert.deepEqual([...new Set(namedCards([...choices, recycle(BLUE)], objects))], [A, GLASS, LEGEND, B]);
+});
+
+/** The cards a question offers, and the buttons beside them. */
+function picks(choices, kind) {
+  const parts = ruleChoiceParts(plainDecline(choices, kind, objects), objects, kind);
+  assert.ok(needsLayout(parts));
+  assert.deepEqual([parts.rescues, parts.groups], [[], []]);
+  return { cards: parts.cards.map((o) => [o.object.objectId, o.choice.id]), buttons: parts.rest.map((c) => c.label) };
+}
+const anywhere = () => true;
+
+test("国王诏令 and 飓风席卷: every unit is a card, alike or not, and the table answers", () => {
+  const edict = [pick(A), pick(B), pick(C)];
+  assert.deepEqual(picks(edict, "KINGS_EDICT_CHOOSE_UNIT"), { cards: [[A, A], [B, B], [C, C]], buttons: [] });
+  const sweep = [pick(A), pick(C), pick(THEIR_UNIT), SKIP];
+  assert.deepEqual(picks(sweep, "HURRICANE_SWEEP_RETURN_UNIT"), { cards: [[A, A], [C, C], [THEIR_UNIT, THEIR_UNIT]], buttons: ["不返手"] });
+  // The way out is only in the box, which waits at the edge all the same, unless a card is out of reach.
+  assert.ok(askedOnTable(edict, "KINGS_EDICT_CHOOSE_UNIT", anywhere));
+  assert.ok(askedOnTable(sweep, "HURRICANE_SWEEP_RETURN_UNIT", anywhere));
+  assert.equal(askedOnTable(sweep, "HURRICANE_SWEEP_RETURN_UNIT", (id) => id !== C), false);
+  const title = (kind, reason) => ruleChoiceTitle(kind, reason, objects, []);
+  assert.deepEqual(title("KINGS_EDICT_CHOOSE_UNIT", "选择一名不受施法者控制、尚未被选中的单位。"), { title: "选择要摧毁的单位", note: undefined, stack: true });
+  assert.deepEqual(title("HURRICANE_SWEEP_RETURN_UNIT", "可以选择一名单位返回其拥有者手牌。"), { title: "选择返回手牌的单位", note: undefined, stack: true });
+});
+
+test("other questions that pick a card show the cards too; options that say more keep their words", () => {
+  const move = (id) => ({ id: `MOVE:${id}`, label: `${objects[id].cardNo}（${id}）`, objectIds: [id] });
+  assert.deepEqual(picks([move(A), move(B), move(C)], "MOVEMENT_SELECTION").cards.map(([, id]) => id), [move(A), move(B), move(C)].map((c) => c.id));
+  const copy = (id) => ({ id: `COPY:${id}`, label: `复制 ${objects[id].cardNo}`, objectIds: [id] });
+  assert.deepEqual(picks([copy(A), copy(C)], "ATTACHMENT_COPY_SELECTION").cards, [[A, copy(A).id], [C, copy(C).id]]);
+  const remove = (id) => ({ id: `REMOVE:${id}`, label: `移除 ${objects[id].cardNo}（3 战力）`, objectIds: [id] });
+  assert.deepEqual(ruleChoiceParts([remove(A), remove(C), { id: "CONFIRM", label: "确认剩余 2 个目标", objectIds: [A, C] }], objects, "TARGET_GROUP").cards, []);
+});
+
+test("a champion named with its subtitle is still that card, so a hand to discard from is all cards", () => {
+  const hand = (id, i, subtitle = "") => ({ id: `HAND:${i}`, label: objects[id].cardNo + subtitle, objectIds: [id] });
+  const discard = [hand(A, 0, " - 斥候"), hand(C, 1)];
+  assert.deepEqual(picks(discard, "PRIVATE_HAND_DISCARD"), { cards: [[A, "HAND:0"], [C, "HAND:1"]], buttons: [] });
+  const move = { id: `MOVE:${A}`, label: `${objects[A].cardNo} - 斥候（${A}）`, objectIds: [A] };
+  assert.deepEqual(picks([move], "MOVEMENT_SELECTION").cards, [[A, move.id]]);
+});
+
+test("putting a removed target back says so, also when nothing else is left to do", () => {
+  const restore = (id) => ({ id: `RESTORE:${id}`, label: `恢复 ${objects[id].cardNo}`, objectIds: [id] });
+  const parts = (...ids) => ruleChoiceParts(ids.map(restore), objects, "TARGET_GROUP");
+  assert.deepEqual([parts(A, C).cards, parts(A, C).rest.map((c) => c.label)], [[], ["恢复 OGN·210/298", "恢复 OGN·136/298"]]);
+  // Two that look alike are told apart as cards, under the same words.
+  const [alike] = parts(A, B).groups;
+  assert.deepEqual([alike.verb, alike.options.map((o) => o.object.objectId)], ["恢复 OGN·210/298", [A, B]]);
+});
+
+test("a standby area over its capacity shows the faces of the cards, numbered as on the table", () => {
+  const slots = [A, B, C].map((id) => ({ ...objects[id], isFaceDown: true, damage: 0 }));
+  const table = Object.fromEntries(slots.map((o) => [o.objectId, o]));
+  const choices = slots.map((o, i) => ({ id: `STANDBY:${i}`, label: o.cardNo, objectIds: [o.objectId] }));
+  const badges = duplicateBadges(namedCards(choices, table), table);
+  assert.deepEqual([...badges], [[A, 1], [B, 2]]);
+  const parts = ruleChoiceParts(choices, table, "STANDBY_CAPACITY_REDUCTION");
+  const box = renderToStaticMarkup(createElement(RuleChoiceBody, { parts, paymentId: "P", paymentWindow: "RULE_REPLACEMENT", objects: table, onHover() {}, badges }));
+  const cards = box.split('data-link-id="').slice(1).map((card) => [card.slice(0, card.indexOf('"')), /aria-label="([^"]*)"/.exec(card)[1], /card__badge">(\d+)/.exec(card)?.[1]]);
+  assert.deepEqual(cards, [[A, "OGN·210/298", "1"], [B, "OGN·210/298", "2"], [C, "OGN·136/298", undefined]]);
+  // Plain faces: neither the back nor the darkened face with the 待命 ribbon they have on the table.
+  assert.equal(/card--(back|peek)/.test(box), false);
+});
+
+test("one 中娅沙漏 for several units asks which of them it saves", () => {
+  const choices = [glass(A), glass(B)];
+  assert.deepEqual(picks(choices, DESTRUCTION), { cards: [[A, glass(A).id], [B, glass(B).id]], buttons: [] });
+  assert.deepEqual(ruleChoiceTitle(DESTRUCTION, "当前可用 0 法力、0 符能。选择先执行的摧毁替换及对象；可选支付可先发动资源技能。", objects, choices), { title: "选择要救的单位", source: GLASS });
+  assert.ok(askedOnTable(choices, DESTRUCTION, anywhere));
+});
+
+test("several 中娅沙漏: each unit stands beside all of them", () => {
+  const line = "摧毁一个OGN·077/298，让OGN·210/298休眠召回";
+  const saved = (unit) => ({ unit, buttons: [], runes: { [line]: [[GLASS, glass(unit).id], [GLASS_2, glass(unit, GLASS_2).id]] } });
+  const one = [glass(A), glass(A, GLASS_2)];
+  assert.deepEqual(shown(one), { units: [saved(A)], runes: {}, buttons: [] });
+  assert.ok(askedOnTable(one, DESTRUCTION, anywhere));
+  const two = [...one, glass(B), glass(B, GLASS_2)];
+  assert.deepEqual(shown(two), { units: [saved(A), saved(B)], runes: {}, buttons: [] });
+  assert.equal(askedOnTable(two, DESTRUCTION, anywhere), false);
+});
+
+test("莫德凯撒: the friendly units to destroy instead are cards, and destroying itself is only a button", () => {
+  const choices = [sacrificeOf(A), sacrificeOf(B), sacrificeOf(C), GIVE_UP];
+  const row = { unit: A, buttons: [["摧毁OGN·210/298自己", sacrificeOf(A).id]], runes: { "摧毁一名友方单位，让OGN·210/298休眠召回": [[B, sacrificeOf(B).id], [C, sacrificeOf(C).id]] } };
+  assert.deepEqual(shown(choices), { units: [row], runes: {}, buttons: [["不使用", "DECLINE"]] });
+  assert.ok(askedOnTable(choices, DESTRUCTION, anywhere));
+  // With no other unit there is nothing to click on the table.
+  assert.equal(askedOnTable([sacrificeOf(A), GIVE_UP], DESTRUCTION, anywhere), false);
+});
+
+test("莫德凯撒 himself never answers on the table, however few other units there are", () => {
+  const clicks = (...choices) => Object.fromEntries([...answersOnTable([...choices, GIVE_UP])].filter(([id]) => objects[id]));
+  assert.deepEqual(clicks(sacrificeOf(A), sacrificeOf(B), sacrificeOf(C)), { [B]: sacrificeOf(B).id, [C]: sacrificeOf(C).id });
+  assert.deepEqual(clicks(sacrificeOf(A), sacrificeOf(B)), { [B]: sacrificeOf(B).id });
+  assert.deepEqual(clicks(sacrificeOf(A)), {});
+  // Nor for the 中娅沙漏 that could save him instead.
+  assert.deepEqual(clicks(glass(A), sacrificeOf(A), sacrificeOf(B)), { [GLASS]: glass(A).id, [B]: sacrificeOf(B).id });
+});
+
+test("鲜血祭坛: its runes only fill the pool, and their line says that it takes three", () => {
+  const runes = [recycle(RED), recycle(BLUE), GIVE_UP];
+  const line = "回收符文，每枚 +1 符能，攒够 3 点可支付鲜血祭坛";
+  assert.deepEqual(shown(runes), { units: [], runes: { [line]: row(recycle, RED, BLUE) }, buttons: [NOT_PAID] });
+  const paying = shown([altar, ...runes]);
+  assert.deepEqual(paying.units, [{ unit: A, buttons: [["支付 3 点任意符能，鲜血祭坛休眠召回", altar.id]], runes: {} }]);
+  assert.deepEqual(Object.keys(shown([settRune(A, RED), ...runes]).runes), [line]);
+});
+
+test("giving up says what it gives up and what applies all the same", () => {
+  const words = (...choices) => plainDecline([...choices, GIVE_UP], DESTRUCTION, objects).at(-1).label;
+  const [payA, payB] = [settRune(A, RED), settRune(B, RED)];
+  assert.equal(words(payA, weaponRune(RED)), "不支付");
+  assert.equal(words(sacrifice), "不使用");
+  // One click refuses every unit's payment, and what costs no power along with it.
+  assert.equal(words(payA, payB), "都不支付");
+  assert.equal(words(payA, sacrifice), "都不使用");
+  // Nobody is asked about these, so refusing the rest does not keep the 中娅沙漏.
+  assert.equal(words(payA, glass(A)), `不支付${GLASS_STAYS}`);
+  assert.equal(words(payA, glass(A), glass(B)), `不支付${GLASS_STAYS}`);
+  assert.equal(words(sacrifice, glass(A)), `不使用${GLASS_STAYS}`);
+  assert.equal(words(payA, banish), "不支付，放逐仍会生效");
+  assert.equal(words(payA, recall), "不支付，召回仍会生效");
+});
+
+test("other questions keep their own words for giving up", () => {
+  const haste = [{ id: "PAY:ANY", label: "支付急速：1 法力和 1 点通用符能" }, { id: "DECLINE", label: "不支付急速" }];
+  assert.deepEqual(plainDecline(haste, "TOKEN_HASTE_PAYMENT", objects), haste);
+  assert.equal(needsLayout(ruleChoiceParts(haste, objects, "TOKEN_HASTE_PAYMENT")), false);
+});
+
+test("a card on the table answers only when a single option names it", () => {
+  // 弹幕时间: one rune can be tapped or recycled, the other is tapped already.
+  const runes = answersOnTable([{ id: "SPEND_POWER:0", label: "支付 0 点任意特性符能，造成等量伤害" }, tap(RED), recycle(RED), recycle(BLUE)]);
+  assert.deepEqual([runes.has(RED), runes.get(BLUE)], [false, recycle(BLUE).id]);
+  // One 中娅沙漏 for two units: each unit answers for itself, the 中娅沙漏 for neither.
+  const units = answersOnTable([glass(A), glass(B)]);
+  assert.deepEqual([units.get(A), units.get(B), units.has(GLASS)], [glass(A).id, glass(B).id, false]);
+});
+
+/* Paying by colour: the lower and the upper half of what one number can still be. */
+const half = (bucket, min, max, lo, hi) => ({ id: `QUANTITY:SPELL:1:EFFECT:INSTRUCTION_POWER_ALLOCATION%3A${encodeURIComponent(bucket)}:${min}:${max}:${lo}:${hi}`, label: `${lo}–${hi}`, objectIds: ["SPELL"] });
+const back = { id: "CANCEL_INSTRUCTION_POWER_ALLOCATION", label: "返回支付菜单，不扣除资源" };
+const asked = (...choices) => quantityChoice({ candidates: [{ action: "PAY_COST", enabled: true, metadata: { paymentWindow: "RULE_REPLACEMENT", paymentId: "P" }, selectionSteps: [{ choices }] }] });
+
+test("a number is asked once, and only the rounds that narrow it answer themselves", () => {
+  const pick = (q, value, promptId) => {
+    assert.ok(answerRound(q, promptId));
+    aimQuantity(q, value);
+  };
+  const total = asked(half("TOTAL", 0, 3, 0, 1), half("TOTAL", 0, 3, 2, 3), back);
+  pick(total, 2, "1");
+  // The half sent comes back as the next round's range: it follows the pick, and the box still shows 0–3.
+  const narrower = asked(half("TOTAL", 2, 3, 2, 2), half("TOTAL", 2, 3, 3, 3), back);
+  const followed = followedQuantity(narrower);
+  assert.deepEqual([followed.value, followed.from, followed.to], [2, 0, 3]);
+  assert.ok(answerRound(narrower, "2"));
+  assert.equal(followedQuantity(narrower), null);
+  // Two of the first colour out of a total of 2; after a rewind the total is 3, and that colour takes 1 or 2.
+  pick(asked(half("red", 0, 2, 0, 1), half("red", 0, 2, 2, 2), back), 2, "3");
+  assert.equal(followedQuantity(asked(half("red", 1, 2, 1, 1), half("red", 1, 2, 2, 2), back)), null);
+  // A refused answer leaves nothing to follow, and the round can be answered again.
+  pick(total, 2, "4");
+  forgetQuantity();
+  assert.equal(followedQuantity(narrower), null);
+  assert.ok(answerRound(total, "4"));
+});
+
+test("paying by colour asks for plain numbers, and every step can go back", () => {
+  const BARRAGE = "INSTRUCTION_POWER_PAYMENT";
+  const total = asked(half("TOTAL", 0, 3, 0, 1), half("TOTAL", 0, 3, 2, 3), back);
+  assert.deepEqual([total.min, total.max, total.back], [0, 3, back.id]);
+  assert.equal(halfFor(total, 2).id, half("TOTAL", 0, 3, 2, 3).id);
+  // Spread damage has nothing to go back to, and an option of any other kind is no number.
+  assert.equal(asked(half("TOTAL", 0, 1, 0, 0), half("TOTAL", 0, 1, 1, 1)).back, undefined);
+  assert.equal(asked({ id: "CONFIRM_INSTRUCTION_POWER_ALLOCATION", label: "确认分配并支付" }, back), null);
+
+  assert.deepEqual(quantityWords("选择此次支付的符能总量；确认分配前不扣除资源。"), { title: "按颜色分配，共支付几点" });
+  assert.deepEqual(quantityWords("此次共支付 3 点符能：选择其中使用的红色符能数量；确认分配前不扣除资源。"), { title: "其中几点用红色符能", note: "共支付 3 点" });
+  assert.deepEqual(quantityWords("此次固定支付 2 点符能：选择其中使用的通用符能数量；确认前不扣除资源。"), { title: "其中几点用通用符能", note: "共支付 2 点" });
+  assert.deepEqual(quantityWords("为 冷面摆渡人 分配伤害；剩余 5 点，每名目标至少 1 点。"), { title: "为 冷面摆渡人 分配伤害", note: "剩余 5 点，每名目标至少 1 点。" });
+
+  const words = (reason) => ruleChoiceTitle(BARRAGE, reason, objects, []);
+  assert.deepEqual(words("结算此指令：支付任意数量的符能，随后造成等量伤害；可支付 0 或先获得资源。"), { title: "支付几点符能", note: "付几点，就造成几点伤害", stack: true });
+  assert.deepEqual(words("确认支付 3 点符能：通用符能 1、红色符能 2。"), { title: "确认支付 3 点符能", note: "通用符能 1、红色符能 2", stack: true });
+  assert.deepEqual(plainDecline([back], BARRAGE, objects), [{ ...back, label: "返回" }]);
+});

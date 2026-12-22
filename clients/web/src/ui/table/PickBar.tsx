@@ -12,11 +12,10 @@ import {
   legendReady,
   legendRuneChoices,
   neededPower,
-  neededPowerColor,
   offeredCosts,
   payingRecycles,
+  paymentLine,
   pickDetail,
-  providedPower,
   targetTaken,
   type BoonCostGroup,
   type Pick,
@@ -24,6 +23,8 @@ import {
 
 type PickBarProps = {
   pick: Pick;
+  /** The card being played or used; one an effect hands over may have no object on the table. */
+  cardNo?: string;
   step?: ActionStep;
   choices: Choice[];
   otherActions: ObjectAction[];
@@ -200,14 +201,12 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
   );
 }
 
-export function PickBar({ pick, step, choices, otherActions, onOtherAction, extraPower, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onLegend, onLegendRune, onConfirm, onBack, onCancel }: PickBarProps) {
+export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherAction, extraPower, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onLegend, onLegendRune, onConfirm, onBack, onCancel }: PickBarProps) {
   const src = objects[pick.action.sourceObjectId];
-  const info = cardInfo(src?.cardNo);
+  const info = cardInfo(cardNo);
   const moving = pick.action.cmdType === "MOVE_UNIT";
-  const needPower = neededPower(pick);
-  const havePower = providedPower(pick, pick.sel.optionalCosts);
-  const powerColor = neededPowerColor(pick);
-  const recycles = needPower > 0 ? payingRecycles(pick) : [];
+  const payment = paymentLine(pick);
+  const recycles = neededPower(pick) > 0 || pick.ownRunes ? payingRecycles(pick) : [];
   const [tip, dismissTip] = useFirstTip("recycle", !step && recycles.length > 0);
   // While it fades out after the prompt changed, its choices belong to a prompt that is gone.
   const leaving = !useIsPresent();
@@ -242,10 +241,10 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
       exit={{ opacity: 0, y: -10 }}
       transition={{ duration: 0.16 }}
     >
-      {info?.image && <img className="pickbar__thumb" src={info.image} alt="" data-card-no={src?.cardNo} data-object-id={src?.objectId} />}
+      {info?.image && <img className="pickbar__thumb" src={info.image} alt="" data-card-no={cardNo} data-object-id={src?.objectId} />}
       <div className="pickbar__body">
         <p className="pickbar__title">
-          <strong>{info?.name ?? cardName(src?.cardNo)}</strong>
+          <strong>{info?.name ?? cardName(cardNo)}</strong>
           <span>{pick.action.label}</span>
           {pickDetail(pick) && <em className="pickbar__detail">{pickDetail(pick)}</em>}
         </p>
@@ -296,15 +295,7 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
         ) : (
           <>
             {pick.action.legends.length > 0 && <LegendPayment pick={pick} objects={objects} badges={badges} onLegend={onLegend} onLegendRune={onLegendRune} />}
-            {needPower > 0 ? (
-              <p className={`pickbar__hint${havePower < needPower ? " pickbar__hint--warn" : ""}`}>
-                {recycles.length === 0
-                  ? `还差 ${needPower} 点${powerColor}符能，没有可回收的${powerColor}符文`
-                  : pick.powerNeed != null && havePower < needPower
-                    ? `还差 ${needPower - havePower} 点${powerColor}符能，勾选要回收的符文`
-                    : `需回收符文支付 ${needPower} ${powerColor}符能 · 已选 ${havePower}`}
-              </p>
-            ) : null}
+            {payment && <p className={`pickbar__hint${payment.short ? " pickbar__hint--warn" : ""}`}>{payment.text}</p>}
             {tip && <Coach text="这张牌还要符能：勾选下面的符文把它回收，每枚得 1 点它颜色的符能。" onClose={dismissTip} />}
             {pick.action.variablePower && (
               <VariablePower prefix={pick.action.variablePower} chosen={pick.sel.optionalCosts} onChange={onSetCosts} />
@@ -338,8 +329,8 @@ export function PickBar({ pick, step, choices, otherActions, onOtherAction, extr
               </button>
             )
           : (
-            <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={havePower < needPower || !legendReady(pick)}>
-              确认{pick.action.label}
+            <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={payment?.short || !legendReady(pick)}>
+              确认{pick.action.label.split(" · ")[0]}
             </button>
           )}
       </div>

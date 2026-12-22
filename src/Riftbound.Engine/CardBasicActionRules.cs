@@ -181,6 +181,7 @@ public static class CardBasicActionRules
                 || behavior.DamagesSecondTargetByFirstTargetPower
                 || behavior.ReadiesFirstTargetAndDamagesSecondByFirstPower
                 || behavior.DamageAmountFromFirstTargetManaCost
+                || behavior.DamageAmountFromDiscardedCardManaCost
                 || behavior.DamageAmountFromOptionalPowerCost);
     }
 

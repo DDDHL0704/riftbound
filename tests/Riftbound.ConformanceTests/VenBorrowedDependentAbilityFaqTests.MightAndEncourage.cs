@@ -71,7 +71,7 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
     [InlineData(3, false)]
     [InlineData(0, true)]
     [InlineData(3, true)]
-    public async Task BorrowedSourceMightDamageUsesSharedBonusesAndRealPreventionEvenAtZeroMight(int might, bool prevent)
+    public async Task BorrowedSourceMightDamageUsesBonusesAndPreventionOnlyForPositiveMight(int might, bool prevent)
     {
         var initial = CurrentControllerDamageBonusTests.Annie(BorrowedMightDamagePosition("OGN·068/298"), "P1");
         initial = AttackDamageDistributionTests.Spell(initial, "PREVENT", "OGN·145/298", "P1");
@@ -86,10 +86,17 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
             await game.Top();
         }
         await game.Top();
+        if (might == 0)
+        {
+            Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "DAMAGE_APPLIED");
+            Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
+            await game.Replay();
+            return;
+        }
         var damage = game.Events().Last(e => e.Event.Kind == "DAMAGE_APPLIED").Event;
         Assert.Equal(prevent ? 0 : might + 2, damage.Payload["damage"]);
         Assert.Equal(prevent ? might + 2 : 0, damage.Payload.GetValueOrDefault("preventedDamage") ?? 0);
-        if (prevent || might == 0) Assert.Equal(prevent ? 0 : 2, game.State.CardObjects["ENEMY"].Damage);
+        if (prevent) Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
         else Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
         await game.Replay();
     }

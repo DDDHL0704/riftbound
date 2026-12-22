@@ -14,7 +14,9 @@ export function ActionMenu({
   onPick: (a: ObjectAction) => void;
   onClose: () => void;
 }) {
-  // A card at the edge of the window would push half its centred menu off screen: slide it back in.
+  // A card at the edge of the window would push half its centred menu off screen: slide it back in. It is measured for
+  // the actions it shows, never for having moved: with the animations off a style set just now still reads as before, so
+  // a menu that measured until it fitted never came to an end, and took the page down with it.
   const ref = useRef<HTMLDivElement>(null);
   const [nudge, setNudge] = useState(0);
   useLayoutEffect(() => {
@@ -22,15 +24,15 @@ export function ActionMenu({
     if (!r) return;
     const left = r.left - nudge;
     const right = r.right - nudge;
-    const next = left < 8 ? 8 - left : right > window.innerWidth - 8 ? window.innerWidth - 8 - right : 0;
-    if (Math.abs(next - nudge) > 1) setNudge(next);
-  });
+    setNudge(left < 8 ? 8 - left : Math.min(0, window.innerWidth - 8 - right));
+  }, [actions]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <motion.div
       ref={ref}
       className="menu"
       role="menu"
-      style={nudge ? { marginLeft: nudge } : undefined}
+      // On both sides, as the last card of a flat hand hangs its menu from the right.
+      style={nudge ? { marginLeft: nudge, marginRight: -nudge } : undefined}
       onClick={(e) => e.stopPropagation()}
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}

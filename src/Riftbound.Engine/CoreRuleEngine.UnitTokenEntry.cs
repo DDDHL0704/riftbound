@@ -35,7 +35,7 @@ public sealed partial class CoreRuleEngine
                 && (instructionAllowsLocationChoice ?? UnitTokenInstructionAllowsLocationChoice(item.CardNo, factory.TokenFamilyName)))
                 entryField = ChooseUnitTokenBattlefield(state, item.ControllerId, factory.TokenFamilyName,
                     zones, cards, locations, pools, state.UntilEndOfTurnEffects, token);
-            token = ApplyUnitTokenEntryStaticAbility(zones, cards, item.ControllerId, id, token,
+            token = ApplyUnitTokenEntryStaticAbility(state.PlayerExperience, zones, cards, item.ControllerId, id, token,
                 out var ready, out var staticSourceId, out var staticSource, out var staticAbility, entryField, countsAsPlay: !create);
             cards[id] = token;
             var destination = entryField is null ? "BASE" : "BATTLEFIELD";

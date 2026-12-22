@@ -58,7 +58,7 @@ public sealed partial class CoreRuleEngine
         if (origin.PlayedUnit is not null) return false;
         if (spec.Effect == TemporaryEquipmentUnitEffect)
             return origin.ReferencedMight is null && origin.Occurrence == $"instruction:{origin.ParentStackHash}:{origin.ExecutionIndex}";
-        return spec.Effect == "GAIN_EXPERIENCE"
+        return spec.Effect is "GAIN_EXPERIENCE" or "DRAW"
             ? origin.ReferencedMight is null && origin.Occurrence.StartsWith("death-", StringComparison.Ordinal)
             : spec.Effect == UnitEventSelfGraveSpellPlayEffect && spec.ReflexiveTargetMaximumMight is { } maximum
                 && origin.ReferencedMight is >= 0 && origin.ReferencedMight <= maximum
@@ -102,7 +102,7 @@ public sealed partial class CoreRuleEngine
         var damage = RuleChoices.Value!.AppliedDamages.LastOrDefault(d => d.Target.ObjectId == death.Unit.ObjectId
             && d.Target.Generation == death.Unit.Generation);
         if (damage?.ReflexiveSource is not { } source
-            || UnitEventSpec(source.CardNo) is not { Timing: SpellInstructionReflexiveTiming, Effect: "GAIN_EXPERIENCE" }) return;
+            || UnitEventSpec(source.CardNo) is not { Timing: SpellInstructionReflexiveTiming, Effect: "GAIN_EXPERIENCE" or "DRAW" }) return;
         var context = SpellInstructionContext(source, death.Id);
         var trigger = UnitEventTrigger(new(source.Source.ObjectId, source.Controller, context), state.Tick,
             RuleChoices.Value.UnitEventOrdinal++, "UNIT_DESTROYED");

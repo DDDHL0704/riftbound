@@ -1,7 +1,9 @@
 import { buildCommand, enabledCandidate, initialSelection, isRecycle, isTap, objectActions, powerFrom, type ObjectAction, type Selection } from "../game/actions";
 import { cardInfo } from "../game/cards";
 import { fillByIndex, suggestCombat, suggestEffect } from "../game/decisions";
+import { onlyGains, wayOut } from "../game/ruleChoice";
 import type { Choice, GameObject, Prompt, Snapshot } from "../game/types";
+import { placeFiltered, targetOptions } from "../ui/table/pick";
 
 /*
  * The practice opponent's choices. It only ever answers the prompt the server sent it, with
@@ -86,34 +88,42 @@ function moveValue(ctx: Ctx, destination: string, might: number) {
   return 0;
 }
 
-function sourceText(ctx: Ctx, action: ObjectAction) {
-  return cardInfo(ctx.objects[action.sourceObjectId]?.cardNo)?.effect ?? "";
+/** The card an action is made with. One an effect plays from outside the table has no object; its requirement names it. */
+function sourceCard(ctx: Ctx, action: ObjectAction) {
+  return cardInfo(ctx.objects[action.sourceObjectId]?.cardNo ?? action.requirement?.cardNo);
 }
 
-/** Fills every required step; optional ones are left empty. Returns null when a required step has no choice. */
+/**
+ * Fills every required step; optional ones are left empty where the play may stop there. Each step chooses among what
+ * goes with the targets already taken, as on the table: chosen on their own they make a pair the server refuses
+ * (取放自如 takes a unit and a 武装 of that unit's controller), and the card is wasted. Returns null when a step that
+ * must be filled has no choice.
+ */
 function select(ctx: Ctx, action: ObjectAction): Selection | null {
   const sel: Selection = initialSelection(action);
-  const text = sourceText(ctx, action);
+  const text = sourceCard(ctx, action)?.effect ?? "";
   const might = ctx.objects[action.sourceObjectId]?.effectivePower ?? 0;
   for (const step of action.steps) {
-    if (!step.required) continue;
+    const listed = targetOptions({ action, sel }, step);
+    if (!step.required && (!listed || listed.canSkip)) continue;
+    const choices = placeFiltered({ action, sel }, step, listed?.choices ?? step.choices);
     if (step.role === "destination") {
       const ranked = action.cmdType === "MOVE_UNIT"
-        ? [...step.choices].sort((a, b) => moveValue(ctx, b.id, might) - moveValue(ctx, a.id, might))
-        : [...step.choices].sort((a, b) => Number(b.id.startsWith("BASE:")) - Number(a.id.startsWith("BASE:")));
+        ? [...choices].sort((a, b) => moveValue(ctx, b.id, might) - moveValue(ctx, a.id, might))
+        : [...choices].sort((a, b) => Number(b.id.startsWith("BASE:")) - Number(a.id.startsWith("BASE:")));
       if (!ranked[0]) return null;
       sel.destination = ranked[0].id;
     } else if (step.role === "move") {
-      const c = step.choices[0];
+      const c = choices[0];
       if (!c) return null;
       (sel.movements ??= []).push(c.id);
     } else if (step.role === "cost") {
-      const c = step.choices.find((x) => !sel.optionalCosts.includes(x.id));
+      const c = choices.find((x) => !sel.optionalCosts.includes(x.id));
       if (!c) return null;
       sel.optionalCosts.push(c.id);
     } else {
       const taken = step.mode ? sel.modeTargets?.[step.mode] ?? [] : sel.targets;
-      const c = preferChoice(ctx, step.choices, text, taken);
+      const c = preferChoice(ctx, choices, text, taken);
       if (!c) return null;
       if (step.mode) (sel.modeTargets ??= {})[step.mode] = [...taken, c.id];
       else sel.targets.push(c.id);
@@ -125,7 +135,7 @@ function select(ctx: Ctx, action: ObjectAction): Selection | null {
 /** Ranks one board action; 0 or less means "don't". */
 function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
   const o = ctx.objects[action.sourceObjectId];
-  const info = cardInfo(o?.cardNo);
+  const info = sourceCard(ctx, action);
   if (ctx.level === "easy") return action.cmdType === "HIDE_CARD" ? 0.2 : Math.random() + 0.5;
   switch (action.cmdType) {
     case "PLAY_CARD": {
@@ -156,24 +166,23 @@ function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
   }
 }
 
-function boardOptions(ctx: Ctx): Option[] {
-  const out: { value: number; option: Option }[] = [];
+type Ranked = { value: number; option: Option };
+
+/** The given actions with their choices filled in, best first; those that cannot be made are left out. */
+function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean): Ranked[] {
+  const out: Ranked[] = [];
   for (const list of objectActions(ctx.prompt).values()) {
     for (const action of list) {
-      // Refusing an effect's play is the player's call; the computer always makes the play.
-      if (action.cmdType === "TAP_RUNE" || action.cmdType === "RECYCLE_RUNE" || action.cmdType === "REFUSE_PLAY_PAYMENT") continue;
+      if (!wanted(action.cmdType)) continue;
       const sel = select(ctx, action);
       if (!sel) continue;
       // Power the preset recycles cannot cover makes the play unaffordable for an unattended opponent.
       if (action.powerShortfall > 0 && powerFrom(action.requirement, sel.optionalCosts) < action.powerShortfall) continue;
-      const value = actionValue(ctx, action, sel);
-      if (value <= 0) continue;
-      const cmd = buildCommand(action, sel);
       out.push({
-        value,
+        value: actionValue(ctx, action, sel),
         option: {
           key: `${action.key}|${sel.targets.join(",")}|${sel.destination ?? ""}`,
-          cmd,
+          cmd: buildCommand(action, sel),
           play:
             action.cmdType === "PLAY_CARD"
               ? {
@@ -193,7 +202,39 @@ function boardOptions(ctx: Ctx): Option[] {
       });
     }
   }
-  return out.sort((a, b) => b.value - a.value).map((x) => x.option);
+  return out.sort((a, b) => b.value - a.value);
+}
+
+const worth = (x: Ranked) => x.value > 0;
+const options = (list: Ranked[]) => list.map((x) => x.option);
+
+function boardOptions(ctx: Ctx): Option[] {
+  return options(ranked(ctx, (cmd) => cmd !== "TAP_RUNE" && cmd !== "RECYCLE_RUNE" && cmd !== "REFUSE_PLAY_PAYMENT").filter(worth));
+}
+
+/**
+ * A card an effect makes this player play (光明未来), on whoever's turn. The prompt's own choice is then to do without it;
+ * the server offers that, or takes a refusal to pay, only while the play is optional or costs something. So: a play that
+ * is worth it, then not playing, and last a play that does no good but has to be made.
+ */
+function effectOptions(ctx: Ctx, without: Option[]): Option[] {
+  const plays = ranked(ctx, (cmd) => cmd === "PLAY_CARD");
+  const refusals = ranked(ctx, (cmd) => cmd === "REFUSE_PLAY_PAYMENT");
+  return [...options(plays.filter(worth)), ...without, ...options(refusals), ...options(plays.filter((x) => !worth(x)))];
+}
+
+/** Asked which unit: its own weakest is destroyed, the other player's strongest goes back to hand or none does. */
+function preferUnit(ctx: Ctx, choices: Choice[]): Choice | undefined {
+  const power = (c: Choice) => ctx.objects[c.id]?.effectivePower ?? 0;
+  switch (ctx.snapshot.timing.pendingPayment?.choiceKind) {
+    case "KINGS_EDICT_CHOOSE_UNIT":
+    case "EACH_PLAYER_DESTROY_OWN_UNIT":
+      return [...choices].sort((a, b) => power(a) - power(b))[0];
+    case "HURRICANE_SWEEP_RETURN_UNIT":
+      return choices.filter((c) => controllerOf(ctx.objects[c.id]) !== ctx.me).sort((a, b) => power(b) - power(a))[0];
+    default:
+      return choices[0];
+  }
 }
 
 function payOptions(ctx: Ctx): Option[] {
@@ -206,18 +247,19 @@ function payOptions(ctx: Ctx): Option[] {
   const resources: Choice[] = steps.length ? steps.slice(1).flatMap((s) => s.choices) : md.paymentResourceChoices ?? [];
   const taps = [...resources, ...((md.paymentResourceChoices ?? []) as Choice[])].map((c) => c.id).filter((id, i, all) => isTap(id) && all.indexOf(id) === i);
   const recycles = resources.map((c) => c.id).filter((id, i, all) => isRecycle(id) && all.indexOf(id) === i);
-  const cost = md.cost as { mana?: number; power?: number } | undefined;
+  // A rule choice's options can each be paid as they stand, and the server takes exactly one of them.
+  const cost = md.paymentWindow === "RULE_REPLACEMENT" ? undefined : (md.cost as { mana?: number; power?: number } | undefined);
   const missingMana = Math.max(0, (cost?.mana ?? 0) - (pool?.mana ?? 0));
   const missingPower = Math.max(0, (cost?.power ?? 0) - (pool?.power ?? 0));
   const canPay = taps.length >= missingMana && recycles.length >= missingPower;
   const base = { cmdType: "PAY_COST", paymentId: md.paymentId, paymentWindow: md.paymentWindow };
   const pay = (ids: string[]) => ({ ...base, paymentChoiceIds: [...taps.slice(0, missingMana), ...ids, ...recycles.slice(0, missingPower)] });
   const first = steps[0]?.choices ?? [];
-  const decline = first.find((c) => /DECLINE/.test(c.id));
+  const decline = first.find((c) => wayOut(c.id));
   // A rule choice may offer runes to tap or recycle before it can be paid (MODE_INSTRUCTION_PAYMENT); those only gain
   // resources and ask again, so they are not an answer. With power of another colour floating, taking them would
   // recycle rune after rune.
-  const accept = first.find((c) => !/DECLINE/.test(c.id) && !isTap(c.id) && !isRecycle(c.id));
+  const accept = preferUnit(ctx, first.filter((c) => !wayOut(c.id) && !onlyGains(c.id)));
   const out: Option[] = [];
   if (canPay && (accept || !steps.length)) out.push({ key: "pay", cmd: steps.length ? pay([accept!.id]) : pay(spend.map((c) => c.id)), pause: 500 });
   if (decline) out.push({ key: "decline", cmd: { ...base, paymentChoiceIds: [decline.id] }, pause: 500 });
@@ -298,11 +340,12 @@ function promptOptions(ctx: Ctx): Option[] {
 /** Everything worth trying for this prompt, best first, ending with passing or ending the turn. */
 export function decide(prompt: Prompt, snapshot: Snapshot, me: string, level: Level): Option[] {
   const ctx: Ctx = { prompt, snapshot, me, level, objects: allObjects(snapshot) };
-  const out = promptOptions(ctx);
+  const effectWaits = snapshot.timing.pendingEffectPlay?.playerId === me;
+  const out = effectWaits ? effectOptions(ctx, promptOptions(ctx)) : promptOptions(ctx);
   // Board actions only on our own main phase; in reaction windows the opponent simply passes.
   const type = prompt.view?.type ?? "";
   const myTurn = (snapshot.timing.turnPlayerId || snapshot.activePlayerId) === me;
-  if (type === "MAIN_ACTION" && myTurn) out.push(...boardOptions(ctx));
+  if (!effectWaits && type === "MAIN_ACTION" && myTurn) out.push(...boardOptions(ctx));
   for (const action of TEMPO) if (enabledCandidate(prompt, action)) out.push({ key: action, cmd: { cmdType: action }, pause: action === "END_TURN" ? 900 : 450 });
   return out;
 }

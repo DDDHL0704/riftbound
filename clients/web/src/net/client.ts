@@ -2,8 +2,10 @@ import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
 import { privacyArrived, type Privacy } from "./privacy";
+import { EMPTY_ROOM, enterRoom, isCurrent, sameRoom } from "./views";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
+import { movePracticeSetup } from "../game/practiceRooms";
 import { playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
 import { revealedCards } from "../game/reveal";
 import { isUndoRewind, restoredText } from "../game/rewind";
@@ -87,9 +89,9 @@ export type LobbyChatLine = { messageId: string; playerId: string; text: string;
 export type InviteOptions = { openingRule: string; bestOf: 1 | 3 };
 /**
  * A rematch (#1242): the finished room it was asked from and what the new private table repeats. Sealed deals new
- * packs: one set (six each) or the mix in order.
+ * packs: one set (six each) or the mix in order; a draft, new packs of the same four sets.
  */
-export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null; twoPlayerDraft?: boolean };
+export type RematchTerms = { roomId: string; format: "constructed" | "sealed"; setCode?: string | null; packs?: SealedPackChoice[] | null; twoPlayerDraft?: boolean; draftSets?: string[] | null };
 /** An invitation to this player. `deadline` is this browser's clock: the server lets it lapse 30 s after sending. */
 export type IncomingInvite = { inviteId: string; from: string; options: InviteOptions; deadline: number; rematch?: RematchTerms };
 /** The invitation this tab sent and is waiting on; `rematch` is the finished room a rematch was asked from. */
@@ -161,8 +163,7 @@ const WATCH_ENDED: Record<string, string> = {
   revoked: "已不能观看这局，观战结束。",
   slowClient: "网络太慢跟不上，观战已停止，可以重新进入。",
 };
-const sameRoom = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
-const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {}, tournamentMatch: null };
+const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {}, tournamentMatch: null, watching: null };
 
 // The tournament each account last joined on this device, by account and server, so the lobby can find the room
 // it has to enter after a reload: the server sends TournamentMatchReady only once (GetTournament has it again).
@@ -335,6 +336,26 @@ const ERROR_TEXT: Record<string, string> = {
   DRAFT_POOL_UNPLAYABLE: "这桌牌无法让双方都组出合法主牌，请重新建房。",
 };
 
+/** The calls that ask for a seat in a room. */
+type SeatMethod = "JoinRoom" | "JoinRoomWithOptions" | "JoinTournamentMatch" | "Reconnect";
+
+/** A seat not given: the server's code and reason, or `dropped` when the connection went before it could say. */
+type SeatRefusal = { code: string; text: string; dropped: boolean };
+
+/**
+ * Why a page that was in a room is back in the lobby: its room, or its way back in, went while it was away. The lobby
+ * reads the unfinished games as it opens.
+ */
+const ROOM_LOST: Record<string, string> = {
+  // The seat is still there: another page of this account took it over, or the answer with the new token got lost.
+  INVALID_RECONNECT_TOKEN: "没能自动接回这局，可以在大厅的未完成对局里回去。",
+  PLAYER_NOT_IN_ROOM: "你已经不在这个房间里了。",
+  // An admin ended the match, or the other player went on with it in a new room (续开 deletes the old one, ADR 0008).
+  MATCH_NOT_FOUND: "这局已经不在了。对方要是续开了，会出现在未完成的对局里。",
+  // A match saved by another build cannot be replayed; the lobby lists it with 续开 (ADR 0008).
+  RECOVERY_INCONSISTENT: "这局是旧版本的存档，接不上了，可以在大厅续开。",
+};
+
 const STALE_TEXT = "行动窗口已更新：局面刚刚变化，请按最新提示重新操作。";
 
 /**
@@ -347,6 +368,9 @@ export function rateLimitWait(error: unknown): number | null {
 }
 
 const tooFast = (seconds: number) => `操作太频繁，请 ${seconds} 秒后再试。`;
+
+/** A call failed without the server: the connection is gone, or going while SignalR still calls it connected. */
+const cutOff = (failure: unknown) => failure !== undefined && !String(failure).includes("on the server");
 
 export function readableError(code: string | undefined, message: string | undefined) {
   if (message && /[\u4e00-\u9fff]/.test(message)) return message;
@@ -438,7 +462,9 @@ export class GameClient {
     const events = m.payload || [];
     const facts = logFacts(events);
     const at = m.eventPosition ? { game: m.eventPosition.gameNumber, step: m.eventPosition.step } : {};
-    return events.map((e, i) => {
+    return events.flatMap((e, i) => {
+      // A draft's 104 confirmations name no card and would push the game out of the log.
+      if (e.kind === "DRAFT_PICKED") return [];
       const cards = revealedCards(e);
       return { tick: m.serverTick, kind: e.kind, text: this.eventText(e), tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i], ...at };
     });
@@ -502,6 +528,14 @@ export class GameClient {
     this.set({ toast: { id: ++seq, text, tone } });
   }
 
+  /**
+   * What came back for something sent from `roomId`, said only while the page is still there: a room that is gone has
+   * just given its reason (ROOM_LOST), and the answer that follows would cover it.
+   */
+  private toastIn(roomId: string, text: string, tone?: "error" | "info") {
+    if (this.state.roomId === roomId) this.toast(text, tone);
+  }
+
   dismissToast() {
     this.set({ toast: null });
   }
@@ -521,6 +555,11 @@ export class GameClient {
     // A key saved before names were lower-cased sits under the typed case, and the server holds the name to it.
     const key = keyFor(this.ns, typed.toLowerCase()) || keyFor(this.ns, typed) || randomKey();
     return this.open(server, typed, key, "Authenticate");
+  }
+
+  /** Whether this device has the key of a name, without which `connect` cannot sit in that player's seat again. */
+  holdsKey(handle: string) {
+    return Boolean(keyFor(this.ns, handle));
   }
 
   /**
@@ -565,7 +604,7 @@ export class GameClient {
     const connection = this.connection;
     this.connection = null;
     this.key = "";
-    this.set({ phase: "offline", roomId: "", session: null, snapshot: null, prompt: null, log: [], plays: null, chat: [], connectionNote: note, ...NO_LOBBY });
+    this.set({ phase: "offline", roomId: "", session: null, ...EMPTY_ROOM, connectionNote: note, ...NO_LOBBY });
     await connection?.stop().catch(() => undefined);
   }
 
@@ -580,6 +619,7 @@ export class GameClient {
     const normalized = handle.trim().toLowerCase();
     this.key = key;
     this.method = method;
+    this.watchPassword = undefined;
     this.set({ phase: "connecting", server, handle: normalized, connectionNote: "", ...NO_LOBBY });
 
     await this.connection?.stop().catch(() => undefined);
@@ -592,10 +632,14 @@ export class GameClient {
 
     connection.on("Joined", (m: ServerMessage<PlayerSession>) => {
       const session = m.payload;
+      // It counts whatever was put down to the ask before: the refusal of another action can come in between.
+      const seat = this.askedFor(m.roomId) ?? this.asked.find((s) => !s.given && sameRoom(s.roomId, m.roomId));
+      if (seat) seat.given = true;
+      // The player left while it was on its way, and the server has the leaving right behind it.
+      if (seat?.withdrawn) return;
       // Taking a seat (an accepted invitation) ends a watch.
-      if (this.state.watching) this.stopWatching(false);
-      if (this.state.phase === "matchmaking") markQuickRoom(m.roomId);
-      this.set({ session, roomId: m.roomId, phase: "room", queue: null, queued: false });
+      if (this.state.watching) this.endWatch(false);
+      this.set({ ...enterRoom(m.roomId, this.state), session, phase: "room", queue: null, queued: false });
       save(this.ns, { server, handle: this.state.handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
     });
     connection.on("SpectatorFrame", (m: WatchMessage<ReplayFrame>) => this.takeWatch(m));
@@ -614,18 +658,19 @@ export class GameClient {
       this.set({ spectators: m });
     });
     connection.on("Snapshot", (m: ServerMessage<Snapshot>) => {
-      if (m.playerId !== this.state.handle) return;
-      const current = this.state.snapshot;
-      if (current && m.payload.tick < current.tick) return;
+      const { handle, roomId, snapshot } = this.state;
+      if (m.playerId !== handle || !isCurrent(m.roomId, m.payload.tick, { roomId, snapshot })) return;
       const own = m.payload.openingSetup?.ownDeck;
       if (own && m.roomId) saveRegisteredDeck(m.roomId, this.state.handle, own, m.payload.series?.gameNumber);
       this.set({ snapshot: m.payload, plays: settlePlays(this.state.plays, m.payload) });
     });
     connection.on("Prompt", (m: ServerMessage<Prompt>) => {
-      if (m.playerId !== this.state.handle) return;
+      if (m.playerId !== this.state.handle || !isCurrent(m.roomId, m.payload.snapshotTick, this.state)) return;
       this.set({ prompt: m.payload });
     });
     connection.on("Events", (m: ServerMessage<GameEvent[]>) => {
+      // The room just left may still send some. One opened from here has its number by now: Joined comes first.
+      if (m.playerId !== this.state.handle || !sameRoom(m.roomId, this.state.roomId)) return;
       const events = m.payload || [];
       this.set({
         eventBatches: [...this.state.eventBatches, { seq: ++seq, events }].slice(-20),
@@ -644,28 +689,30 @@ export class GameClient {
       this.pingListeners.forEach((fn) => fn({ id: p.pingId, playerId: p.playerId, targetId: p.targetId }));
     });
     connection.on("Error", (m: ServerMessage<{ code: string; message: string }>) => {
-      // A locked room's refusal goes back to the join that asked, whose password box says it.
-      if (m.payload?.code?.startsWith("ROOM_PASSWORD_")) {
-        this.passwordRefusal = m.payload.code as PasswordRefusal;
+      const code = m.payload?.code || "ERROR";
+      const text = readableError(m.payload?.code, m.payload?.message);
+      // About a seat being asked for, it goes to whoever asked (askSeat).
+      const seat = this.askedFor(m.roomId);
+      if (seat) {
+        Object.assign(seat, { code, text });
         return;
       }
-      const text = readableError(m.payload?.code, m.payload?.message);
-      this.pushLog([{ tick: m.serverTick, kind: m.payload?.code || "ERROR", text, tone: "error" }]);
-      // The lobby has no log to read, so a refused room request has to say so here.
-      if (this.state.phase !== "room") this.toast(text);
-      if (m.payload?.code === "INVALID_RECONNECT_TOKEN" || m.payload?.code === "PLAYER_NOT_IN_ROOM") {
-        this.leaveRoom();
-      } else if (m.payload?.code === "RECOVERY_INCONSISTENT" && this.state.phase === "room") {
-        // A match saved by another build cannot be replayed; the lobby lists it with 续开 (ADR 0008).
-        this.leaveRoom();
-        this.toast("这局是旧版本的存档，接不上了，可以在大厅续开。", "info");
-      }
+      this.pushLog([{ tick: m.serverTick, kind: code, text, tone: "error" }]);
+      const inRoom = this.state.phase === "room";
+      // The lobby has no log to read, so a refused room request has to say so here. One still on its way from the room
+      // just left would only cover the reason for leaving it.
+      if (!inRoom && !(m.roomId && sameRoom(m.roomId, this.left))) this.toast(text);
+      // Only a refusal about this very room ends it; a tournament's carries no room number.
+      const lost = inRoom && sameRoom(m.roomId, this.state.roomId) ? ROOM_LOST[code] : undefined;
+      if (!lost) return;
+      this.leaveRoom();
+      this.toast(lost, "info");
     });
     connection.on("Rating", (change: RatingChange) => this.set({ rating: change }));
     connection.on("Matchmaking", (m: ServerMessage<{ state: string; roomId?: string; message?: string }>) => {
       const status = m.payload;
       if (status.state === "MATCHED" && status.roomId) {
-        void this.joinRoom(status.roomId);
+        void this.joinMatched(status.roomId);
       } else if (status.state === "QUEUED") {
         if (this.state.phase === "matchmaking") this.set({ queued: true });
       } else if (status.state === "REJECTED") {
@@ -737,7 +784,7 @@ export class GameClient {
       }
       void checkForUpdate();
       // A registered account is signed in to again, not registered twice.
-      if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method))) return;
+      if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method, true))) return;
       void this.checkAdmin();
       // Presence and chat sent while the connection was down are gone; read both again.
       void this.refreshLobby();
@@ -747,10 +794,7 @@ export class GameClient {
       const watched = this.state.watching;
       if (watched && !watched.ended) void this.rewatch(watched);
       const resume = loadSaved(this.ns);
-      if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) {
-        await connection.invoke("Reconnect", resume.roomId, this.state.handle, resume.reconnectToken);
-        await this.fillHistory();
-      }
+      if (this.state.phase === "room" && resume?.roomId && resume.reconnectToken) await this.takeSeatBack(resume.roomId, resume.reconnectToken);
     });
     // Only the live connection reports a drop; a connection replaced or refused (name taken) keeps its own note.
     connection.onclose(() => {
@@ -781,11 +825,11 @@ export class GameClient {
 
     if (saved && saved.handle.toLowerCase() === normalized && saved.roomId && saved.reconnectToken) {
       this.set({ phase: "room", roomId: saved.roomId });
-      await connection.invoke("Reconnect", saved.roomId, normalized, saved.reconnectToken);
-      void this.fillHistory();
+      await this.takeSeatBack(saved.roomId, saved.reconnectToken);
     } else {
       save(this.ns, { server, handle: normalized, key: this.key });
-      this.set({ phase: "lobby" });
+      // Turned down as it signed in again after a drop, the page still holds its room: another account's by now.
+      this.set({ phase: "lobby", roomId: "", session: null, ...EMPTY_ROOM });
     }
     return true;
   }
@@ -796,7 +840,7 @@ export class GameClient {
     return this.connect(saved.server, saved.handle);
   }
 
-  private async authenticate(method: SignInMethod) {
+  private async authenticate(method: SignInMethod, reconnecting = false) {
     let status: string;
     try {
       const result = await this.connection!.invoke<{ authenticated: boolean; status: string; banReason?: string | null; retryAfterSeconds?: number | null }>(
@@ -809,7 +853,9 @@ export class GameClient {
       if (status === "Banned") status = `Banned:${result.banReason ?? ""}`;
       if (status === "RATE_LIMITED") status = `RATE_LIMITED:${result.retryAfterSeconds ?? 60}`;
     } catch (error) {
-      status = error instanceof Error ? error.message : "";
+      // Dropped once more: SignalR reconnects again, and that signs in.
+      if (reconnecting && cutOff(error)) return false;
+      status = cutOff(error) ? "CutOff" : error instanceof Error ? error.message : "";
     }
     // Too many sign-in failures or registrations from here, or too many calls on this connection (#1101).
     const wait = rateLimitWait(status);
@@ -831,6 +877,7 @@ export class GameClient {
       UnknownHandle: "没有这个账号，先注册一个吧。",
       WrongKey: "密码不对。",
       InvalidHandle: "请填写玩家名。",
+      CutOff: "登录时连接断了，请再试一次。",
     };
     const banned = status.startsWith("Banned:") ? `这个账号已被封禁${status.slice(7) ? `：${status.slice(7)}` : "。"}` : null;
     this.set({ phase: "offline", connectionNote: banned ?? why[status] ?? `登录没有成功（${status || "未知原因"}）` });
@@ -843,6 +890,7 @@ export class GameClient {
    * or the server refused; the server's Error message says why and shows as a toast.
    */
   async previewRoom(roomId: string) {
+    if (sameRoom(roomId, this.left)) this.left = "";
     try {
       return (await this.connection?.invoke<RoomRow | null>("PreviewRoom", roomId)) ?? null;
     } catch (error) {
@@ -852,32 +900,102 @@ export class GameClient {
     }
   }
 
+  /** The seats being asked for: whether the server has given one, or else what it said against it. */
+  private asked: { roomId: string; method: SeatMethod; given: boolean; withdrawn: boolean; code: string; text: string }[] = [];
+
+  /**
+   * The ask that an answer about this room belongs to: the server answers one after another, and says once for each
+   * whether there is a seat. A tournament's refusal carries no room number.
+   */
+  private askedFor(roomId: string) {
+    return this.asked.find((s) => !s.given && !s.code && (roomId ? sameRoom(s.roomId, roomId) : s.method === "JoinTournamentMatch"));
+  }
+
+  /** The last seat asked for: done once its answer is in. */
+  private seatAsked: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Asks for a seat in a room; null once this page has it, or when the player left meanwhile. The server gives one with
+   * `Joined` before the call ends, so a call that ends without it gave none: the page has not moved, and whoever asked
+   * says why and what comes of it.
+   */
+  private askSeat(roomId: string, method: SeatMethod, ...args: unknown[]): Promise<SeatRefusal | null> {
+    const asked = this.callForSeat(roomId, method, args);
+    this.seatAsked = asked;
+    return asked;
+  }
+
+  private async callForSeat(roomId: string, method: SeatMethod, args: unknown[]): Promise<SeatRefusal | null> {
+    // Nobody who is watching gets a seat, so the watch ends on the server first, one still being asked for too. Its
+    // board stays on this page until the seat is given; without one the watch goes on.
+    await this.watchAsked;
+    const watched = this.state.watching;
+    this.leaveWatch();
+    const seat = { roomId, method, given: false, withdrawn: false, code: "", text: "" };
+    this.asked.push(seat);
+    let failure: unknown;
+    await this.connection?.invoke(method, ...args).catch((error) => (failure = error));
+    this.asked = this.asked.filter((s) => s !== seat);
+    if (seat.given || seat.withdrawn) return null;
+    const dropped = cutOff(failure);
+    if (watched && !watched.ended && !dropped && this.state.watching?.roomId === watched.roomId) void this.rewatch(watched);
+    const wait = rateLimitWait(failure);
+    return { code: seat.code, text: seat.text || (wait !== null ? tooFast(wait) : "没能进入房间，请稍后再试。"), dropped };
+  }
+
   /**
    * Takes a seat in a room, or back the one this player has. A locked room (#1262) needs its password, which goes in
-   * this call only and is kept nowhere; a refusal of it is returned (the server sends it before the call ends), so the
-   * lobby can ask again.
+   * this call only and is kept nowhere; a refusal of it is returned, so the lobby can ask again. Any other reason shows
+   * as a toast.
    */
   async joinRoom(roomId: string, password?: string): Promise<PasswordRefusal | null> {
-    // A watcher sits down only after leaving the watch; the server takes the two calls in order.
-    if (this.state.watching) this.stopWatching(false);
-    this.set({ snapshot: null, prompt: null, log: [], plays: null, roomId });
-    this.passwordRefusal = null;
-    await (password === undefined
-      ? this.connection!.invoke("JoinRoom", roomId, this.state.handle, null)
-      : this.connection!.invoke("JoinRoomWithOptions", roomId, this.state.handle, { password }));
-    const refused = this.passwordRefusal;
-    this.passwordRefusal = null;
-    if (refused && this.state.roomId === roomId && this.state.phase !== "room") this.set({ roomId: "" });
-    return refused;
+    const { handle } = this.state;
+    const refusal = await (password === undefined
+      ? this.askSeat(roomId, "JoinRoom", roomId, handle, null)
+      : this.askSeat(roomId, "JoinRoomWithOptions", roomId, handle, { password }));
+    if (refusal?.code.startsWith("ROOM_PASSWORD_")) return refusal.code as PasswordRefusal;
+    if (refusal) this.toast(refusal.text);
+    return null;
   }
-  private passwordRefusal: PasswordRefusal | null = null;
+
+  /** The room last left. What is still refused about it is kept quiet until the player looks its number up again. */
+  private left = "";
+
+  /**
+   * Takes the seat a search has found; either way that search is over. While the match is on and this seat has not been
+   * taken yet, the server sends the pairing again at the next sign-in: a dropped connection makes one by itself,
+   * otherwise the player has to. When the server has said why there is no seat, that is what the player reads.
+   */
+  private async joinMatched(roomId: string) {
+    markQuickRoom(roomId);
+    const refusal = await this.askSeat(roomId, "JoinRoom", roomId, this.state.handle, null);
+    if (!refusal || this.state.phase === "room") return;
+    if (this.state.phase === "matchmaking") this.set({ phase: "lobby", queue: null, queued: false });
+    if (!refusal.dropped) this.toast(refusal.code ? refusal.text : "已经配到对手，但没能进去。请刷新页面重试。");
+  }
+
+  /** Takes this page's seat back after a reload or a drop. Without it the page leaves the room and says why. */
+  private async takeSeatBack(roomId: string, token: string) {
+    const here = () => this.state.phase === "room" && sameRoom(this.state.roomId, roomId);
+    // A rematch accepted just now, or a pairing sent again at sign-in, has asked for its seat already: this one is
+    // taken back only where that comes to nothing.
+    await this.seatAsked;
+    if (!here()) return;
+    const refusal = await this.askSeat(roomId, "Reconnect", roomId, this.state.handle, token);
+    // A player who left meanwhile knows.
+    if (!here()) return;
+    if (!refusal) return void this.fillHistory();
+    // Dropped once more, it is asked for again as soon as the connection is back.
+    if (refusal.dropped) return;
+    this.backToTournament();
+    this.toast(ROOM_LOST[refusal.code] ?? refusal.text, "info");
+  }
 
   /**
    * A constructed room; `bestOf` 3 plays a best-of-three with one registered deck (tournament 401.3). A practice
    * room is marked as one, so the record says 人机练习 rather than a friend game (#1144).
    */
   async createRoom(openingRule?: string, bestOf: 1 | 3 = 1, practice = false, lock?: RoomLock) {
-    this.set({ snapshot: null, prompt: null, log: [], plays: null });
     const locked = lockOptions(lock);
     const result = await (openingRule || bestOf === 3 || practice || Object.keys(locked).length
       ? this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
@@ -894,20 +1012,29 @@ export class GameClient {
   /**
    * One set (official six packs) or, with `packs`, a custom ordered mix where setCode stays empty.
    * `reuseFrom` opens the same pools as that earlier room, each player getting their own back (ADR 0009, dev only).
-   * `draft` opens a two-player draft (#1252): always best of three, eight packs of one set unless `packs` says.
    */
-  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, draft = false, lock?: RoomLock) {
-    this.set({ snapshot: null, prompt: null, log: [], plays: null });
+  async createSealedRoom(setCode: string | null, bestOf: 1 | 3, packs?: SealedPackChoice[], reuseFrom?: string, lock?: RoomLock) {
     const result = await this.connection!.invoke<{ match: { roomId: string } } | null>(
       "CreatePublicMatchWithOptions",
       this.state.handle,
       {
         ...(packs ? { format: "sealed", setCode: null, bestOf, packs } : { format: "sealed", setCode, bestOf }),
         ...(reuseFrom ? { reuseSealedPoolsFromRoomId: reuseFrom } : {}),
-        ...(draft ? { twoPlayerDraft: true, bestOf: 3 } : {}),
         ...lockOptions(lock),
       },
     );
+    return result?.match.roomId ?? null;
+  }
+
+  /** Opens a two-player draft, always best of three: four packs each of one set, or a set for each of the four rounds. */
+  async createDraftRoom(sets: string | string[], lock?: RoomLock) {
+    const result = await this.connection!.invoke<{ match: { roomId: string } } | null>("CreatePublicMatchWithOptions", this.state.handle, {
+      format: "sealed",
+      bestOf: 3,
+      twoPlayerDraft: true,
+      ...(typeof sets === "string" ? { setCode: sets } : { draftSets: sets }),
+      ...lockOptions(lock),
+    });
     return result?.match.roomId ?? null;
   }
 
@@ -970,12 +1097,13 @@ export class GameClient {
         this.toast(body.message || "续开失败");
         return;
       }
+      movePracticeSetup(roomId, body.roomId);
     } catch {
       this.toast("续开失败：连不上服务器");
       return;
     }
-    this.set({ snapshot: null, prompt: null, log: [], plays: null, roomId: body.roomId, phase: "room" });
-    await this.connection!.invoke("Reconnect", body.roomId, this.state.handle, body.playerSession.reconnectToken);
+    const refusal = await this.askSeat(body.roomId, "Reconnect", body.roomId, this.state.handle, body.playerSession.reconnectToken);
+    if (refusal) this.toast(refusal.text);
   }
 
   /** Whether the server offers PreviewPlayCardWithRuneTaps (#694); unknown until the first quote. */
@@ -1109,17 +1237,11 @@ export class GameClient {
 
   /** Takes this player's seat in their tournament room; the server sends Joined and the room's views as for any room. */
   async joinTournamentMatch(target: TournamentMatchTarget) {
-    // A player watching another table meanwhile leaves it first, as for any seat.
-    if (this.state.watching) this.stopWatching(false);
-    this.set({ snapshot: null, prompt: null, log: [], plays: null, roomId: target.roomId });
     const { tournamentId, round, table, attempt, roomId } = target;
-    const seat = await this.tournamentCall<PlayerSession>("JoinTournamentMatch", { tournamentId, round, table, attempt, roomId });
-    if (!seat && this.state.phase !== "room") this.set({ roomId: "" });
-    if (seat) {
-      const rooms = readJson<Record<string, string>>(() => sessionStorage, TOURNAMENT_ROOMS_KEY) ?? {};
-      writeJson(() => sessionStorage, TOURNAMENT_ROOMS_KEY, { ...rooms, [roomId]: tournamentId });
-    }
-    return seat;
+    const refusal = await this.askSeat(roomId, "JoinTournamentMatch", { tournamentId, round, table, attempt, roomId });
+    if (refusal) return this.toast(refusal.text);
+    const rooms = readJson<Record<string, string>>(() => sessionStorage, TOURNAMENT_ROOMS_KEY) ?? {};
+    writeJson(() => sessionStorage, TOURNAMENT_ROOMS_KEY, { ...rooms, [roomId]: tournamentId });
   }
 
   /** The tournament a room of this tab belongs to, when it was entered as a tournament table. */
@@ -1129,7 +1251,7 @@ export class GameClient {
 
   private tournamentPage: string | null = null;
 
-  /** Leaves a finished tournament room for that tournament's page (the lobby opens it as it mounts). */
+  /** Leaves the room for its tournament's page if it has one (the lobby opens it as it mounts). */
   backToTournament() {
     this.tournamentPage = this.tournamentOf(this.state.roomId);
     this.leaveRoom();
@@ -1478,9 +1600,12 @@ export class GameClient {
   async inviteRematch() {
     const roomId = this.state.roomId;
     if (!this.connection || !roomId) return;
+    if (this.agreed?.from === roomId) return this.enterRematch(this.agreed.to);
     const receipt = await this.connection
       .invoke<{ accepted: boolean; inviteId?: string | null; roomId?: string | null; errorCode?: string | null; errorMessage?: string | null }>("InviteRematch", roomId)
       .catch(() => null);
+    // Cut off before the receipt, the result sent to both players may have come first.
+    if (!receipt && this.agreed?.from === roomId) return this.enterRematch(this.agreed.to);
     if (!receipt?.accepted || !receipt.inviteId) {
       const code = receipt?.errorCode ?? "";
       this.toast(INVITE_ERRORS[code] ?? (receipt?.errorMessage || "再约没有发出去。"));
@@ -1495,17 +1620,20 @@ export class GameClient {
     this.set({ outgoing: { inviteId: receipt.inviteId, to: opp?.name || opp?.id || "对手", deadline: Date.now() + INVITE_LIFETIME_MS, rematch: roomId } });
   }
 
+  /** A rematch both players want, at a table this page could not ask for (a drop, too many calls): 再来一场 goes there. */
+  private agreed: { from: string; to: string } | null = null;
+
   /** Leaves the finished room for the rematch's table; whatever was said or asked at the old one stays there. */
   private async enterRematch(roomId: string) {
     if (this.state.roomId === roomId) return;
     const old = this.state.roomId;
     this.set({
-      chat: [],
-      eventBatches: [],
       outgoing: this.state.outgoing?.rematch === old ? null : this.state.outgoing,
       invites: this.state.invites.filter((i) => i.rematch?.roomId !== old),
     });
-    await this.joinRoom(roomId);
+    const refusal = await this.askSeat(roomId, "JoinRoom", roomId, this.state.handle, null);
+    this.agreed = refusal && !refusal.code ? { from: old, to: roomId } : null;
+    if (refusal) this.toast(refusal.text);
   }
 
   /**
@@ -1534,7 +1662,8 @@ export class GameClient {
     if (!this.connection) return;
     const rematch = this.state.invites.find((i) => i.inviteId === inviteId)?.rematch;
     this.set({ invites: this.state.invites.filter((i) => i.inviteId !== inviteId) });
-    const result = await this.connection.invoke<InviteResult>("RespondInvite", inviteId, accept).catch(() => null);
+    // Cut off before the answer, the result sent to both players may have come first.
+    const result = (await this.connection.invoke<InviteResult>("RespondInvite", inviteId, accept).catch(() => null)) ?? this.endedInvites.get(inviteId);
     if (!result || result.errorCode) {
       if (accept) this.toast(INVITE_ERRORS[result?.errorCode ?? ""] ?? readableError(result?.errorCode ?? undefined, result?.errorMessage ?? undefined));
       return;
@@ -1555,6 +1684,8 @@ export class GameClient {
     const mine = outgoing?.inviteId === result.inviteId;
     const incoming = this.state.invites.find((i) => i.inviteId === result.inviteId);
     this.set({ invites: this.state.invites.filter((i) => i.inviteId !== result.inviteId), ...(mine ? { outgoing: null } : {}) });
+    // Both asked for the rematch: should this page's own receipt be cut off, 再来一场 still leads to its table.
+    if (incoming?.rematch && result.outcome === "ACCEPTED" && result.roomId) this.agreed = { from: incoming.rematch.roomId, to: result.roomId };
     if (mine) {
       if (result.outcome === "ACCEPTED" && result.roomId) void (outgoing.rematch ? this.enterRematch(result.roomId) : this.joinRoom(result.roomId));
       else if (outgoing.rematch && result.outcome === "CANCELLED") this.toast(`${this.nameOf(outgoing.to)} 离开了，再来一场作废。`, "info");
@@ -1563,6 +1694,11 @@ export class GameClient {
       // Out of the lobby, it was this player's own queue or room that ended it; a rematch ends when its sender goes.
       this.toast(`${this.nameOf(incoming.from)} 收回了邀请。`, "info");
     }
+  }
+
+  /** SignalR has given up on the connection: it does not come back by itself. */
+  get closed() {
+    return this.connection?.state === signalR.HubConnectionState.Disconnected;
   }
 
   /** Drops the connection and forgets the stored seat; the practice opponent uses this when it is done. */
@@ -1629,7 +1765,16 @@ export class GameClient {
    * Watches a room live (#1272): the answer is the whole board, then frames follow. A locked room needs its
    * password, kept in memory only, for joining again after a drop. Returns the refusal's code, or null.
    */
-  async watchRoom(roomId: string, password?: string, table?: WatchedTable): Promise<string | null> {
+  watchRoom(roomId: string, password?: string, table?: WatchedTable): Promise<string | null> {
+    const asked = this.askWatch(roomId, password, table);
+    this.watchAsked = asked.catch(() => null);
+    return asked;
+  }
+
+  /** The last watch asked for: done once its answer is in and, if the watcher had left by then, the watch as well. */
+  private watchAsked: Promise<unknown> = Promise.resolve();
+
+  private async askWatch(roomId: string, password?: string, table?: WatchedTable): Promise<string | null> {
     const connection = this.connection;
     if (!connection) return "SERVER_BUSY";
     // The server would allow it, but a search may seat this player at any moment, and its screen hides the watch.
@@ -1637,10 +1782,16 @@ export class GameClient {
     // Joining again (after a drop) keeps the board on screen until the answer replaces it.
     const shown = this.state.watching?.watch.frame ?? null;
     this.set({ watching: { roomId, watch: { ...startWatch<ReplayFrame, LogEntry>(), frame: shown }, ...(table ? { table } : {}) } });
+    let failure: unknown;
     const result = await connection
       .invoke<SpectatorResult<WatchMessage<ReplayFrame>>>("JoinSpectator", roomId, password ? { password } : {})
-      .catch(() => null);
+      .catch((error) => {
+        failure = error;
+        return null;
+      });
     if (!result?.data) {
+      // Cut off with the board on screen: it is asked for again once the connection is back.
+      if (shown && cutOff(failure) && connection === this.connection) return null;
       if (this.state.watching?.roomId === roomId && !this.state.watching.watch.watchId) this.endWatch();
       return result?.error?.code ?? "SERVER_BUSY";
     }
@@ -1703,25 +1854,28 @@ export class GameClient {
       .catch(() => undefined);
   }
 
-  stopWatching(back = true) {
-    const id = this.state.watching?.watch.watchId;
-    if (id && !this.state.watching?.ended) void this.connection?.invoke("LeaveSpectator", id).catch(() => undefined);
-    this.endWatch(back);
+  stopWatching() {
+    this.leaveWatch();
+    this.endWatch();
+  }
+
+  /** Ends the watch on the server; the page still shows it. */
+  private leaveWatch() {
+    const now = this.state.watching;
+    if (now?.watch.watchId && !now.ended) void this.connection?.invoke("LeaveSpectator", now.watch.watchId).catch(() => undefined);
   }
 
   leaveRoom() {
     save(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key });
     // Leaving the result screen ends a rematch either way asked; the player knows why, so it closes quietly.
     const old = this.state.roomId;
+    this.left = old;
+    for (const seat of this.asked) seat.withdrawn = true;
     this.set({
       phase: "lobby",
       roomId: "",
       session: null,
-      snapshot: null,
-      prompt: null,
-      log: [],
-      plays: null,
-      chat: [],
+      ...EMPTY_ROOM,
       outgoing: old && this.state.outgoing?.rematch === old ? null : this.state.outgoing,
       invites: this.state.invites.filter((i) => !old || i.rematch?.roomId !== old),
     });
@@ -1739,13 +1893,14 @@ export class GameClient {
    * The server refuses empty or over-long lines and more than a few in quick succession, with a reason to show.
    */
   async sendChat(text: string): Promise<boolean> {
-    if (!this.connection || !this.state.roomId) return false;
+    const { roomId } = this.state;
+    if (!this.connection || !roomId) return false;
     try {
-      const receipt = await this.connection.invoke<ChatReceipt>("SendChat", this.state.roomId, this.state.handle, `chat-${Date.now().toString(36)}-${++seq}`, text);
-      if (!receipt.accepted) this.toast(receipt.errorMessage || "消息没有发出去");
+      const receipt = await this.connection.invoke<ChatReceipt>("SendChat", roomId, this.state.handle, `chat-${Date.now().toString(36)}-${++seq}`, text);
+      if (!receipt.accepted) this.toastIn(roomId, receipt.errorMessage || "消息没有发出去");
       return receipt.accepted;
     } catch (error) {
-      this.toast(error instanceof Error ? error.message : "消息没有发出去");
+      this.toastIn(roomId, error instanceof Error ? error.message : "消息没有发出去");
       return false;
     }
   }
@@ -1755,12 +1910,13 @@ export class GameClient {
    * opponent's. A refusal (too many in a row, a target that is not public) is only a quiet note.
    */
   async sendPing(targetId: string) {
-    if (!this.connection || !this.state.roomId) return;
+    const { roomId } = this.state;
+    if (!this.connection || !roomId) return;
     try {
-      const receipt = await this.connection.invoke<PingReceipt>("SendPing", this.state.roomId, this.state.handle, `ping-${Date.now().toString(36)}-${++seq}`, targetId);
-      if (!receipt.accepted) this.toast(receipt.errorMessage || "没有标记成功", "info");
+      const receipt = await this.connection.invoke<PingReceipt>("SendPing", roomId, this.state.handle, `ping-${Date.now().toString(36)}-${++seq}`, targetId);
+      if (!receipt.accepted) this.toastIn(roomId, receipt.errorMessage || "没有标记成功", "info");
     } catch {
-      this.toast("没有标记成功", "info");
+      this.toastIn(roomId, "没有标记成功", "info");
     }
   }
 
@@ -1791,7 +1947,7 @@ export class GameClient {
    */
   async submit(cmd: Record<string, unknown>, forPrompt?: string, quiet = false): Promise<CommandReceipt | null> {
     if (!this.connection || this.state.pending) return null;
-    const prompt = this.state.prompt;
+    const { prompt, roomId } = this.state;
     if (forPrompt && prompt?.promptId !== forPrompt) {
       this.toast(STALE_TEXT, "info");
       return null;
@@ -1801,23 +1957,23 @@ export class GameClient {
     try {
       const receipt = await this.connection.invoke<CommandReceipt>(
         "SubmitIntent",
-        this.state.roomId,
+        roomId,
         this.state.handle,
         `web-${Date.now().toString(36)}-${++seq}`,
         body,
       );
       if (!receipt.accepted) {
-        if (!quiet) this.toast(readableError(receipt.errorCode, receipt.message));
+        if (!quiet) this.toastIn(roomId, readableError(receipt.errorCode, receipt.message));
         return receipt;
       }
-      if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(this.state.roomId, this.state.handle, cmd, this.state.snapshot?.series?.gameNumber);
+      if (cmd.cmdType === "SUBMIT_DECK") saveMatchDeck(roomId, this.state.handle, cmd, this.state.snapshot?.series?.gameNumber);
       // Refusals before this went through are history now: the key log stops showing them; the full one keeps them.
       if (this.state.log.some((e) => e.tone === "error" && !e.settled))
         this.set({ log: this.state.log.map((e) => (e.tone === "error" && !e.settled ? { ...e, settled: true } : e)) });
       return receipt;
     } catch (error) {
       const wait = rateLimitWait(error);
-      if (!quiet) this.toast(wait !== null ? tooFast(wait) : error instanceof Error ? error.message : "提交失败");
+      if (!quiet) this.toastIn(roomId, wait !== null ? tooFast(wait) : error instanceof Error ? error.message : "提交失败");
       return null;
     } finally {
       this.set({ pending: false });
@@ -1830,19 +1986,20 @@ export class GameClient {
    */
   async setStopAtEveryWindow(enabled: boolean) {
     if (!this.connection) return false;
+    const { roomId } = this.state;
     try {
       const receipt = await this.connection.invoke<{ accepted: boolean; errorCode?: string | null; message?: string | null }>(
         "SetStopAtEveryWindow",
-        this.state.roomId,
+        roomId,
         this.state.handle,
         `web-${Date.now().toString(36)}-${++seq}`,
         { enabled },
       );
       if (receipt.accepted) return true;
-      this.toast(readableError(receipt.errorCode ?? undefined, receipt.message ?? undefined));
+      this.toastIn(roomId, readableError(receipt.errorCode ?? undefined, receipt.message ?? undefined));
     } catch (error) {
       const wait = rateLimitWait(error);
-      this.toast(wait !== null ? tooFast(wait) : "手动让过没有设置成，请再试一次。");
+      this.toastIn(roomId, wait !== null ? tooFast(wait) : "手动让过没有设置成，请再试一次。");
     }
     return false;
   }

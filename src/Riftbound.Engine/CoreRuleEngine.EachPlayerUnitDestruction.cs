@@ -35,15 +35,81 @@ public sealed partial class CoreRuleEngine
             spec.RequiredUnitDestructionScope == DefendingPlayerHereDestructionScope ? origin!.Battlefield : null);
     }
 
-    private static StackResolutionResult ResolveEachPlayerDestructionSpell(MatchState state, StackItemState item,
+    internal const string KingsEdictEffect = "KINGS_EDICT_DESTROY_OTHER_PLAYER_CHOSEN_ENEMY_UNIT";
+    internal const string HurricaneSweepEffect = "HURRICANE_SWEEP_EACH_PLAYER_MAY_RETURN_UNIT";
+
+    private static StackResolutionResult ResolveEachPlayerUnitSpell(MatchState state, StackItemState item,
         CardBehaviorDefinition behavior, bool deferCompletion)
     {
-        var result = ResolveRequiredUnitDestructions(state, item, RequiredDestructionPlayerOrder(state));
+        var result = behavior.EffectKind switch
+        {
+            KingsEdictEffect => ResolveKingsEdict(state, item),
+            HurricaneSweepEffect => ResolveHurricaneSweep(state, item, behavior.DisplayName),
+            _ => ResolveRequiredUnitDestructions(state, item, RequiredDestructionPlayerOrder(state))
+        };
         var zones = result.PlayerZones.ToDictionary(); var cards = result.CardObjects.ToDictionary();
         var events = result.Events.ToList();
         if (!deferCompletion) CompleteSpellSource(zones, cards, item, behavior, events);
         return result with { PlayerZones = zones, CardObjects = cards, Events = events,
             ObjectLocations = ReconcileObjectLocations(result.ObjectLocations ?? state.ObjectLocations, zones) };
+    }
+
+    private static RuleChoiceOption UnitResolutionOption(CardObjectState card) =>
+        new(card.ObjectId, card.CardNo is { } no ? OfficialCardSourceIdentityGroups.DisplayName(no) : "单位", [card.ObjectId]);
+
+    private static StackResolutionResult ResolveKingsEdict(MatchState state, StackItemState item)
+    {
+        // Players choose without targeting. The spell itself performs one simultaneous destruction.
+        var zones = NormalizeZonesForSeats(state);
+        var cards = state.CardObjects.ToDictionary();
+        // CN 820.1.d.1 / 370.1.a.1: Echo repeats the same spell. A replacement
+        // cancels the destruction, but the unit was still chosen by this spell.
+        var frame = RuleChoices.Value!;
+        var remaining = GetFieldUnitObjectIds(zones, cards)
+            .Where(id => !frame.KingsEdictChosenUnits.Contains(id)
+                && EffectiveFieldControllerId(zones, id, cards[id]) != item.ControllerId)
+            .Select(id => UnitResolutionOption(cards[id])).ToList();
+        var selected = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var player in PlayerIdsStartingAfter(state, item.ControllerId))
+        {
+            if (player == item.ControllerId || remaining.Count == 0) break;
+            var id = frame.Choose(player, "选择一名不受施法者控制、尚未被选中的单位。",
+                remaining.ToArray(), kind: "KINGS_EDICT_CHOOSE_UNIT", preview: state);
+            frame.KingsEdictChosenUnits.Add(id);
+            selected.Add(id);
+            remaining.RemoveAll(option => option.Id == id);
+        }
+        if (selected.Count == 0) return NoopStackResolutionResult(state);
+        var removal = ResolveFieldDestructions(state, zones, cards, item, new HashSet<string>(),
+            state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(), state.RunePools, objectLocations: state.ObjectLocations,
+            explicitDestroyObjectIds: selected, explicitDestroyReason: "SPELL_EFFECT");
+        return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
+            RunePools = removal.RunePools, Events = removal.Events, TriggerQueue = removal.TriggerQueue,
+            DestroyedUnitOwnerIds = removal.DestroyedUnitOwnerIds };
+    }
+
+    private static StackResolutionResult ResolveHurricaneSweep(MatchState state, StackItemState item, string name)
+    {
+        var zones = NormalizeZonesForSeats(state);
+        var cards = state.CardObjects.ToDictionary();
+        var events = new List<GameEvent>();
+        foreach (var player in PlayerIdsStartingAfter(state, item.ControllerId))
+        {
+            // Each return changes both the next player's choices and their projected board.
+            var units = GetFieldUnitObjectIds(zones, cards);
+            if (units.Count == 0) break;
+            var options = units.Select(id => UnitResolutionOption(cards[id])).Append(new("SKIP", "不返手")).ToArray();
+            var current = state with { PlayerZones = zones, CardObjects = cards,
+                ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones) };
+            var id = RuleChoices.Value!.Choose(player, "可以选择一名单位返回其拥有者手牌。",
+                options, kind: "HURRICANE_SWEEP_RETURN_UNIT", preview: current);
+            if (id != "SKIP" && TryReturnTargetToHand(current.ObjectLocations, zones, cards, id, out var owner, out var equipment))
+            {
+                events.Add(BuildReturnedToHandEvent(name, item, id, owner, equipment));
+                ReturnSourceStolenEquipmentForMissingSources(zones, cards, events);
+            }
+        }
+        return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards, Events = events };
     }
 
     private static StackResolutionResult ResolveRequiredUnitDestructions(MatchState state, StackItemState item,

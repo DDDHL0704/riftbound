@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent,
 import { createPortal } from "react-dom";
 import { cardInfo, cardName, COLOR_HEX, isNeutralColor, useCards } from "../../game/cards";
 import { RUNES } from "../../game/decks";
-import { MAX_TRAITS, SEALED_MAIN_MIN, type SealedDeck } from "../../game/sealed";
+import { SEALED_MAIN_MIN, type SealedDeck } from "../../game/sealed";
 import { CostCurve } from "../DeckPreview";
 import { PowerTable } from "../PowerTable";
 import { cardKey, DOMAIN_NAME, DOMAINS, deckRows, type DeckRow, type PoolKind, type WorkspaceView } from "./model";
@@ -51,6 +51,7 @@ export function DeckWorkspace({
   view,
   onView,
   traits,
+  traitLimit,
   history,
   ops,
   children,
@@ -60,6 +61,8 @@ export function DeckWorkspace({
   view: WorkspaceView;
   onView: (v: WorkspaceView) => void;
   traits: string[];
+  /** How many traits this pool's decks may use: three, or more for a draft that cannot fill a deck in three. */
+  traitLimit: number;
   history: History;
   ops: DeckOps;
   children: ReactNode;
@@ -176,13 +179,13 @@ export function DeckWorkspace({
     </div>
   );
   const traitRow = (
-    <div className="sealed__traits" aria-label={`特性 ${traits.length} / ${MAX_TRAITS}`}>
+    <div className="sealed__traits" aria-label={`特性 ${traits.length} / ${traitLimit}`}>
       <span className="muted small">特性</span>
       {traits.map((t) => (
         <i key={t} title={DOMAIN_NAME[t]} style={{ background: COLOR_HEX[t] }} />
       ))}
-      <b className={traits.length > MAX_TRAITS ? "is-over" : ""}>
-        {traits.length}/{MAX_TRAITS}
+      <b className={traits.length > traitLimit ? "is-over" : ""}>
+        {traits.length}/{traitLimit}
       </b>
     </div>
   );

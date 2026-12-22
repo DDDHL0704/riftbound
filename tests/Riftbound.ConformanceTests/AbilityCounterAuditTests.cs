@@ -60,6 +60,9 @@ public sealed class AbilityCounterAuditTests
         var item = Assert.Single(s.StackItems);
         Assert.Equal(new[] { "TARGET", "GEAR" }, item.TargetObjectIds);
         var command = new PlayCardCommand("RESPONSE", "SFD·045/221", [item.StackItemId]);
+        var offered = ResolutionResult.BuildPrompts(s)["P2"].Candidates!.Where(c => c.Action == CommandTypes.PlayCard);
+        var descriptor = Assert.Single(offered.SelectMany(c => c.Targets ?? []), choice => choice.Id == item.StackItemId);
+        Assert.Contains("技能", descriptor.Label);
         var quote = new CoreRuleEngine().PreviewPlayCard(s, "P2", PlayCostPreviewTests.Request(s, command));
         Assert.True(quote.CanPay, quote.Message);
         var played = await Act(s, "P2", command); var done = await Top(played.State);

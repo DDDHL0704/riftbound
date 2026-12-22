@@ -837,7 +837,7 @@ internal static partial class ActionPromptBuilder
             var choices = state.PlayerZones
                 .SelectMany(entry => entry.Value.Battlefields)
                 .Distinct(StringComparer.Ordinal)
-                .Where(objectId => IsPromptGatekeeperMaduliMoveTarget(state, playerId, sourceObjectId, objectId))
+                .Where(objectId => CoreRuleEngine.IsLegalGatekeeperMaduliMoveTarget(state, playerId, sourceObjectId, objectId))
                 .OrderBy(objectId => objectId, StringComparer.Ordinal)
                 .Select(objectId => ObjectChoice(state, objectId, "enemy-controlled battlefield with lower enemy unit power"))
                 .ToArray();
@@ -1001,101 +1001,6 @@ internal static partial class ActionPromptBuilder
             && OfficialArmamentCatalog.Find(equipmentState.CardNo) is not null
             && state.PlayerZones.Values.Any(z => z.Base.Contains(equipmentObjectId) || z.Battlefields.Contains(equipmentObjectId))
             && string.Equals(equipmentState.AttachedToObjectId, targetObjectId, StringComparison.Ordinal);
-    }
-
-    private static bool IsPromptGatekeeperMaduliMoveTarget(
-        MatchState state,
-        string playerId,
-        string sourceObjectId,
-        string targetBattlefieldObjectId)
-    {
-        if (!P4ActivatedAbilityCatalog.TryGetByAbilityId(
-            P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityId,
-            out var ability))
-        {
-            return false;
-        }
-
-        if (!state.CardObjects.TryGetValue(sourceObjectId, out var sourceState)
-            || !sourceState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            || sourceState.IsFaceDown
-            || !P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(ability, sourceState.CardNo)
-            || !string.Equals(sourceState.ControllerId, playerId, StringComparison.Ordinal)
-            || !state.PlayerZones.TryGetValue(playerId, out var sourceZones)
-            || (!sourceZones.Base.Contains(sourceObjectId, StringComparer.Ordinal)
-                && !sourceZones.Battlefields.Contains(sourceObjectId, StringComparer.Ordinal))
-            || IsPromptAlreadyAtBattlefield(state, sourceObjectId, targetBattlefieldObjectId)
-            || !TryGetPromptEnemyControlledBattlefield(
-                state,
-                playerId,
-                targetBattlefieldObjectId,
-                out var targetControllerId))
-        {
-            return false;
-        }
-
-        return Math.Max(0, sourceState.Power) > PromptEnemyUnitPowerSumAtBattlefield(
-            state,
-            targetBattlefieldObjectId,
-            targetControllerId);
-    }
-
-    private static bool TryGetPromptEnemyControlledBattlefield(
-        MatchState state,
-        string playerId,
-        string targetBattlefieldObjectId,
-        out string targetControllerId)
-    {
-        targetControllerId = string.Empty;
-        if (!state.CardObjects.TryGetValue(targetBattlefieldObjectId, out var targetState)
-            || targetState.IsFaceDown
-            || string.IsNullOrWhiteSpace(targetState.CardNo)
-            || !targetState.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag, StringComparer.Ordinal)
-            || string.IsNullOrWhiteSpace(targetState.ControllerId)
-            || string.Equals(targetState.ControllerId, playerId, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var targetLocation = state.PlayerZones
-            .Where(entry => entry.Value.Battlefields.Contains(targetBattlefieldObjectId, StringComparer.Ordinal))
-            .Select(entry => (PlayerId: entry.Key, Zone: "BATTLEFIELD"))
-            .FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(targetLocation.PlayerId)
-            || !string.Equals(targetLocation.PlayerId, targetState.ControllerId, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        targetControllerId = targetState.ControllerId;
-        return true;
-    }
-
-    private static bool IsPromptAlreadyAtBattlefield(
-        MatchState state,
-        string sourceObjectId,
-        string battlefieldObjectId)
-    {
-        return state.ObjectLocations.TryGetValue(sourceObjectId, out var location)
-            && string.Equals(location.Zone, MoveUnitBattlefieldZone, StringComparison.Ordinal)
-            && string.Equals(location.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal);
-    }
-
-    private static int PromptEnemyUnitPowerSumAtBattlefield(
-        MatchState state,
-        string battlefieldObjectId,
-        string targetControllerId)
-    {
-        return state.ObjectLocations
-            .Where(entry => string.Equals(entry.Value.Zone, MoveUnitBattlefieldZone, StringComparison.Ordinal)
-                && string.Equals(entry.Value.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal))
-            .Select(entry => entry.Key)
-            .Where(objectId => !string.Equals(objectId, battlefieldObjectId, StringComparison.Ordinal)
-                && state.CardObjects.TryGetValue(objectId, out var cardObject)
-                && cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                && !cardObject.IsFaceDown
-                && string.Equals(cardObject.ControllerId, targetControllerId, StringComparison.Ordinal))
-            .Sum(objectId => Math.Max(0, state.CardObjects[objectId].Power));
     }
 
     private static bool SamePromptBattlefield(MatchState state, string firstObjectId, string secondObjectId)

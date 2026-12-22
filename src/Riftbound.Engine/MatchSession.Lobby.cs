@@ -58,7 +58,7 @@ public sealed partial class MatchSession
         playing = row?.Turn is { } turn
             ? new LobbyMatchDto(RoomId, Mode, row.Players.Select(p =>
                 new LobbyPlayerDto(p.Handle, p.Score!.Value) { GameWins = p.GameWins }).ToArray(), turn, started?.UtcDateTime)
-                { DraftPackCount = row.DraftPackCount, AllowSpectators = row.AllowSpectators }
+                { DraftPackCount = row.DraftPackCount, DraftSets = row.DraftSets, AllowSpectators = row.AllowSpectators }
             : null;
         return row;
     }
@@ -83,7 +83,7 @@ public sealed partial class MatchSession
             Phase = waiting ? "waiting" : board is not null ? "playing"
                 : series?.GameNumber > 1 ? "betweenGames" : "preparing",
             Mode = rules.EffectiveMode, BestOf = rules.MatchBestOf, OpeningRule = CityOpeningRules.Rule(current),
-            SetCode = rules.SealedSetCode, SealedPacks = rules.SealedPacks, DraftPackCount = rules.DraftPackCount,
+            SetCode = rules.SealedSetCode, SealedPacks = rules.SealedPacks, DraftPackCount = rules.DraftPackCount, DraftSets = rules.DraftSets,
             HostPlayerId = players[0].Handle, Players = players, SeatPolicy = IsReserved(rules) ? "reserved" : "open",
             GameNumber = waiting ? null : series?.GameNumber ?? 1, Turn = board?.TurnNumber,
             CreatedAt = createdAt, HasPassword = hasPassword, AllowSpectators = rules.EffectiveAllowSpectators

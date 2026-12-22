@@ -16,6 +16,7 @@ public sealed partial record UnitEventAbilitySpec(string Timing, string Effect, 
     int RuneCallCount = 0, int OtherEnemyDamageAmount = 0, bool SourceInLegendZone = false,
     int IndependentExperienceGain = 0, int RequiredOpponentVictoryDistance = 0,
     bool RequiresIsolatedEnemyHere = false,
+    bool RequiresReadyEnemyHere = false,
     bool TargetsAnotherFriendlyHere = false, string? GrantedCombatKeyword = null,
     bool RequiresPlayedUnitToken = false, PermanentDestructionCostSpec? LeadingDestruction = null,
     int MinimumPlayedCardPowerCost = 0, bool FriendlyGroupAtSourceHere = false);
@@ -126,7 +127,7 @@ public sealed partial record CardBehaviorDefinition(
     bool PreventsTargetSpellControllerPlayingSpellsThisTurn = false,
     bool CanPlayDuringPriority = false,
     int CreatedBaseUnitTokenCount = 0,
-    bool CreatedBaseUnitTokenPerEquipment = false,
+    bool CreatedBaseUnitTokenPerArmament = false,
     int CreatedTokenReadyCount = 0,
     string CreatedTokenReadyPowerTrait = "",
     bool CreatedBaseUnitTokenEntersReady = false,
@@ -215,6 +216,7 @@ public sealed partial record CardBehaviorDefinition(
     int CreatedBaseEquipmentTokenCountIfDestroyedFriendlyUnit = 0,
     int CreatedBaseEquipmentTokenCountIfDestroyedEnemyUnit = 0,
     bool DamageAmountFromFirstTargetManaCost = false,
+    bool DamageAmountFromDiscardedCardManaCost = false,
     bool DamageAmountFromTargetMarkedDamage = false,
     string DamageAmountFromFirstTargetCombatKeyword = "",
     string TargetTokenFactoryCardNo = "",
@@ -282,6 +284,7 @@ public sealed partial record CardBehaviorDefinition(
     int HasteReadyPowerCost = 0,
     string HasteReadyPowerTrait = "",
     int LevelExperienceThreshold = 0,
+    // Read only when normalizing saves made before level bonuses became fully continuous.
     int LevelSourceUnitPowerBonus = 0,
     string LevelSourceUnitTags = "",
     int LevelDrawOnPlayCount = 0,
@@ -541,7 +544,6 @@ public static class CardTargetScopes
     public const string FriendlyUnitThenStackSpell = "FRIENDLY_UNIT_THEN_STACK_SPELL";
     public const string FriendlyBattlefieldUnit = "FRIENDLY_BATTLEFIELD_UNIT";
     public const string FriendlyHandCard = "FRIENDLY_HAND_CARD";
-    public const string FriendlyHandCardThenBattlefieldUnit = "FRIENDLY_HAND_CARD_THEN_BATTLEFIELD_UNIT";
     public const string FriendlyMainDeckCard = "FRIENDLY_MAIN_DECK_CARD";
     public const string FriendlyGraveyardCard = "FRIENDLY_GRAVEYARD_CARD";
     public const string AnyGraveyardCard = "ANY_GRAVEYARD_CARD";
@@ -592,7 +594,6 @@ public static class CardObjectTags
 public static class CardDrawConditionKinds
 {
     public const string None = "NONE";
-    public const string TargetDestroyedByThisEffect = "TARGET_DESTROYED_BY_THIS_EFFECT";
     public const string PlayedAfterAnotherCardThisTurn = "PLAYED_AFTER_ANOTHER_CARD_THIS_TURN";
     public const string PlayedFromHand = "PLAYED_FROM_HAND";
 }
@@ -601,6 +602,7 @@ public static class CardDynamicDrawCountKinds
 {
     public const string None = "NONE";
     public const string ControllerPowerfulUnits = "CONTROLLER_POWERFUL_UNITS";
+    public const string FriendlyBattlefields = "FRIENDLY_BATTLEFIELDS";
 }
 
 public static class CardDrawRecipientKinds
@@ -1611,18 +1613,16 @@ public static class CardBehaviorRegistry
             "SHATTERED_FIRE_DAMAGE_3_DRAW_IF_DESTROYED",
             3,
             1,
-            DrawCount: 1,
-            DrawConditionKind: CardDrawConditionKinds.TargetDestroyedByThisEffect),
+            UnitEventAbility: new(CoreRuleEngine.SpellInstructionReflexiveTiming, "DRAW", 1)),
         new(
             "OGN·008/298",
             "罪恶快感",
             2,
             "SINFUL_PLEASURE_DISCARD_HAND_CARD_DAMAGE_MANA_COST",
             0,
-            2,
-            TargetScope: CardTargetScopes.FriendlyHandCardThenBattlefieldUnit,
-            DiscardsTargetFromHand: true,
-            DamageAmountFromFirstTargetManaCost: true),
+            1,
+            TargetScope: CardTargetScopes.BattlefieldUnit,
+            DamageAmountFromDiscardedCardManaCost: true),
         new(
             "OGN·029/298",
             "星落",
@@ -1791,11 +1791,9 @@ public static class CardBehaviorRegistry
             "OGN·237/298",
             "国王诏令",
             6,
-            "KINGS_EDICT_DESTROY_OTHER_PLAYER_CHOSEN_ENEMY_UNIT",
+            CoreRuleEngine.KingsEdictEffect,
             0,
-            1,
-            DestroysTarget: true,
-            TargetScope: CardTargetScopes.EnemyUnit),
+            0),
         new(
             "OGN·256/298",
             "妖异狐火",
@@ -5251,7 +5249,8 @@ public static class CardBehaviorRegistry
             0,
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 5,
-            SourceUnitTags: "龙"),
+            SourceUnitTags: "龙",
+            UnitEventAbility: new("ATTACK", "MIGHT_SELF", 2, RequiresReadyEnemyHere: true)),
         new(
             "OGN·167/298",
             "余火修士",
@@ -8480,10 +8479,11 @@ public static class CardBehaviorRegistry
             "UNL-015/219",
             "占山为王",
             3,
-            "KING_OF_THE_HILL_DRAW_1_NO_CONTROLLED_BATTLEFIELDS",
+            "KING_OF_THE_HILL_DRAW_ONE_THEN_PER_FRIENDLY_BATTLEFIELD",
             0,
             0,
-            DrawCount: 1),
+            DrawCount: 1,
+            DynamicDrawCountKind: CardDynamicDrawCountKinds.FriendlyBattlefields),
         new(
             "UNL-125/219",
             "月神恩赐",
@@ -8918,12 +8918,9 @@ public static class CardBehaviorRegistry
             "OGN·187/298",
             "飓风席卷",
             4,
-            "HURRICANE_SWEEP_EACH_PLAYER_MAY_RETURN_UNIT",
+            CoreRuleEngine.HurricaneSweepEffect,
             0,
-            2,
-            TargetScope: CardTargetScopes.AnyUnit,
-            MinTargetCount: 0,
-            ReturnsTargetToHand: true),
+            0),
         new(
             "UNL-204/219",
             "持卫的裁决",
@@ -9577,7 +9574,7 @@ public static class CardBehaviorRegistry
             0,
             0,
             CreatedBaseUnitTokenCount: 1,
-            CreatedBaseUnitTokenPerEquipment: true,
+            CreatedBaseUnitTokenPerArmament: true,
             CreatedTokenReadyCount: 2,
             CreatedBaseUnitTokenPower: 2,
             CreatedBaseUnitTokenName: "黄沙士兵"),

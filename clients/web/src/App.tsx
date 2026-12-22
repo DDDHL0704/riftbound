@@ -5,9 +5,8 @@ import { useCards } from "./game/cards";
 import { LobbyScreen, SetupScreen } from "./ui/Lobby";
 import { LoginScreen } from "./ui/Login";
 import { SealedScreen, sealedSetupOpen } from "./ui/Sealed";
-import { DraftScreen } from "./ui/sealed/DraftTable";
+import { DraftScreen } from "./ui/sealed/DraftScreen";
 import { Table } from "./ui/Table";
-import { resumePractice } from "./ai/practice";
 import { Ambient } from "./ui/Ambient";
 import { InviteNotice } from "./ui/Social";
 import { Watch } from "./ui/Watch";
@@ -22,10 +21,7 @@ export function App() {
   useEffect(() => {
     if (resumed) return;
     resumed = true;
-    if (client.hasResumableRoom())
-      void client.resume().then((ok) => {
-        if (ok) void resumePractice();
-      });
+    if (client.hasResumableRoom()) void client.resume();
     // A device that signed in before goes straight to the lobby.
     else if (client.hasAccount()) void client.resumeAccount();
   }, []);

@@ -21,8 +21,12 @@ internal static class TemporaryUnitEffectRules
 
     internal static int RemainingPrevention(CardObjectState card) => PreventionBudgets(card).Sum(b => b.Remaining);
 
-    internal static CardObjectState GrantPrevention(CardObjectState card, long tick, int instruction, int amount)
-        => SetNumber(card, $"{DamagePreventionPrefix}{tick}:{instruction}:", amount);
+    internal static CardObjectState GrantPrevention(CardObjectState card, long tick, int execution, int instruction,
+        int amount, out string budgetId)
+    {
+        budgetId = $"{DamagePreventionPrefix}{tick}:{execution}:{instruction}";
+        return SetNumber(card, budgetId + ":", amount);
+    }
 
     internal static CardObjectState SpendPrevention(CardObjectState card, PreventionBudget budget, int amount)
         => SetNumber(card, budget.Id + ":", budget.Remaining - amount);

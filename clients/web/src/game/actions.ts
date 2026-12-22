@@ -85,21 +85,20 @@ export type LegendPay = {
   sourceObjectId?: string;
 };
 
-/** Power gained by the given payment choices that can pay a cost of the given traits. */
-export function powerFrom(req: Record<string, any> | undefined, chosen: string[]) {
+/** The traits a play's printed power may have; none when any will do. */
+export const printedTraits = (req: Record<string, any> | undefined): string[] => req?.printedPowerTraits ?? Object.keys(req?.powerCostByTrait ?? {});
+
+/** Power gained by the given payment choices that can pay a cost of the given traits, the printed cost's unless named. */
+export function powerFrom(req: Record<string, any> | undefined, chosen: string[], traits = printedTraits(req)) {
   const byChoice: PowerByChoice = req?.paymentResourcePowerByChoice ?? {};
-  const traits: string[] = req?.printedPowerTraits ?? Object.keys(req?.powerCostByTrait ?? {});
   return chosen.reduce((n, id) => {
     const p = byChoice[id];
     return p && (!traits.length || !p.trait || traits.includes(p.trait)) ? n + (p.power ?? 0) : n;
   }, 0);
 }
 
-/** The color a printed power cost asks for, e.g. "红色"; empty when power of any color will do. */
-export function powerTraitLabel(req: Record<string, any> | undefined) {
-  const traits: string[] = req?.printedPowerTraits ?? Object.keys(req?.powerCostByTrait ?? {});
-  return traits.length ? `${traits.map((t) => TRAIT_LABEL[t] ?? t).join("/")}色` : "";
-}
+/** The color power must have, e.g. "红色" or "红/紫色"; empty when any will do. */
+export const powerTraitLabel = (traits: string[]) => (traits.length ? `${traits.map((t) => TRAIT_LABEL[t] ?? t).join("/")}色` : "");
 
 /** Power from recycle choices regardless of trait, for generic costs such as targeting taxes. */
 export function anyPowerFrom(req: Record<string, any> | undefined, chosen: string[]) {
@@ -111,6 +110,23 @@ export function anyPowerFrom(req: Record<string, any> | undefined, chosen: strin
 export function recyclesByLoss(recycles: string[], taps: string[]) {
   const tappable = new Set(taps.map((id) => id.split(":").pop()));
   return [...recycles].sort((a, b) => Number(tappable.has(a.split(":").pop())) - Number(tappable.has(b.split(":").pop())));
+}
+
+/**
+ * A rune can be exhausted for mana and still be recycled for power. When a payment recycles a rune that is still
+ * ready, the same command exhausts it first (taps are sent before recycles), so its mana is not lost with the rune;
+ * the play's other taps shrink by the mana this adds. One command, no separate TAP_RUNE round trip.
+ */
+export function tapBeforeRecycle(action: ObjectAction, sel: Selection, ready: (runeId: string) => boolean): Selection {
+  const objectOf = (id: string) => id.split(":").pop() ?? id;
+  const recycled = new Set([...(sel.legend ?? []), ...sel.optionalCosts].filter(isRecycle).map(objectOf));
+  const taps = sel.optionalCosts.filter(isTap);
+  const own = [...recycled].filter((id) => ready(id) && !taps.some((t) => objectOf(t) === id));
+  if (!own.length) return sel;
+  // The taps to give up are those of runes that stay; a recycled one's own tap is what this is about.
+  const drop = new Set(taps.filter((t) => !recycled.has(objectOf(t))).slice(0, own.length));
+  const added = own.map((id) => action.taps.find((t) => objectOf(t) === id) ?? `TAP_RUNE:${id}`);
+  return { ...sel, optionalCosts: [...sel.optionalCosts.filter((c) => !drop.has(c)), ...added] };
 }
 
 /**
@@ -584,9 +600,9 @@ export function buildCommand(action: ObjectAction, sel: Selection): Record<strin
     cmd[b.field] = value;
   }
   if (action.modes) {
+    // Each mode names its own targets. The spell has none of its own, but the server takes no play without the list.
     cmd.modeChoices = action.modes.map((mode) => ({ mode, targetObjectIds: sel.modeTargets?.[mode] ?? [] }));
-    delete cmd.targetObjectIds;
-    delete cmd.targetObjectId;
+    cmd.targetObjectIds = [];
   }
   // Sequential-movement spells name a destination per target instead of one shared destination.
   if (req.movementDestinationChoicesByIndex && sel.movements?.length) {

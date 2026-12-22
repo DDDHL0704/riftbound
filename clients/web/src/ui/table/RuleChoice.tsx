@@ -2,9 +2,10 @@ import { useMemo, useState } from "react";
 import { client } from "../../net/client";
 import { cardName, paymentChoiceLabel } from "../../game/cards";
 import { traitColor } from "../../game/actions";
-import type { RuleChoiceParts } from "../../game/ruleChoice";
+import { itself, wayOut, type RuleChoiceParts } from "../../game/ruleChoice";
 import type { Choice, GameObject } from "../../game/types";
 import { Card, type HoverHandler } from "../Card";
+import type { PointedLink } from "./hooks";
 
 type Props = {
   parts: RuleChoiceParts;
@@ -12,15 +13,18 @@ type Props = {
   paymentWindow: unknown;
   objects: Record<string, GameObject>;
   onHover: HoverHandler;
+  badges?: Map<string, number>;
+  link?: PointedLink;
 };
 
 /**
- * A rule choice laid out by what each option does: the amounts as one row of numbers, options that do the same to
- * several runes or units as those cards under one line, the effect's own options as buttons, and paying with a chosen
- * colour folded away. Every click answers the server's question at once; recycling a rune makes the server ask again
- * with the larger pool.
+ * A rule choice laid out by what each option does: the cards to pick one of, each unit about to be destroyed beside
+ * what saves it, the amounts as one row of numbers, options that do the same to several runes or units as those cards
+ * under one line, the effect's own options as buttons, and paying with a chosen colour folded away. Every click answers
+ * the server's question at once, as a click on the table does; recycling a rune for the pool makes the server ask
+ * again with the larger pool.
  */
-export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHover }: Props) {
+export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHover, badges, link }: Props) {
   const [sent, setSent] = useState<string | null>(null);
   const send = (id: string) => {
     if (sent != null) return;
@@ -29,36 +33,70 @@ export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHov
       if (!r?.accepted) setSent(null);
     });
   };
-  const cards = (options: { choice: Choice; object: GameObject }[], verb: string) => (
-    <div className="choices choices--runes">
-      {options.map(({ choice, object }) => (
-        <span key={choice.id} className="choices__slot">
-          <Card
-            object={object}
-            size={object.tags.includes("CARD_TYPE:RUNE") ? "rune" : "board"}
-            marks={[sent === choice.id ? "selected" : "legal"]}
-            onClick={() => send(choice.id)}
-            onHover={onHover}
-            title={verb}
-            animate={false}
-          />
-        </span>
-      ))}
+  const linked = (id: string) => (link?.from === "board" && link.id === id ? "linked" : null);
+  const isRune = (o: GameObject) => o.tags.includes("CARD_TYPE:RUNE");
+  const cards = (options: { choice: Choice; object: GameObject }[], verb?: string) => (
+    <div className={`choices${options.every((o) => isRune(o.object)) ? "" : " choices--cards"}`}>
+      {options.map(({ choice, object }) => {
+        const rune = isRune(object);
+        return (
+          <span key={choice.id} className="choices__slot" data-link-id={object.objectId}>
+            <Card
+              // The viewer's own standby cards are picked by their faces.
+              object={{ ...object, isFaceDown: false }}
+              size={rune ? "rune" : "board"}
+              marks={[sent === choice.id ? "selected" : "legal", linked(object.objectId)]}
+              onClick={() => send(choice.id)}
+              // Enlarged, a rune says nothing more and covers the others; holding it on touch still opens it.
+              onHover={rune ? () => onHover(null) : onHover}
+              title={verb}
+              // Runes that look alike are alike; other cards are told apart by the number they carry on the table.
+              badge={rune ? undefined : badges?.get(object.objectId)}
+              animate={false}
+            />
+          </span>
+        );
+      })}
     </div>
   );
   // The answers first, then the runes or units that get more to answer with, and giving up last.
-  const declines = parts.rest.filter((c) => /DECLINE/.test(c.id));
+  const declines = parts.rest.filter((c) => wayOut(c.id));
   const answers = parts.rest.filter((c) => !declines.includes(c));
-  const button = (c: Choice) => (
-    <button key={c.id} className={`btn btn--wide${declines.includes(c) ? "" : " btn--primary"}`} disabled={sent != null} onClick={() => send(c.id)}>
-      {paymentChoiceLabel(c.id, c.label, objects)}
+  const button = (c: Choice, label = paymentChoiceLabel(c.id, c.label, objects)) => (
+    <button key={c.id} className={`btn btn--wide${declines.includes(c) || itself(c) ? "" : " btn--primary"}`} disabled={sent != null} onClick={() => send(c.id)}>
+      {label}
     </button>
+  );
+  const group = (g: RuleChoiceParts["groups"][number]) => (
+    <div key={g.verb} className="panel__group">
+      <p className="small muted">{g.verb}</p>
+      {cards(g.options, g.verb)}
+    </div>
   );
   const tapped = parts.more.filter((c) => c.id.startsWith("TAP_RUNE:"));
   const otherWays = parts.more.filter((c) => !tapped.includes(c));
 
   return (
     <div className="panel rulechoice">
+      {parts.cards.length > 0 && cards(parts.cards)}
+      {parts.rescues.map(({ unit, answers: saves, groups }) => (
+        <div key={unit.objectId} className="rescue">
+          <span className="choices__slot" data-link-id={unit.objectId}>
+            <Card
+              object={unit}
+              marks={[linked(unit.objectId)]}
+              onHover={onHover}
+              badge={badges?.get(unit.objectId)}
+              animate={false}
+            />
+          </span>
+          <div className="panel">
+            {saves.filter((c) => !itself(c)).map((c) => button(c, c.label))}
+            {groups.map(group)}
+            {saves.filter(itself).map((c) => button(c, c.label))}
+          </div>
+        </div>
+      ))}
       {parts.amounts.length > 0 && (
         <div className="choices choices--numbers">
           {parts.amounts.map(({ n, choice }) => (
@@ -68,14 +106,9 @@ export function RuleChoiceBody({ parts, paymentId, paymentWindow, objects, onHov
           ))}
         </div>
       )}
-      {parts.long ? <NameSearch options={answers} objects={objects} sent={sent} onPick={send} /> : answers.map(button)}
-      {parts.groups.map((g) => (
-        <div key={g.verb} className="panel__group">
-          <p className="small muted">{g.verb}</p>
-          {cards(g.options, g.verb)}
-        </div>
-      ))}
-      {declines.map(button)}
+      {parts.long ? <NameSearch options={answers} objects={objects} sent={sent} onPick={send} /> : answers.map((c) => button(c))}
+      {parts.groups.map(group)}
+      {declines.map((c) => button(c))}
       {parts.more.length > 0 && (
         <details className="rulechoice__more">
           <summary className="small">其他支付方式</summary>
