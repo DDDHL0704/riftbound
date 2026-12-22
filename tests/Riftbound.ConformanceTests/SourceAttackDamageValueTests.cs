@@ -48,6 +48,8 @@ public sealed class SourceAttackDamageValueTests
         Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         Assert.Equal(new[] { "ENEMY" }, choice.LegalObjectIds);
+        Assert.Contains(no == "OGN·130/298" ? "1点伤害" : "强攻", choice.Reason);
+        Assert.DoesNotContain("来源当前战力", choice.Reason);
         await Choose(game);
         var skill = Assert.Single(game.State.StackItems);
         Assert.Equal("COMBAT_SOURCE_MIGHT_DAMAGE", skill.FieldContext!.Kind);

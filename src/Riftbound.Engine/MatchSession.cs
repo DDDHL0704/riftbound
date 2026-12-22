@@ -1506,6 +1506,16 @@ public sealed partial record MatchState
 
     private static CardObjectState NormalizeCardObject(string objectId, CardObjectState state)
     {
+        // Old saves wrote level keywords and Might together. A boon can give the same Might on its own.
+        if (state.CardNo is { } no && state.Tags.Contains(CardObjectTags.UnitCard)
+            && CardBehaviorRegistry.TryGetByCardNo(no, out var behavior) && behavior.LevelSourceUnitTags.Length > 0)
+        {
+            var baked = behavior.LevelSourceUnitTags.Split('|');
+            if (baked.All(tag => state.Tags.Contains(tag) && state.GrantedTags?.Contains(tag) != true
+                && state.RuleDerivedTags?.Contains(tag) != true))
+                state = state with { Power = state.Power - behavior.LevelSourceUnitPowerBonus,
+                    Tags = state.Tags.Except(baked).ToArray() };
+        }
         var normalizedObjectId = string.IsNullOrWhiteSpace(state.ObjectId)
             ? objectId.Trim()
             : state.ObjectId.Trim();

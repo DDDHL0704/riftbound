@@ -226,7 +226,12 @@ public static class OfficialCardCatalogLoader
             raw.CardColorList ?? [],
             Value(raw.Hero),
             Value(raw.Region),
-            Value(raw.Tag),
+            Value(raw.Tag) switch
+            {
+                "约德尔人机械" => "约德尔人|机械",
+                "精锐鸟类" => "精锐|鸟类",
+                var tag => tag
+            },
             Value(raw.Artist),
             Value(raw.CardEffect),
             Value(raw.FlavorText),

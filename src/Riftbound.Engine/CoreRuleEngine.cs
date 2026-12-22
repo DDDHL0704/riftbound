@@ -433,7 +433,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ? behavior.SourceUnitPower
                 : 0;
             var basePower = registeredPower > 0
-                ? registeredPower
+                ? registeredPower + BoonRules.Count(cardObject)
                 : cardObject.Power - cardObject.UntilEndOfTurnPowerModifier;
             var recomputedPower = basePower + equipmentPowerDelta.Value + cardObject.UntilEndOfTurnPowerModifier;
             if (cardObject.Power == recomputedPower)
@@ -2153,11 +2153,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var isAttacking = battle.AttackerObjectIds.Contains(objectId, StringComparer.Ordinal);
         var battlefieldId = battle.BattlefieldObjectId ?? string.Empty;
         var defendingPlayerId = BattleDefendingPlayerId(state, battle);
-        var readyEnemyUnitCount = isAttacking
-            ? battle.DefenderObjectIds.Count(defenderObjectId =>
-                state.CardObjects.TryGetValue(defenderObjectId, out var defenderState)
-                && !defenderState.IsExhausted)
-            : 0;
         return ResolveBattleCombatPower(
             state,
             state.PlayerZones,
@@ -2170,7 +2165,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             battlefieldId,
             null,
             0,
-            readyEnemyUnitCount,
             out keywordBonus,
             out staticPowerBonus,
             damageContribution, conditionalPowerAuras, clampResult);
@@ -11694,7 +11688,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var combatState = state with { CardObjects = cardObjects, PlayerZones = playerZones };
         var defenderAssignments = BuildBattleDamageAssignmentOrder(combatState, playerZones, defenderObjectIds, defenderStates);
         var defendingUnitCount = defenderAssignments.Count;
-        var readyEnemyUnitCount = defenderStates.Values.Count(defenderState => !defenderState.IsExhausted);
         var assignedOverkillDamageToEnemyUnits = 0;
 
         if (submittedDamage is null)
@@ -11718,7 +11711,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     battlefieldId,
                     null,
                     0,
-                    readyEnemyUnitCount,
                     out var assaultBonus,
                     out var attackerStaticPowerBonus);
                 var remainingAttackerDamage = attackerCombatPower;
@@ -11737,7 +11729,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         null,
                         battlefieldId,
                         null,
-                        0,
                         0,
                         out _,
                         out _,
@@ -11792,7 +11783,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     battlefieldId,
                     null,
                     0,
-                    0,
                     out var steadfastBonus,
                     out var defenderStaticPowerBonus);
                 if (defenderCombatPower <= 0)
@@ -11817,7 +11807,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                         battlefieldId,
                         null,
                         0,
-                        readyEnemyUnitCount,
                         out _,
                         out _,
                         damageContribution: false);
@@ -13122,7 +13111,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string battlefieldId,
         string? battlefieldSteadfastObjectId,
         int battlefieldSteadfastKeywordBonus,
-        int readyEnemyUnitCount,
         out int keywordBonus,
         out int staticPowerBonus,
         bool damageContribution = true,
@@ -13172,7 +13160,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             defendingUnitCount);
         staticPowerBonus += ResolveFieldPowerStaticAuraBonus(state, playerZones, objectId, cardObject, battlefieldId);
         staticPowerBonus += ResolveSourceBattleStatePowerStaticAuraBonus(
-            cardObject, isAttacking, attackingUnitCount, defendingUnitCount, readyEnemyUnitCount);
+            cardObject, isAttacking, attackingUnitCount, defendingUnitCount);
 
         var power = cardObject.Power + keywordBonus + staticPowerBonus;
         if (conditionalPowerAuras)
@@ -13225,8 +13213,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardObjectState cardObject,
         bool isAttacking,
         int attackingUnitCount,
-        int defendingUnitCount,
-        int readyEnemyUnitCount)
+        int defendingUnitCount)
     {
         if (!cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
             || cardObject.IsFaceDown)
@@ -13242,8 +13229,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     aura,
                     isAttacking,
                     attackingUnitCount,
-                    defendingUnitCount,
-                    readyEnemyUnitCount))
+                    defendingUnitCount))
             {
                 continue;
             }
@@ -13258,8 +13244,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         StaticAuraSpec aura,
         bool isAttacking,
         int attackingUnitCount,
-        int defendingUnitCount,
-        int readyEnemyUnitCount)
+        int defendingUnitCount)
     {
         if (string.Equals(
                 aura.ParticipantScope,
@@ -13268,15 +13253,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             return isAttacking
                 && attackingUnitCount >= aura.RequiredAttackingUnitCount.GetValueOrDefault(2);
-        }
-
-        if (string.Equals(
-                aura.ParticipantScope,
-                StaticAuraParticipantScopes.ReadyEnemyBattlefieldPublicUnits,
-                StringComparison.Ordinal))
-        {
-            return isAttacking
-                && readyEnemyUnitCount >= aura.RequiredReadyEnemyUnitCount.GetValueOrDefault(1);
         }
 
         if (string.Equals(
@@ -13306,9 +13282,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return StaticAuraSpecRules.GetStaticAuras(cardObject.CardNo)
             .Where(StaticAuraSpecRules.IsSourceObjectKeywordStaticAura)
             .Where(aura => SourceObjectKeywordStaticAuraApplies(state, cardObject, aura))
-            .Select(aura => GrantedCombatKeywordAmount(aura, combatKeyword))
-            .DefaultIfEmpty(0)
-            .Max();
+            .Sum(aura => GrantedCombatKeywordAmount(aura, combatKeyword));
     }
 
     private static int ResolveSourceObjectResourceKeywordAmount(
@@ -13397,8 +13371,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
         }
 
-        return !string.Equals(aura.Kind, StaticAuraKinds.SourceObjectPower, StringComparison.Ordinal)
-            || !StaticAuraSpecRules.IsSourceObjectPowerAuraAlreadyMaterialized(cardObject, aura);
+        return true;
     }
 
     private static bool IsStunnedForBattle(CardObjectState cardObject)
@@ -13458,9 +13431,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return StaticAuraSpecRules.GetStaticAuras(battlefieldState.CardNo)
             .Where(StaticAuraSpecRules.IsBattlefieldKeywordStaticAura)
             .Where(aura => BattlefieldStaticAuraAppliesToParticipant(state, aura, cardObject))
-            .Select(aura => GrantedCombatKeywordAmount(aura, combatKeyword))
-            .DefaultIfEmpty(0)
-            .Max();
+            .Sum(aura => GrantedCombatKeywordAmount(aura, combatKeyword));
     }
 
     private static int ResolveSameBattlefieldOtherFriendlyPowerStaticAuraBonus(
@@ -13737,7 +13708,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var layerState = ReferenceEquals(playerZones, state.PlayerZones) ? state : state with { PlayerZones = playerZones };
         return CurrentPublicKeywordGrants(layerState, cardObject, combatKeyword)
             .Where(grant => StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura(grant.Aura))
-            .Select(grant => GrantedCombatKeywordAmount(grant.Aura, combatKeyword)).DefaultIfEmpty(0).Max();
+            .Sum(grant => GrantedCombatKeywordAmount(grant.Aura, combatKeyword));
     }
 
     private static bool PublicFieldFriendlyKeywordStaticAuraAppliesToParticipant(
@@ -14965,6 +14936,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static void CreateBattlefieldUnitTokensInBase(
+        IReadOnlyDictionary<string, int> playerExperience,
         Dictionary<string, PlayerZones> playerZones,
         Dictionary<string, CardObjectState> cardObjects,
         string playerId,
@@ -14994,6 +14966,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             var entryDefinition = P6TokenFactoryCatalog.TryGetByCardNo(tokenState.TokenFactoryCardNo!, out var actualDefinition)
                 ? actualDefinition : tokenDefinition;
             tokenState = ApplyUnitTokenEntryStaticAbility(
+                playerExperience,
                 playerZones,
                 cardObjects,
                 playerId,
@@ -21392,9 +21365,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         return string.IsNullOrWhiteSpace(sourceBehavior.StaticUnitCostReductionRequiredUnitTag)
-            || HasDelimitedTag(
-                behavior.SourceUnitTags,
-                sourceBehavior.StaticUnitCostReductionRequiredUnitTag);
+            || PrintedCardFactory.PrintedTags(behavior.CardNo)
+                .Contains(sourceBehavior.StaticUnitCostReductionRequiredUnitTag, StringComparer.Ordinal);
     }
 
     private static IEnumerable<CardBehaviorDefinition> StaticSpellCostReductionSourceBehaviors(
@@ -22257,8 +22229,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 state.RngCursor);
         }
 
-        if (behavior.EachPlayerDestroysOwnUnit)
-            return ResolveEachPlayerDestructionSpell(state, stackItem, behavior, deferCompletion);
+        if (behavior.EachPlayerDestroysOwnUnit || behavior.EffectKind is KingsEdictEffect or HurricaneSweepEffect)
+            return ResolveEachPlayerUnitSpell(state, stackItem, behavior, deferCompletion);
 
         if (!confirmPermanent && state.WinnerPlayerId is null && behavior.HandChoice is not null && stackItem.CompletedHandExecutions < stackItem.EffectRepeatCount)
             return BeginRevealedHandChoice(state, stackItem, behavior.HandChoice);
@@ -25034,6 +25006,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (hasTrigger)
         {
             CreateBaseUnitTokensFromTrigger(
+                state.PlayerExperience,
                 playerZones,
                 cardObjects,
                 stackItem,
@@ -25289,6 +25262,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static void CreateBaseUnitTokensFromTrigger(
+        IReadOnlyDictionary<string, int> playerExperience,
         Dictionary<string, PlayerZones> playerZones,
         Dictionary<string, CardObjectState> cardObjects,
         StackItemState stackItem,
@@ -25360,6 +25334,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (entryHasDefinition)
             {
                 tokenState = ApplyUnitTokenEntryStaticAbility(
+                    playerExperience,
                     playerZones,
                     cardObjects,
                     stackItem.ControllerId,
@@ -26732,6 +26707,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (entryHasDefinition)
             {
                 tokenState = ApplyUnitTokenEntryStaticAbility(
+                    state.PlayerExperience,
                     playerZones,
                     cardObjects,
                     stackItem.ControllerId,
@@ -27784,6 +27760,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static CardObjectState ApplyUnitTokenEntryStaticAbility(
+        IReadOnlyDictionary<string, int> playerExperience,
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects,
         string controllerId,
@@ -27809,7 +27786,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             out entryStaticAbilitySourceObjectId,
             out entryStaticAbilitySourceState,
             out entryStaticAbility,
-            entryBattlefieldId);
+            entryBattlefieldId, playerExperience);
     }
 
     private static CardObjectState ApplyTokenEntryStaticAbility(
@@ -27822,7 +27799,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         out string entryStaticAbilitySourceObjectId,
         out CardObjectState entryStaticAbilitySourceState,
         out StaticAbilitySpec entryStaticAbility,
-        string? entryBattlefieldId = null)
+        string? entryBattlefieldId = null,
+        IReadOnlyDictionary<string, int>? playerExperience = null)
     {
         var enteringIsUnit = tokenState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal);
         entersReadyFromStaticAbility = TryGetFriendlyEnterReadyStaticAbilitySource(
@@ -27832,7 +27810,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             tokenObjectId,
             tokenState.CardNo,
             enteringIsUnit,
-            playerExperience: null,
+            playerExperience,
             entryBattlefieldId,
             countsAsPlay: true,
             out entryStaticAbilitySourceObjectId,

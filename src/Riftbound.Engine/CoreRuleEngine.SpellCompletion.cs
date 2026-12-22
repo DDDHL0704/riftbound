@@ -256,7 +256,7 @@ public sealed partial class CoreRuleEngine
                     zones[owner] = zones[owner] with { Banished = zones[owner].Banished.Where(x => x != pair.Key).ToArray() };
                     MoveStackSpellToOwnerZone(zones, cards, item with { SourceObjectId = pair.Key, CardNo = card.CardNo! }, "GRAVEYARD");
                 }
-                var called = CallRunes(zones, cards, item.ControllerId, spec.RuneCallCount!.Value);
+                var called = ApplyRuneCall(zones, cards, item.ControllerId, spec.RuneCallCount!.Value, originalExhausted: false);
                 events.Add(new("RUNES_CALLED", "关联放逐完成后召出符文", new Dictionary<string, object?>
                     { ["playerId"] = item.ControllerId, ["count"] = called.CalledRuneObjectIds.Count, ["runeObjectIds"] = called.CalledRuneObjectIds.ToArray() }));
                 var draw = ApplyDrawToPlayer(state, zones, cards, state.PlayerScores, item.ControllerId, spec.DrawCount!.Value, state.RngCursor, events, deferNormalVictory: true);
