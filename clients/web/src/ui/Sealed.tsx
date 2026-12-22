@@ -5,6 +5,7 @@ import { useCards } from "../game/cards";
 import { PackOpening } from "./PackOpening";
 import { SealedBuilder } from "./sealed/SealedBuilder";
 import { draftSetsText } from "../game/draft";
+import { gameOver } from "../game/endReason";
 import { deckLock, draftFromSamePool, fieldUsesLeft, packMixLabel, poolCounts, readDraft, rememberPool, writeDraft, type SealedDeck } from "../game/sealed";
 import type { OpeningDeck, Prompt, SealedSet, Snapshot } from "../game/types";
 import { PlayOrder, SeriesScore } from "./Series";
@@ -15,7 +16,7 @@ export function sealedSetupOpen(snapshot: Snapshot) {
   if (snapshot.format !== "sealed") return false;
   const phase = snapshot.series?.phase;
   if (phase === "choosing_play_order" || phase === "submitting_decks") return true;
-  return phase !== "finished" && snapshot.timing.roomStatus !== "IN_PROGRESS" && !snapshot.timing.winnerPlayerId;
+  return phase !== "finished" && snapshot.timing.roomStatus !== "IN_PROGRESS" && !gameOver(snapshot);
 }
 
 const asSealed = (d: OpeningDeck): SealedDeck => ({

@@ -353,7 +353,7 @@ function turnLine(frame: ReplayFrame, meId: string) {
   const s = frame.snapshot;
   const winner = s?.timing.winnerPlayerId;
   if (frame.phase === "betweenGames") return `第 ${frame.gameNumber} 局结束`;
-  if ((frame.phase === "gameEnded" || frame.phase === "matchEnded") && winner) return winner === meId ? "你赢下了这局" : "对手赢下了这局";
+  if (frame.phase === "gameEnded" || frame.phase === "matchEnded") return !winner ? "双方都被判负" : winner === meId ? "你赢下了这局" : "对手赢下了这局";
   if (!s) return "";
   return `第 ${s.turnNumber} 回合 · ${s.activePlayerId === meId ? "你的回合" : "对手的回合"}`;
 }

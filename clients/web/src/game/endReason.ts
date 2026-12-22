@@ -1,4 +1,31 @@
 import type { EventBatch } from "../net/client";
+import type { GameEvent, Snapshot } from "./types";
+
+/** Whether the game is over. A tournament's may end with no winner: neither player got ready in time, or both dropped out. */
+export const gameOver = (snapshot: Snapshot) => snapshot.timing.roomStatus === "FINISHED";
+
+/** What a player did who was given the loss (TournamentGameLossDecision, RankedFinishReasons). */
+const LOST_BY: Record<string, string> = {
+  GAME_LOSS: "被判本局负",
+  TIMEOUT: "用完了时间",
+  IDLE: "太久没有操作",
+  ABANDONED: "掉线太久",
+  TOURNAMENT_NO_SHOW: "没有按时准备好",
+  TOURNAMENT_WITHDRAWAL: "退出了比赛",
+  TOURNAMENT_DISCONNECT: "掉线太久",
+};
+
+/**
+ * The record's line for an event: the server's words, except for a loss that was given. There the server speaks to the
+ * winner ("对手被判整场负") and everyone reads it, so the line names who lost, and how where the event says it: a
+ * replay's and a watched game's do not.
+ */
+export function recordLine(e: GameEvent) {
+  const { loserPlayerId, reason } = e.payload ?? {};
+  if (e.kind !== "MATCH_WON" || !loserPlayerId) return e.description;
+  const lostBy = LOST_BY[String(reason)];
+  return lostBy ? `${loserPlayerId} ${lostBy}` : e.description.replace(/^对手/, () => `${loserPlayerId} `);
+}
 
 /**
  * How the game was decided, from the events this tab saw: who conceded or was given the loss, or the point that
@@ -8,17 +35,18 @@ import type { EventBatch } from "../net/client";
 export function endReason(batches: EventBatch[], meId: string, oppName: string): string | null {
   const events = batches.flatMap((b) => b.events);
   let at = events.length - 1;
-  while (at >= 0 && events[at].kind !== "MATCH_WON") at--;
+  while (at >= 0 && events[at].kind !== "MATCH_WON" && events[at].kind !== "MATCH_DRAWN") at--;
   if (at < 0) return null;
-  const won = events[at].payload ?? {};
-  const winner = won.winnerPlayerId;
-  const who = (id: unknown) => (id === meId ? "你" : oppName);
-  if (won.reason === "SURRENDER") return `${who(won.surrenderedPlayerId)}认输了`;
-  if (won.reason === "GAME_LOSS") return `${winner === meId ? oppName : "你"}被判本局负`;
+  const end = events[at].payload ?? {};
+  const winner = end.winnerPlayerId;
+  const lostBy = LOST_BY[String(end.reason)];
+  if (events[at].kind === "MATCH_DRAWN") return lostBy ? `双方都${lostBy}` : events[at].description;
+  if (end.reason === "SURRENDER") return `${end.surrenderedPlayerId === meId ? "你" : oppName}认输了`;
+  if (lostBy) return `${winner === meId ? oppName : "你"}${lostBy}`;
   for (let i = at - 1; i >= 0; i--) {
     const e = events[i];
     if (e.kind === "MATCH_STARTED" || e.kind === "TURN_START_BEGAN") break;
     if (e.kind === "SCORE_GAINED" && e.payload?.playerId === winner) return `决定分：${e.description}`;
   }
-  return won.reason ? events[at].description : null;
+  return end.reason ? events[at].description : null;
 }
