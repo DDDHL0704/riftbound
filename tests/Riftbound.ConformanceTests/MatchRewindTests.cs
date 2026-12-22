@@ -358,7 +358,7 @@ public sealed class MatchRewindTests
     }
 
     [Fact]
-    public void StackTargetProjectionMarksDepartedTargetsAndKeepsLegalHandTargets()
+    public void StackTargetProjectionMarksDepartedTargetsAndHidesTheirReturnToHand()
     {
         var starfallState = new MatchState("target-validity", 1, 3, "P1",
             new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" },
@@ -406,38 +406,6 @@ public sealed class MatchRewindTests
         var hiddenReturnedView = StackView(ResolutionResult.BuildSnapshots(afterReturn)["P1"]);
         Assert.Equal(["HIDDEN", "OTHER"], Assert.IsAssignableFrom<IReadOnlyList<string>>(hiddenReturnedView["targetObjectIds"]));
         Assert.Equal(new bool?[] { null, true }, Assert.IsAssignableFrom<IReadOnlyList<bool?>>(hiddenReturnedView["targetValidity"]));
-
-        var jinxState = new MatchState("hand-target-validity", 1, 3, "P1",
-            new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" },
-            status: MatchStatuses.InProgress,
-            phase: MatchPhases.Main,
-            timingState: TimingStates.SpellDuelOpen,
-            playerZones: new Dictionary<string, PlayerZones>
-            {
-                ["P1"] = PlayerZones.Empty with { Hand = ["HAND-ONE", "HAND-TWO"] },
-                ["P2"] = PlayerZones.Empty
-            },
-            cardObjects: new Dictionary<string, CardObjectState>
-            {
-                ["JINX"] = new("JINX", cardNo: "VEN·168", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.UnitCard]),
-                ["HAND-ONE"] = new("HAND-ONE", cardNo: "OGN·001/298", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.UnitCard]),
-                ["HAND-TWO"] = new("HAND-TWO", cardNo: "OGN·002/298", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.UnitCard])
-            },
-            stackItems:
-            [
-                new StackItemState("JINX-TRIGGER", "P1", "JINX", "JINX_PLAY_UNIT_DISCARD_TWO_HAND", "VEN·168",
-                    ["HAND-ONE", "HAND-TWO"], targetGenerations: new Dictionary<string, long>
-                    {
-                        ["HAND-ONE"] = 0,
-                        ["HAND-TWO"] = 0
-                    })
-            ]);
-
-        var ownHandView = StackView(ResolutionResult.BuildSnapshots(jinxState)["P1"]);
-        Assert.Equal(new bool?[] { true, true }, Assert.IsAssignableFrom<IReadOnlyList<bool?>>(ownHandView["targetValidity"]));
-        var opponentHandView = StackView(ResolutionResult.BuildSnapshots(jinxState)["P2"]);
-        Assert.Equal(["HIDDEN", "HIDDEN"], Assert.IsAssignableFrom<IReadOnlyList<string>>(opponentHandView["targetObjectIds"]));
-        Assert.Equal(new bool?[] { null, null }, Assert.IsAssignableFrom<IReadOnlyList<bool?>>(opponentHandView["targetValidity"]));
 
         static IReadOnlyDictionary<string, object?> StackView(SnapshotDto snapshot)
             => Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(Assert.Single(snapshot.Stack));

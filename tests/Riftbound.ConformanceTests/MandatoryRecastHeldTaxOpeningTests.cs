@@ -107,7 +107,10 @@ public sealed class MandatoryRecastHeldTaxOpeningTests
             await Cold();
             Assert.Equal(10, State().RunePools[actor].Mana);
             var remainingDeck = State().PlayerZones[actor].MainDeck.Count;
-            await Act(actor, new PlayCardCommand(gift, Gift, [pirate])); await Drain();
+            await Act(actor, new PlayCardCommand(gift, Gift, []));
+            await Act(State().PriorityPlayerId!, new PassPriorityCommand());
+            await Act(State().PriorityPlayerId!, new PassPriorityCommand());
+            await Act(actor, SpellResolutionRegressionTests.DiscardChoice(State(), pirate)); await Drain();
             Assert.Equal(remainingDeck - 2, State().PlayerZones[actor].MainDeck.Count);
             Assert.Contains(pirate, State().PlayerZones[actor].Graveyard);
             Assert.Equal(7, State().RunePools[actor].Mana);

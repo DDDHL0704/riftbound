@@ -49,6 +49,36 @@ public sealed class ConditionalSourceUnitPassiveTests
         Assert.Contains(History(no), game.State.UntilEndOfTurnEffects);
     }
 
+    [Theory]
+    [InlineData("UNL-127/219", 2)] [InlineData("UNL-129/219", 1)] [InlineData("UNL-116/219", 3)]
+    [InlineData("UNL-109/219", 1)] [InlineData("UNL-136/219", 1)]
+    public async Task ExperienceFromAnySkillEnablesTheSalamander(string source, int experience)
+    {
+        const string salamander = "UNL-108/219";
+        var initial = RadGearTestPosition.Put(Position(salamander, "BASE"), "SOURCE", source, "P1",
+            source == "UNL-116/219" ? "HAND" : "BASE");
+        initial = RadGearTestPosition.Put(initial, "KILL", "OGN·229/298", "P1", "HAND");
+        initial = RadGearTestPosition.Put(initial, "BASIC", "OGN·219/298", "P1", "HAND");
+        var game = new Driver(initial with { PlayerScores = new Dictionary<string, int> { ["P1"] = 0, ["P2"] = 5 } });
+        AssertPassive(game.State, salamander, false);
+        await game.Act("P1", source switch {
+            "UNL-127/219" => new MoveUnitCommand("SOURCE", "BASE", "BATTLEFIELD:BF", []),
+            "UNL-129/219" => new PlayCardCommand("KILL", "OGN·229/298", ["ALLY"]),
+            "UNL-116/219" => new PlayCardCommand("SOURCE", source, []),
+            "UNL-109/219" => new PlayCardCommand("BASIC", "OGN·219/298", []),
+            _ => new ActivateAbilityCommand("SOURCE", P4ActivatedAbilityCatalog.ScryingBlossomAbilityId, []) });
+        if (game.State.PendingPayment is not null) await UnitPlayObserverTestPosition.PayRose(game);
+        for (var step = 0; step < 10 && game.State.PlayerExperience.GetValueOrDefault("P1") == 0; step++)
+            if (game.State.PendingCardChoice is { } choice)
+                await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow,
+                    choice.RequiredCount > 0 ? choice.LegalObjectIds.ToArray() : []));
+            else await game.Top();
+        Assert.Equal(experience, game.State.PlayerExperience["P1"]);
+        AssertPassive(game.State, salamander, true);
+        await game.Act("P1", new EndTurnCommand());
+        AssertPassive(game.State, salamander, false); await game.Replay();
+    }
+
     // CN 364.3 / 365.1: these are continuous passives, not entry replacements.
     [Theory]
     [InlineData("OGN·019/298")]

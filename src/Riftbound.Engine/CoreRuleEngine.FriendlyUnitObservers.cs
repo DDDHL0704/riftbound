@@ -12,6 +12,8 @@ public sealed partial class CoreRuleEngine
     private const string FriendlySoloBattleRole = "FRIENDLY_SOLO_BATTLE_ROLE";
     private const string FriendlyUnitReadied = "FRIENDLY_UNIT_READIED";
     private const string FriendlyUnitBoonGranted = "FRIENDLY_UNIT_BOON_GRANTED";
+    // “当你给予我增益时”: the unit itself listens for its controller's grant.
+    internal const string SelfBoonGranted = "BOON_GRANTED_TO_SELF";
     private const string MightObservedUnit = "MIGHT_OBSERVED_UNIT";
     private const string ReadyObservedUnit = "READY_OBSERVED_UNIT";
 
@@ -69,6 +71,8 @@ public sealed partial class CoreRuleEngine
         if (RuleChoices.Value is { } frame)
             frame.InstructionUnitEvents.AddRange(CaptureFriendlyUnitActionObservers(zones, cards, before,
                 new(actor, "BOON_GRANTED", PreviousBoonCount: BoonRules.Count(before), ResultingBoonCount: BoonRules.Count(after)))
+                .Concat(CaptureUnitEvents(zones, cards, [before.ObjectId], SelfBoonGranted)
+                    .Where(observation => observation.Controller == actor))
                 .Select(observation => observation with { InstructionEventKind = "BOON_GRANTED" }));
         return true;
     }

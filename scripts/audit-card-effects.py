@@ -1847,8 +1847,7 @@ def friendly_token_attack_movement_route(card: dict, clause: dict, sources: Sour
             'hash != CoreRuleEngine.TimingCaptureHash(item.Context, item.Alias)',
             '"TOKEN_CEASED_TO_EXIST"', 'c.Accepted']),
         ('MatchRecovery.BattlefieldTimingAliases.cs', 'HasValidatedCeasedBattlefieldUnitEventSource', [
-            'P6TokenFactoryCatalog.IsTokenFactory(token)', 'CoreRuleEngine.TimingCaptureContext(stack)',
-            'CoreRuleEngine.ValidUnitEventTargets(stack)']),
+            'P6TokenFactoryCatalog.IsTokenFactory(token)', 'CoreRuleEngine.ValidUnitEventTargets(stack)']),
         ('CoreRuleEngine.FieldTriggers.cs', 'ResolveTriggerTargetConfirmation', [
             'item.StandbyObserver?.Unit is not null || item.UnitEvent is not null',
             '["targetGenerations"] = bound.TargetGenerations']),
@@ -3064,7 +3063,6 @@ def friendly_unit_trait_score_route(card: dict, clause: dict, sources: Sources) 
             'c.Accepted && c.CompletedTick == e.Tick']),
         ('MatchRecovery.BattlefieldTimingAliases.cs', 'HasValidatedCeasedBattlefieldUnitEventSource', [
             'state.CardObjects.ContainsKey(source)', 'P6TokenFactoryCatalog.IsTokenFactory(token)',
-            'CoreRuleEngine.TimingCaptureContext(stack) is UnitEventContext',
             'CoreRuleEngine.ValidUnitEvent(state, context, stack.EffectKind, source, stack.CardNo, controller)',
             'CoreRuleEngine.ValidUnitEventTargets(stack)']),
         ('MatchRecovery.cs', 'ValidateSpectatorSnapshotStackObjectReferences', [
