@@ -525,7 +525,8 @@ export type PlayCostQuote = {
     /** Power of any color the play costs, and power it costs per color ("red": 1). */
     genericPower?: number;
     powerByTrait?: Record<string, number>;
-    /** Power already in the pool: of any color, and per color. Runes not yet recycled are not counted. */
+    experience?: number;
+    /** Power in the pool, the runes the play recycles included: of any color, and per color. */
     availableRainbowPower?: number;
     availablePowerByTrait?: Record<string, number>;
   };
