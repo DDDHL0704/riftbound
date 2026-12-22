@@ -24,6 +24,13 @@ export function isStunned(object?: GameObject) {
   return Boolean(object && ((object.untilEndOfTurnEffects as string[] | undefined)?.includes("STUNNED") || object.tags?.includes("眩晕")));
 }
 
+/** Boons on a unit, each +1 might: the server's count (#491), else 1 when only the 增益 tag is present. */
+export function boonCountOf(object?: GameObject) {
+  if (!object) return 0;
+  if (typeof object.boonCount === "number") return object.boonCount;
+  return object.tags?.includes("增益") ? 1 : 0;
+}
+
 /**
  * Both sides' total might at a battlefield, or null unless both sides have face-up units there.
  * While the units there fight, also a forecast of the battle (CN 467–468):

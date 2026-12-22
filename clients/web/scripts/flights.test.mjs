@@ -19,7 +19,7 @@ const board = (me, opp, stack = []) => ({ players: { me: side("me", me), opp: si
 const event = (kind, payload = {}) => ({ kind, description: "", payload });
 const plan = (before, after, events, viewer = "me") => fx.planFlights(before, after, events, viewer);
 /** A flight as one line: where from, where to, and the faces shown at the two ends. */
-const spot = (s) => (s.at === "card" ? s.id : s.at === "back" ? `${s.player}[${s.index}]` : `${s.at}:${s.player}`);
+const spot = (s) => (s.at === "card" || s.at === "slot" ? s.id : s.at === "back" ? `${s.player}[${s.index}]` : s.player ? `${s.at}:${s.player}` : s.at);
 const line = (f) => `${spot(f.from)} ${f.shownFrom ? "face" : "back"} > ${spot(f.to)} ${f.shownTo ? "face" : "back"}${f.cardNo ? ` ${f.cardNo}` : ""}`;
 const lines = (...args) => plan(...args).map(line);
 
@@ -140,6 +140,42 @@ test("a watcher sees neither hand: draws are backs, and a discard shows its face
   assert.deepEqual(lines(before, board({ hand: 3 }, { hand: 1, graveyard: ["old", "p", "q"] }), [event("CARDS_DISCARDED", { playerId: "opp", count: 1 })]), []);
 });
 
+const worn = (unit) => ({ attachedToObjectId: unit });
+
+test("gear put on a unit flies there from its own place or from another unit", () => {
+  const events = [event("EQUIPMENT_ATTACHED", {})];
+  const on = (unit, side = {}) => board({ baseCards: ["g", "u", "v"], ...side, more: { g: worn(unit) } }, {});
+  assert.deepEqual(lines(board({ baseCards: ["g", "u", "v"] }, {}), on("u"), events), ["g face > g face no-g"]);
+  assert.deepEqual(lines(on("u"), on("v"), events), ["g face > g face no-g"]);
+  assert.deepEqual(lines({ ...on(null), stack: [{ sourceObjectId: "g" }] }, on("u"), events), ["g face > g face no-g"], "its ability waited on the chain, not the card");
+  assert.deepEqual(lines(on("u"), on("u"), events), [], "it stays where it is");
+});
+
+test("gear left behind by its unit flies back to its own place; gear that comes with a sent-again board does not", () => {
+  const before = board({ baseCards: ["g", "u"], more: { g: worn("u") } }, {});
+  assert.deepEqual(lines(before, board({ baseCards: ["g"], graveyard: ["u"] }, {}), [event("UNIT_DESTROYED", { targetObjectId: "u" })]), ["g face > g face no-g"]);
+  assert.deepEqual(lines(before, board({ baseCards: ["g", "u"] }, {}), []), []);
+});
+
+test("a standby card that is played turns up where it lay, for its owner and for the other player; a unit goes on to its place", () => {
+  const field = (...standbySlots) => ({ table: { battlefields: [{ battlefieldObjectId: "f", standbySlots }] } });
+  const played = { ...event("CARD_REVEALED", { playerId: "me", sourceObjectId: "s", battlefieldObjectId: "f" }), objectRefs: [{ objectId: "s", cardNo: "no-s" }, { objectId: "f", cardNo: "no-f" }] };
+  const after = { ...board({}, {}, [{ sourceObjectId: "s" }]), ...field() };
+  const own = { ...board({ battlefields: ["s"], more: { s: { isFaceDown: true } } }, {}), ...field({ slotId: "f:1", sidePlayerId: "me", objectId: "s" }) };
+  assert.deepEqual(lines(own, after, [played]), ["s back > s face no-s"]);
+  const hidden = { ...board({}, {}), ...field({ slotId: "f:1", sidePlayerId: "opp", objectId: "x" }, { slotId: "f:2", sidePlayerId: "me" }) };
+  assert.deepEqual(lines(hidden, after, [played]), ["f:2 back > f:2 face no-s"]);
+  assert.deepEqual(lines(hidden, after, [played], "watcher"), ["f:2 back > f:2 face no-s"]);
+  const two = { ...board({}, {}), ...field({ slotId: "f:1", sidePlayerId: "me" }, { slotId: "f:2", sidePlayerId: "me" }) };
+  assert.deepEqual(lines(two, after, [played]), [], "either of two could be the one");
+  const unit = { ...board({ battlefields: ["s"] }, {}), ...field() };
+  assert.deepEqual(lines(own, unit, [played]), ["s back > s face no-s"]);
+  assert.deepEqual(lines(hidden, unit, [played]), ["f:2 back > s face no-s"]);
+  // One that stays where it turned over lands on nothing (Stage.tsx).
+  const stays = (after) => plan(own, after, [played]).map((f) => f.revealed && f.from === f.to);
+  assert.deepEqual([stays(after), stays(unit)], [[true], [false]]);
+});
+
 test("a rewind plays nothing", () => {
   assert.deepEqual(lines(board({ hand: ["a"] }, {}), board({ hand: ["a", "b"] }, {}), [event("CARD_DRAWN", { playerId: "me", count: 1 }), event("MATCH_REWOUND", {})]), []);
 });
@@ -148,5 +184,5 @@ test("the cards of one step leave one after another, a tenth of a second apart u
   const starts = (n) => Array.from({ length: n }, (_, i) => fx.flightDelay(i, n));
   assert.deepEqual(starts(1), [0]);
   assert.deepEqual(starts(3).map((s) => s.toFixed(2)), ["0.00", "0.10", "0.20"]);
-  for (const n of [6, 17, 60]) assert.ok(Math.max(...starts(n)) + fx.FLIGHT_S < 1, `${n} cards are done within a second`);
+  for (const n of [6, 17, 60]) assert.ok(Math.max(...starts(n)) + fx.flightTime({}) < 1, `${n} cards are done within a second`);
 });

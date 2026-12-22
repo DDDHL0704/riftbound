@@ -263,7 +263,8 @@ export function EventFx({ meId }: { meId: string }) {
           boom(pos, tone, 14, 70);
           boom(at(`score:${p.playerId}`), tone, 10, 40);
           flash(node(`score:${p.playerId}`), "fx-pop", 700);
-        } else if (e.kind === "CARD_PLAYED" && p.playerId === meId) {
+        } else if (e.kind === "CARD_PLAYED" && p.playerId === meId && !p.playedFromStandby) {
+          // A standby card turns over where it lay instead (Stage.tsx).
           boom(at(p.sourceObjectId), "play", 10, 54);
         }
       }
