@@ -4,7 +4,7 @@ import { enabledCandidate } from "../../game/actions";
 import { switchPreference, turnChimeOn } from "../../game/prefs";
 import { cue, wantAmbience } from "../../game/sound";
 import type { GameObject, Prompt, Snapshot } from "../../game/types";
-import { holdToRead, type HoverHandler } from "../Card";
+import { holdToRead, previewAnchor, type HoverHandler } from "../Card";
 import { activating, openChat, pressed, SHORTCUTS, typing } from "./shortcuts";
 
 export const TABLE_MIN_WIDTH = 1100;
@@ -235,7 +235,7 @@ export function useCardNameHover(hoverCard: HoverHandler, objects: Record<string
       const el = (e.target as Element | null)?.closest?.("[data-card-no]") as HTMLElement | null;
       if (!el?.dataset.cardNo) return;
       const object = el.dataset.objectId ? objectsRef.current[el.dataset.objectId] : undefined;
-      hoverRef.current(el.dataset.cardNo, object, el.getBoundingClientRect());
+      hoverRef.current(el.dataset.cardNo, object, previewAnchor(el));
     };
     // On touch, holding a named card opens it large, as holding a card does (cards carry their own handler).
     const down = (e: globalThis.PointerEvent) => {
