@@ -100,8 +100,11 @@ class PracticeBot {
     if (accept?.requestStep != null && accept.requestStep !== this.acceptedRewind && !this.client.state.pending) {
       this.acceptedRewind = accept.requestStep;
       void this.client.submit({ cmdType: "ACCEPT_REWIND", requestStep: accept.requestStep }).then((receipt) => {
-        // Not answered: agree again when the seat is back.
-        if (!receipt) this.acceptedRewind = null;
+        if (receipt) return;
+        // Not answered: agree again, with the seat's next prompt after a drop, or in a moment while still connected.
+        this.acceptedRewind = null;
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.schedule(), 1500);
       });
       return;
     }
