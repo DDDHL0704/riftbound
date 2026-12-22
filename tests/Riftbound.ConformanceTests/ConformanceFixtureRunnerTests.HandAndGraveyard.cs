@@ -2573,8 +2573,8 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Empty(ConformanceFixtureRunner.CompareExpected(fixture, result));
         Assert.Equal(["P1-GRAVE-STANDBY-001", "P1-GRAVE-STANDBY-002"], result.FinalState.PlayerZones["P1"].Hand);
         Assert.Equal(["P1-GRAVE-NON-STANDBY-001", "P1-SPELL-GUERRILLA-WARFARE"], result.FinalState.PlayerZones["P1"].Graveyard);
-        Assert.Equal([CardObjectTags.Standby], result.FinalState.CardObjects["P1-GRAVE-STANDBY-001"].Tags);
-        Assert.Equal([CardObjectTags.Standby], result.FinalState.CardObjects["P1-GRAVE-STANDBY-002"].Tags);
+        Assert.Equal("OGN·057/298", result.FinalState.CardObjects["P1-GRAVE-STANDBY-001"].CardNo);
+        Assert.Equal("OGN·135/298", result.FinalState.CardObjects["P1-GRAVE-STANDBY-002"].CardNo);
         Assert.Equal(["FREE_STANDBY_HIDE:P1", "PLAYED_SPELL_THIS_TURN:P1"], result.FinalState.UntilEndOfTurnEffects);
         Assert.Single(result.Events, evt => string.Equals(evt.Kind, "STANDBY_HIDE_PERMISSION_GRANTED", StringComparison.Ordinal));
     }

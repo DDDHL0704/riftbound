@@ -181,8 +181,8 @@ public sealed partial class CoreRuleEngine
     }
 
     private static string[] TemperedCostObjects(MatchState state, StackItemState item, AssembleEquipmentProfile profile, bool destruction)
-        => destruction ? state.CardObjects.Keys.Where(id => CanDestroyFriendlyUnitAsAdditionalCost(state, item.ControllerId, id)
-                && !state.CardObjects[id].IsFaceDown).Order(StringComparer.Ordinal).ToArray()
+        => destruction ? state.CardObjects.Keys.Where(id => CanDestroyFriendlyUnitAsAdditionalCost(state, item.ControllerId, id))
+                .Order(StringComparer.Ordinal).ToArray()
             : state.PlayerZones[item.ControllerId].Graveyard.Where(id => CanRecycleGraveyardCardAsAdditionalCost(state, item.ControllerId, id))
                 .Order(StringComparer.Ordinal).ToArray();
 

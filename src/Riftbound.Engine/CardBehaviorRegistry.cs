@@ -511,6 +511,7 @@ public static class CardTargetScopes
     public const string FriendlyEquipment = "FRIENDLY_EQUIPMENT";
     public const string Battlefield = "BATTLEFIELD";
     public const string BattlefieldUnit = "BATTLEFIELD_UNIT";
+    public const string BattlefieldUnitThenAnyUnit = "BATTLEFIELD_UNIT_THEN_ANY_UNIT";
     public const string BattlefieldUnitOrEquipment = "BATTLEFIELD_UNIT_OR_EQUIPMENT";
     public const string BaseUnit = "BASE_UNIT";
     public const string AnyUnit = "ANY_UNIT";
@@ -1582,7 +1583,7 @@ public static class CardBehaviorRegistry
             "PIERCING_LIGHT_DAMAGE_2_UP_TO_2_BATTLEFIELD_UNITS",
             2,
             2,
-            TargetScope: CardTargetScopes.BattlefieldUnit, TargetScopeIsExplicit: true,
+            TargetScope: CardTargetScopes.BattlefieldUnitThenAnyUnit, TargetScopeIsExplicit: true,
             MinTargetCount: 1),
         new(
             "OGN·009/298",
@@ -8496,6 +8497,7 @@ public static class CardBehaviorRegistry
             0,
             1,
             TargetScope: CardTargetScopes.FriendlyGraveyardCard,
+            TargetRequiredTag: CardObjectTags.UnitCard,
             ReturnsGraveyardTargetToHand: true),
         new(
             "OGN·198/298",
