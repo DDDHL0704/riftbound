@@ -795,7 +795,7 @@ public static class GameEventObjectRefProjector
         return false;
     }
 
-    private static IEnumerable<string> ReadStringList(object? value)
+    internal static IEnumerable<string> ReadStringList(object? value)
     {
         if (value is JsonElement { ValueKind: JsonValueKind.Array } jsonArray)
         {
