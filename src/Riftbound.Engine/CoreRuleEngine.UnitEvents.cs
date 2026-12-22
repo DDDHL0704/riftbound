@@ -15,6 +15,8 @@ public sealed partial record UnitEventContext(string CardNo, long SourceGenerati
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FriendlyUnitActionOrigin? FriendlyUnitAction { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SelectedPlayerId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ObjectBinding? BattleTieBattlefield { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SourcePlayDestinationZone { get; init; }
@@ -432,6 +434,7 @@ public sealed partial class CoreRuleEngine
             && (spec.MinimumAssignedOverkill is { } minimum
                 ? c.AssignedOverkill is { } assigned && assigned >= minimum : c.AssignedOverkill is null)
             && (c.Mode is null || spec.Modes?.Any(m => m.Id == c.Mode) == true)
+            && (c.SelectedPlayerId is null || spec.Effect == "CHOSEN_PLAYER_DISCARD" && state.Seats.ContainsKey(c.SelectedPlayerId))
             && (c.Mode is null || !spec.DistinctModesPerTurn || state.RuleTextModeUses is { } uses
                 && uses.TurnNumber == state.TurnNumber && uses.Uses.Contains(new RuleTextModeUse(new(source, c.SourceGeneration), c.CardNo, c.Mode, c.Origin, c.TokenFactoryCardNo)))
             && c.CapturedTick > 0 && c.CapturedTick <= state.Tick
@@ -721,6 +724,9 @@ public sealed partial class CoreRuleEngine
         if (spec.Effect == "DESTROY_FRIENDLY_EQUIPMENT_MIGHT_SELF")
             return ResolvePaidEquipmentDestructionMight(state, item, spec.Amount);
         if (spec.Effect == "DISCARD_DRAW") return ResolvePrivateDiscardDraw(state, item, spec.DiscardCount, spec.Amount);
+        if (spec.Effect == "CHOSEN_PLAYER_DISCARD")
+            return ResolvePrivateDiscardDraw(state, item, spec.DiscardCount, 0,
+                context.SelectedPlayerId ?? throw new InvalidOperationException("Unconfirmed discard player."));
         if (spec.Effect == "MIGHT_OTHER_FRIENDLIES") return ResolveOtherFriendlyUnitMight(state, item, spec);
         if (spec.Effect is DeploymentPlayMoveEffect or MoveFriendlyToArrivalBattlefieldEffect or MoveEnemyToCapturedBattlefieldEffect or MoveEnemyToArrivalBattlefieldEffect or MoveWeakerEnemyHereToAnotherBattlefieldEffect or "BOON_FRIENDLY" or "READY_HERE" or FriendlyUnitTokensMoveHere or "MOVE_ENEMY_HERE" or MoveEnemyHereToBaseEffect or "MOVE_ENEMY" or "CREATE_UNIT_TOKEN")
             return ResolvePermanentUnitEventInstruction(state, item, spec);
