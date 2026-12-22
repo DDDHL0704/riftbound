@@ -3,6 +3,15 @@ import type { Prompt, Snapshot } from "../game/types";
 /** Room numbers read the same in either case, as on the server. */
 export const sameRoom = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 
+/** What a page holds of its room before that room's first messages. */
+export const EMPTY_ROOM = { snapshot: null, prompt: null, log: [], plays: null, chat: [], eventBatches: [] };
+
+/**
+ * Taking a seat: a reconnect keeps what the page holds of the room, another room starts empty. With two rooms asked for
+ * in quick succession, the first one's board, at a high tick, comes in before the second one's seat.
+ */
+export const enterRoom = (roomId: string, now: { roomId: string }) => ({ ...(sameRoom(roomId, now.roomId) ? {} : EMPTY_ROOM), roomId });
+
 /** The room this page is in and what it shows of it: neither view until that room's first ones arrive. */
 type Shown = { roomId: string; snapshot?: Pick<Snapshot, "tick"> | null; prompt?: Pick<Prompt, "snapshotTick"> | null };
 
