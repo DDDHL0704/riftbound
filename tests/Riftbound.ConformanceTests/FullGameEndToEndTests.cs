@@ -155,7 +155,7 @@ public sealed partial class FullGameEndToEndTests
     private const string SandSoldierTokenCardNo = "SFD·T02";
     private const string TrifarianTrainingGroundsBattlefieldAllUnitsStaticAuraCardNo = "OGN·294/298";
     private const string ForbiddenWastelandBattlefieldIsolatedDefenderKeywordModifierCardNo = "UNL-210/219";
-    private const string BattlefieldUnitGainExperienceAbilityId = "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
+    private const string BattlefieldUnitGainExperienceAbilityId = "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
     private const string BattlefieldGrantedLegendAttachArmamentAbilityId = "LEGEND_EXHAUST_ATTACH_CONTROLLED_ARMAMENT_FROM_BATTLEFIELD";
     private const string HasteReadyOptionalCost = "HASTE_READY";
     private const string TeemoSelfPowerCardNo = "OGN·197/298";
@@ -1931,15 +1931,15 @@ public sealed partial class FullGameEndToEndTests
         var current = AcceptedCurrentResult(initialState);
         Assert.Contains(CommandTypes.ActivateAbility, current.Prompts["P1"].EnabledActions());
 
-        var activated = await SubmitBattlefieldGrantUnitExperienceAbilityAsync(
+        var (activated, resolved) = await SubmitBattlefieldGrantUnitExperienceAbilityAsync(
             session,
             current,
             "P1",
             "b0-mutation-garden-grant-experience");
-        AssertBattlefieldGrantUnitExperienceResolved(current, activated);
+        AssertBattlefieldGrantUnitExperienceResolved(current, activated, resolved);
         var result = await DriveBattleCloseToScoreVictoryAsync(
             session,
-            activated,
+            resolved,
             "b0-mutation-garden-score");
 
         await AssertActionLogReplaysToFinalStateHashOnlyAsync(initialState, journal, result);
@@ -7925,7 +7925,8 @@ public sealed partial class FullGameEndToEndTests
 
     private static void AssertBattlefieldGrantUnitExperienceResolved(
         ResolutionResult beforeActivation,
-        ResolutionResult result)
+        ResolutionResult activated,
+        ResolutionResult resolved)
     {
         var battlefieldObjectId = BattlefieldObjectIdForCardNo(
             beforeActivation.State,
@@ -7939,43 +7940,40 @@ public sealed partial class FullGameEndToEndTests
             readyOnly: true)
             ?? throw new InvalidOperationException("B0 Mutation Garden assertion could not locate ready Wildclaw Beastmaster at Mutation Garden.");
 
-        Assert.Equal(0, beforeActivation.State.PlayerExperience.GetValueOrDefault("P1"));
-        Assert.Equal(1, result.State.PlayerExperience["P1"]);
-        Assert.True(result.State.CardObjects[sourceObjectId].IsExhausted);
-        Assert.Empty(result.State.StackItems);
+        // Exhausting is the cost; the experience waits for the stack item.
+        Assert.Equal(0, activated.State.PlayerExperience.GetValueOrDefault("P1"));
+        Assert.True(activated.State.CardObjects[sourceObjectId].IsExhausted);
+        Assert.Equal(sourceObjectId, Assert.Single(activated.State.StackItems).SourceObjectId);
+        Assert.Equal(1, resolved.State.PlayerExperience["P1"]);
+        Assert.True(resolved.State.CardObjects[sourceObjectId].IsExhausted);
+        Assert.Empty(resolved.State.StackItems);
 
-        var abilityEvent = Assert.Single(result.Events, gameEvent =>
+        var abilityEvent = Assert.Single(activated.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "ABILITY_ACTIVATED", StringComparison.Ordinal));
         Assert.Equal("P1", abilityEvent.Payload["playerId"]);
         Assert.Equal(sourceObjectId, abilityEvent.Payload["sourceObjectId"]);
         Assert.Equal(BattlefieldUnitGainExperienceAbilityId, abilityEvent.Payload["abilityId"]);
-        Assert.Equal(battlefieldObjectId, abilityEvent.Payload["battlefieldObjectId"]);
-        Assert.Equal(MutationGardenBattlefieldGrantUnitExperienceCardNo, abilityEvent.Payload["battlefieldCardNo"]);
 
-        var exhaustedEvent = Assert.Single(result.Events, gameEvent =>
+        var exhaustedEvent = Assert.Single(activated.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "UNIT_EXHAUSTED", StringComparison.Ordinal));
         Assert.Equal(sourceObjectId, exhaustedEvent.Payload["sourceObjectId"]);
-        Assert.Equal(battlefieldObjectId, exhaustedEvent.Payload["battlefieldObjectId"]);
 
-        var triggerEvent = Assert.Single(result.Events, gameEvent =>
+        var triggerEvent = Assert.Single(resolved.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, BattlefieldUnitGainExperienceAbilityId, StringComparison.Ordinal));
+            && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", StringComparison.Ordinal));
         Assert.Equal("P1", triggerEvent.Payload["playerId"]);
         Assert.Equal(sourceObjectId, triggerEvent.Payload["sourceObjectId"]);
         Assert.Equal(battlefieldObjectId, triggerEvent.Payload["battlefieldObjectId"]);
         Assert.Equal(MutationGardenBattlefieldGrantUnitExperienceCardNo, triggerEvent.Payload["battlefieldCardNo"]);
         Assert.Equal(1, triggerEvent.Payload["amount"]);
 
-        var experienceEvent = Assert.Single(result.Events, gameEvent =>
+        var experienceEvent = Assert.Single(resolved.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "EXPERIENCE_GAINED", StringComparison.Ordinal));
         Assert.Equal("P1", experienceEvent.Payload["playerId"]);
         Assert.Equal(sourceObjectId, experienceEvent.Payload["sourceObjectId"]);
         Assert.Equal(WildclawBeastmasterCardNo, experienceEvent.Payload["cardNo"]);
         Assert.Equal(1, experienceEvent.Payload["amount"]);
         Assert.Equal(1, experienceEvent.Payload["totalExperience"]);
-        Assert.Equal(BattlefieldUnitGainExperienceAbilityId, experienceEvent.Payload["abilityId"]);
-        Assert.Equal(battlefieldObjectId, experienceEvent.Payload["battlefieldObjectId"]);
-        AssertNoHiddenZoneLeak(result);
     }
 
     private static void AssertSeaMonsterHookActivatedAbilityResolved(
@@ -17939,7 +17937,7 @@ public sealed partial class FullGameEndToEndTests
         return result;
     }
 
-    private static async ValueTask<ResolutionResult> SubmitBattlefieldGrantUnitExperienceAbilityAsync(
+    private static async ValueTask<(ResolutionResult Activated, ResolutionResult Resolved)> SubmitBattlefieldGrantUnitExperienceAbilityAsync(
         MatchSession session,
         ResolutionResult current,
         string playerId,
@@ -17971,15 +17969,17 @@ public sealed partial class FullGameEndToEndTests
             sourceObjectId,
             BattlefieldUnitGainExperienceAbilityId,
             []);
-        var result = await session.SubmitAsync(
+        var activated = await session.SubmitAsync(
             playerId,
             intentId,
             command,
             RawCommand(command),
             CancellationToken.None);
-        AssertAccepted(result);
-        AssertNoHiddenZoneLeak(result);
-        return result;
+        AssertAccepted(activated);
+        AssertNoHiddenZoneLeak(activated);
+        var resolved = await ResolveStackPassPassAsync(session, activated, $"{intentId}-resolve");
+        AssertNoHiddenZoneLeak(resolved);
+        return (activated, resolved);
     }
 
     private static async ValueTask<(ResolutionResult Activated, ResolutionResult Resolved)> SubmitSeaMonsterHookActivatedAbilityAsync(

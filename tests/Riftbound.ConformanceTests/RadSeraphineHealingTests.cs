@@ -81,6 +81,20 @@ public sealed class RadSeraphineHealingTests
     }
 
     [Fact]
+    public async Task EquipmentThatIsCurrentlyAUnitCountsTowardsTheThreshold()
+    {
+        var game = new Driver(RadGearTestPosition.Put(OriannaLegendEquipmentUnitTests.Position(), "SINGER", Card, "P1", "BASE"));
+        await OriannaLegendEquipmentUnitTests.BeginMain(game);
+        await OriannaLegendEquipmentUnitTests.Select(game, "GEAR"); await OriannaLegendEquipmentUnitTests.Pay(game);
+        await game.Top(); var hand = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Act("P1", new MoveUnitCommand("SINGER", "BASE", "BATTLEFIELD:BF",
+            SourceObjectIds: ["SINGER", "ALLY", "GEAR"]));
+        Assert.Equal(3, Assert.Single(game.State.StackItems).UnitEvent!.ExhaustedUnits!.Count);
+        await Confirm(game, true); await game.Top();
+        Assert.Equal(hand + 1, game.State.PlayerZones["P1"].Hand.Count); await game.Replay();
+    }
+
+    [Fact]
     public async Task AGroupOfTwoDoesNotReachTheThreshold()
     {
         var game = new Driver(Position());

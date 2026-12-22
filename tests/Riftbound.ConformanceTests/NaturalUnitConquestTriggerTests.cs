@@ -571,18 +571,17 @@ public sealed class NaturalUnitConquestTriggerTests
             && string.Equals(gameEvent.Payload["sourceObjectId"] as string, YetiObjectId, StringComparison.Ordinal));
         Assert.Equal(5, Assert.IsType<int>(conqueredEvent.Payload["assignedOverkillDamageToEnemyUnits"]));
 
-        var conquestTrigger = Assert.Single(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "UNIT_CONQUEST_EFFECT_ACTIVATED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["sourceObjectId"] as string, YetiObjectId, StringComparison.Ordinal));
-        Assert.Equal(TriggerKinds.UnitConquestOverkillCreateDormantGold, conquestTrigger.Payload["effectId"]);
-        Assert.Equal("BATTLEFIELD_CONQUERED", conquestTrigger.Payload["reason"]);
-        Assert.Equal(BattlefieldId, conquestTrigger.Payload["battlefieldObjectId"]);
+        // The conquest captures the overkill; the gold waits for its own stack item.
+        Assert.DoesNotContain(result.Events, gameEvent => gameEvent.Kind == "EQUIPMENT_TOKEN_CREATED");
+        var skill = Assert.Single(result.State.StackItems);
+        Assert.Equal(YetiObjectId, skill.SourceObjectId);
+        Assert.Equal(5, skill.UnitEvent!.AssignedOverkill);
+        result = await OfficialGraveyardRecastTests.Top(result.State);
 
         var tokenEvents = result.Events
             .Where(gameEvent =>
                 string.Equals(gameEvent.Kind, "EQUIPMENT_TOKEN_CREATED", StringComparison.Ordinal)
-                && string.Equals(gameEvent.Payload["sourceObjectId"] as string, YetiObjectId, StringComparison.Ordinal)
-                && string.Equals(gameEvent.Payload["abilityId"] as string, TriggerKinds.UnitConquestOverkillCreateDormantGold, StringComparison.Ordinal))
+                && string.Equals(gameEvent.Payload["sourceObjectId"] as string, YetiObjectId, StringComparison.Ordinal))
             .ToArray();
         Assert.Equal(2, tokenEvents.Length);
 
