@@ -34,6 +34,8 @@ jobs:
     outputs:
       sdk: ${{ steps.plan.outputs.sdk }}
       tier: ${{ steps.scope.outputs.tier }}
+      rules: ${{ steps.scope.outputs.rules }}
+      web: ${{ steps.scope.outputs.web }}
       quality: ${{ steps.quality.outcome }}
       reused: ${{ steps.reuse.outputs.reused }}
     steps:
@@ -89,10 +91,17 @@ jobs:
           retention-days: 30
       # Source-level card audits read engine code and can break after a rule refactor.
       - name: Card effect audit safeguards
-        if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'
-        run: python3 -m unittest discover -s scripts/tests -p 'test_*audit.py' -v
+        if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'
+        # One file per core: together they take over a minute, and the build waits for them.
+        run: |
+          mkdir -p var/qa/l2-audits
+          code=0
+          (cd scripts/tests && ls test_*audit.py) | xargs -P 4 -I {} sh -c \
+            'python3 -m unittest discover -s scripts/tests -p {} -v > var/qa/l2-audits/{}.log 2>&1' || code=$?
+          tail -n +1 var/qa/l2-audits/*.log
+          exit $code
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
-        if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'
+        if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'
         env:
           # Isolate requested SDKs from versions preinstalled on the runner image.
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/riftbound-l2-dotnet
@@ -101,17 +110,17 @@ jobs:
             8.0.x
             10.0.403
       - name: Verify exact checkout
-        if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'
+        if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'
         run: python3 scripts/ci-candidate.py --expected "$GITHUB_SHA" --event-sha "$GITHUB_SHA" --output var/qa/l2-prepared/checkout.json
       - name: Prove mixed row and whole-method selection on Linux before the rule build
-        if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'
+        if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'
         run: python3 scripts/probe-l2-row-selection.py --commit "$GITHUB_SHA" --output var/qa/l2-prepared/row-filter-probe
       - name: Build API and conformance once and enumerate the complete L2 input
-        if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'
+        if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'
         id: plan
         run: python3 scripts/l2-distributed.py prepare --commit "$GITHUB_SHA" --shards 9 --output var/qa/l2-prepared --github-output "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        if: ${{ !cancelled() && steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true' }}
+        if: ${{ !cancelled() && steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true' }}
         with:
           name: l2-plan
           path: |
@@ -122,13 +131,13 @@ jobs:
             var/qa/l2-prepared/catalog-preflight/
           retention-days: 30
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        if: ${{ !cancelled() && steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true' }}
+        if: ${{ !cancelled() && steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true' }}
         with:
           name: l2-row-filter-probe
           path: var/qa/l2-prepared/row-filter-probe/
           retention-days: 30
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'
+        if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'
         with:
           name: l2-built-input
           path: var/qa/l2-prepared/bundle.tar.gz
@@ -137,14 +146,14 @@ jobs:
 
   rule_suite:
     needs: [prepare]
-    if: needs.prepare.outputs.tier != 'DOCS' && needs.prepare.outputs.reused != 'true'
+    if: needs.prepare.outputs.rules != 'false' && needs.prepare.outputs.reused != 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 360
     strategy:
       fail-fast: false
-      # Run 41317603039 measured 1,312 case-minutes: even nine four-worker
-      # shards need about 36.5 minutes before CI overhead. Reduce fixture work
-      # before shrinking this matrix; two rule runs use 18 of about 20 job slots.
+      # Run 51145894799 measured 113 case-minutes: nine four-worker shards need
+      # about 3.2 minutes, and each spends most of another one setting up.
+      # Two rule runs use 18 of about 20 job slots.
       max-parallel: 9
       matrix:
         shard: [shard-1, shard-2, shard-3, shard-4, shard-5, shard-6, shard-7, shard-8, shard-9]
@@ -178,9 +187,36 @@ jobs:
           path: var/qa/l2-shards/${{ matrix.shard }}/
           retention-days: 14
 
+  # The web client's own checks, whenever it changed. A change that stays inside it runs these instead of the rule suite.
+  web_client:
+    needs: [prepare]
+    if: needs.prepare.outputs.web != 'false'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify exact checkout
+        run: python3 scripts/ci-candidate.py --expected "$GITHUB_SHA" --event-sha "$GITHUB_SHA" --output var/qa/l2-web/checkout.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/web/package-lock.json
+      - name: Install the locked packages
+        working-directory: clients/web
+        run: npm ci
+      - name: Types and production build
+        working-directory: clients/web
+        run: npm run build
+      - name: Unit tests
+        working-directory: clients/web
+        run: node --test scripts/*.test.mjs
+
   l2_required:
     name: L2 required
-    needs: [prepare, rule_suite]
+    needs: [prepare, rule_suite, web_client]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -195,14 +231,17 @@ jobs:
           RIFTBOUND_PREPARE: ${{ needs.prepare.result }}
           RIFTBOUND_QUALITY: ${{ needs.prepare.outputs.quality }}
           RIFTBOUND_RULE_SUITE: ${{ needs.rule_suite.result }}
+          RIFTBOUND_WEB_CLIENT: ${{ needs.web_client.result }}
+          RIFTBOUND_WEB_CHANGED: ${{ needs.prepare.outputs.web }}
           RIFTBOUND_TIER: ${{ needs.prepare.outputs.tier }}
           RIFTBOUND_REUSED: ${{ needs.prepare.outputs.reused }}
         run: |
           python3 - <<'PYGATE'
           import os
-          expected = 'skipped' if (os.environ['RIFTBOUND_TIER'] == 'DOCS'
-                                   or os.environ['RIFTBOUND_REUSED'] == 'true') else 'success'
-          for stage, outcome in [('PREPARE', 'success'), ('QUALITY', 'success'), ('RULE_SUITE', expected)]:
+          tier = os.environ['RIFTBOUND_TIER']
+          rules = 'skipped' if tier in ('DOCS', 'WEB') or os.environ['RIFTBOUND_REUSED'] == 'true' else 'success'
+          web = 'skipped' if tier != 'WEB' and os.environ['RIFTBOUND_WEB_CHANGED'] == 'false' else 'success'
+          for stage, outcome in [('PREPARE', 'success'), ('QUALITY', 'success'), ('RULE_SUITE', rules), ('WEB_CLIENT', web)]:
               actual = os.environ['RIFTBOUND_' + stage]
               if actual != outcome:
                   raise SystemExit(f'{stage} must be {outcome}; got {actual!r}')
@@ -217,12 +256,12 @@ jobs:
         with:
           name: l2-main-reuse
           path: var/qa/l2-reuse
-      - name: Verify the documentation exemption for this checkout and workflow attempt
-        if: needs.prepare.outputs.tier == 'DOCS'
+      - name: Verify the exemption from the rule suite for this checkout and workflow attempt
+        if: needs.prepare.outputs.rules == 'false'
         run: >-
           python3 scripts/ci-change-scope.py --event "$GITHUB_EVENT_PATH"
-          --head "$GITHUB_SHA" --verify-docs-receipt var/qa/l2-quality
-          --checkout var/qa/l2-gate/checkout.json --output var/qa/l2-gate/documentation.json
+          --head "$GITHUB_SHA" --verify-exemption var/qa/l2-quality
+          --checkout var/qa/l2-gate/checkout.json --output var/qa/l2-gate/exemption.json
       - name: Verify the main L2 reuse receipt for this checkout and workflow attempt
         if: needs.prepare.outputs.reused == 'true'
         run: >-
@@ -231,28 +270,28 @@ jobs:
           --verify-receipt var/qa/l2-reuse/decision.json
           --checkout var/qa/l2-gate/checkout.json --output var/qa/l2-gate/reuse.json
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        if: needs.prepare.outputs.tier != 'DOCS' && needs.prepare.outputs.reused != 'true'
+        if: needs.prepare.outputs.rules != 'false' && needs.prepare.outputs.reused != 'true'
         with:
           name: l2-plan
           path: var/qa/l2-prepared
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        if: needs.prepare.outputs.tier != 'DOCS' && needs.prepare.outputs.reused != 'true'
+        if: needs.prepare.outputs.rules != 'false' && needs.prepare.outputs.reused != 'true'
         with:
           pattern: l2-shard-*
           path: var/qa/l2-shards
       - name: Restore original shard names
-        if: needs.prepare.outputs.tier != 'DOCS' && needs.prepare.outputs.reused != 'true'
+        if: needs.prepare.outputs.rules != 'false' && needs.prepare.outputs.reused != 'true'
         run: |
           python3 -c "from pathlib import Path; p=Path('var/qa/l2-shards'); [(x.rename(p/x.name.removeprefix('l2-'))) for x in list(p.iterdir()) if x.is_dir() and x.name.startswith('l2-shard-')]"
       - name: Verify the targeted view checkout
-        if: needs.prepare.outputs.tier != 'DOCS' && needs.prepare.outputs.reused != 'true'
+        if: needs.prepare.outputs.rules != 'false' && needs.prepare.outputs.reused != 'true'
         run: python3 scripts/ci-candidate.py --expected "$GITHUB_SHA" --event-sha "$GITHUB_SHA" --output var/qa/l2-targeted/checkout.json
       - name: Derive targeted coverage from the original execution TRX; no second execution
         id: targeted
-        if: needs.prepare.outputs.tier != 'DOCS' && needs.prepare.outputs.reused != 'true'
+        if: needs.prepare.outputs.rules != 'false' && needs.prepare.outputs.reused != 'true'
         run: python3 scripts/run-l2-targeted.py --commit "$GITHUB_SHA" --prepared var/qa/l2-prepared --inputs var/qa/l2-shards --output var/qa/l2-targeted
       - name: Require all children, fixed identities and exact original case coverage
-        if: needs.prepare.outputs.tier != 'DOCS' && needs.prepare.outputs.reused != 'true'
+        if: needs.prepare.outputs.rules != 'false' && needs.prepare.outputs.reused != 'true'
         env:
           RIFTBOUND_QUALITY: ${{ needs.prepare.outputs.quality }}
           RIFTBOUND_PREPARE: ${{ needs.prepare.result }}
@@ -270,7 +309,7 @@ jobs:
           path: var/qa/l2-gate/
           retention-days: 30
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        if: ${{ !cancelled() && needs.prepare.outputs.tier != 'DOCS' && needs.prepare.outputs.reused != 'true' }}
+        if: ${{ !cancelled() && needs.prepare.outputs.rules != 'false' && needs.prepare.outputs.reused != 'true' }}
         with:
           name: l2-targeted
           path: var/qa/l2-targeted/
