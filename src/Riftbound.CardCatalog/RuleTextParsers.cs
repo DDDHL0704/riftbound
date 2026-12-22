@@ -4575,27 +4575,6 @@ public static class StaticAuraParser
                 continue;
             }
 
-            var sourceAttackingReadyEnemyUnitPowerMatch = RulePattern.Match(
-                segment,
-                @"当我进攻时，如果此处有处于活跃状态的敌方单位，则让我\{\{S\}\}\+(\d+)",
-                RegexOptions.CultureInvariant);
-            if (sourceAttackingReadyEnemyUnitPowerMatch.Success
-                && int.TryParse(sourceAttackingReadyEnemyUnitPowerMatch.Groups[1].Value, out var readyEnemyPowerDelta))
-            {
-                auras.Add(new StaticAuraSpec(
-                    StaticAuraKinds.SourceAttackingReadyEnemyUnitPower,
-                    StaticAuraLayer,
-                    "WHILE_SOURCE_ATTACKING_READY_ENEMY_UNIT_BATTLEFIELD",
-                    StaticAuraTargetScopes.SourceObject,
-                    StaticAuraParticipantScopes.ReadyEnemyBattlefieldPublicUnits,
-                    readyEnemyPowerDelta,
-                    segment,
-                    BehaviorImplementationStatuses.Unimplemented,
-                    "Combat static aura parsed for B1 routing; execution is available when combat power calculation reads BehaviorSpec.StaticAuras.",
-                    RequiredReadyEnemyUnitCount: 1));
-                continue;
-            }
-
             var currentBulwarkBattlefieldPowerMatch = RulePattern.Match(
                 segment,
                 @"^此处拥有\{\{壁垒\}\}的单位获得\{\{S\}\}\+(\d+)。?$",

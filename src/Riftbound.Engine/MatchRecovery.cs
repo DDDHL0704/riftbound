@@ -2253,28 +2253,6 @@ public static partial class MatchRecoveryValidator
                 return;
             }
 
-            if (string.Equals(duration, "WHILE_SOURCE_ATTACKING_READY_ENEMY_UNIT_BATTLEFIELD", StringComparison.Ordinal))
-            {
-                if (!string.Equals(effectKind, StaticAuraKinds.SourceAttackingReadyEnemyUnitPower, StringComparison.Ordinal))
-                {
-                    if (effectKind is not null)
-                    {
-                        errors.Add(
-                            $"{effectLabel} object static aura effect kind {effectKind} is invalid for {duration}");
-                    }
-
-                    return;
-                }
-
-                ValidateContinuousEffectStaticAuraExpectedEffectId(
-                    effectLabel,
-                    effectId,
-                    $"STATIC_AURA:SOURCE_ATTACKING_READY_ENEMY_UNIT_POWER:{sourceObjectId}",
-                    "object static aura effect id",
-                    errors);
-                return;
-            }
-
             return;
         }
 
@@ -2865,39 +2843,6 @@ public static partial class MatchRecoveryValidator
                     errors);
                 return;
             }
-
-            if (string.Equals(duration, "WHILE_SOURCE_ATTACKING_READY_ENEMY_UNIT_BATTLEFIELD", StringComparison.Ordinal))
-            {
-                ValidateContinuousEffectStaticAuraSourceAttackingReadyEnemyUnitSourceCardSpecConsistency(
-                    effectLabel,
-                    sourceCardNo,
-                    errors);
-                ValidateContinuousEffectStaticAuraMetadataValue(
-                    effectLabel,
-                    effectKind,
-                    "SOURCE_ATTACKING_READY_ENEMY_UNIT_POWER",
-                    "object static aura effect kind",
-                    errors);
-                ValidateContinuousEffectStaticAuraMetadataValue(
-                    effectLabel,
-                    sourcePath,
-                    "CoreRuleEngine.ResolveSourceAttackingReadyEnemyUnitPowerBonus",
-                    "object static aura source path",
-                    errors);
-                ValidateContinuousEffectStaticAuraMetadataValue(
-                    effectLabel,
-                    condition,
-                    "SOURCE_ATTACKING_AND_READY_ENEMY_PUBLIC_UNITS_AT_SAME_BATTLEFIELD",
-                    "object static aura condition",
-                    errors);
-                ValidateContinuousEffectStaticAuraMetadataValue(
-                    effectLabel,
-                    lifecycle,
-                    "RECOMPUTED_FROM_CURRENT_SAME_BATTLEFIELD_READY_ENEMY_UNIT_LOCATIONS",
-                    "object static aura lifecycle",
-                    errors);
-                return;
-            }
         }
 
         if (string.Equals(scope, "BATTLEFIELD", StringComparison.Ordinal))
@@ -3150,12 +3095,6 @@ public static partial class MatchRecoveryValidator
             return loneBattleAura.PowerDeltaPerParticipant;
         }
 
-        if (string.Equals(effectKind, StaticAuraKinds.SourceAttackingReadyEnemyUnitPower, StringComparison.Ordinal)
-            && staticAuras.FirstOrDefault(StaticAuraSpecRules.IsSourceAttackingReadyEnemyUnitPowerStaticAura) is { } readyEnemyUnitAura)
-        {
-            return readyEnemyUnitAura.PowerDeltaPerParticipant;
-        }
-
         return participantCount * ResolveObjectStaticAuraPowerDeltaPerParticipant(effectKind, sourceCardNo);
     }
 
@@ -3163,8 +3102,7 @@ public static partial class MatchRecoveryValidator
     {
         return string.Equals(duration, "WHILE_SOURCE_ON_PUBLIC_FIELD", StringComparison.Ordinal)
             || string.Equals(duration, "WHILE_SOURCE_ATTACKING_WITH_REQUIRED_ATTACKER_COUNT", StringComparison.Ordinal)
-            || string.Equals(duration, "WHILE_SOURCE_ATTACKING_OR_DEFENDING_ALONE", StringComparison.Ordinal)
-            || string.Equals(duration, "WHILE_SOURCE_ATTACKING_READY_ENEMY_UNIT_BATTLEFIELD", StringComparison.Ordinal);
+            || string.Equals(duration, "WHILE_SOURCE_ATTACKING_OR_DEFENDING_ALONE", StringComparison.Ordinal);
     }
 
     private static int ResolveObjectStaticAuraPowerDeltaPerParticipant(string? effectKind, string? sourceCardNo)

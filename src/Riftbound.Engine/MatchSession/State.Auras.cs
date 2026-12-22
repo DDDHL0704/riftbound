@@ -35,8 +35,7 @@ public sealed partial record MatchState
             }
         }
 
-        return !string.Equals(aura.Kind, StaticAuraKinds.SourceObjectPower, StringComparison.Ordinal)
-            || !StaticAuraSpecRules.IsSourceObjectPowerAuraAlreadyMaterialized(cardObject, aura);
+        return true;
     }
 
     private static IReadOnlyList<ContinuousEffectState> BuildSourceObjectKeywordStaticAuraEffects(
@@ -246,22 +245,6 @@ public sealed partial record MatchState
             return BattleParticipantObjectIds(state);
         }
 
-        if (string.Equals(
-                aura.ParticipantScope,
-                StaticAuraParticipantScopes.ReadyEnemyBattlefieldPublicUnits,
-                StringComparison.Ordinal))
-        {
-            if (!cardObject.IsAttacking)
-            {
-                return [];
-            }
-
-            var participantObjectIds = BattleReadyDefenderObjectIds(state);
-            return participantObjectIds.Count >= aura.RequiredReadyEnemyUnitCount.GetValueOrDefault(1)
-                ? participantObjectIds
-                : [];
-        }
-
         return [];
     }
 
@@ -287,15 +270,6 @@ public sealed partial record MatchState
                 "CoreRuleEngine.ResolveSourceLoneBattlePowerBonus",
                 "SOURCE_ATTACKING_OR_DEFENDING_ALONE",
                 "RECOMPUTED_FROM_CURRENT_BATTLE_PARTICIPANT_LOCATIONS");
-        }
-
-        if (string.Equals(aura.Kind, StaticAuraKinds.SourceAttackingReadyEnemyUnitPower, StringComparison.Ordinal))
-        {
-            return (
-                "STATIC_AURA:SOURCE_ATTACKING_READY_ENEMY_UNIT_POWER",
-                "CoreRuleEngine.ResolveSourceAttackingReadyEnemyUnitPowerBonus",
-                "SOURCE_ATTACKING_AND_READY_ENEMY_PUBLIC_UNITS_AT_SAME_BATTLEFIELD",
-                "RECOMPUTED_FROM_CURRENT_SAME_BATTLEFIELD_READY_ENEMY_UNIT_LOCATIONS");
         }
 
         return (
@@ -1088,15 +1062,6 @@ public sealed partial record MatchState
         return BattleAttackerObjectIds(state)
             .Concat(BattleDefenderObjectIds(state))
             .Distinct(StringComparer.Ordinal)
-            .OrderBy(objectId => objectId, StringComparer.Ordinal)
-            .ToArray();
-    }
-
-    private static IReadOnlyList<string> BattleReadyDefenderObjectIds(MatchState state)
-    {
-        return BattleDefenderObjectIds(state)
-            .Where(objectId => state.CardObjects.TryGetValue(objectId, out var cardObject)
-                && !cardObject.IsExhausted)
             .OrderBy(objectId => objectId, StringComparer.Ordinal)
             .ToArray();
     }
