@@ -210,14 +210,15 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
   private seen = this.props.batches.at(-1)?.seq ?? 0;
   private frame = 0;
 
-  getSnapshotBeforeUpdate(prev: FlightsProps): Step | null {
+  getSnapshotBeforeUpdate(prev: FlightsProps): Step | "jump" | null {
     const { snapshot, meId, batches, frames, quiet } = this.props;
     // Events come ahead of the board they lead to: they wait for it.
     if (snapshot === prev.snapshot) return null;
     const fresh = batches.filter((b) => b.seq > this.seen);
     const follows = !frames || batches[0]?.seq === this.seen + 1;
     this.seen = batches.at(-1)?.seq ?? this.seen;
-    if (!follows || quiet || prev.quiet || document.hidden) return null;
+    if (!follows) return "jump";
+    if (quiet || prev.quiet || document.hidden) return null;
     const events = fresh.flatMap((b) => b.events);
     const leaving = planFlights(prev.snapshot, snapshot, events, meId).flatMap((flight) => {
       const el = standing(flight.from);
@@ -227,13 +228,21 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
     return { leaving, changes: planChanges(prev.snapshot, snapshot, events) };
   }
 
-  componentDidUpdate(_prev: FlightsProps, _state: unknown, step: Step | null) {
+  componentDidUpdate(_prev: FlightsProps, _state: unknown, step: Step | "jump" | null) {
+    if (step === "jump") return this.clear();
     if (step?.leaving.length) this.launch(step.leaving);
     if (step?.changes.length) showChanges(step.changes, step.leaving);
   }
 
   componentWillUnmount() {
     cancelAnimationFrame(this.frame);
+  }
+
+  /** Another frame was jumped to: what is still in the air or alight ends, and the cards that were to land show at once. */
+  private clear() {
+    for (const { slot } of this.state.flying) for (const time of ["--fly", "--wait"]) slot?.style.setProperty(time, "0s");
+    for (const cls of LIGHTS) for (const el of document.querySelectorAll(`.${cls}`)) el.classList.remove(cls);
+    if (this.state.flying.length) this.setState({ flying: [] });
   }
 
   private launch(leaving: Leaving[]) {
@@ -285,6 +294,8 @@ export class Flights extends Component<FlightsProps, { flying: Flying[] }> {
     );
   }
 }
+
+const LIGHTS = ["fx-might", "fx-stun", "fx-boon"];
 
 /**
  * A unit's might goes up or down, or it is stunned or given a boon: shown on the unit itself (stage.css, .fx-might and
