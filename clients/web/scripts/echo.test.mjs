@@ -132,6 +132,22 @@ test("where each time must have another effect, the ones used are gone and the l
   assert.deepEqual(offered(rewind(again, 0)), ["战场 2 伤害", "基地 3 伤害", "战场单位战力 -4"]);
 });
 
+test("an answer taken back leaves the effects settled before it as they were", () => {
+  // The last echo had one effect left to take. The first is given up and paid for again, and now its own is the one left.
+  let pick = tick(answer(tick(play(finale), ECHOES[0]), "战场 2 伤害", "F1"), ECHOES[1]);
+  pick = answer(tick(answer(pick, "战场单位战力 -4", "F1"), ECHOES[2]), "B1");
+  pick = answer(tick(pick, ECHOES[0], ECHOES[0]), "F2");
+  const all = ["回响", "战场单位战力 -4", "F1", "回响 · 基地 3 伤害", "B1", "回响 · 战场 2 伤害", "F2"];
+  assert.deepEqual(row(pick), all);
+  const last = rewind(pick, 6);
+  assert.deepEqual([row(last), offered(last)], [[...all.slice(0, 6), "[选择单位]"], ["F1", "F2"]]);
+  assert.deepEqual(sent(answer(last, "F2")), sent(pick));
+  // The one before it keeps its effect too, though the last one's is free again.
+  const before = rewind(pick, 4);
+  assert.deepEqual([row(before), offered(before)], [[...all.slice(0, 4), "[选择单位]", "回响"], ["B1"]]);
+  assert.deepEqual(sent(answer(before, "B1", "F2")), sent(pick));
+});
+
 test("an echo with no effect left for it is not offered", () => {
   const ids = (pick) => offeredCosts(pick).map((c) => c.id);
   // Nothing in a base or on a battlefield but one unit: two effects in all.
@@ -187,47 +203,97 @@ test("an echo that moves a unit asks where that one goes", () => {
   assert.deepEqual(row(rewind(pick, 4)), ["V", "BATTLEFIELD:F1", "回响", "W", "[移动目的地]"]);
 });
 
-test("a move of each unit on its own goes for the echo's units too", () => {
-  // 虚空来袭 with an echo given to it.
-  const places = list("F1", "F2", "BASE");
-  const assault = {
-    ...target(["U", "V"], { minTargetCount: 1 }),
-    movementDestinationChoicesByIndex: { 0: places },
-    movementDestinationChoicesByTargetObjectId: { U: list("F1", "F2"), V: list("F2", "BASE") },
-    ...echo("ECHO"),
-  };
-  const aimed = answer(tick(answer(play([assault]), "U", "F1"), "ECHO"), "V");
-  assert.deepEqual([now(aimed).role, offered(aimed)], ["move", ["F2", "BASE"]]);
-  const pick = answer(aimed, "BASE");
+/* 虚空来袭: a friendly unit, then an enemy one, each to a place of its own. U1 is in 甲's base and U2 at F1; V is at F1 and W in 乙's base. */
+const [HOME, AWAY, F1, F2] = ["BASE:甲", "BASE:乙", "BATTLEFIELD:F1", "BATTLEFIELD:F2"];
+const assault = {
+  minTargetCount: 2,
+  maxTargetCount: 2,
+  targetScopeLabel: "友方单位，然后敌方单位",
+  targetChoicesByIndex: { 0: list("U1", "U2"), 1: list("V", "W") },
+  movementDestinationChoicesByIndex: { 0: list(HOME, F1, F2), 1: list(AWAY, F1, F2) },
+  movementDestinationChoicesByTargetObjectId: { U1: list(F1, F2), U2: list(HOME, F2), V: list(AWAY, F2), W: list(F1, F2) },
+  ...echo("ECHO"),
+};
+
+test("an echo that moves two units asks where each of its own goes", () => {
+  let pick = tick(answer(play([assault]), "U1", F2, "V", AWAY), "ECHO");
+  assert.deepEqual([row(pick), offered(pick)], [["U1", F2, "V", AWAY, "回响", "[选择友方单位]", "移到哪里", "选择敌方单位", "移到哪里"], ["U1", "U2"]]);
+  pick = answer(pick, "U2");
+  assert.deepEqual(offered(pick), [HOME, F2]);
+  pick = answer(pick, HOME);
+  assert.deepEqual(offered(pick), ["V", "W"]);
+  pick = answer(pick, "W");
+  assert.deepEqual(offered(pick), [F1, F2]);
+  pick = answer(pick, F1);
   const command = sent(pick);
-  assert.deepEqual([command.movementDestinations, command.repeatChoices[0].movementDestinations, command.repeatChoices[0].targetObjectIds], [["F1"], ["BASE"], ["V"]]);
+  assert.deepEqual([command.targetObjectIds, command.movementDestinations], [["U1", "V"], [F2, AWAY]]);
+  assert.deepEqual(command.repeatChoices, [{ mode: "", targetObjectIds: ["U2", "W"], destination: "", movementDestinations: [HOME, F1] }]);
+  // Another enemy unit has other places, and leaves the friendly one where it goes.
+  const other = answer(rewind(pick, 7), "V");
+  assert.deepEqual([row(other), offered(other)], [["U1", F2, "V", AWAY, "回响", "U2", HOME, "V", "[移到哪里]"], [AWAY, F2]]);
+  assert.deepEqual(repeats(answer(other, F2)).map((r) => [r.targetObjectIds, r.movementDestinations]), [[["U2", "V"], [HOME, F2]]]);
+});
+
+/* 炫音返场 with an echo from 预时之门: two effects, which may take the same unit. */
+const GRANTED = "ECHO:GRANTED:1";
+const encore = (...units) => ({
+  cardNo: "RAD·152/167",
+  requiredModeCount: 2,
+  allowsRepeatedTargets: true,
+  modeChoices: [
+    { mode: "DAMAGE", minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: list(...units) } },
+    { mode: "MINIONS", minTargetCount: 0, maxTargetCount: 0, targetChoicesByIndex: {} },
+    { mode: "MIGHT", minTargetCount: 0, maxTargetCount: 2, targetChoicesByIndex: { 0: list(...units), 1: list(...units) } },
+  ],
+  ...echo(GRANTED),
 });
 
 test("a spell of two effects chooses two for its echo, each with its targets", () => {
-  // 炫音返场 with an echo from 预时之门.
-  const encore = {
-    cardNo: "RAD·152/167",
-    requiredModeCount: 2,
-    modeChoices: [
-      { mode: "DAMAGE", minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: list("X", "Y") } },
-      { mode: "MINIONS", minTargetCount: 0, maxTargetCount: 0, targetChoicesByIndex: {} },
-      { mode: "MIGHT", minTargetCount: 0, maxTargetCount: 1, targetChoicesByIndex: { 0: list("X", "Y") } },
-    ],
-    ...echo("ECHO:GRANTED:1"),
-  };
-  const asked = tick(answer(play([encore]), "X"), "ECHO:GRANTED:1");
+  const asked = tick(answer(play([encore("X", "Y")]), "X"), GRANTED);
   assert.deepEqual(offered(asked), ["伤害＋随从", "伤害＋战力", "随从＋战力"]);
-  const pick = answer(asked, "伤害＋战力", "Y", "X");
+  const pick = answer(asked, "伤害＋战力", "Y", "X", "Y");
   const command = sent(pick);
   assert.deepEqual(command.modeChoices, [{ mode: "DAMAGE", targetObjectIds: ["X"] }, { mode: "MINIONS", targetObjectIds: [] }]);
-  assert.deepEqual(command.repeatChoices.map((r) => [r.targetObjectIds, r.modeChoices]), [[[], [{ mode: "DAMAGE", targetObjectIds: ["Y"] }, { mode: "MIGHT", targetObjectIds: ["X"] }]]]);
+  assert.deepEqual(command.repeatChoices.map((r) => [r.targetObjectIds, r.modeChoices]), [[[], [{ mode: "DAMAGE", targetObjectIds: ["Y"] }, { mode: "MIGHT", targetObjectIds: ["X", "Y"] }]]]);
   assert.deepEqual([...chosenTargets(pick.sel)], ["X", "Y"]);
+});
+
+test("one effect takes a unit once, whatever another or the echo does to it", () => {
+  const both = (pick) => {
+    const hit = answer(pick, "X");
+    assert.deepEqual(offered(hit), ["X", "Y"]);
+    const raised = answer(hit, "X");
+    assert.deepEqual(offered(raised), ["Y"]);
+    return answer(raised, "Y");
+  };
+  const first = both(play([encore("X", "Y")], 1));
+  const pick = both(answer(tick(first, GRANTED), "伤害＋战力"));
+  const modes = [{ mode: "DAMAGE", targetObjectIds: ["X"] }, { mode: "MIGHT", targetObjectIds: ["X", "Y"] }];
+  assert.deepEqual([done(pick), sent(pick).modeChoices, repeats(pick)[0].modeChoices], [true, modes, modes]);
+  // With one unit on the table there is no second to ask for, nor after the first is left out.
+  assert.ok(done(answer(play([encore("X")], 1), "X", "X")));
+  assert.ok(done(skipDeadTargets(skipped(answer(play([encore("X", "Y")], 1), "X")))));
 });
 
 test("only the ways to play the card that are paid alike are ways to repeat it", () => {
   // The same card played from the graveyard for its flow cost.
   const flow = rocket.map((r) => ({ ...r, flowCostChoiceId: "FLOW:1" }));
   assert.deepEqual(offered(tick(answer(play([...rocket, ...flow], 2), "U1"), "ECHO")).length, 2);
+});
+
+test("an effect that is only repeated as it is, is no way to repeat another", () => {
+  // 指令：攻击 with an echo from 预时之门. The server takes no choices for a second look at the deck.
+  const attack = [
+    { cardNo: "RAD·033/167", mode: "MOVE_DEPLOYED_EQUIPMENT", modeLabel: "移动装备", ...target(["E1", "E2"], { targetScopeLabel: "友方装备" }), ...echo(GRANTED), supportsSeparateExecutions: true },
+    { cardNo: "RAD·033/167", mode: "LOOK_EQUIPMENT", modeLabel: "查看牌库", minTargetCount: 0, maxTargetCount: 0, targetChoicesByIndex: {}, ...echo(GRANTED), supportsSeparateExecutions: false },
+  ];
+  assert.deepEqual(row(tick(answer(play(attack), "E1"), GRANTED)), ["E1", "回响", "[选择友方装备]"]);
+  // Such a one has its echo all the same, with nothing to choose, not even a target.
+  const looked = tick(play(attack, 1), GRANTED);
+  assert.deepEqual([done(looked), looked.sel.optionalCosts, repeats(looked)], [true, [GRANTED], undefined]);
+  const only = answer(play([{ ...curtain, supportsSeparateExecutions: false }]), "A");
+  const again = tick(only, "ECHO");
+  assert.deepEqual([offeredCosts(only).map((c) => c.id), done(again), row(again), repeats(again)], [["ECHO"], true, ["A"], undefined]);
 });
 
 test("a card discarded for one more time gives way to another", () => {
@@ -264,19 +330,40 @@ test("the price is asked for once every choice is made, and again when an echo a
   assert.deepEqual([quoteStale(answer(back, "A")), quoteStale(answer(back, "B"))], [true, false]);
 });
 
+/* 艾瑞莉娅 is IRELIA: a spell aimed at her costs 1 less, in mana or in power. */
+const [LESS_MANA, LESS_POWER] = ["TARGETED_SPELL_REDUCTION:x:MANA", "TARGETED_SPELL_REDUCTION:x:POWER"];
+const cheaper = {
+  ...curtain,
+  ...target(["A", "IRELIA"]),
+  minimumPrintedPowerShortfall: 1,
+  printedPowerCost: 1,
+  optionalCostChoices: [...curtain.optionalCostChoices, ...[LESS_MANA, LESS_POWER].map((id) => ({ id, label: id, objectIds: ["IRELIA"] }))],
+};
+
 test("a unit only the echo aims at counts for what the spell costs less", () => {
-  // 艾瑞莉娅 is IRELIA: a spell aimed at her costs 1 less.
-  const CUT = "TARGETED_SPELL_REDUCTION:x";
-  const cuts = ["MANA", "POWER"].map((kind) => ({ id: `${CUT}:${kind}`, label: kind, objectIds: ["IRELIA"] }));
-  const spell = { ...curtain, ...target(["A", "IRELIA"]), minimumPrintedPowerShortfall: 1, printedPowerCost: 1, optionalCostChoices: [...curtain.optionalCostChoices, ...cuts] };
-  const first = withPowerCut(answer(play([spell]), "A"));
+  const first = withPowerCut(answer(play([cheaper]), "A"));
   assert.deepEqual(offeredCosts(first).map((c) => c.id), ["ECHO"]);
   const aimed = withPowerCut(answer(tick(first, "ECHO"), "IRELIA"));
-  assert.deepEqual([offeredCosts(aimed).length, aimed.sel.optionalCosts], [3, [`${CUT}:POWER`, "ECHO"]]);
+  assert.deepEqual([offeredCosts(aimed).length, aimed.sel.optionalCosts], [3, [LESS_POWER, "ECHO"]]);
   // Settled once: neither taken a second time nor put back when the player takes the other.
   assert.deepEqual(withPowerCut(aimed).sel.optionalCosts, aimed.sel.optionalCosts);
-  const mana = tick(aimed, `${CUT}:MANA`);
+  const mana = tick(aimed, LESS_MANA);
   assert.deepEqual(withPowerCut(mana).sel.optionalCosts, mana.sel.optionalCosts);
+});
+
+test("what she takes off goes with the echo aimed at her, or once that aims at another", () => {
+  const paid = (pick) => pick.sel.optionalCosts;
+  const cut = (id, more = {}) => tick(answer(tick(answer(play([{ ...cheaper, ...more }]), "A"), "ECHO"), "IRELIA"), id);
+  const mana = cut(LESS_MANA);
+  assert.deepEqual(paid(mana), ["ECHO", LESS_MANA]);
+  assert.deepEqual([tick(mana, "ECHO"), rewind(mana, 1), answer(rewind(mana, 2), "A")].map(paid), [[], [], ["ECHO"]]);
+  // Less power left a rune on the table, so that one is recycled again.
+  const RUNE = "RECYCLE_RUNE:R";
+  const power = cut(LESS_POWER, { paymentResourceChoices: list(RUNE), paymentResourcePowerByChoice: { [RUNE]: { trait: "red", power: 1 } } });
+  assert.deepEqual([paid(power), paid(tick(power, "ECHO"))], [["ECHO", LESS_POWER], [RUNE]]);
+  // Aimed at by the play as well, she still takes it off.
+  const twice = tick(answer(tick(answer(play([cheaper]), "IRELIA"), "ECHO"), "IRELIA"), LESS_MANA);
+  assert.deepEqual(paid(tick(twice, "ECHO")), [LESS_MANA]);
 });
 
 test("the same play offered again keeps what its echo does", () => {

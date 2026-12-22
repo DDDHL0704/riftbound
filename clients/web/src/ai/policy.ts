@@ -173,7 +173,7 @@ type Ranked = { value: number; option: Option };
 /** The given actions with their choices filled in, best first; those that cannot be made are left out. */
 function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean): Ranked[] {
   const out: Ranked[] = [];
-  for (const list of objectActions(ctx.prompt).values()) {
+  for (const list of objectActions(ctx.prompt, ctx.objects).values()) {
     for (const action of list) {
       if (!wanted(action.cmdType)) continue;
       const chosen = select(ctx, action);
