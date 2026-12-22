@@ -4,6 +4,7 @@ import { frameObjects } from "../game/replay";
 import type { ReplayFrame } from "../game/types";
 import { Name, useDisplayName } from "./Name";
 import { Log } from "./Rail";
+import { TournamentCall } from "./Tournament";
 import { ReplayBoard, useCardPreview, useStageScale } from "./Replay";
 
 /*
@@ -86,7 +87,7 @@ export function Watch({ state }: { state: ClientState }) {
       <aside className="replay__rail">
         <header className="replay__head">
           <button className={`btn btn--small${over ? " btn--primary" : " btn--ghost"}`} onClick={() => client.stopWatching()}>
-            {over ? "返回大厅" : "退出观战"}
+            {!over ? "退出观战" : watching.table ? "返回比赛" : "返回大厅"}
           </button>
           {/* The two players as the board sets them out, upper seat first, in their sides' colours; a series adds games won. */}
           <ol className="watch__seats">
@@ -101,6 +102,9 @@ export function Watch({ state }: { state: ClientState }) {
           </ol>
           {!over && <span className="live" aria-label="直播中" />}
         </header>
+
+        {/* A player of the event may watch another table while waiting: their own next one still calls them. */}
+        {state.tournamentMatch && <TournamentCall target={state.tournamentMatch} className="tcall--watch" />}
 
         <p className="replay__turn">{frame ? <TurnLine frame={frame} /> : " "}</p>
 
