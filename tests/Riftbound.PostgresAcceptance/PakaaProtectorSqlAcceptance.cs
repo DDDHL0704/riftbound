@@ -24,7 +24,7 @@ internal static class PakaaProtectorSqlAcceptance
         foreach (var option in row.GetProperty("profile").GetString() == "NOCTURNE" ? new[] { "KEEP", "BANISH_DECLINE", "BANISH_PLAY" } : new[] { "ORDINARY" })
         {
             var profile = row.GetProperty("profile").GetString()!; var branch = row.GetProperty("branch").GetString()!;
-            var room = "postgres-paka-reveal-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-paka-reveal-" + Guid.NewGuid().ToString("N"));
             var initial = MatchReplayInitialStateBuilder.FromSeats(room, new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" });
             Check(initial.Tick == 0 && initial.Seed == 0 && initial.CardObjects.Count == 0, "Original ordinary blank seed0.");
             var options = new MatchSessionOptions(AllowLegacyReadyWithoutDeck: false, DeckFormat: format);

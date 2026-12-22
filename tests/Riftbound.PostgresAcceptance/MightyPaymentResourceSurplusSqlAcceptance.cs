@@ -14,7 +14,7 @@ internal static class MightyPaymentResourceSurplusSqlAcceptance
         foreach (var trait in new[] { RuneTrait.Blue, RuneTrait.Yellow })
         foreach (var inline in new[] { true, false })
         {
-            var room = "postgres-mighty-surplus-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-mighty-surplus-" + Guid.NewGuid().ToString("N"));
             var directory = Path.Combine(output, trait + (inline ? "-inline" : "-separate"));
             Directory.CreateDirectory(directory);
             var initial = Position(room, trait);

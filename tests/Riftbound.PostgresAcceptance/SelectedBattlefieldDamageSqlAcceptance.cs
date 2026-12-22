@@ -27,7 +27,7 @@ internal static class SelectedBattlefieldDamageSqlAcceptance
         {
             var name = branch + (gate ? "-gate" : "-plain") + (returned ? "-return" : "-keep") + (zero ? "-zero" : "") + (forged ? "-forge" : "");
             var folder = Path.Combine(output, name); Directory.CreateDirectory(folder);
-            var room = "selected-field-damage-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("selected-field-damage-" + Guid.NewGuid().ToString("N"));
             var journal = new OriginalJournal(new PostgresMatchJournal(source), folder);
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
             IMatchSession session = new MatchSession(room, new CoreRuleEngine(), journal, players);
