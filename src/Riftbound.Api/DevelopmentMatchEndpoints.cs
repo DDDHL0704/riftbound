@@ -90,29 +90,8 @@ public static class DevelopmentMatchEndpoints
                     });
 
                 newRoomId = RoomCodeGenerator.NewRoomId();
-                var state = source.State! with
-                {
-                    RoomId = newRoomId,
-                    RuleInputs = RuleInputIdentity.Current,
-                    LastCompletedSeriesGame = source.State.LastCompletedSeriesGame is { } completed
-                        ? completed with { State = completed.State with { RoomId = newRoomId, RuleInputs = RuleInputIdentity.Current } }
-                        : null
-                };
-                if (state.PendingRuleChoice is { } pending)
-                {
-                    var origin = pending.Origin with { RoomId = newRoomId };
-                    var preview = pending.Request.Preview is { } pendingPreview
-                        ? pendingPreview with { RoomId = newRoomId }
-                        : null;
-                    state = state with
-                    {
-                        PendingRuleChoice = pending with
-                        {
-                            Origin = origin,
-                            Request = pending.Request with { Preview = preview }
-                        }
-                    };
-                }
+                if (ResumedMatchState.In(newRoomId, source.State!) is not { } state)
+                    return Error(409, "SNAPSHOT_INCOMPATIBLE", "该对局快照不符合当前版本的状态结构。");
 
                 var snapshots = ResolutionResult.BuildSnapshots(state);
                 var prompts = ResolutionResult.BuildPrompts(state);

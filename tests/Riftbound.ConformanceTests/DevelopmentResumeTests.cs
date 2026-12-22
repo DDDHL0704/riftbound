@@ -75,6 +75,101 @@ public sealed class DevelopmentResumeTests
         Assert.NotEqual(reconnected.ReconnectToken, reconnectedAgain.ReconnectToken);
     }
 
+    // 飓风席卷 asks both players in turn: the second is asked with the first answer already on record.
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task AMatchSavedInTheMiddleOfAChoiceGoesOnInAnotherRoomUnderALaterVersion(bool opponentHasChosen)
+    {
+        var resumed = Resume(SavedByTheLastRelease(await Sweep(opponentHasChosen)));
+        var room = await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), new TestJournal())
+            .CreateDevelopmentResumeAsync("NEW-ROOM", resumed, default);
+        if (!opponentHasChosen) resumed = await Choose("P2", "SKIP");
+        Assert.Contains("ENEMY", (await Choose("P1", "ENEMY")).PlayerZones["P2"].Hand);
+
+        async Task<MatchState> Choose(string player, string option)
+        {
+            var command = Answer(resumed, option);
+            var chosen = await room.SubmitAsync(player, "choose-" + player, command,
+                JsonSerializer.SerializeToElement(command, new JsonSerializerOptions(JsonSerializerDefaults.Web)), default);
+            Assert.True(chosen.Accepted, chosen.ErrorMessage);
+            return chosen.State;
+        }
+    }
+
+    // The gold was spent for its power while the choice went on: that has happened, whatever is chosen in the end.
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task WhatWasPaidDuringTheChoiceStaysPaidInTheResumedMatch(bool saveTheUnit)
+    {
+        var opened = await OfficialSettReplacementTests.Open(ReplacementResourceTests.AddResource(
+            OfficialSettReplacementTests.Position(power: 0), P4ActivatedAbilityCatalog.GoldTokenUnlCardNo));
+        var paid = (await ReplacementResourceTests.Resource(opened.State)).State;
+
+        var resumed = Resume(SavedByTheLastRelease(paid));
+
+        Assert.Equal(1, resumed.RunePools["P2"].Power);
+        Assert.DoesNotContain("RESOURCE", resumed.CardObjects.Keys);
+        var chosen = await OfficialSettReplacementTests.Choose(resumed, saveTheUnit ? "D" : "DECLINE");
+        Assert.True(chosen.Accepted, chosen.ErrorMessage);
+        Assert.Equal(saveTheUnit, chosen.State.PlayerZones["P2"].Base.Contains("D"));
+        Assert.Equal(saveTheUnit ? 0 : 1, chosen.State.RunePools["P2"].Power);
+    }
+
+    // An answer only stands for what was chosen while it leads to the question that is open.
+    [Theory, InlineData("answer missing"), InlineData("answer too many"), InlineData("other player asked"), InlineData("other position shown")]
+    public async Task AChoiceThatWouldBeAskedDifferentlyNowIsNotContinued(string difference)
+    {
+        var saved = SavedByTheLastRelease(await Sweep(opponentHasChosen: true));
+        var pending = saved.PendingRuleChoice!; var question = pending.Request;
+        Assert.NotNull(ResumedMatchState.In("NEW-ROOM", saved));
+
+        Assert.Null(ResumedMatchState.In("NEW-ROOM", saved with { PendingRuleChoice = difference switch
+        {
+            "answer missing" => pending with { Answers = [] },
+            "answer too many" => pending with { Answers = [.. pending.Answers, pending.Answers[0]] },
+            "other player asked" => pending with { Request = question with { PlayerId = "P2" } },
+            _ => pending with { Request = question with { Preview = question.Preview! with { TurnNumber = question.Preview.TurnNumber + 1 } } }
+        } }));
+    }
+
+    private static async Task<MatchState> Sweep(bool opponentHasChosen)
+    {
+        const string sweep = "OGN·187/298";
+        var game = new VenBasicFlowSpellTests.Driver(RadGearTestPosition.Put(
+            AloneEnemyBattlefieldTestPosition.Create(), "SPELL", sweep, "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("SPELL", sweep, []));
+        await game.Top();
+        if (opponentHasChosen) await game.Act("P2", Answer(game.State, "SKIP"));
+        Assert.Equal(opponentHasChosen ? 1 : 0, game.State.PendingRuleChoice!.Answers.Count);
+        return game.State;
+    }
+
+    private static PayCostCommand Answer(MatchState state, string option)
+        => new(state.PendingRuleChoice!.Request.Id, CoreRuleEngine.RuleChoiceWindow, [option]);
+
+    // Room and rule version are part of every position kept with a choice, and of what an answer is checked against.
+    private static MatchState SavedByTheLastRelease(MatchState state)
+    {
+        var pending = state.PendingRuleChoice!;
+        return Old(state) with { PendingRuleChoice = pending with {
+            Origin = Old(pending.Origin),
+            Answers = pending.Answers.Select(answer => answer with { RequestHash = new string('0', 64) }).ToArray(),
+            Request = pending.Request with { Preview = pending.Request.Preview is { } shown ? Old(shown) : null } } };
+
+        static MatchState Old(MatchState state) => state with { RoomId = "PAUSED",
+            RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } };
+    }
+
+    private static MatchState Resume(MatchState saved)
+    {
+        var resumed = Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", saved));
+        var snapshots = ResolutionResult.BuildSnapshots(resumed);
+        var prompts = ResolutionResult.BuildPrompts(resumed);
+        Assert.Empty(MatchRecoveryValidator.ValidateComponentStateAndViews(resumed,
+            resumed.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(player, resumed.Tick, 0,
+                snapshots[player], resumed.Tick, 0, prompts[player]), StringComparer.Ordinal),
+            MatchReplayRedactor.BuildSpectatorFrame("NEW-ROOM", resumed.Tick, 0, [], resumed)));
+        return resumed;
+    }
+
     private sealed class TestJournal : IMatchJournal
     {
         public List<MatchJournalEntry> Entries { get; } = [];
