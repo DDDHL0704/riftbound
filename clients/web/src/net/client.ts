@@ -268,7 +268,7 @@ type SignInMethod = "SignIn" | "Register" | "Authenticate";
 
 /**
  * How getting in ended: `in`; `refused`, the server does not take this name with this key; `away`, the server could not
- * be reached or went meanwhile; `barred`, not for now (a ban, too many tries).
+ * be reached or went meanwhile; `barred`, not for now (a ban, too many tries, signed out in another tab).
  */
 type Entry = "in" | "refused" | "away" | "barred";
 
@@ -284,8 +284,13 @@ const RETRY_MS = 3000;
  */
 const FIRST_RETRY_MS = 1000;
 
-function keyFor(ns: string, handle: string) {
-  return readJson<Record<string, string>>(() => localStorage, storageKeys(ns).keys)?.[handle];
+const readKeys = (ns: string) => readJson<Record<string, string>>(() => localStorage, storageKeys(ns).keys) ?? {};
+
+/** The key this device holds for a name, if any. */
+function keyFor(ns: string, handle: string): string | undefined {
+  const keys = readKeys(ns), typed = handle.trim();
+  // A key saved before names were lower-cased sits under the typed case, and the server holds the name to it.
+  return keys[typed.toLowerCase()] || keys[typed];
 }
 
 function loadSaved(ns: string): Saved | null {
@@ -301,8 +306,41 @@ function save(ns: string, saved: Saved | null) {
   writeJson(() => sessionStorage, k.session, saved);
   if (!saved) return;
   writeJson(() => localStorage, k.last, { server: saved.server, handle: saved.handle });
-  const keys = readJson<Record<string, string>>(() => localStorage, k.keys) ?? {};
-  writeJson(() => localStorage, k.keys, { ...keys, [saved.handle]: saved.key });
+  writeJson(() => localStorage, k.keys, { ...readKeys(ns), [saved.handle]: saved.key });
+}
+
+/** What a page gets back in with by itself: a name, the key this device holds for it, and the way in. */
+type Held = { server: string; handle: string; key: string; method: SignInMethod };
+
+/** The account this device is signed in to; null once signed out, in whichever tab. */
+function heldAccount(ns: string): Held | null {
+  const account = readJson<Account>(() => localStorage, ACCOUNT_KEY);
+  const key = account && keyFor(ns, account.handle);
+  return key ? { ...account, key, method: "SignIn" } : null;
+}
+
+/** The seat this tab had before it was reloaded; null once its name was signed out on this device. */
+export function heldSeat(ns: string): Held | null {
+  const saved = loadSaved(ns);
+  const key = saved && keyFor(ns, saved.handle);
+  if (!key) return null;
+  const { server, handle } = saved;
+  const account = heldAccount(ns);
+  // Only a connection signed in to the account may change its password or open the admin page.
+  return { server, handle, key, method: account?.handle === handle && account.server === server ? "SignIn" : "Authenticate" };
+}
+
+/** This device signs in to the name by itself no more. */
+function forget(ns: string, handle: string) {
+  const { [handle]: _gone, ...keys } = readKeys(ns);
+  writeJson(() => localStorage, ACCOUNT_KEY, null);
+  writeJson(() => localStorage, storageKeys(ns).keys, keys);
+}
+
+/** The server takes this login no more, so the device forgets it, unless another tab has signed in anew since. */
+export function forgetRefused(ns: string, refused: Held) {
+  const now = heldAccount(ns);
+  if (now?.key === refused.key && now.handle === refused.handle && now.server === refused.server) forget(ns, refused.handle);
 }
 
 function randomKey() {
@@ -374,6 +412,8 @@ const ROOM_LOST: Record<string, string> = {
   // A match saved by another build cannot be replayed; the lobby lists it with 续开 (ADR 0008).
   RECOVERY_INCONSISTENT: "这局是旧版本的存档，接不上了，可以在大厅续开。",
 };
+
+const SIGNED_OUT = "已在别处退出登录，请重新登录。";
 
 const STALE_TEXT = "行动窗口已更新：局面刚刚变化，请按最新提示重新操作。";
 
@@ -572,19 +612,9 @@ export class GameClient {
     if (saved?.roomId) save(this.ns, { server: saved.server, handle: saved.handle, key: saved.key });
   }
 
-  /**
-   * Connects under a name with a key this device holds: the practice opponent's, or the seat of a match being
-   * resumed after a reload (for an account, the key saved when it signed in).
-   */
+  /** Connects the practice opponent under its name, with the key this device holds for it or a new one. */
   async connect(server: string, handle: string) {
-    return (await this.open(server, handle.trim(), this.heldKey(handle), "Authenticate")) === "in";
-  }
-
-  /** The key this device holds for a name, or a new one. */
-  private heldKey(handle: string) {
-    const typed = handle.trim();
-    // A key saved before names were lower-cased sits under the typed case, and the server holds the name to it.
-    return keyFor(this.ns, typed.toLowerCase()) || keyFor(this.ns, typed) || randomKey();
+    return (await this.open(server, handle.trim(), keyFor(this.ns, handle) || randomKey(), "Authenticate")) === "in";
   }
 
   /** Whether this device has the key of a name, without which `connect` cannot sit in that player's seat again. */
@@ -615,35 +645,44 @@ export class GameClient {
   }
 
   /** Signs in again with the account this device remembers (its key was saved at the last sign-in). */
-  async resumeAccount() {
-    const account = readJson<Account>(() => localStorage, ACCOUNT_KEY);
-    const key = account && keyFor(this.ns, account.handle);
-    if (!account || !key) return;
-    const entry = await this.comeBack(account.server, account.handle, key, "SignIn");
-    // Only the server's word against the account ends the stay: a deploy, say, takes the server away for a moment.
-    if (entry === "refused") writeJson(() => localStorage, ACCOUNT_KEY, null);
+  resumeAccount() {
+    return this.comeBack(() => heldAccount(this.ns));
+  }
+
+  /** Back to the seat this tab had before it was reloaded. */
+  resume() {
+    return this.comeBack(() => heldSeat(this.ns));
   }
 
   /**
    * Gets back in with what this device holds. While the server is away it tries again every few seconds, behind a
-   * sign-in page the player can use meanwhile.
+   * sign-in page the player can use meanwhile. Every try reads the device anew: another tab may have signed out since,
+   * or in with a new password.
    */
-  private async comeBack(server: string, handle: string, key: string, method: SignInMethod): Promise<Entry> {
+  private async comeBack(held: () => Held | null) {
     const mine = (this.returning = {});
-    let entry = await this.open(server, handle, key, method);
-    while (entry === "away" && this.returning === mine) {
-      await new Promise((r) => setTimeout(r, RETRY_MS));
-      if (this.returning === mine) entry = await this.open(server, handle, key, method, { quiet: true });
+    let entry: Entry = "away";
+    for (let quiet = false; entry === "away"; quiet = true) {
+      if (quiet) await new Promise((r) => setTimeout(r, RETRY_MS));
+      if (this.returning !== mine) return;
+      const now = held();
+      if (!now) {
+        this.set({ connectionNote: SIGNED_OUT });
+        break;
+      }
+      entry = await this.open(now.server, now.handle, now.key, now.method, { quiet });
+      // Only the server's word against the account ends the stay: a deploy, say, takes the server away for a moment.
+      if (entry === "refused") forgetRefused(this.ns, now);
     }
     if (this.returning === mine) this.returning = null;
-    return entry;
   }
 
-  /** The player signs in by hand: the page no longer gets in by itself, not even on a try already on its way. */
+  /** The player signs in by hand: the page no longer gets in by itself. */
   stopReturning() {
-    // The first try holds the form, so there is nothing to give way to yet.
-    if (!this.returning || this.state.phase !== "offline") return;
+    if (!this.returning) return;
     this.returning = null;
+    // The first try holds the form: it runs to its end, and is the last. A later one is dropped on its way.
+    if (this.state.phase !== "offline") return;
     const connection = this.connection;
     this.connection = null;
     void connection?.stop().catch(() => undefined);
@@ -656,11 +695,7 @@ export class GameClient {
 
   /** Leaves the account: this device forgets its key and shows the sign-in page again, with `note` if given. */
   async signOut(note = "") {
-    const handle = this.state.handle;
-    writeJson(() => localStorage, ACCOUNT_KEY, null);
-    const keys = readJson<Record<string, string>>(() => localStorage, storageKeys(this.ns).keys) ?? {};
-    delete keys[handle];
-    writeJson(() => localStorage, storageKeys(this.ns).keys, keys);
+    forget(this.ns, this.state.handle);
     save(this.ns, null);
     const connection = this.connection;
     this.connection = null;
@@ -682,7 +717,7 @@ export class GameClient {
     this.key = key;
     this.method = method;
     this.watchPassword = undefined;
-    if (!quiet) this.set({ phase: "connecting", server, handle: normalized, connectionNote: "", ...NO_LOBBY });
+    this.set(quiet ? { server, handle: normalized } : { phase: "connecting", server, handle: normalized, connectionNote: "", ...NO_LOBBY });
 
     await this.connection?.stop().catch(() => undefined);
     const builder = new signalR.HubConnectionBuilder()
@@ -828,7 +863,7 @@ export class GameClient {
     connection.on("Kicked", (m: { reason?: string }) => {
       if (this.connection !== connection) return;
       if (this.ns) void this.close();
-      else void this.signOut(m?.reason || "已在别处退出登录，请重新登录。");
+      else void this.signOut(m?.reason || SIGNED_OUT);
     });
     connection.on("RoomClosed", (m: { roomId?: string; reason?: string }) => {
       if (!m?.roomId || m.roomId !== this.state.roomId) return;
@@ -883,6 +918,12 @@ export class GameClient {
     // Registering signs the connection in, as a sign-in does (#1147).
     const entry = await this.authenticate(method);
     if (entry !== "in") return entry;
+    // Signed out in another tab while this was on its way: the page stays out, and does not put the key back.
+    if (this.returning && !keyFor(this.ns, handle)) {
+      this.set({ phase: "offline", connectionNote: SIGNED_OUT });
+      await connection.stop();
+      return "barred";
+    }
     void this.checkAdmin();
     // A tab can come back from the browser's cache holding an older page than the server's.
     void checkForUpdate();
@@ -901,12 +942,6 @@ export class GameClient {
     return "in";
   }
 
-  /** Back to the seat this tab had before it was reloaded. */
-  async resume() {
-    const saved = loadSaved(this.ns);
-    if (saved) await this.comeBack(saved.server, saved.handle, this.heldKey(saved.handle), "Authenticate");
-  }
-
   private async authenticate(method: SignInMethod, reconnecting = false): Promise<Entry> {
     const connection = this.connection!;
     let status: string;
@@ -919,6 +954,10 @@ export class GameClient {
       if (this.connection !== connection) return "away";
       if (result.authenticated) return "in";
       status = result.status;
+      // Wrong passwords, typed by anyone anywhere, lock an account's sign-in for a quarter of an hour. The key this
+      // device holds is no guess and the match goes on meanwhile, so the seat is taken back without signing in.
+      if (status === "RATE_LIMITED" && method === "SignIn" && (this.returning || reconnecting) && this.hasResumableRoom())
+        return this.authenticate("Authenticate", reconnecting);
       if (status === "Banned") status = `Banned:${result.banReason ?? ""}`;
       if (status === "RATE_LIMITED") status = `RATE_LIMITED:${result.retryAfterSeconds ?? 60}`;
     } catch (error) {
