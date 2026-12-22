@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useDialogFocus } from "./useDialogFocus";
 import { client } from "../net/client";
+import { forgetPageError, REPORT_LIMIT, withPageError } from "../game/pageError";
 import { useShortcutLayer } from "./table/shortcuts";
 
 const PASSWORD_ERRORS: Record<string, string> = {
@@ -51,11 +52,10 @@ export function PasswordForm({ onCancel, onDone }: { onCancel: () => void; onDon
   );
 }
 
-const LIMIT = 500;
-
 /**
  * Tells the admins about a problem, in a game or from the lobby. In a game the server keeps it with this player's
- * prompt at that moment, so the note only needs to say what went wrong. A retry reuses the same report id.
+ * prompt at that moment, so the note only needs to say what went wrong; the last page error goes along. A retry reuses
+ * the same report id.
  */
 export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; lobby?: boolean }) {
   useShortcutLayer(true, onClose);
@@ -64,15 +64,18 @@ export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; l
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const length = [...text.trim()].length;
+  const said = text.trim();
+  const length = [...said].length;
+  const whole = withPageError(said);
   const panel = useRef<HTMLDivElement>(null);
   useDialogFocus(panel);
   const send = async () => {
     setBusy(true);
     setError("");
-    const receipt = await client.reportIssue(id, text.trim());
+    const receipt = await client.reportIssue(id, whole);
     setBusy(false);
     if (receipt?.accepted) {
+      if (whole !== said) forgetPageError();
       client.toast("已发给管理员，谢谢。", "info");
       onClose();
     } else setError(receipt?.message || "没有发出去，请稍后再试。");
@@ -85,15 +88,16 @@ export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; l
         aria-label="哪里不对"
         placeholder={lobby ? "哪里不对，或者想要什么？" : "哪里不对？比如哪张牌的效果、哪一步的结果和预期不一样"}
         rows={5}
-        maxLength={LIMIT}
+        maxLength={REPORT_LIMIT}
         value={text}
         autoFocus
         onChange={(e) => setText(e.target.value)}
       />
       {error && <p className="warn small">{error}</p>}
+      {whole !== said && <p className="muted small">页面出错的记录会一起发送。</p>}
       <div className="guide__actions">
         <span className="muted small">
-          {length}/{LIMIT}
+          {length}/{REPORT_LIMIT}
         </span>
         <button className="btn btn--ghost btn--small" onClick={onClose}>
           取消

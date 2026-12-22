@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { client } from "./net/client";
 import { useUpdateReady } from "./net/version";
 import { useCards } from "./game/cards";
+import { gameOver } from "./game/endReason";
 import { LobbyScreen, SetupScreen } from "./ui/Lobby";
 import { LoginScreen } from "./ui/Login";
 import { SealedScreen, sealedSetupOpen } from "./ui/Sealed";
@@ -39,7 +40,7 @@ export function App() {
   else if (state.phase === "lobby" || state.phase === "matchmaking") screen = <LobbyScreen state={state} />;
   else if (state.snapshot?.draft) screen = <DraftScreen state={state} snapshot={state.snapshot} prompt={state.prompt} />;
   else if (state.snapshot && sealedSetupOpen(state.snapshot)) screen = <SealedScreen state={state} snapshot={state.snapshot} prompt={state.prompt} />;
-  else if (!state.snapshot || state.snapshot.timing.roomStatus !== "IN_PROGRESS" && !state.snapshot.timing.winnerPlayerId)
+  else if (!state.snapshot || (state.snapshot.timing.roomStatus !== "IN_PROGRESS" && !gameOver(state.snapshot)))
     screen = <SetupScreen state={state} snapshot={state.snapshot} prompt={state.prompt} />;
   else screen = <Table state={state} snapshot={state.snapshot} prompt={state.prompt} />;
 
