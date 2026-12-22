@@ -1,7 +1,7 @@
 import type { CSSProperties, MouseEvent, PointerEvent } from "react";
 import { motion } from "motion/react";
 import { cardInfo, COLOR_HEX, keywordReminder, tokenizeEffect } from "../game/cards";
-import { isStunned } from "../game/fieldMight";
+import { boonCountOf, isStunned } from "../game/fieldMight";
 import type { CardInfo, GameObject } from "../game/types";
 import { Art } from "./Art";
 
@@ -9,15 +9,6 @@ import { Art } from "./Art";
 /** linked: the same card is under the pointer in the decision box or on the board, so the two can be matched. */
 /** blocked: a hand card that cannot be played now; clicking it says why. */
 export type CardMark = "selected" | "legal" | "linked" | "playable" | "autopay" | "nudge" | "blocked" | "attacking" | "defending" | "dragging" | "recent" | "paytap" | "payrecycle" | null;
-
-const BOON_TAG = "增益";
-
-/** Boons on a unit, each +1 might: the server's count (#491), else 1 when only the 增益 tag is present. */
-function boonCountOf(object?: GameObject) {
-  if (!object) return 0;
-  if (typeof object.boonCount === "number") return object.boonCount;
-  return object.tags?.includes(BOON_TAG) ? 1 : 0;
-}
 
 export type HoverHandler = (cardNo: string | null, object?: GameObject, rect?: DOMRect) => void;
 

@@ -400,6 +400,31 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
     transform: perspective(900px) rotateY(var(--y1));
   }
 }
+/* A standby card turns over where it lies, then goes to its place. */
+.flight--revealed {
+  animation-name: reveal-go, none;
+}
+.flight--revealed .flight__card {
+  animation-name: reveal-turn;
+}
+@keyframes reveal-go {
+  0%,
+  55% {
+    transform: translate(var(--dx), var(--dy)) rotate(var(--r0)) scale(var(--s0));
+  }
+  to {
+    transform: translate(0, 0) rotate(var(--r1)) scale(var(--s1));
+  }
+}
+@keyframes reveal-turn {
+  from {
+    transform: perspective(900px) rotateY(var(--y0));
+  }
+  55%,
+  to {
+    transform: perspective(900px) rotateY(var(--y1));
+  }
+}
 .flight__face,
 .flight__back {
   position: absolute;
@@ -446,6 +471,8 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   animation: none;
 }
 .hand__card.is-landing > .obj,
+.obj.is-landing,
+.obj__gear-item.is-landing,
 .opp-hand__card.is-landing {
   animation: flight-land var(--fly) linear var(--wait) backwards;
 }
@@ -455,6 +482,119 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
     opacity: 0;
   }
 }
+/* Its tag lies over the unit: until the gear is there, a click is meant for the unit. */
+.obj__gear-item.is-landing {
+  animation-name: flight-land, gear-through;
+}
+@keyframes gear-through {
+  0%,
+  88% {
+    pointer-events: none;
+  }
+}
+/* Gear snaps onto its unit. */
+.obj__gear-item.is-landing > .gear-tag {
+  animation: gear-clasp 0.18s ease-out calc(var(--wait) + var(--fly) * 0.88) backwards;
+}
+@keyframes gear-clasp {
+  from {
+    scale: 1.5;
+    box-shadow:
+      0 0 0 2px rgba(255, 236, 190, 0.9),
+      0 0 22px 6px rgba(255, 210, 122, 0.6);
+  }
+  60% {
+    scale: 0.94;
+  }
+}
+
+/* ---------- what a step did to a unit that stays where it is ---------- */
+
+/* Its might went up or down: by how much, rising out of the corner that shows it, over the tags of its gear. */
+.obj.fx-might {
+  --might-up: #86efac;
+  --might-down: #ff8a80;
+}
+.obj.fx-might > .card-slot > .card__power {
+  z-index: 2;
+  animation: might-pop 0.45s ease-out var(--after);
+}
+.obj.fx-might > .card-slot > .card__power::after {
+  content: var(--by);
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  color: var(--tone);
+  font-size: 24px;
+  text-shadow:
+    0 0 2px #000,
+    0 0 2px #000,
+    0 0 3px #000,
+    0 0 8px rgba(0, 0, 0, 0.9);
+  animation: might-rise 0.6s ease-out var(--after) both;
+}
+@keyframes might-pop {
+  35% {
+    scale: 1.3;
+  }
+}
+@keyframes might-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 60%) scale(0.7);
+  }
+  25%,
+  75% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -45%) scale(1);
+  }
+}
+
+/* Stunned, or given a boon: its mark lands and the unit lights up once in the mark's colour. */
+.obj.fx-stun {
+  --light: 183, 139, 255;
+}
+.obj.fx-boon {
+  --light: 80, 220, 130;
+}
+.obj:is(.fx-stun, .fx-boon) > .card-slot::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  z-index: 1;
+  border-radius: 12px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(var(--light), 0.5), rgba(var(--light), 0.12) 75%);
+  box-shadow: 0 0 18px 3px rgba(var(--light), 0.75);
+  animation: unit-light 0.5s ease-out var(--after) both;
+}
+@keyframes unit-light {
+  from,
+  to {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+}
+.obj.fx-stun > .card-slot > .card__stun,
+.obj.fx-boon > .card-slot > .card__boon {
+  animation: mark-land 0.35s ease-out var(--after) backwards;
+}
+@keyframes mark-land {
+  from {
+    opacity: 0;
+    scale: 2.4;
+  }
+  70% {
+    opacity: 1;
+    scale: 0.92;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .stage {
@@ -462,6 +602,8 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   }
   /* Over the rule for all animations (rail.css), which would end it at once. */
   .hand__card.is-landing > .obj,
+  .obj.is-landing,
+  .obj__gear-item.is-landing,
   .opp-hand__card.is-landing {
     animation: flight-fade 0.25s ease-out !important;
   }

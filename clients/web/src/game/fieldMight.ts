@@ -19,9 +19,16 @@ export type BattleForecast = {
 
 export type FieldMight = { me: number; opp: number; forecast: BattleForecast | null };
 
-/** Stunned for this turn: the server marks it with the STUNNED turn effect (or the 眩晕 tag on older states). A stunned unit deals no combat damage. */
+/** Stunned for this turn: the server marks it with the STUNNED turn effect (watchers and replays are sent the 眩晕 tag instead). A stunned unit deals no combat damage. */
 export function isStunned(object?: GameObject) {
   return Boolean(object && ((object.untilEndOfTurnEffects as string[] | undefined)?.includes("STUNNED") || object.tags?.includes("眩晕")));
+}
+
+/** Boons on a unit, each +1 might: the server's count (#491), else 1 when only the 增益 tag is present. */
+export function boonCountOf(object?: GameObject) {
+  if (!object) return 0;
+  if (typeof object.boonCount === "number") return object.boonCount;
+  return object.tags?.includes("增益") ? 1 : 0;
 }
 
 /**
