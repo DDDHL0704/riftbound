@@ -3053,8 +3053,9 @@ def friendly_unit_trait_score_route(card: dict, clause: dict, sources: Sources) 
         ('CoreRuleEngine.UnitTraitScore.cs', 'ResolveUnitEventPointGain', [
             'TryPreventPointGain(state, item.ControllerId, amount,',
             'NormalizeScoresForSeats(state)', 'scores[item.ControllerId] += amount',
-            'scores[item.ControllerId] >= EffectiveWinningScore(state)',
             'ResolutionResult.VisibleObjectIdForViewer(']),
+        ('CoreRuleEngine.cs', 'ResolvePassPriority', [
+            'WinningPlayerId(stackResolution.PlayerScores,', 'BuildScoreVictoryEvent(normalWinner,']),
         ('CoreRuleEngine.BattlefieldTimingAliases.cs', 'TimingCaptureContext', []),
         ('MatchRecovery.BattlefieldTimingAliases.cs', 'BattlefieldTimingContinuations', [
             'CoreRuleEngine.TimingCaptureContext(trigger)', 'CoreRuleEngine.TimingCaptureContext(item)']),
@@ -3265,15 +3266,15 @@ def battle_win_and_paid_combat_route(card: dict, clause: dict, sources: Sources)
             ("CoreRuleEngine.TriggerCosts.cs", "PrepareTriggerCostConfirmation", [
                 "PendingPayment = cost.Power + cost.Mana > 0 ? TriggerCostPayment(state, item) : null"]),
             ("CoreRuleEngine.TriggerCosts.cs", "TriggerCostPayment", [
-                "TriggerCostWindow, item.ControllerId", "powerCost: LeadingTriggerCost(item)!.Power",
-                "powerCostByTrait: LeadingTriggerCost(item)!.PowerTrait", 'legalPaymentChoiceIds: ["PAY", "DECLINE"]']),
+                "TriggerCostWindow, item.ControllerId", "powerCost: cost.Power + tax",
+                "powerCostByTrait: cost.PowerTrait", 'legalPaymentChoiceIds: ["PAY", "DECLINE"]']),
             ("CoreRuleEngine.cs", "ResolvePendingPayCost", [
                 "intent.PlayerId, pendingPayment.PlayerId", "pendingPayment.PaymentWindow == TriggerCostWindow",
                 "return ResolveTriggerCostPayment(state, intent, pendingPayment, submittedChoices, paymentChoiceIds.Count)"]),
             ("CoreRuleEngine.TriggerCosts.cs", "ResolveTriggerCostPayment", [
                 'choices[0] == "DECLINE"', "CompleteTriggerCost(state, item, null, [])",
                 "powerCostByTrait: pending.PowerCostByTrait", "PaymentCostRules.TryCommitPayment(",
-                "RunePools = committed.RunePools", "Power: pending.PowerCost", "return CompleteTriggerCost(paid, item"]),
+                "RunePools = committed.RunePools", "Power: LeadingTriggerCost(item)!.Power", "CompleteTriggerCost(paid, item, receipt, events)"]),
             ("CoreRuleEngine.TriggerCosts.cs", "CompleteTriggerCost", [
                 "item with { TriggerCost = receipt }", '"TRIGGER_CONFIRMED"']),
             ("CoreRuleEngine.TriggerCosts.cs", "ValidTriggerCostReceipt", [

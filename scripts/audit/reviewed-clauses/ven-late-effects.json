@@ -139,7 +139,7 @@
       "text": "当你将我从正面朝下的状态打出时，你可以选择强化此处的一个物体。",
       "scope": "当你将我从正面朝下的状态打出时，你可以选择强化此处的一个物体。",
       "status": "route",
-      "reason": "仅从背面实际打出时捕获可选独立技能，可强化来源当前精确位置的合法物体；已捕获技能来源离场不取消，结束时按绑定代际独立解除，结束窗口过去不再建立延迟",
+      "reason": "仅从背面实际打出时捕获可选独立技能，可强化来源当前精确位置的合法物体；来源离场后没有可引用的位置，不再强化，结束时按绑定代际独立解除，结束窗口过去不再建立延迟",
       "rules": "核心811 待命、383.3／383.4.a.2、359.3.e.16、442；VEN·099 官方中文牌面",
       "runtime": {
         "behaviors": [
@@ -171,6 +171,12 @@
           "methods": [
             "WhirlwindWarriorOnlyGrantsTemporaryEmpowerAfterAnActualStandbyPlay"
           ]
+        },
+        {
+          "path": "tests/Riftbound.ConformanceTests/TriggerDecisionTimingTests.cs",
+          "methods": [
+            "AWhirlwindWarriorThatLeftHasNoHereToEmpowerIn"
+          ]
         }
       ]
     },
@@ -181,7 +187,7 @@
       "text": "在回合结束时，解除其强化。",
       "scope": "在回合结束时，解除其强化。",
       "status": "route",
-      "reason": "仅从背面实际打出时捕获可选独立技能，可强化来源当前精确位置的合法物体；已捕获技能来源离场不取消，结束时按绑定代际独立解除，结束窗口过去不再建立延迟",
+      "reason": "仅从背面实际打出时捕获可选独立技能，可强化来源当前精确位置的合法物体；来源离场后没有可引用的位置，不再强化，结束时按绑定代际独立解除，结束窗口过去不再建立延迟",
       "rules": "核心811 待命、383.3／383.4.a.2、359.3.e.16、442；VEN·099 官方中文牌面",
       "runtime": {
         "behaviors": [

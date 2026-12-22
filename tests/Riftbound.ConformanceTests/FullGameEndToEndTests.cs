@@ -26002,9 +26002,8 @@ public sealed partial class FullGameEndToEndTests
                         {
                             Assert.Equal("PLAY", unitEvent.Timing);
                             Assert.Equal("CALL_RUNES_PER_CONSUMED_BOON", behavior.UnitEventAbility.Effect);
-                            Assert.True(behavior.UnitEventAbility.LeadingConsumeAnyNumberOfBoons);
+                            Assert.True(behavior.UnitEventAbility.Optional);
                             Assert.Equal(new ObjectBinding(item.SourceObjectId, unitEvent.SourceGeneration), item.TriggerCost!.Source);
-                            Assert.NotEmpty(item.TriggerCost.ConsumedBoons!);
                             Assert.Null(item.TriggerCost.ConsumedBoon);
                             Assert.Contains(result.State.CardPlays.Resolved, play => play.CardNo == unitEvent.CardNo
                                 && play.Source == item.TriggerCost.Source && play.Tick == unitEvent.CapturedTick);

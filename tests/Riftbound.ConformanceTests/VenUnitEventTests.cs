@@ -324,24 +324,25 @@ public sealed class VenUnitEventTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task DamesConfirmedTargetLeavingInResponseDoesNotGrantPower()
+    // CN 359.3.e.5: only the raise needs the chosen unit; the +1 that follows does not.
+    [Theory, InlineData("P2", "OGN·104/298", "ENEMY"), InlineData("P1", "OGS·011/024", "UNIT")]
+    public async Task DameStillGetsOneWhenTheChosenUnitIsNoLongerHere(string responder, string response, string moved)
     {
-        var initial = AddHandCard(BattlePosition("VEN·079", true), "BOUNCE", "OGN·104/298", "P2");
+        var initial = AddHandCard(BattlePosition("VEN·079", true), "RESPONSE", response, responder);
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
             ["UNIT"] = initial.CardObjects["UNIT"] with { IsEmpowered = true },
             ["ENEMY"] = initial.CardObjects["ENEMY"] with { Power = 7 } } };
         var game = new Driver(initial); await Fight(game);
         var choice = game.State.PendingCardChoice!;
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ENEMY"]));
-        if (game.State.PriorityPlayerId == "P1") await game.Act("P1", new PassPriorityCommand());
-        await game.Act("P2", new PlayCardCommand("BOUNCE", "OGN·104/298", ["ENEMY"])); await game.Top();
-        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Hand); await game.Top();
-        Assert.Equal(5, Might(game.State)); await game.Replay();
+        if (game.State.PriorityPlayerId != responder) await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        await game.Act(responder, new PlayCardCommand("RESPONSE", response, [moved])); await game.Top();
+        Assert.NotEqual("BATTLEFIELD", game.State.ObjectLocations[moved].Zone); await game.Top();
+        Assert.Equal(6, Might(game.State)); await game.Replay();
     }
 
     [Fact]
-    public async Task DemolitionistsEarnedAbilityUsesLastKnownPowerWhenItsSourceLeaves()
+    public async Task DemolitionistThatLeftHasNoMightLeftToCompareWith()
     {
         var initial = AddHandCard(InBase("VEN·080"), "BOUNCE", "OGN·104/298", "P1");
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
@@ -353,7 +354,7 @@ public sealed class VenUnitEventTests
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["GEAR"]));
         await game.Act("P1", new PlayCardCommand("BOUNCE", "OGN·104/298", ["UNIT"])); await game.Top();
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand); await game.Top();
-        Assert.Contains("GEAR", game.State.PlayerZones["P1"].Graveyard); await game.Replay();
+        Assert.Contains("GEAR", game.State.PlayerZones["P1"].Base); await game.Replay();
     }
 
     [Theory]
@@ -399,15 +400,15 @@ public sealed class VenUnitEventTests
     }
 
     [Fact]
-    public async Task DragonLeavingInResponseKeepsItsLastKnownHereForTheEarnedSkill()
+    public async Task DragonThatLeftHasNoHereToMoveUnitsFrom()
     {
         var game = new Driver(AddHandCard(DragonBattle(), "BOUNCE", "OGN·104/298", "P1")); await Fight(game);
         var choice = game.State.PendingCardChoice!;
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ENEMY", "SECOND"]));
         await game.Act("P1", new PlayCardCommand("BOUNCE", "OGN·104/298", ["UNIT"])); await game.Top(); await game.Top();
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);
-        Assert.Equal("BASE", game.State.ObjectLocations["ENEMY"].Zone);
-        Assert.Equal("BASE", game.State.ObjectLocations["SECOND"].Zone); await game.Replay();
+        Assert.Equal("BATTLEFIELD", game.State.ObjectLocations["ENEMY"].Zone);
+        Assert.Equal("BATTLEFIELD", game.State.ObjectLocations["SECOND"].Zone); await game.Replay();
     }
 
     [Theory]

@@ -188,7 +188,7 @@ public sealed class LeeSinPenitentBoonTests
 
     [Theory]
     [InlineData(2, false)] [InlineData(3, false)] [InlineData(2, true)]
-    public async Task AnyNumberBoonCostCanConsumeSeveralCountersFromTheSameUnit(int leeCount, bool withAlly)
+    public async Task SeveralBoonsOnTheSameUnitAreConsumedOneByOne(int leeCount, bool withAlly)
     {
         var initial = HandDiscardObserverTests.Put(Position(boons: 3), "ALBUS", "OGN·230/298", "P1", "HAND");
         var cards = initial.CardObjects.ToDictionary(); var locations = initial.ObjectLocations.ToDictionary();
@@ -200,26 +200,23 @@ public sealed class LeeSinPenitentBoonTests
             locations[id] = new("P1", "RUNE_DECK");
         }
         if (withAlly) cards["ALLY"] = cards["ALLY"] with { BoonCount = 1, Power = cards["ALLY"].Power + 1,
-            Tags = [..cards["ALLY"].Tags, CardObjectTags.Boon] };
+            Tags = cards["ALLY"].Tags.Append(CardObjectTags.Boon).Order(StringComparer.Ordinal).ToArray() };
         initial = initial with { CardObjects = cards, ObjectLocations = locations,
             PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) {
                 ["P1"] = initial.PlayerZones["P1"] with { RuneDeck = deck } } };
         var game = new Driver(initial);
         await game.Act("P1", new PlayCardCommand("ALBUS", "OGN·230/298", [], Destination: "BASE"));
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
-        Assert.Equal(withAlly ? 4 : 3, choice.MaxCount);
-        await Reject(game.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow,
-            Enumerable.Repeat("UNIT", 4).ToArray()));
-        if (withAlly)
-            await Reject(game.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY", "ALLY"]));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALBUS"]));
+        AssertBoons(game.State, 3, 8);
+        await game.Top();
         var selected = Enumerable.Repeat("UNIT", leeCount).Concat(withAlly ? ["ALLY"] : []).ToArray();
-        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, selected));
-        var receipt = Assert.Single(game.State.StackItems).TriggerCost!;
-        Assert.Equal(selected, receipt.ConsumedBoons!.Select(binding => binding.ObjectId));
+        // Lee is offered again as long as one of his boons is left.
+        foreach (var id in leeCount == 3 ? selected : [..selected, "DONE"])
+            await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [id]));
+        Assert.Null(game.State.PendingRuleChoice); Assert.Empty(game.State.StackItems);
         AssertBoons(game.State, 3 - leeCount, 8 - leeCount);
         Assert.Equal(selected.Length, game.Events().Count(e => e.Event.Kind == "BOON_CONSUMED"));
-        Assert.Equal(4, game.State.PlayerZones["P1"].RuneDeck.Count);
-        await game.ColdCheckpoint(); await game.Top();
         Assert.Equal(4 - selected.Length, game.State.PlayerZones["P1"].RuneDeck.Count);
         await game.Replay();
     }

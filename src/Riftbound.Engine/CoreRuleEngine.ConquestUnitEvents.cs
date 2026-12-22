@@ -35,7 +35,8 @@ public sealed partial class CoreRuleEngine
     private static readonly IReadOnlySet<string> CapturedConquestInstructionKinds = new HashSet<string>(StringComparer.Ordinal) {
         TriggerKinds.UnitConquestDrawOneOrCallRune, TriggerKinds.UnitConquestReadySelfOncePerTurn,
         TriggerKinds.UnitConquestGrantFriendlyBoon, TriggerKinds.UnitConquestFriendlyPowerUntilEndOfTurn,
-        TriggerKinds.UnitConquestDestroyEquipmentGrantSelfBoon, TriggerKinds.UnitConquestOverkillCreateDormantGold };
+        TriggerKinds.UnitConquestDestroyEquipmentGrantSelfBoon, TriggerKinds.UnitConquestOverkillCreateDormantGold,
+        TriggerKinds.UnitConquestAttackOverkillGainScore };
 
     private static readonly Lazy<IReadOnlyDictionary<string, UnitEventAbilitySpec>> ConquestInstructionSpecs = new(() =>
         OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards.Select(card => (
@@ -53,6 +54,8 @@ public sealed partial class CoreRuleEngine
                 TriggerKinds.UnitConquestOverkillCreateDormantGold => new("CONQUEST", "CREATE_EQUIPMENT_TOKEN",
                     row.Trigger.CreatedTokenCount ?? 1, CreatedTokenFactoryCardNo: "UNL·T05") {
                     MinimumAssignedOverkill = row.Trigger.RequiredOverkillDamage },
+                TriggerKinds.UnitConquestAttackOverkillGainScore => new("CONQUEST", "SCORE", row.Trigger.ScoreAmount ?? 1) {
+                    MinimumAssignedOverkill = row.Trigger.RequiredOverkillDamage, RequiresAttackingConquest = true },
                 _ => new("CONQUEST", ConquestEquipmentBoon, Optional: true)
             }, StringComparer.Ordinal));
 
