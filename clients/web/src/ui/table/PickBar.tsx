@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
 import { choiceObjectIds, isAbility, manaCostAt, manaCostOn, type ActionStep, type ObjectAction } from "../../game/actions";
+import { smallArt } from "../../game/art";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
 import { client } from "../../net/client";
@@ -249,7 +250,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
       exit={{ opacity: 0, y: -10 }}
       transition={{ duration: 0.16 }}
     >
-      {info?.image && <img className="pickbar__thumb" src={info.image} alt="" data-card-no={cardNo} data-object-id={src?.objectId} />}
+      {info?.image && <img className="pickbar__thumb" src={smallArt(info.image)} alt="" data-card-no={cardNo} data-object-id={src?.objectId} />}
       <div className="pickbar__body">
         <p className="pickbar__title">
           <strong>{info?.name ?? cardName(cardNo)}</strong>

@@ -3,7 +3,7 @@ import { motion } from "motion/react";
 import { cardInfo, COLOR_HEX, keywordReminder, tokenizeEffect } from "../game/cards";
 import { boonCountOf, isStunned } from "../game/fieldMight";
 import type { CardInfo, GameObject } from "../game/types";
-import { Art } from "./Art";
+import { Art, LargeArt } from "./Art";
 
 /** paytap / payrecycle: a rune the play being looked at will exhaust or recycle (a preview, nothing sent yet). */
 /** linked: the same card is under the pointer in the decision box or on the board, so the two can be matched. */
@@ -99,11 +99,13 @@ type CardProps = {
   animate?: boolean;
   /** Tells apart offered cards that look the same; the decision box and the board show the same number. */
   badge?: number;
+  /** Shown wider than on the table (the pile viewer). */
+  large?: boolean;
 };
 
 const SPRING = { type: "spring", stiffness: 520, damping: 42, mass: 0.8 } as const;
 
-export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [], onClick, onPointerDown, onHover, style, title, animate = true, badge }: CardProps) {
+export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [], onClick, onPointerDown, onHover, style, title, animate = true, badge, large }: CardProps) {
   const no = cardNo ?? object?.cardNo ?? null;
   const info = cardInfo(no);
   const hidden = !peek && (faceDown || object?.isFaceDown || !no);
@@ -154,7 +156,7 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
         {hidden ? (
           <span className="card__back" />
         ) : info?.image ? (
-          <Art className="card__art" src={info.image} lazy fallback={<CardFallback name={info.name ?? no} cost={info.cost} />} />
+          <Art className="card__art" src={info.image} lazy large={large} fallback={<CardFallback name={info.name ?? no} cost={info.cost} />} />
         ) : (
           <CardFallback name={info?.name ?? no} cost={info?.cost} />
         )}
@@ -192,10 +194,10 @@ export function Card({ cardNo, object, size = "board", faceDown, peek, marks = [
 /** `info` stands in for the catalog's entry, for a card that is not in it (the gallery's preview cards). */
 export function PeekImage({ cardNo, className, info = cardInfo(cardNo) }: { cardNo: string | null; className: string; info?: CardInfo }) {
   if (!info?.image) return null;
-  if (info.category !== "战场") return <img className={className} src={info.image} alt={info.name} />;
+  if (info.category !== "战场") return <LargeArt className={className} src={info.image} alt={info.name} />;
   return (
     <div className={`${className} peek--landscape`}>
-      <img src={info.image} alt={info.name} />
+      <LargeArt src={info.image} alt={info.name} />
     </div>
   );
 }
@@ -345,7 +347,7 @@ function PreviewFace({ cardNo }: { cardNo: string }) {
   return (
     <div className={`hoverpreview__face${info.category === "战场" ? " hoverpreview__face--landscape" : ""}`}>
       {info.image ? (
-        <Art src={info.image} fallback={<div className="hoverpreview__fallback">{info.name}</div>} />
+        <Art src={info.image} large fallback={<div className="hoverpreview__fallback">{info.name}</div>} />
       ) : (
         <div className="hoverpreview__fallback">{info.name}</div>
       )}

@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import type { ObjectAction } from "../../game/actions";
+import { MIDSIZE_LARGE } from "../../game/art";
 import type { GameObject } from "../../game/types";
 import { Card, type HoverHandler } from "../Card";
 import type { ZoneView } from "../Zones";
@@ -47,7 +48,7 @@ export function ZoneViewer({
             const acts = zoneView.playerId === meId ? heroActions(id) : [];
             return (
               <div key={id} className={`zoneview__card${acts.length ? " is-live" : ""}`} data-ping={id}>
-                <Card object={objects[id]} cardNo={objects[id]?.cardNo} size="board" marks={acts.length ? ["playable"] : []} onHover={hoverCard} animate={false} />
+                <Card object={objects[id]} cardNo={objects[id]?.cardNo} size="board" marks={acts.length ? ["playable"] : []} onHover={hoverCard} animate={false} large={MIDSIZE_LARGE} />
                 {acts.map((a) => (
                   <button key={a.key} className="btn btn--primary" onClick={() => onAction(a)}>
                     {a.label}

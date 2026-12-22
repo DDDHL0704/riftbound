@@ -211,7 +211,7 @@ export function OpeningReveal({
                   }}
                 >
                   {bf.cardNo !== BLANK_BATTLEFIELD && info?.image ? (
-                    <Art src={info.image} className="opening__art" fallback={<span className="opening__fallback">{info?.name ?? bf.cardNo}</span>} />
+                    <Art src={info.image} className="opening__art" large fallback={<span className="opening__fallback">{info?.name ?? bf.cardNo}</span>} />
                   ) : (
                     <span className="opening__fallback">{info?.name ?? ""}</span>
                   )}
