@@ -10,6 +10,7 @@ import { Table } from "./ui/Table";
 import { resumePractice } from "./ai/practice";
 import { Ambient } from "./ui/Ambient";
 import { InviteNotice } from "./ui/Social";
+import { Watch } from "./ui/Watch";
 
 let resumed = false;
 
@@ -37,6 +38,8 @@ export function App() {
 
   let screen;
   if (state.phase === "offline" || state.phase === "connecting") screen = <LoginScreen state={state} />;
+  // Watching happens from the lobby, and the lobby comes back when the watcher leaves.
+  else if (state.phase === "lobby" && state.watching?.watch.frame) screen = <Watch state={state} />;
   else if (state.phase === "lobby" || state.phase === "matchmaking") screen = <LobbyScreen state={state} />;
   else if (state.snapshot?.draft) screen = <DraftScreen state={state} snapshot={state.snapshot} prompt={state.prompt} />;
   else if (state.snapshot && sealedSetupOpen(state.snapshot)) screen = <SealedScreen state={state} snapshot={state.snapshot} prompt={state.prompt} />;

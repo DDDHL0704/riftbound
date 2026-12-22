@@ -34,6 +34,20 @@ function Waiting({ join, free }: { join?: () => void; free: boolean }) {
   );
 }
 
+/** 对局中, and 观战 when the lobby lists that match as open to watchers. */
+function InMatch({ watch, free }: { watch?: () => void; free: boolean }) {
+  return (
+    <span className="online__table online__table--match">
+      对局中
+      {watch && (
+        <button className="btn btn--small" disabled={!free} onClick={watch}>
+          观战
+        </button>
+      )}
+    </span>
+  );
+}
+
 /** Whole seconds until `deadline` (this browser's clock), redrawn every second while there is one. */
 export function useSecondsLeft(deadline: number | undefined) {
   const [, tick] = useState(0);
@@ -83,6 +97,7 @@ export function SocialPanel({
   unread,
   extra,
   tables = {},
+  watchable = {},
 }: {
   state: ClientState;
   onOpen: (handle: string) => void;
@@ -94,6 +109,8 @@ export function SocialPanel({
   extra?: ReactNode;
   /** Joins each waiting host's open table, from the lobby's room list (asking a locked one's password). */
   tables?: Record<string, () => void>;
+  /** Watches the match each player in it plays, where the lobby's room list shows it open to watchers. */
+  watchable?: Record<string, () => void>;
 }) {
   const [tab, setTab] = useState<"online" | "friends">("online");
   if (!state.online) return null;
@@ -120,7 +137,7 @@ export function SocialPanel({
           </h2>
         )}
         {friends && tab === "friends" ? (
-          <FriendList state={state} friends={friends} talking={friend?.handle ?? null} onOpen={onOpen} onTalk={onTalk} tables={tables} />
+          <FriendList state={state} friends={friends} talking={friend?.handle ?? null} onOpen={onOpen} onTalk={onTalk} tables={tables} watchable={watchable} />
         ) : (
           <OnlineList state={state} online={state.online} onOpen={onOpen} tables={tables} />
         )}
@@ -204,6 +221,7 @@ function FriendList({
   onOpen,
   onTalk,
   tables,
+  watchable,
 }: {
   state: ClientState;
   friends: Friend[];
@@ -211,6 +229,7 @@ function FriendList({
   onOpen: (handle: string) => void;
   onTalk: (handle: string) => void;
   tables: Record<string, () => void>;
+  watchable: Record<string, () => void>;
 }) {
   const nameOf = useNameOf();
   const free = state.phase === "lobby";
@@ -249,6 +268,8 @@ function FriendList({
             </b>
           ) : f.status === "WAITING" ? (
             <Waiting join={tables[f.handle]} free={free} />
+          ) : f.status === "IN_MATCH" && watchable[f.handle] ? (
+            <InMatch watch={watchable[f.handle]} free={free} />
           ) : (
             <span className="online__busy">{WHERE[f.status] ?? ""}</span>
           )}

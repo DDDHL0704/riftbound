@@ -38,8 +38,11 @@ export type HallRoom = {
   canJoin: boolean;
   /** This account has a seat here: the room is theirs to go back to. */
   mine?: boolean;
-  /** Others may watch (#1258); shown only until watching opens. */
+  /** Others may watch (#1258): the room says so when they may not. */
   spectators?: boolean;
+  /** This account may watch the match now (#1275); `watchPassword` when it has to give the room's password. */
+  watchable?: boolean;
+  watchPassword?: boolean;
 };
 
 /** Everyone online, games being played and players searching, with the server's per-mode numbers when it sends them. */
@@ -90,6 +93,8 @@ export function hallRooms(list: RoomRow[], online: OnlinePlayer[] | null, sets: 
       canJoin: r.canJoin === true,
       mine: (r.players ?? []).some((p) => p.handle.toLowerCase() === self),
       spectators: r.allowSpectators !== false,
+      watchable: r.canSpectate === true,
+      watchPassword: r.requiresSpectatorPassword === true,
     };
   });
 }
@@ -230,3 +235,6 @@ export function useLobbyFeed(server: string) {
   }, [server]);
   return { stats };
 }
+
+/** A match this account may watch now, as the server worked it out for this connection (#1275). */
+export const watchableRoom = (room: HallRoom) => room.watchable === true;
