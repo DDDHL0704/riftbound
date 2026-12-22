@@ -6,6 +6,8 @@ public sealed partial class CoreRuleEngine
 {
     internal const string DiscardReplacementPlayMode = "DISCARD_REPLACEMENT";
     private const string FlameChompersDiscardReplacement = "OGN_FLAME_CHOMPERS_DISCARD_ALT_PLAY_UNIT";
+    // The card is still in hand while its owner is asked, so the text everyone sees never mentions a replacement.
+    private const string DiscardReplacementPublicReason = "处理弃置的手牌。";
     private static readonly IReadOnlyDictionary<string, int> RedDiscardPlayCost = new Dictionary<string, int> { [RuneTrait.Red] = 1 };
     private static readonly Lazy<IReadOnlyDictionary<string, CardBehaviorDefinition>> DiscardReplacementPlays = new(() =>
         CardBehaviorRegistry.GetAll().Where(behavior => behavior.EffectKind == FlameChompersDiscardReplacement)
@@ -13,18 +15,6 @@ public sealed partial class CoreRuleEngine
 
     private enum HandDiscardOutcome { Invalid, Discarded, Replaced }
     private readonly record struct HandDiscardResult(string[] Discarded, int ReplacedCount);
-
-    // CN 055: discard as many as possible for an effect. Additional costs are paid separately.
-    internal static int DiscardEffectMinimum(MatchState state, string player, string? source,
-        CardBehaviorDefinition behavior)
-    {
-        var minimum = MinTargetCount(behavior);
-        var available = state.PlayerZones.TryGetValue(player, out var zones)
-            ? zones.Hand.Count(id => id != source && IsPrivateZoneObjectControlledByPlayerOrLegacyOwned(state, player, id)
-                && PlayCardTargetExposesKnownCardNumber(state, id))
-            : 0;
-        return Math.Min(minimum, available);
-    }
 
     private static HandDiscardOutcome ResolveSingleHandDiscard(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player, string id, List<GameEvent> events)
@@ -99,9 +89,9 @@ public sealed partial class CoreRuleEngine
             locations ??= ReconcileObjectLocations(state.ObjectLocations, zones);
             var preview = context with { ObjectLocations = locations };
             var id = candidates.Count == 1 ? candidates[0] : RuleChoices.Value!.Choose(player,
-                "选择处理弃置替换效果的顺序。",
+                DiscardReplacementPublicReason,
                 candidates.Select(cardId => new RuleChoiceOption(cardId, DeckChoiceLabel(context, cardId), [cardId])).ToArray(),
-                kind: "HAND_DISCARD_REPLACEMENT_ORDER", preview: preview);
+                kind: "HAND_DISCARD_REPLACEMENT_ORDER", preview: preview, privateReason: "选择处理弃置替换效果的顺序。");
             if (TryResolveDiscardReplacementPlay(preview, zones, cards, pools, locations, player, id, canPayFromPool, redRunes, events))
                 replaced.Add(id);
             candidates.Remove(id);
@@ -126,7 +116,7 @@ public sealed partial class CoreRuleEngine
 
         // Each choice is a complete, server-priced action. The existing rule
         // choice prompt sends exactly one ID, including when selecting a rune.
-        var selected = RuleChoices.Value!.Choose(player, "选择是否替换弃牌。",
+        var selected = RuleChoices.Value!.Choose(player, DiscardReplacementPublicReason,
             options, kind: "FLAME_CHOMPERS_DISCARD_REPLACEMENT", preview: state,
             privateReason: $"弃置{behavior.DisplayName}时，你可以支付 1 点红色符能，改为打出到基地。");
         if (selected == DeclinePaymentChoiceId) return false;

@@ -24,7 +24,7 @@ internal static class DravenBattleWinScoreSqlAcceptance
         async Task Run(string branch)
         {
             var folder = Path.Combine(output, branch); Directory.CreateDirectory(folder);
-            var room = "draven-first-battle-win-score-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("draven-first-battle-win-score-" + Guid.NewGuid().ToString("N"));
             var journal = new OriginalJournal(new PostgresMatchJournal(source), folder);
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
             IMatchSession session = new MatchSession(room, new CoreRuleEngine(), journal, players);

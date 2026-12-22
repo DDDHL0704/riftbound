@@ -29,7 +29,7 @@ internal static class CandlelitPrivateLookSqlAcceptance
         {
             var directory=Path.Combine(output,branch);Directory.CreateDirectory(directory);
             var json=new JsonSerializerOptions(JsonSerializerDefaults.Web){WriteIndented=true};
-            var room="candlelit-private-look-"+Guid.NewGuid().ToString("N");var count=branch=="short-empty"?0:branch=="short-one"?1:3;
+            var room=RoomIdentifiers.Canonicalize("candlelit-private-look-"+Guid.NewGuid().ToString("N"));var count=branch=="short-empty"?0:branch=="short-one"?1:3;
             var cards=new Dictionary<string,CardObjectState>();
             foreach(var id in new[]{"DRAW1","DRAW2","DRAW3"})cards[id]=new(id,cardNo:"OGN·004/298",tags:[CardObjectTags.SpellCard],ownerId:"P1",controllerId:"P1");
             var optionalObserved=branch is "optional-decline" or "unaffordable-decline" or "decline-first-play-second";var unaffordable=branch=="unaffordable-decline";

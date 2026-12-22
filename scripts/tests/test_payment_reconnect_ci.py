@@ -191,6 +191,24 @@ class RuntimeInputTests(unittest.TestCase):
             with self.subTest(connection=connection), self.assertRaises(ValueError):
                 RUNNER.ci_environment('a' * 40, {'ConnectionStrings__Riftbound': connection})
 
+    def test_stages_start_without_the_rooms_of_earlier_checks(self):
+        connection = 'Host=127.0.0.1;Port=5432;Database=riftbound_acceptance;Username=postgres;Password=unit-only'
+        env = RUNNER.ci_environment('a' * 40, {'ConnectionStrings__Riftbound': connection})
+        with mock.patch.object(RUNNER, 'checked') as run, \
+                mock.patch.object(RUNNER.shutil, 'which', return_value='/synthetic/psql'):
+            RUNNER.empty_database(env, Path('empty-database.log'))
+        command, _, used, _ = run.call_args.args
+        self.assertEqual(['--command=drop database if exists riftbound_acceptance with (force)',
+                          '--command=create database riftbound_acceptance'], command[-2:])
+        self.assertIn('--host=127.0.0.1', command)
+        self.assertEqual('unit-only', used['PGPASSWORD'])
+        self.assertNotIn('unit-only', ' '.join(command))
+        body = (ROOT / 'scripts/run-payment-reconnect-ci.py').read_text().split('def main():', 1)[1]
+        # Only in Actions: a developer's own database is left alone.
+        guarded = 'if not args.allow_local_debug:'
+        self.assertEqual(guarded, body[:body.index('empty_database(env,')].splitlines()[-2].split('  #')[0].strip())
+        self.assertLess(body.index('empty_database(env,'), body.index('for case in cases:\n            driver_dll'))
+
     def test_wrong_runtime_path_sha_revision_or_api_mvid_cannot_pass(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

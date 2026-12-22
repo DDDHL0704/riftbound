@@ -23,7 +23,7 @@ internal static class TeemoCountedDamageSqlAcceptance
             var folder = Path.Combine(output, printing.Replace('·', '-').Replace('/', '-').Replace('*', 's'), "count-" + printedCount);
             Directory.CreateDirectory(folder);
             var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
-            var room = "teemo-counted-defense-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("teemo-counted-defense-" + Guid.NewGuid().ToString("N"));
             var deck = new[] { "TOP1", "TOP2", "TOP3", "TOP4", "TOP5", "LOWER" };
             var cards = new Dictionary<string, CardObjectState> {
                 // Keep this fixture about Teemo's defense choice, without

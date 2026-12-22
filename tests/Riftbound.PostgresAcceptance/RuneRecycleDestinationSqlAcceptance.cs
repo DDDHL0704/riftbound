@@ -39,7 +39,7 @@ internal static class RuneRecycleDestinationSqlAcceptance
     private static async Task RunBranch(NpgsqlDataSource source, string output, int runeCount)
     {
         Directory.CreateDirectory(output);
-        var room = "postgres-rune-destination-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("postgres-rune-destination-" + Guid.NewGuid().ToString("N"));
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
         // CN468.5 / 471.1: this consumer needs an actual new conquest.
         // Retaining a battlefield already controlled by P1 cannot trigger it.

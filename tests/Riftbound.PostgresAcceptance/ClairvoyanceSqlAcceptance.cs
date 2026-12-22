@@ -16,7 +16,7 @@ internal static class ClairvoyanceSqlAcceptance
     private static async Task RunBranch(NpgsqlDataSource source, string output, string branch)
     {
         Directory.CreateDirectory(output);
-        var room = "clairvoyance-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("clairvoyance-" + Guid.NewGuid().ToString("N"));
         var initial = Initial(room, branch);
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
         var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(source);

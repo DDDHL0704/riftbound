@@ -1791,35 +1791,4 @@ internal static partial class ActionPromptBuilder
             && (!state.CardObjects.TryGetValue(objectId, out var cardObject)
                 || SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId));
     }
-
-    private static bool ShouldPreferModeSpecificPlayCardBehaviors(
-        MatchState state,
-        string playerId,
-        IReadOnlyList<CardBehaviorDefinition> behaviors,
-        string? sourceObjectId = null)
-    {
-        var modeBehaviors = behaviors
-            .Where(behavior => !string.IsNullOrWhiteSpace(behavior.Mode))
-            .ToArray();
-
-        return modeBehaviors.Length > 0
-            && behaviors.Any(IsDefaultUnitPlayBehavior)
-            && modeBehaviors.All(IsModeSpecificUnitPlayBehavior)
-            && modeBehaviors.Any(behavior => PromptHasRequiredTargetChoices(state, playerId, behavior, sourceObjectId));
-    }
-
-    private static bool IsDefaultUnitPlayBehavior(CardBehaviorDefinition behavior)
-    {
-        return string.IsNullOrWhiteSpace(behavior.Mode)
-            && behavior.PlaysSourceToBaseAsUnit
-            && behavior.RequiredTargetCount == 0;
-    }
-
-    private static bool IsModeSpecificUnitPlayBehavior(CardBehaviorDefinition behavior)
-    {
-        return !string.IsNullOrWhiteSpace(behavior.Mode)
-            && behavior.PlaysSourceToBaseAsUnit
-            && behavior.RequiredTargetCount > 0;
-    }
-
 }

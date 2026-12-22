@@ -120,9 +120,7 @@
       "CARD_PLAYED",
       "COST_PAID",
       "PERMANENT_CONFIRMED",
-      "UNIT_PLAYED_TO_BASE",
-      "TRIGGER_QUEUED",
-      "TRIGGER_NOT_CONFIRMED"
+      "UNIT_PLAYED_TO_BASE"
     ],
     "promptActions": {
       "P1": [
