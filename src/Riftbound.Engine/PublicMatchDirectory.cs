@@ -37,6 +37,8 @@ public static class PublicMatchCreation
         var reusePoolsFrom = string.IsNullOrWhiteSpace(reuseRoomId) ? null : RoomIdentifiers.Normalize(reuseRoomId);
         if (reusePoolsFrom is not null && format != MatchFormats.Sealed)
             throw new ArgumentException("只有现开房间可以复用旧卡池。");
+        if (options?.DraftSets is not null && !options.TwoPlayerDraft)
+            throw new ArgumentException("仅轮抽支持按顺序指定四包。");
         if (options?.TwoPlayerDraft == true && (format != MatchFormats.Sealed || reusePoolsFrom is not null))
             throw new ArgumentException("两人轮抽只支持全新卡池的现开房间。");
         var bestOf = options?.BestOf ?? 1;
@@ -51,12 +53,12 @@ public static class PublicMatchCreation
         if (openingRule != OpeningRules.Standard)
             throw new ArgumentException("城市挑战赛测试开局只支持构筑房间。");
         if (format == MatchFormats.Sealed && options is not null
-            && (options.Packs is not null || !string.IsNullOrWhiteSpace(options.SetCode)))
+            && (options.DraftSets is not null || options.Packs is not null || !string.IsNullOrWhiteSpace(options.SetCode)))
         {
-            var room = MatchSessionOptions.ForSealed(options.SetCode, options.Packs, bestOf, options.TwoPlayerDraft);
+            var room = MatchSessionOptions.ForSealed(options.SetCode, options.Packs, bestOf, options.TwoPlayerDraft, options.DraftSets);
             return new(MatchFormats.Sealed, room.SealedSetCode, room.SealedBestOf, room.SealedPacks,
                 OpeningRule: openingRule, ReuseSealedPoolsFromRoomId: reusePoolsFrom, TwoPlayerDraft: options.TwoPlayerDraft,
-                AllowSpectators: options.AllowSpectators);
+                AllowSpectators: options.AllowSpectators, DraftSets: options.DraftSets is null ? null : room.DraftSets);
         }
         throw new ArgumentException("建房参数无效：构筑赛不接受现开系列或卡包组合，现开赛须指定已开放系列或卡包组合。");
     }
@@ -228,6 +230,9 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
         bool HasPassword,
         bool Reserved)
     {
+        private IReadOnlyList<string>? DraftSets { get; } = Options.DraftSets
+            ?? (Options.TwoPlayerDraft ? Enumerable.Repeat(Options.SetCode!, PassDraft.Rounds).ToArray() : null);
+
         public PublicMatchDto ToDto()
         {
             return new PublicMatchDto(
@@ -242,7 +247,8 @@ public sealed class InMemoryPublicMatchDirectory : IPublicMatchDirectory
                 AllowSpectators = Options.AllowSpectators,
                 HasPassword = HasPassword,
                 Mode = Options.Practice ? MatchModes.Practice : Options.TwoPlayerDraft ? MatchModes.Sealed : null,
-                DraftPackCount = Options.TwoPlayerDraft ? TwoPlayerDraft.PackCount(Options.Packs) : null
+                DraftPackCount = Options.TwoPlayerDraft ? PassDraft.Rounds * PassDraft.Seats : null,
+                DraftSets = DraftSets
             };
         }
     }

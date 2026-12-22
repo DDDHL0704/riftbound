@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 using Riftbound.CardCatalog;
 
 namespace Riftbound.Engine;
@@ -7,7 +8,8 @@ internal sealed record PassCard(string CardNo, bool Foil);
 
 // Slot numbers and the private opening never leave the authoritative checkpoint.
 // Picks are in original seat order, independent of the order commands arrive in.
-internal sealed record PassDraft(ImmutableArray<PassCard> Cards, ImmutableArray<ImmutableArray<int>> Picks, long HandStartTick)
+internal sealed record PassDraft(ImmutableArray<PassCard> Cards, ImmutableArray<ImmutableArray<int>> Picks,
+    [property: JsonRequired] long HandStartTick)
 {
     internal const string Version = "pass-draft-v2";
     internal const int Rounds = 4;

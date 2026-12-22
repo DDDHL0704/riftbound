@@ -179,9 +179,10 @@ public sealed class DevelopmentResumeEndpointTests
         if (twoPlayerDraft)
         {
             var room = Assert.IsType<MatchSession>(await registry.FindAsync(resumed[0].RoomId, default));
-            Assert.Equal(2, room.SnapshotFor("alice").Draft!.PickNumber);
+            Assert.True(room.SnapshotFor("alice").Draft is { PickNumber: 1, Confirmed: true });
+            Assert.True(room.SnapshotFor("bob").Draft is { PickNumber: 1, OpponentConfirmed: true });
             Assert.Equal(MatchStateHasher.HashValue(sourceSession.SnapshotFor("alice").Draft),
-                MatchStateHasher.HashValue(room.SnapshotFor("bob").Draft));
+                MatchStateHasher.HashValue(room.SnapshotFor("alice").Draft));
             Assert.Equal(8, room.DraftPackCount);
             Assert.False(room.AllowSpectators);
         }

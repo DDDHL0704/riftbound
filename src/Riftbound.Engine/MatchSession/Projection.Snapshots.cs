@@ -569,6 +569,7 @@ public sealed partial record ResolutionResult
         {
             Draft = includePrivatePool ? DraftRoom.ViewFor(state, viewerPlayerId) : null,
             TwoPlayerDraft = state.SessionOptions?.TwoPlayerDraftVersion is not null,
+            DraftSets = state.SessionOptions?.DraftSets,
             Ranked = state.SessionOptions?.Mode == MatchModes.Ranked,
             Mode = state.SessionOptions?.Mode is MatchModes.Practice or MatchModes.Tournament ? state.SessionOptions.Mode : null,
             GameSummaries = GameSummaryRules.ViewFor(state),

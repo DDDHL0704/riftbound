@@ -6258,7 +6258,7 @@ public sealed partial class MatchSession : IMatchSession
     public CreatePublicMatchOptionsDto RematchOptions() => new(
         options.DeckFormat == OfficialDeckFormat.Sealed ? MatchFormats.Sealed : MatchFormats.Constructed,
         options.SealedSetCode, options.MatchBestOf, options.SealedPacks, OpeningRule,
-        TwoPlayerDraft: options.TwoPlayerDraftVersion is not null, AllowSpectators: AllowSpectators);
+        TwoPlayerDraft: options.TwoPlayerDraftVersion is not null, AllowSpectators: AllowSpectators, DraftSets: options.DraftSets);
 
     private DateTimeOffset? gameStartedAt;
 
@@ -6555,7 +6555,16 @@ public sealed partial class MatchSession : IMatchSession
         await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (removed || !state.Seats.ContainsKey(NormalizePlayerId(playerId))) return null;
+            playerId = NormalizePlayerId(playerId);
+            if (removed || !state.Seats.TryGetValue(playerId, out var seat)) return null;
+            // Reports are visible to administrators who may be the other seat.
+            // Never persist candidate ids, card labels or the private prompt.
+            if (state.Draft is { } draft)
+            {
+                var choosing = state.Seats.Count == 2 && !draft.Confirmed(seat == "P1" ? 0 : 1);
+                return (lastEventSequence, new ActionPromptDto(playerId, choosing,
+                    $"轮抽第 {draft.Number} 手", [choosing ? CommandTypes.DraftPick : "WAIT"]));
+            }
             return (lastEventSequence, PromptFor(playerId) with { StopAtEveryWindow = false });
         }
         finally { serialGate.Release(); }
@@ -7133,8 +7142,7 @@ public sealed partial class MatchSession : IMatchSession
             }
             else if (command is DraftPickCommand pick)
             {
-                result = TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var stalePick)
-                    ? stalePick : DraftRoom.Pick(state, normalizedPlayerId, pick);
+                result = DraftRoom.Pick(state, normalizedPlayerId, pick, rawCommand);
             }
             else if (command is ChoosePlayOrderCommand choice)
             {

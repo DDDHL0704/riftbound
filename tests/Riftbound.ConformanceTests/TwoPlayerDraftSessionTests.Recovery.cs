@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
-using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Riftbound.Persistence;
@@ -21,33 +20,28 @@ public sealed partial class TwoPlayerDraftSessionTests
         await RestoreAndCompare(run);
         Assert.Null(run.Live.SnapshotFor("alice").Draft);
         await run.Join("bob");
-        for (var number = 1; number <= 72; number++)
+        for (var number = 1; number <= 104; number++)
         {
             var (player, raw) = NextPick(run.Live);
             var result = await Send(run, player, $"pick-{number}", raw);
             Assert.True(result.Accepted, result.ErrorMessage);
-            if (number is not (2 or 4 or 71 or 72)) continue;
+            if (number is not (1 or 2 or 25 or 26 or 103 or 104)) continue;
             Assert.Null(run.Live.SnapshotFor(player).RewindTargets);
             await RestoreAndCompare(run);
             var retry = await Send(run, player, $"pick-{number}", raw);
             Assert.True(retry.IsDuplicate && retry.Accepted);
             Assert.Equal(result.ServerTick, retry.ServerTick);
             Assert.Equal(number + 2, run.Journal.Entries.Count);
-            if (number < 72)
-                Assert.Equal(number + 1, run.Live.SnapshotFor(player).Draft!.PickNumber);
+            if (number < 104)
+                Assert.Equal(number / 2 + 1, run.Live.SnapshotFor(player).Draft!.PickNumber);
         }
 
         var completed = run.State;
         Assert.Null(completed.Draft);
-        var completedDraft = Assert.IsType<CompletedDraft>(completed.CompletedDraft);
-        // Another real opening with the same pack mix and first picker must not
-        // authenticate this table's copies, even though all slot IDs still fit.
-        var otherOpening = TwoPlayerDraft.Create(await OfficialCardCatalog.LoadRuntimeAsync(),
-            completedDraft.FirstPickSeat == "P1" ? 2 : 1, completed.SessionOptions!);
-        Assert.Equal(completedDraft.FirstPickSeat, otherOpening.FirstPickSeat);
-        Assert.False(completedDraft.MatchesOpening(otherOpening));
+        Assert.NotNull(completed.CompletedDraft);
+        Assert.NotEmpty(SealedRoomPools.Validate(completed with { Seed = completed.Seed + 1 }));
         Assert.False(Candidate(completed).HasReusableSealedPools());
-        Assert.NotNull(SealedRoomPools.OptionError(MatchSessionOptions.ForSealed(completed.SessionOptions!.SealedPacks!, 3)
+        Assert.NotNull(SealedRoomPools.OptionError(MatchSessionOptions.ForSealed("OGN", 3)
             with { SealedPoolOverridesByPlayer = completed.PlayerSealedPools }));
         await run.Choose();
         await SubmitDeck(run, "alice");
@@ -99,7 +93,7 @@ public sealed partial class TwoPlayerDraftSessionTests
         }
 
         var (actor, raw) = NextPick(resumed);
-        Assert.Equal(5, resumed.SnapshotFor(actor).Draft!.PickNumber);
+        Assert.Equal(3, resumed.SnapshotFor(actor).Draft!.PickNumber);
         var result = await resumed.SubmitAsync(actor, "pick-5", GameCommandJsonMapper.Map(raw), raw, default);
         Assert.True(result.Accepted, result.ErrorMessage);
         var entry = Assert.Single(journal.Entries);
@@ -116,7 +110,7 @@ public sealed partial class TwoPlayerDraftSessionTests
         var run = Room(rewind: true);
         await run.Join("alice");
         await run.Join("bob");
-        await PickThrough(run, 72);
+        await PickThrough(run, 104);
         var poolHash = MatchStateHasher.HashValue(run.State.PlayerSealedPools);
         await run.Choose();
         await SubmitDeck(run, "alice");
@@ -204,14 +198,14 @@ public sealed partial class TwoPlayerDraftSessionTests
     private static (string Player, JsonElement Raw) NextPick(IMatchSession session)
     {
         var draft = session.SnapshotFor("alice").Draft!;
-        var player = draft.ActiveSeat == "P1" ? "alice" : "bob";
+        var player = draft.Confirmed ? "bob" : "alice";
         var prompt = session.PromptFor(player);
         return (player, Pick(prompt, draft.PickNumber, Assert.Single(prompt.Candidates!).Sources![0].Id));
     }
 
     private static async Task PickThrough(Run run, int last)
     {
-        while (run.State.Draft is { } draft && draft.Picks.Length < last)
+        while (run.State.Draft is { } draft && draft.Picks.Sum(p => p.Length) < last)
         {
             var (player, raw) = NextPick(run.Live);
             await run.Act(player, GameCommandJsonMapper.Map(raw), raw);
@@ -221,7 +215,7 @@ public sealed partial class TwoPlayerDraftSessionTests
     private static async Task SubmitDeck(Run run, string player)
     {
         var deck = await SealedSubmittedOpeningTests.Deck(run.State.PlayerSealedPools![player], false, false, 1);
-        await run.Act(player, new SubmitDeckCommand("", "", deck.MainDeck, deck.RuneDeck, deck.Battlefields));
+        await run.Act(player, new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields));
     }
 
     private static async Task Ready(Run run)

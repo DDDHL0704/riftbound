@@ -29,15 +29,16 @@ public sealed record CreatePublicMatchOptionsDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Practice = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false,
     bool AllowSpectators = true,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Access = null) : RoomPasswordInput;
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Access = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DraftSets = null) : RoomPasswordInput;
 
 public sealed record SealedPackChoiceDto(string SetCode, int Count);
 
 public sealed record DraftCardDto(string CopyId, string CardNo, string SetCode, bool Foil);
-public sealed record DraftPickDto(int PickNumber, string Seat, string CopyId);
-public sealed record DraftDto(string FirstPickSeat, string ActiveSeat, int PickNumber, int PicksPerPlayer,
-    IReadOnlyList<DraftCardDto> Cards, IReadOnlyList<DraftPickDto> Picks,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BlockedPickReason = null);
+public sealed record DraftPickedCardDto(string CardNo, string SetCode, bool Foil);
+public sealed record DraftDto(int PackNumber, int PickInPack, int PickNumber, int PicksPerPlayer,
+    bool Confirmed, bool OpponentConfirmed, int MaxMainDeckCount,
+    IReadOnlyList<DraftCardDto> Cards, IReadOnlyList<DraftPickedCardDto> Picked);
 
 public sealed record SealedSetDto(
     string SetCode,
@@ -59,7 +60,9 @@ public sealed record SealedPoolCardDto(
 public sealed record SealedPoolDto(
     string SetCode,
     IReadOnlyList<SealedPackDto> Packs,
-    IReadOnlyList<SealedPoolCardDto> Pool);
+    IReadOnlyList<SealedPoolCardDto> Pool,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TraitLimit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxMainDeckCount = null);
 
 public sealed record SealedLockedDeckDto(
     string LegendCardNo,

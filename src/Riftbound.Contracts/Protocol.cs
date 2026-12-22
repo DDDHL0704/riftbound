@@ -82,7 +82,12 @@ public sealed record InviteOptionsDto(string OpeningRule = OpeningRules.Standard
 public sealed record RematchDto(string RoomId, string Format,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SetCode,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SealedPackChoiceDto>? Packs,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TwoPlayerDraft = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DraftSets = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DraftPackCount => DraftSets?.Count * 2;
+}
 public sealed record InviteDto(string InviteId, string From, InviteOptionsDto Options, DateTimeOffset ExpiresAtUtc)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -303,6 +308,8 @@ public sealed record RoomPreviewDto(string RoomId, string RoomType, int OpenSeat
     public bool CanSpectate { get; init; }
     public bool RequiresSpectatorPassword => CanSpectate && HasPassword;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? DraftSets { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DraftPackCount { get; init; }
     public bool TwoPlayerDraft => DraftPackCount.HasValue;
 }
@@ -324,6 +331,8 @@ public sealed record PublicMatchDto(
     public string? Mode { get; init; }
     public bool HasPassword { get; init; }
     public bool AllowSpectators { get; init; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? DraftSets { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? DraftPackCount { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -435,7 +444,13 @@ public sealed record DraftPickCommand(int PickNumber, string CopyId) : GameComma
 {
     public static DraftPickCommand? Read(JsonElement cmd)
     {
-        if (!cmd.TryGetProperty("pickNumber", out var number) || number.ValueKind != JsonValueKind.Number
+        if (cmd.ValueKind != JsonValueKind.Object || cmd.EnumerateObject().Count() != 5
+            || !cmd.TryGetProperty("cmdType", out var type) || type.ValueKind != JsonValueKind.String || !type.ValueEquals(CommandTypes.DraftPick)
+            || !cmd.TryGetProperty("promptId", out var prompt) || prompt.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(prompt.GetString())
+            || !cmd.TryGetProperty("snapshotTick", out var tick) || tick.ValueKind != JsonValueKind.Number
+            || !tick.TryGetInt64(out var value) || value < 0
+            || !cmd.TryGetProperty("pickNumber", out var number) || number.ValueKind != JsonValueKind.Number
             || !number.TryGetInt32(out var pick) || pick < 1
             || !cmd.TryGetProperty("copyId", out var id) || id.ValueKind != JsonValueKind.String
             || id.GetString() is not { Length: > 0 } copyId || copyId != copyId.Trim())
@@ -744,6 +759,8 @@ public sealed record SnapshotDto(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MatchClockDto? Clock { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? DraftSets { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DraftDto? Draft { get; init; }
 
