@@ -72,6 +72,21 @@ public sealed class GroupedTargetTests
         Assert.Equal(JsonValueKind.Null, requirement.GetProperty("destinationChoices").ValueKind);
     }
 
+    [Fact]
+    public void EveryTargetIsOfferedTheSameUnitsUnderItsOwnNumber()
+    {
+        var requirement = Assert.Single(TargetRequirements(Group(12, 0), CommandTypes.PlayCard, "AOE"));
+        var byIndex = requirement.GetProperty("targetChoicesByIndex");
+        Assert.Equal(12, byIndex.EnumerateObject().Count());
+        for (var index = 0; index < 12; index++)
+        {
+            var choices = byIndex.GetProperty($"{index}").EnumerateArray().ToArray();
+            Assert.Equal(Ids(12).Order(StringComparer.Ordinal),
+                choices.Select(choice => choice.GetProperty("id").GetString()).Order(StringComparer.Ordinal));
+            Assert.All(choices, choice => Assert.EndsWith($"第 {index + 1} 个目标", choice.GetProperty("reason").GetString()));
+        }
+    }
+
     // The web picker intersects these choices after each target is selected.
     private static string[] CompatibleTargets(JsonElement requirement, string firstTarget)
     {
