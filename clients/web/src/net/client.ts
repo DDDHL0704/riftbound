@@ -438,7 +438,9 @@ export class GameClient {
     const events = m.payload || [];
     const facts = logFacts(events);
     const at = m.eventPosition ? { game: m.eventPosition.gameNumber, step: m.eventPosition.step } : {};
-    return events.map((e, i) => {
+    return events.flatMap((e, i) => {
+      // A draft's 104 confirmations name no card and would push the game out of the log.
+      if (e.kind === "DRAFT_PICKED") return [];
       const cards = revealedCards(e);
       return { tick: m.serverTick, kind: e.kind, text: this.eventText(e), tone: "event" as const, ...(cards.length ? { cards } : {}), ...facts[i], ...at };
     });
