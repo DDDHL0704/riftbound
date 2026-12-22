@@ -1,4 +1,4 @@
-import { anyPowerFrom, detailAt, initialSelection, isRecycle, isTap, legendRunes, powerFrom, powerTraitLabel, recyclesByLoss, traitColor, withLegend, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
+import { anyPowerFrom, detailAt, initialSelection, isRecycle, isTap, legendRunes, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, traitColor, withLegend, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
 import type { Choice, PlayCostQuote } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
@@ -11,8 +11,12 @@ export type Pick = {
   powerNeed?: number;
   /** The costs that quote was for; once the player changes them, the figure no longer holds and is asked again. */
   quotedCosts?: string[];
-  /** The color the quote's missing power must have ("绿色"), or empty when any will do. */
-  powerColor?: string;
+  /** The colors that power may have, by the quote; empty when any will do. */
+  powerTraits?: string[];
+  /** What the quote says is missing that recycled runes cannot give ("2 点法力"). */
+  lacks?: string[];
+  /** The server's reason when it turns the play down and no figure says why. */
+  refused?: string;
   /** The play's whole cost as the quote counts it ("3 法力 + 2 符能"), for the bar's title. */
   costText?: string;
   /**
@@ -95,11 +99,9 @@ function hastePower(pick: Pick) {
   return Math.max(0, Number(req.hasteReadyPowerCost ?? 0) - cut - spare);
 }
 
-/** Recycles enough runes of the cost's color for the power now needed, and drops ones no longer needed, newest first. */
-function fitRecycles(pick: Pick, chosen: string[]): string[] {
-  if (pick.powerNeed != null) return chosen;
+/** Recycles enough runes of the cost's color for `need` power, and drops ones no longer needed, newest first. */
+function fitRecycles(pick: Pick, chosen: string[], need: number): string[] {
   const p: Pick = { ...pick, sel: { ...pick.sel, optionalCosts: chosen } };
-  const need = neededPower(p);
   let out = chosen;
   for (const id of recyclesByLoss(payingRecycles(p).map((c) => c.id), pick.action.taps)) {
     if (providedPower(p, out) >= need) break;
@@ -134,7 +136,26 @@ export function toggleCost(pick: Pick, id: string): string[] {
     ? chosen.filter((c) => c !== id)
     : [...chosen.filter((c) => !(group ? group.choiceIds.includes(c) : key && c.startsWith(key))), id];
   const paid = withReductions(pick.action, next);
-  return id === HASTE_READY || group ? fitRecycles(pick, paid) : paid;
+  // A targeted reduction switched to or from power leaves that much less or more to recycle.
+  if (id.startsWith(TARGETED_SPELL_REDUCTION)) return fitRecycles(pick, paid, neededPower(pick) + powerCut(chosen) - powerCut(paid));
+  if ((id === HASTE_READY || group) && pick.powerNeed == null) return fitRecycles(pick, paid, neededPower({ ...pick, sel: { ...pick.sel, optionalCosts: paid } }));
+  return paid;
+}
+
+/** Power the targeted reductions among the chosen costs take off, 1 each. */
+const powerCut = (chosen: string[]) => chosen.filter((c) => c.startsWith(TARGETED_SPELL_REDUCTION) && c.endsWith(":POWER")).length;
+
+/**
+ * A spell aimed at 艾瑞莉娅 costs 1 mana or 1 power less. Where the runes there are to recycle do not cover its power, that
+ * is taken in power from the start: left to choose, the server goes by the pool as it stands and does not see that
+ * runes could be tapped for the mana.
+ */
+export function withPowerCut(pick: Pick): Pick {
+  const { action, sel } = pick;
+  const gap = action.powerShortfall - powerFrom(action.requirement, sel.optionalCosts);
+  if (gap <= 0) return pick;
+  const cuts = offeredCosts(pick).filter((c) => powerCut([c.id])).slice(0, gap).map((c) => c.id);
+  return cuts.length ? { ...pick, sel: { ...sel, optionalCosts: [...cuts, ...sel.optionalCosts] } } : pick;
 }
 
 /** A chosen target is offered again only when the play may hit one unit more than once (星落 OGN·029). */
@@ -274,32 +295,67 @@ export function neededPower(pick: Pick) {
 
 const sameCosts = (a: string[], b: string[]) => a.length === b.length && a.every((c) => b.includes(c));
 
-/** The quote's figure is for other costs than the ones now chosen (AUD-005). */
+/**
+ * The bar needs a quote it does not have: the last one was for other costs than the ones now chosen (AUD-005), or the
+ * price hangs on the targets, all chosen now, and the requirement can only give its lowest (`targetDependentCosts`).
+ */
 export function quoteStale(pick: Pick) {
-  return pick.powerNeed != null && !sameCosts(pick.sel.optionalCosts, pick.quotedCosts ?? []);
+  if (pick.powerNeed == null) return pick.step >= pick.action.steps.length && Boolean(pick.action.requirement?.targetDependentCosts);
+  return !sameCosts(pick.sel.optionalCosts, pick.quotedCosts ?? []);
 }
 
 /**
- * The pick with the server's quote for its current costs: the power still missing on top of what the chosen
- * recycles give, its color when only one color can pay it, and the whole cost for the title (AUD-040).
+ * The pick with the server's quote for its current costs: the power still missing on top of what the chosen recycles
+ * give, the colors it may have, what else is missing, and the whole cost for the title (AUD-040). `reason` is the
+ * server's for a quote that cannot be paid; it is shown when nothing is known to be missing.
  */
-export function withQuote(pick: Pick, quote: PlayCostQuote | null): Pick {
+export function withQuote(pick: Pick, quote: PlayCostQuote | null, reason?: string): Pick {
   const costs = pick.sel.optionalCosts;
   const have = anyPowerFrom(pick.action.requirement, costs);
   const cost = quote?.isValid ? quote.cost : undefined;
-  if (!cost) return { ...pick, powerNeed: have, quotedCosts: costs, powerColor: "", costText: undefined };
+  if (!cost) return { ...pick, powerNeed: have, quotedCosts: costs, powerTraits: [], lacks: [], refused: reason, costText: undefined };
   const byTrait = Object.entries(cost.powerByTrait ?? {}).filter(([, n]) => n > 0);
   const generic = cost.genericPower ?? 0;
   const power = generic + byTrait.reduce((n, [, k]) => n + k, 0);
   const mana = cost.mana ?? 0;
   const costText = [mana ? `${mana} 法力` : "", ...byTrait.map(([t, n]) => `${n} ${traitColor(t)}符能`), generic ? `${generic} 符能` : ""].filter(Boolean).join(" + ") || "免费";
+  const missingPower = quote!.canPay ? 0 : cost.missingPower;
+  // The mana is quoted without the runes left to tap when they do not cover it.
+  const missingMana = cost.missingMana - pick.action.taps.filter((t) => !costs.includes(t)).length;
+  const lacks = quote!.canPay ? [] : [missingMana > 0 ? `${missingMana} 点法力` : "", cost.missingExperience > 0 ? `${cost.missingExperience} 点经验` : ""].filter(Boolean);
   return {
     ...pick,
-    powerNeed: have + (quote!.canPay ? 0 : cost.missingPower),
+    powerNeed: have + missingPower,
     quotedCosts: costs,
-    powerColor: !generic && byTrait.length === 1 ? traitColor(byTrait[0][0]) : "",
+    // The quote settles on one color for a card of two, though a rune of either pays it.
+    powerTraits: generic ? [] : [...new Set([...byTrait.map(([t]) => t), ...printedTraits(pick.action.requirement)])],
+    lacks,
+    refused: missingPower || lacks.length ? undefined : reason,
     costText: power || mana ? costText : undefined,
   };
+}
+
+/**
+ * What the bar says about paying: what is still missing and whether runes can cover it, or which of them pay.
+ * `short` holds the play back.
+ */
+export function paymentLine(pick: Pick): { text: string; short: boolean } | null {
+  // While a new quote is on its way the last one says nothing any more.
+  const quoted = !quoteStale(pick);
+  if (quoted && pick.refused) return { text: pick.refused, short: true };
+  const lacks = (quoted && pick.lacks) || [];
+  const costs = pick.sel.optionalCosts;
+  const need = neededPower(pick);
+  const have = providedPower(pick, costs);
+  const color = neededPowerColor(pick);
+  const runes = payingRecycles(pick).map((c) => c.id);
+  const missing = Math.max(0, need - have);
+  if (!missing) return lacks.length ? { text: `还差 ${lacks.join("、")}`, short: true } : need > 0 ? { text: `需回收符文支付 ${need} ${color}符能 · 已选 ${have}`, short: false } : null;
+  const covered = providedPower(pick, [...new Set([...costs, ...runes])]) >= need;
+  // Before any quote the figure is the printed one, and unticking a rune leaves it as it was.
+  if (covered && pick.powerNeed == null) return { text: `需回收符文支付 ${need} ${color}符能 · 已选 ${have}`, short: true };
+  const how = covered ? "勾选要回收的符文" : runes.length ? `可回收的${color}符文不够` : `没有可回收的${color}符文`;
+  return { text: `还差 ${[...lacks, `${missing} 点${color}符能`].join("、")}，${how}`, short: true };
 }
 
 /** The bar's cost line: the quote's whole cost once there is one, else the printed cost at the chosen place. */
@@ -332,18 +388,18 @@ export function providedPower(pick: Pick, chosen: string[]) {
 
 /** The color the missing power must have ("红色"), or empty when any color will do. */
 export function neededPowerColor(pick: Pick) {
-  return pick.powerNeed != null ? (pick.powerColor ?? "") : powerTraitLabel(pick.action.requirement);
+  return powerTraitLabel(pick.powerNeed != null ? (pick.powerTraits ?? []) : printedTraits(pick.action.requirement));
 }
 
 /**
- * Runes whose recycling helps pay: any rune for the quote's figure, else only runes of the cost's color
- * (an orange rune cannot pay a red cost, so it is not offered). One already chosen stays listed so it can be undone.
+ * Runes whose recycling helps pay: those of the colors the quote, or before one the printed cost, takes (an orange
+ * rune cannot pay a red cost, so it is not offered). One already chosen stays listed so it can be undone.
  */
 export function payingRecycles(pick: Pick): Choice[] {
   // Runes recycled for the legend pay the legend, not the play.
   const recycles = pick.action.recycles.filter((c) => !pick.sel.legend?.includes(c.id));
-  if (pick.powerNeed != null) return recycles;
-  return recycles.filter((c) => pick.sel.optionalCosts.includes(c.id) || powerFrom(pick.action.requirement, [c.id]) > 0);
+  const traits = pick.powerNeed != null ? (pick.powerTraits ?? []) : undefined;
+  return recycles.filter((c) => pick.sel.optionalCosts.includes(c.id) || powerFrom(pick.action.requirement, [c.id], traits) > 0);
 }
 
 /** The legend payment chosen, if any. */
