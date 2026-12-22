@@ -19,6 +19,17 @@ public sealed partial class CoreRuleEngine
                 : t.Kind == TriggerKinds.UnitAttackOrDefendPowerModifier && t.Duration == "UNTIL_END_OF_TURN"
                     && t.PowerDelta is < 0 && t.MinimumPowerAfterModifier is > 0)));
 
+    private static string CombatDamageChoiceReason(string cardNo)
+    {
+        var damage = CombatMightSpec(cardNo, CombatMightDamageKind) switch
+        {
+            { DamageSourceKeyword: { } keyword } => $"按来源的{keyword}数值造成伤害",
+            { DamageAmount: { } amount } => $"造成{amount}点伤害",
+            _ => "按来源当前战力造成伤害"
+        };
+        return $"选择此处一名敌方单位。确认目标和法盾费用后开放响应，结算时{damage}。";
+    }
+
     private static bool IsSupportedCombatSourceDamage(TriggerSpec spec)
         => spec.Kind switch {
             TriggerKinds.UnitAttackSourceMightDamage => spec.Timing == TriggerTimings.UnitAttack,

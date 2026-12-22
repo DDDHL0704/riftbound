@@ -158,6 +158,7 @@ public sealed class OfficialSpellCompletionTests
             Assert.Equal(new[]{"OLD1","OLD2"},result.State.PlayerZones["P2"].Graveyard.Order().ToArray());
             Assert.Contains("OLD3",result.State.PlayerZones["P1"].Graveyard); Assert.Contains("C",result.State.PlayerZones["P1"].Graveyard);
             Assert.Empty(result.State.PlayerZones["P1"].RuneDeck); Assert.Equal(4,result.State.PlayerZones["P1"].Base.Count);
+            Assert.All(result.State.PlayerZones["P1"].Base, id => Assert.False(result.State.CardObjects[id].IsExhausted));
             Assert.Equal(3,result.State.PlayerZones["P1"].Hand.Count);
         }
     }
