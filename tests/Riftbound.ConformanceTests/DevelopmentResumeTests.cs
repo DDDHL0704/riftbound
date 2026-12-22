@@ -75,6 +75,49 @@ public sealed class DevelopmentResumeTests
         Assert.NotEqual(reconnected.ReconnectToken, reconnectedAgain.ReconnectToken);
     }
 
+    // 飓风席卷 asks both players in turn: the second is asked with the first answer already on record. Room and rule version
+    // are part of what an answer is checked against.
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task AMatchSavedInTheMiddleOfAChoiceGoesOnInAnotherRoomUnderALaterVersion(bool opponentHasChosen)
+    {
+        const string sweep = "OGN·187/298";
+        var game = new VenBasicFlowSpellTests.Driver(RadGearTestPosition.Put(
+            AloneEnemyBattlefieldTestPosition.Create(), "SPELL", sweep, "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("SPELL", sweep, []));
+        await game.Top();
+        if (opponentHasChosen) await game.Act("P2", Answer(game.State, "SKIP"));
+        var saved = SavedByTheLastRelease(game.State) with {
+            PendingRuleChoice = CoreRuleEngine.AskRuleChoiceAgain(game.State.PendingRuleChoice!, SavedByTheLastRelease) };
+        Assert.Equal(opponentHasChosen ? 1 : 0, saved.PendingRuleChoice!.Answers.Count);
+
+        var resumed = Assert.IsType<MatchState>(ResumedMatchState.In("NEW-ROOM", saved));
+        var snapshots = ResolutionResult.BuildSnapshots(resumed);
+        var prompts = ResolutionResult.BuildPrompts(resumed);
+        Assert.Empty(MatchRecoveryValidator.ValidateComponentStateAndViews(resumed,
+            resumed.Seats.Keys.ToDictionary(player => player, player => new RecoveredPlayerView(player, resumed.Tick, 0,
+                snapshots[player], resumed.Tick, 0, prompts[player]), StringComparer.Ordinal),
+            MatchReplayRedactor.BuildSpectatorFrame("NEW-ROOM", resumed.Tick, 0, [], resumed)));
+        var room = await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), new TestJournal())
+            .CreateDevelopmentResumeAsync("NEW-ROOM", resumed, default);
+        if (!opponentHasChosen) resumed = await Choose("P2", "SKIP");
+        Assert.Contains("ENEMY", (await Choose("P1", "ENEMY")).PlayerZones["P2"].Hand);
+
+        async Task<MatchState> Choose(string player, string option)
+        {
+            var command = Answer(resumed, option);
+            var chosen = await room.SubmitAsync(player, "choose-" + player, command,
+                JsonSerializer.SerializeToElement(command, new JsonSerializerOptions(JsonSerializerDefaults.Web)), default);
+            Assert.True(chosen.Accepted, chosen.ErrorMessage);
+            return chosen.State;
+        }
+
+        static MatchState SavedByTheLastRelease(MatchState state) => state with { RoomId = "PAUSED",
+            RuleInputs = RuleInputIdentity.Current with { ImplementationSha256 = new string('0', 64) } };
+
+        static PayCostCommand Answer(MatchState state, string option)
+            => new(state.PendingRuleChoice!.Request.Id, CoreRuleEngine.RuleChoiceWindow, [option]);
+    }
+
     private sealed class TestJournal : IMatchJournal
     {
         public List<MatchJournalEntry> Entries { get; } = [];

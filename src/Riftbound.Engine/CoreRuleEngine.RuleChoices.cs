@@ -193,6 +193,21 @@ public sealed partial class CoreRuleEngine
         }) == MatchStateHasher.Hash(expected);
     }
 
+    // A choice under way in a match that is taken up again. What was chosen so far stays; the questions are asked anew,
+    // because the check of an answer covers the whole position shown with its question, room and rule version included.
+    // Null when a choice already made is no longer offered.
+    internal static RuleChoiceContinuation? AskRuleChoiceAgain(RuleChoiceContinuation saved, Func<MatchState, MatchState> renew)
+    {
+        if (saved is not { Origin: not null, Intent: not null, Answers: not null }) return null;
+        var pending = saved with { Origin = renew(saved.Origin), Answers = [] };
+        foreach (var answer in saved.Answers)
+        {
+            if (ReproduceRuleChoice(pending) is not { } asked) return null;
+            pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = MatchStateHasher.HashValue(asked.Request) }] };
+        }
+        return ReproduceRuleChoice(pending) is { } next ? pending with { Request = next.Request } : null;
+    }
+
     private static (RuleChoiceRequest Request, RuleChoiceFrame Frame)? ReproduceRuleChoice(RuleChoiceContinuation pending)
     {
         var frame = new RuleChoiceFrame(pending.Origin, pending.Answers);
