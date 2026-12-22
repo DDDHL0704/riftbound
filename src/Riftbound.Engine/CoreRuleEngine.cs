@@ -123,7 +123,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private const string TriggerPaymentWindow = "TRIGGER_PAYMENT";
     private const string DeclinePaymentChoiceId = "DECLINE";
     private const string SpendOneManaPaymentChoiceId = "SPEND_MANA:1";
-    private const string BattlefieldUnitGainExperienceAbilityId = "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
     private const string PlayedArmamentThisTurnEffectPrefix = "PLAYED_ARMAMENT_THIS_TURN:";
     private const string PlayedEquipmentThisTurnEffectPrefix = "PLAYED_EQUIPMENT_THIS_TURN:";
     private const string BattlefieldFriendlySpellDrawUsedEffectPrefix = "BATTLEFIELD_FRIENDLY_SPELL_DRAW_USED:";
@@ -3398,6 +3397,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyDictionary<string, int> playerScores = state.PlayerScores;
         string? winnerPlayerId = null;
         var rngCursor = state.RngCursor;
+        // Each reduction exhausts its own units together; separate costs are not one batch.
+        foreach (var group in plan.ReductionExhaustedGroups)
+            CaptureExhaustionBatch(state, playerZones, cardObjects, intent.PlayerId, group);
         foreach (var optionalCostTargetObjectId in plan.ExhaustedOptionalCostTargetObjectIds)
         {
             var targetState = cardObjects.TryGetValue(optionalCostTargetObjectId, out var existingTarget)
@@ -4909,15 +4911,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return ResolveSelfMightActivation(state, intent, command);
         if (command.AbilityId.StartsWith("RECYCLE-MIGHT:", StringComparison.Ordinal))
             return ResolveRecycleMightActivation(state, intent, command);
-        if (string.Equals(command.AbilityId, BattlefieldUnitGainExperienceAbilityId, StringComparison.Ordinal))
-        {
-            if (selectedMana is not null)
-                return RejectWithCorePrompts(state, "此技能没有可选择的法力费用。", ErrorCodes.InvalidTarget);
-            if (!string.IsNullOrWhiteSpace(command.AbilityInstanceId))
-                return RejectWithCorePrompts(state, "此技能没有所选复制实例。", ErrorCodes.InvalidTarget);
-            return ResolveBattlefieldUnitGainExperienceAbility(state, intent, command);
-        }
-
         if (!P4ActivatedAbilityCatalog.TryGetByAbilityId(command.AbilityId, out var ability))
         {
             return RejectWithCorePrompts(
@@ -6824,154 +6817,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         return true;
-    }
-
-    private static ResolutionResult ResolveBattlefieldUnitGainExperienceAbility(
-        MatchState state,
-        PlayerIntent intent,
-        ActivateAbilityCommand command)
-    {
-        if (!string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
-            || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
-            || !string.Equals(state.ActivePlayerId, intent.PlayerId, StringComparison.Ordinal)
-            || state.StackItems.Count > 0)
-        {
-            return RejectWithCorePrompts(
-                state,
-                "战场授予经验技能只能在当前玩家的开放主阶段提交。",
-                ErrorCodes.PhaseNotAllowed);
-        }
-
-        if (NormalizeTargetObjectIds(command.TargetObjectIds).Count != 0
-            || NormalizeOptionalCosts(command.OptionalCosts).Count != 0)
-        {
-            return RejectWithCorePrompts(
-                state,
-                "战场授予经验技能不接受目标或额外费用。",
-                ErrorCodes.InvalidTarget);
-        }
-
-        if (!state.PlayerZones.TryGetValue(intent.PlayerId, out var zones)
-            || !zones.Battlefields.Contains(command.SourceObjectId, StringComparer.Ordinal)
-            || !state.CardObjects.TryGetValue(command.SourceObjectId, out var sourceState)
-            || !sourceState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            || !SourceObjectControlledByPlayerOrLegacyOwned(sourceState, intent.PlayerId))
-        {
-            return RejectWithCorePrompts(
-                state,
-                "战场授予经验技能需要选择当前玩家控制的战场单位。",
-                ErrorCodes.InvalidTarget);
-        }
-
-        if (string.IsNullOrWhiteSpace(sourceState.CardNo))
-        {
-            return RejectWithCorePrompts(
-                state,
-                "战场授予经验技能需要服务端已确认的单位牌信息。",
-                ErrorCodes.UnsupportedCardBehavior);
-        }
-
-        if (sourceState.IsExhausted)
-        {
-            return RejectWithCorePrompts(
-                state,
-                "战场授予经验技能需要选择未横置的单位。",
-                ErrorCodes.InvalidTarget);
-        }
-
-        var localBattlefield = BattlefieldLocalRules.AtUnit(state, command.SourceObjectId);
-        var battlefieldObjectId = localBattlefield?.ObjectId ?? string.Empty;
-        var experienceAmount = localBattlefield is not null && BattlefieldStaticAbilitySpecRules.TryGetAbility(
-            localBattlefield.CardNo, BattlefieldStaticAbilitySpecRules.IsBattlefieldGrantUnitExperienceAbility, out var grantedAbility)
-            ? grantedAbility.Amount : 0;
-        if (experienceAmount <= 0) battlefieldObjectId = string.Empty;
-
-        if (string.IsNullOrWhiteSpace(battlefieldObjectId)
-            || !state.CardObjects.TryGetValue(battlefieldObjectId, out var battlefieldCardState))
-        {
-            return RejectWithCorePrompts(
-                state,
-                "没有可用的战场授予经验技能。",
-                ErrorCodes.UnsupportedCardBehavior);
-        }
-
-        var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        cardObjects[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cardObjects, sourceState) with
-        {
-            OwnerId = string.IsNullOrWhiteSpace(sourceState.OwnerId) ? intent.PlayerId : sourceState.OwnerId,
-            ControllerId = string.IsNullOrWhiteSpace(sourceState.ControllerId) ? intent.PlayerId : sourceState.ControllerId
-        };
-        var playerExperience = NormalizeExperienceForSeats(state);
-        playerExperience[intent.PlayerId] = playerExperience.TryGetValue(intent.PlayerId, out var currentExperience)
-            ? currentExperience + experienceAmount
-            : experienceAmount;
-        var events = new List<GameEvent>
-        {
-            new(
-                "ABILITY_ACTIVATED",
-                $"{intent.PlayerId} 激活蜕变花园授予的经验能力",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = intent.PlayerId,
-                    ["sourceObjectId"] = command.SourceObjectId,
-                    ["abilityId"] = command.AbilityId,
-                    ["battlefieldObjectId"] = battlefieldObjectId,
-                    ["battlefieldCardNo"] = battlefieldCardState.CardNo
-                }),
-            new(
-                "UNIT_EXHAUSTED",
-                $"{GameEventText.ObjectName(state, command.SourceObjectId, "一张牌")}横置",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = intent.PlayerId,
-                    ["sourceObjectId"] = command.SourceObjectId,
-                    ["abilityId"] = command.AbilityId,
-                    ["battlefieldObjectId"] = battlefieldObjectId
-                }),
-            new(
-                "BATTLEFIELD_TRIGGER_RESOLVED",
-                $"{intent.PlayerId} 通过蜕变花园获得经验",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = intent.PlayerId,
-                    ["battlefieldObjectId"] = battlefieldObjectId,
-                    ["battlefieldCardNo"] = battlefieldCardState.CardNo,
-                    ["sourceObjectId"] = command.SourceObjectId,
-                    ["abilityId"] = command.AbilityId,
-                    ["trigger"] = BattlefieldUnitGainExperienceAbilityId,
-                    ["amount"] = experienceAmount
-                }),
-            new(
-                "EXPERIENCE_GAINED",
-                $"{intent.PlayerId} 获得 {experienceAmount} 经验",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = intent.PlayerId,
-                    ["sourceObjectId"] = command.SourceObjectId,
-                    ["cardNo"] = sourceState.CardNo,
-                    ["amount"] = experienceAmount,
-                    ["totalExperience"] = playerExperience[intent.PlayerId],
-                    ["abilityId"] = command.AbilityId,
-                    ["battlefieldObjectId"] = battlefieldObjectId
-                })
-        };
-        var nextState = state with
-        {
-            Tick = state.Tick + 1,
-            ActivePlayerId = intent.PlayerId,
-            CardObjects = cardObjects,
-            ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, state.PlayerZones),
-            PlayerExperience = playerExperience,
-            UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(state.UntilEndOfTurnEffects, events)
-        };
-
-        return new ResolutionResult(
-            true,
-            null,
-            nextState,
-            events,
-            ResolutionResult.BuildSnapshots(nextState),
-            BuildCorePrompts(nextState));
     }
 
     private static ResolutionResult ResolveLegendAct(
@@ -12084,7 +11929,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             cardObjects,
             objectLocations,
             publicBattleBindings);
-        untilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(untilEndOfTurnEffects, combatEvents);
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -14447,48 +14291,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .Where(trigger => !CapturedConquestInstructionKinds.Contains(trigger.Kind))
             .Where(trigger => excludedKinds?.Contains(trigger.Kind) != true)
             .ToArray();
-        var unitConquestOverkillGoldTrigger = unitConquestTriggers.FirstOrDefault(trigger =>
-            string.Equals(trigger.Kind, TriggerKinds.UnitConquestOverkillCreateDormantGold, StringComparison.Ordinal));
-        if (unitConquestOverkillGoldTrigger is not null
-            && string.Equals(activationReason, "BATTLEFIELD_CONQUERED", StringComparison.Ordinal)
-            && unitConquestOverkillGoldTrigger.RequiredOverkillDamage is > 0
-            && assignedOverkillDamageToEnemyUnits >= unitConquestOverkillGoldTrigger.RequiredOverkillDamage.Value)
-        {
-            var tokenName = unitConquestOverkillGoldTrigger.CreatedTokenName ?? "金币";
-            var tokenTags = new[] { CardObjectTags.EquipmentCard, tokenName }
-                .Concat(unitConquestOverkillGoldTrigger.CreatedTokenKeywords ?? [])
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            var tokenCount = Math.Max(1, unitConquestOverkillGoldTrigger.CreatedTokenCount.GetValueOrDefault(1));
-            var tokenIsExhausted = unitConquestOverkillGoldTrigger.CreatedTokenExhausted.GetValueOrDefault(true);
-            AddUnitConquestEffectActivatedEvent(
-                events,
-                playerId,
-                unitObjectId,
-                unitState.CardNo,
-                unitConquestOverkillGoldTrigger.Kind,
-                battlefieldObjectId,
-                activationReason,
-                assignedOverkillDamageToEnemyUnits: assignedOverkillDamageToEnemyUnits,
-                requiredOverkillDamage: unitConquestOverkillGoldTrigger.RequiredOverkillDamage.Value);
-            for (var tokenIndex = 0; tokenIndex < tokenCount; tokenIndex++)
-            {
-                CreateLegendEquipmentToken(
-                    playerZones,
-                    cardObjects,
-                    playerId,
-                    unitObjectId,
-                    unitConquestOverkillGoldTrigger.Kind,
-                    tokenName,
-                    tokenTags,
-                    tokenIsExhausted,
-                    events);
-            }
-
-            drawApplication = new DrawApplicationResult(nextPlayerScores, winnerPlayerId, nextRngCursor);
-            return true;
-        }
-
         var unitConquestOverkillScoreTrigger = unitConquestTriggers.FirstOrDefault(trigger =>
             string.Equals(trigger.Kind, TriggerKinds.UnitConquestAttackOverkillGainScore, StringComparison.Ordinal));
         if (unitConquestOverkillScoreTrigger is not null
@@ -16498,7 +16300,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var playCostReductionChoices = normalizedCommandOptionalCosts.Where(IsOptionalPlayCostReductionChoice).ToArray();
         if (costsWithoutPowerSpend.Count(IsOptionalPlayCostReductionChoice) != playCostReductionChoices.Length
             || !TrySelectOptionalPlayCostReducers(state, intent.PlayerId, behavior, playCostReductionChoices,
-                out var playCostReducers, out var reductionExhaustedObjects))
+                out var playCostReducers, out var reductionExhaustedGroups))
         {
             rejection = Reject(state, "所选打出减费技能无效或已使用。", ErrorCodes.InvalidTarget);
             return false;
@@ -16722,6 +16524,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
+        var reductionExhaustedObjects = reductionExhaustedGroups.SelectMany(group => group).ToArray();
         if (reductionExhaustedObjects.Intersect(exhaustedOptionalCostTargetObjectIds, StringComparer.Ordinal).Any())
         {
             rejection = Reject(state, "同一物体不能重复支付休眠费用。", ErrorCodes.InvalidTarget);
@@ -16874,6 +16677,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             extraPowerCostByTrait = new Dictionary<string, int>();
             experienceCost = 0;
             exhaustedOptionalCostTargetObjectIds = [];
+            reductionExhaustedGroups = [];
             destroyedAdditionalCostTargetObjectIds = [];
             returnedAdditionalCostTargetObjectIds = [];
             discardedOptionalCostTargetObjectIds = [];
@@ -17136,6 +16940,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 BattlefieldReactionPowerIncrease = battlefieldReactionPowerIncrease, BattlefieldSpellPowerReduction = battlefieldSpellPowerReduction,
                 SpellPowerReductionChoices = spellPowerChoices.Count == 0 ? null : spellPowerChoices,
                 OptionalPlayCostReductionUses = playCostReducers.Where(source => source.Spec.OncePerTurn).Select(source => source.Use).ToArray(),
+                ReductionExhaustedGroups = reductionExhaustedGroups,
                 PowerSpend = powerSpend, RenektonResourceAction = renektonResourceAction, Showcase = showcase };
         var paymentAuthorization = PaymentCostRules.AuthorizePayment(
             paymentPlan,
@@ -24432,7 +24237,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         // a single trigger and a token whose source no longer exists (CN 346/808).
         var triggerQueue = officialLastBreathTriggers.ToArray();
 
-        untilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(untilEndOfTurnEffects, events).ToList();
         ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
         if (sourceReplayProgress is not null) updatedStackItems = PropagateSourceReplayProgress(state, stackItem, sourceReplayProgress).Where(i => i.StackItemId != stackItem.StackItemId).ToArray();
         ReturnSourceStolenEquipmentForMissingSources(playerZones, cardObjects, events);
@@ -27816,6 +27620,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             out entryStaticAbilitySourceState,
             out entryStaticAbility);
         return entersReadyFromStaticAbility
+                || enteringIsUnit && EntersReadyFromAnotherUnit(playerZones, cardObjects, tokenObjectId)
             ? tokenState with { IsExhausted = false }
             : tokenState;
     }
@@ -28288,65 +28093,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["resultingPower"] = nextTargetState.Power
                 }));
 
-        if (TryGetUnitBoonGrantedReadySelfTrigger(nextTargetState, stackItem.ControllerId, out var boonGrantedTrigger)
-            && ReadyByEffectPermittedByFieldRules(playerZones, cardObjects, nextTargetState))
-        {
-            var wasExhausted = nextTargetState.IsExhausted;
-            AddReadiedObservation(playerZones, cardObjects, nextTargetState, nextBoonEvents);
-            nextTargetState = nextTargetState with
-            {
-                IsExhausted = false
-            };
-            nextBoonEvents.Add(new GameEvent(
-                "TRIGGER_RESOLVED",
-                $"{GameEventText.ObjectName(playerZones, cardObjects, targetObjectId, "一名单位")}因获得增益而触发技能",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = stackItem.ControllerId,
-                    ["sourceObjectId"] = targetObjectId,
-                    ["targetObjectId"] = targetObjectId,
-                    ["sourceCardNo"] = nextTargetState.CardNo,
-                    ["grantingSourceObjectId"] = stackItem.SourceObjectId,
-                    ["trigger"] = boonGrantedTrigger.Kind,
-                    ["effectKind"] = boonGrantedTrigger.Kind
-                }));
-            nextBoonEvents.Add(CaptureSelfReady(new GameEvent(
-                "UNIT_READIED",
-                $"{GameEventText.ObjectName(playerZones, cardObjects, targetObjectId, "一名单位")}变为活跃状态",
-                new Dictionary<string, object?>
-                {
-                    ["playerId"] = stackItem.ControllerId,
-                    ["sourceObjectId"] = targetObjectId,
-                    ["targetObjectId"] = targetObjectId,
-                    ["grantingSourceObjectId"] = stackItem.SourceObjectId,
-                    ["wasExhausted"] = wasExhausted,
-                    ["isExhausted"] = false,
-                    ["reason"] = boonGrantedTrigger.Kind
-                }), targetState, stackItem.ControllerId));
-        }
-
         boonEvents = nextBoonEvents;
 
         return nextTargetState;
-    }
-
-    private static bool TryGetUnitBoonGrantedReadySelfTrigger(
-        CardObjectState targetState,
-        string playerId,
-        out TriggerSpec trigger)
-    {
-        trigger = default!;
-        if (!SourceObjectControlledByPlayerOrLegacyOwned(targetState, playerId)
-            || !UnitBoonGrantedTriggerSpecRules.TryGetTrigger(
-                targetState.CardNo,
-                UnitBoonGrantedTriggerSpecRules.IsUnitBoonGrantedReadySelfTrigger,
-                out var candidate))
-        {
-            return false;
-        }
-
-        trigger = candidate;
-        return true;
     }
 
     private static CardObjectState ApplyTargetTag(
@@ -31805,6 +31554,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         public bool RequiresTargetSelection { get; init; }
         public IReadOnlyList<SpellExecutionState>? RepeatExecutions { get; init; }
         public IReadOnlyList<OptionalPlayCostReductionUse> OptionalPlayCostReductionUses { get; init; } = [];
+        public IReadOnlyList<IReadOnlyList<string>> ReductionExhaustedGroups { get; init; } = [];
         public int OptionalPlayCostReductionMana { get; init; }
         public int OptionalPlayCostReductionPower { get; init; }
         public int TargetedSpellCostReductionMana { get; init; }

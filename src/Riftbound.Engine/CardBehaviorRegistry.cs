@@ -18,11 +18,8 @@ public sealed partial record UnitEventAbilitySpec(string Timing, string Effect, 
     bool RequiresIsolatedEnemyHere = false,
     bool RequiresReadyEnemyHere = false,
     bool TargetsAnotherFriendlyHere = false, string? GrantedCombatKeyword = null,
-    bool RequiresPlayedUnitToken = false, PermanentDestructionCostSpec? LeadingDestruction = null,
+    bool RequiresPlayedUnitToken = false,
     int MinimumPlayedCardPowerCost = 0, bool FriendlyGroupAtSourceHere = false);
-
-public sealed record PermanentDestructionCostSpec(int Count, string? RequiredTag = null,
-    int? MaximumMana = null, bool AnyController = false, bool AllowsSource = false);
 
 public static class UnitEventTimings
 {
@@ -6384,10 +6381,8 @@ public static class CardBehaviorRegistry
             0,
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 3,
-            UnitEventAbility: new("PLAY", "CREATE_EQUIPMENT_TOKEN", 1, Optional: true,
-                CreatedTokenFactoryCardNo: "UNL·T05",
-                LeadingDestruction: new(1, CardObjectTags.EquipmentCard, MaximumMana: 1,
-                    AnyController: true, AllowsSource: true))),
+            UnitEventAbility: new("PLAY", CoreRuleEngine.DestroyEquipmentCreateToken, 1, Optional: true,
+                CreatedTokenFactoryCardNo: "UNL·T05") { TargetMaximumMana = 1 }),
         new(
             "SFD·128/221",
             "狂热粉丝",
@@ -7084,7 +7079,8 @@ public static class CardBehaviorRegistry
             0,
             0,
             PlaysSourceToBaseAsUnit: true,
-            SourceUnitPower: 5),
+            SourceUnitPower: 5,
+            UnitEventAbility: new(CoreRuleEngine.SelfBoonGranted, "READY_SELF")),
         new(
             "SFD·089/221",
             "兰博",

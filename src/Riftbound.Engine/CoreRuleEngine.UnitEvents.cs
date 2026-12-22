@@ -503,7 +503,7 @@ public sealed partial class CoreRuleEngine
                 : PredictBindingMatches(state, new(source, c.SourceGeneration), c.CardNo, c.FaceRevision, c.CapturedTick, c.TokenFactoryCardNo));
 
     private static bool NeedsUnitEventTarget(StackItemState item) => item.UnitEvent is { } c
-        && (SelectedUnitEventSpec(c)?.Effect is AgilePlayAttachEffect or UnitEventGraveyardPlayEffect or UnitEventGraveyardReturnEffect or UnitEventEnemyDamageEffect or ArmamentUnitEventRules.FixedDamageEffect or RuneDomainDamageEffect or PlayedUnitReadyRunes or "BANISH_LINKED_UNIT_HERE" or DeploymentPlayMoveEffect or MoveFriendlyToArrivalBattlefieldEffect or MoveEnemyToCapturedBattlefieldEffect or MoveEnemyToArrivalBattlefieldEffect or MoveWeakerEnemyHereToAnotherBattlefieldEffect or MoveFriendlyGroupToOpenBattlefieldEffect or "STUN_ENEMY" or "BOON_FRIENDLY" or "READY_HERE" or FriendlyUnitTokensMoveHere or "MOVE_ENEMY_HERE" or MoveEnemyHereToBaseEffect or "MOVE_ENEMY" or "READY_ANOTHER_FRIENDLY" or "MATCH_POWER_THEN_BUFF" or "DESTROY_CHEAPER_EQUIPMENT" or ConquestEquipmentBoon or "MOVE_ENEMIES_TO_BASE" or "MIGHT_FRIENDLY" or MightUnitHereEffect or "MIGHT_ATTACKERS" or EquipmentUnitTransformationEffect
+        && (SelectedUnitEventSpec(c)?.Effect is AgilePlayAttachEffect or UnitEventGraveyardPlayEffect or UnitEventGraveyardReturnEffect or UnitEventEnemyDamageEffect or ArmamentUnitEventRules.FixedDamageEffect or RuneDomainDamageEffect or PlayedUnitReadyRunes or "BANISH_LINKED_UNIT_HERE" or DeploymentPlayMoveEffect or MoveFriendlyToArrivalBattlefieldEffect or MoveEnemyToCapturedBattlefieldEffect or MoveEnemyToArrivalBattlefieldEffect or MoveWeakerEnemyHereToAnotherBattlefieldEffect or MoveFriendlyGroupToOpenBattlefieldEffect or "STUN_ENEMY" or "BOON_FRIENDLY" or "READY_HERE" or FriendlyUnitTokensMoveHere or "MOVE_ENEMY_HERE" or MoveEnemyHereToBaseEffect or "MOVE_ENEMY" or "READY_ANOTHER_FRIENDLY" or "MATCH_POWER_THEN_BUFF" or "DESTROY_CHEAPER_EQUIPMENT" or ConquestEquipmentBoon or DestroyEquipmentCreateToken or "MOVE_ENEMIES_TO_BASE" or "MIGHT_FRIENDLY" or MightUnitHereEffect or "MIGHT_ATTACKERS" or EquipmentUnitTransformationEffect
             || UnitEventSpecForContext(c)?.Effect == "BURN_MIGHT_FRIENDLY" && c.BurnedUnit is not null);
     internal static bool ValidUnitEventTargets(StackItemState item)
         => item.UnitEvent is { } grant && SelectedUnitEventSpec(grant)?.Effect == UnitEventTurnPlayGrantEffect
@@ -659,6 +659,19 @@ public sealed partial class CoreRuleEngine
                 ? e with { Payload = new Dictionary<string, object?>(e.Payload) { ["sourceObjectId"] = source } } : e).ToArray();
     }
 
+    private static void CreateUnitEventEquipmentTokens(Dictionary<string, PlayerZones> zones,
+        Dictionary<string, CardObjectState> cards, StackItemState item, UnitEventAbilitySpec spec, List<GameEvent> events)
+    {
+        if (!P6TokenFactoryCatalog.TryGetByCardNo(spec.CreatedTokenFactoryCardNo!, out var factory)
+            || !factory.Tags.Contains(CardObjectTags.EquipmentCard))
+            throw new InvalidOperationException("Invalid unit event equipment token factory.");
+        var context = item.UnitEvent!;
+        for (var i = 0; i < spec.Amount; i++)
+            CreateLegendEquipmentToken(zones, cards, item.ControllerId, item.SourceObjectId, item.EffectKind,
+                factory.TokenFamilyName, factory.Tags, true, events, context.CardNo,
+                tokenIdentitySeed: "equipment-token-" + MatchStateHasher.HashValue(item.StackItemId));
+    }
+
     private static StackResolutionResult ResolveUnitEventInstruction(MatchState state, StackItemState item)
     {
         var context = item.UnitEvent!;
@@ -761,13 +774,7 @@ public sealed partial class CoreRuleEngine
         }
         if (spec.Effect == EachPlayerEquipmentTokenEffect) return ResolveEachPlayerEquipmentTokens(state, item, spec);
         if (spec.Effect == "CREATE_EQUIPMENT_TOKEN") {
-            if (!P6TokenFactoryCatalog.TryGetByCardNo(spec.CreatedTokenFactoryCardNo!, out var factory)
-                || !factory.Tags.Contains(CardObjectTags.EquipmentCard))
-                throw new InvalidOperationException("Invalid unit event equipment token factory.");
-            for (var i = 0; i < spec.Amount; i++)
-                CreateLegendEquipmentToken(zones, cards, item.ControllerId, item.SourceObjectId, item.EffectKind,
-                    factory.TokenFamilyName, factory.Tags, true, events, context.CardNo,
-                    tokenIdentitySeed: "equipment-token-" + MatchStateHasher.HashValue(item.StackItemId));
+            CreateUnitEventEquipmentTokens(zones, cards, item, spec, events);
             var publicSource = ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator);
             for (var i = 0; i < events.Count; i++)
                 if (Equals(events[i].Payload.GetValueOrDefault("sourceObjectId"), item.SourceObjectId))
@@ -793,7 +800,8 @@ public sealed partial class CoreRuleEngine
             && TryRemoveFieldTargetCore(zones, cards, equipment.ObjectId, true, out var banished))
             return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
                 ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones),
-                Events = events.Concat(BuildFieldRemovalEvents("拉文布鲁姆级长", item, equipment.ObjectId, banished)).ToArray() };
+                Events = events.Concat(CaptureOwnedFieldBanish(BuildFieldRemovalEvents("拉文布鲁姆级长", item, equipment.ObjectId, banished),
+                    zones, cards, item.ControllerId, equipment.ObjectId)).ToArray() };
         if (spec.Effect == "MOVE_ENEMIES_TO_BASE") {
             var legal = UnitEventTargets(state, item).ToHashSet(StringComparer.Ordinal);
             var selected = item.TargetObjectIds.Where(id => legal.Contains(id) && StackObjectRules.ReferencesCurrentObject(state, item, id)).ToArray();

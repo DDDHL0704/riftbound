@@ -7,7 +7,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class ZedLegendBanishTests
 {
-    private static MatchState Legend(MatchState state, string no = "VEN·143", string player = "P1")
+    internal static MatchState Legend(MatchState state, string no = "VEN·143", string player = "P1")
     {
         var zones = state.PlayerZones.ToDictionary(p => p.Key, p => p.Value with {
             LegendZone = p.Value.LegendZone.Where(id => id != "LEGEND").ToArray() });

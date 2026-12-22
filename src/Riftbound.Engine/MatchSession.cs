@@ -2702,7 +2702,6 @@ internal static partial class ActionPromptBuilder
         bool BanishesGraveyardPermanentAsCost = false,
         string CreatedBattlefieldEquipmentTokenCardNo = "");
     private const string BattlefieldHeldUnitCostIncreaseEffectPrefix = "BATTLEFIELD_HELD_NON_TOKEN_UNIT_COST_INCREASE:";
-    private const string BattlefieldUnitGainExperienceAbilityId = "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
     private const string BattlefieldGrantedLegendAttachArmamentAbilityId = "LEGEND_EXHAUST_ATTACH_CONTROLLED_ARMAMENT_FROM_BATTLEFIELD";
     private const string YasuoLegendAbilityId = LegendActionAbilityCatalog.YasuoLegendAbilityId;
     private const string LeeSinLegendAbilityId = LegendActionAbilityCatalog.LeeSinLegendAbilityId;
@@ -3384,45 +3383,6 @@ internal static partial class ActionPromptBuilder
                     AbilityLabel = copyId is null ? requirement.AbilityLabel
                         : $"{requirement.AbilityLabel}（{ObjectChoice(state, instance.Origin!.Equipment.ObjectId, "copied printed rules text").Label}复制技能）" });
             }
-        }
-
-        if (zones.Battlefields.Contains(sourceObjectId, StringComparer.Ordinal)
-            && !string.IsNullOrWhiteSpace(cardObject.CardNo)
-            && !cardObject.IsExhausted
-            && BattlefieldGrantUnitExperienceObjectId(state, playerId, sourceObjectId) is not null)
-        {
-            var battlefieldAbilityPool = state.RunePools.TryGetValue(playerId, out var currentPool)
-                ? currentPool
-                : RunePool.Empty;
-            var battlefieldAbilityPowerByTrait = PlayCardAvailablePowerByTrait(
-                battlefieldAbilityPool,
-                new Dictionary<string, int>(StringComparer.Ordinal));
-            requirements.Add(new ActivateAbilityPromptRequirement(
-                sourceObjectId,
-                cardObject.CardNo ?? string.Empty,
-                BattlefieldUnitGainExperienceAbilityId,
-                "蜕变花园授予能力",
-                "横置：获得 1 经验",
-                0,
-                0,
-                0,
-                new Dictionary<string, int>(StringComparer.Ordinal),
-                0,
-                0,
-                "无目标",
-                new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal),
-                [],
-                [],
-                new Dictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.Ordinal),
-                battlefieldAbilityPool.TotalPower,
-                battlefieldAbilityPowerByTrait,
-                battlefieldAbilityPool.TotalPower,
-                battlefieldAbilityPowerByTrait,
-                [],
-                true,
-                true,
-                true,
-                null));
         }
 
         return requirements
@@ -6031,7 +5991,6 @@ public sealed partial class MatchSession : IMatchSession
     private const string BattlefieldWinningScoreSeedCardNo = "OGN·276/298";
     private const string BattlefieldHeldUnitCostIncreaseEffectPrefix = "BATTLEFIELD_HELD_NON_TOKEN_UNIT_COST_INCREASE:";
     private const string RagingDrakeNextSpellCostReductionEffectPrefix = "RAGING_DRAKE_NEXT_SPELL_COST_REDUCTION:";
-    private const string BattlefieldUnitGainExperienceAbilityId = "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
 
     private static readonly SemaphoreSlim OfficialCatalogGate = new(1, 1);
     private static OfficialCardCatalog? officialCatalog;

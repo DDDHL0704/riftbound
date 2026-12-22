@@ -402,6 +402,23 @@ public sealed class RadResourceObserverUnitTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(true, 4)]
+    [InlineData(false, 3)]
+    public async Task GuideRobotSeesItsOwnPlay(bool accept, int expectedPower)
+    {
+        // CN 383.2.c.1: it is already on the field when its own play is complete.
+        var game = new Driver(VenUnitEntryBasicTests.Position(GuideRobot));
+        await game.Act("P1", new PlayCardCommand("UNIT", GuideRobot, [], Destination: "BASE"));
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, [accept ? "PAY" : "DECLINE"]));
+        if (accept) await game.Top();
+        Assert.Equal(expectedPower, CurrentPowerTargetTests.Snapshot(game.State).GetProperty("players").GetProperty("P1")
+            .GetProperty("objects").GetProperty("UNIT").GetProperty("basePower").GetInt32());
+        Assert.Empty(game.State.StackItems); Assert.Null(game.State.PendingPayment);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task GuideRobotDoesNotTriggerForAPlayThatNeverCompletes()
     {
