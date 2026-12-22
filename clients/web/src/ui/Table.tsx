@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { AnimatePresence, LayoutGroup } from "motion/react";
 import { client, readableError, type ClientState } from "../net/client";
 import {
-  assemblyPayment,
   buildCommand,
   choiceObjectIds,
   enabledCandidate,
   initialSelection,
   isRecycle,
   isTap,
+  namesCost,
   objectActions,
   recyclesByLoss,
   tapBeforeRecycle,
@@ -59,7 +59,9 @@ import {
   boonSteppers,
   carryPick,
   chooseLegend,
+  chosenFor,
   chosenLegend,
+  chosenTargets,
   droppedChoice,
   GROUP,
   legendReady,
@@ -130,8 +132,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
-  /** How many plays and other actions were started, so an answer about an earlier one can tell it is late. */
-  const starts = useRef(0);
+  /** A confirmed play is out to be priced once more: nothing else is taken up until it is sent, or back in the bar. */
+  const [sending, setSending] = useState(false);
+  const busy = state.pending || sending;
   const [mulligan, setMulligan] = useState<string[]>([]);
   const [hover, setHover] = useState<Hover>(null);
   const [zoneView, setZoneView] = useState<ZoneView>(null);
@@ -197,13 +200,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   }, [prompt?.promptId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A quote holds for the costs it was asked about. After the player changes them (another rune, an extra cost
-  // dropped), ask again, so the bar never blocks a payment that would go through (AUD-005). A play whose price hangs
-  // on its targets is asked about as soon as they are chosen. A rune that quote leaves in doubt is then tried without:
-  // one that is not missed goes back on the table.
+  // dropped), ask again, so the bar never blocks a payment that would go through (AUD-005). A play with targets is asked
+  // about as soon as they are chosen, an echo's too. A rune that quote leaves in doubt is then tried without: one that is
+  // not missed goes back on the table.
   const quoting = useRef(0);
   useEffect(() => {
-    // A legend still short of its runes has no price yet, and holds the play back by itself.
-    if (!pick || !legendReady(pick)) return;
+    // With a step open, or a legend still short of its runes, there is no price yet, and the play is held back by itself.
+    if (!pick || pick.action.steps[pick.step] || !legendReady(pick)) return;
     const stale = quoteStale(pick);
     const asked = stale ? pick : withoutDoubtful(pick);
     if (!asked) return;
@@ -364,15 +367,17 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // A target step offers only cards that keep the targets on the way to a legal combination (#734).
   const targets = pick ? targetOptions(pick, currentStep) : null;
   const skipAllowed = !targets || targets.canSkip;
+  // An echo's step goes by what that echo does and aims at.
+  const choosing = pick && chosenFor(pick, currentStep);
   // The unit to destroy lights up along with the choice of what it brings back, so either can come first (残酷复活).
   const ahead = pick ? aheadStep(pick) : undefined;
   const stepChoices = useMemo(() => {
     let choices = targets?.choices ?? currentStep?.choices ?? [];
     // Spells that move their targets to one chosen place, or each to its own, list each target's legal destinations (#478).
-    if (pick && (currentStep?.role === "move" || pick.action.requirement?.destinationChoicesByTargetObjectId)) return placeFiltered(pick, currentStep, choices);
+    if (pick && (currentStep?.role === "move" || choosing?.action.requirement?.destinationChoicesByTargetObjectId)) return placeFiltered(pick, currentStep, choices);
     // Older prompts without per-target data: a target's own location is never a legal destination (CN 355.4).
-    if (currentStep?.role === "destination" && pick?.action.requirement?.destinationLabel === "移动目的地" && pick.sel.targets.length) {
-      const at = pick.sel.targets.map((id) => objects[id]?.location).filter(Boolean);
+    if (currentStep?.role === "destination" && choosing?.action.requirement?.destinationLabel === "移动目的地" && choosing.sel.targets.length) {
+      const at = choosing.sel.targets.map((id) => objects[id]?.location).filter(Boolean);
       return choices.filter((c) =>
         c.id.startsWith("BATTLEFIELD:")
           ? at.every((l) => l!.battlefieldObjectId !== c.id.slice(12))
@@ -456,7 +461,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   const submitPick = (picked: Pick) => {
     setPick(null);
-    setCommitted([picked.action.sourceObjectId, ...picked.sel.targets, ...picked.group]);
+    setCommitted([picked.action.sourceObjectId, ...chosenTargets(picked.sel), ...picked.group]);
     const p = { ...picked, sel: offeredSelection(picked) };
     if (p.action.cmdType === "MOVE_UNIT" && p.group.length && p.sel.destination) {
       // A group move names its units and destination; each unit keeps its own origin.
@@ -471,16 +476,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       );
       return;
     }
-    if (p.action.cmdType === "ASSEMBLE_EQUIPMENT") {
-      // Its cost is known only now that the unit is chosen; one command pays it with taps and color-matched recycles.
-      void client.submit(buildCommand(p.action, tapFirst(p.action, assemblyPayment(p.action, p.sel))), p.action.promptId);
-      return;
-    }
     if (p.action.cmdType !== "PLAY_CARD") {
       void client.submit(buildCommand(p.action, tapFirst(p.action, withOptionPayment(p))), p.action.promptId);
       return;
     }
-    void submitPlay(p);
+    setSending(true);
+    void submitPlay(p).finally(() => setSending(false));
   };
 
   /** The payment without the runes its quote leaves in doubt, as far as the play goes through without them. */
@@ -491,8 +492,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     return withoutSpare(answer.quote?.canPay ? quotedPick(fewer, answer) : { ...p, doubtful: p.doubtful?.slice(1) });
   };
 
-  /** Pays the chosen option's cost from runes in the same command when the pool is short. */
+  /** Pays the chosen option's cost from runes in the same command when the pool is short. An assembly has its runes by now. */
   const withOptionPayment = ({ action, sel }: Pick): Selection => {
+    if (namesCost(action)) return sel;
     const option = [...action.requiredCosts, ...sel.optionalCosts].find((c) => !isTap(c) && !isRecycle(c));
     const cost = action.requirement?.costsByChoice?.[option ?? ""];
     if (!cost) return sel;
@@ -502,7 +504,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   };
 
   // Targets can add costs (e.g. spellshield), so quote the exact play before sending it.
-  const submitPlay = async (p: Pick, started = starts.current) => {
+  const submitPlay = async (p: Pick): Promise<void> => {
     const { sel } = p;
     if (plainPlay(p)) {
       void client.submit(buildCommand(p.action, sel), p.action.promptId);
@@ -513,7 +515,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const { quote } = answer;
     const quoted = quotedPick({ ...p, step: p.action.steps.length }, answer);
     // Runes that turned out to be spare are let go; what is left to pay with is asked about before it is sent.
-    if (quoted.sel !== sel) return submitPlay(quoted, started);
+    if (quoted.sel !== sel) return submitPlay(quoted);
     if (!quote || (quote.isValid && quote.canPay)) {
       // Confirmed before the bar was through with the runes in doubt, those left are tried now.
       const open = p.doubtful && !quoteStale(p) ? p.doubtful : quoted.doubtful;
@@ -521,8 +523,8 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       return;
     }
     // The choices come back with what is missing, for the player to change the last one or how to pay, unless the
-    // table has moved on meanwhile: another prompt, or another action started.
-    if (client.state.prompt?.promptId !== p.action.promptId || starts.current !== started) {
+    // table has moved on to another prompt meanwhile.
+    if (client.state.prompt?.promptId !== p.action.promptId) {
       client.toast(quoted.refused ?? "费用不足，这张牌没有打出。");
       return;
     }
@@ -567,7 +569,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   /** Starts an action; a drop location that answers the first step, or one that may come first, is applied right away. */
   const start = (action: ObjectAction, dropIds: string[] = []) => {
-    starts.current++;
+    if (sending) return;
     setMenuFor(null);
     setRuneSel([]);
     let p: Pick = { action, sel: initialSelection(action), step: 0, group: [] };
@@ -603,6 +605,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       suppressClick.current = false;
       return;
     }
+    if (sending) return;
     if (promptType === "MULLIGAN") {
       if (!me.zones.hand.includes(id)) return;
       const max = prompt?.view?.maxSelection ?? 2;
@@ -672,7 +675,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const canDragHand = (id: string) => !pick && promptType !== "MULLIGAN" && Boolean(actions.get(id)?.some((a) => a.cmdType === "PLAY_CARD"));
   const canDragUnit = (id: string) => !pick && Boolean(moveOf(id));
   const beginDrag = (id: string, kind: Drag["kind"]) => (e: ReactPointerEvent) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || sending) return;
     if (kind === "hand" ? !canDragHand(id) : !canDragUnit(id)) return;
     beginCardDrag(id, kind, e);
   };
@@ -696,11 +699,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   }, [pick, hover, drag?.active, drag?.id, actions, me.zones.hand]);
 
   // ---------- rendering ----------
+  // While an echo is chosen for, the units taken before are only on offer again.
+  const aimedAt = pick && (currentStep ? new Set(choosing!.sel.targets) : chosenTargets(pick.sel));
   const marksFor = (id: string): CardMark[] => {
     const o = objects[id];
     const marks: CardMark[] = [];
     const inGroup = Boolean(pick?.group.includes(id));
-    if (menuFor === id || pick?.action.sourceObjectId === id || mulligan.includes(id) || pick?.sel.targets.includes(id) || inGroup || runeSel.includes(id))
+    if (menuFor === id || pick?.action.sourceObjectId === id || mulligan.includes(id) || aimedAt?.has(id) || inGroup || runeSel.includes(id))
       marks.push("selected");
     const chosenCard = !pick && Boolean(cardChoice?.picked.includes(id));
     if (chosenCard) marks.push("selected");
@@ -837,7 +842,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             />
             <div className="tempo">
               {shown.map((a) => (
-                <button key={a.key} className={`btn btn--wide${a.cmdType === "PLAY_CARD" ? " btn--primary" : ""}`} disabled={state.pending} onClick={() => start(a)}>
+                <button key={a.key} className={`btn btn--wide${a.cmdType === "PLAY_CARD" ? " btn--primary" : ""}`} disabled={busy} onClick={() => start(a)}>
                   {a.label}
                   {a.detail ? ` · ${a.detail}` : ""}
                 </button>
@@ -887,7 +892,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     inMulligan && !me.mulliganCompleted && battlefields.some((bf) => bf.cardNo) ? `${state.roomId}:${series?.gameNumber ?? 1}` : null,
   );
   const heroActions = (id: string) => (actions.get(id) ?? []).filter((a) => a.cmdType !== "MOVE_UNIT");
-  const pickOtherActions = pick ? (actions.get(pick.action.sourceObjectId) ?? []).filter((a) => a.key !== pick.action.key) : [];
+  const pickOtherActions = pick && !currentStep?.repeat ? (actions.get(pick.action.sourceObjectId) ?? []).filter((a) => a.key !== pick.action.key) : [];
   const dragObject = drag?.active ? objects[drag.id] : undefined;
   const goal = snapshot.timing.winningScore || 8;
   // The battlefield a spell duel is about, and who holds its focus (null while a rule choice is pending).
@@ -928,7 +933,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             {!over && (
               <Dock
                 prompt={prompt}
-                pending={state.pending}
+                pending={busy}
                 endTurn={endTurn}
                 respond={awaitingResponse}
                 waiting={!prompt?.actionable && snapshot.timing.roomStatus === "IN_PROGRESS" && promptType !== "MULLIGAN" ? prompt?.view?.message : undefined}
@@ -950,7 +955,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 conquest={over ? null : conquestOutcome(bf, battlefields, meId, opp?.id, me?.score ?? 0, goal)}
                 focus={!over && duelAt === bf.battlefieldObjectId && focusHolder ? (focusHolder === meId ? "me" : "opp") : null}
                 passFocus={!over && duelAt === bf.battlefieldObjectId ? passFocus : null}
-                pending={state.pending}
+                pending={busy}
                 mark={
                   !pick && cardChoice?.picked.includes(bf.battlefieldObjectId)
                     ? "picked"
@@ -978,7 +983,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                   selected={runeSel}
                   tapIds={tapIds}
                   recycleIds={recycleIds}
-                  pending={state.pending}
+                  pending={busy}
                   onSelectAll={() => setRuneSel([...new Set([...runeSel, ...tapIds])])}
                   onCancel={() => setRuneSel([])}
                   onRun={async (mode) => {
@@ -1005,7 +1010,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 hand={mulliganHand}
                 objects={objects}
                 mulligan={swap ? swap.out : mulligan}
-                pending={state.pending}
+                pending={busy}
                 order={firstTurnText}
                 choosing={promptType === "MULLIGAN" && Boolean(prompt?.actionable) && !swap}
                 swapping={Boolean(swap)}
