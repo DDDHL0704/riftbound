@@ -89,9 +89,13 @@ class CrewEquipmentReadyAuditTests(unittest.TestCase):
             self.assertEqual('missing', self.answer(sources=sources)['status'])
 
     def test_current_ready_prohibitions_are_checked_by_the_shared_ready_instruction(self):
-        for old in ['CardStaticAbilitySpecRules.CardCannotBecomeActive(targetState.CardNo)',
-            'ReadyByEffectPermittedByFieldRules(playerZones, cardObjects, targetState)']:
-            sources = self.change('CoreRuleEngine.cs', 'ApplyReadyState', old, decoy=True)
+        for filename, member, old in [('CoreRuleEngine.FieldRuleRestrictions.cs', 'CannotBecomeActive',
+                'CardStaticAbilitySpecRules.CardCannotBecomeActive(instance.CardNo)'),
+            ('CoreRuleEngine.FieldRuleRestrictions.cs', 'ReadyByEffectPermittedByFieldRules',
+                'CannotBecomeActive(zones, cards, target)'),
+            ('CoreRuleEngine.cs', 'ApplyReadyState',
+                'ReadyByEffectPermittedByFieldRules(playerZones, cardObjects, targetState)')]:
+            sources = self.change(filename, member, old, decoy=True)
             self.assertEqual('missing', self.answer(sources=sources)['status'])
 
     def test_both_real_equipment_and_real_token_entry_call_the_capture(self):

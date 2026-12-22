@@ -12,6 +12,7 @@ public sealed class RestrictedPowerAbilityTests
     [InlineData("gate", false)] [InlineData("gate", true)]
     [InlineData("hook", false)] [InlineData("hook", true)]
     [InlineData("ward", false)] [InlineData("ward", true)]
+    [InlineData("empower", false)] [InlineData("empower", true)]
     public async Task BankedEquipmentPowerPaysTheActualEquipmentAbilityIncludingItsTargetTax(string kind, bool spellResource)
     {
         var initial = Position(kind, spellResource); var game = new Driver(initial);
@@ -23,6 +24,7 @@ public sealed class RestrictedPowerAbilityTests
             var ability = kind switch {
                 "gate" => P4ActivatedAbilityCatalog.NextSpellEchoAbilityId,
                 "ward" => OrbOfRegretTests.Ability,
+                "empower" => "EMPOWER:0:0",
                 _ => Assert.Single(P4ActivatedAbilityCatalog.GetAll(), a => a.SourceCardNo == "OGN·242/298"
                     && a.Kind == ActivatedAbilityKinds.DestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRest).AbilityId
             };
@@ -41,10 +43,11 @@ public sealed class RestrictedPowerAbilityTests
             if (!spellResource)
             {
                 Assert.Equal(0, game.State.RunePools["P1"].TotalStoredPower);
-                Assert.True(game.State.CardObjects[source].IsExhausted);
+                Assert.Equal(kind != "empower", game.State.CardObjects[source].IsExhausted);
                 var cost = Assert.Single(game.Events().Skip(count), e => e.Event.Kind == "COST_PAID").Event;
                 Assert.Equal("EQUIPMENT", cost.Payload["powerPurpose"]);
                 Assert.Equal(1, cost.Payload["totalPowerCost"]);
+                if (kind == "empower") { await game.Top(); Assert.True(game.State.CardObjects["GEAR"].IsEmpowered); }
                 if (kind == "gate") { await game.Top(); Assert.Contains(game.State.UntilEndOfTurnEffects, e => EchoCostRules.IsGrant(e, "P1")); }
                 if (kind == "ward") { Assert.Equal(1, cost.Payload["spellshieldTaxPower"]); await game.Top(); Assert.Equal(3, game.State.CardObjects["D"].Power); }
                 // Hook payment is checked before resolving its separate private deck-play flow.
@@ -79,10 +82,12 @@ public sealed class RestrictedPowerAbilityTests
 
     private static MatchState Position(string kind, bool spellResource)
     {
+        var gear = kind switch { "hook" => "OGN·242/298", "empower" => "VEN·045", _ => "SFD·078/221" };
         // Explicit current turn-three local positions, not a complete legal opening.
         var state = kind == "ward" ? OrbOfRegretTests.Board(4, false)
-            : kind == "hook" ? HookDeckPlayTests.Position() : ArmamentMightTests.Position("SFD·078/221");
-        state = ImposedMovementContinuationTests.WithPool(state with { Tick = 0 }, new RunePool(kind == "hook" ? 1 : 0, 0));
+            : kind == "hook" ? HookDeckPlayTests.Position() : ArmamentMightTests.Position(gear);
+        state = ImposedMovementContinuationTests.WithPool(state with { Tick = 0 },
+            new RunePool(kind switch { "hook" => 1, "empower" => 4, _ => 0 }, 0));
         var cards = new Dictionary<string, CardObjectState>(state.CardObjects);
         if (kind == "ward")
         {
@@ -91,7 +96,7 @@ public sealed class RestrictedPowerAbilityTests
             // SFD037's actual printed native Ward must also be present in this local position.
             cards["D"] = defender with { Tags = [..defender.Tags, CardObjectTags.Spellshield] };
         }
-        else cards["GEAR"] = OfficialGarenConquestBattlefieldCountTests.Printed("GEAR", kind == "hook" ? "OGN·242/298" : "SFD·078/221", "P1");
+        else cards["GEAR"] = OfficialGarenConquestBattlefieldCountTests.Printed("GEAR", gear, "P1");
         state = state with { CardObjects = cards };
         if (kind == "ward" && cards.TryGetValue("LEGEND", out var opponentLegend) && opponentLegend.ControllerId == "P2")
         {

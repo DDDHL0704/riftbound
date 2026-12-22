@@ -94,9 +94,7 @@ public sealed partial class CoreRuleEngine
         if (ability.ReadyTargetIfSourceEmpowered && cards.TryGetValue(item.SourceObjectId, out var source)
             && source.ObjectGeneration == context.SourceGeneration
             && source.IsEmpowered && state.PlayerZones[item.ControllerId].LegendZone.Contains(source.ObjectId)
-            && cards.TryGetValue(id, out var unit) && unit.ObjectGeneration == item.TargetGenerations![id]
-            && !AttachedRuleTextRules.Instances(state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations }, unit)
-                .Any(instance => CardStaticAbilitySpecRules.CardCannotBecomeActive(instance.CardNo)))
+            && cards.TryGetValue(id, out var unit) && unit.ObjectGeneration == item.TargetGenerations![id])
             ReadyLegendFriendlyUnit(zones, cards, id, item.ControllerId, item.SourceObjectId, context.AbilityId, events);
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,
             ObjectLocations = locations, RunePools = pools, Events = events };

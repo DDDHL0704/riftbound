@@ -12,6 +12,10 @@ public sealed partial class CoreRuleEngine
         => ability.RequiresBaseEquipmentSource || ability.SourceRequiredTag == CardObjectTags.EquipmentCard
             ? PowerPaymentPurpose.Equipment : PowerPaymentPurpose.Other;
 
+    // For abilities outside that catalog: Empower and those gained from another card.
+    internal static PowerPaymentPurpose PowerPurposeForActivatedAbility(CardObjectState source)
+        => source.Tags.Contains(CardObjectTags.EquipmentCard) ? PowerPaymentPurpose.Equipment : PowerPaymentPurpose.Other;
+
     private sealed record EquipmentCostAmounts(int Mana, int GenericPower,
         IReadOnlyDictionary<string, int> PowerByTrait, int Experience);
 

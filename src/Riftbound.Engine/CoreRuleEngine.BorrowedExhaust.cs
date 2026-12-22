@@ -30,9 +30,6 @@ public sealed partial class CoreRuleEngine
             && BorrowedExhaustRules.Abilities(state, player, source).Any(a => a.Id == command.AbilityId
                 && a.Spec.Kind == "RESOURCE" && a.Spec.Reaction);
 
-    internal static PowerPaymentPurpose BorrowedPowerPurpose(CardObjectState source)
-        => source.Tags.Contains(CardObjectTags.EquipmentCard) ? PowerPaymentPurpose.Equipment : PowerPaymentPurpose.Other;
-
     internal static bool CanRecycleBorrowedAbilityCost(MatchState state, string player, string id, BorrowedExhaustSpec spec)
         => CanRecycleGraveyardCardAsAdditionalCost(state, player, id)
             && (!spec.RecyclesOnlyUnitsAsCost || state.CardObjects[id].Tags.Contains(CardObjectTags.UnitCard));
@@ -147,7 +144,7 @@ public sealed partial class CoreRuleEngine
             ability.Spec.Power + tax + ability.Spec.TypedPower.Values.Sum(), ability.Spec.TypedPower,
             experienceCost: ability.Spec.Experience, optionalCostIds: extras, paymentResourceActionIds: ordered,
             sourceObjectId: source.ObjectId, abilityId: ability.Id, reason: BorrowedExhaustRules.Effect,
-            manaPurpose: ManaPurposeForActivatedAbility(state, source.ObjectId), powerPurpose: BorrowedPowerPurpose(source),
+            manaPurpose: ManaPurposeForActivatedAbility(state, source.ObjectId), powerPurpose: PowerPurposeForActivatedAbility(source),
             manaSourceSelection: command.ServerManaSourceSelection);
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary();
@@ -423,8 +420,7 @@ public sealed partial class CoreRuleEngine
             var target = cards[id];
             if (spec.Kind == "READY_EQUIPMENT")
             {
-                if (!ReadyByEffectPermittedByFieldRules(zones, cards, target)
-                    || AttachedRuleTextRules.Instances(current, target).Any(i => CardStaticAbilitySpecRules.CardCannotBecomeActive(i.CardNo))) continue;
+                if (!ReadyByEffectPermittedByFieldRules(zones, cards, target)) continue;
                 AddReadiedObservation(zones, cards, target, events);
                 cards[id] = target with { IsExhausted = false };
                 events.Add(CaptureSelfReady(new("EQUIPMENT_READIED", "装备变为活跃状态", new Dictionary<string, object?> {

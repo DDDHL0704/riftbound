@@ -40,7 +40,7 @@ public sealed partial class CoreRuleEngine
             && !string.IsNullOrWhiteSpace(origin.ParentStackItemId)
             && HeldDefinition(origin.CardNo) is { Kind: "ACTIVATE_CONQUEST" }
             && state.CardObjects.TryGetValue(source.ObjectId, out var current) && current.ObjectGeneration >= source.Generation
-            && (current.ObjectGeneration > source.Generation || current.CardNo == origin.CardNo);
+            && (current.ObjectGeneration > source.Generation || BattlefieldIsOrWas(state, current, origin.CardNo));
 
     private sealed record NamedConquestCaptures(IReadOnlyList<TriggerQueueItemState> Triggers,
         IReadOnlyList<DelayedResourceGain> DelayedResourceGains, IReadOnlyList<GameEvent> AdditionalEvents);

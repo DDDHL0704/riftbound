@@ -335,7 +335,7 @@ public sealed partial class CoreRuleEngine
             && controller == context.ControllerId && cardNo == context.CardNo
             && state.Seats.ContainsKey(controller) && context.ConquestTick <= state.Tick
             && state.CardObjects.TryGetValue(source, out var battlefield)
-            && (battlefield.CardNo == context.CardNo || ReplacedBattlefieldCard(state, battlefield)?.CardNo == context.CardNo)
+            && BattlefieldIsOrWas(state, battlefield, context.CardNo)
             && battlefield.ObjectGeneration >= context.BattlefieldGeneration
             && (state.BattlefieldResolutions.Any(r => r.Kind == "CONQUERED" && r.Tick == context.ConquestTick
                     && r.BattlefieldObjectId == source && r.PlayerId == controller

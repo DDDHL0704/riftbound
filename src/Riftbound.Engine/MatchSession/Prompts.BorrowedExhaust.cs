@@ -8,7 +8,7 @@ internal static partial class ActionPromptBuilder
         MatchState state, string player, CardObjectState source)
     {
         var pool = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
-        var powerPool = PaymentCostRules.PowerPoolForPurpose(pool, CoreRuleEngine.BorrowedPowerPurpose(source));
+        var powerPool = PaymentCostRules.PowerPoolForPurpose(pool, CoreRuleEngine.PowerPurposeForActivatedAbility(source));
         foreach (var ability in BorrowedExhaustRules.Abilities(state, player, source))
         {
             if (!CoreRuleEngine.CanActivateBorrowedExhaust(state, player, ability.Spec, source.ObjectId)) continue;

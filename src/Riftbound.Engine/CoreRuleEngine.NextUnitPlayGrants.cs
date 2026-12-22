@@ -39,7 +39,7 @@ public sealed partial class CoreRuleEngine
                 && grant.TurnNumber == state.TurnNumber && state.Seats.ContainsKey(controller)
                 && grant.ConquestTick > 0 && grant.ConquestTick <= state.Tick && HasNextUnitHasteSpec(grant.CardNo)
                 && state.CardObjects.TryGetValue(source, out var field) && field.ObjectGeneration >= grant.Source.Generation
-                && (field.ObjectGeneration != grant.Source.Generation || field.CardNo == grant.CardNo)
+                && (field.ObjectGeneration != grant.Source.Generation || BattlefieldIsOrWas(state, field, grant.CardNo))
                 && field.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag);
 
     internal static bool ValidCurrentNextUnitPlayGrants(MatchState state)

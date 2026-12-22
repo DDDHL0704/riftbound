@@ -7762,6 +7762,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && state.CardObjects.TryGetValue(targetObjectId, out var targetState)
             && !targetState.IsFaceDown
             && targetState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
+            // Core 185: a token is not a card, not even an Image of Teemo.
+            && !TokenObjectRules.IsToken(targetState)
             && string.Equals(targetState.OwnerId, playerId, StringComparison.Ordinal)
             && UnitIdentityCatalog.IsSourceCardNoForIdentity(
                 UnitIdentityCatalog.TeemoUnitIdentityId,
@@ -9874,42 +9876,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         };
     }
 
-    // Declaration-time resource plans are staged before their future payment window.
-    // Actual payment acquisition is voluntary and does not require a minimal rune set.
-    private static bool AreRecycleRunePaymentResourceActionsRequired(
-        RunePool currentPool,
-        IReadOnlyDictionary<string, CardObjectState> cardObjects,
-        IReadOnlyList<string> recycledRuneObjectIds,
-        int extraPowerCost,
-        IReadOnlyDictionary<string, int> extraPowerCostByTrait)
-    {
-        if (recycledRuneObjectIds.Count == 0)
-        {
-            return true;
-        }
-
-        if (CanPayPowerCost(currentPool, extraPowerCost, extraPowerCostByTrait))
-        {
-            return false;
-        }
-
-        for (var index = 0; index < recycledRuneObjectIds.Count; index++)
-        {
-            var adjustedPool = ApplyRecycleRunePaymentToPool(
-                currentPool,
-                cardObjects,
-                recycledRuneObjectIds
-                    .Where((_, currentIndex) => currentIndex != index)
-                    .ToArray());
-            if (CanPayPowerCost(adjustedPool, extraPowerCost, extraPowerCostByTrait))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private static Dictionary<string, RunePool> ApplyRecycleRunePaymentResourceActions(
         IReadOnlyDictionary<string, RunePool> currentRunePools,
         Dictionary<string, PlayerZones> playerZones,
@@ -11101,18 +11067,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         PlayerIntent intent,
         DeclareBattleCommand command,
         bool openBattleResponsePriority = true,
-        bool resumingBattleResponseDeclaration = false,
         SubmittedCombatDamage? submittedDamage = null)
     {
         var battlefieldId = command.BattlefieldId?.Trim() ?? string.Empty;
         var establishedBattleDuel = TryReadBattleResponseDeclarationContext(state, battlefieldId, out var establishedContext)
             && establishedContext.InitialAttackingPlayerId is not null;
         if (establishedBattleDuel)
-        {
             openBattleResponsePriority = false;
-            if (NormalizeOptionalCosts(command.OptionalCosts).SequenceEqual(establishedContext.OptionalCosts))
-                command = NormalizeBattleResponseResumeDeclareBattleCommand(state, command);
-        }
         if (ResolutionResult.ActiveStartBattleTask(state) is { BattlefieldObjectId.Length: > 0 } currentTask
             && !string.Equals(currentTask.BattlefieldObjectId, battlefieldId, StringComparison.Ordinal))
         {
@@ -11132,10 +11093,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 command,
                 out attackerObjectIds,
                 out defenderObjectIds,
-                out optionalCosts,
-                allowDeferredBattleResponsePaymentResourceNeed: openBattleResponsePriority
-                    && !resumingBattleResponseDeclaration
-                    && ResolutionResult.ActiveStartBattleTask(state) is { BattlefieldObjectId.Length: > 0 }))
+                out optionalCosts))
         {
             return RejectWithCorePrompts(
                 state,
@@ -12639,8 +12597,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         DeclareBattleCommand command,
         out IReadOnlyList<string> attackerObjectIds,
         out IReadOnlyList<string> defenderObjectIds,
-        out IReadOnlyList<string> optionalCosts,
-        bool allowDeferredBattleResponsePaymentResourceNeed = false)
+        out IReadOnlyList<string> optionalCosts)
     {
         attackerObjectIds = [];
         defenderObjectIds = [];
@@ -12669,18 +12626,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
-        var paymentResourceActions = optionalCosts
-            .Where(IsDeclareBattleHeldScorePaymentResourceActionId)
-            .ToArray();
-        var paymentBattlefieldId = command.BattlefieldId?.Trim() ?? string.Empty;
-        if (optionalCosts.Count != 1 + paymentResourceActions.Length
-            || optionalCosts.Count(cost => string.Equals(cost, DeclareBattleOptionalCost, StringComparison.Ordinal)) != 1
-            || !ValidateDeclareBattleBattlefieldHeldScorePaymentResources(
-                state,
-                command,
-                paymentResourceActions,
-                paymentBattlefieldId,
-                allowDeferredBattleResponsePaymentResourceNeed))
+        if (optionalCosts is not [DeclareBattleOptionalCost])
         {
             return false;
         }
@@ -12761,94 +12707,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 .Distinct(StringComparer.Ordinal).ToArray();
         }
         return true;
-    }
-
-    private static bool ValidateDeclareBattleBattlefieldHeldScorePaymentResources(
-        MatchState state,
-        DeclareBattleCommand command,
-        IReadOnlyList<string> paymentResourceActions,
-        string? effectiveBattlefieldId = null,
-        bool allowDeferredBattleResponsePaymentResourceNeed = false)
-    {
-        if (paymentResourceActions.Count == 0)
-        {
-            return true;
-        }
-
-        var battlefieldId = string.IsNullOrWhiteSpace(effectiveBattlefieldId)
-            ? command.BattlefieldId?.Trim() ?? string.Empty
-            : effectiveBattlefieldId.Trim();
-        var playerZones = NormalizeZonesForSeats(state);
-        var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        if (!TryGetBattlefieldCardObject(playerZones, cardObjects, battlefieldId, out var battlefieldObjectId, out var battlefieldState)
-            || !BattlefieldTriggerSpecRules.TryGetTrigger(
-                battlefieldState.CardNo,
-                BattlefieldTriggerSpecRules.IsBattlefieldHeldPayPowerScoreTrigger,
-                out var trigger)
-            || trigger.PowerCost.GetValueOrDefault() <= 0)
-        {
-            return false;
-        }
-        var powerCost = trigger.PowerCost.GetValueOrDefault();
-
-        var paymentPlayerId = battlefieldState.ControllerId;
-        if (string.IsNullOrWhiteSpace(paymentPlayerId)
-            || BattlefieldScoredThisTurn(state.UntilEndOfTurnEffects, battlefieldObjectId, paymentPlayerId)
-            || (TryBuildBattlefieldScorePreventedEvent(
-                    state,
-                    paymentPlayerId,
-                    trigger.Kind,
-                    [battlefieldObjectId],
-                    out var scorePreventedEvent)
-                && scorePreventedEvent is not null))
-        {
-            return false;
-        }
-
-        if (!TryExtractRecycleRunePaymentResourceActions(
-                state,
-                paymentPlayerId,
-                paymentResourceActions,
-                out var behaviorOptionalCosts,
-                out _,
-                out var recycledRuneObjectIds)
-            || behaviorOptionalCosts.Count > 0
-            || recycledRuneObjectIds.Any(runeObjectId =>
-                !state.CardObjects.TryGetValue(runeObjectId, out var runeState)
-                || string.IsNullOrWhiteSpace(runeState.CardNo)))
-        {
-            return false;
-        }
-
-        var currentPool = state.RunePools.TryGetValue(paymentPlayerId, out var runePool)
-            ? runePool
-            : RunePool.Empty;
-        var recycleRunePaymentResourceActionsRequired = AreRecycleRunePaymentResourceActionsRequired(
-                currentPool,
-                state.CardObjects,
-                recycledRuneObjectIds,
-                powerCost,
-                new Dictionary<string, int>(StringComparer.Ordinal));
-        if (!recycleRunePaymentResourceActionsRequired
-            && !allowDeferredBattleResponsePaymentResourceNeed)
-        {
-            return false;
-        }
-
-        var adjustedPool = ApplyRecycleRunePaymentToPool(
-            currentPool,
-            state.CardObjects,
-            recycledRuneObjectIds);
-        return CanPayPowerCost(
-            adjustedPool,
-            powerCost,
-            new Dictionary<string, int>(StringComparer.Ordinal));
-    }
-
-    private static bool IsDeclareBattleHeldScorePaymentResourceActionId(string choiceId)
-    {
-        return IsRecycleRunePaymentResourceActionId(choiceId)
-;
     }
 
     private static bool IsSupportedDeclareBattlefieldId(MatchState state, string playerId, string? battlefieldId)
@@ -17048,7 +16906,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 battle.AttackerObjectIds,
                 battle.DefenderObjectIds,
                 [DeclareBattleOptionalCost]);
-        battleCommand = NormalizeBattleResponseResumeDeclareBattleCommand(state, battleCommand);
         // Keep the declared order of surviving units. Units that left this
         // battlefield during responses cannot be submitted as damage participants.
         bool StillAtBattlefield(string id) => FindFieldObjectLocation(state.PlayerZones, id) is { } position && position.Zone == MoveUnitBattlefieldZone
@@ -17111,8 +16968,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 attackingPlayerId,
                 CommandTypes.DeclareBattle),
             battleCommand,
-            openBattleResponsePriority: false,
-            resumingBattleResponseDeclaration: true);
+            openBattleResponsePriority: false);
         if (!battleResult.Accepted)
         {
             return battleResult;
@@ -17145,61 +17001,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             events,
             ResolutionResult.BuildSnapshots(battleResult.State),
             BuildCorePrompts(battleResult.State));
-    }
-
-    private static DeclareBattleCommand NormalizeBattleResponseResumeDeclareBattleCommand(
-        MatchState state,
-        DeclareBattleCommand command)
-    {
-        var optionalCosts = NormalizeOptionalCosts(command.OptionalCosts);
-        var paymentResourceActions = optionalCosts
-            .Where(IsDeclareBattleHeldScorePaymentResourceActionId)
-            .ToArray();
-        if (paymentResourceActions.Length == 0)
-        {
-            return command;
-        }
-
-        var paymentBattlefieldId = command.BattlefieldId?.Trim() ?? string.Empty;
-        var playerZones = NormalizeZonesForSeats(state);
-        var cardObjects = state.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        if (!TryGetBattlefieldCardObject(playerZones, cardObjects, paymentBattlefieldId, out var battlefieldObjectId, out var battlefieldState)
-            || !BattlefieldTriggerSpecRules.TryGetTrigger(
-                battlefieldState.CardNo,
-                BattlefieldTriggerSpecRules.IsBattlefieldHeldPayPowerScoreTrigger,
-                out var trigger)
-            || trigger.PowerCost.GetValueOrDefault() <= 0)
-        {
-            return command;
-        }
-        var powerCost = trigger.PowerCost.GetValueOrDefault();
-
-        var paymentPlayerId = battlefieldState.ControllerId;
-        if (string.IsNullOrWhiteSpace(paymentPlayerId))
-        {
-            return command;
-        }
-
-        var currentPool = state.RunePools.TryGetValue(paymentPlayerId, out var runePool)
-            ? runePool
-            : RunePool.Empty;
-        if (!CanPayPowerCost(
-                currentPool,
-                powerCost,
-                new Dictionary<string, int>(StringComparer.Ordinal)))
-        {
-            return command;
-        }
-
-        var filteredOptionalCosts = optionalCosts
-            .Where(optionalCost => !IsDeclareBattleHeldScorePaymentResourceActionId(optionalCost))
-            .ToArray();
-        return new DeclareBattleCommand(
-            command.BattlefieldId ?? string.Empty,
-            command.AttackerObjectIds,
-            command.DefenderObjectIds,
-            filteredOptionalCosts,
-            command.BattlefieldTargetObjectIds);
     }
 
     private static ResolutionResult ResolvePassFocus(MatchState state, PlayerIntent intent)
@@ -17269,12 +17070,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }));
             if (IsInitialBattleDuel(state, out var closingBattle))
             {
-                var resumed = NormalizeBattleResponseResumeDeclareBattleCommand(nextState,
-                    new DeclareBattleCommand(closingBattle.BattlefieldId, closingBattle.AttackerObjectIds,
-                        closingBattle.DefenderObjectIds, closingBattle.OptionalCosts, closingBattle.BattlefieldTargetObjectIds));
                 var payload = new Dictionary<string, object?>(events[^1].Payload!) {
                     ["battlefieldObjectId"] = closingBattle.BattlefieldId,
-                    ["optionalCosts"] = resumed.OptionalCosts,
+                    ["optionalCosts"] = closingBattle.OptionalCosts,
                     ["battlefieldTargetObjectIds"] = closingBattle.BattlefieldTargetObjectIds,
                     ["declarationContextPreserved"] = true
                 };
@@ -17475,7 +17273,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string? winnerPlayerId = null;
         if (!string.IsNullOrWhiteSpace(nextControllerId)
             && !string.Equals(previousControllerId, nextControllerId, StringComparison.Ordinal)
-            && !BattlefieldScoredThisTurn(state.UntilEndOfTurnEffects, battlefieldObjectId, nextControllerId))
+            && !BattlefieldScoredThisTurn(state.UntilEndOfTurnEffects, battlefieldObjectId, nextControllerId)
+            && !ConquestPrevented(state, nextControllerId, battlefieldObjectId, events))
         {
             IEnumerable<string> sourceCandidates = occupantObjectIds;
             if (concludingBattle && state.PendingBattleResult is { } battle
@@ -18114,7 +17913,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && cardObject.IsExhausted
                 && !cardObject.IsFaceDown
                 && (!suppressesUnitWake || !cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal))
-                && !CardStaticAbilitySpecRules.CardCannotBecomeActive(cardObject.CardNo)
+                && !CannotBecomeActive(playerZones, cardObjects, cardObject)
                 && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, turnPlayerId))
             .OrderBy(objectId => objectId, StringComparer.Ordinal)
             .ToArray();
@@ -24962,7 +24761,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && cardObjects.TryGetValue(targetObjectId, out var targetState)
             && targetState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
             && !targetState.IsFaceDown
-            && !CardStaticAbilitySpecRules.CardCannotBecomeActive(targetState.CardNo)
             && ReadyByEffectPermittedByFieldRules(playerZones, cardObjects, targetState))
         {
             AddReadiedObservation(playerZones, cardObjects, targetState, events);
@@ -26696,11 +26494,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         sourceState = new CardObjectState();
         ability = default!;
 
-        if (enteringIsUnit && CardStaticAbilitySpecRules.CardCannotBecomeActive(enteringCardNo))
-        {
-            return false;
-        }
-
         var fieldObjectIds = playerZones
             .SelectMany(entry => entry.Value.Base.Concat(entry.Value.Battlefields))
             .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
@@ -26870,8 +26663,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         out StaticAbilitySpec ability)
     {
         ability = default!;
-        if (CardStaticAbilitySpecRules.CardCannotBecomeActive(behavior.CardNo)
-            || !CardStaticAbilitySpecRules.TryGetStaticAbility(
+        if (!CardStaticAbilitySpecRules.TryGetStaticAbility(
                 behavior.CardNo,
                 CardStaticAbilitySpecRules.IsSourceUnitEnterReadyAbility,
                 out var candidateAbility)
@@ -27791,8 +27583,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects)
     {
-        if (CardStaticAbilitySpecRules.CardCannotBecomeActive(targetState.CardNo)
-            || !ReadyByEffectPermittedByFieldRules(playerZones, cardObjects, targetState))
+        if (!ReadyByEffectPermittedByFieldRules(playerZones, cardObjects, targetState))
         {
             readyEvent = null;
             return targetState;
@@ -30423,13 +30214,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (outcome.Kind == "SCORED")
         {
             events.Add(BuildBattlefieldScoreAlreadyGainedEvent(state, playerId, reason, [battlefieldObjectId]));
-            return false;
-        }
-
-        if (outcome.ReleasedTurnOrdinal is { } releasedTurnOrdinal)
-        {
-            events.Add(BuildBattlefieldScoreDelayedEvent(playerId, reason, [battlefieldObjectId],
-                outcome.SourceObjectIds!, modifiers.TurnOrdinal, releasedTurnOrdinal));
             return false;
         }
 
