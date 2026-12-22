@@ -68,7 +68,6 @@ import {
   legendRuneChoices,
   neededPower,
   offeredCosts,
-  offeredSelection,
   placeFiltered,
   plainPlay,
   priced,
@@ -128,7 +127,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // Everything visible (including the opponent's revealed cards) is fetched ahead of its first hover.
   useEffect(() => preloadArt(Object.values(objects).map((o) => o.cardNo)), [objects]);
 
-  const actions = useMemo(() => objectActions(prompt), [prompt]);
+  const actions = useMemo(() => objectActions(prompt, objects), [prompt, objects]);
   const promptType = prompt?.view?.type ?? "WAIT";
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -459,10 +458,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     [ahead, stepChoices, badges, objects],
   );
 
-  const submitPick = (picked: Pick) => {
+  const submitPick = (p: Pick) => {
     setPick(null);
-    setCommitted([picked.action.sourceObjectId, ...chosenTargets(picked.sel), ...picked.group]);
-    const p = { ...picked, sel: offeredSelection(picked) };
+    setCommitted([p.action.sourceObjectId, ...chosenTargets(p.sel), ...p.group]);
     if (p.action.cmdType === "MOVE_UNIT" && p.group.length && p.sel.destination) {
       // A group move names its units and destination; each unit keeps its own origin.
       void client.submit(

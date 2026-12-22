@@ -1,5 +1,5 @@
 import { abilityText, cardInfo, nameCardNumbers } from "./cards";
-import type { Candidate, Choice, Prompt } from "./types";
+import type { Candidate, Choice, GameObject, Prompt } from "./types";
 
 /**
  * One selectable step of an action, e.g. "choose target 1" or "choose where to move".
@@ -59,6 +59,8 @@ export type ObjectAction = {
   effect?: string;
   /** What an echo may do, chosen anew each time (CN 820.2.a): the plays of this card's effects, this one included. */
   repeatPlays?: ObjectAction[];
+  /** For targets that must go together (`targetGroupConstraint`): each one's might and whose it is, as the table shows them. */
+  targetUnits?: Record<string, { might: number; player?: string }>;
   /** Prefix of a declared extra power amount the player may add (e.g. "ADDITIONAL_POWER:"). */
   variablePower?: string;
   /** The prompt this action was offered in; a submission after that prompt changed is stale. */
@@ -596,12 +598,17 @@ function fromModalRequirement(candidate: Candidate, req: Record<string, any>, in
   });
 }
 
-/** Every enabled, object-anchored action in the prompt, grouped by source object id. */
-export function objectActions(prompt: Prompt | null): Map<string, ObjectAction[]> {
+const unitsToTarget = (steps: ActionStep[], objects: Record<string, GameObject>): ObjectAction["targetUnits"] =>
+  Object.fromEntries(
+    steps.flatMap((s) => (s.role === "target" ? s.choices : [])).map(({ id }) => [id, { might: objects[id]?.effectivePower ?? 0, player: objects[id]?.location?.playerId }]),
+  );
+
+/** Every enabled, object-anchored action in the prompt, grouped by source object id. `objects` is what is on the table. */
+export function objectActions(prompt: Prompt | null, objects: Record<string, GameObject> = {}): Map<string, ObjectAction[]> {
   const map = new Map<string, ObjectAction[]>();
   const add = (a: ObjectAction) => {
     const list = map.get(a.sourceObjectId) ?? [];
-    list.push({ ...a, promptId: prompt?.promptId });
+    list.push({ ...a, promptId: prompt?.promptId, targetUnits: a.requirement?.targetGroupConstraint && unitsToTarget(a.steps, objects) });
     map.set(a.sourceObjectId, list);
   };
   for (const candidate of prompt?.candidates ?? []) {
@@ -641,7 +648,9 @@ export function objectActions(prompt: Prompt | null): Map<string, ObjectAction[]
     for (const a of list) {
       if (!a.requirement?.repeatCostChoiceIds?.length) continue;
       const way = wayOf(a.requirement).join();
-      a.repeatPlays = list.filter((b) => b.cmdType === a.cmdType && wayOf(b.requirement).join() === way).map(({ repeatPlays: _own, ...b }) => b);
+      // An effect the server cannot repeat with choices of its own yet (指令：攻击's look at the deck) is no way to repeat another.
+      const ways = list.filter((b) => b.cmdType === a.cmdType && wayOf(b.requirement).join() === way && (b === a || b.requirement?.supportsSeparateExecutions !== false));
+      a.repeatPlays = ways.map(({ repeatPlays: _own, ...b }) => b);
     }
   return map;
 }

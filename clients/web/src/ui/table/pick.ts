@@ -164,7 +164,7 @@ export const withCosts = (pick: Pick, optionalCosts: string[]): Pick => ({ ...pi
 
 /** Toggles one optional cost, dropping any it excludes. An echo then asks what it does. */
 export function toggleCost(pick: Pick, id: string): Pick {
-  const next = withRepeats(withCosts(pick, toggledCosts(pick, id)));
+  const next = withoutLostCuts(withRepeats(withCosts(pick, toggledCosts(pick, id))));
   if (!isRune(id)) return priced(next);
   // What is recycled beyond the need now is what the player wants on top; a rune that fills a need goes with it. That
   // goes by number until the new price tells which ones (see `withQuote`).
@@ -220,9 +220,14 @@ export function withPowerCut(pick: Pick): Pick {
   return cuts.length ? { ...pick, sel: { ...sel, optionalCosts: [...cuts, ...sel.optionalCosts] } } : pick;
 }
 
-/** A chosen target is offered again only when the play may hit one unit more than once (星落 OGN·029). */
+/**
+ * A chosen target is offered again only when the play may hit one unit more than once (星落 OGN·029). Of the two effects of
+ * 炫音返场 each may take the same unit, once.
+ */
 export function targetTaken(pick: Pick, id: string) {
-  const { action, sel } = chosenFor(pick, pick.action.steps[pick.step]);
+  const step = pick.action.steps[pick.step];
+  const { action, sel } = chosenFor(pick, step);
+  if (step?.mode) return Boolean(sel.modeTargets?.[step.mode]?.includes(id));
   return sel.targets.includes(id) && !action.requirement?.allowsRepeatedTargets;
 }
 
@@ -255,11 +260,11 @@ export function boonSteppers(action: ObjectAction): BoonCostGroup[] {
   return boonGroups(action).filter((g) => g.maximumCount > 1 && g.maximumTotalCount !== 1);
 }
 
-/** Drops costs no longer offered (a reduction for a unit the player stopped targeting). */
-export function offeredSelection(pick: Pick): Selection {
-  const offered = new Set(offeredCosts(pick).map((c) => c.id));
-  const kept = pick.sel.optionalCosts.filter((c) => !c.startsWith(TARGETED_SPELL_REDUCTION) || offered.has(c));
-  return kept.length === pick.sel.optionalCosts.length ? pick.sel : { ...pick.sel, optionalCosts: kept };
+/** The pick without the reductions its targets no longer give (the echo aimed at 艾瑞莉娅 is given up), as if the player had put them back. */
+function withoutLostCuts(pick: Pick): Pick {
+  const offered = offeredCosts(pick).map((c) => c.id);
+  const lost = pick.sel.optionalCosts.filter((c) => c.startsWith(TARGETED_SPELL_REDUCTION) && !offered.includes(c));
+  return lost.reduce((p, id) => withCosts(p, toggledCosts(p, id)), pick);
 }
 
 /**
@@ -342,11 +347,14 @@ function withPlay(pick: Pick, id: string, play: ObjectAction): Pick {
   return { ...withSteps(pick, steps), sel: { ...pick.sel, repeats: { ...pick.sel.repeats, [id]: { play: play.key, sel: { targets: [], optionalCosts: [] } } } } };
 }
 
-/** The echoes paid for that have anything to choose; the server repeats the rest as they are. */
+/**
+ * The echoes paid for that have anything to choose. The server repeats the rest as they are, and refuses choices for an
+ * effect it cannot do otherwise with yet.
+ */
 function paidRepeats({ action, sel }: Chosen): string[] {
   const plays = action.repeatPlays ?? [];
-  if (plays.length < 2 && !plays[0]?.steps.some((s) => s.role !== "cost")) return [];
-  return sel.optionalCosts.filter((c) => repeatCosts(action).includes(c));
+  const asks = action.requirement?.supportsSeparateExecutions !== false && (plays.length > 1 || plays[0]?.steps.some((s) => s.role !== "cost"));
+  return asks ? sel.optionalCosts.filter((c) => repeatCosts(action).includes(c)) : [];
 }
 
 /** The pick with steps for each echo paid for: a new one comes last and is asked about next, one given up takes its own along. */
@@ -394,13 +402,28 @@ function assemblyOptions({ action, sel }: Chosen, step: ActionStep | undefined):
 }
 
 /**
+ * What still goes with the units chosen so far where a play takes any number of them together: those of one player, with no
+ * more than a total might between them (顽皮触手). That they stand in one place is seen to by `placeFiltered`. Null for
+ * anything else.
+ */
+function groupOptions({ action, sel }: Chosen, step: ActionStep | undefined): Choice[] | null {
+  const units = action.targetUnits;
+  if (!units || step?.role !== "target") return null;
+  const { shareController, maxTotalPower } = action.requirement!.targetGroupConstraint;
+  const chosen = sel.targets.map((id) => units[id]);
+  const left = (maxTotalPower || Infinity) - sum(chosen.map((u) => u.might));
+  return step.choices.filter(({ id }) => units[id].might <= left && (!shareController || chosen.every((u) => u.player === units[id].player)));
+}
+
+/**
  * What a target step may take, from the server's list of every legal target combination (#734): the cards that
  * extend the targets chosen so far into one of them, and whether the chosen ones already form one, so the step
  * may stay empty. Targets go to the server as one ordered list, so the next one lands at `targets.length`
  * whatever earlier steps were left out. Null when the step is no plain target step or the server lists nothing:
  * an empty list means the targets constrain nothing between them (星落 may hit any unit twice); a play is
  * only offered when it has a legal target, so empty never means "none". A target tied to the cost that pays for it,
- * and that cost, go by what pairs with the other instead. An echo takes any effect left for it.
+ * and that cost, go by what pairs with the other instead, and units taken together by what they come to. An echo takes any
+ * effect left for it.
  */
 export function targetOptions(pick: Chosen, step: ActionStep | undefined): { choices: Choice[]; canSkip: boolean } | null {
   if (step?.role === "effect") {
@@ -408,8 +431,8 @@ export function targetOptions(pick: Chosen, step: ActionStep | undefined): { cho
     return { choices: step.choices.filter((c) => left.some((p) => p.key === c.id)), canSkip: false };
   }
   const { action, sel } = chosenFor(pick, step);
-  const paid = paidOptions({ action, sel }, step) ?? assemblyOptions({ action, sel }, step);
-  if (paid) return { choices: paid, canSkip: !step?.required };
+  const paired = paidOptions({ action, sel }, step) ?? assemblyOptions({ action, sel }, step) ?? groupOptions({ action, sel }, step);
+  if (paired) return { choices: paired, canSkip: !step?.required };
   const listed: string[][] | undefined = action.requirement?.legalTargetSelections;
   if (step?.role !== "target" || step.mode || !Array.isArray(listed) || !listed.length) return null;
   const chosen = sel.targets;
@@ -469,17 +492,17 @@ export function droppedChoice(pick: Pick, ids: string[]): { step: ActionStep; ch
  * none). An optional step whose every choice is in another place than the targets taken is dead too
  * (灼热焦土 after the last unit of that battlefield, AUD-037). Once a target is left out every later one is too,
  * with its move: a later target would shift into the empty place in the ordered list and mean something else. An echo
- * has a list of its own; the step that begins one asks nothing.
+ * has a list of its own, as has each effect of a spell with two (炫音返场); the step that begins an echo asks nothing.
  */
 export function skipDeadTargets(pick: Pick): Pick {
   let p = pick;
-  for (let step = p.action.steps[p.step]; step && !step.mode && ["target", "move", "repeat"].includes(step.role); step = p.action.steps[p.step]) {
-    const { role, repeat } = step;
+  for (let step = p.action.steps[p.step]; step && ["target", "move", "repeat"].includes(step.role); step = p.action.steps[p.step]) {
+    const { role, repeat, mode } = step;
     if (role === "repeat") {
       p = applyChoice(p, step, repeat!);
       continue;
     }
-    const leftOut = p.action.steps.slice(0, p.step).some((s, i) => s.role === "target" && !s.mode && s.repeat === repeat && typeof p.trail?.[i] !== "string");
+    const leftOut = p.action.steps.slice(0, p.step).some((s, i) => s.role === "target" && s.mode === mode && s.repeat === repeat && typeof p.trail?.[i] !== "string");
     const options = targetOptions(p, step);
     const live = step.role === "target" ? placeFiltered(p, step, options?.choices ?? step.choices).filter((c) => !targetTaken(p, c.id)) : null;
     const dead = live !== null && live.length === 0 && (options ? options.canSkip : !step.required);
@@ -490,23 +513,41 @@ export function skipDeadTargets(pick: Pick): Pick {
 }
 
 /**
+ * The pick as it stood when the echo of step `k` had its effect and nothing more, or had yet to get one when that is step
+ * `k`. The effects settled before stay as they are: asked for anew, an echo may have others left to take by now, with one
+ * before it given up and paid for again. Those after it ask again.
+ */
+function echoBegun(pick: Pick, k: number): Pick {
+  const { action, sel, trail = [] } = pick;
+  const { role, repeat } = action.steps[k];
+  const settled = action.steps.slice(0, k).filter((s) => s.repeat !== repeat || s.role === "repeat" || s.role === "effect");
+  const later = action.steps.slice(k).filter((s) => s.role === "repeat").map((s) => repeatStep(s.repeat!));
+  const earlier = Object.entries(sel.repeats!).filter(([id]) => id !== repeat && settled.some((s) => s.repeat === id));
+  const p: Pick = {
+    ...pick,
+    action: { ...action, steps: [...settled, ...later] },
+    sel: { ...sel, repeats: Object.fromEntries(earlier) },
+    step: settled.length,
+    trail: trail.slice(0, settled.length),
+  };
+  return role === "effect" ? withSteps(p, [action.steps[k]]) : withPlay(p, repeat!, playOf(action, sel.repeats![repeat!].play));
+}
+
+/**
  * The pick as it stood before step `k` was answered: that answer and every later one are taken back. The
  * selection is rebuilt from the start, so costs and quotes that depended on the old targets go too, and what was
- * answered ahead of its turn waits for it again. An echo's own answers leave what is paid as it is, so the later
- * echoes ask again.
+ * answered ahead of its turn waits for it again. An echo's own answers leave what is paid as it is, but for what a unit
+ * no longer aimed at took off.
  */
 export function rewind(pick: Pick, k: number): Pick {
   const { action, trail = [] } = pick;
   const { role, repeat } = action.steps[k];
   if (role === "repeat") return toggleCost(pick, repeat!);
   const own = action.steps.filter((s) => !s.repeat);
-  const echoes = action.steps.filter((s) => s.role === "repeat").map((s) => repeatStep(s.repeat!));
   const fresh = { ...action, steps: [...own.slice(0, k), ...inTurn(own.slice(k))] };
-  let p: Pick = repeat
-    ? { ...pick, action: { ...action, steps: [...own, ...echoes] }, sel: { ...pick.sel, repeats: undefined }, step: own.length, trail: trail.slice(0, own.length) }
-    : { action: fresh, sel: initialSelection(fresh), step: 0, group: pick.group, trail: [] };
+  let p: Pick = repeat ? echoBegun(pick, k) : { action: fresh, sel: initialSelection(fresh), step: 0, group: pick.group, trail: [] };
   for (const id of trail.slice(p.step, k)) p = typeof id === "string" ? applyChoice(p, p.action.steps[p.step], id) : skipped(p, id === false);
-  return p;
+  return withoutLostCuts(p);
 }
 
 /** The player declares the play only to turn its cost down (REFUSE_PLAY_PAYMENT): nothing is paid. */
