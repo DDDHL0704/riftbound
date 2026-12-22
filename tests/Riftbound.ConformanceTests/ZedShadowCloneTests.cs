@@ -175,6 +175,22 @@ public sealed class ZedShadowCloneTests
         await Reject(driver.State, scenario == "opponent" ? "P2" : "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, selected));
     }
 
+    [Theory]
+    [InlineData("P1", true)] [InlineData("P2", false)]
+    public async Task BanishingAnOwnedGraveyardUnitIsSeenByItsControllersZedLegend(string legendPlayer, bool triggers)
+    {
+        var driver = new VenBasicFlowSpellTests.Driver(ZedLegendBanishTests.Legend(AttackPosition(), player: legendPlayer));
+        await Attack(driver); await Select(driver, "GRAVE-UNIT"); await driver.Top();
+        Assert.Contains("GRAVE-UNIT", driver.State.PlayerZones["P1"].Banished);
+        if (triggers)
+        {
+            Assert.Equal("CONTROLLER_OWNED_BANISH_EMPOWER_SOURCE", Assert.Single(driver.State.StackItems).EffectKind);
+            await driver.Top();
+        }
+        Assert.Empty(driver.State.StackItems);
+        Assert.Equal(triggers, driver.State.CardObjects["LEGEND"].IsEmpowered); await driver.Replay();
+    }
+
     [Fact]
     public async Task WithoutAGraveyardUnitTheOptionalTriggerCannotBeConfirmed()
     {

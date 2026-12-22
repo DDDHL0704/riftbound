@@ -1333,13 +1333,6 @@ internal static partial class ActionPromptBuilder
     private static int SpellshieldTaxPowerForTarget(MatchState state, string playerId, string targetObjectId)
         => CoreRuleEngine.SpellshieldPowerCostForTarget(state, playerId, targetObjectId);
 
-    private static string? BattlefieldGrantUnitExperienceObjectId(MatchState state, string playerId, string sourceObjectId)
-    {
-        var battlefield = BattlefieldLocalRules.AtUnit(state, sourceObjectId);
-        return BattlefieldLocalRules.HasAbility(battlefield, BattlefieldStaticAbilitySpecRules.IsBattlefieldGrantUnitExperienceAbility)
-            ? battlefield!.ObjectId : null;
-    }
-
     private static IReadOnlyList<AssembleEquipmentPromptRequirement> AssembleEquipmentSourceRequirements(
         MatchState state,
         string playerId)

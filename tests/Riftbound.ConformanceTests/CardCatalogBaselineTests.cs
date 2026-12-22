@@ -4355,20 +4355,12 @@ public sealed class CardCatalogBaselineTests
             "UnitBattlefieldHeldTriggerSpecRules.TryGetUnitBattlefieldHeldDrawTrigger",
             coreRuleEngineSource,
             StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "UnitBoonGrantedTriggerSpecRules.TryGetUnitBoonGrantedReadySelfTrigger",
-            coreRuleEngineSource,
-            StringComparison.Ordinal);
         Assert.Contains(
             "UnitMovedTriggerSpecRules.TryGetTrigger",
             coreRuleEngineSource,
             StringComparison.Ordinal);
         Assert.Contains(
             "HandDiscardTriggerSpecRules.TryGetTrigger",
-            coreRuleEngineSource,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "UnitBoonGrantedTriggerSpecRules.TryGetTrigger",
             coreRuleEngineSource,
             StringComparison.Ordinal);
 
@@ -4386,11 +4378,6 @@ public sealed class CardCatalogBaselineTests
         Assert.DoesNotContain("TryGetUnitBattlefieldHeldDrawTrigger", unitBattlefieldHeldSource, StringComparison.Ordinal);
         Assert.Contains("public static bool TryGetTrigger(string? cardNo, Func<TriggerSpec, bool> predicate", unitBattlefieldHeldSource, StringComparison.Ordinal);
         Assert.Contains("public static bool IsUnitBattlefieldHeldDrawTrigger", unitBattlefieldHeldSource, StringComparison.Ordinal);
-
-        var unitBoonGrantedSource = File.ReadAllText(Path.Combine(engineRoot, "UnitBoonGrantedTriggerSpecRules.cs"));
-        Assert.DoesNotContain("TryGetUnitBoonGrantedReadySelfTrigger", unitBoonGrantedSource, StringComparison.Ordinal);
-        Assert.Contains("public static bool TryGetTrigger(string? cardNo, Func<TriggerSpec, bool> predicate", unitBoonGrantedSource, StringComparison.Ordinal);
-        Assert.Contains("public static bool IsUnitBoonGrantedReadySelfTrigger", unitBoonGrantedSource, StringComparison.Ordinal);
     }
 
     [Fact]

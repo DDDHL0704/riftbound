@@ -46,6 +46,9 @@ public sealed partial class CoreRuleEngine
         : HighCostPlaysSourceFromGraveyard(cardNo) ? HighCostGraveyardPlayEffect : HighCostPlayEffect;
     private static bool HighCostObservesCard(string cardNo, int types) => HighCostReadiesSource(cardNo)
         || HighCostSetsSourceBasePower(cardNo) || HighCostPlaysSourceFromGraveyard(cardNo) || (types & 3) != 0;
+    // Only “打出…主动技能” observes skills; the other texts here say “打出一张卡牌”.
+    private static bool HighCostObservesSkills(string cardNo)
+        => HighCostPlaySpec(cardNo)?.Kind == TriggerKinds.ControllerHighCostUnitEquipmentOrAbilityReadyRunes;
     private static HighCostPlayObserverCandidate[] CaptureHighCostPlayObservers(
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards, string player)
     {
@@ -82,7 +85,7 @@ public sealed partial class CoreRuleEngine
         if (!item.StackItemId.StartsWith("STACK-", StringComparison.Ordinal) || !StackObjectRules.IsAbility(item)
             || item.SourceConfirmed || string.IsNullOrWhiteSpace(item.CardNo)) return [];
         var observers = CaptureHighCostPlayObservers(zones, cards, item.ControllerId)
-            .Where(observer => !HighCostReadiesSource(observer.CardNo)).ToArray();
+            .Where(observer => HighCostObservesSkills(observer.CardNo)).ToArray();
         if (observers.Length == 0) return [];
         var split = item.StackItemId.IndexOf('-', 6);
         if (split < 0 || !long.TryParse(item.StackItemId.AsSpan(6, split - 6), out var activationTick)) return [];
@@ -181,7 +184,7 @@ public sealed partial class CoreRuleEngine
         { mana = legend.ManaCost; effect = legend.EffectKind; }
         else return [];
         var observers = CaptureHighCostPlayObservers(after.PlayerZones, after.CardObjects, player)
-            .Where(observer => !HighCostReadiesSource(observer.CardNo) && mana >= HighCostPlaySpec(observer.CardNo)!.MinimumCardMana).ToArray();
+            .Where(observer => HighCostObservesSkills(observer.CardNo) && mana >= HighCostPlaySpec(observer.CardNo)!.MinimumCardMana).ToArray();
         if (observers.Length == 0) return [];
         var witness = new HighCostSkillWitness(new(sourceId, source.ObjectGeneration), cardNo, abilityId, effect,
             mana, after.Tick, after.Tick, source.CopyFaceTransitions?.Count ?? 0, source.TokenFactoryCardNo);
@@ -231,7 +234,7 @@ public sealed partial class CoreRuleEngine
         if (context.CardPlay is { } card && (!HighCostObservesCard(context.CardNo, card.Types) || card.PlayerId != controller
             || card.Tick != context.CapturedTick || PrintedManaCost(card.CardNo) is not int printed || printed < minimum
             || !state.CardPlays.Resolved.Contains(card))) return false;
-        if (context.SkillPlay is { } skill && (HighCostReadiesSource(context.CardNo) || skill.Tick != context.CapturedTick || skill.BaseMana < minimum
+        if (context.SkillPlay is { } skill && (!HighCostObservesSkills(context.CardNo) || skill.Tick != context.CapturedTick || skill.BaseMana < minimum
             || skill.Empower is not null && (skill.Tick <= skill.ActivationTick
                 || state.StackItems.Any(item => item.EmpowerActivation == skill.Empower))
             || !ValidHighCostSkillWitness(state, controller, skill))) return false;

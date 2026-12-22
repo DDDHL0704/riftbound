@@ -137,7 +137,7 @@ public sealed partial class CoreRuleEngine
             return NoopStackResolutionResult(state) with {
                 PlayerExperience = GainExperience(NormalizeExperienceForSeats(state), context.ControllerId,
                     context.ExperienceCount, item, events, visibleSource, context.CardNo),
-                Events = events, UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(state.UntilEndOfTurnEffects, events) };
+                Events = events };
         if (context.GoldCount > 0)
         {
             UnitBattleWinTriggerSpecRules.TryGet(context.CardNo, context.TriggerIndex, out var spec);

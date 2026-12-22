@@ -200,7 +200,7 @@ public sealed partial class CoreRuleEngine
             ObjectLocations = objectLocations,
             PlayerZones = playerZones, CardObjects = cardObjects, PlayerScores = playerScores,
             RunePools = runePools, RngCursor = rngCursor,
-            UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(untilEndOfTurnEffects, events),
+            UntilEndOfTurnEffects = untilEndOfTurnEffects,
             PendingPayment = pendingPayment, PendingHandChoice = pendingHandChoice,
             WinnerPlayerId = winnerPlayerId,
             Status = winnerPlayerId is null ? state.Status : MatchStatuses.Finished
