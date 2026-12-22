@@ -44,12 +44,13 @@ public sealed class NaturalUnitConquestTriggerTests
             "Riftbound.Engine",
             "UnitConquestTriggerSpecRules.cs");
         var coreRuleEngineSource = File.ReadAllText(coreRuleEnginePath);
+        var routingSource = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Riftbound.Engine", "CoreRuleEngine.ConquestUnitEvents.cs"));
         var unitConquestRulesSource = File.ReadAllText(unitConquestRulesPath);
 
         Assert.DoesNotContain("UnitConquestTriggerSpecRules.TryGetUnitConquest", coreRuleEngineSource, StringComparison.Ordinal);
         Assert.DoesNotContain("public static bool TryGetUnitConquest", unitConquestRulesSource, StringComparison.Ordinal);
-        Assert.Contains("UnitConquestTriggerSpecRules.TriggersForCard", coreRuleEngineSource, StringComparison.Ordinal);
-        Assert.Contains("UnitConquestTriggerSpecRules.IsSupportedUnitConquestTrigger", coreRuleEngineSource, StringComparison.Ordinal);
+        Assert.Contains("UnitConquestTriggerSpecRules.TriggersForCard", routingSource, StringComparison.Ordinal);
+        Assert.Contains("UnitConquestTriggerSpecRules.IsSupportedUnitConquestTrigger", routingSource, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -625,23 +626,16 @@ public sealed class NaturalUnitConquestTriggerTests
             && string.Equals(gameEvent.Payload["sourceObjectId"] as string, TryndamereObjectId, StringComparison.Ordinal));
         Assert.Equal(7, Assert.IsType<int>(conqueredEvent.Payload["assignedOverkillDamageToEnemyUnits"]));
 
-        var conquestTrigger = Assert.Single(result.Events, gameEvent =>
-            string.Equals(gameEvent.Kind, "UNIT_CONQUEST_EFFECT_ACTIVATED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["sourceObjectId"] as string, TryndamereObjectId, StringComparison.Ordinal));
-        Assert.Equal(TriggerKinds.UnitConquestAttackOverkillGainScore, conquestTrigger.Payload["effectId"]);
-        Assert.Equal("BATTLEFIELD_CONQUERED", conquestTrigger.Payload["reason"]);
-        Assert.Equal(BattlefieldId, conquestTrigger.Payload["battlefieldObjectId"]);
-        Assert.Equal(7, conquestTrigger.Payload["assignedOverkillDamageToEnemyUnits"]);
-        Assert.Equal(5, conquestTrigger.Payload["requiredOverkillDamage"]);
+        // The conquest scores its own point; the printed one is a skill that waits on the chain.
+        Assert.Equal(7, result.State.PlayerScores["P1"]);
+        Assert.Equal(MatchStatuses.InProgress, result.State.Status);
+        var skill = Assert.Single(result.State.StackItems);
+        Assert.Equal(TryndamereObjectId, skill.SourceObjectId);
+        Assert.Equal(7, skill.UnitEvent!.AssignedOverkill);
 
-        var scoreEvents = result.Events
-            .Where(gameEvent =>
-                string.Equals(gameEvent.Kind, "SCORE_GAINED", StringComparison.Ordinal)
-                && string.Equals(gameEvent.Payload["playerId"] as string, "P1", StringComparison.Ordinal))
-            .ToArray();
-        Assert.Equal(2, scoreEvents.Length);
-        var tryndamereScore = Assert.Single(scoreEvents, gameEvent =>
-            string.Equals(gameEvent.Payload["reason"] as string, TriggerKinds.UnitConquestAttackOverkillGainScore, StringComparison.Ordinal));
+        result = await OfficialGraveyardRecastTests.Top(result.State);
+        var tryndamereScore = Assert.Single(result.Events, gameEvent =>
+            string.Equals(gameEvent.Kind, "SCORE_GAINED", StringComparison.Ordinal));
         Assert.Equal(1, tryndamereScore.Payload["amount"]);
         Assert.Equal(8, tryndamereScore.Payload["score"]);
         Assert.Equal(TryndamereObjectId, tryndamereScore.Payload["sourceObjectId"]);

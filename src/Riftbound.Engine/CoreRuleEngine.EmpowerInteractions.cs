@@ -111,8 +111,6 @@ public sealed partial class CoreRuleEngine
     private static string[] EmpowerInteractionTargets(MatchState state, StackItemState item)
     {
         var c = item.EmpowerInteraction!; var spec = EmpowerInteractionDefinition(c.CardNo)!;
-        // CN 359.3.f.2, 811.1.d.3.a: "here" is read from the source while the skill resolves, so a source that has left names no place.
-        var here = CombatMightSourceLocation(state, item.SourceObjectId, c.Source.Generation);
         return state.CardObjects.Values.Where(card => !card.IsFaceDown && (spec.Effect switch {
             "DISENCHANT_OR_DESTROY_EQUIPMENT" => card.Tags.Contains(CardObjectTags.EquipmentCard)
                 && IsObjectOnField(state.PlayerZones, card.ObjectId) && card.ControllerId != item.ControllerId,
@@ -120,8 +118,7 @@ public sealed partial class CoreRuleEngine
                     || state.PlayerZones.Values.Any(z => z.LegendZone.Contains(card.ObjectId)))
                 && (IsObjectOnField(state.PlayerZones, card.ObjectId) || state.PlayerZones.Values.Any(z => z.LegendZone.Contains(card.ObjectId))),
             "TEMPORARY_EMPOWER_HERE" => IsObjectOnField(state.PlayerZones, card.ObjectId)
-                && state.ObjectLocations.TryGetValue(card.ObjectId, out var loc) && loc.Zone == here?.Zone
-                && (loc.Zone == "BASE" ? loc.PlayerId == here.PlayerId : loc.BattlefieldObjectId == here.BattlefieldObjectId),
+                && IsWhereSourceIs(state, item.SourceObjectId, c.Source.Generation, card.ObjectId),
             "PLAY_GRAVEYARD_UNIT" => state.PlayerZones[item.ControllerId].Graveyard.Contains(card.ObjectId)
                 && IsEmpowerInteractionPlayableUnit(card, spec),
             "MILL_THEN_PLAY_OPPONENT_UNIT" when c.ReflexiveTick is not null => state.PlayerZones[c.Opponent!].Graveyard.Contains(card.ObjectId)

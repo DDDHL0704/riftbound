@@ -43,6 +43,11 @@ public sealed partial class CoreRuleEngine
             && state.CardObjects.TryGetValue(plan.ReturnedAdditionalCostTargetObjectIds[0], out var equipment)
                 ? equipment.ManaCost : null;
 
+    private static UnitCosts? DestroyedUnitCosts(MatchState state, PlayCardPlan plan)
+        => plan.Behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit
+            && plan.DestroyedAdditionalCostTargetObjectIds.SingleOrDefault() is { } destroyed
+                ? TargetCosts(state, destroyed, plan.Behavior) : null;
+
     private static void ResolveReturnedEquipmentSourceInstruction(MatchState state, CardBehaviorDefinition behavior,
         StackItemState item, Dictionary<string, PlayerZones> zones, Dictionary<string, CardObjectState> cards, List<GameEvent> events)
     {
