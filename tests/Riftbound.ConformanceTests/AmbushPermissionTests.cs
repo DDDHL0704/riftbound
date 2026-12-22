@@ -220,7 +220,7 @@ public sealed class AmbushPermissionTests
     }
 
     [Fact]
-    public async Task PayingTheLastFriendlyBattlefieldUnitCannotRetainAmbushReactionPermission()
+    public async Task WolfMayAmbushAtTheLastSacrificedUnitsBattlefield()
     {
         var state = MightyExperienceFrameTests.HandUnit(Position("UNL-166/219", friendly: false), "DOG", "UNL-075/219");
         state = LocalDestructionRecallTests.At(state with { PlayerZones = new Dictionary<string, PlayerZones>(state.PlayerZones) {
@@ -228,8 +228,10 @@ public sealed class AmbushPermissionTests
         var battle = await Act(state, "P1", new MoveUnitCommand("DOG", "BASE", "BATTLEFIELD:F", []));
         var command = new PlayCardCommand("AMBUSH", "UNL-166/219", [], OptionalCosts: ["DESTROY_FRIENDLY_TRAIT_UNIT:DOG"], Destination: "BATTLEFIELD:F");
         var quote = new CoreRuleEngine().PreviewPlayCard(battle.State, "P1", new("quote", "prompt", battle.State.Tick, command));
-        Assert.False(quote.CanPay);
-        var result = await new CoreRuleEngine().ResolveAsync(battle.State, new("last-unit", "P1", CommandTypes.PlayCard), command, default);
-        Assert.False(result.Accepted); Assert.Equal(MatchStateHasher.Hash(battle.State), MatchStateHasher.Hash(result.State)); Assert.Empty(result.Events);
+        Assert.True(quote.CanPay, quote.Message);
+        var result = await Act(battle.State, "P1", command);
+        Assert.Contains("DOG", result.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal("F", result.State.ObjectLocations["AMBUSH"].BattlefieldObjectId);
+        Restore(result.State);
     }
 }

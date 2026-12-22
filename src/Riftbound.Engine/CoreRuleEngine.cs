@@ -3563,7 +3563,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["playedAfterAnotherCardThisTurn"] = stackItem.PlayedAfterAnotherCardThisTurn
                 }));
 
-        if (behavior.PlaysSourceToBaseAsUnit && AmbushLocationAllowed(state, intent.PlayerId, behavior, destination)) {
+        // The sacrifice's own battlefield was allowed before it was destroyed, so its departure cannot revoke that.
+        if (behavior.PlaysSourceToBaseAsUnit && AmbushLocationAllowed(state, intent.PlayerId, behavior, destination)
+            && !AdditionalCostPlayLocationAllowed(state, behavior, destination, plan.DestroyedAdditionalCostTargetObjectIds)) {
             var afterCosts = state with { PlayerZones = playerZones, CardObjects = cardObjects,
                 ObjectLocations = ReconcileObjectLocations(objectLocations, playerZones), PlayerExperience = playerExperience };
             if (IsAmbushPlayMode(command.Mode) && !AmbushLocationAllowed(afterCosts, intent.PlayerId, behavior, destination)
@@ -10223,7 +10225,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 .Contains(tag, StringComparer.Ordinal);
     }
 
-    private static string EffectiveFieldControllerId(
+    internal static string EffectiveFieldControllerId(
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         string objectId,
         CardObjectState cardObject)
@@ -16214,6 +16216,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return false;
         }
 
+        if (RequiresUnitPlayMode(state, intent.PlayerId, behavior))
+        {
+            rejection = Reject(state, "请选择打出技能的模式。", ErrorCodes.InvalidTarget);
+            return false;
+        }
+
         var incompleteModes = previewWithoutTargets && behavior.SpellModes is not null && command.ModeChoices is null;
         IReadOnlyList<DeclaredSpellMode>? initialModes = null;
         if (CardBehaviorRegistry.TryGetByCardNo(command.CardNo, out var modeRoot) && modeRoot.SpellModes is not null
@@ -16407,10 +16415,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var targetScope = PlayCardTargetScopeForBehavior(behavior);
         var legalTargets = HasLegalDeclaredTargets(state, intent.PlayerId, command.SourceObjectId, behavior, targetObjectIds, targetScope);
         var rengarUnitPlayedTargetObjectId = string.Empty;
-        // Prefer a legal card selection. A trailing legend target can fit the printed count
-        // without being a legal discard, including the unit being played.
-        if (behavior.PlaysSourceToBaseAsUnit && targetObjectIds.Count > 0
-            && (!legalTargets || behavior.DiscardsTargetFromHand && targetObjectIds[^1] == command.SourceObjectId)
+        // A trailing legend target is separate from the unit's play skill.
+        if (behavior.PlaysSourceToBaseAsUnit && targetObjectIds.Count > 0 && !legalTargets
             && ControllerHasRengarLegend(state, intent.PlayerId))
         {
             var cardTargets = targetObjectIds.Take(targetObjectIds.Count - 1).ToArray();
@@ -16454,16 +16460,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             rejection = Reject(
                 state,
                 "雷恩加尔传奇触发目标必须是场上的单位或本次打出的单位。",
-                ErrorCodes.InvalidTarget);
-            return false;
-        }
-
-        if (behavior.DiscardsTargetFromHand
-            && targetObjectIds.Contains(command.SourceObjectId, StringComparer.Ordinal))
-        {
-            rejection = Reject(
-                state,
-                $"{behavior.DisplayName}需要选择另一张手牌弃置。",
                 ErrorCodes.InvalidTarget);
             return false;
         }
@@ -16633,6 +16629,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (effectRepeatCount > 1 && !EchoCostRules.SupportsRepeatResolution(behavior))
         {
             rejection = Reject(state, "该效果的逐次回响结算尚未完成，未支付任何费用。", ErrorCodes.UnsupportedCardBehavior);
+            return false;
+        }
+
+        if (behavior.PlayAbilityRequiresPermanentDestructionCost && targetObjectIds.Count > 0
+            && destroyedAdditionalCostTargetObjectIds.Count == 0)
+        {
+            rejection = Reject(state, "未支付摧毁费用，不能为打出技能指定目标。", ErrorCodes.InvalidTarget);
             return false;
         }
 
@@ -19425,7 +19428,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 : StackObjectRules.CanChoose(state, objectId, allowAbilities),
             CardTargetScopes.FriendlyBattlefieldUnit => IsPlayerControlledBattlefieldObject(state, playerId, objectId)
                 && IsVisibleFieldUnitObject(state.CardObjects, objectId),
-            CardTargetScopes.FriendlyHandCard => IsFriendlyHandCard(state, playerId, objectId),
             CardTargetScopes.FriendlyMainDeckCard => IsFriendlyMainDeckCard(state, playerId, objectId),
             CardTargetScopes.FriendlyGraveyardCard => IsFriendlyGraveyardCard(state, playerId, objectId),
             CardTargetScopes.AnyGraveyardCard => state.CardObjects.TryGetValue(objectId, out var graveyardCard)
@@ -20397,7 +20399,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string? sourceObjectId = null)
     {
         var targetCountConditionApplies = TargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
+        var minTargetCount = MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies);
         var maxTargetCount = MaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
         return targetObjectIds.Count >= minTargetCount
             && targetObjectIds.Count <= maxTargetCount
@@ -20410,9 +20412,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         StackItemState stackItem)
     {
         var targetCountConditionApplies = TargetCountConditionApplies(behavior, stackItem);
-        // The declaration already checked the hand. Responses cannot change how many were required.
-        var minTargetCount = behavior.DiscardsTargetFromHand
-            ? 0 : MinTargetCount(behavior, targetCountConditionApplies);
+        var minTargetCount = MinTargetCount(behavior, targetCountConditionApplies);
         var maxTargetCount = MaxResolvedTargetCount(behavior, stackItem, targetCountConditionApplies);
         return stackItem.TargetObjectIds.Count >= minTargetCount
             && stackItem.TargetObjectIds.Count <= maxTargetCount
@@ -21776,12 +21776,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     internal static int MinPlayTargetCount(MatchState state, string playerId, CardBehaviorDefinition behavior,
-        bool targetCountConditionApplies, string? sourceObjectId)
-    {
-        if (!targetCountConditionApplies) return 0;
-        if (behavior.DiscardsTargetFromHand) return DiscardEffectMinimum(state, playerId, sourceObjectId, behavior);
-        return MinTargetCount(behavior) + ActiveLevelAdditionalTargetCount(state, playerId, behavior);
-    }
+        bool targetCountConditionApplies)
+        => targetCountConditionApplies ? MinTargetCount(behavior) + ActiveLevelAdditionalTargetCount(state, playerId, behavior) : 0;
 
     private static int MinTargetCount(
         CardBehaviorDefinition behavior,
@@ -21833,7 +21829,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static string DescribeTargetCount(MatchState state, string playerId, CardBehaviorDefinition behavior, string? sourceObjectId = null)
     {
         var targetCountConditionApplies = TargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
+        var minTargetCount = MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies);
         var maxTargetCount = MaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
         return minTargetCount == maxTargetCount
             ? maxTargetCount.ToString()
@@ -21903,7 +21899,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardTargetScopes.FriendlyBattlefieldUnitThenStackSpell => "个目标（先选战场上的友方单位，再选结算链中的法术）",
         CardTargetScopes.FriendlyUnitThenStackSpell => "个目标（先选友方单位，再选结算链中的法术）",
         CardTargetScopes.FriendlyBattlefieldUnit => "个战场上的友方单位作为目标",
-        CardTargetScopes.FriendlyHandCard => "张己方手牌作为目标",
         CardTargetScopes.FriendlyMainDeckCard => "张己方主牌堆中的牌作为目标",
         CardTargetScopes.FriendlyGraveyardCard => "张己方废牌堆中的牌作为目标",
         CardTargetScopes.AnyGraveyardCard => "张废牌堆中的牌作为目标",
@@ -22519,8 +22514,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
         }
 
-        if (behavior.LevelDrawOnPlayCount > 0
-            && ControllerMeetsLevelExperienceThreshold(behavior, stackItem.ControllerId, playerExperience))
+        // CN 727.1.c.1.b: the level was met when the ability triggered; losing it in response changes nothing.
+        if (behavior.LevelDrawOnPlayCount > 0 && stackItem.SourceConfirmed)
         {
             var drawApplication = ApplyDrawToPlayer(
                 state,
@@ -22603,14 +22598,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         if (behavior.AppliesPowerModifierToSourceUnit
             && behavior.PowerModifierAmount != 0
-            && cardObjects.TryGetValue(stackItem.SourceObjectId, out var sourceUnitState))
+            && CurrentPlaySource(state, stackItem, playerZones, cardObjects) is { } sourceUnitState)
         {
             if (IsQueuedOnPlaySourcePowerTrigger(behavior))
-            {
-                var trigger = BuildOnPlayTriggerQueueItem(stackItem, behavior);
-                if (!stackItem.SourceConfirmed) events.Add(BuildTriggerQueuedEvent(trigger));
-                events.Add(BuildTriggerResolvedEvent(trigger));
-            }
+                events.Add(BuildTriggerResolvedEvent(BuildOnPlayTriggerQueueItem(stackItem, behavior)));
 
             var modifiedSourceUnitState = ApplyPowerModifier(
                 state with { PlayerZones = playerZones, CardObjects = cardObjects },
@@ -22624,8 +22615,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             events.Add(powerEvent);
         }
 
-        if (ShouldGrantBoonToSourceUnit(playerZones, cardObjects, behavior, stackItem)
-            && cardObjects.TryGetValue(stackItem.SourceObjectId, out var sourceUnitStateForBoon))
+        // CN 383.2.a.1: the condition was checked when the ability triggered. If the source has left (124), only its
+        // boon is lost.
+        if (behavior.GrantsBoonToSourceUnit && stackItem.SourceConfirmed)
         {
             if (behavior.SourceBoonDrawCount > 0
                 && !string.IsNullOrWhiteSpace(behavior.SourceBoonDrawEffectKind))
@@ -22644,14 +22636,17 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     }));
             }
 
-            var nextSourceUnitState = ApplyBoon(
-                sourceUnitStateForBoon,
-                behavior,
-                stackItem,
-                stackItem.SourceObjectId,
-                out var boonEvents, playerZones, cardObjects);
-            cardObjects[stackItem.SourceObjectId] = nextSourceUnitState;
-            events.AddRange(boonEvents);
+            if (CurrentPlaySource(state, stackItem, playerZones, cardObjects) is { } sourceUnitStateForBoon)
+            {
+                var nextSourceUnitState = ApplyBoon(
+                    sourceUnitStateForBoon,
+                    behavior,
+                    stackItem,
+                    stackItem.SourceObjectId,
+                    out var boonEvents, playerZones, cardObjects);
+                cardObjects[stackItem.SourceObjectId] = nextSourceUnitState;
+                events.AddRange(boonEvents);
+            }
 
             if (behavior.SourceBoonDrawCount > 0)
             {
@@ -22705,18 +22700,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             resolvedObjectLocations = attachmentLocations;
         }
 
-        if (behavior.DiscardsTargetFromHand || behavior.DamageAmountFromDiscardedCardManaCost)
+        if (behavior.DiscardsHandCard)
         {
             // CN 355.10.a / 355.18: the private hand is consulted at resolution, once per execution.
-            var selection = behavior.DamageAmountFromDiscardedCardManaCost
-                ? ChoosePrivateHandDiscards(state, stackItem.ControllerId, 1, "选择弃置的手牌。")
-                : stackItem.TargetObjectIds;
-            var discardedTargetObjectIds = ResolveHandDiscards(state, playerZones, cardObjects, runePools,
-                stackItem.ControllerId, selection, events).Discarded;
-            // CN 359.3.e.14.b / 423.4: a replacement play or an empty hand supplies no discarded card, so there is
-            // no damage instruction left for bonuses. A discarded zero-cost card still supplies zero.
+            var discardedTargetObjectIds = ResolveHandDiscards(state, playerZones, cardObjects, runePools, stackItem.ControllerId,
+                ChoosePrivateHandDiscards(state, stackItem.ControllerId, 1,
+                    behavior.DrawCount > 0 ? "选择弃置的手牌，然后抽牌。" : "选择弃置的手牌。"), events).Discarded;
+            // CN 359.3.e.14.b / 423.4: a replacement (played or banished instead) or an empty hand supplies no discarded
+            // card, so there is no damage instruction left for bonuses. A discarded zero-cost card still supplies zero.
             if (behavior.DamageAmountFromDiscardedCardManaCost)
-                behavior = discardedTargetObjectIds is [var discarded]
+                behavior = discardedTargetObjectIds is [var discarded] && playerZones[stackItem.ControllerId].Graveyard.Contains(discarded)
                     ? behavior with { DamageAmount = cardObjects[discarded].ManaCost }
                     : behavior with { DamageAmountFromDiscardedCardManaCost = false };
             foreach (var targetObjectId in discardedTargetObjectIds)
@@ -23369,7 +23362,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && stackItem.TargetObjectIds.Count >= 1)
         {
             var targetObjectId = stackItem.TargetObjectIds[0];
-            if (IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, stackItem.SourceObjectId)
+            if (CurrentPlaySource(state, stackItem, playerZones, cardObjects) is not null
                 && IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, targetObjectId))
             {
                 var powerState = DamageFrame() with { CardObjects = cardObjects };
@@ -23639,10 +23632,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             var movementLocations = (resolvedObjectLocations ?? state.ObjectLocations)
                 .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
-            MoveFieldUnitsToEachOthersLocations(state, playerZones, cardObjects, movementLocations, runePools,
-                stackItem, behavior, behavior.SwapsSourceWithFirstTargetLocation
-                    ? stackItem.SourceObjectId : stackItem.TargetObjectIds[0],
-                behavior.SwapsSourceWithFirstTargetLocation ? stackItem.TargetObjectIds[0] : stackItem.TargetObjectIds[1], events);
+            if (!behavior.SwapsSourceWithFirstTargetLocation || CurrentPlaySource(state, stackItem, playerZones, cardObjects) is not null)
+                MoveFieldUnitsToEachOthersLocations(state, playerZones, cardObjects, movementLocations, runePools,
+                    stackItem, behavior, behavior.SwapsSourceWithFirstTargetLocation
+                        ? stackItem.SourceObjectId : stackItem.TargetObjectIds[0],
+                    behavior.SwapsSourceWithFirstTargetLocation ? stackItem.TargetObjectIds[0] : stackItem.TargetObjectIds[1], events);
             resolvedObjectLocations = ReconcileObjectLocations(movementLocations, playerZones);
         }
         else if (behavior.RequiredTargetCount > 0 || behavior.AnyNumberOfTargets
@@ -26279,7 +26273,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && SourceObjectControlledByPlayerOrLegacyOwned(objectState, playerId);
     }
 
-    private static bool IsEnemyFieldUnit(
+    internal static bool IsEnemyFieldUnit(
         IReadOnlyDictionary<string, PlayerZones> playerZones,
         IReadOnlyDictionary<string, CardObjectState> cardObjects,
         string playerId,

@@ -65,7 +65,8 @@ public sealed class Ven010GraveyardNameConsumerTests
     public async Task ARealReactionDiscardAddsAMatchingCardBeforeTheCountIsEvaluated()
     {
         var initial = Add(Add(Position(0), "MOON", "UNL-125/219", "P1"), "SECOND-COPY", No, "P1"); var driver = new Driver(initial); await driver.Act("P1", Cast());
-        await driver.Act("P1", new PlayCardCommand("MOON", "UNL-125/219", ["SECOND-COPY"])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand("MOON", "UNL-125/219", [])); await driver.Top();
+        await driver.Act("P1", SpellResolutionRegressionTests.DiscardChoice(driver.State, "SECOND-COPY"));
         Assert.Contains("SECOND-COPY", driver.State.PlayerZones["P1"].Graveyard); Assert.Equal(2, Assert.Single(driver.State.StackItems).DamageAmount);
         JsonRestore(initial, driver); await driver.Top(); Assert.Equal(3, Damage(driver)); await Export("real-discard-increases-current-count", initial, driver);
     }

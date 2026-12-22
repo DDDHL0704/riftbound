@@ -2302,7 +2302,9 @@ public sealed partial record ResolutionResult(
         var view = new Dictionary<string, object?>
         {
             ["paymentId"] = payment.PaymentId,
-            ["choiceKind"] = state.PendingRuleChoice?.Request.Kind,
+            // A question with a private reason can name the hidden card it is about by its kind alone.
+            ["choiceKind"] = privateChoice && state.PendingRuleChoice!.Request.PrivateReason is not null
+                ? null : state.PendingRuleChoice?.Request.Kind,
             ["paymentWindow"] = payment.PaymentWindow,
             ["playerId"] = payment.PlayerId,
             ["cost"] = BuildPaymentCostView(payment),
@@ -2848,12 +2850,11 @@ internal static partial class ActionPromptBuilder
             var triggerConfirmation = cardChoice.ChoiceWindow == "TRIGGER_CONFIRMATION";
             var targetBehavior = triggerConfirmation
                 && CardBehaviorRegistry.TryGetByEffectKind(cardChoice.EffectKind, out var declaration) ? declaration : null;
-            if (targetBehavior?.TargetScope == CardTargetScopes.BattlefieldThenEnemyUnit)
+            if (triggerConfirmation && CoreRuleEngine.PermanentPlayTargetSteps(state, cardChoice) is { } targetSteps)
             {
-                var choicesByBattlefield = cards?.ToLookup(choice => BattlefieldLocalRules.Battlefield(state, choice.Id) is not null);
-                AddSelectionStep(steps, "target", "选择一处战场", required: true, choicesByBattlefield?[true].ToArray());
-                if (cardChoice.MaxCount > 1)
-                    AddSelectionStep(steps, "target", "选择该处的敌方单位", cardChoice.RequiredCount > 1, choicesByBattlefield?[false].ToArray());
+                foreach (var (label, legal) in targetSteps)
+                    AddSelectionStep(steps, "target", label, steps.Count < cardChoice.RequiredCount,
+                        cards?.Where(card => legal.Contains(card.Id)).ToArray());
             }
             else for (var index = 0; index < cardChoice.MaxCount; index++)
             {
@@ -2866,7 +2867,7 @@ internal static partial class ActionPromptBuilder
         {
             var steps = new List<ActionPromptSelectionStepDto>();
             var returnUnit = payment.LegalPaymentChoiceIds.Any(id => id.StartsWith(CoreRuleEngine.ReturnLocalUnitPaymentPrefix, StringComparison.Ordinal));
-            AddSelectionStep(steps, "target", returnUnit ? "选择返手单位并支付，或放弃技能" : payment.PaymentWindow == CoreRuleEngine.RuleChoiceWindow ? state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.RuneRecycleSelectionKind ? "选择一枚符文回收" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.HandToDeckCardChoiceKind ? "选择一张手牌放入主牌堆" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.HandToDeckPositionChoiceKind ? "选择主牌堆顶部或底部" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.RegisteredLegendChoiceKind ? "选择加入传奇区域的传奇" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ControlledLegendChoiceKind ? "选择你控制的一名传奇，使其变为活跃状态" : state.PendingRuleChoice?.Request.Kind == "TOKEN_HASTE_PAYMENT" ? "为即将打出的单位支付急速费用，或不支付" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ResourceConversionAmountKind ? "选择本次资源转换的数量，确认前不横置或支付" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ImposedMovementPaymentKind ? "支付此次移动的施加费用；可先获得资源或放弃此次移动" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ModeInstructionPaymentKind ? payment.Reason : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.InstructionPowerPaymentKind ? "结算时选择符能数量；可先获得资源或支付 0" : state.PendingRuleChoice?.Request.Kind == "OPTIONAL_SPELL_CONTROL_PAYMENT" ? "结算中支付符能或尝试无效化" : state.PendingRuleChoice?.Request.Kind == "COUNTER_TARGET_MANA_PAYMENT" ? "支付法力保留法术，或不支付" : state.PendingRuleChoice?.Request.Kind == "SPELL_CHOICE_REMAKE" ? "修改目标或模式，再确认全部合法；可保留全部原选择" : state.PendingRuleChoice?.Request.Kind == "DECK_OBSERVATION_BANISH" ? state.DeckObservationView?.Public == true ? "选择是否放逐当前展示的牌" : "选择是否放逐当前查看的牌" : state.PendingRuleChoice?.Request.Kind == "MOVEMENT_SELECTION" ? "选择要移动的单位" : state.PendingRuleChoice?.Request.Kind == "MOVEMENT_DESTINATION" ? "选择要移动到的战场" : state.PendingRuleChoice?.Request.Kind == "DECK_REFLEXIVE_CREATE" ? "创建强化技能，或跳过": state.PendingRuleChoice?.Request.Kind == "ATTACHMENT_COPY_SELECTION" ? "选择复制单位" : "选择替换对象与支付方式，或不替换" : payment.PaymentWindow == CoreRuleEngine.TemperedPaymentWindow ? "支付装配费用，或确认无法支付" : "支付或放弃此效果", true,
+            AddSelectionStep(steps, "target", returnUnit ? "选择返手单位并支付，或放弃技能" : payment.PaymentWindow == CoreRuleEngine.RuleChoiceWindow ? state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.RuneRecycleSelectionKind ? "选择一枚符文回收" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.HandToDeckCardChoiceKind ? "选择一张手牌放入主牌堆" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.HandToDeckPositionChoiceKind ? "选择主牌堆顶部或底部" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.RegisteredLegendChoiceKind ? "选择加入传奇区域的传奇" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ControlledLegendChoiceKind ? "选择你控制的一名传奇，使其变为活跃状态" : state.PendingRuleChoice?.Request.Kind == "TOKEN_HASTE_PAYMENT" ? "为即将打出的单位支付急速费用，或不支付" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ResourceConversionAmountKind ? "选择本次资源转换的数量，确认前不横置或支付" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ImposedMovementPaymentKind ? "支付此次移动的施加费用；可先获得资源或放弃此次移动" : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.ModeInstructionPaymentKind ? payment.Reason : state.PendingRuleChoice?.Request.Kind == CoreRuleEngine.InstructionPowerPaymentKind ? "结算时选择符能数量；可先获得资源或支付 0" : state.PendingRuleChoice?.Request.Kind == "OPTIONAL_SPELL_CONTROL_PAYMENT" ? "结算中支付符能或尝试无效化" : state.PendingRuleChoice?.Request.Kind == "COUNTER_TARGET_MANA_PAYMENT" ? "支付法力保留法术，或不支付" : state.PendingRuleChoice?.Request.Kind == "SPELL_CHOICE_REMAKE" ? "修改目标或模式，再确认全部合法；可保留全部原选择" : state.PendingRuleChoice?.Request.Kind == "DECK_OBSERVATION_BANISH" ? state.DeckObservationView?.Public == true ? "选择是否放逐当前展示的牌" : "选择是否放逐当前查看的牌" : state.PendingRuleChoice?.Request.Kind == "MOVEMENT_SELECTION" ? "选择要移动的单位" : state.PendingRuleChoice?.Request.Kind == "MOVEMENT_DESTINATION" ? "选择要移动到的战场" : state.PendingRuleChoice?.Request.Kind == "DECK_REFLEXIVE_CREATE" ? "创建强化技能，或跳过": state.PendingRuleChoice?.Request.Kind == "ATTACHMENT_COPY_SELECTION" ? "选择复制单位" : state.PendingRuleChoice?.Request.Kind == "PRIVATE_HAND_DISCARD" ? "选择弃置的手牌" : state.PendingRuleChoice?.Request.Kind is "DESTRUCTION_REPLACEMENT" or "DESTRUCTION_REPLACEMENT_POWER_PAYMENT" ? "选择替换对象与支付方式，或不替换" : "做出选择" : payment.PaymentWindow == CoreRuleEngine.TemperedPaymentWindow ? "支付装配费用，或确认无法支付" : "支付或放弃此效果", true,
                 returnUnit || payment.PaymentWindow is CoreRuleEngine.RuleChoiceWindow or CoreRuleEngine.TemperedPaymentWindow or CoreRuleEngine.MightyCostWindow or "TRIGGER_PAYMENT" ? PendingPaymentChoiceDtos(state, payment) : [new("PAY", payment.ManaCost > 0 ? $"支付 {payment.ManaCost} 法力" : $"支付 {payment.PowerCost} 符能"), new("DECLINE", "放弃此效果")]);
             if (payment.PaymentWindow == CoreRuleEngine.MightyCostWindow) {
                 var resources = PendingPaymentResourceChoiceDtos(state, payment);
@@ -2882,7 +2883,7 @@ internal static partial class ActionPromptBuilder
         return new ActionPromptCandidateDto(
             action,
             action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.UnitEventPlayerWindow ? "选择一名玩家弃置手牌" :
-            action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.AzirAttachmentWindow ? "决定是否改贴武装" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.AttachmentModeWindow ? "确认技能模式" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.AttachmentModeTargetWindow ? "确认技能目标" : action == CommandTypes.PayCost && state.PendingRuleChoice is not null ? (state.PendingRuleChoice.Request.Kind switch { CoreRuleEngine.RuneRecycleSelectionKind => "选择一枚符文回收", CoreRuleEngine.HandToDeckCardChoiceKind => "选择放入主牌堆的手牌", CoreRuleEngine.HandToDeckPositionChoiceKind => "选择放入主牌堆的位置", CoreRuleEngine.ControlledLegendChoiceKind => "选择变为活跃的传奇", CoreRuleEngine.RegisteredLegendChoiceKind => "选择登记的传奇", "DECK_REFLEXIVE_CREATE" => "决定是否创建强化技能", "DECK_OBSERVATION_BANISH" => "选择是否放逐", "ATTACHMENT_COPY_SELECTION" => "选择复制单位", "MOVEMENT_SELECTION" => "选择移动单位", "MOVEMENT_DESTINATION" => "选择移动目的地", "TARGET_GROUP" => "重选合法目标", "FIRST_DEATH_OCCURRENCE" => "选择首次死亡事件", "TOKEN_HASTE_PAYMENT" => "指示物急速支付", "FLAME_CHOMPERS_DISCARD_REPLACEMENT" when state.PendingRuleChoice.Request.PlayerId == playerId => "支付红色符能打出嚼火者手雷", "HAND_DISCARD_REPLACEMENT_ORDER" => "选择弃置替换顺序", CoreRuleEngine.UnitTokenDestinationChoiceKind => "选择指示物打出位置", CoreRuleEngine.StandbyCapacityChoiceKind => "选择超出容量的待命牌", "COUNTER_TARGET_MANA_PAYMENT" => "决定是否支付法力", "OPTIONAL_SPELL_CONTROL_PAYMENT" => "支付符能或无效化", CoreRuleEngine.ResourceConversionAmountKind => "选择资源转换数量", CoreRuleEngine.ImposedMovementPaymentKind => "支付此次移动费用", CoreRuleEngine.InstructionPowerPaymentKind or CoreRuleEngine.ModeInstructionPaymentKind => "支付结算指令费用", "SPELL_CHOICE_REMAKE" => "为法术做出新的选择", _ => "选择摧毁替换" }) : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.TokenReplacementWindow ? "确认指示物替换" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.TriggerHandDiscardWindow ? "确认触发技能的弃牌费用" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.TriggerCostWindow ? "确认触发费用" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow is "INSIGHT" or "INSIGHT_ORDER" ? "完成洞察" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow is "TRIGGER_CONFIRMATION" or CoreRuleEngine.OptionalTriggerWindow or CoreRuleEngine.TemperedConfirmationWindow ? "确认触发技能" : LabelFor(action),
+            action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.AzirAttachmentWindow ? "决定是否改贴武装" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.AttachmentModeWindow ? "确认技能模式" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.AttachmentModeTargetWindow ? "确认技能目标" : action == CommandTypes.PayCost && state.PendingRuleChoice is not null ? (state.PendingRuleChoice.Request.Kind switch { CoreRuleEngine.RuneRecycleSelectionKind => "选择一枚符文回收", CoreRuleEngine.HandToDeckCardChoiceKind => "选择放入主牌堆的手牌", CoreRuleEngine.HandToDeckPositionChoiceKind => "选择放入主牌堆的位置", CoreRuleEngine.ControlledLegendChoiceKind => "选择变为活跃的传奇", CoreRuleEngine.RegisteredLegendChoiceKind => "选择登记的传奇", "DECK_REFLEXIVE_CREATE" => "决定是否创建强化技能", "DECK_OBSERVATION_BANISH" => "选择是否放逐", "ATTACHMENT_COPY_SELECTION" => "选择复制单位", "MOVEMENT_SELECTION" => "选择移动单位", "MOVEMENT_DESTINATION" => "选择移动目的地", "TARGET_GROUP" => "重选合法目标", "FIRST_DEATH_OCCURRENCE" => "选择首次死亡事件", "TOKEN_HASTE_PAYMENT" => "指示物急速支付", "FLAME_CHOMPERS_DISCARD_REPLACEMENT" when state.PendingRuleChoice.Request.PlayerId == playerId => "支付红色符能打出嚼火者手雷", "HAND_DISCARD_REPLACEMENT_ORDER" => "选择弃置替换顺序", CoreRuleEngine.UnitTokenDestinationChoiceKind => "选择指示物打出位置", CoreRuleEngine.StandbyCapacityChoiceKind => "选择超出容量的待命牌", "COUNTER_TARGET_MANA_PAYMENT" => "决定是否支付法力", "OPTIONAL_SPELL_CONTROL_PAYMENT" => "支付符能或无效化", CoreRuleEngine.ResourceConversionAmountKind => "选择资源转换数量", CoreRuleEngine.ImposedMovementPaymentKind => "支付此次移动费用", CoreRuleEngine.InstructionPowerPaymentKind or CoreRuleEngine.ModeInstructionPaymentKind => "支付结算指令费用", "SPELL_CHOICE_REMAKE" => "为法术做出新的选择", "PRIVATE_HAND_DISCARD" => "选择弃置的手牌", "DESTRUCTION_REPLACEMENT" or "DESTRUCTION_REPLACEMENT_POWER_PAYMENT" => "选择摧毁替换", _ => "做出选择" }) : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.TokenReplacementWindow ? "确认指示物替换" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.TriggerHandDiscardWindow ? "确认触发技能的弃牌费用" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.TriggerCostWindow ? "确认触发费用" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow is "INSIGHT" or "INSIGHT_ORDER" ? "完成洞察" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow is "TRIGGER_CONFIRMATION" or CoreRuleEngine.OptionalTriggerWindow or CoreRuleEngine.TemperedConfirmationWindow ? "确认触发技能" : LabelFor(action),
             enabled,
             enabled ? promptReason : DisabledReasonFor(action, promptReason, hasRequiredChoices),
             sources,
@@ -3036,7 +3037,7 @@ internal static partial class ActionPromptBuilder
                 [new(destination, destination == StandbyReactionDestination ? "结算链" : "待命原战场")],
                 [new(StandbyRevealOptionalCost, "免基础费用；额外费用请使用完整出牌面板")],
                 targetChoices,
-                PromptMinTargetCount(state, playerId, behavior, condition, source), count,
+                PromptMinTargetCount(state, playerId, behavior, condition), count,
                 PromptTargetScopeForBehavior(behavior), [StandbyRevealOptionalCost],
                 !CoreRuleEngine.UsesDeclaredMovementDestination(behavior), CoreRuleEngine.UsesDeclaredMovementDestination(behavior) ? "请使用完整出牌面板选择移动计划" : null)
             {
@@ -4053,7 +4054,7 @@ internal static partial class ActionPromptBuilder
             .Where(behavior => PromptCanPayPlayCosts(state, playerId, behavior, objectId))
             .Where(behavior => PromptHasRequiredDestinationChoices(state, playerId, behavior))
             .ToArray();
-        var result = ShouldPreferModeSpecificPlayCardBehaviors(state, playerId, behaviors, objectId)
+        var result = behaviors.Any(behavior => CoreRuleEngine.RequiresUnitPlayMode(state, playerId, behavior))
             ? behaviors.Where(behavior => !string.IsNullOrWhiteSpace(behavior.Mode)).ToArray()
             : behaviors;
         cache?.Add(key, result);
@@ -4094,7 +4095,7 @@ internal static partial class ActionPromptBuilder
 
         var requiredTargetCount = behavior.DamageDistributionUsesFirstTargetMight && targetIndex == 0
             ? PromptMinTargetCount(state, playerId, behavior,
-                PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId), sourceObjectId)
+                PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId))
             : 0;
 
         return PromptTargetCandidateIds(state, playerId, targetScope, targetIndex)
@@ -4111,10 +4112,7 @@ internal static partial class ActionPromptBuilder
                 && (!behavior.MovesTargetsToChosenLocation || !CoreRuleEngine.IsChosenMovementTargetIndex(behavior, targetIndex)
                     || CoreRuleEngine.ChosenMovementDestinationsForTarget(state, playerId, behavior, objectId).Count > 0)
                 && (!behavior.MovesTargetsToChosenLocation || !CoreRuleEngine.IsChosenMovementTargetIndex(behavior, targetIndex)
-                    || CoreRuleEngine.CanMoveUnitWithAttachedEquipmentForEffect(state, playerId, objectId))
-                && (!behavior.DiscardsTargetFromHand
-                    || string.IsNullOrWhiteSpace(sourceObjectId)
-                    || !string.Equals(sourceObjectId, objectId, StringComparison.Ordinal)))
+                    || CoreRuleEngine.CanMoveUnitWithAttachedEquipmentForEffect(state, playerId, objectId)))
             .Select(objectId => IsPromptStackSpellItem(state, objectId)
                 ? StackItemChoice(state, objectId, "legal stack spell target")
                 : ObjectChoice(state, objectId, PromptTargetReasonForScope(targetScope, targetIndex, behavior)))
@@ -4268,7 +4266,6 @@ internal static partial class ActionPromptBuilder
                 ? IsPromptControlledFieldObject(state, playerId, objectId) && IsPromptFieldUnitObject(state, objectId)
                 : StackObjectRules.CanChoose(state, objectId, allowAbilities),
             CardTargetScopes.FriendlyBattlefieldUnit => IsPromptControlledBattlefieldObject(state, playerId, objectId),
-            CardTargetScopes.FriendlyHandCard => IsPromptFriendlyHandCard(state, playerId, objectId),
             CardTargetScopes.FriendlyMainDeckCard => false,
             CardTargetScopes.FriendlyGraveyardCard => IsPromptFriendlyGraveyardCard(state, playerId, objectId),
             CardTargetScopes.AnyGraveyardCard => state.CardObjects.TryGetValue(objectId, out var graveyardCard)
@@ -5557,7 +5554,7 @@ internal static partial class ActionPromptBuilder
         CardBehaviorDefinition behavior)
     {
         var targetCountConditionApplies = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
+        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, targetCountConditionApplies);
         var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, targetCountConditionApplies);
         var targetScope = PromptTargetScopeForBehavior(behavior);
         var targets = PlayCardTargets(state, playerId, behavior, sourceObjectId);
@@ -5733,7 +5730,7 @@ internal static partial class ActionPromptBuilder
                 {
                     ["mode"] = mode.Mode,
                     ["effectKind"] = mode.EffectKind,
-                    ["minTargetCount"] = PromptMinTargetCount(state, playerId, mode, conditionApplies, sourceObjectId),
+                    ["minTargetCount"] = PromptMinTargetCount(state, playerId, mode, conditionApplies),
                     ["maxTargetCount"] = maximum,
                     ["deferredDeckChoice"] = deferred,
                     ["targetChoicesByIndex"] = deferred ? null : Enumerable.Range(0, maximum)
@@ -5997,7 +5994,6 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.FriendlyBattlefieldUnitThenStackSpell => "友方战场单位，然后结算链法术",
             CardTargetScopes.FriendlyUnitThenStackSpell => "友方单位，然后结算链法术",
             CardTargetScopes.FriendlyBattlefieldUnit => "友方战场单位",
-            CardTargetScopes.FriendlyHandCard => "己方手牌",
             CardTargetScopes.FriendlyMainDeckCard => "己方主牌堆牌",
             CardTargetScopes.FriendlyGraveyardCard => "己方废牌堆牌",
             CardTargetScopes.AnyGraveyardCard => "任意废牌堆牌",

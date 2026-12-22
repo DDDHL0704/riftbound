@@ -123,7 +123,7 @@ public sealed class UnitEntryLocationOpeningTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SnowstalkingWolfChecksThatAUnitRemainsAfterItsAmbushCost(bool leavesCompanion)
+    public async Task SnowstalkingWolfMayAmbushWithOrWithoutARemainingCompanion(bool leavesCompanion)
     {
         var game = await BattlefieldOpening.Start($"snowstalking-wolf-entry-{leavesCompanion}", Stairs, Hills,
             p1Roles: ("OGN·261/298", "OGN·079/298"),
@@ -146,20 +146,15 @@ public sealed class UnitEntryLocationOpeningTests
         var play = Fund(game, "P1", new PlayCardCommand(wolf, Wolf, [], Mode: "AMBUSH", Destination: destination), 4, "yellow");
         play = play with { OptionalCosts = [.. play.OptionalCosts!, $"DESTROY_FRIENDLY_TRAIT_UNIT:{friends[0]}"] };
         var quote = await game.Quote("P1", play);
-        Assert.Equal(leavesCompanion, quote.CanPay);
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Contains(destination, Destinations(game, wolf));
+        await Play(game, "P1", play);
+        Assert.Contains(friends[0], game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(field, game.State.ObjectLocations[wolf].BattlefieldObjectId);
         if (leavesCompanion)
-        {
-            Assert.Contains(destination, Destinations(game, wolf));
-            await Play(game, "P1", play);
-            Assert.Contains(friends[0], game.State.PlayerZones["P1"].Graveyard);
-            Assert.Equal(field, game.State.ObjectLocations[wolf].BattlefieldObjectId);
             Assert.Equal(field, game.State.ObjectLocations[friends[1]].BattlefieldObjectId);
-        }
         else
-        {
-            Assert.Contains(wolf, game.State.PlayerZones["P1"].Hand);
-            Assert.Equal(field, game.State.ObjectLocations[friends[0]].BattlefieldObjectId);
-        }
+            Assert.Contains(friends[1], game.State.PlayerZones["P1"].Base);
         await PassDuel(game);
         await game.Replay();
     }
