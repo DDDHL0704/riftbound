@@ -5,9 +5,6 @@ namespace Riftbound.Engine;
 
 internal static class UnitMovedTriggerSpecRules
 {
-    private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyList<TriggerSpec>>> TriggersByCardNo =
-        new(BuildTriggerMap, LazyThreadSafetyMode.ExecutionAndPublication);
-
     public static bool TryGetTrigger(string? cardNo, Func<TriggerSpec, bool> predicate, out TriggerSpec trigger)
     {
         trigger = default!;
@@ -16,7 +13,7 @@ internal static class UnitMovedTriggerSpecRules
             return false;
         }
 
-        if (!TriggersByCardNo.Value.TryGetValue(cardNo.Trim(), out var triggers))
+        if (!RuntimeCardBehaviorSpecs.TriggersByCardNo.TryGetValue(cardNo.Trim(), out var triggers))
         {
             return false;
         }
@@ -32,7 +29,7 @@ internal static class UnitMovedTriggerSpecRules
     }
 
     public static IReadOnlyList<TriggerSpec> MovementTriggers(string? cardNo)
-        => cardNo is not null && TriggersByCardNo.Value.TryGetValue(cardNo, out var triggers)
+        => cardNo is not null && RuntimeCardBehaviorSpecs.TriggersByCardNo.TryGetValue(cardNo, out var triggers)
             ? triggers.Where(IsImplementedMovementTrigger).ToArray() : [];
 
     public static bool IsFriendlyMovementFollowTrigger(TriggerSpec trigger)
@@ -141,27 +138,5 @@ internal static class UnitMovedTriggerSpecRules
                 trigger.CreatedTokenDestination,
                 TriggerTokenDestinations.OwnerBase,
                 StringComparison.Ordinal);
-    }
-
-    private static IReadOnlyDictionary<string, IReadOnlyList<TriggerSpec>> BuildTriggerMap()
-    {
-        var catalog = OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult();
-        var units = FunctionalUnitBuilder.Build(catalog.Cards);
-        var playCardBehaviors = CardBehaviorRegistry.GetAll()
-            .Select(behavior => new ImplementedCardBehavior(
-                behavior.CardNo,
-                behavior.EffectKind,
-                behavior.DisplayName))
-            .ToArray();
-        var implementedBehaviors = OfficialRuleDomainBehaviorCatalog.MergeWithNonPlayCardDomains(
-            catalog.Cards,
-            playCardBehaviors);
-
-        return BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, implementedBehaviors)
-            .Where(spec => spec.Triggers.Count > 0)
-            .ToDictionary(
-                spec => spec.CardNo,
-                spec => (IReadOnlyList<TriggerSpec>)spec.Triggers,
-                StringComparer.Ordinal);
     }
 }
