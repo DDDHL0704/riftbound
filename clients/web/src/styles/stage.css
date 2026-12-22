@@ -1,4 +1,4 @@
-/* Staging for battles, spells and conquests (see ui/Stage.tsx). Loaded after polish.css. */
+/* Staging for battles, spells and conquests, and cards in flight (see ui/Stage.tsx). Loaded after polish.css. */
 
 .stage {
   position: fixed;
@@ -336,9 +336,139 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   opacity: 1;
 }
 
+/* ---------- cards on their way between the piles, the hands and the table ---------- */
+
+/* A card stands where it will land and starts out moved, turned and scaled back to where it came from; until its turn
+   it waits there. */
+.flight {
+  position: absolute;
+  width: var(--w);
+  aspect-ratio: 1 / var(--card-ratio);
+  margin: calc(var(--w) * var(--card-ratio) / -2) 0 0 calc(var(--w) / -2);
+  border-radius: var(--radius-card);
+  animation:
+    flight-go var(--fly) cubic-bezier(0.4, 0.1, 0.25, 1) var(--wait) both,
+    flight-lift var(--fly) ease-in-out var(--wait);
+}
+@keyframes flight-go {
+  from {
+    transform: translate(var(--dx), var(--dy)) rotate(var(--r0)) scale(var(--s0));
+  }
+  to {
+    transform: translate(0, 0) rotate(var(--r1)) scale(var(--s1));
+  }
+}
+@keyframes flight-lift {
+  50% {
+    translate: 0 var(--lift);
+  }
+}
+/* A pile's link is no card: there it fades in or out. In a hand the card itself takes over at the end (.is-landing). */
+.flight__shown {
+  position: absolute;
+  inset: 0;
+  animation: flight-show var(--fly) linear var(--wait) both;
+}
+@keyframes flight-show {
+  from {
+    opacity: var(--o0);
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  99% {
+    opacity: var(--o1);
+  }
+  to {
+    opacity: 0;
+  }
+}
+.flight__card {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  animation: flight-turn var(--fly) ease-in-out var(--wait) both;
+}
+@keyframes flight-turn {
+  0%,
+  10% {
+    transform: perspective(900px) rotateY(var(--y0));
+  }
+  80%,
+  100% {
+    transform: perspective(900px) rotateY(var(--y1));
+  }
+}
+.flight__face,
+.flight__back {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  backface-visibility: hidden;
+  background: linear-gradient(135deg, #2a2142, #17111f 60%, #241c37);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.5);
+}
+.flight__back {
+  transform: rotateY(180deg);
+  background: var(--back);
+  border: 2px solid var(--back-edge);
+}
+/* From pile to small hand the back is drawn as those two draw it. */
+.flight--small :is(.flight__face, .flight__back) {
+  border-radius: 4px;
+}
+.flight--small .flight__back {
+  background: var(--back-mini);
+  border-width: 1px;
+}
+.flight__glow {
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  background: rgba(255, 246, 220, 0.3);
+  box-shadow:
+    0 0 0 2px rgba(255, 236, 190, 0.9),
+    0 0 26px 6px rgba(255, 210, 122, 0.6);
+  opacity: 0;
+  animation: flight-glow 0.18s ease-out calc(var(--wait) + var(--fly) * 0.8);
+}
+@keyframes flight-glow {
+  40% {
+    opacity: 1;
+  }
+}
+
+/* The card at the end of a flight is in place from the start, unseen until the flight is nearly over; it can already
+   be clicked and dragged. It does not deal itself in as well (polish.css). */
+.hand__card.is-landing {
+  animation: none;
+}
+.hand__card.is-landing > .obj,
+.opp-hand__card.is-landing {
+  animation: flight-land var(--fly) linear var(--wait) backwards;
+}
+@keyframes flight-land {
+  0%,
+  88% {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stage {
     display: none;
+  }
+  /* Over the rule for all animations (rail.css), which would end it at once. */
+  .hand__card.is-landing > .obj,
+  .opp-hand__card.is-landing {
+    animation: flight-fade 0.25s ease-out !important;
+  }
+  @keyframes flight-fade {
+    from {
+      opacity: 0;
+    }
   }
   .field.stage-clash,
   .obj.stage-lunge,

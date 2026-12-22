@@ -225,7 +225,10 @@ function effectOptions(ctx: Ctx, without: Option[]): Option[] {
   return [...options(plays.filter(worth)), ...without, ...options(refusals), ...options(plays.filter((x) => !worth(x)))];
 }
 
-/** Asked which unit: its own weakest is destroyed, the other player's strongest goes back to hand or none does. */
+/**
+ * Asked which unit: its own weakest is destroyed, the other player's strongest goes back to hand or none does. Targets
+ * that no longer go together are taken out until the rest do; a target taken out and put back in turn would never end.
+ */
 function preferUnit(ctx: Ctx, choices: Choice[]): Choice | undefined {
   const power = (c: Choice) => ctx.objects[c.id]?.effectivePower ?? 0;
   switch (ctx.snapshot.timing.pendingPayment?.choiceKind) {
@@ -234,6 +237,8 @@ function preferUnit(ctx: Ctx, choices: Choice[]): Choice | undefined {
       return [...choices].sort((a, b) => power(a) - power(b))[0];
     case "HURRICANE_SWEEP_RETURN_UNIT":
       return choices.filter((c) => controllerOf(ctx.objects[c.id]) !== ctx.me).sort((a, b) => power(b) - power(a))[0];
+    case "TARGET_GROUP":
+      return choices.find((c) => c.id === "CONFIRM") ?? choices.find((c) => c.id.startsWith("RESTORE:")) ?? choices[0];
     default:
       return choices[0];
   }

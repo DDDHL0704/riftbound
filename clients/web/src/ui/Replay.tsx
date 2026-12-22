@@ -6,6 +6,7 @@ import type { GameObject, PlayerMatch, ReplayDirectory, ReplayFrame, TableBattle
 import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { Battlefield, OpponentHand, ScoreSpine, Side, type RenderObject, type ZoneView } from "./Zones";
+import { Flights } from "./Stage";
 import { ZoneViewer } from "./table/ZoneViewer";
 import { touchPointer } from "./table/hooks";
 import { Log } from "./Rail";
@@ -118,9 +119,9 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
 
   const frame = store?.frame(at);
   // The board stays on the last frame shown until the one asked for arrives.
-  const shown = useRef<{ store: unknown; frame: ReplayFrame | null }>({ store: null, frame: null });
-  if (shown.current.store !== store) shown.current = { store, frame: null };
-  if (frame) shown.current.frame = frame;
+  const shown = useRef<{ store: unknown; frame: ReplayFrame | null; at: number }>({ store: null, frame: null, at: 0 });
+  if (shown.current.store !== store) shown.current = { store, frame: null, at: 0 };
+  if (frame) Object.assign(shown.current, { frame, at });
 
   // Playing waits on a frame not read yet rather than skipping it, and stops at the end of the game.
   useEffect(() => {
@@ -170,7 +171,7 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, at, version]);
 
-  // The card preview and the held card sit outside the board, which a narrow screen scales down.
+  // The card preview, the held card and the cards in flight sit outside the board, which a narrow screen scales down.
   const { hoverCard, preview } = useCardPreview(view, meId);
 
   const games = dir?.games ?? [];
@@ -279,6 +280,7 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
           </div>
         </div>
       </aside>
+      {view?.snapshot && <Flights key={game} snapshot={view.snapshot} meId={meId} batches={[{ seq: shown.current.at, events: view.events }]} frames />}
       {preview}
     </div>
   );
@@ -351,7 +353,7 @@ function turnLine(frame: ReplayFrame, meId: string) {
   const s = frame.snapshot;
   const winner = s?.timing.winnerPlayerId;
   if (frame.phase === "betweenGames") return `第 ${frame.gameNumber} 局结束`;
-  if ((frame.phase === "gameEnded" || frame.phase === "matchEnded") && winner) return winner === meId ? "你赢下了这局" : "对手赢下了这局";
+  if (frame.phase === "gameEnded" || frame.phase === "matchEnded") return !winner ? "双方都被判负" : winner === meId ? "你赢下了这局" : "对手赢下了这局";
   if (!s) return "";
   return `第 ${s.turnNumber} 回合 · ${s.activePlayerId === meId ? "你的回合" : "对手的回合"}`;
 }

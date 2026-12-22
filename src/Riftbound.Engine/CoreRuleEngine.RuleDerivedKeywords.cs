@@ -12,7 +12,8 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static MatchState RecomputeRuleDerivedKeywords(MatchState state)
-        => RecomputeDisarmKeywords(RecomputeConditionalRuleDerivedKeywords(state));
+        => ActionPromptBuilder.OncePerPrompt(state,
+            static state => RecomputeDisarmKeywords(RecomputeConditionalRuleDerivedKeywords(state)));
 
     private static string[] PrintedObjectKeywords(CardObjectState card)
         => AttachedRuleTextRules.PrintedKeywords(AttachedRuleTextRules.Face(card) ?? "")
