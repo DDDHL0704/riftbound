@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
-const { module: { frameLines, frameStore } } = await runnerImport("./src/game/replay.ts", { configFile: false });
+const { module: { frameLines, frameStore, winnerOf } } = await runnerImport("./src/game/replay.ts", { configFile: false });
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const frame = (i) => ({ gameNumber: 1, phase: "playing", wins: null, snapshot: null, events: [{ kind: "STEP", description: `第 ${i} 步`, payload: {} }] });
@@ -164,4 +164,18 @@ test("an empty list means no runes; a seat's own event still names them by id", 
     [{ objectId: "r1", role: "符文", cardNo: "OGN·007/298" }, { objectId: "r2", role: "回收", cardNo: "OGN·089/298" }],
   );
   assert.deepEqual([seat.tapped, seat.recycled], [[{ objectId: "r1", cardNo: "OGN·007/298" }], [{ objectId: "r2", cardNo: "OGN·089/298" }]]);
+});
+
+test("a watched match is won by whom the board says, whatever the score", () => {
+  const ended = (winnerPlayerId, wins, phase = "matchEnded") => winnerOf({ gameNumber: 2, phase, wins, snapshot: { timing: { winnerPlayerId } }, events: [] });
+  // One game up and withdrawn from the tournament: the score stays, the other player has the match.
+  assert.equal(ended("乙", { 甲: 1, 乙: 0 }), "乙");
+  assert.equal(ended("甲", { 甲: 2, 乙: 1 }), "甲");
+  // Both were given the loss.
+  assert.equal(ended(null, { 甲: 1, 乙: 0 }), null);
+  assert.equal(ended("乙", { 甲: 1, 乙: 1 }, "gameEnded"), "乙");
+  // Without a board only the score of a finished match says it.
+  const bare = (phase, wins) => winnerOf({ gameNumber: 2, phase, wins, snapshot: null, events: [] });
+  assert.equal(bare("matchEnded", { 甲: 0, 乙: 2 }), "乙");
+  assert.deepEqual([bare("matchEnded", { 甲: 1, 乙: 1 }), bare("matchEnded", null), bare("betweenGames", { 甲: 1, 乙: 0 })], [null, null, null]);
 });

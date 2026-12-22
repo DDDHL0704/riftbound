@@ -546,6 +546,12 @@ export class GameClient {
     return Boolean(saved?.handle && saved.key && saved.roomId && saved.reconnectToken);
   }
 
+  /** Forgets the room this tab would go back to when loaded again. Its match goes on, and is opened from the lobby. */
+  forgetRoom() {
+    const saved = loadSaved(this.ns);
+    if (saved?.roomId) save(this.ns, { server: saved.server, handle: saved.handle, key: saved.key });
+  }
+
   /**
    * Connects under a name with a key this device holds: the practice opponent's, or the seat of a match being
    * resumed after a reload (for an account, the key saved when it signed in).
