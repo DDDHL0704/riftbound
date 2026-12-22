@@ -293,7 +293,7 @@ public sealed partial class CoreRuleEngine
         var ownerId = string.Empty;
         var returned = cards.TryGetValue(context.Source.ObjectId, out var current)
             && current.ObjectGeneration == context.Source.Generation && IsObjectOnField(zones, context.Source.ObjectId)
-            && TryReturnTargetToHand(state.ObjectLocations, zones, cards, context.Source.ObjectId, out ownerId, out _);
+            && TryReturnTargetToHand(state, zones, cards, context.Source.ObjectId, out ownerId, out _);
         var events = new List<GameEvent>();
         if (returned)
         {

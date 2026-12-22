@@ -158,6 +158,25 @@ public sealed class ConditionalCounterPaymentTests
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }
 
+    // Tapping a unit for its mana earns Riven's bonus. That skill waits until the payment is decided.
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task ASkillEarnedByTheUnitTappedForThePaymentWaitsForTheDecision(bool pay)
+    {
+        var initial = RadGearTestPosition.Put(Position(1), "SAGE", "UNL-093/219", "P2", "BASE");
+        initial = RadGearTestPosition.Put(initial, "RIVEN", "RAD·114/167", "P2", "BASE");
+        var driver = await Open(initial);
+        await Decide(driver, Assert.Single(driver.State.PendingRuleChoice!.Request.Options,
+            o => o.Id.StartsWith("RESOURCE:SAGE:", StringComparison.Ordinal)).Id);
+        Assert.Equal("RIVEN", Assert.Single(driver.State.TriggerQueue).SourceObjectId);
+        await Decide(driver, pay ? "SPEND_MANA:2" : "DECLINE");
+        Assert.Equal(pay ? 0 : 2, driver.State.RunePools["P2"].Mana);
+        Assert.Equal(pay, driver.State.StackItems.Any(s => s.StackItemId == "S1"));
+        for (var i = 0; i < 4 && driver.State.StackItems.Any(s => s.SourceObjectId == "RIVEN"); i++)
+            await driver.Act(driver.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Equal(6, driver.State.CardObjects["RIVEN"].Power);
+        await RideTheWindCurrentMovementTests.Replay(initial, driver);
+    }
+
     [Theory]
     [InlineData("opponent")]
     [InlineData("stale")]

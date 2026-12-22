@@ -189,12 +189,8 @@ public sealed partial class CoreRuleEngine
     }
 
     private static string[] ConsumableBoonObjects(MatchState state, string player, bool unitsOnly)
-        => state.PlayerZones.TryGetValue(player, out var controlled)
-            ? controlled.Base.Concat(controlled.Battlefields).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
-                .Where(id => IsPlayerControlledFieldObject(state, player, id)
-                    && IsFieldUnitOrEquipment(state, id)
-                    && (!unitsOnly || IsFaceUpNonStandbyUnit(state.CardObjects[id]))
-                    && state.CardObjects[id].Tags.Contains(CardObjectTags.Boon, StringComparer.Ordinal)).ToArray() : [];
+        => state.CardObjects.Values.Where(card => CanPayWithBoons(state, player, card, 1) && (!unitsOnly || IsFaceUpNonStandbyUnit(card)))
+            .Select(card => card.ObjectId).Order(StringComparer.Ordinal).ToArray();
 
     private static PendingCardChoiceState TriggerCostChoice(MatchState state, StackItemState item)
         => new("TRIGGER-COST:" + item.StackItemId, LeadingTriggerCost(item) is { Exhaust: false, Discard: false, Power: 0, DestroyLocalUnit: false, BanishSelf: false, DestroyPermanents: 0, BanishGraveyardCard: false, ConsumeBoon: false, DestroySelf: false, RecycleOtherUnit: false, RecycleSelf: false } ? OptionalTriggerWindow : TriggerCostWindow, item.ControllerId, 0, Math.Max(1, LeadingTriggerCost(item)!.DestroyPermanents),

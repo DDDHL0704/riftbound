@@ -7,6 +7,7 @@ public sealed record RuleChoiceOption(string Id, string Label, IReadOnlyList<str
 public sealed record RuleChoiceRequest(string Id, string PlayerId, string Reason, IReadOnlyList<RuleChoiceOption> Options, int PowerCost = 0, string Kind = "DESTRUCTION_REPLACEMENT", MatchState? Preview = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? PrivateReason = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int ManaCost = 0);
+// RequestHash covers the question itself, without the position it was shown on (RuleChoiceHash).
 public sealed record RuleChoiceAnswer(string RequestHash, string OptionId);
 // Deterministic command checkpoint for synchronous decisions.
 // The outer action is uncommitted; completed resource children settle independently.
@@ -23,7 +24,8 @@ public sealed partial class CoreRuleEngine
     {
         public MatchState Origin { get; } = origin;
         public string? CommandType { get; set; }
-        public long CompletionTick { get; set; } = origin.Tick + 1;
+        // Every question and every answer is a step of the match, so the command ends one step later with each of them.
+        public long CompletionTick { get; set; } = origin.Tick + answers.Count + 1;
         public long AnswerTick => Origin.Tick + cursor + 1;
         public TurnDeathLedger? ResourceDeathLedger { get; set; }
         public HashSet<string> DestructionCandidates { get; set; } = new(StringComparer.Ordinal);
@@ -47,6 +49,9 @@ public sealed partial class CoreRuleEngine
         public List<TriggerQueueItemState> NestedTriggers { get; } = [];
         public List<ObservedDeckPlayContext> ObservedPlays {get;}=[];
         public HashSet<string> ConsumedUnitPlayGrants { get; } = new(StringComparer.Ordinal);
+        // Where cards played in place of their discard entered. Any action can discard, and each rebuilds
+        // locations from its zone lists, which only say "a battlefield".
+        public Dictionary<string, string> DiscardPlayBattlefields { get; } = new(StringComparer.Ordinal);
         public HashSet<string> NestedDestroyedOwners { get; } = [];
         public HashSet<(int TurnNumber, string ControllerId)> DestroyedPermanentControllers { get; } = [];
         public HashSet<(int TurnNumber, string ControllerId)> StartPhaseDestroyedUnitControllers { get; } = [];
@@ -56,7 +61,7 @@ public sealed partial class CoreRuleEngine
             var request = new RuleChoiceRequest($"REPLACEMENT:{Origin.Tick}:{cursor}", player, reason, options, powerCost, kind, preview, privateReason, manaCost);
             if (cursor == answers.Count) throw new RuleChoiceRequired(request);
             var answer = answers[cursor++];
-            if (answer.RequestHash != MatchStateHasher.HashValue(request) || !options.Any(o => o.Id == answer.OptionId))
+            if (answer.RequestHash != RuleChoiceHash(request) || !options.Any(o => o.Id == answer.OptionId))
                 throw new InvalidOperationException("Replacement decision transcript no longer matches its command.");
             return answer.OptionId;
         }
@@ -82,11 +87,11 @@ public sealed partial class CoreRuleEngine
                 || choice.PaymentId != pending.Request.Id || choice.PaymentWindow != RuleChoiceWindow
                 || choice.PaymentChoiceIds is not { Count: 1 } selected || !pending.Request.Options.Any(o => o.Id == selected[0]))
                 return RejectWithCorePrompts(state, "请由当前结算选择的玩家确认。", ErrorCodes.InvalidTarget);
-            answers = answers.Append(new RuleChoiceAnswer(MatchStateHasher.HashValue(pending.Request), selected[0])).ToArray();
+            answers = answers.Append(new RuleChoiceAnswer(RuleChoiceHash(pending.Request), selected[0])).ToArray();
             command = GameCommandJsonMapper.Map(pending.Command);
         }
         using var views = DeferredResolutionViews.DuringResolution();
-        var frame = new RuleChoiceFrame(origin, answers) { CompletionTick = state.Tick + 1, CommandType = command.CmdType }; var previous = RuleChoices.Value; RuleChoices.Value = frame;
+        var frame = new RuleChoiceFrame(origin, answers) { CommandType = command.CmdType }; var previous = RuleChoices.Value; RuleChoices.Value = frame;
         // The players' prompts are built once the command's own choices are over, as a recovered match builds them. Only then
         // can a prompt keep what it has worked out (PromptBuildCache).
         ResolutionResult Publish(ResolutionResult result)
@@ -125,6 +130,11 @@ public sealed partial class CoreRuleEngine
         }
         finally { RuleChoices.Value = previous; }
     }
+
+    // What an answer belongs to. The position shown with a question is left out: skills earned before it carry the step at which
+    // the command ends, and that step moves on with every answer. The position follows from the origin, the command and the
+    // answers anyway, and the one shown with the open question is compared whole (TryGetCommittedRuleChoiceResources).
+    private static string RuleChoiceHash(RuleChoiceRequest request) => MatchStateHasher.HashValue(request with { Preview = null });
 
     private static JsonElement CaptureRuleChoiceCommand(GameCommand command)
     {
@@ -204,7 +214,7 @@ public sealed partial class CoreRuleEngine
         foreach (var answer in saved.Answers)
         {
             if (ReproduceRuleChoice(pending) is not { } asked) return null;
-            pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = MatchStateHasher.HashValue(asked.Request) }] };
+            pending = pending with { Answers = [.. pending.Answers, answer with { RequestHash = RuleChoiceHash(asked.Request) }] };
         }
         var open = saved.Request with { Preview = saved.Request.Preview is { } shown ? renew(shown) : null };
         return ReproduceRuleChoice(pending) is { } next && MatchStateHasher.HashValue(next.Request) == MatchStateHasher.HashValue(open)

@@ -127,6 +127,49 @@ public sealed class RadAmbushTrapTests
         await game.ColdCheckpoint();
     }
 
+    // 热电光束 also destroys 重力场, so its draw waits in the position every question shows. The step at which that draw was earned
+    // moves on with each answer; an answer still has to belong to its question, live and in a recovered match.
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public async Task CapacityLossIsAnsweredWhileASkillEarnedByTheSameSpellWaits(int traps, bool surrenderInstead)
+    {
+        var game = new Driver(Deployed(Put(Position(traps), "REMOVE", "OGN·022/298", "P1", "HAND"), "GRAVITY", "RAD·062/167"));
+        for (var i = 0; i <= traps; i++) await game.Act("P1", Hide(i));
+        await game.Act("P1", new PlayCardCommand("REMOVE", "OGN·022/298", []));
+        await game.Top();
+        for (var asked = 1; asked <= traps; asked++)
+        {
+            var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+            Assert.Equal("STANDBY_CAPACITY_REDUCTION", request.Kind);
+            Assert.Equal(asked, game.State.Tick - game.State.PendingRuleChoice!.Origin.Tick);
+            Assert.Equal(game.State.Tick, Assert.Single(EarnedDraws(request.Preview!)).CreatedAtTick);
+            Assert.True(CoreRuleEngine.ValidRuleChoice(game.State));
+            await game.ColdCheckpoint();
+            if (surrenderInstead && asked == traps)
+            {
+                await game.Act("P2", new SurrenderCommand());
+                Assert.Equal("P1", game.State.WinnerPlayerId);
+                return;
+            }
+            await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [request.Options[0].Id]));
+        }
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal(1, game.State.CardObjects.Values.Count(card => card.IsFaceDown));
+        Assert.Equal(game.State.Tick, Assert.Single(EarnedDraws(game.State)).CreatedAtTick);
+        await game.ColdCheckpoint();
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Top();
+        Assert.Equal(hand + 1, game.State.PlayerZones["P1"].Hand.Count);
+        await game.ColdCheckpoint();
+
+        static LastBreathDrawContext[] EarnedDraws(MatchState position)
+            => position.TriggerQueue.Select(trigger => trigger.LastBreathDraw)
+                .Concat(position.StackItems.Select(item => item.LastBreathDraw)).OfType<LastBreathDrawContext>().ToArray();
+    }
+
     [Fact]
     public async Task LosingOneOfTwoSourcesNeedsNoDiscardWhenTheRemainingCapacityIsEnough()
     {
@@ -169,15 +212,16 @@ public sealed class RadAmbushTrapTests
     {
         var state = Create(tree ? "OGN·278/298" : "OGN·275/298");
         state = RadUnitEffectTestFixture.Place(state, "ALLY", "P1", "BATTLEFIELD", "BF");
-        for (var i = 0; i < traps; i++)
-        {
-            var id = "TRAP-" + i;
-            state = Put(state, id, Trap, "P1", "BATTLEFIELD", "BF");
-            state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
-                [id] = state.CardObjects[id] with { Tags = [..state.CardObjects[id].Tags, CardEquipmentKeywordNames.Deploy] } } };
-        }
+        for (var i = 0; i < traps; i++) state = Deployed(state, "TRAP-" + i, Trap);
         for (var i = 0; i < 5; i++) state = Put(state, "SHADOW-" + i, Shadow, "P1", "HAND");
         return state;
+    }
+
+    private static MatchState Deployed(MatchState state, string id, string cardNo)
+    {
+        state = Put(state, id, cardNo, "P1", "BATTLEFIELD", "BF");
+        return state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            [id] = state.CardObjects[id] with { Tags = [..state.CardObjects[id].Tags, CardEquipmentKeywordNames.Deploy] } } };
     }
 
     private static IEnumerable<string> Strings(JsonElement value)

@@ -103,7 +103,7 @@ public sealed partial class CoreRuleEngine
                 ObjectLocations = ReconcileObjectLocations(state.ObjectLocations, zones) };
             var id = RuleChoices.Value!.Choose(player, "可以选择一名单位返回其拥有者手牌。",
                 options, kind: "HURRICANE_SWEEP_RETURN_UNIT", preview: current);
-            if (id != "SKIP" && TryReturnTargetToHand(current.ObjectLocations, zones, cards, id, out var owner, out var equipment))
+            if (id != "SKIP" && TryReturnTargetToHand(current, zones, cards, id, out var owner, out var equipment))
             {
                 events.Add(BuildReturnedToHandEvent(name, item, id, owner, equipment));
                 ReturnSourceStolenEquipmentForMissingSources(zones, cards, events);
