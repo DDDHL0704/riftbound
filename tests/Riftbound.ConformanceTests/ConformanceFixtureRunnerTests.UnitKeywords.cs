@@ -3,6 +3,7 @@ using Riftbound.CardCatalog;
 using Riftbound.Engine;
 using Riftbound.Contracts;
 using Xunit;
+using SpiritDriver = Riftbound.ConformanceTests.VenBasicFlowSpellTests.Driver;
 
 namespace Riftbound.ConformanceTests;
 
@@ -2865,219 +2866,122 @@ public sealed partial class ConformanceFixtureRunnerTests
         Assert.Equal([CardObjectTags.UnitCard, "灵体"], result.FinalState.CardObjects["P1-UNIT-CHARMING-SPIRIT"].Tags);
     }
 
-    [Fact]
-    public async Task CoreRuleEnginePlaysCharmingSpiritDiscardFriendlyHand()
+    private const string CharmingSpirit = "UNL-121/219";
+
+    private static SpiritDriver SpiritGame(params (string Id, string No, string Owner)[] hand)
     {
-        var engine = new CoreRuleEngine();
-        var state = PunishmentState(mana: 3) with
-        {
-            PlayerZones = new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
-            {
-                ["P1"] = PlayerZones.Empty with
-                {
-                    Hand = ["P1-UNIT-CHARMING-SPIRIT", "P1-CHARMING-SPIRIT-FRIENDLY-DISCARD-001"]
-                },
-                ["P2"] = PlayerZones.Empty
-            }
-        };
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "SPIRIT", CharmingSpirit, "P1", "HAND");
+        foreach (var (id, no, owner) in hand) state = RadGearTestPosition.Put(state, id, no, owner, "HAND");
+        return new(state);
+    }
 
-        var play = await engine.ResolveAsync(
-            state,
-            new PlayerIntent("intent-charming-spirit-friendly-hand-play", "P1", "PLAY_CARD"),
-            new PlayCardCommand(
-                "P1-UNIT-CHARMING-SPIRIT",
-                "UNL-121/219",
-                ["P1-CHARMING-SPIRIT-FRIENDLY-DISCARD-001"]),
-            CancellationToken.None);
-        var p1Pass = await engine.ResolveAsync(
-            play.State,
-            new PlayerIntent("intent-charming-spirit-friendly-hand-p1-pass", "P1", "PASS_PRIORITY"),
-            new PassPriorityCommand(),
-            CancellationToken.None);
-        var p2Pass = await engine.ResolveAsync(
-            p1Pass.State,
-            new PlayerIntent("intent-charming-spirit-friendly-hand-p2-pass", "P2", "PASS_PRIORITY"),
-            new PassPriorityCommand(),
-            CancellationToken.None);
+    private static async Task PlaySpirit(SpiritDriver game, string player)
+    {
+        await game.PlayQuoted("P1", new PlayCardCommand("SPIRIT", CharmingSpirit, []));
+        var request = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(("P1", "UNIT_EVENT_CHOSEN_PLAYER"), (request.PlayerId, request.ChoiceWindow));
+        Assert.Contains("SPIRIT", game.State.PlayerZones["P1"].Base);
+        Assert.Equal(27, game.State.RunePools["P1"].Mana);
+        var choose = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.ChooseCards && c.Enabled);
+        Assert.Equal("选择一名玩家弃置手牌", choose.Label);
+        var choices = Assert.Single(choose.SelectionSteps!).Choices;
+        Assert.Equal(["P1", "P2"], choices.Select(c => c.Id));
+        Assert.Equal(["自己（P1）", "对手（P2）"], choices.Select(c => c.Label));
+        Assert.False(game.PromptFor("P2").Actionable);
+        await game.Act("P1", new ChooseCardsCommand(request.ChoiceId, request.ChoiceWindow, [player]));
+        Assert.Equal(player, Assert.Single(game.State.StackItems).UnitEvent!.SelectedPlayerId);
+        Assert.Equal("P1", game.State.PriorityPlayerId);
+        Assert.Equal(player, Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_PLAYER_CHOSEN").Event.Payload["selectedPlayerId"]);
+    }
 
-        Assert.True(play.Accepted);
-        Assert.True(p1Pass.Accepted);
-        Assert.True(p2Pass.Accepted);
-        Assert.Equal(["P1-UNIT-CHARMING-SPIRIT"], p2Pass.State.PlayerZones["P1"].Base);
-        Assert.Empty(p2Pass.State.PlayerZones["P1"].Hand);
-        Assert.Equal(["P1-CHARMING-SPIRIT-FRIENDLY-DISCARD-001"], p2Pass.State.PlayerZones["P1"].Graveyard);
-        Assert.Equal(2, p2Pass.State.CardObjects["P1-UNIT-CHARMING-SPIRIT"].Power);
-        Assert.Equal([CardObjectTags.UnitCard, "灵体"], p2Pass.State.CardObjects["P1-UNIT-CHARMING-SPIRIT"].Tags);
+    private static async Task DiscardForSpirit(SpiritDriver game, string player, string id)
+    {
+        await game.Top();
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal((player, "PRIVATE_HAND_DISCARD"), (request.PlayerId, request.Kind));
+        var other = player == "P1" ? "P2" : "P1";
+        var pay = Assert.Single(game.PromptFor(player).Candidates!, c => c.Action == CommandTypes.PayCost && c.Enabled);
+        var choice = Assert.Single(Assert.Single(pay.SelectionSteps!).Choices, c => c.ObjectIds.Contains(id));
+        Assert.False(game.PromptFor(other).Actionable);
+        var hidden = JsonSerializer.Serialize(new { Prompt = game.PromptFor(other), Snapshot = game.SnapshotFor(other) });
+        foreach (var option in request.Options)
+            Assert.DoesNotContain(JsonSerializer.Serialize(Assert.Single(option.ObjectIds!)), hidden);
+        await game.Act(player, new PayCostCommand(request.Id, "RULE_REPLACEMENT", [choice.Id]));
+        Assert.Contains(id, game.State.PlayerZones[player].Graveyard);
+        var discarded = Assert.Single(game.Events(), e => e.Event.Kind == "CARD_DISCARDED").Event;
+        Assert.Equal(player, discarded.Payload["playerId"]);
+        Assert.Equal(id, discarded.Payload["targetObjectId"]);
+        Assert.Contains(player, discarded.Description);
     }
 
     [Fact]
-    public async Task CoreRuleEngineRejectsCharmingSpiritWhenTargetIsNotInAnyHand()
+    public async Task CharmingSpiritOpponentChoosesPrivatelyAfterRecoveryAndDiscardTriggersForThatPlayer()
     {
-        var state = PunishmentState(mana: 3) with
-        {
-            PlayerZones = new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
-            {
-                ["P1"] = PlayerZones.Empty with
-                {
-                    Hand = ["P1-UNIT-CHARMING-SPIRIT"],
-                    Base = ["P1-CHARMING-SPIRIT-BASE-UNIT-001"]
-                },
-                ["P2"] = PlayerZones.Empty
-            },
-            CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
-            {
-                ["P1-CHARMING-SPIRIT-BASE-UNIT-001"] = new("P1-CHARMING-SPIRIT-BASE-UNIT-001", tags: [CardObjectTags.UnitCard])
-            }
-        };
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-charming-spirit-base-target", "P1", "PLAY_CARD"),
-            new PlayCardCommand(
-                "P1-UNIT-CHARMING-SPIRIT",
-                "UNL-121/219",
-                ["P1-CHARMING-SPIRIT-BASE-UNIT-001"]),
-            CancellationToken.None);
-
-        Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.InvalidTarget, result.ErrorCode);
-        Assert.Empty(result.Events);
-        Assert.Equal(0, result.State.Tick);
-        Assert.Equal(new RunePool(3, 0), result.State.RunePools["P1"]);
-        Assert.Equal(["P1-UNIT-CHARMING-SPIRIT"], result.State.PlayerZones["P1"].Hand);
-        Assert.Equal(["P1-CHARMING-SPIRIT-BASE-UNIT-001"], result.State.PlayerZones["P1"].Base);
-        Assert.Empty(result.State.StackItems);
+        var game = SpiritGame(("HIDDEN-KEEP", "OGN·219/298", "P2"), ("HIDDEN-SCRAP", "OGN·182/298", "P2"));
+        await PlaySpirit(game, "P2");
+        Assert.DoesNotContain("HIDDEN-SCRAP", JsonSerializer.Serialize(game.SnapshotFor("P1")));
+        await DiscardForSpirit(game, "P2", "HIDDEN-SCRAP");
+        Assert.Contains("废料堆", Assert.Single(game.Events(), e => e.Event.Kind == "CARD_DISCARDED").Event.Description);
+        Assert.Equal("P2", Assert.Single(game.State.StackItems).ControllerId);
+        await game.Top();
+        Assert.Contains("HIDDEN-KEEP", game.State.PlayerZones["P2"].Hand);
+        Assert.Equal(2, game.State.PlayerZones["P2"].Hand.Count);
+        Assert.Equal(5, game.State.PlayerZones["P2"].MainDeck.Count);
+        await game.Replay();
     }
 
     [Fact]
-    public async Task CoreRuleEngineRejectsCharmingSpiritWhenAnyHandTargetIsNotControlledByHandPlayer()
+    public async Task CharmingSpiritCanChooseItsControllerAndDiscardTheirOnlyRemainingCard()
     {
-        var state = PunishmentState(mana: 3) with
-        {
-            PlayerZones = new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
-            {
-                ["P1"] = PlayerZones.Empty with
-                {
-                    Hand = ["P1-UNIT-CHARMING-SPIRIT"]
-                },
-                ["P2"] = PlayerZones.Empty with
-                {
-                    Hand = ["P2-DIRTY-P1-OWNED-HAND-CARD"]
-                }
-            },
-            CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
-            {
-                ["P1-UNIT-CHARMING-SPIRIT"] = new(
-                    "P1-UNIT-CHARMING-SPIRIT",
-                    cardNo: "UNL-121/219",
-                    tags: [CardObjectTags.UnitCard, "灵体"],
-                    ownerId: "P1",
-                    controllerId: "P1"),
-                ["P2-DIRTY-P1-OWNED-HAND-CARD"] = new(
-                    "P2-DIRTY-P1-OWNED-HAND-CARD",
-                    cardNo: "SFD·125/221",
-                    tags: [CardObjectTags.UnitCard],
-                    ownerId: "P1")
-            }
-        };
-
-        var result = await new CoreRuleEngine().ResolveAsync(
-            state,
-            new PlayerIntent("intent-charming-spirit-dirty-any-hand-target", "P1", "PLAY_CARD"),
-            new PlayCardCommand(
-                "P1-UNIT-CHARMING-SPIRIT",
-                "UNL-121/219",
-                ["P2-DIRTY-P1-OWNED-HAND-CARD"]),
-            CancellationToken.None);
-
-        Assert.False(result.Accepted);
-        Assert.Equal(ErrorCodes.InvalidTarget, result.ErrorCode);
-        Assert.Empty(result.Events);
-        Assert.Equal(0, result.State.Tick);
-        Assert.Equal(new RunePool(3, 0), result.State.RunePools["P1"]);
-        Assert.Equal(["P1-UNIT-CHARMING-SPIRIT"], result.State.PlayerZones["P1"].Hand);
-        Assert.Equal(["P2-DIRTY-P1-OWNED-HAND-CARD"], result.State.PlayerZones["P2"].Hand);
-        Assert.Empty(result.State.PlayerZones["P1"].Base);
-        Assert.Empty(result.State.StackItems);
+        var game = SpiritGame(("LAST-CARD", "OGN·219/298", "P1"));
+        await PlaySpirit(game, "P1");
+        await DiscardForSpirit(game, "P1", "LAST-CARD");
+        Assert.Empty(game.State.PlayerZones["P1"].Hand);
+        await game.Replay();
     }
 
     [Fact]
-    public async Task CoreRuleEngineCharmingSpiritResolutionSkipsOpponentControlledHandTarget()
+    public async Task CharmingSpiritCanChooseAnEmptyHand()
     {
-        var engine = new CoreRuleEngine();
-        var state = PunishmentState(mana: 3) with
-        {
-            PlayerZones = new Dictionary<string, PlayerZones>(StringComparer.Ordinal)
-            {
-                ["P1"] = PlayerZones.Empty with
-                {
-                    Hand = ["P1-UNIT-CHARMING-SPIRIT"]
-                },
-                ["P2"] = PlayerZones.Empty with
-                {
-                    Hand = ["P2-CHARMING-SPIRIT-DISCARD-001", "P2-DIRTY-P1-OWNED-HAND-CARD"]
-                }
-            },
-            CardObjects = new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
-            {
-                ["P1-UNIT-CHARMING-SPIRIT"] = new(
-                    "P1-UNIT-CHARMING-SPIRIT",
-                    cardNo: "UNL-121/219",
-                    tags: [CardObjectTags.UnitCard, "灵体"],
-                    ownerId: "P1",
-                    controllerId: "P1"),
-                ["P2-CHARMING-SPIRIT-DISCARD-001"] = new(
-                    "P2-CHARMING-SPIRIT-DISCARD-001",
-                    cardNo: "SFD·125/221",
-                    tags: [CardObjectTags.UnitCard],
-                    ownerId: "P2",
-                    controllerId: "P2"),
-                ["P2-DIRTY-P1-OWNED-HAND-CARD"] = new(
-                    "P2-DIRTY-P1-OWNED-HAND-CARD",
-                    cardNo: "SFD·125/221",
-                    tags: [CardObjectTags.UnitCard],
-                    ownerId: "P1",
-                    controllerId: "P1")
-            }
-        };
+        var game = SpiritGame();
+        await PlaySpirit(game, "P2");
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "CARD_DISCARDED");
+        await game.Replay();
+    }
 
-        var play = await engine.ResolveAsync(
-            state,
-            new PlayerIntent("intent-charming-spirit-dirty-resolution-play", "P1", "PLAY_CARD"),
-            new PlayCardCommand(
-                "P1-UNIT-CHARMING-SPIRIT",
-                "UNL-121/219",
-                ["P2-CHARMING-SPIRIT-DISCARD-001"]),
-            CancellationToken.None);
-        Assert.True(play.Accepted);
-        var dirtyStackItem = Assert.Single(play.State.StackItems) with
-        {
-            TargetObjectIds = ["P2-DIRTY-P1-OWNED-HAND-CARD"]
-        };
-        var dirtyStackState = play.State with
-        {
-            StackItems = [dirtyStackItem]
-        };
+    [Fact]
+    public async Task CharmingSpiritWaitsForResponsesBeforeLookingAtTheChosenHand()
+    {
+        const string response = "OGN·104/298";
+        var game = SpiritGame(("RESPONSE", response, "P2"), ("HAND-AFTER-RESPONSE", "OGN·219/298", "P2"));
+        await PlaySpirit(game, "P2");
+        await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new PlayCardCommand("RESPONSE", response, ["ENEMY"]));
+        await game.Top();
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "CARD_DISCARDED");
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Hand);
+        await DiscardForSpirit(game, "P2", "ENEMY");
+        await game.Replay();
+    }
 
-        var p1Pass = await engine.ResolveAsync(
-            dirtyStackState,
-            new PlayerIntent("intent-charming-spirit-dirty-resolution-p1-pass", "P1", "PASS_PRIORITY"),
-            new PassPriorityCommand(),
-            CancellationToken.None);
-        var p2Pass = await engine.ResolveAsync(
-            p1Pass.State,
-            new PlayerIntent("intent-charming-spirit-dirty-resolution-p2-pass", "P2", "PASS_PRIORITY"),
-            new PassPriorityCommand(),
-            CancellationToken.None);
-
-        Assert.True(p1Pass.Accepted);
-        Assert.True(p2Pass.Accepted);
-        Assert.Equal(["P1-UNIT-CHARMING-SPIRIT"], p2Pass.State.PlayerZones["P1"].Base);
-        Assert.Equal(
-            ["P2-CHARMING-SPIRIT-DISCARD-001", "P2-DIRTY-P1-OWNED-HAND-CARD"],
-            p2Pass.State.PlayerZones["P2"].Hand);
-        Assert.Empty(p2Pass.State.PlayerZones["P2"].Graveyard);
-        Assert.DoesNotContain(p2Pass.Events, gameEvent => string.Equals(gameEvent.Kind, "CARD_DISCARDED", StringComparison.Ordinal));
+    [Fact]
+    public async Task CharmingSpiritCounterRemovalLeavesNoPendingDiscard()
+    {
+        var game = SpiritGame(("KEEP", "OGN·219/298", "P2"));
+        await PlaySpirit(game, "P2");
+        var skill = Assert.Single(game.State.StackItems);
+        // Printed ability counters require a unit or equipment target. Check the
+        // shared removal boundary without playing an illegal counter on a player.
+        Assert.Empty(CoreRuleEngine.RemoveCounteredStackItems(game.State.StackItems, [skill.StackItemId]));
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("SPIRIT", game.State.PlayerZones["P1"].Base);
+        Assert.Contains("KEEP", game.State.PlayerZones["P2"].Hand);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "CARD_DISCARDED");
+        await game.Replay();
     }
 
     [Theory]

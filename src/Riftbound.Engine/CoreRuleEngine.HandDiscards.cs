@@ -33,11 +33,6 @@ public sealed partial class CoreRuleEngine
     private static bool HasOnlyBattlefieldUnitTarget(string scope, int count)
         => scope == CardTargetScopes.FriendlyHandCardThenBattlefieldUnit && count == 1;
 
-    private static string? HandDiscardPlayer(MatchState state, IReadOnlyDictionary<string, PlayerZones> zones, string id)
-        => state.ObjectLocations.TryGetValue(id, out var location)
-            && location.PlayerId is { } player && zones.TryGetValue(player, out var hand) && hand.Hand.Contains(id, StringComparer.Ordinal)
-            ? player : zones.FirstOrDefault(pair => pair.Value.Hand.Contains(id, StringComparer.Ordinal)).Key;
-
     private static HandDiscardOutcome ResolveSingleHandDiscard(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player, string id, List<GameEvent> events)
     {

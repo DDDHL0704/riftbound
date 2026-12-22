@@ -54,19 +54,7 @@ internal static class CardReplacementSpecRules
 
     private static IReadOnlyDictionary<string, IReadOnlyList<ReplacementSpec>> BuildReplacementMap()
     {
-        var catalog = OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult();
-        var units = FunctionalUnitBuilder.Build(catalog.Cards);
-        var playCardBehaviors = CardBehaviorRegistry.GetAll()
-            .Select(behavior => new ImplementedCardBehavior(
-                behavior.CardNo,
-                behavior.EffectKind,
-                behavior.DisplayName))
-            .ToArray();
-        var implementedBehaviors = OfficialRuleDomainBehaviorCatalog.MergeWithNonPlayCardDomains(
-            catalog.Cards,
-            playCardBehaviors);
-
-        return BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, implementedBehaviors)
+        return RuntimeCardBehaviorSpecs.Entries
             .Where(spec => spec.Replacements.Count > 0)
             .ToDictionary(
                 spec => spec.CardNo,

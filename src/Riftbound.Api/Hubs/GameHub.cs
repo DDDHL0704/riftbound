@@ -572,11 +572,16 @@ public sealed partial class GameHub(
             return new(false, null, ErrorCodes.AdminOnly);
         }
 
+        var handle = (string)Context.Items[AuthenticatedHandleItemKey]!;
         var report = await issueReports.GetAsync(id, Context.ConnectionAborted);
+        // A match can resume in a new room, so check whether both players still share an unfinished match.
+        var hidePrompt = report is { PromptJson: not null } && report.Reporter != handle
+            && (await ListActiveRoomsAsync()).Any(room =>
+                room.Players.Contains(handle) && room.Players.Contains(report.Reporter));
         LogAdmin("get-report", id.ToString(), report is null ? "not-found" : "ok");
         return report is null
             ? new(false, null, ErrorCodes.MatchNotFound)
-            : new(true, ToReport(report, includePrompt: true));
+            : new(true, ToReport(report, includePrompt: !hidePrompt));
     }
 
     public async Task<PasswordChangeResult> AdminResolveReport(long id, string resolution)
@@ -1652,8 +1657,9 @@ public sealed partial class GameHub(
             (session, playerSession) = await SwitchRoomAsync(roomId, normalizedPlayerId, async leavePreviousRooms =>
             {
                 using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
+                // SwitchRoomAsync rechecks the authenticated handle under the account and room locks.
                 var (destination, seat) = await sessions.JoinPlayerRoomAsync(
-                    roomId, normalizedPlayerId, Context.ConnectionAborted, approval);
+                    roomId, normalizedPlayerId, Context.ConnectionAborted, approval, identityVerified: true);
 
                 await leavePreviousRooms(destination);
                 if (publicMatches is not null)
