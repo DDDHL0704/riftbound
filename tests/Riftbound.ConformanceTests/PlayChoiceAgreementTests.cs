@@ -28,6 +28,12 @@ public sealed class PlayChoiceAgreementTests
     private static string[] Targets(JsonElement row, string index = "0")
         => Ids(row.GetProperty("targetChoicesByIndex").GetProperty(index));
 
+    private static int Might(MatchState state, string id) => CurrentPowerTargetTests.Snapshot(state)
+        .GetProperty("players").GetProperty("P1").GetProperty("objects").GetProperty(id).GetProperty("effectivePower").GetInt32();
+
+    private static bool Offers(Driver game, string player, string source) => game.PromptFor(player).Candidates!
+        .Any(c => c.Enabled && c.Action == CommandTypes.PlayCard && c.Sources!.Any(s => s.Id == source));
+
     private static MatchState Token(MatchState state, string id, string factoryNo)
     {
         Assert.True(P6TokenFactoryCatalog.TryGetByCardNo(factoryNo, out var factory));
@@ -87,7 +93,7 @@ public sealed class PlayChoiceAgreementTests
     public async Task PlayCostsMaySpendABoonRetainedAfterOriannaChangesEquipment(string card)
     {
         var state = Put(Orianna.Position(), "COMBO", "RAD·121/167", "P1", "HAND");
-        var kraken = card == "OGN·150/298";
+        bool kraken = card == "OGN·150/298", ready = card == "OGN·146/298";
         if (kraken) state = Put(state, "ORANGE", "UNL-R04", "P1", "BASE");
         var game = new Driver(Put(state, "SPELL", card, "P1", "HAND"));
         await Orianna.BeginMain(game);
@@ -108,6 +114,11 @@ public sealed class PlayChoiceAgreementTests
             await game.TapRunes("P1", ["RUNE-1", "RUNE-2", "RUNE-3"]);
             await game.Act("P1", new RecycleRuneCommand("ORANGE"));
         }
+        if (ready)
+        {
+            await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
+            Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
+        }
         var choice = Assert.Single(Ids(Assert.Single(Requirements(game.State)).GetProperty("optionalCostChoices")),
             id => id.StartsWith("BOON_PLAY_COST:", StringComparison.Ordinal));
         var before = game.State.RunePools["P1"];
@@ -122,8 +133,8 @@ public sealed class PlayChoiceAgreementTests
             return;
         }
         await game.Top();
-        if (card == "OGN·207/298") Assert.Equal(power + 3, game.State.CardObjects["ALLY"].Power);
-        else Assert.False(game.State.CardObjects["ALLY"].IsExhausted);
+        if (ready) Assert.False(game.State.CardObjects["ALLY"].IsExhausted);
+        else Assert.Equal(power + 3, game.State.CardObjects["ALLY"].Power);
     }
 
     [Theory]
@@ -151,26 +162,45 @@ public sealed class PlayChoiceAgreementTests
     }
 
     [Theory]
-    [InlineData("OGN·206/298")]
-    [InlineData("OGN·108/298")]
-    [InlineData("SFD·163/221")]
-    [InlineData("SFD·151/221")]
-    [InlineData("SFD·196/221")]
-    [InlineData("UNL-110/219")]
-    public async Task TwoDistinctTargetsAreRequiredThroughResolution(string card)
+    [InlineData("VEN·148", "有己方单位的战场，然后位于其他位置的敌方单位")]
+    [InlineData("UNL-198/219", "有己方单位的战场，然后可选位于其他位置的敌方单位")]
+    public async Task MovedEnemyTextSaysWhereItIsAndWhetherItIsRequired(string spell, string label)
+    {
+        var state = RadUnitEffectTestFixture.Place(Position(spell), "ALLY", "P1", "BATTLEFIELD", "BF");
+        Assert.Equal(label, Assert.Single(Requirements(state)).GetProperty("targetScopeLabel").GetString());
+        var command = new PlayCardCommand("SPELL", spell, ["BF", "ALLY"]);
+        var result = await new CoreRuleEngine().ResolveAsync(state, new("own-unit", "P1", command.CmdType), command, default);
+        Assert.False(result.Accepted);
+        Assert.Contains("再选位于其他位置的敌方单位", result.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("OGN·206/298", 6, 7, 0)]
+    [InlineData("OGN·108/298", 5, 5, 0)]
+    [InlineData("SFD·163/221", null, 9, 0)]
+    [InlineData("SFD·151/221", 5, 6, 0)]
+    [InlineData("SFD·196/221", 6, 3, 0)]
+    [InlineData("UNL-110/219", null, 5, 4)]
+    public async Task TwoDistinctTargetsAreRequiredThroughResolution(string card, int? allyMight, int secondMight, int secondDamage)
     {
         var state = RadUnitEffectTestFixture.Place(Position(card), "ENEMY", "P2", "GRAVEYARD");
         Assert.DoesNotContain(ResolutionResult.BuildPrompts(state)["P1"].Candidates!,
             c => c.Enabled && c.Action == CommandTypes.PlayCard && c.Sources!.Any(s => s.Id == "SPELL"));
         await Reject(state, "P1", new PlayCardCommand("SPELL", card, ["ALLY", "ALLY"]));
-        state = Put(state, "SECOND", Unit, "P1", "BASE");
+        state = Put(state, "SECOND", "OGN·049/298", "P1", "BASE");
         var row = Assert.Single(Requirements(state));
         Assert.Contains("ALLY", Targets(row));
         Assert.Contains("SECOND", Targets(row, "1"));
+        Assert.Equal((4, 5), (Might(state, "ALLY"), Might(state, "SECOND")));
         var game = new Driver(state);
         await game.PlayQuoted("P1", new("SPELL", card, ["ALLY", "SECOND"]));
         await game.Top();
-        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Graveyard);
+        if (allyMight is { } might) Assert.Equal(might, Might(game.State, "ALLY"));
+        else Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(secondMight, Might(game.State, "SECOND"));
+        Assert.Equal(secondDamage, game.State.CardObjects["SECOND"].Damage);
+        string[] drawn = card == "SFD·163/221" ? ["P1-D0"] : [];
+        Assert.Equal(drawn, game.State.PlayerZones["P1"].Hand);
     }
 
     [Fact]
@@ -222,6 +252,84 @@ public sealed class PlayChoiceAgreementTests
             counter == "UNL-106/219" ? ["ENEMY", id] : [id]));
         await game.Top();
         Assert.Contains("SPELL", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(["P1-D0"], game.State.PlayerZones["P1"].Hand);
+    }
+
+    [Theory]
+    [InlineData("SFD·045/221", "ALLY", "ENEMY", true)]
+    [InlineData("UNL-106/219", "ALLY", "ENEMY", true)]
+    [InlineData("UNL-106/219", "ENEMY", "ENEMY", true)]
+    [InlineData("UNL-106/219", "ENEMY", "SECOND", false)]
+    public async Task FriendlyTargetCountersReadEveryEchoExecution(string counter, string first, string second, bool legal)
+    {
+        // CN 820.2.a / 820.3.a: each execution chooses its own target, but it is still one spell.
+        const string light = "SFD·023/221";
+        var state = RadUnitEffectTestFixture.Place(Position(light), "ALLY", "P1", "BATTLEFIELD", "BF");
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(Put(state, "SECOND", Unit, "P2", "BATTLEFIELD", "OTHER"), "COUNTER", counter, "P2", "HAND");
+        var game = new Driver(state);
+        await game.PlayQuoted("P1", new("SPELL", light, [first], OptionalCosts: ["ECHO"], RepeatChoices: [new("", [second])]));
+        await game.Act("P1", new PassPriorityCommand());
+        var spell = Assert.Single(game.State.StackItems).StackItemId;
+        PlayCardCommand Counter(string unit) => new("COUNTER", counter, counter == "UNL-106/219" ? [unit, spell] : [spell]);
+        Assert.Equal(legal, Offers(game, "P2", "COUNTER"));
+        if (!legal)
+        {
+            await Reject(game.State, "P2", Counter("ENEMY"));
+            await Reject(game.State, "P2", Counter("SECOND"));
+            return;
+        }
+        await game.PlayQuoted("P2", Counter("ENEMY"));
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        Assert.Contains("SPELL", game.State.PlayerZones["P1"].Graveyard);
+        Assert.All(new[] { "ALLY", "ENEMY" }, id => Assert.Equal(0, game.State.CardObjects[id].Damage));
+    }
+
+    [Fact]
+    public async Task FriendlyTargetCountersReadTheModesOfARepeatedExecution()
+    {
+        const string encore = "RAD·152/167", counter = "SFD·045/221";
+        var state = Put(Position(encore), "COUNTER", counter, "P2", "HAND");
+        var game = new Driver(state with {
+            UntilEndOfTurnEffects = EchoCostRules.AddBaseCostGrant(state.UntilEndOfTurnEffects, "P1") });
+        await game.Act("P1", new PlayCardCommand("SPELL", encore, [], OptionalCosts: ["ECHO"],
+            ModeChoices: [new("MINIONS", []), new("LOOK", [])],
+            RepeatChoices: [new("", [], ModeChoices: [new("DAMAGE", ["ENEMY"]), new("MINIONS", [])])]));
+        await game.Act("P1", new PassPriorityCommand());
+        await game.PlayQuoted("P2", new("COUNTER", counter, [Assert.Single(game.State.StackItems).StackItemId]));
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
+        Assert.Equal(["ALLY"], game.State.PlayerZones["P1"].Base);
+    }
+
+    [Theory]
+    [InlineData("OGN·208/298", "DESTROY_FRIENDLY_UNIT:")]
+    [InlineData("UNL-142/219", "DESTROY_FRIENDLY_UNIT:")]
+    [InlineData("RAD·125/167", "DESTROY_FRIENDLY_UNIT:")]
+    [InlineData("UNL-166/219", "DESTROY_FRIENDLY_TRAIT_UNIT:")]
+    public async Task AHiddenStandbyUnitCannotPayAFriendlyUnitSacrifice(string card, string cost)
+    {
+        // CN 107.3.e / 811.1.c: a face-down card in the Standby area is not a unit on the field.
+        const string cub = "OGN·135/298";
+        var state = Put(Position(card), "GUARD", Unit, "P1", "BATTLEFIELD", "BF");
+        state = Put(Put(state, "CUB", cub, "P1", "HAND"), "DEAD", cub, "P1", "GRAVEYARD");
+        var game = new Driver(state);
+        await game.Act("P1", new HideCardCommand("CUB", cub, "BATTLEFIELD:BF", ["STANDBY_A"]));
+        Assert.True(game.State.CardObjects["CUB"].IsFaceDown);
+        PlayCardCommand Play(string sacrifice) => new("SPELL", card, card == "UNL-142/219" ? ["DEAD"] : [],
+            OptionalCosts: [cost + sacrifice], Destination: card == "UNL-142/219" ? "" : "BASE");
+        Assert.DoesNotContain(cost + "CUB", JsonSerializer.Serialize(game.PromptFor("P1")));
+        await Reject(game.State, "P1", Play("CUB"));
+        if (card == "UNL-166/219")
+        {
+            Assert.False(Offers(game, "P1", "SPELL"));
+            return;
+        }
+        await game.PlayQuoted("P1", Play("ALLY"));
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.True(game.State.CardObjects["CUB"].IsFaceDown);
     }
 
     [Fact]

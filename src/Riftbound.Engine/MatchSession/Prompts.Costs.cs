@@ -209,12 +209,15 @@ internal static partial class ActionPromptBuilder
         CardBehaviorDefinition behavior, IReadOnlyList<ActionPromptChoiceDto>[] choices, bool firstOnly)
     {
         var byCost = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        // Every sacrifice is compared with every target, so read each printed cost once.
+        var targets = choices[0].Select(choice => (choice.Id, Costs: CoreRuleEngine.TargetCosts(state, choice.Id, behavior))).ToArray();
         foreach (var cost in CoreRuleEngine.MandatoryPlayAdditionalCostCandidates(state, playerId, behavior))
         {
             if (!cost.StartsWith(DestroyFriendlyUnitAdditionalCostPrefix, StringComparison.Ordinal)) continue;
-            string[] destroyed = [cost[DestroyFriendlyUnitAdditionalCostPrefix.Length..]];
-            var ids = choices[0].Select(choice => choice.Id).Where(id =>
-                CoreRuleEngine.AreTargetCostsAtMostDestroyedAdditionalCostUnit(state, behavior, [id], destroyed));
+            var destroyed = cost[DestroyFriendlyUnitAdditionalCostPrefix.Length..];
+            var limit = CoreRuleEngine.TargetCosts(state, destroyed, behavior);
+            var ids = targets.Where(target => target.Id != destroyed && CoreRuleEngine.CostsAtMost(target.Costs, limit))
+                .Select(target => target.Id);
             if (firstOnly)
             {
                 if (ids.Any()) return new(choices, [], true);
