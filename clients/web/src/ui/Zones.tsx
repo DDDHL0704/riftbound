@@ -59,23 +59,30 @@ export function Crowd({ className, style, children }: { className: string; style
   );
 }
 
-/** Each side's thinking time sits next to its score, between the score and the track. */
+/** Each side's thinking time sits next to its score, between the score and the track. The side in `point` wins with its next point: it stays lit. */
 export function ScoreSpine({
   me,
   opp,
   goal,
+  point,
   clock,
   ranked,
 }: {
   me: SnapshotPlayer;
   opp?: SnapshotPlayer;
   goal: number;
+  point: string[];
   clock?: MatchClock | null;
   ranked?: RankedClock | null;
 }) {
+  const [mine, theirs] = [me, opp].map((p) => Boolean(p && point.includes(p.id)));
+  const next = mine && theirs ? "；谁再得 1 分谁赢" : mine ? "；你再得 1 分就赢" : theirs ? "；对手再得 1 分就赢" : "";
   const notches = Array.from({ length: goal }, (_, i) => i + 1);
   return (
-    <div className="spine" aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}，先到 ${goal} 分获胜`}>
+    <div
+      className={`spine${mine ? " is-point-me" : ""}${theirs ? " is-point-opp" : ""}`}
+      aria-label={`比分：你 ${me.score}，对手 ${opp?.score ?? 0}，先到 ${goal} 分获胜${next}`}
+    >
       <div className="spine__score spine__score--opp" data-oid={`score:${opp?.id}`}>
         {opp?.score ?? 0}
       </div>
