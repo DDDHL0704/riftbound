@@ -1,5 +1,6 @@
 import { BLANK_BATTLEFIELD, cardInfo, isNeutralColor } from "./cards";
 import { MAIN_CATEGORIES, RUNES } from "./decks";
+import { DRAFT_ROUNDS } from "./draft";
 import type { CardInfo, MatchSeries, SealedPackChoice, SealedPool, SealedSet } from "./types";
 
 // Sealed deck rules as the server enforces them (src/Riftbound.Engine/SealedDeckRules.cs, tournament
@@ -7,7 +8,9 @@ import type { CardInfo, MatchSeries, SealedPackChoice, SealedPool, SealedSet } f
 // server still decides, against the pool it stored for this player.
 
 export const SEALED_MAIN_MIN = 25;
-export const MAX_TRAITS = 3;
+/** The usual limit; a draft whose picks cannot make a deck in three traits is dealt a higher one (`traitLimit`). */
+const MAX_TRAITS = 3;
+export const traitLimit = (pool: SealedPool) => pool.traitLimit ?? MAX_TRAITS;
 
 export type SealedDeck = { legendCardNo: string; championCardNo: string; mainDeck: string[]; runeDeck: string[]; battlefields: string[] };
 
@@ -56,10 +59,10 @@ export function deckTraits(deck: SealedDeck) {
 }
 
 /** Whether adding this card would take the deck past the trait limit. */
-export function breaksTraits(no: string, traits: string[]) {
+export function breaksTraits(no: string, traits: string[], limit: number) {
   const next = new Set(traits);
   for (const color of cardInfo(no)?.colors ?? []) if (!isNeutralColor(color)) next.add(color);
-  return next.size > MAX_TRAITS;
+  return next.size > limit;
 }
 
 /** How many more games this battlefield can be named this match: each physical copy once, blank without limit. */
@@ -79,7 +82,8 @@ export function sealedProblems(deck: SealedDeck, pool: SealedPool, bestOf: numbe
   if (deck.battlefields.length !== fields) out.push(`战场需要正好 ${fields} 张，现在 ${deck.battlefields.length} 张。`);
 
   const traits = deckTraits(deck);
-  if (traits.length > MAX_TRAITS) out.push(`卡组用到了 ${traits.length} 种特性，最多 ${MAX_TRAITS} 种（传奇、符文和战场都算）。`);
+  const limit = traitLimit(pool);
+  if (traits.length > limit) out.push(`卡组用到了 ${traits.length} 种特性，最多 ${limit} 种（传奇、符文和战场都算）。`);
 
   const legend = cardInfo(deck.legendCardNo);
   for (const no of new Set(deck.mainDeck)) {
@@ -152,8 +156,6 @@ export function writeDraft(roomId: string, handle: string, draft: SealedDraft) {
 
 /** The official sealed pool: six packs of one set, sent as a plain set code. */
 export const OFFICIAL_PACKS = 6;
-/** A two-player draft opens eight packs of one set unless another count is asked for (#1252). */
-export const DRAFT_PACKS = 8;
 /**
  * Custom pack lists (unofficial, server PR #457): 6–12 packs in total, each set listed once. A single set
  * with any count other than the official six goes through this path as a one-entry list.
@@ -164,8 +166,9 @@ export const MIX_MAX_PACKS = 12;
 /**
  * The packs and format of the last sealed room this account opened from the lobby, kept per server and account so
  * the next one is a single click. `mixed` says which form it came from: a mix that happens to hold one set stays a mix.
+ * A draft keeps the sets of its four rounds instead of packs.
  */
-export type SealedSetup = { mixed: boolean; packs: SealedPackChoice[]; bestOf: 1 | 3; draft?: boolean };
+export type SealedSetup = { mixed: boolean; packs: SealedPackChoice[]; bestOf: 1 | 3; draftSets?: string[] };
 
 const setupKey = (server: string, handle: string) => `riftbound.web.lastSealed.${server}.${handle}`;
 
@@ -179,7 +182,7 @@ export function rememberSealedSetup(server: string, handle: string, setup: Seale
 
 /**
  * The last setup, checked against the sets the server opens now. One that names a set no longer open, or no longer
- * adds up to 6–12 packs, is dropped whole rather than quietly changed.
+ * adds up to 6–12 packs (four for a draft), is dropped whole rather than quietly changed.
  */
 export function readSealedSetup(server: string, handle: string, sets: SealedSet[]): SealedSetup | null {
   let saved: Partial<SealedSetup> | null;
@@ -190,11 +193,15 @@ export function readSealedSetup(server: string, handle: string, sets: SealedSet[
   }
   const packs = Array.isArray(saved?.packs) ? saved.packs : [];
   const open = new Set(sets.map((s) => s.setCode));
+  const draftSets = saved?.draftSets;
+  if (Array.isArray(draftSets))
+    return draftSets.length === DRAFT_ROUNDS && draftSets.every((code) => open.has(code)) ? { mixed: Boolean(saved?.mixed), packs: [], bestOf: 3, draftSets } : null;
+  // Saved when a draft was one table of packs.
+  if (saved && "draft" in saved && saved.draft) return null;
   const total = packs.reduce((a, p) => a + p.count, 0);
   if (!packs.length || packs.some((p) => !open.has(p.setCode) || !Number.isInteger(p.count) || p.count < 1)) return null;
   if (total < MIX_MIN_PACKS || total > MIX_MAX_PACKS || (!saved?.mixed && packs.length !== 1)) return null;
-  const draft = saved?.draft === true;
-  return { mixed: Boolean(saved?.mixed), packs: packs.map((p) => ({ setCode: p.setCode, count: p.count })), bestOf: draft || saved?.bestOf === 3 ? 3 : 1, draft };
+  return { mixed: Boolean(saved?.mixed), packs: packs.map((p) => ({ setCode: p.setCode, count: p.count })), bestOf: saved?.bestOf === 3 ? 3 : 1 };
 }
 
 export function packMixLabel(packs: SealedPackChoice[], sets: SealedSet[]) {

@@ -14,6 +14,7 @@ import {
   fieldUsesLeft,
   poolCounts,
   sealedProblems,
+  traitLimit,
   usedCounts,
   type DeckLock,
   type SealedDeck,
@@ -256,7 +257,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
             : action === "champion"
               ? left <= 0 && !printings.some((no) => deck.mainDeck.includes(no))
               : left <= 0;
-      out.push({ key, face, printings, action, left, total, chosen, picked, spent, blocked, warn: breaksTraits(face, traits) });
+      out.push({ key, face, printings, action, left, total, chosen, picked, spent, blocked, warn: breaksTraits(face, traits, traitLimit(pool)) });
     }
     const rank: Record<Action, number> = { legend: 0, champion: 1, main: 1, field: 2, rune: 3 };
     out.sort((a, b) => rank[a.action] - rank[b.action] || byCost(a.face, b.face));
@@ -415,7 +416,7 @@ export function SealedBuilder({ pool, bestOf, deck, lock, onChange, prompt, pend
         </section>
       )}
 
-      <DeckWorkspace deck={deck} fields={fields} view={view} onView={setView} traits={traits} history={{ canUndo: fieldsEditable && history.canUndo, canRedo: fieldsEditable && history.canRedo, undo, redo }} ops={ops}>
+      <DeckWorkspace deck={deck} fields={fields} view={view} onView={setView} traits={traits} traitLimit={traitLimit(pool)} history={{ canUndo: fieldsEditable && history.canUndo, canRedo: fieldsEditable && history.canRedo, undo, redo }} ops={ops}>
         <p className="small sealed__side-counts">
           <span>备牌 {sideboard} 张</span>
           {opponentSideboard !== undefined && <span className="muted">对手备牌 {opponentSideboard} 张</span>}

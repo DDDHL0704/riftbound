@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { client, type ClientState, type Friend, type IncomingInvite, type OnlinePlayer } from "../net/client";
 import { openingTag, type OpeningRule } from "../game/opening";
-import { DRAFT_PACKS, OFFICIAL_PACKS } from "../game/sealed";
+import { draftSetsText } from "../game/draft";
+import { OFFICIAL_PACKS } from "../game/sealed";
 import { cue } from "../game/sound";
 import { Avatar, tierClass } from "./Profile";
 import { Name, useNameOf } from "./Name";
@@ -483,9 +484,11 @@ function InviteCard({ invite, sender }: { invite: IncomingInvite; sender?: Onlin
     rematch?.format === "sealed"
       ? [
           rematch.twoPlayerDraft ? "两人轮抽" : "现开",
-          rematch.packs?.length
-            ? rematch.packs.map((p) => `${sets[p.setCode] ?? p.setCode} ${p.count} 包`).join(" + ")
-            : `${sets[rematch.setCode ?? ""] ?? rematch.setCode ?? ""} ${rematch.twoPlayerDraft ? DRAFT_PACKS : OFFICIAL_PACKS} 包`,
+          rematch.draftSets?.length
+            ? draftSetsText(rematch.draftSets, (code) => sets[code] ?? code)
+            : rematch.packs?.length
+              ? rematch.packs.map((p) => `${sets[p.setCode] ?? p.setCode} ${p.count} 包`).join(" + ")
+              : `${sets[rematch.setCode ?? ""] ?? rematch.setCode ?? ""} ${OFFICIAL_PACKS} 包`,
         ]
       : [openingTag(invite.options.openingRule) ?? "标准开局"];
   const rules = [...terms, invite.options.bestOf === 3 ? "三局两胜" : "单局"].join("，");
