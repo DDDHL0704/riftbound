@@ -10,24 +10,14 @@
   "seed": 2603302350,
   "rulesEvidence": [
     {
-      "source": "official/card-catalog.zh-CN.json",
+      "source": "data/official/card-catalog.zh-CN.json",
       "locator": "UNL-121/219 魅惑之灵",
-      "note": "官方卡面：费用 3；单位；战力 2；灵体属性；当你打出我时，选择一名玩家，让其弃置一张手牌。当前 fixture 用目标手牌记录被选玩家实际弃置的那张手牌；直接测试覆盖己方手牌同样可作为被选玩家弃置结果，非手牌目标拒绝。"
-    },
-    {
-      "source": "《符文战场》核心规则_260330.pdf",
-      "locator": "p4-p8 rules 107-129; p14-p15 rules 142-143; p39-p42 rules 355-356; p57 rule 413.4",
-      "note": "单位是游戏对象；打出卡牌需要支付费用、加入结算链并在双方让过后结算；弃牌移动到所属玩家废牌堆。"
+      "note": "当你打出我时，选择一名玩家，让其弃置一张手牌。"
     },
     {
       "source": "data/official/upstream/2026-10-04/rules-manifest.json",
-      "locator": "CN core 143.4 / 143.4.a, p17",
-      "note": "Ordinary units enter exhausted unless an explicit ready-entry effect applies. Corrects the historical ready-by-default expectation only."
-    },
-    {
-      "source": "data/official/upstream/2026-10-05/rules-manifest.json",
-      "locator": "CN 359.2 / 383.4.a.2",
-      "note": "Permanent enters during confirmation. Only its play ability waits on the chain. Migrates historical permanent-as-spell timing; gameplay payload and final-state assertions retained."
+      "locator": "CN 143.4, 355.5.b, 355.8, 355.10.a, 383.4.a.2, 422.1–422.4",
+      "note": "单位休眠进场后，控制者为触发式技能选择玩家。双方响应完毕，才由被选的玩家从自己的手牌中选择并弃置一张。"
     }
   ],
   "roomId": "p2-preflight-charming-spirit-room",
@@ -68,7 +58,10 @@
         "championZone": ["P2-CHAMPION-001"]
       }
     },
-    "cardObjects": {}
+    "cardObjects": {
+      "P2-CHARMING-SPIRIT-DISCARD-001": { "cardNo": "OGN·219/298", "ownerId": "P2", "controllerId": "P2" },
+      "P2-CHARMING-SPIRIT-HAND-KEEP-001": { "cardNo": "OGN·104/298", "ownerId": "P2", "controllerId": "P2" }
+    }
   },
   "commands": [
     {
@@ -78,21 +71,37 @@
         "cmdType": "PLAY_CARD",
         "sourceObjectId": "P1-UNIT-CHARMING-SPIRIT",
         "cardNo": "UNL-121/219",
-        "targetObjectIds": ["P2-CHARMING-SPIRIT-DISCARD-001"]
+        "targetObjectIds": []
+      }
+    },
+    {
+      "playerId": "P1", "clientIntentId": "choose-player",
+      "cmd": {
+        "cmdType": "CHOOSE_CARDS",
+        "choiceId": "UNIT-PLAYER:ordered-unit-event-1-0-0b81db916b465eed6c7ca4ae9d2b15239be02bff88ba837083f9842bbf99436c",
+        "choiceWindow": "UNIT_EVENT_CHOSEN_PLAYER",
+        "chosenObjectIds": ["P2"]
       }
     },
     { "playerId": "P1", "clientIntentId": "intent-p2-preflight-charming-spirit-p1-pass", "cmd": { "cmdType": "PASS_PRIORITY" } },
-    { "playerId": "P2", "clientIntentId": "intent-p2-preflight-charming-spirit-p2-pass", "cmd": { "cmdType": "PASS_PRIORITY" } }
+    { "playerId": "P2", "clientIntentId": "intent-p2-preflight-charming-spirit-p2-pass", "cmd": { "cmdType": "PASS_PRIORITY" } },
+    {
+      "playerId": "P2", "clientIntentId": "choose-discard",
+      "cmd": { "cmdType": "PAY_COST", "paymentId": "REPLACEMENT:3:0", "paymentWindow": "RULE_REPLACEMENT", "paymentChoiceIds": ["HAND:0"] }
+    }
   ],
   "expected": {
-    "finalTick": 3,
+    "finalTick": 5,
     "eventKinds": [
       "CARD_PLAYED",
       "COST_PAID",
       "PERMANENT_CONFIRMED",
       "UNIT_PLAYED_TO_BASE",
       "TRIGGER_QUEUED",
+      "TRIGGERS_MOVED_TO_STACK",
+      "TRIGGER_PLAYER_CHOSEN",
       "PRIORITY_PASSED",
+      "RULE_CHOICE_REQUESTED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
       "CARD_DISCARDED"
@@ -136,7 +145,23 @@
         "kind": "TRIGGER_QUEUED"
       },
       {
+        "kind": "TRIGGERS_MOVED_TO_STACK"
+      },
+      {
+        "kind": "TRIGGER_PLAYER_CHOSEN",
+        "payload": {
+          "controllerId": "P1",
+          "selectedPlayerId": "P2"
+        }
+      },
+      {
         "kind": "PRIORITY_PASSED"
+      },
+      {
+        "kind": "RULE_CHOICE_REQUESTED",
+        "payload": {
+          "playerId": "P2"
+        }
       },
       {
         "kind": "PRIORITY_PASSED"
@@ -150,7 +175,6 @@
           "playerId": "P2",
           "sourceObjectId": "P1-UNIT-CHARMING-SPIRIT",
           "targetObjectId": "P2-CHARMING-SPIRIT-DISCARD-001",
-          "discardedByPlayerId": "P1",
           "destinationZone": "GRAVEYARD"
         }
       }
