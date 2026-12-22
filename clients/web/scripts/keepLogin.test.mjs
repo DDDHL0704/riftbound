@@ -1,0 +1,151 @@
+// Run from clients/web with node --test scripts/keepLogin.test.mjs.
+// A page opened while the server is away: nothing here speaks for the server, which is either not there or hangs up.
+// Another tab of the same browser is what it leaves in localStorage.
+import { strict as assert } from "node:assert";
+import { createServer } from "node:net";
+import { describe, test } from "node:test";
+import { runnerImport } from "vite";
+
+const store = () => {
+  const items = new Map();
+  return { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => void items.set(k, String(v)), removeItem: (k) => void items.delete(k) };
+};
+globalThis.localStorage = store();
+globalThis.sessionStorage = store();
+globalThis.location = { search: "" };
+globalThis.document = { querySelector: () => null };
+// SignalR writes every failed try to the console.
+console.error = console.warn = () => undefined;
+const { module } = await runnerImport("./src/net/client.ts", { configFile: false });
+const { GameClient, forgetRefused, heldSeat } = module;
+
+const ACCOUNT = "riftbound.web.account";
+const keysOf = (ns = "") => `riftbound.web.${ns && `${ns}.`}keys`;
+const put = (key, value, storage = localStorage) => storage.setItem(key, JSON.stringify(value));
+const get = (key) => JSON.parse(localStorage.getItem(key));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (test, ms = 8000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (test()) return true;
+  return false;
+};
+/** Longer than the page waits between two tries. */
+const PAST_A_TRY = 3500;
+
+/** A port with nobody on it; `open` puts someone there who hangs up on every caller after `ms`, and counts them. */
+async function away(t, ms = 0) {
+  const listen = (server, port) => new Promise((r) => server.listen(port, "127.0.0.1", () => r(server.address().port)));
+  const first = createServer();
+  const port = await listen(first, 0);
+  await new Promise((r) => first.close(r));
+  const calls = { n: 0 };
+  const server = createServer((socket) => {
+    calls.n++;
+    setTimeout(() => socket.destroy(), ms);
+  });
+  t.after(() => server.close());
+  return { url: `http://127.0.0.1:${port}`, calls, open: () => listen(server, port) };
+}
+/** A page that stops trying when its test is over, passed or not. */
+function newPage(t, ns) {
+  const page = new GameClient(ns);
+  t.after(() => page.stopReturning());
+  return page;
+}
+/** A tab of its own namespace that was in a match, so that it can be tested beside the others. */
+function matchTab(t, ns, url) {
+  put(`riftbound.web.${ns}.session`, { server: url, handle: "ben", key: "his-key", roomId: "RB-1", reconnectToken: "token" }, sessionStorage);
+  put(keysOf(ns), { ben: "his-key" });
+  return newPage(t, ns);
+}
+
+// Side by side, for each has to wait a try or two out.
+describe("a page opened while the server is away", { concurrency: true }, () => {
+  test("an account stays on this device, and the page tries again until another tab signs out", async (t) => {
+    const server = await away(t);
+    put(ACCOUNT, { server: server.url, handle: "ann" });
+    put(keysOf(), { ann: "her-key" });
+    const page = newPage(t);
+    void page.resumeAccount();
+    assert.ok(await until(() => page.state.connectionNote));
+    // The sign-in form can be used meanwhile, and says what is going on.
+    assert.equal(page.state.phase, "offline");
+    assert.equal(page.state.connectionNote, `无法连接 ${server.url}，正在自动重试…`);
+    await server.open();
+    assert.ok(await until(() => server.calls.n > 0), "tried again by itself");
+    assert.equal(page.state.phase, "offline");
+    assert.equal(page.hasAccount(), true);
+
+    await sleep(200);
+    localStorage.removeItem(ACCOUNT);
+    put(keysOf(), {});
+    const calls = server.calls.n;
+    await sleep(PAST_A_TRY);
+    assert.equal(server.calls.n, calls);
+    assert.equal(page.state.connectionNote, "已在别处退出登录，请重新登录。");
+    assert.deepEqual(get(keysOf()), {});
+  });
+
+  test("a tab that was in a match keeps its seat and tries again too, until the player types", async (t) => {
+    const server = await away(t);
+    const page = matchTab(t, "match", server.url);
+    assert.ok(page.hasResumableRoom());
+    void page.resume();
+    assert.ok(await until(() => page.state.connectionNote.includes("正在自动重试")));
+    await server.open();
+    assert.ok(await until(() => server.calls.n > 0), "tried again by itself");
+
+    page.stopReturning();
+    assert.equal(page.state.connectionNote, `无法连接 ${server.url}，请确认服务端已启动。`);
+    await sleep(200);
+    const calls = server.calls.n;
+    await sleep(PAST_A_TRY);
+    assert.equal(server.calls.n, calls);
+    assert.ok(page.hasResumableRoom());
+  });
+
+  test("the player turns to registering while the first try is on its way: it is also the last", async (t) => {
+    const server = await away(t, 300);
+    await server.open();
+    const page = matchTab(t, "register", server.url);
+    void page.resume();
+    assert.equal(page.state.phase, "connecting");
+    page.stopReturning();
+    assert.ok(await until(() => page.state.phase === "offline"));
+    assert.equal(page.state.connectionNote, `无法连接 ${server.url}，请确认服务端已启动。`);
+    const calls = server.calls.n;
+    await sleep(PAST_A_TRY);
+    assert.equal(server.calls.n, calls);
+  });
+});
+
+test("a login the server turned down is forgotten, unless another tab has signed in anew since", () => {
+  const refused = { server: "http://here", handle: "ann", key: "old-key", method: "SignIn" };
+  const signedIn = (handle, keys) => {
+    put(ACCOUNT, { server: "http://here", handle });
+    put(keysOf(), keys);
+  };
+  for (const [handle, keys] of [["ann", { ann: "new-key" }], ["cat", { ann: "old-key", cat: "her-key" }]]) {
+    signedIn(handle, keys);
+    forgetRefused("", refused);
+    assert.equal(get(ACCOUNT)?.handle, handle);
+    assert.deepEqual(get(keysOf()), keys);
+  }
+  signedIn("ann", { ann: "old-key", cat: "her-key" });
+  forgetRefused("", refused);
+  assert.equal(get(ACCOUNT), null);
+  assert.deepEqual(get(keysOf()), { cat: "her-key" });
+});
+
+test("back to a match, the device's own account signs in; any other name shows its key; signed out, neither", () => {
+  const seat = { server: "http://here", handle: "ann", key: "her-key" };
+  put("riftbound.web.session", { ...seat, roomId: "RB-1", reconnectToken: "token" }, sessionStorage);
+  put(keysOf(), { ann: "her-key", cat: "cats-key" });
+  put(ACCOUNT, { server: "http://here", handle: "ann" });
+  assert.deepEqual(heldSeat(""), { ...seat, method: "SignIn" });
+  put(ACCOUNT, { server: "http://here", handle: "cat" });
+  assert.deepEqual(heldSeat(""), { ...seat, method: "Authenticate" });
+  localStorage.removeItem(ACCOUNT);
+  assert.deepEqual(heldSeat(""), { ...seat, method: "Authenticate" });
+  put(keysOf(), { cat: "cats-key" });
+  assert.equal(heldSeat(""), null);
+});
