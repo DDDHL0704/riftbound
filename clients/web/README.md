@@ -23,6 +23,13 @@ npm run dev
 
 `npm run dev` / `npm run build` 会先从 `data/official/card-catalog.zh-CN.json` 生成 `public/cards.json`（卡名、费用、效果文本与卡图地址），并按 `src/Riftbound.CardCatalog/*Sources.cs` 里服务端接入的（Id, CardNo）补入 `data/official/upstream/` 快照中的 VEN、RAD 等后续系列印次。效果文本套用 `src/Riftbound.CardCatalog/ReviewedCardErrata.cs` 里服务端采用的中国区勘误；那里新增的写法脚本读不懂时会直接报错，不会悄悄退回印刷文本。
 
+推送前跑这两条；PR 里 L2 的 `web_client` 任务跑的也是它们：
+
+```sh
+npm run build
+node --test scripts/*.test.mjs
+```
+
 ## 已覆盖的对战流程
 
 - 登录（玩家名 + 本地生成的密钥）、快速匹配、创建/加入房间、公开房间列表；大厅显示我的战绩、最近 8 局和排行榜前 10

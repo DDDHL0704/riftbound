@@ -16,6 +16,13 @@ DOCUMENTATION = frozenset({
     'docs/agents/issue-tracker.md', 'docs/agents/domain.md',
     'docs/agents/triage-labels.md',
 })
+# No backend source, test, project or script reads the web client (test_ci_change_scope.py holds them to it), so a change
+# that stays inside it cannot alter a rule test. Its own checks run instead.
+WEB = 'clients/web/'
+# What the web client's build reads outside its folder (clients/web/scripts/build-cards.mjs), whose changes it is checked with.
+WEB_INPUTS = (WEB, 'data/official/', 'src/Riftbound.CardCatalog/')
+# What the receipt says of a tier for which the rule suite does not run.
+EXEMPT = {'DOCS': 'NOT_RUN_DOCUMENTATION_ONLY', 'WEB': 'NOT_RUN_WEB_ONLY'}
 SHA = re.compile(r'[0-9a-fA-F]{40}')
 RAW = re.compile(r':([0-7]{6}) ([0-7]{6}) [0-9a-f]+ [0-9a-f]+ ([A-Z])')
 
@@ -34,23 +41,27 @@ def parse_changes(raw):
     return changes
 
 
+def regular(change):
+    return (change['oldMode'] in {'000000', '100644'} and change['newMode'] in {'000000', '100644'}
+            and change['status'] in {'A', 'D', 'M'})
+
+
 def classify(changes):
+    """The tier without the rule suite that all these changes allow, or None, and why."""
     if not changes:
-        return True, 'Empty or unknown change set; require full verification'
-    for change in changes:
-        if (change['path'] not in DOCUMENTATION
-                or change['oldMode'] not in {'000000', '100644'}
-                or change['newMode'] not in {'000000', '100644'}
-                or change['status'] not in {'A', 'D', 'M'}):
-            return True, 'Executable input, unknown path or non-regular documentation'
-    return False, 'Only explicitly reviewed documentation paths changed'
+        return None, 'Empty or unknown change set; require full verification'
+    if all(regular(c) and c['path'] in DOCUMENTATION for c in changes):
+        return 'DOCS', 'Only explicitly reviewed documentation paths changed'
+    if all(regular(c) and (c['path'] in DOCUMENTATION or c['path'].startswith(WEB)) for c in changes):
+        return 'WEB', 'Only the web client changed, which no backend input reads'
+    return None, 'Executable input, unknown path or non-regular documentation'
 
 
 def tier_details(changes):
     """First conservative tier map. No self-declared L1 or unchecked card exemption."""
-    full, reason = classify(changes)
-    if not full:
-        return dict(tier='DOCS', full=False, profile='none', sql=False, network=False, packaging=False,
+    exempt, reason = classify(changes)
+    if exempt:
+        return dict(tier=exempt, full=False, profile='none', sql=False, network=False, packaging=False,
                     matches=[], reason=reason)
     fallback = dict(tier='L3', full=True, profile='full', sql=True, network=True, packaging=True,
                     matches=[], reason='Unknown, broad or unsafe input requires complete verification')
@@ -80,7 +91,7 @@ def git(repo, *args):
 
 def require_full(result, reason):
     result.update(tier='L3', full=True, profile='full', sql=True, network=True,
-                  packaging=True, matches=[], reason=reason)
+                  packaging=True, web=True, matches=[], reason=reason)
     return result
 
 
@@ -116,7 +127,7 @@ def decide(event_name, event, head, repo=ROOT, allow_fetch=False):
         git(repo, 'merge-base', '--is-ancestor', base, head)
         changes = parse_changes(git(repo, 'diff', '--raw', '--no-renames', '-z', base, head))
         result.update(changes=changes)
-        result.update(tier_details(changes))
+        result.update(tier_details(changes), web=any(c['path'].startswith(WEB_INPUTS) for c in changes))
     except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError) as error:
         result['full'] = True
         result['reason'] = 'Cannot safely determine change scope: '+type(error).__name__
@@ -131,13 +142,13 @@ def scope_context(event_name, event, head):
 
 
 def recheck(result, previous_path):
-    """Only two matching Git inspections can exempt docs, before choosing jobs."""
+    """Only two matching Git inspections can exempt a change, before choosing jobs."""
     try:
         raw = previous_path.read_bytes()
         previous = json.loads(raw)
         result['priorScopeSha256'] = hashlib.sha256(raw).hexdigest()
         keys = ['event', 'eventSha256', 'headSha', 'baseSha', 'changes', 'selectorSha256',
-                'runId', 'runAttempt', 'tier', 'full', 'profile', 'sql', 'network', 'packaging', 'matches']
+                'runId', 'runAttempt', 'tier', 'full', 'profile', 'sql', 'network', 'packaging', 'web', 'matches']
         if (not isinstance(previous, dict) or any(k not in previous or k not in result
                                                  or previous[k] != result[k] for k in keys)):
             raise ValueError('Scope inspections disagree')
@@ -146,7 +157,7 @@ def recheck(result, previous_path):
         return require_full(result, 'Scope recheck unavailable or inconsistent; require full verification')
 
 
-def verify_docs_receipt(directory, checkout_path, event_name, event, head):
+def verify_exemption(directory, checkout_path, event_name, event, head):
     """Verify the same-run exemption without repeating Git ancestry after jobs ran."""
     previous_path = directory / 'scope-candidate.json'
     previous = json.loads(previous_path.read_text())
@@ -159,32 +170,33 @@ def verify_docs_receipt(directory, checkout_path, event_name, event, head):
     elif event_name == 'push':
         base = event.get('before')
     else:
-        raise ValueError('This event cannot exempt documentation')
+        raise ValueError('This event cannot exempt a change')
     if (not SHA.fullmatch(base or '') or base == '0'*40
             or not SHA.fullmatch(head or '') or not str(context['runId']).isdigit()
             or not str(context['runAttempt']).isdigit()):
         raise ValueError('Missing fixed event or workflow identity')
     for decision in [previous, final]:
         if (not isinstance(decision, dict) or decision.get('baseSha') != base
-                or any(decision.get(k) != v for k, v in context.items())
-                or decision.get('ruleAndPackagingExecution') != 'NOT_RUN_DOCUMENTATION_ONLY'):
-            raise ValueError('Documentation scope belongs to a different input')
+                or any(decision.get(k) != v for k, v in context.items())):
+            raise ValueError('The scope belongs to a different input')
         expected = tier_details(decision['changes'])
-        if expected['tier'] != 'DOCS' or any(decision.get(k) != v for k, v in expected.items()):
-            raise ValueError('Scope does not prove reviewed documentation only')
+        if (expected['tier'] not in EXEMPT or any(decision.get(k) != v for k, v in expected.items())
+                or decision.get('web') is not (expected['tier'] == 'WEB')
+                or decision.get('ruleAndPackagingExecution') != EXEMPT[expected['tier']]):
+            raise ValueError('The scope does not prove reviewed documentation or the web client only')
     if (previous['changes'] != final['changes']
             or final.get('priorScopeSha256') != hashlib.sha256(previous_path.read_bytes()).hexdigest()):
-        raise ValueError('Documentation inspections are not linked')
+        raise ValueError('The two inspections are not linked')
     for receipt in [prepared, checkout]:
         if (receipt.get('status') != 'FIXED_CANDIDATE_CHECKOUT_VERIFIED'
                 or any(receipt.get(k) != head for k in ['actualSha', 'expectedSha', 'eventSha'])
                 or any(receipt.get(k) != context[k] for k in ['runId', 'runAttempt'])
                 or not SHA.fullmatch(receipt.get('treeSha', ''))):
-            raise ValueError('Checkout does not match the documentation input')
+            raise ValueError('Checkout does not match the exempt input')
     if any(prepared.get(k) != checkout.get(k) for k in ['treeSha', 'sourceIndexSha256']):
-        raise ValueError('Documentation checkout trees disagree')
-    return dict(status='DOCUMENTATION_EXEMPTION_VERIFIED', **context, baseSha=base,
-                ruleAndPackagingExecution='NOT_RUN_DOCUMENTATION_ONLY')
+        raise ValueError('The checkout trees disagree')
+    return dict(status='EXEMPTION_VERIFIED', **context, baseSha=base, tier=final['tier'],
+                ruleAndPackagingExecution=EXEMPT[final['tier']])
 
 
 def main():
@@ -195,15 +207,15 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--github-output', type=Path)
     parser.add_argument('--docs-pr-only', action='store_true',
-                        help='Main may replace pending code runs; only PRs may exempt documentation.')
+                        help='Main may replace pending code runs; only PRs may be exempt.')
     parser.add_argument('--allow-main-docs', action='store_true',
-                        help='Allow the same fail-closed documentation exemption on main pushes.')
+                        help='Allow the same fail-closed exemption on main pushes.')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--require-docs', action='store_true',
                         help='Fail unless fresh Git inspection proves a documentation-only change.')
     mode.add_argument('--recheck', type=Path,
                       help='Reinspect Git before selecting jobs; uncertainty requires the full suite.')
-    mode.add_argument('--verify-docs-receipt', type=Path,
+    mode.add_argument('--verify-exemption', type=Path,
                       help='Validate the preparation artifact without late Git scope selection.')
     parser.add_argument('--checkout', type=Path)
     args = parser.parse_args()
@@ -211,17 +223,17 @@ def main():
         event = json.loads(args.event.read_text())
         if not isinstance(event, dict):
             raise ValueError('Invalid event envelope')
-        if args.verify_docs_receipt:
-            result = verify_docs_receipt(args.verify_docs_receipt, args.checkout,
-                                         args.event_name, event, args.head)
+        if args.verify_exemption:
+            result = verify_exemption(args.verify_exemption, args.checkout,
+                                      args.event_name, event, args.head)
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(result, indent=2)+'\n')
             print(json.dumps(result))
             return
         result = decide(args.event_name, event, args.head, allow_fetch=True)
     except (OSError, ValueError, TypeError, AttributeError, KeyError) as error:
-        if args.verify_docs_receipt:
-            parser.exit(1, 'Documentation receipt rejected: '+str(error)+'\n')
+        if args.verify_exemption:
+            parser.exit(1, 'Exemption receipt rejected: '+str(error)+'\n')
         event = None
         result = dict(full=True, reason='Unreadable event; require full verification',
                       headSha=args.head, baseSha=None, changes=[])
@@ -233,14 +245,17 @@ def main():
     result.update(scope_context(args.event_name, event, args.head))
     if args.recheck:
         result = recheck(result, args.recheck)
-    result['ruleAndPackagingExecution'] = 'COMPLETE_REQUIRED' if result['full'] else ('NOT_RUN_DOCUMENTATION_ONLY' if result['tier'] == 'DOCS' else 'SCOPED_ONLY_FULL_NOT_RUN')
+    result['ruleAndPackagingExecution'] = ('COMPLETE_REQUIRED' if result['full']
+                                           else EXEMPT.get(result['tier'], 'SCOPED_ONLY_FULL_NOT_RUN'))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2)+'\n')
     if args.github_output:
         with args.github_output.open('a') as stream:
-            for key in ['full', 'sql', 'network', 'packaging']:
+            for key in ['full', 'sql', 'network', 'packaging', 'web']:
                 stream.write(key+'='+str(result[key]).lower()+'\n')
             stream.write('tier='+result['tier']+'\n')
+            # What the L2 jobs ask: false only for an exempt tier.
+            stream.write('rules='+str(result['tier'] not in EXEMPT).lower()+'\n')
     print(json.dumps(result))
     if args.require_docs and result['tier'] != 'DOCS':
         parser.exit(1, 'Documentation exemption rejected: ' + result['reason'] + '\n')
