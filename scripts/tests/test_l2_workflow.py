@@ -3,6 +3,8 @@ import json
 import os
 import re
 from pathlib import Path
+import subprocess
+import tempfile
 import textwrap
 import unittest
 from unittest.mock import patch
@@ -38,9 +40,9 @@ class DailyWorkflowTests(unittest.TestCase):
 
     def test_complete_shards_share_preparation_and_the_derived_targeted_gate(self):
         text, jobs = self.workflow(), self.jobs()
-        self.assertEqual({'prepare', 'rule_suite', 'l2_required'}, set(jobs))
+        self.assertEqual({'prepare', 'rule_suite', 'web_client', 'l2_required'}, set(jobs))
         self.assertIn('name: L2 required', jobs['l2_required'])
-        self.assertIn('needs: [prepare, rule_suite]', jobs['l2_required'])
+        self.assertIn('needs: [prepare, rule_suite, web_client]', jobs['l2_required'])
         self.assertIn('if: ${{ !cancelled() }}', jobs['l2_required'])
         self.assertNotIn('always()', text)
         self.assertIn('scripts/run-l2-targeted.py', jobs['l2_required'])
@@ -64,52 +66,79 @@ class DailyWorkflowTests(unittest.TestCase):
     def test_card_effect_audits_run_before_build_on_unverified_backend_changes(self):
         prepare = self.jobs()['prepare']
         audit = prepare.split('- name: Card effect audit safeguards\n', 1)[1].split('\n      - ', 1)[0]
-        self.assertIn("if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'", audit)
-        self.assertIn("python3 -m unittest discover -s scripts/tests -p 'test_*audit.py' -v", audit)
+        self.assertIn("if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'", audit)
+        self.assertIn('(cd scripts/tests && ls test_*audit.py) | xargs -P 4', audit)
+        # The command looks in this folder only.
+        self.assertEqual({ROOT / 'scripts/tests'}, {path.parent for path in (ROOT / 'scripts').rglob('test_*audit.py')})
         self.assertLess(prepare.index('Card effect audit safeguards'), prepare.index('actions/setup-dotnet@'))
 
-    def test_docs_are_rechecked_before_selecting_jobs_and_the_gate_only_verifies_receipts(self):
+    def test_the_audit_command_runs_every_file_and_fails_with_any_of_them(self):
+        audit = self.jobs()['prepare'].split('- name: Card effect audit safeguards\n', 1)[1].split('\n      - ', 1)[0]
+        command = textwrap.dedent(audit.split('run: |\n', 1)[1])
+        with tempfile.TemporaryDirectory() as folder:
+            tests = Path(folder) / 'scripts/tests'
+            tests.mkdir(parents=True)
+            # They import each other's helpers by file name.
+            for name, imported in [('one', 'unittest'), ('two', 'test_one_audit'), ('three', 'test_two_audit')]:
+                (tests / f'test_{name}_audit.py').write_text(
+                    f'import unittest\nimport {imported}\n\nclass T(unittest.TestCase):\n    def test_{name}(self):\n        self.assertEqual(1, 1)\n')
+            passed = subprocess.run(['bash', '-e', '-c', command], cwd=folder, capture_output=True, text=True)
+            self.assertEqual((0, 3), (passed.returncode, passed.stdout.count('Ran 1 test')), passed.stderr)
+            failing = tests / 'test_two_audit.py'
+            failing.write_text(failing.read_text().replace('1, 1', '1, 2'))
+            failed = subprocess.run(['bash', '-e', '-c', command], cwd=folder, capture_output=True, text=True)
+            self.assertNotEqual(0, failed.returncode)
+            self.assertIn('FAIL: test_two', failed.stdout)
+            self.assertEqual(3, failed.stdout.count('Ran 1 test'))
+
+    def test_the_web_client_is_built_and_tested_whenever_it_changed(self):
+        job = self.jobs()['web_client']
+        self.assertIn("if: needs.prepare.outputs.web != 'false'", job)
+        for command in ['npm ci', 'npm run build', 'node --test scripts/*.test.mjs']:
+            self.assertIn('run: ' + command + '\n', job)
+        self.assertIn('RIFTBOUND_WEB_CLIENT: ${{ needs.web_client.result }}', self.jobs()['l2_required'])
+
+    def test_an_exemption_is_rechecked_before_selecting_jobs_and_the_gate_only_verifies_receipts(self):
         jobs = self.jobs()
         self.assertNotRegex(jobs['prepare'], r'(?m)^    if:')
-        self.assertIn("if: needs.prepare.outputs.tier != 'DOCS' && needs.prepare.outputs.reused != 'true'", jobs['rule_suite'])
-        self.assertIn("if: steps.scope.outputs.tier != 'DOCS' && steps.reuse.outputs.reused != 'true'", jobs['prepare'])
+        self.assertIn("if: needs.prepare.outputs.rules != 'false' && needs.prepare.outputs.reused != 'true'", jobs['rule_suite'])
+        self.assertIn("if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'", jobs['prepare'])
         self.assertEqual(2, jobs['prepare'].count('scripts/ci-change-scope.py --docs-pr-only --allow-main-docs --event'))
         self.assertIn('--recheck var/qa/l2-quality/scope-candidate.json', jobs['prepare'])
         self.assertLess(jobs['prepare'].index('--recheck'), jobs['prepare'].index('actions/setup-dotnet@'))
-        self.assertIn('--verify-docs-receipt var/qa/l2-quality', jobs['l2_required'])
+        self.assertIn('--verify-exemption var/qa/l2-quality', jobs['l2_required'])
         self.assertIn('scripts/main-l2-reuse.py', jobs['prepare'])
         self.assertIn('--verify-receipt var/qa/l2-reuse/decision.json', jobs['l2_required'])
         self.assertIn('--checkout var/qa/l2-gate/checkout.json', jobs['l2_required'])
         self.assertNotIn('--require-docs', jobs['l2_required'])
-        self.assertIn("if: needs.prepare.outputs.tier == 'DOCS'", jobs['l2_required'])
-        # An uncertain scope emits L3 and therefore enters the normal full-build/six-shard path.
-        self.assertNotIn("outputs.tier == 'L2'", self.workflow())
-        self.assertNotIn("outputs.tier == 'L1'", self.workflow())
-        # L1/L2 scope results also have full=false. Only DOCS may skip the suite.
+        self.assertIn("if: needs.prepare.outputs.rules == 'false'", jobs['l2_required'])
+        # An uncertain scope emits L3 and therefore enters the normal full-build/nine-shard path. Conditions ask for the
+        # rule suite and not for a tier: L1 and L2 have full=false as well, and only an exempt tier may skip it.
+        self.assertNotRegex(self.workflow(), r'outputs\.tier [!=]=')
         self.assertNotIn('outputs.full', self.workflow())
 
     def test_actual_gate_preconditions_reject_every_unsuccessful_stage(self):
         block = self.jobs()['l2_required'].split("python3 - <<'PYGATE'\n", 1)[1].split('          PYGATE', 1)[0]
         code = compile(textwrap.dedent(block), 'workflow-gate', 'exec')
         outcomes = ['success', 'failure', 'cancelled', 'skipped', '', 'in_progress']
-        for tier in ['DOCS', 'L1', 'L2', 'L3', '']:
-            for reused in ['false', 'true']:
-                for values in itertools.product(outcomes, repeat=3):
-                    env = dict(zip(['RIFTBOUND_PREPARE', 'RIFTBOUND_QUALITY', 'RIFTBOUND_RULE_SUITE'], values))
-                    env['RIFTBOUND_TIER'] = tier
-                    env['RIFTBOUND_REUSED'] = reused
-                    expected = ('success', 'success', 'skipped' if tier == 'DOCS' or reused == 'true' else 'success')
-                    with self.subTest(tier=tier, reused=reused, values=values), patch.dict(os.environ, env):
-                        if values == expected:
-                            exec(code, {})
-                        else:
-                            with self.assertRaises(SystemExit):
-                                exec(code, {})
+        for tier, reused, web in itertools.product(['DOCS', 'WEB', 'L1', 'L2', 'L3', ''], ['false', 'true'], ['true', 'false', '']):
+            expected = ('success', 'success', 'skipped' if tier in ('DOCS', 'WEB') or reused == 'true' else 'success',
+                        'skipped' if web == 'false' and tier != 'WEB' else 'success')
+            for values in itertools.product(outcomes, repeat=4):
+                env = dict(zip(['RIFTBOUND_PREPARE', 'RIFTBOUND_QUALITY', 'RIFTBOUND_RULE_SUITE', 'RIFTBOUND_WEB_CLIENT'], values),
+                           RIFTBOUND_TIER=tier, RIFTBOUND_REUSED=reused, RIFTBOUND_WEB_CHANGED=web)
+                with patch.dict(os.environ, env):
+                    try:
+                        exec(code, {})
+                        accepted = True
+                    except SystemExit:
+                        accepted = False
+                self.assertEqual(values == expected, accepted, (tier, reused, web, values))
 
     def test_latest_pr_or_main_sha_is_used_by_every_checkout_and_test_receipt(self):
         text = self.workflow()
-        self.assertEqual(3, text.count('ref: ${{ github.sha }}'))
-        self.assertEqual(5, text.count('--event-sha "$GITHUB_SHA"'))
+        self.assertEqual(4, text.count('ref: ${{ github.sha }}'))
+        self.assertEqual(6, text.count('--event-sha "$GITHUB_SHA"'))
         self.assertIn('--commit "$GITHUB_SHA"', text)
         self.assertIn('group: l2-${{ github.event.pull_request.number || github.ref }}', text)
         self.assertIn("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}", text)

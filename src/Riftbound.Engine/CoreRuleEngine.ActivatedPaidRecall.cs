@@ -40,7 +40,8 @@ public sealed partial class CoreRuleEngine
         {
             if (ReadActivatedPlayGrant(marker) is not { Kind: PaidRecallKind, Target: { } binding } grant || binding.ObjectId != target
                 || binding.Generation != cards[target].ObjectGeneration
-                || RuleChoices.Value!.ConsumedNextUnitPlayGrants.Contains(grant.StackItemId)) continue;
+                // A prompt weighs the same options after the command, when there is no choice frame.
+                || RuleChoices.Value?.ConsumedNextUnitPlayGrants.Contains(grant.StackItemId) == true) continue;
             var payer = grant.ControllerId;
             if (payer == player) optionalAvailable = true;
             var payments = new List<string>();
