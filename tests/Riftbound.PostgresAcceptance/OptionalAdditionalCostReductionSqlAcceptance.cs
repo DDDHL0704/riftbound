@@ -23,7 +23,7 @@ internal static class OptionalAdditionalCostReductionSqlAcceptance
             (Name: "149a-haste", Card: "SFD·149a/221", Haste: true, Copied: false),
             (Name: "attached-revision", Card: "SFD·149/221", Haste: false, Copied: true) })
         {
-            var room = "postgres-optional-reduction-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-optional-reduction-" + Guid.NewGuid().ToString("N"));
             var directory = Path.Combine(output, scenario.Name);
             Directory.CreateDirectory(directory);
             var initial = await PositionAsync(room, scenario.Card, scenario.Haste, scenario.Copied);

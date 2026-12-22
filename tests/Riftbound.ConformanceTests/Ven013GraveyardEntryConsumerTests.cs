@@ -104,9 +104,16 @@ public sealed class Ven013GraveyardEntryConsumerTests
             await run.Act("P2", new PlayCardCommand("RECYCLE", "UNL-103/219", ["MATCH"], "RECYCLE_OPPONENT_GRAVEYARD_UP_TO_3")); await run.Top(); await run.Top();
             Assert.Contains("MATCH", run.State.PlayerZones["P1"].MainDeck);
         }
-        else { await run.Act("P1", new PlayCardCommand("CHANGE", action == "add" ? "UNL-125/219" : "VEN·103", ["MATCH"])); await run.Top(); }
+        else await PutOrReturnMatch(run, action == "add");
         await run.Act("P1", new PlayCardCommand("UNIT", No, [], Destination: "BASE")); await Export("actual-grave-change-" + action, initial, run);
         Assert.Equal(action != "add", run.State.CardObjects["UNIT"].IsExhausted);
+    }
+
+    private static async Task PutOrReturnMatch(Driver run, bool discard)
+    {
+        await run.Act("P1", discard ? new PlayCardCommand("CHANGE", "UNL-125/219", []) : new PlayCardCommand("CHANGE", "VEN·103", ["MATCH"]));
+        await run.Top();
+        if (discard) await run.Act("P1", SpellResolutionRegressionTests.DiscardChoice(run.State, "MATCH"));
     }
 
     [Theory]
@@ -116,7 +123,7 @@ public sealed class Ven013GraveyardEntryConsumerTests
         var initial = Put(Put(SpellsPosition(), "MATCH", No, "P1", addAfterEntry ? "HAND" : "GRAVEYARD"),
             "CHANGE", addAfterEntry ? "UNL-125/219" : "VEN·103", "P1", "HAND"); var run = new Driver(initial);
         await run.Act("P1", new PlayCardCommand("UNIT", No, [], Destination: "BASE")); Assert.Equal(addAfterEntry, run.State.CardObjects["UNIT"].IsExhausted);
-        await run.Act("P1", new PlayCardCommand("CHANGE", addAfterEntry ? "UNL-125/219" : "VEN·103", ["MATCH"])); await run.Top();
+        await PutOrReturnMatch(run, addAfterEntry);
         await Export("entry-condition-is-not-continuous-" + addAfterEntry, initial, run); Assert.Equal(addAfterEntry, run.State.CardObjects["UNIT"].IsExhausted);
         Assert.DoesNotContain(run.Events(), e => e.Event.Kind == "UNIT_READIED" && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "UNIT"));
     }

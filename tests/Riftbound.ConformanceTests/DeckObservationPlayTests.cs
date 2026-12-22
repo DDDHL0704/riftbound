@@ -277,7 +277,7 @@ public sealed class DeckObservationPlayTests
     public async Task AttackRevealCompletesItsOriginalOptionalChoiceBeforeTheObservedUnitPlays()
     {
         var initial=WithNocturne(AttackDeckPlayTests.Position(),"ATK_TOP","P1");var driver=Driver(initial,"attack-own-permission");
-        await AttackDeckPlayTests.Attack(driver);await driver.Top();await AttackDeckPlayTests.Reveal(driver);await Decide(driver,true);
+        await AttackDeckPlayTests.Attack(driver);await driver.Top();await Decide(driver,true);
         if(driver.State.PendingCardChoice is { } choice)
             await driver.Act(choice.PlayerId,new ChooseCardsCommand(choice.ChoiceId,choice.ChoiceWindow,[]));
         Assert.Equal("P1",driver.State.PendingEffectPlay!.PlayerId);

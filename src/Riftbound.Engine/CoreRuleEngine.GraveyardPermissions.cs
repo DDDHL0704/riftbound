@@ -82,9 +82,10 @@ public sealed partial class CoreRuleEngine
         var own = zones[item.ControllerId]; var ids = own.Hand.Concat(own.Graveyard).Distinct().ToArray();
         zones[item.ControllerId] = own with { Hand = [], Graveyard = [], Banished = own.Banished.Concat(ids).Distinct().ToArray() };
         foreach (var id in ids) if (cards.TryGetValue(id, out var card)) ResetCardOutsidePlay(zones, cards, id, card, item.ControllerId);
-        var events = new List<GameEvent> { new("CARDS_BANISHED", "放逐手牌和废牌堆里的卡牌", new Dictionary<string, object?> {
+        var events = new List<GameEvent> { CaptureOwnedBanishObservers(new("CARDS_BANISHED", "放逐手牌和废牌堆里的卡牌", new Dictionary<string, object?> {
             ["playerId"] = item.ControllerId, ["sourceObjectId"] = item.SourceObjectId, ["cardIds"] = ids,
-            ["count"] = ids.Length, ["fromZones"] = new[] { "HAND", "GRAVEYARD" }, ["destinationZone"] = "BANISHED" }) };
+            ["count"] = ids.Length, ["fromZones"] = new[] { "HAND", "GRAVEYARD" }, ["destinationZone"] = "BANISHED" }),
+            zones, cards, item.ControllerId, ids) };
         var burn = ApplyBurnToPlayer(state, zones, cards, state.PlayerScores, item.ControllerId,
             UnitEventSpec(item.CardNo)!.Amount, state.RngCursor, item, events);
         return NoopStackResolutionResult(state) with { PlayerZones = zones, CardObjects = cards,

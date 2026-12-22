@@ -43,6 +43,8 @@ class CombatSpellCostAuditTests(unittest.TestCase):
 
     def test_actual_consumers_cannot_be_replaced_by_unused_same_text_helpers(self):
         checks = [
+            ('CoreRuleEngine.cs', 'var timingBehavior = AmbushTimingBehavior(state, intent.PlayerId, behavior, destination, destroyedAdditionalCostTargetObjectIds)'),
+            ('CoreRuleEngine.cs', 'SpellPlayPowerOptions(state, intent.PlayerId, timingBehavior,'),
             ('CoreRuleEngine.CombatSpellCosts.cs', 'IsFaceUpNonStandbyUnit(source)'),
             ('CoreRuleEngine.CombatSpellCosts.cs', 'IsEstablishedBattleDuelParticipant(state, source.ObjectId)'),
             ('CoreRuleEngine.CombatSpellCosts.cs', 'battle.DefenderObjectIds.Contains(source.ObjectId)'),

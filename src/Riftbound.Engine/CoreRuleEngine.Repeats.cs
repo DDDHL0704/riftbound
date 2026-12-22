@@ -91,6 +91,15 @@ public sealed partial class CoreRuleEngine
                 || behavior.CounterUnlessControllerPaysMana > 0
                 || behavior.EffectKind is "WIND_WALL_COUNTER_SPELL" or "NIGHTFALL_LULLABY_COUNTER_SPELL_AND_SPELL_LOCK");
 
+    // 每选中一个，就要多带一项 repeatChoices。不能逐次选择的牌没有。
+    internal static IReadOnlyList<string> SeparateRepeatCosts(CardBehaviorDefinition behavior, IEnumerable<string> optionalCosts)
+        => behavior.SpellModes is null && !SupportsSeparateExecution(behavior) ? []
+            : optionalCosts.Where(cost => EchoCostRules.IsEcho(cost)
+                || behavior.EffectRepeatCountIfDiscardHandCardOptionalCost > 0
+                    && cost.StartsWith(DiscardHandCardOptionalCostPrefix, StringComparison.Ordinal)
+                || behavior.EffectRepeatCountIfExhaustFriendlyUnitOptionalCost > 0
+                    && cost.StartsWith(ExhaustFriendlyUnitOptionalCostPrefix, StringComparison.Ordinal)).ToArray();
+
     private static int SpellExecutionDamage(StackItemState spell, string effectKind)
     {
         // A paid cost can change the original damage. A different mode supplies its own amount, even zero.

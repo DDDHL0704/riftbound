@@ -5,9 +5,13 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    internal static int BorrowedExhaustManaCost(MatchState state, string player, BorrowedExhaustSpec spec)
-        => spec.ManaReductionPerFriendlyEphemeralUnit == 0 ? spec.Mana
-            : Math.Max(0, spec.Mana - spec.ManaReductionPerFriendlyEphemeralUnit * CountFriendlyEphemeralFieldUnits(state, player));
+    internal static int BorrowedExhaustManaCost(MatchState state, string player, string sourceId, BorrowedExhaustSpec spec)
+    {
+        var mana = spec.Mana - EquipmentAbilityManaReduction(state, player, sourceId);
+        if (spec.ManaReductionPerFriendlyEphemeralUnit != 0)
+            mana -= spec.ManaReductionPerFriendlyEphemeralUnit * CountFriendlyEphemeralFieldUnits(state, player);
+        return Math.Max(0, mana);
+    }
 
     internal static bool CanActivateBorrowedExhaust(MatchState state, string player, BorrowedExhaustSpec spec, string sourceId)
         => (!spec.RequiresPlayedArmamentThisTurn || ControllerPlayedArmamentThisTurn(state, player))
@@ -137,7 +141,7 @@ public sealed partial class CoreRuleEngine
         var tax = BorrowedExhaustRules.TargetsPlayer(ability.Spec) ? 0
             : ResolveSpellshieldTargetTaxPower(state, intent.PlayerId, targets, out _);
         var paymentId = PaymentCostRules.BuildPaymentId(state.Tick + 1, "ACTIVATE_ABILITY", intent.PlayerId, source.ObjectId, ability.Id);
-        var mana = BorrowedExhaustManaCost(state, intent.PlayerId, ability.Spec);
+        var mana = BorrowedExhaustManaCost(state, intent.PlayerId, source.ObjectId, ability.Spec);
         var plan = new PaymentCostRules.PaymentPlan(paymentId, "ACTIVATE_ABILITY", intent.PlayerId,
             mana, mana, ability.Spec.Power + tax,
             ability.Spec.Power + tax + ability.Spec.TypedPower.Values.Sum(), ability.Spec.TypedPower,
@@ -553,7 +557,6 @@ public sealed partial class CoreRuleEngine
             item, events, item.SourceObjectId, sourceCardNo);
         return NoopStackResolutionResult(state) with {
             PlayerExperience = experience,
-            UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(state.UntilEndOfTurnEffects, events),
             Events = events
         };
     }

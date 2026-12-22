@@ -89,19 +89,27 @@ public sealed partial class CoreRuleEngine
         }
         using var views = DeferredResolutionViews.DuringResolution();
         var frame = new RuleChoiceFrame(origin, answers) { CompletionTick = state.Tick + 1, CommandType = command.CmdType }; var previous = RuleChoices.Value; RuleChoices.Value = frame;
+        // The players' prompts are built once the command's own choices are over, as a recovered match builds them. Only then
+        // can a prompt keep what it has worked out (PromptBuildCache).
+        ResolutionResult Publish(ResolutionResult result)
+        {
+            RuleChoices.Value = previous;
+            return DeferredResolutionViews.Materialize(result);
+        }
+
         try {
             var result = await ResolveCoreAsync(origin, originalIntent, command, cancellationToken);
-            if (!frame.Complete) return DeferredResolutionViews.Materialize(RejectWithCorePrompts(state, "替换选择记录未完整消费。", ErrorCodes.InvalidTarget));
-            if (pending is null) return DeferredResolutionViews.Materialize(RecordPowerPayments(state, GameSummaryRules.Record(state, result)));
-            if (!result.Accepted) return DeferredResolutionViews.Materialize(RejectWithCorePrompts(state, result.ErrorMessage!, result.ErrorCode!));
+            if (!frame.Complete) return Publish(RejectWithCorePrompts(state, "替换选择记录未完整消费。", ErrorCodes.InvalidTarget));
+            if (pending is null) return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state, result)));
+            if (!result.Accepted) return Publish(RejectWithCorePrompts(state, result.ErrorMessage!, result.ErrorCode!));
             var events = UncommittedRuleChoiceEvents(result.Events, committedResources);
             var next = FinalizeRuleChoiceBattleRoleCoordinates(state, result, events, state.Tick + 1)
                 with { Tick = state.Tick + 1, PendingRuleChoice = null };
-            return DeferredResolutionViews.Materialize(RecordPowerPayments(state, GameSummaryRules.Record(state,
+            return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state,
                 result with { State = next, Events = events, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) })));
         }
         catch (Exception unsupported) when (unsupported is DamageNumericLimitException or ResourceNumericLimitException) {
-            return DeferredResolutionViews.Materialize(RejectWithCorePrompts(state, $"当前服务端数值范围尚未支持本次结算的{unsupported.Message}。", ErrorCodes.UnsupportedCardBehavior));
+            return Publish(RejectWithCorePrompts(state, $"当前服务端数值范围尚未支持本次结算的{unsupported.Message}。", ErrorCodes.UnsupportedCardBehavior));
         }
         catch (RuleChoiceRequired required) {
             var raw = pending?.Command ?? CaptureRuleChoiceCommand(command);
@@ -114,7 +122,7 @@ public sealed partial class CoreRuleEngine
             var events = UncommittedRuleChoiceEvents(resources.SelectMany(step => step.Events).ToArray(), committedResources)
                 .Append(new GameEvent("RULE_CHOICE_REQUESTED", required.Request.Reason,
                     new Dictionary<string,object?> { ["playerId"] = required.Request.PlayerId, ["choiceId"] = required.Request.Id })).ToArray();
-            return DeferredResolutionViews.Materialize(RecordPowerPayments(state, GameSummaryRules.Record(state,
+            return Publish(RecordPowerPayments(state, GameSummaryRules.Record(state,
                 new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)))));
         }
         finally { RuleChoices.Value = previous; }

@@ -18,7 +18,7 @@ internal static class BattlefieldSpellDamageSqlAcceptance
         async Task Run(string branch)
         {
             var folder=Path.Combine(output,branch);Directory.CreateDirectory(folder);
-            var json=new JsonSerializerOptions(JsonSerializerDefaults.Web){WriteIndented=true};var room="current-field-damage-"+Guid.NewGuid().ToString("N");
+            var json=new JsonSerializerOptions(JsonSerializerDefaults.Web){WriteIndented=true};var room=RoomIdentifiers.Canonicalize("current-field-damage-"+Guid.NewGuid().ToString("N"));
             var targeted=branch=="targeted-unit";var empty=branch=="group-empty";var spell=targeted?"UNL-007/219":"OGS·002/024";
             string[] selected=targeted?["UNIT"]:[branch=="group-other"?"OTHER":"HILL"];
             var initial=new MatchState(room,0,5,"P1",new Dictionary<string,string>{{"P1","P1"},{"P2","P2"}},status:MatchStatuses.InProgress,readyPlayerIds:["P1","P2"],turnPlayerId:"P1",phase:MatchPhases.Main,timingState:TimingStates.NeutralOpen,

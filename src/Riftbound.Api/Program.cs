@@ -50,6 +50,7 @@ builder.Services.AddCors(options =>
     });
 });
 
+WebClientFiles.AddCompression(builder.Services);
 var signalR = builder.Services.AddSignalR();
 var antiCheatRateLimitSettings = AntiCheatRateLimitSettings.From(builder.Configuration);
 builder.Services.AddSingleton(antiCheatRateLimitSettings);
@@ -183,6 +184,7 @@ var devUiDistProvider = Directory.Exists(devUiDistPath)
     ? new PhysicalFileProvider(devUiDistPath)
     : null;
 
+app.UseResponseCompression();
 app.UseCors("DevUi");
 app.UseRateLimiter();
 if (devUiDistProvider is not null)
@@ -191,8 +193,7 @@ if (devUiDistProvider is not null)
     app.UseStaticFiles(new StaticFileOptions { FileProvider = devUiDistProvider });
 }
 
-app.UseDefaultFiles();
-app.UseStaticFiles();
+WebClientFiles.Use(app);
 
 app.MapGet("/health", (IConfiguration configuration, IHostEnvironment environment, IMatchSessionRegistry sessions) => Results.Ok(
     RiftboundOperationalStatus.Build(configuration, environment, sessions.ActiveCount)));
@@ -339,7 +340,7 @@ if (devUiDistProvider is not null)
 }
 else
 {
-    app.MapFallbackToFile("index.html");
+    WebClientFiles.MapFallback(app);
 }
 
 app.Run();

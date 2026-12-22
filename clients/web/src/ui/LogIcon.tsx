@@ -25,7 +25,7 @@ const ACTIONS: [RegExp, LogAction][] = [
   [/^(COST_PAID|RUNE_TAPPED|RUNE_RECYCLED|MANA_GAINED|POWER_GAINED|EXPERIENCE_SPENT)$|_COST_PAID$/, "pay"],
   [/^TRIGGER/, "ability"],
   [/^SCORE_/, "score"],
-  [/^MATCH_WON$|^GAME_(WON|LOSS_AWARDED)$/, "score"],
+  [/^MATCH_(WON|DRAWN)$|^GAME_(WON|LOSS_AWARDED)$/, "score"],
   [/CONQUERED$|_HELD$/, "conquer"],
   [/DUEL/, "duel"],
   [/DAMAGE/, "damage"],

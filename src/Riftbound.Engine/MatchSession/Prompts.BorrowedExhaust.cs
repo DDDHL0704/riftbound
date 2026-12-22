@@ -74,7 +74,7 @@ internal static partial class ActionPromptBuilder
                 "GRANT_NEXT_SPELL_DAMAGE" => "本回合打出的下一个法术每段伤害+1",
                 "GRANT_NEXT_UNIT_READY" => "鼓舞时，本回合打出的下一名单位以活跃状态进场",
                 "GRANT_NEXT_UNIT_EPHEMERAL_DISCOUNT" => "本回合打出的下一名单位费用减少2法力和1符能，回合结束时摧毁",
-                "GRANT_PAID_RECALL" => "本回合友方单位下次被摧毁时，可支付红色符能改为休眠召回（保留伤害）",
+                "GRANT_PAID_RECALL" => "本回合友方单位下次被摧毁时，可支付红色符能改为移除伤害并休眠召回",
                 "TRANSFER_SOURCE_AND_RECALL" => "选择一名玩家，令其获得此牌控制权并召回",
                 "COMMAND_OPPONENT_MOVEMENT" => "选择一名对手，让其将一名单位移动到此牌所在战场",
                 "GUESS_DECK_TOP" => "选择一名对手猜测牌库顶类型，展示后回收或抽取",
@@ -116,7 +116,7 @@ internal static partial class ActionPromptBuilder
             var byTrait = ActivateAbilityPaymentResourcePowerByTrait(state, player, payments);
             yield return new(source.ObjectId, AttachedRuleTextRules.Face(source)!, ability.Id, ability.Native ? "横置技能" : "获得的横置技能",
                 $"{(ability.Spec.Reaction ? "反应；" : ability.Spec.Swift ? "迅捷；" : "")}{(ability.Spec.RemovesSourceEmpowerment ? "解除我的强化；" : "")}{(ability.Spec.DiscardsEquipmentAsCost ? "弃置一张装备牌；" : ability.Spec.DiscardsHandCardAsCost ? "弃置一张手牌；" : "")}{(ability.Spec.BanishesGraveyardPermanentAsCost ? "放逐自己废牌堆中的一个单位或装备；" : "")}{(ability.Spec.DestroysSourceAsCost ? "摧毁此牌；" : "")}{(ability.Spec.RecycledCardCostCount > 0 ? $"回收 {ability.Spec.RecycledCardCostCount} 张{(ability.Spec.RecyclesOnlyUnitsAsCost ? "单位" : "")}牌；" : "")}{(ability.Spec.ExhaustedUnitMinimumMightAsCost.HasValue ? ability.Spec.ExhaustedUnitMinimumMightAsCost >= 5 ? "休眠一名友方强力单位；" : "休眠一名友方单位；" : "")}{(ability.Spec.DestroyedFriendlyCardTypeAsCost.Length > 0 ? ability.Spec.DestroyedFriendlyCardTypeAsCost switch { "UNIT" => "摧毁一名友方单位；", "EQUIPMENT" => "摧毁一件友方装备；", _ => "摧毁一个友方单位或装备；" } : "")}横置：{effect}",
-                CoreRuleEngine.BorrowedExhaustManaCost(state, player, ability.Spec), ability.Spec.Power, ability.Spec.Experience,
+                CoreRuleEngine.BorrowedExhaustManaCost(state, player, source.ObjectId, ability.Spec), ability.Spec.Power, ability.Spec.Experience,
                 ability.Spec.TypedPower, ability.Spec.Targets, ability.Spec.Targets,
                 "技能目标", choices, optional, payments, ActivateAbilityPaymentResourcePowerByChoice(state, payments),
                 powerPool.TotalPower, PlayCardAvailablePowerByTrait(powerPool, new Dictionary<string, int>()),

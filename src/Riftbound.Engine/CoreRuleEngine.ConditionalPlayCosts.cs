@@ -4,7 +4,7 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    private static (int Mana, int Power) OpponentSpellCostIncreases(MatchState state, string player, CardBehaviorDefinition behavior)
+    internal static (int Mana, int Power) OpponentSpellCostIncreases(MatchState state, string player, CardBehaviorDefinition behavior)
     {
         if (!IsSpellPlayBehavior(behavior) || EffectPlayIgnoresAllCosts(state, player)) return (0, 0);
         var mana = 0; var power = 0;

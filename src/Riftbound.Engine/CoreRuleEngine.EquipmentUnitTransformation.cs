@@ -45,17 +45,20 @@ public sealed partial class CoreRuleEngine
                 || earlier.AppliedTick >= transform.AppliedTick) == true) return false;
         var effects = EquipmentUnitTransformations(card).ToArray();
         return effects.Select(effect => effect.SourceLegend).Distinct().Count() == effects.Length
-            && effects.All(effect => effect.SourceLegend is { Generation: >= 0, ObjectId.Length: > 0 }
-                && MainPhaseLegendEventSpec(effect.SourceCardNo) is not null
-                && effect.SourceFaceRevision >= 0 && effect.CapturedTick > 0 && effect.CapturedTick <= state.Tick
-                && effect.AppliedTick >= effect.CapturedTick && effect.AppliedTick <= state.Tick
-                && effect.TargetGeneration == card.ObjectGeneration
-                && PredictBindingMatches(state, effect.SourceLegend, effect.SourceCardNo,
-                    effect.SourceFaceRevision, effect.CapturedTick, null)
+            && effects.All(effect => ValidEquipmentUnitOrigin(state, effect, card.ObjectGeneration, state.Tick)
                 && !state.CardObjects.Values.Any(other => other.ObjectId != card.ObjectId
                     && EquipmentUnitTransformations(other).Any(otherEffect => otherEffect is not null
                         && otherEffect.SourceLegend == effect.SourceLegend)));
     }
+
+    private static bool ValidEquipmentUnitOrigin(MatchState state, LegendEquipmentUnitState effect, long generation, long tick)
+        => effect.SourceLegend is { Generation: >= 0, ObjectId.Length: > 0 }
+            && MainPhaseLegendEventSpec(effect.SourceCardNo) is not null
+            && effect.SourceFaceRevision >= 0 && effect.CapturedTick > 0
+            && effect.AppliedTick >= effect.CapturedTick && effect.AppliedTick <= tick
+            && effect.TargetGeneration == generation
+            && PredictBindingMatches(state, effect.SourceLegend, effect.SourceCardNo,
+                effect.SourceFaceRevision, effect.CapturedTick, null);
 
     // The duration ends when the leading instruction is paid and another
     // equipment is selected, before opponents respond to the new ability.

@@ -165,11 +165,23 @@ function runesFor(action: ObjectAction, cost: PowerCost, pool: PowerPool, taken:
   return runes;
 }
 
+/** The pool's power by color, with what the runes chosen to be recycled add to it. */
+function powerWith(req: Record<string, any>, chosen: string[]) {
+  const byChoice: PowerByChoice = req.paymentResourcePowerByChoice ?? {};
+  const byTrait: Record<string, number> = { ...req.availablePowerByTrait };
+  for (const id of chosen.filter(isRecycle)) {
+    const trait = byChoice[id]?.trait ?? "";
+    byTrait[trait] = (byTrait[trait] ?? 0) + (byChoice[id]?.power ?? 0);
+  }
+  return byTrait;
+}
+
 /**
  * The rune taps and recycles that pay an assembly (#740, #751). Its mana cost depends on the unit it goes
  * on (`manaCostByTargetObjectId`: some equipment costs less on a stronger unit), so it is only known once
  * the target is chosen. An alternative way (放逐之锋) carries its own cost in `costsByChoice`; the free way
- * pays nothing. Taps and recycles already in the selection are replaced.
+ * pays nothing. Taps are worked out anew; the runes chosen to be recycled stay, and others join them only for power
+ * they leave open.
  */
 export function assemblyPayment(action: ObjectAction, sel: Selection): Selection {
   const req = action.requirement ?? {};
@@ -182,9 +194,8 @@ export function assemblyPayment(action: ObjectAction, sel: Selection): Selection
   // Its power cost counts the colored part in; what no color names can come from any rune.
   const colored = Object.values(byTrait).reduce((a, n) => a + n, 0);
   const generic = Math.max(0, Number(wayCost ? wayCost.power ?? 0 : req.powerCost ?? 0) - colored);
-  const recycles = runesFor(action, { byTrait, generic }, { byTrait: req.availablePowerByTrait ?? {}, rainbow: Number(req.availableRainbowPower ?? 0) });
-
-  const kept = sel.optionalCosts.filter((c) => !isTap(c) && !isRecycle(c));
+  const kept = sel.optionalCosts.filter((c) => !isTap(c));
+  const recycles = runesFor(action, { byTrait, generic }, { byTrait: powerWith(req, kept), rainbow: Number(req.availableRainbowPower ?? 0) }, kept);
   return { ...sel, optionalCosts: [...kept, ...taps, ...recycles] };
 }
 
@@ -199,16 +210,14 @@ export function abilityPower(action: ObjectAction, sel: Selection): { cost: Powe
   const req = action.requirement ?? {};
   const byChoice: PowerByChoice = req.paymentResourcePowerByChoice ?? {};
   const taxes: Record<string, number> = req.spellshieldTaxPowerByTargetObjectId ?? {};
-  const byTrait: Record<string, number> = { ...req.availablePowerByTrait };
-  let rainbow = Number(req.availablePower ?? 0) - Object.values(byTrait).reduce((a, n) => a + n, 0);
-  const add = (trait: string, n: number) => void (byTrait[trait] = (byTrait[trait] ?? 0) + n);
+  let rainbow = Number(req.availablePower ?? 0) - Object.values<number>(req.availablePowerByTrait ?? {}).reduce((a, n) => a + n, 0);
   // A legend paying the mana takes its power first: from the runes recycled for it, and what it names from the pool.
   // One that takes any two runes names nothing, and those two are all it spends.
   const spend = sel.legend?.map((id) => byChoice[id]?.powerSpend).find(Boolean);
-  for (const id of [...sel.optionalCosts, ...(spend ? sel.legend! : [])].filter(isRecycle)) add(byChoice[id]?.trait ?? "", byChoice[id]?.power ?? 0);
+  const byTrait = powerWith(req, [...sel.optionalCosts, ...(spend ? sel.legend! : [])]);
   for (const [, key, n] of spend?.matchAll(/(\w+):(\d+)/g) ?? []) {
     if (key === "A") rainbow -= Number(n);
-    else add(key, -Number(n));
+    else byTrait[key] = (byTrait[key] ?? 0) - Number(n);
   }
   const generic = sel.targets.reduce((n, id) => n + Number(taxes[id] ?? 0), Number(req.powerCost ?? 0));
   return { cost: { byTrait: req.powerCostByTrait ?? {}, generic }, pool: { byTrait, rainbow } };

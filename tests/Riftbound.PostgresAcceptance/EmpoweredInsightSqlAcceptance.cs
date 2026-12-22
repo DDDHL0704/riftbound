@@ -24,7 +24,7 @@ internal static class EmpoweredInsightSqlAcceptance
         foreach (var profile in new[] { "KEEP", "RECYCLE" })
         {
             var branch = row.GetProperty("branch").GetString()!; var songs = row.GetProperty("songs").GetInt32();
-            var room = "postgres-empowered-insight-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-empowered-insight-" + Guid.NewGuid().ToString("N"));
             var initial = MatchReplayInitialStateBuilder.FromSeats(room, new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" });
             Check(initial.Tick == 0 && initial.Seed == 0 && initial.CardObjects.Count == 0, "Original ordinary blank seed0.");
             var options = new MatchSessionOptions(AllowLegacyReadyWithoutDeck: false, DeckFormat: format);

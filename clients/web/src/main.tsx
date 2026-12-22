@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { ErrorPage } from "./ui/ErrorPage";
 import { loadCards } from "./game/cards";
 import { registerArtCache } from "./game/art";
 import { client } from "./net/client";
@@ -16,6 +17,8 @@ registerArtCache();
 if (import.meta.env.DEV) (window as unknown as { __rb: typeof client }).__rb = client;
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <ErrorPage>
+      <App />
+    </ErrorPage>
   </StrictMode>,
 );

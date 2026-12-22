@@ -205,16 +205,16 @@ export function useAutoPass(enabled: boolean, prompt: Prompt | null, respondable
  * The ambience bed plays only while the table is open and the game undecided (and only if the
  * player keeps it on); the closing cue plays once, when the result arrives during this visit.
  */
-export function useResultSounds(winner: string | undefined | null, meId: string) {
+export function useResultSounds(over: boolean, won: boolean) {
   useEffect(() => {
-    wantAmbience(!winner);
+    wantAmbience(!over);
     return () => wantAmbience(false);
-  }, [winner]);
-  const seenWinner = useRef(winner);
+  }, [over]);
+  const seenOver = useRef(over);
   useEffect(() => {
-    if (winner && !seenWinner.current) cue(winner === meId ? "win" : "loss");
-    seenWinner.current = winner;
-  }, [winner, meId]);
+    if (over && !seenOver.current) cue(won ? "win" : "loss");
+    seenOver.current = over;
+  }, [over, won]);
 }
 
 // The kind of pointer last used. A tap also sends mouseover and mouseenter, which would open the hover preview

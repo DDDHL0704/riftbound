@@ -20,7 +20,7 @@ public sealed class VenLegacyHeroPrintsTests
         => AttackDamageDistributionTests.Spell(AttackDamageDistributionTests.Spell(
             VenUnitEntryBasicTests.Position(no), "FODDER", "VEN·049", "P1"), "FODDER2", "VEN·049", "P1");
 
-    private static string[] DiscardTargets(string no)
+    private static string[] ExpectedDiscards(string no)
         => no == "VEN·168" ? ["FODDER", "FODDER2"] : no == "VEN·SP5" ? ["FODDER"] : [];
 
     private static async Task Reject(MatchState state, GameCommand command, string? errorCode = null)
@@ -39,17 +39,18 @@ public sealed class VenLegacyHeroPrintsTests
         var card = Assert.Single((await OfficialCardCatalog.LoadRuntimeAsync()).Cards, c => c.CardNo == no);
         Assert.Equal(id, card.Id); Assert.Equal(mana, card.Energy); Assert.Equal(power, card.Power); Assert.Equal(1, card.ReturnEnergy);
         var game = new Driver(Position(no));
-        var discards = DiscardTargets(no);
+        var discards = ExpectedDiscards(no);
         if (discards.Length > 0)
             foreach (var bad in new string[][] { ["UNIT"], ["GEAR"], ["P2-DRAW-1"], ["FODDER", "FODDER"] })
                 await Reject(game.State, new PlayCardCommand("UNIT", no, bad, Destination: "BASE"));
-        await game.Act("P1", new PlayCardCommand("UNIT", no, discards, Destination: "BASE"));
+        await game.Act("P1", new PlayCardCommand("UNIT", no, [], Destination: "BASE"));
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Base);
         Assert.Equal(20 - mana, game.State.RunePools["P1"].Mana); Assert.Equal(19, game.State.RunePools["P1"].TotalPower);
         Assert.Equal(power, game.State.CardObjects["UNIT"].Power); Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
         if (no is "VEN·168" or "VEN·SP5") {
             Assert.All(discards, target => Assert.Contains(target, game.State.PlayerZones["P1"].Hand));
             await game.Top();
+            await PlayDiscardEffectTests.ChooseDiscards(game);
             Assert.All(discards, target => Assert.Contains(target, game.State.PlayerZones["P1"].Graveyard));
             if (no == "VEN·SP5") {
                 Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Hand);
@@ -70,7 +71,7 @@ public sealed class VenLegacyHeroPrintsTests
     {
         var state = Position(no);
         state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(mana - 1, 20) } };
-        await Reject(state, new PlayCardCommand("UNIT", no, DiscardTargets(no), Destination: "BASE"), ErrorCodes.InsufficientCost);
+        await Reject(state, new PlayCardCommand("UNIT", no, [], Destination: "BASE"), ErrorCodes.InsufficientCost);
     }
 
     [Theory]

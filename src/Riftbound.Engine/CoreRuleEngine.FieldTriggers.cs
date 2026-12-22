@@ -203,7 +203,7 @@ public sealed partial class CoreRuleEngine
     private static bool NeedsTriggerConfirmation(StackItemState i)
         => i.EffectKind == StandbyPlayedEnemyDamageEffect && i.StandbyObserver?.Unit is not null && i.TargetGenerations is null ||
             NeedsLastBreathHereTarget(i) && i.TargetGenerations is null || NeedsDeathObserverTarget(i) && i.TargetGenerations is null || HasTargetedMovementSkill(i) && i.TargetGenerations is null ||
-            NeedsUnitEventMode(i) || NeedsUnitEventTarget(i) && i.TargetGenerations is null || NeedsUnitEventOpponent(i) ||
+            NeedsUnitEventMode(i) || NeedsUnitEventTarget(i) && i.TargetGenerations is null || NeedsUnitEventOpponent(i) || NeedsRecastTarget(i) ||
             NeedsUnitEventPlayer(i) ||
             i.DravenBattleDeathScore is { OpponentId: null } || i.DrawHandThreshold is { OpponentId: null } ||
             i.EffectKind == EndAbilityEffect && i.EndAbility is { Kind: TriggerKinds.TurnEndReadyRunes or "DELAYED_READY_RUNES" } && i.TargetGenerations is null || i.BombRebuild is not null && i.TargetGenerations is null || i.MightySkill is { Confirmed: false } || NeedsAttachmentModeConfirmation(i) || i.Tempered is { Equipment: null } || i.DamageDistribution is not null && i.TargetGenerations is null || i.LocationDamage is not null && i.TargetGenerations is null || i.ReflexiveDuel is not null && i.TargetGenerations is null || NeedsTriggerCostConfirmation(i) || NeedsHeldTargetConfirmation(i) || i.UnitConquest is not null && i.TargetGenerations is null || i.ConquestFlow is not null && i.TargetGenerations is null
@@ -265,6 +265,7 @@ public sealed partial class CoreRuleEngine
         if (item.UnitConquest is not null) return PrepareConquestTarget(result, item);
         if (HasLegendConquestTarget(item)) return PrepareLegendConquestTarget(result, item);
         if (NeedsHeldTargetConfirmation(item)) return PrepareHeldTargetConfirmation(result, item);
+        if (NeedsRecastTarget(item)) return PrepareRecastTarget(result, item);
         if (NeedsTriggerCostConfirmation(item)) return PrepareTriggerCostConfirmation(result, item);
         if (item.ReflexiveCopy is { TargetConfirmed: false }) return PrepareReflexiveCopyConfirmation(result);
         if (item.CreatedTokenReady is not null) return PrepareCreatedTokenReady(result, item);
@@ -359,7 +360,7 @@ public sealed partial class CoreRuleEngine
             && choice.ChoiceId == "TRIGGER-TARGET:" + item.StackItemId && choice.EffectKind == item.EffectKind
             && choice.RequiredCount == FieldTriggerMinimumTargets(context) && choice.MaxCount == 1
             && choice.LegalObjectIds.SequenceEqual(FieldTriggerTargets(state, item))
-            || ValidStandbyUnitDamageChoice(state, choice) || ValidBombRebuildChoice(state, choice) || ValidLastBreathHereChoice(state, choice) || ValidDeathObserverChoice(state, choice) || ValidUnitEventChoice(state, choice) || ValidEmpowerInteractionChoice(state, choice) || ValidReadyObjectChoice(state, choice) || ValidTargetedMovementChoice(state, choice) || ValidHighCostRuneChoice(state, choice) || ValidUnitPlayMightChoice(state, choice) || ValidCreatedTokenReadyChoice(state, choice) || ValidPermanentPlayTargetChoice(state, choice) || ValidDistributionTargetChoice(state, choice) || ValidLocationDamageChoice(state, choice) || ValidReflexiveDuelChoice(state, choice) || ValidReflexiveCopyChoice(state, choice) || ValidHeldTargetChoice(state, choice) || ValidLegendConquestChoice(state, choice) || ValidConquestTargetChoice(state, choice) || ValidConquestFlowChoice(state, choice) || ValidBattlefieldConquestReadyEquipmentTargetChoice(state, choice);
+            || ValidStandbyUnitDamageChoice(state, choice) || ValidRecastTargetChoice(state, choice) || ValidBombRebuildChoice(state, choice) || ValidLastBreathHereChoice(state, choice) || ValidDeathObserverChoice(state, choice) || ValidUnitEventChoice(state, choice) || ValidEmpowerInteractionChoice(state, choice) || ValidReadyObjectChoice(state, choice) || ValidTargetedMovementChoice(state, choice) || ValidHighCostRuneChoice(state, choice) || ValidUnitPlayMightChoice(state, choice) || ValidCreatedTokenReadyChoice(state, choice) || ValidPermanentPlayTargetChoice(state, choice) || ValidDistributionTargetChoice(state, choice) || ValidLocationDamageChoice(state, choice) || ValidReflexiveDuelChoice(state, choice) || ValidReflexiveCopyChoice(state, choice) || ValidHeldTargetChoice(state, choice) || ValidLegendConquestChoice(state, choice) || ValidConquestTargetChoice(state, choice) || ValidConquestFlowChoice(state, choice) || ValidBattlefieldConquestReadyEquipmentTargetChoice(state, choice);
 
     private static ResolutionResult ResolveTriggerTargetConfirmation(MatchState state, PendingCardChoiceState choice, IReadOnlyList<string> selected, bool advanceTick = true)
     {
@@ -443,6 +444,16 @@ public sealed partial class CoreRuleEngine
 
     private static ResolutionResult CompleteTriggerTargetConfirmation(MatchState next, StackItemState item, List<GameEvent> events)
     {
+        if (item.EmpowerInteraction is { EmpowerRemovalPending: true, RemovedEmpower: { } donor } transfer)
+        {
+            if (!EmpowerRemovalChoices(next, item).Contains(donor.ObjectId)
+                || next.CardObjects[donor.ObjectId].ObjectGeneration != donor.Generation)
+                return RejectWithCorePrompts(next, "所选物体已无法支付解除强化费用。", ErrorCodes.InvalidTarget);
+            var changed = ApplyEmpowerStatusAction(next, donor, false, item.ControllerId);
+            next = next with { CardObjects = changed.CardObjects };
+            events.AddRange(changed.Events);
+            item = item with { EmpowerInteraction = transfer with { EmpowerRemovalPending = false } };
+        }
         if (item.FieldContext?.Kind == PaidUnitDestroyKind
             && !TryPayTriggerHandDiscard(next, item, events, out next, out item))
             return RejectWithCorePrompts(next, "无法支付触发技能的弃牌费用。", ErrorCodes.InvalidTarget);
@@ -506,7 +517,7 @@ public sealed partial class CoreRuleEngine
                 CopySource = new(selected[0], state.CardObjects[selected[0]].ObjectGeneration), TargetConfirmed = true } };
         next = RestoreAfterTriggerConfirmation(next with { StackItems = next.StackItems.Select(i => i.StackItemId == item.StackItemId ? confirmed : i).ToArray() }, item);
         var confirmationPayload = new Dictionary<string, object?> {
-            ["sourceObjectId"] = item.StandbyObserver?.Unit is not null || item.UnitEvent is not null || item.ReadyObjectTrigger is not null || NeedsLastBreathHereTarget(item) || HasTargetedMovementSkill(item) || item.HighCostPlayObserver is not null || item.FieldContext is { } field && (field.Kind is PaidUnitStunKind or PaidUnitDestroyKind or EmpoweredAttackDestroyKind or AttackWeaponDamageKind or AttackRallyKind or DisarmKind || IsStunObserverKind(field.Kind))
+            ["sourceObjectId"] = item.StandbyObserver?.Unit is not null || item.UnitEvent is not null || item.RecastContext is not null || item.ReadyObjectTrigger is not null || NeedsLastBreathHereTarget(item) || HasTargetedMovementSkill(item) || item.HighCostPlayObserver is not null || item.FieldContext is { } field && (field.Kind is PaidUnitStunKind or PaidUnitDestroyKind or EmpoweredAttackDestroyKind or AttackWeaponDamageKind or AttackRallyKind or DisarmKind || IsStunObserverKind(field.Kind))
                 ? ResolutionResult.VisibleObjectIdForViewer(state, item.SourceObjectId, ProjectionViewers.Spectator) : item.SourceObjectId, ["targetObjectIds"] = selected.ToArray() };
         if (item.StandbyObserver?.Unit is not null || item.UnitEvent is not null || IsAgilePermanentPlaySkill(item)
             || item.FieldContext?.Kind == BattlefieldFirstEntryMoveKind)
@@ -528,7 +539,11 @@ public sealed partial class CoreRuleEngine
             confirmationPayload["stackItemId"] = confirmed.StackItemId;
             confirmationPayload["unitEventTargetsHash"] = UnitEventPlayTargetsHash(confirmed);
         }
-        events.Add(new("TRIGGER_CONFIRMED", "已确认触发技能目标与费用，等待响应", confirmationPayload));
+        // Rumble has only named the card so far; recycling a unit for it confirms the skill.
+        events.Add(HasRecycleOtherUnitCost(item)
+            ? new("CARD_CHOICE_RESOLVED", "已选定要从废牌堆打出的单位，等待选择回收哪名友方单位", new Dictionary<string, object?>(confirmationPayload) {
+                ["playerId"] = item.ControllerId, ["chosenCount"] = selected.Count })
+            : new("TRIGGER_CONFIRMED", "已确认触发技能目标与费用，等待响应", confirmationPayload));
         return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
 

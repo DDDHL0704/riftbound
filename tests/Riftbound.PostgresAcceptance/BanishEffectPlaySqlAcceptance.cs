@@ -17,7 +17,7 @@ internal static class BanishEffectPlaySqlAcceptance
         using var fixture = JsonDocument.Parse(bytes);
         var data = fixture.RootElement;
         Check(data.GetProperty("openingSeed").GetInt64() == 0, "Retain the new fixture's original explicit seed0.");
-        var room = "postgres-banish-owner-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("postgres-banish-owner-" + Guid.NewGuid().ToString("N"));
         var initial = MatchReplayInitialStateBuilder.FromSeats(room, data.GetProperty("seats").Deserialize<Dictionary<string, string>>()!);
         var journal = new PostgresMatchJournal(source);
         var players = new PostgresMatchPlayerStore(source);

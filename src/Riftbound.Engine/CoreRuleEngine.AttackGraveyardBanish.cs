@@ -63,10 +63,10 @@ public sealed partial class CoreRuleEngine
                 Banished = own.Banished.Append(targetId).ToArray()
             };
             ResetCardOutsidePlay(zones, cards, targetId, target, item.ControllerId);
-            events.Add(new("CARD_BANISHED", "进攻技能放逐废牌堆单位", new Dictionary<string, object?> {
+            events.Add(CaptureOwnedBanishObservers(new("CARD_BANISHED", "进攻技能放逐废牌堆单位", new Dictionary<string, object?> {
                 ["playerId"] = item.ControllerId, ["sourceObjectId"] = publicSource,
                 ["targetObjectId"] = targetId, ["fromZone"] = "GRAVEYARD", ["destinationZone"] = "BANISHED"
-            }));
+            }), zones, cards, item.ControllerId, [targetId]));
             if (!context.SourceCeasedToExist && cards.TryGetValue(item.SourceObjectId, out var source)
                 && source.ObjectGeneration == context.SourceGeneration && IsFaceUpNonStandbyUnit(source)
                 && IsObjectOnField(zones, source.ObjectId))

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "fixtureId": "p2-preflight-play-sfd-fizz-graveyard-spell-static",
-  "description": "Fizz enters during confirmation; after its play ability receives responses, an empty graveyard completes without opening an empty card-choice composer.",
+  "description": "Fizz enters during confirmation; with no eligible graveyard spell to choose, its play ability is not confirmed and never reaches the chain.",
   "source": "manual-pdf-faq-preflight",
   "auditStatus": "RULE_AUDITED",
   "rulesVersion": "rules-260330",
@@ -31,8 +31,8 @@
     },
     {
       "source": "data/official/upstream/2026-10-08/rules-manifest.json",
-      "locator": "CN 419.3.b / 419.3.c",
-      "note": "No eligible card means no further play; this fixture covers only that case. Eligible spell, payment, counter and recycle continuations are covered by OfficialGraveyardRecastTests."
+      "locator": "CN 383.3.a / 355.10.a",
+      "note": "The graveyard spell is chosen while the play ability is confirmed. Without an eligible card there is nothing to confirm; this fixture covers only that case. Eligible spell, payment, counter and recycle continuations are covered by OfficialGraveyardRecastTests."
     }
   ],
   "roomId": "p2-preflight-sfd-fizz-graveyard-spell-room",
@@ -120,33 +120,17 @@
         "cardNo": "SFD·140/221",
         "targetObjectIds": []
       }
-    },
-    {
-      "playerId": "P1",
-      "clientIntentId": "intent-p2-preflight-sfd-fizz-p1-pass",
-      "cmd": {
-        "cmdType": "PASS_PRIORITY"
-      }
-    },
-    {
-      "playerId": "P2",
-      "clientIntentId": "intent-p2-preflight-sfd-fizz-p2-pass",
-      "cmd": {
-        "cmdType": "PASS_PRIORITY"
-      }
     }
   ],
   "expected": {
-    "finalTick": 3,
+    "finalTick": 1,
     "eventKinds": [
       "CARD_PLAYED",
       "COST_PAID",
       "PERMANENT_CONFIRMED",
       "UNIT_PLAYED_TO_BASE",
       "TRIGGER_QUEUED",
-      "PRIORITY_PASSED",
-      "PRIORITY_PASSED",
-      "STACK_ITEM_RESOLVED"
+      "TRIGGER_NOT_CONFIRMED"
     ],
     "promptActions": {
       "P1": [
