@@ -5,7 +5,7 @@ import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { initialSelection, objectActions, tapBeforeRecycle } = await load("./src/game/actions.ts");
-const { applyChoice, offeredCosts, payingRecycles, paymentLine, pickDetail, plainPlay, quoteStale, rewind, toggleCost, withoutDoubtful, withPowerCut, withQuote } = await load("./src/ui/table/pick.ts");
+const { applyChoice, chooseLegend, legendReady, offeredCosts, payingRecycles, paymentLine, pickDetail, plainPlay, quoteStale, rewind, toggleCost, withoutDoubtful, withPowerCut, withQuote } = await load("./src/ui/table/pick.ts");
 
 /* 背水一战 (3 mana, 1 green power, a friendly unit) as the server offered it, with 艾瑞莉娅 and a 强强魄罗 on the table. */
 const [IRELIA, PORO, SPELL] = ["甲-CHAMPION-SFD-141-221-01", "甲-MAIN-OGN-052-298-20", "甲-MAIN-OGN-069-298-05"];
@@ -212,6 +212,29 @@ test("a legend's payment changes the price, so taking it away asks again", () =>
   assert.equal(paymentLine(without)?.short ?? false, false);
 });
 
+test("a rune the legend takes from the play is made up for, and comes back with him gone", () => {
+  // 雷克顿 takes two red runes. A unit of red and orange, paid with a red one by itself, then takes the orange one.
+  const RENEKTON = "LEGEND_RESOURCE:L:POWER_SPEND";
+  const legend = { mana: 2, powerSpend: "POWER_SPEND:red:2", requiredRecycleRunePowerByTrait: { red: 2 } };
+  const card = (runes, requirement) => {
+    const pick = play({ runes, requirement: { targetDependentCosts: undefined, minTargetCount: 0, maxTargetCount: 0, optionalCostChoices: [], ...requirement } });
+    pick.action.requirement.paymentResourcePowerByChoice[RENEKTON] = legend;
+    pick.action.legends.push({ id: RENEKTON, label: "横置传奇", runeCount: 0, runesByTrait: { red: 2 } });
+    return pick;
+  };
+  const either = card({ R1: "red", R2: "red", O1: "orange" }, { printedPowerTraits: ["red", "orange"] });
+  const paid = chooseLegend(either, RENEKTON);
+  assert.deepEqual([recycled(either), paid.sel.legend, recycled(paid), legendReady(paid)], [[recycle("R1")], [recycle("R2"), recycle("R1"), RENEKTON], [recycle("O1")], true]);
+  // 急速 on a red one takes two of three red runes: too few for him as well, so the play is short until he is left out.
+  const haste = { printedPowerTraits: ["red"], hasteReadyPowerCost: 1, hasteReadyPowerTrait: "red", optionalCostChoices: [{ id: "HASTE_READY", label: "急速" }] };
+  const hasty = toggled(card({ R1: "red", R2: "red", R3: "red" }, haste), "HASTE_READY");
+  const cost = { mana: 4, powerByTrait: { red: 2 } };
+  const short = withQuote(chooseLegend(hasty, RENEKTON), quote(false, { ...cost, missingPower: 1, availablePowerByTrait: { red: 1 } }));
+  assert.deepEqual([recycled(hasty).length, recycled(short).length, paymentLine(short).text], [2, 1, "还差 1 点红色符能，可回收的红色符文不够"]);
+  const back = chooseLegend(short, null);
+  assert.deepEqual([recycled(back).length, back.sel.legend], [2, undefined]);
+});
+
 test("a play declared only to refuse its cost pays nothing, so no price holds it back", () => {
   const refusal = toggled(aim(play({ runes: purple, command: "REFUSE_PLAY_PAYMENT" }), IRELIA), LESS_MANA);
   assert.deepEqual([refusal.sel.optionalCosts, quoteStale(refusal), paymentLine(refusal)], [[LESS_MANA], false, null]);
@@ -313,6 +336,28 @@ test("a rune the player adds on top stays when another choice changes, until it 
   assert.deepEqual(recycled(paid(toggled(toggled(two, recycle("B2")), BLUE), "blue", 1)), [recycle("B1")]);
   // Taken in place of the first, it pays the cost and is no longer on top.
   assert.deepEqual(recycled(withQuote(toggled(two, recycle("B1"), BLUE), quote(true, { mana: 3, availablePowerByTrait: { blue: 1 } }))), []);
+});
+
+test("a rune added on top is still the player's after the cost took another color and an echo came and went", () => {
+  // 危险温度 with one blue rune taken by itself and a second added, then paid in red.
+  const [BLUE, RED, ECHO] = ["PRINTED_POWER:blue:1", "PRINTED_POWER:red:1", "ECHO"];
+  const requirement = { targetDependentCosts: undefined, printedPowerTraits: ["blue", "red"], optionalCostChoices: [BLUE, RED, ECHO].map((id) => ({ id, label: id })) };
+  let pick = aim(play({ runes: { B1: "blue", B2: "blue", R1: "red" }, requirement }), PORO);
+  pick = withQuote(toggled(pick, recycle("B2")), quote(true, { mana: 1, powerByTrait: { blue: 1 }, availablePowerByTrait: { blue: 2 } }));
+  pick = withQuote(toggled(pick, RED), quote(false, { mana: 1, powerByTrait: { red: 1 }, missingPower: 1, availablePowerByTrait: { blue: 2 } }));
+  const both = { availablePowerByTrait: { blue: 1, red: 1 } };
+  const red = quote(true, { mana: 1, powerByTrait: { red: 1 }, ...both });
+  pick = withQuote(toggled(pick, recycle("R1")), red);
+  const echoed = withQuote(toggled(pick, ECHO), quote(true, { mana: 2, powerByTrait: { red: 1 }, genericPower: 1, ...both }));
+  assert.deepEqual([pick, echoed, withQuote(toggled(echoed, ECHO), red)].map(recycled), [1, 2, 3].map(() => [recycle("B2"), recycle("R1")]));
+  // The red one was for the cost, so it goes once blue is to pay.
+  assert.deepEqual(recycled(withQuote(toggled(pick, BLUE), quote(true, { mana: 1, powerByTrait: { blue: 1 }, ...both }))), [recycle("B2")]);
+  // On top of an echo: the quote says red, though the blue rune would do, and the red one is still the one added.
+  const plain = quote(true, { mana: 1, powerByTrait: { blue: 1 }, availablePowerByTrait: { blue: 1, purple: 1, red: 1 } });
+  pick = withQuote(toggled(aim(play({ runes: { B1: "blue", P1: "purple", R1: "red" }, requirement }), PORO), ECHO), quote(false, { mana: 2, powerByTrait: { blue: 1 }, genericPower: 1, missingPower: 1, availablePowerByTrait: { blue: 1 } }));
+  pick = withQuote(toggled(pick, recycle("P1")), quote(true, { mana: 2, powerByTrait: { blue: 1 }, genericPower: 1, availablePowerByTrait: { blue: 1, purple: 1 } }));
+  pick = withQuote(toggled(pick, recycle("R1")), quote(true, { mana: 2, powerByTrait: { red: 1 }, genericPower: 1, availablePowerByTrait: { blue: 1, purple: 1, red: 1 } }));
+  assert.deepEqual(recycled(withQuote(toggled(pick, ECHO), plain)), [recycle("B1"), recycle("R1")]);
 });
 
 test("a card of two colors with a reduction on it offers both, unless the reduction leaves the named one", () => {

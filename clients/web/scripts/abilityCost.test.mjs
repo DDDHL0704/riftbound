@@ -5,7 +5,7 @@ import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { assemblyPayment, initialSelection, objectActions } = await load("./src/game/actions.ts");
-const { applyChoice, chooseLegend, neededPower, payingRecycles, paymentLine, pickDetail, priced, rewind, toggleCost } = await load("./src/ui/table/pick.ts");
+const { applyChoice, chooseLegend, legendReady, neededPower, payingRecycles, paymentLine, pickDetail, priced, rewind, toggleCost } = await load("./src/ui/table/pick.ts");
 
 const [UNIT, PLAIN, WARDED] = ["U", "V1", "V2"];
 const recycle = (rune) => `RECYCLE_RUNE:${rune}`;
@@ -97,6 +97,20 @@ test("a price is written out only where the ability's own text does not say it",
   assert.equal(action.detail, "自动横置 2 枚符文");
 });
 
+test("a card or unit an ability takes by itself is named next to its price", () => {
+  const only = (id, label) => ({ additionalCostChoices: [{ id, label }], requiredAdditionalCostChoiceCount: 1 });
+  // 艾克·逆时而行 with one card in hand; a card's name has the separator in it.
+  const ekko = (abilityLabel) => ability({ abilityLabel, manaCost: 1, powerCostByTrait: { red: 1 }, runes: { R1: "red" }, ready: ["R1"], ...only("DISCARD_HAND_CARD:C", "弃置锐雯 · 弃暗投明") });
+  assert.deepEqual([recycled(ekko("技能")), pickDetail(ekko("技能"))], [[recycle("R1")], "1 法力 + 1 红色符能 · 需弃置锐雯 · 弃暗投明"]);
+  assert.equal(pickDetail(ekko("迅捷，支付 1 法力和 1 红色符能，弃置一张手牌：放逐我")), "需弃置锐雯 · 弃暗投明");
+  // 锐雯 exhausts the one ready unit there is, and readies one with 法盾.
+  const riven = ability({
+    abilityLabel: "让一名友方单位变为休眠状态：让一名单位变为活跃状态", ...only("EXHAUST_FRIENDLY_UNIT:U", "让我变为休眠状态"), runes: { P1: "purple" },
+    minTargetCount: 1, maxTargetCount: 1, targetChoicesByIndex: { 0: [PLAIN, WARDED].map((id) => ({ id, label: id })) }, spellshieldTaxPowerByTargetObjectId: { [WARDED]: 1 },
+  });
+  assert.deepEqual([riven, aim(riven, PLAIN), aim(riven, WARDED)].map(pickDetail), ["需让我变为休眠状态", "需让我变为休眠状态", "1 符能 · 需让我变为休眠状态"]);
+});
+
 test("a legend paying the mana takes its power first, and its runes before the ability's", () => {
   // 雷克顿 pays 2 mana for 1 red and 1 of any color, out of a pool with 1 of any color; the ability costs 2 mana and 1 red.
   const RENEKTON = "LEGEND_RESOURCE:L:POWER_SPEND";
@@ -109,6 +123,22 @@ test("a legend paying the mana takes its power first, and its runes before the a
   const paid = chooseLegend(vi, RENEKTON);
   assert.deepEqual([paid.sel.legend, recycled(paid)], [[recycle("R1"), RENEKTON], [recycle("R2")]]);
   assert.deepEqual([recycled(chooseLegend(paid, null)), chooseLegend(paid, null).sel.legend], [[], undefined]);
+});
+
+test("a legend short of runes takes those the player added, and holds the ability back while still short", () => {
+  // 暗影之魔 (2 mana, 1 red) with nothing in the pool; 雷克顿 takes two red runes.
+  const RENEKTON = "LEGEND_RESOURCE:L:POWER_SPEND";
+  const demon = (runes) => ability({
+    manaCost: 2, powerCostByTrait: { red: 1 }, runes, ready: Object.keys(runes),
+    paymentResourceChoices: [{ id: RENEKTON, label: "横置传奇" }],
+    paymentResourcePowerByChoice: { [RENEKTON]: { mana: 2, powerSpend: "POWER_SPEND:red:2", requiredRecycleRunePowerByTrait: { red: 2 } } },
+  });
+  const added = [recycle("R2"), recycle("R3")].reduce(toggleCost, demon({ R1: "red", R2: "red", R3: "red" }));
+  assert.deepEqual(recycled(added), [recycle("R1"), recycle("R2"), recycle("R3")]);
+  const paid = chooseLegend(added, RENEKTON);
+  assert.deepEqual([paid.sel.legend, recycled(paid)], [[recycle("R1"), recycle("R2"), RENEKTON], [recycle("R3")]]);
+  assert.deepEqual([legendReady(paid), paymentLine(paid)], [true, { text: "需回收符文支付 1 红色符能 · 已选 1", short: false }]);
+  assert.equal(legendReady(chooseLegend(demon({ R1: "red", P1: "purple" }), RENEKTON)), false);
 });
 
 test("an assembly takes the runes of its color, then any", () => {

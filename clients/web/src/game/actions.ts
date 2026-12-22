@@ -261,7 +261,7 @@ export function initialSelection(action: ObjectAction): Selection {
  * another tap.
  */
 export function withLegend(action: ObjectAction, sel: Selection, legend: string[] | undefined): Selection {
-  const others = sel.optionalCosts.filter((c) => !isTap(c));
+  const others = sel.optionalCosts.filter((c) => !isTap(c) && !legend?.includes(c));
   const preset = action.presetCosts.filter(isTap);
   if (!legend) return { ...sel, optionalCosts: [...others, ...preset], legend: undefined };
   const base = action.legendNeeded ? preset : preset.slice(0, Math.max(0, preset.length - 2));
@@ -273,13 +273,15 @@ export function withLegend(action: ObjectAction, sel: Selection, legend: string[
 
 /**
  * The runes a legend payment recycles, then its id. Runes of a named color are taken already exhausted first, as
- * for any payment; runes the player picks (`runeCount`) start empty. Runes the play already recycles are not reused.
+ * for any payment; runes the player picks (`runeCount`) start empty. With too few left on the table he takes some the
+ * play recycles, those the player added on top (`own`) before the ones it needs.
  */
-export function legendRunes(action: ObjectAction, sel: Selection, pay: LegendPay): string[] {
+export function legendRunes(action: ObjectAction, sel: Selection, pay: LegendPay, own: string[] = []): string[] {
   const byChoice: PowerByChoice = action.requirement?.paymentResourcePowerByChoice ?? {};
-  const free = recyclesByLoss(action.recycles.map((c) => c.id), action.taps).filter((id) => !sel.optionalCosts.includes(id));
+  const rank = (id: string) => (!sel.optionalCosts.includes(id) ? 0 : own.includes(id) ? 1 : 2);
+  const order = recyclesByLoss(action.recycles.map((c) => c.id), action.taps).sort((a, b) => rank(a) - rank(b));
   const runes: string[] = [];
-  for (const [trait, n] of Object.entries(pay.runesByTrait)) runes.push(...free.filter((id) => byChoice[id]?.trait === trait).slice(0, n));
+  for (const [trait, n] of Object.entries(pay.runesByTrait)) runes.push(...order.filter((id) => byChoice[id]?.trait === trait).slice(0, n));
   return [...runes, pay.id];
 }
 
