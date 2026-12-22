@@ -456,7 +456,7 @@ public sealed partial class CoreRuleEngine
             ? behavior : null;
         return new(cardNo, "高费用触发从废牌堆打出", 0, HighCostGraveyardPlayEffect, 0, 0,
             EffectPlaySourceZone: "GRAVEYARD", EffectPlayIgnoreBaseMana: true,
-            EffectPlayIgnoreBasePower: true, EffectPlayDestination: "BASE", EffectPlayAllowsAnyCard: true,
+            EffectPlayIgnoreBasePower: true, EffectPlayDestination: "ANY", EffectPlayAllowsAnyCard: true,
             HighCostGraveyardPlayPowerTraits: registered?.HighCostGraveyardPlayPowerTraits ?? string.Empty,
             HighCostGraveyardPlayManaCost: registered?.HighCostGraveyardPlayManaCost ?? 0,
             HighCostGraveyardPlayPowerCost: registered?.HighCostGraveyardPlayPowerCost ?? 0,

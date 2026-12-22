@@ -77,11 +77,11 @@ public sealed class RadConditionalBattlefieldReturnUnitTests
         var choose = Candidate("P1", CommandTypes.ChooseCards);
         Assert.Collection(choose.SelectionSteps!, fieldStep =>
         {
-            Assert.True(fieldStep.Required);
+            Assert.True(fieldStep.Required); Assert.Equal("选择一处战场", fieldStep.Label);
             Assert.Equal(new[] { home, away }.Order(), fieldStep.Choices.Select(option => option.Id).Order());
         }, unitStep =>
         {
-            Assert.False(unitStep.Required);
+            Assert.False(unitStep.Required); Assert.Equal("选择该处的敌方单位", unitStep.Label);
             Assert.Equal(enemy, Assert.Single(unitStep.Choices).Id);
         });
         var metadata = JsonSerializer.SerializeToElement(choose.Metadata);

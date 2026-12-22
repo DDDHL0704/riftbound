@@ -12,6 +12,7 @@ public sealed class RadFlameChompersDiscardTests
     private const string FlameChompers = "OGN·006/298";
     private const string RedRune = "OGN·007/298";
     private const string Chempunk = "OGN·003/298";
+    private const string Rewind = "OGN·201/298";
     private const string Chompers = "H1";
 
     [Fact]
@@ -132,7 +133,7 @@ public sealed class RadFlameChompersDiscardTests
         Assert.Equal("FLAME_CHOMPERS_DISCARD_REPLACEMENT", game.State.PendingRuleChoice?.Request.Kind);
         Assert.False(game.PromptFor("P2").Actionable);
         Assert.DoesNotContain(Chompers, JsonSerializer.Serialize(game.PromptFor("P2")));
-        Assert.DoesNotContain("嚼火者", JsonSerializer.Serialize(game.PromptFor("P2")));
+        Assert.DoesNotContain("嚼火者", CanonicalJson.Serialize(game.PromptFor("P2")));
 
         var candidate = PayCandidate(game, "P1");
         var choices = Assert.Single(candidate.SelectionSteps!).Choices;
@@ -268,14 +269,8 @@ public sealed class RadFlameChompersDiscardTests
     [Fact]
     public async Task SimultaneousDiscardsLetThePlayerChooseWhichCopyUsesTheOnlyRedRune()
     {
-        const string rewind = "OGN·201/298";
-        var state = Put(Put(Create(), "REWIND", rewind, "P1", "HAND"), Chompers, FlameChompers, "P1", "HAND");
-        state = Put(Put(state, "SECOND", FlameChompers, "P1", "HAND"), "RED", RedRune, "P1", "BASE");
-        state = Put(state, "OPPONENT-HAND", "OGN·019/298", "P2", "HAND");
-        state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(3, 1) } };
-        var game = new Driver(state);
-        await game.PlayQuoted("P1", new PlayCardCommand("REWIND", rewind, []));
-        await game.Top();
+        var game = new Driver(TwoCopiesPosition());
+        await DiscardBothHands(game);
         await game.Act("P1", Payment(game, "P1", "SECOND"));
         await game.Act("P1", Payment(game, "P1", "PAY_RED:RED"));
 
@@ -287,6 +282,55 @@ public sealed class RadFlameChompersDiscardTests
         await game.ColdCheckpoint();
     }
 
+    // The card is still in its owner's hand while these questions are open. Naming the question,
+    // or saying that the discard can be replaced, would already tell the others which card it is.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyTheOwnerIsToldThatTheDiscardCanBeReplaced(bool twoCopies)
+    {
+        var game = new Driver(twoCopies ? TwoCopiesPosition() : Put(ChempunkPosition(), "RED", RedRune, "P1", "BASE"));
+        if (twoCopies)
+        {
+            await DiscardBothHands(game);
+            AssertOnlyTheOwnerKnows("HAND_DISCARD_REPLACEMENT_ORDER", "选择处理弃置替换效果的顺序。");
+            await game.Act("P1", Payment(game, "P1", "SECOND"));
+        }
+        else await PlayChempunk(game);
+        AssertOnlyTheOwnerKnows("FLAME_CHOMPERS_DISCARD_REPLACEMENT", "弃置嚼火者手雷时，你可以支付 1 点红色符能，改为打出到基地。");
+        await game.ColdCheckpoint();
+
+        void AssertOnlyTheOwnerKnows(string kind, string question)
+        {
+            Assert.Contains(Chompers, game.State.PlayerZones["P1"].Hand);
+            Assert.Equal(kind, ChoiceKind(game.SnapshotFor("P1")));
+            Assert.Equal(question, game.PromptFor("P1").Reason);
+            Assert.Null(ChoiceKind(game.SnapshotFor("P2")));
+            Assert.Null(ChoiceKind(ResolutionResult.BuildSpectatorSnapshot(game.State)));
+            var latest = game.Events().Where(e => e.Tick == game.State.Tick).Select(e => e.Event).ToArray();
+            var asked = Assert.Single(GameEventObjectRefProjector.ProjectEvents(latest, game.State, "P2"),
+                e => e.Kind == "RULE_CHOICE_REQUESTED");
+            Assert.DoesNotContain("替换", asked.Description);
+        }
+
+        static string? ChoiceKind(SnapshotDto snapshot)
+            => JsonSerializer.SerializeToElement(snapshot.Timing["pendingPayment"]).GetProperty("choiceKind").GetString();
+    }
+
+    private static MatchState TwoCopiesPosition()
+    {
+        var state = Put(Put(Create(), "REWIND", Rewind, "P1", "HAND"), Chompers, FlameChompers, "P1", "HAND");
+        state = Put(Put(state, "SECOND", FlameChompers, "P1", "HAND"), "RED", RedRune, "P1", "BASE");
+        state = Put(state, "OPPONENT-HAND", "OGN·019/298", "P2", "HAND");
+        return state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(3, 1) } };
+    }
+
+    private static async Task DiscardBothHands(Driver game)
+    {
+        await game.PlayQuoted("P1", new PlayCardCommand("REWIND", Rewind, []));
+        await game.Top();
+    }
+
     private static MatchState ChempunkPosition(RunePool? pool = null)
     {
         var state = Put(Put(Create(), "CHEMPUNK", Chempunk, "P1", "HAND"), Chompers, FlameChompers, "P1", "HAND");
@@ -296,9 +340,10 @@ public sealed class RadFlameChompersDiscardTests
 
     private static async Task PlayChempunk(Driver game)
     {
-        await game.PlayQuoted("P1", new PlayCardCommand("CHEMPUNK", Chempunk, [Chompers],
+        await game.PlayQuoted("P1", new PlayCardCommand("CHEMPUNK", Chempunk, [],
             OptionalCosts: ["TAP_RUNE:BLUE-1", "TAP_RUNE:BLUE-2"]));
         await game.Top();
+        await PlayDiscardEffectTests.ChooseDiscards(game);
     }
 
     private static bool IsChompersDiscard(RecoveredEvent e)

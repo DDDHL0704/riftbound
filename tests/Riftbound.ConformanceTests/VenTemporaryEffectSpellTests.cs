@@ -120,6 +120,24 @@ public sealed class VenTemporaryEffectSpellTests
         await game.Act("P2", new PassPriorityCommand()); await game.Replay();
     }
 
+    // CN 178.3 / 758: being an equipment as well takes nothing away from a protected unit.
+    [Fact]
+    public async Task ShroudAlsoProtectsAUnitThatIsAnEquipment()
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "MECH", "VEN·058", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "SHROUD", "VEN·031", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "OPEN", "OGN·048/298", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "GROW", "OGN·058/298", "P2", "HAND");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("SHROUD", "VEN·031", ["MECH"])); await game.Top();
+        await game.Act("P1", new PlayCardCommand("OPEN", "OGN·048/298", []));
+        await game.Act("P1", new PassPriorityCommand());
+        var offered = Assert.Single(game.PromptFor("P2").Candidates!, c => c.Action == CommandTypes.PlayCard).Targets!.Select(c => c.Id).ToArray();
+        Assert.Contains("ALLY", offered); Assert.DoesNotContain("MECH", offered);
+        await RadGearTestPosition.Reject(game.State, "P2", new PlayCardCommand("GROW", "OGN·058/298", ["MECH"]));
+        await game.Act("P2", new PlayCardCommand("GROW", "OGN·058/298", ["ALLY"])); await game.Replay();
+    }
+
     [Theory]
     [InlineData("VEN·031")] [InlineData("VEN·116")] [InlineData("VEN·126")]
     public async Task ReturningTheTargetBeforeResolutionCannotApplyTheEffectToItsNewHandGeneration(string no)
