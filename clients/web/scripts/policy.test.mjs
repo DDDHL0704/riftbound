@@ -71,6 +71,28 @@ test("asked for a unit, the computer loses its weakest and sends the other playe
   assert.deepEqual(answers("HURRICANE_SWEEP_RETURN_UNIT", { U1: 9, U2: 1 }, SKIP), ["SKIP"]);
 });
 
+test("targets that no longer go together are cut down to some that do, and confirmed", () => {
+  // As the server asks: those left can go, and once they fit each other the ones that fit in come back before it can be confirmed.
+  const settle = (at) => {
+    const fits = (ids) => new Set(ids.map((id) => at[id])).size < 2;
+    let left = Object.keys(at);
+    for (let round = 0; round < 12; round++) {
+      const back = fits(left) ? Object.keys(at).filter((id) => !left.includes(id) && fits([...left, id])) : [];
+      const ids = [...left.map((id) => `REMOVE:${id}`), ...back.map((id) => `RESTORE:${id}`), ...(fits(left) && !back.length ? ["CONFIRM"] : [])];
+      const pay = { action: "PAY_COST", enabled: true, metadata: { paymentWindow: "RULE_REPLACEMENT" }, selectionSteps: [{ role: "target", choices: list(...ids) }] };
+      const asked = { ...snapshot, timing: { ...snapshot.timing, pendingPayment: { playerId: "甲", choiceKind: "TARGET_GROUP" } } };
+      const [verb, id] = decide({ promptId: "p", actionable: true, candidates: [pay] }, asked, "甲", "easy")[0].cmd.paymentChoiceIds[0].split(":");
+      if (verb === "CONFIRM") return left;
+      left = verb === "REMOVE" ? left.filter((x) => x !== id) : [...left, id];
+    }
+    return "never confirmed";
+  };
+  assert.deepEqual(settle({ A: "base", B: "field", C: "field" }), ["B", "C"]);
+  assert.deepEqual(settle({ A: "base", B: "base", C: "field" }), ["C"]);
+  // The last of them left fits with one taken out before.
+  assert.deepEqual(settle({ A: "field", B: "base", C: "field" }), ["C", "A"]);
+});
+
 test("a rule choice is answered with one option, and only an ordinary payment recycles a rune for what the pool lacks", () => {
   const answers = (ids, paymentWindow, resources) => {
     const steps = [{ role: "target", choices: list(...ids) }, ...(resources ? [{ role: "resource", choices: list(...resources) }] : [])];
