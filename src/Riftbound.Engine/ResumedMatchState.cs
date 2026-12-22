@@ -14,9 +14,9 @@ public static class ResumedMatchState
         {
             RoomId = roomId,
             RuleInputs = RuleInputIdentity.Current,
-            LastCompletedSeriesGame = old.LastCompletedSeriesGame is { } completed
-                ? completed with { State = completed.State with { RoomId = roomId, RuleInputs = RuleInputIdentity.Current } }
-                : null
+            LastCompletedSeriesGame = old.LastCompletedSeriesGame is { State: { } finished } completed
+                ? completed with { State = finished with { RoomId = roomId, RuleInputs = RuleInputIdentity.Current } }
+                : old.LastCompletedSeriesGame
         };
     }
 }
