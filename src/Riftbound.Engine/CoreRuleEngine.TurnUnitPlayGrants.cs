@@ -177,16 +177,18 @@ public sealed partial class CoreRuleEngine
             .Where(grant => !CardBehaviorRegistry.TryGetByCardNo(grant.CardNo, out var behavior)
                 || !behavior.TurnUnitPlayGrantNextOnly
                 || RuleChoices.Value?.ConsumedUnitPlayGrants.Contains(grant.Marker) != true)
+            // Entry events from one instruction share the same effects snapshot.
+            // Reserve one unused marker per window now, before the next unit enters.
+            .Concat(ActiveUnitPlayGrants(effects, controller, "PLAY_DRAW")
+                .Where(g => RuleChoices.Value?.ConsumedUnitPlayGrants.Contains(g.Marker) != true)
+                .GroupBy(UnitPlayDrawGroup, StringComparer.Ordinal)
+                .Select(group => group.OrderBy(g => g.ExecutionIndex).First()))
             .Select(g => new TurnUnitPlayBoonContext(g, new(unit.ObjectId, unit.ObjectGeneration), unit.CardNo ?? "",
                 controller, unit.CopyFaceTransitions?.Count ?? 0, TokenFactoryCardNo: unit.TokenFactoryCardNo))
-            .Concat(ActiveUnitPlayGrants(effects, controller, "PLAY_DRAW")
-                .GroupBy(UnitPlayDrawGroup, StringComparer.Ordinal)
-                .Select(group => group.OrderBy(g => g.ExecutionIndex).First())
-                .Select(g => new TurnUnitPlayBoonContext(g, new(unit.ObjectId, unit.ObjectGeneration), unit.CardNo ?? "",
-                    controller, unit.CopyFaceTransitions?.Count ?? 0, TokenFactoryCardNo: unit.TokenFactoryCardNo)))
             .ToArray();
         foreach (var context in contexts)
-            if (CardBehaviorRegistry.TryGetByCardNo(context.Grant.CardNo, out var behavior) && behavior.TurnUnitPlayGrantNextOnly)
+            if (context.Grant.Kind == "PLAY_DRAW"
+                || CardBehaviorRegistry.TryGetByCardNo(context.Grant.CardNo, out var behavior) && behavior.TurnUnitPlayGrantNextOnly)
                 RuleChoices.Value?.ConsumedUnitPlayGrants.Add(context.Grant.Marker);
         return contexts.Length == 0 ? ev : ev with { Payload = new Dictionary<string, object?>(ev.Payload) {
             [TurnUnitPlayObservationKey] = new TurnUnitPlayObservation(contexts) } };
@@ -203,9 +205,7 @@ public sealed partial class CoreRuleEngine
             events.Add(ev with { Payload = ev.Payload.Where(p => p.Key != TurnUnitPlayObservationKey).ToDictionary(p => p.Key, p => p.Value) });
             foreach (var captured in observation.Boons)
             {
-                // A PLAY_DRAW marker is a single use of one of the source's
-                // remaining three opportunities. It is removed when the unit
-                // play is captured, so a response or a counter cannot refund it.
+                // Commit the reserved use on enqueue. Responding to the trigger cannot refund it.
                 if (captured.Grant.Kind == "PLAY_DRAW" && !effects.Remove(captured.Grant.Marker)) continue;
                 var context = captured with { CapturedTick = result.State.Tick };
                 if (before.CardObjects.TryGetValue(context.Unit.ObjectId, out var old) && !IsObjectOnField(before.PlayerZones, old.ObjectId))
