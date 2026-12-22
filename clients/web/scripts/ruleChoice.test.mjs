@@ -12,6 +12,7 @@ const { aimQuantity, answerRound, followedQuantity, forgetQuantity, halfFor, qua
 Object.assign(globalThis, { document: { querySelector: () => null }, location: new URL("http://127.0.0.1/") });
 const { duplicateBadges } = await load("./src/ui/table/cardChoice.ts");
 const { RuleChoiceBody } = await load("./src/ui/table/RuleChoice.tsx");
+const { PayPanel } = await load("./src/ui/table/PayPanel.tsx");
 
 /* A small table: three of my units (two alike), my runes, two 中娅沙漏, the legend 腕豪, and a unit and a rune of the other player. */
 const object = (objectId, cardNo, type, controllerId = "甲") => ({ objectId, cardNo, controllerId, tags: [`CARD_TYPE:${type}`] });
@@ -179,6 +180,20 @@ test("putting a removed target back says so, also when nothing else is left to d
   // Two that look alike are told apart as cards, under the same words.
   const [alike] = parts(A, B).groups;
   assert.deepEqual([alike.verb, alike.options.map((o) => o.object.objectId)], ["恢复 OGN·210/298", [A, B]]);
+});
+
+test("targets to take out or to put back are buttons that say which, never bare cards beside a 确认", () => {
+  // The panel as the rail draws it: the words of its buttons (a card is one too, with its face inside), and its cards.
+  const panel = (...choices) => {
+    const pay = { action: "PAY_COST", enabled: true, metadata: { paymentWindow: "RULE_REPLACEMENT", paymentId: "P", cost: { mana: 0, power: 0 } }, selectionSteps: [{ role: "target", choices }] };
+    const html = renderToStaticMarkup(createElement(PayPanel, { prompt: { promptId: "1", candidates: [pay] }, kind: "TARGET_GROUP", objects, onHover() {} }));
+    return { buttons: [...html.matchAll(/<button class="btn[^>]*>([^<]*)</g)].map((m) => m[1]), cards: html.split("choices__slot").length - 1 };
+  };
+  const remove = (id, might) => ({ id: `REMOVE:${id}`, label: `移除 ${objects[id].cardNo}（${might} 战力）`, objectIds: [id] });
+  const restore = (id) => ({ id: `RESTORE:${id}`, label: `恢复 ${objects[id].cardNo}`, objectIds: [id] });
+  // 风箱炎息 with its targets no longer in one place: the first round only takes targets out, the last only puts them back.
+  assert.deepEqual(panel(remove(A, 2), remove(C, 3)), { buttons: ["移除 OGN·210/298（2 战力）", "移除 OGN·136/298（3 战力）"], cards: 0 });
+  assert.deepEqual(panel(restore(A), restore(C)), { buttons: ["恢复 OGN·210/298", "恢复 OGN·136/298"], cards: 0 });
 });
 
 test("a standby area over its capacity shows the faces of the cards, numbered as on the table", () => {
