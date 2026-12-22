@@ -3,6 +3,7 @@ import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
 import { privacyArrived, type Privacy } from "./privacy";
 import { EMPTY_ROOM, enterRoom, isCurrent, sameRoom } from "./views";
+import { recordLine } from "../game/endReason";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { movePracticeSetup } from "../game/practiceRooms";
@@ -447,12 +448,11 @@ export class GameClient {
   }
 
   /**
-   * The log line for an event: the server's words, except an agreed undo of the last rewind (AUD-047), whose line
-   * says where it restored to. Events come before the snapshot they lead to, so the current one still lists the
-   * target.
+   * The log line for an event (recordLine), except an agreed undo of the last rewind (AUD-047), whose line says where
+   * it restored to. Events come before the snapshot they lead to, so the current one still lists the target.
    */
   private eventText(e: GameEvent) {
-    if (e.kind !== "MATCH_REWOUND") return e.description;
+    if (e.kind !== "MATCH_REWOUND") return recordLine(e);
     const target = this.state.snapshot?.rewindTargets?.find((t) => t.step === e.payload?.targetStep);
     return target && isUndoRewind(target) ? restoredText(target.turnNumber) : e.description;
   }
@@ -544,6 +544,12 @@ export class GameClient {
   hasResumableRoom() {
     const saved = loadSaved(this.ns);
     return Boolean(saved?.handle && saved.key && saved.roomId && saved.reconnectToken);
+  }
+
+  /** Forgets the room this tab would go back to when loaded again. Its match goes on, and is opened from the lobby. */
+  forgetRoom() {
+    const saved = loadSaved(this.ns);
+    if (saved?.roomId) save(this.ns, { server: saved.server, handle: saved.handle, key: saved.key });
   }
 
   /**
@@ -926,9 +932,11 @@ export class GameClient {
   }
 
   private async callForSeat(roomId: string, method: SeatMethod, args: unknown[]): Promise<SeatRefusal | null> {
-    // Nobody who is watching gets a seat, so the watch ends on the server first, one still being asked for too. Its
-    // board stays on this page until the seat is given; without one the watch goes on.
-    await this.watchAsked;
+    // Nobody who is watching gets a seat, so the watch ends on the server first, one still being asked for too, and one
+    // asked for in the meantime. Its board stays on this page until the seat is given; without one the watch goes on.
+    let asked;
+    do await (asked = this.watchAsked);
+    while (asked !== this.watchAsked);
     const watched = this.state.watching;
     this.leaveWatch();
     const seat = { roomId, method, given: false, withdrawn: false, code: "", text: "" };
@@ -987,8 +995,10 @@ export class GameClient {
     if (!refusal) return void this.fillHistory();
     // Dropped once more, it is asked for again as soon as the connection is back.
     if (refusal.dropped) return;
+    // The unfinished games leave out a tournament's: the way back into one is on its own page, which opens now.
+    const cup = refusal.code === "INVALID_RECONNECT_TOKEN" && this.tournamentOf(roomId);
     this.backToTournament();
-    this.toast(ROOM_LOST[refusal.code] ?? refusal.text, "info");
+    this.toast(cup ? "没能自动接回这局，点「进入对局」就能回去。" : ROOM_LOST[refusal.code] ?? refusal.text, "info");
   }
 
   /**

@@ -926,9 +926,11 @@ public sealed partial record MatchState
 
     public IReadOnlyDictionary<string, ObjectLocationState> ObjectLocations { get; init; }
 
-    public IReadOnlyDictionary<string, BattlefieldState> BattlefieldStates => BuildBattlefieldStates(this);
+    public IReadOnlyDictionary<string, BattlefieldState> BattlefieldStates
+        => ActionPromptBuilder.OncePerPrompt(this, BuildBattlefieldStates);
 
-    public IReadOnlyList<CleanupTaskState> PendingCleanupTasks => BuildPendingCleanupTasks(this);
+    public IReadOnlyList<CleanupTaskState> PendingCleanupTasks
+        => ActionPromptBuilder.OncePerPrompt(this, BuildPendingCleanupTasks);
 
     public IReadOnlyList<BattlefieldTaskState> BattlefieldTasks => BuildBattlefieldTaskStates(this);
 
@@ -938,7 +940,8 @@ public sealed partial record MatchState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BattleResultContinuation? PendingBattleResult { get; init; }
 
-    public PendingTaskQueueState PendingTaskQueue => BuildPendingTaskQueue(this);
+    public PendingTaskQueueState PendingTaskQueue
+        => ActionPromptBuilder.OncePerPrompt(this, BuildPendingTaskQueue);
 
     public IReadOnlyList<ContinuousEffectState> ContinuousEffects => BuildContinuousEffectStates(this);
 
@@ -3013,8 +3016,8 @@ internal static partial class ActionPromptBuilder
             var destination = behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment
                 ? "BATTLEFIELD:" + behavior.StandbyPlayFrom!.Battlefield.ObjectId : StandbyReactionDestination;
             var mode = string.IsNullOrEmpty(behavior.Mode) ? StandbyReactionMode : behavior.Mode;
-            var targetChoices = Enumerable.Range(0, count).ToDictionary(i => i.ToString(),
-                i => PromptTargetChoicesForIndex(state, playerId, behavior, i, source));
+            var choicesByIndex = PromptTargetChoicesByIndex(state, playerId, behavior, count, source);
+            var targetChoices = Enumerable.Range(0, count).ToDictionary(i => i.ToString(), i => choicesByIndex[i]);
             if (behavior.TargetReferencedMovement is not null && !behavior.AnyNumberOfTargets)
             {
                 // The standby battlefield can fix the movement reference. List only

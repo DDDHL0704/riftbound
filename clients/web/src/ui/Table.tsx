@@ -25,7 +25,7 @@ import { Ambient, tiltHandlers } from "./Ambient";
 import { Card, CardZoom, HoverPreview, listenCardZoom, type CardMark, type CardZoomTarget, type HoverHandler } from "./Card";
 import { GearTag } from "./GearTag";
 import { ChainArrows, Dock, EventFx, RevealShow, RewindFx, Spotlight } from "./Overlay";
-import { LastPlayed, Stage } from "./Stage";
+import { Flights, LastPlayed, Stage } from "./Stage";
 import { Danmaku } from "./Danmaku";
 import { useDisplayName } from "./Name";
 import { Rail } from "./Rail";
@@ -87,7 +87,7 @@ import {
 import { PickBar } from "./table/PickBar";
 import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
-import { endReason } from "../game/endReason";
+import { endReason, gameOver } from "../game/endReason";
 import { RuneBar } from "./table/RuneBar";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
@@ -288,8 +288,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const t = setTimeout(() => setOppSwapping(false), 1900);
     return () => clearTimeout(t);
   }, [oppSwapping, oppGen]);
+  const over = gameOver(snapshot);
   // A game conceded during the mulligan ends in that phase; its board is looked at without the panel.
-  const showMulligan = !snapshot.timing.winnerPlayerId && (inMulligan || Boolean(swap) || oppSwapping);
+  const showMulligan = !over && (inMulligan || Boolean(swap) || oppSwapping);
   const banner = useTurnBanner(snapshot, meId, showMulligan);
 
 
@@ -482,6 +483,14 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     void submitPlay(p);
   };
 
+  /** The payment without the runes its quote leaves in doubt, as far as the play goes through without them. */
+  const withoutSpare = async (p: Pick): Promise<Pick> => {
+    const fewer = withoutDoubtful(p);
+    if (!fewer) return p;
+    const answer = await client.quotePlayWithTaps(buildCommand(fewer.action, fewer.sel), fewer.action.taps);
+    return withoutSpare(answer.quote?.canPay ? quotedPick(fewer, answer) : { ...p, doubtful: p.doubtful?.slice(1) });
+  };
+
   /** Pays the chosen option's cost from runes in the same command when the pool is short. */
   const withOptionPayment = ({ action, sel }: Pick): Selection => {
     const option = [...action.requiredCosts, ...sel.optionalCosts].find((c) => !isTap(c) && !isRecycle(c));
@@ -506,7 +515,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     // Runes that turned out to be spare are let go; what is left to pay with is asked about before it is sent.
     if (quoted.sel !== sel) return submitPlay(quoted, started);
     if (!quote || (quote.isValid && quote.canPay)) {
-      void client.submit(buildCommand(p.action, asPaid(quoted)), p.action.promptId);
+      // Confirmed before the bar was through with the runes in doubt, those left are tried now.
+      const open = p.doubtful && !quoteStale(p) ? p.doubtful : quoted.doubtful;
+      void client.submit(buildCommand(p.action, asPaid(await withoutSpare({ ...quoted, doubtful: open }))), p.action.promptId);
       return;
     }
     // The choices come back with what is missing, for the player to change the last one or how to pay, unless the
@@ -840,7 +851,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   const battlefields: TableBattlefield[] = snapshot.table?.battlefields ?? [];
   const zoneIds = zoneView ? snapshot.players[zoneView.playerId]?.zones[zoneView.zone] ?? [] : [];
-  const winner = snapshot.timing.winnerPlayerId;
   // The result waits for the deciding point to land on the board (the overlay's marks last 1.5 s), and can be put
   // aside to look at the final board; the next game's result shows again.
   const [looking, setLooking] = useState(false);
@@ -848,17 +858,17 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   useEffect(() => {
     setLooking(false);
     setLanded(false);
-    if (!winner) return;
+    if (!over) return;
     const t = setTimeout(() => setLanded(true), 1300);
     return () => clearTimeout(t);
-  }, [winner]);
+  }, [over]);
   const series = snapshot.series;
   const matchContinues = Boolean(series && series.bestOf > 1 && series.phase !== "finished");
-  useResultSounds(winner, meId);
+  useResultSounds(over, snapshot.timing.winnerPlayerId === meId);
   // The result page takes over; a series' next game starts with the list closed.
   useEffect(() => {
-    if (winner) setHistoryOf(null);
-  }, [winner]);
+    if (over) setHistoryOf(null);
+  }, [over]);
   const tilt = tiltHandlers();
   const handRef = useRef<HTMLDivElement>(null);
   const handStep = useHandFit(handRef, me.zones.hand.length);
@@ -911,11 +921,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
           <div className="fields">
             {/* The last plays sit at the top of the right gutter, beside the battlefields and clear of both sides' piles. */}
-            {!winner && <LastPlayed meId={meId} plays={state.plays?.records ?? []} onHover={hoverCard} onOpen={setHistoryOf} />}
+            {!over && <LastPlayed meId={meId} plays={state.plays?.records ?? []} onHover={hoverCard} onOpen={setHistoryOf} />}
             {/* The way into the whole chain, in the last plays' place while anything waits on it. */}
-            {!winner && <ChainChip snapshot={snapshot} meId={meId} open={chainOpen} onToggle={toggleChain} />}
+            {!over && <ChainChip snapshot={snapshot} meId={meId} open={chainOpen} onToggle={toggleChain} />}
             {/* The tempo controls sit at the foot of the right gutter, next to the player's own side and hand. */}
-            {!winner && (
+            {!over && (
               <Dock
                 prompt={prompt}
                 pending={state.pending}
@@ -937,9 +947,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 hover={hoverCard}
                 related={prompt?.view?.relatedBattlefieldId === bf.battlefieldObjectId}
                 chainPending={(snapshot.stack?.length ?? 0) > 0}
-                conquest={winner ? null : conquestOutcome(bf, battlefields, meId, opp?.id, me?.score ?? 0, goal)}
-                focus={!winner && duelAt === bf.battlefieldObjectId && focusHolder ? (focusHolder === meId ? "me" : "opp") : null}
-                passFocus={!winner && duelAt === bf.battlefieldObjectId ? passFocus : null}
+                conquest={over ? null : conquestOutcome(bf, battlefields, meId, opp?.id, me?.score ?? 0, goal)}
+                focus={!over && duelAt === bf.battlefieldObjectId && focusHolder ? (focusHolder === meId ? "me" : "opp") : null}
+                passFocus={!over && duelAt === bf.battlefieldObjectId ? passFocus : null}
                 pending={state.pending}
                 mark={
                   !pick && cardChoice?.picked.includes(bf.battlefieldObjectId)
@@ -1046,7 +1056,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           </div>
 
 
-          {awaitingResponse && !winner && <div className="respond" aria-hidden />}
+          {awaitingResponse && !over && <div className="respond" aria-hidden />}
 
           <AnimatePresence>
             {pick && (
@@ -1080,13 +1090,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             objects={objects}
             meId={meId}
             oppName={oppName}
-            open={chainOpen && !winner}
+            open={chainOpen && !over}
             onClose={closeChain}
             onPlays={state.plays?.records.length ? () => setHistoryOf("opp") : undefined}
             onHover={hoverCard}
           />
 
-          {!winner && (
+          {!over && (
             <PlayHistory
               side={historyOf}
               plays={state.plays}
@@ -1117,16 +1127,16 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
             />
           )}
 
-          <TurnBanner banner={winner ? null : banner} turnNumber={snapshot.turnNumber} />
+          <TurnBanner banner={over ? null : banner} turnNumber={snapshot.turnNumber} />
 
-          {winner && landed && looking && (
+          {over && landed && looking && (
             <button className="btn btn--primary result__back" onClick={() => setLooking(false)}>
               回到结算
             </button>
           )}
-          {winner && landed && !looking && (
+          {over && landed && !looking && (
             <ResultPanel
-              winner={winner}
+              winner={snapshot.timing.winnerPlayerId ?? null}
               meId={meId}
               me={me}
               opp={opp}
@@ -1160,11 +1170,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         <EventFx meId={meId} />
         <RewindFx meId={meId} />
         <Stage meId={meId} />
+        <Flights snapshot={snapshot} meId={meId} batches={state.eventBatches} quiet={showMulligan || opening.active} />
         <Danmaku chat={state.chat} meId={meId} />
         <TablePings snapshot={snapshot} meId={meId} />
         {/* The result page is the last word: a late play or reveal does not cover it. */}
-        {!winner && <Spotlight meId={meId} />}
-        {!winner && <RevealShow meId={meId} />}
+        {!over && <Spotlight meId={meId} />}
+        {!over && <RevealShow meId={meId} />}
         <AnimatePresence>{zoom && <CardZoom key={zoom.cardNo + (zoom.object?.objectId ?? "")} {...zoom} onClose={() => setZoom(null)} />}</AnimatePresence>
         <AnimatePresence>{hover && !zoom && !drag?.active && (
             <HoverPreview

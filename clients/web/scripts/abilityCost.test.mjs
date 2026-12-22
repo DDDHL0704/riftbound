@@ -148,3 +148,15 @@ test("an assembly takes the runes of its color, then any", () => {
   assert.deepEqual(sword({ powerCost: 2, powerCostByTrait: { blue: 1 }, pool: { purple: 1 }, availableRainbowPower: 0 }), ["ASSEMBLE", recycle("B1")]);
   assert.deepEqual(sword({ powerCost: 1, powerCostByTrait: { blue: 1 }, rainbow: 1, availableRainbowPower: 1 }), ["ASSEMBLE"]);
 });
+
+test("an assembly recycles the runes picked for it, and others only for what they leave open", () => {
+  const runes = { R1: "red", R2: "red", B1: "blue" };
+  const paid = (req, ...picked) => assemblyPayment(ability({ command: "ACTIVATE_ABILITY", runes, availableRainbowPower: 0, ...req }).action, { targets: ["U1"], optionalCosts: picked.map(recycle) }).optionalCosts;
+  const red = { powerCost: 1, powerCostByTrait: { red: 1 } };
+  assert.deepEqual(paid(red), [recycle("R1")]);
+  assert.deepEqual(paid(red, "R2"), [recycle("R2")]);
+  // Two picked for a cost of one: both are the player's wish, as with a play.
+  assert.deepEqual(paid(red, "R2", "R1"), [recycle("R2"), recycle("R1")]);
+  assert.deepEqual(paid({ powerCost: 2, powerCostByTrait: { red: 1 } }, "R2"), [recycle("R2"), recycle("R1")]);
+  assert.deepEqual(paid(red, "B1"), [recycle("B1"), recycle("R1")]);
+});

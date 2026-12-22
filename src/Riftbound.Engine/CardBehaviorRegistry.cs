@@ -10257,14 +10257,14 @@ public static class CardBehaviorRegistry
     private static readonly ILookup<string, CardBehaviorDefinition> DefinitionsByCardNo =
         Definitions.ToLookup(behavior => behavior.CardNo, StringComparer.Ordinal);
 
+    private static readonly ILookup<string, CardBehaviorDefinition> DefinitionsByEffectKind =
+        Definitions.ToLookup(behavior => behavior.EffectKind, StringComparer.Ordinal);
+
     internal static IEnumerable<CardBehaviorDefinition> ForCardNo(string cardNo) => DefinitionsByCardNo[cardNo];
 
     public static bool TryGetByCardNo(string cardNo, out CardBehaviorDefinition definition)
     {
-        var candidate = Definitions.FirstOrDefault(candidate => string.Equals(
-            candidate.CardNo,
-            cardNo,
-            StringComparison.Ordinal));
+        var candidate = DefinitionsByCardNo[cardNo].FirstOrDefault();
         if (candidate is null)
         {
             definition = default!;
@@ -10333,9 +10333,8 @@ public static class CardBehaviorRegistry
         out CardBehaviorDefinition definition)
     {
         var normalizedMode = NormalizeMode(mode);
-        var candidate = Definitions.FirstOrDefault(candidate =>
-            string.Equals(candidate.CardNo, cardNo, StringComparison.Ordinal)
-            && string.Equals(NormalizeMode(candidate.Mode), normalizedMode, StringComparison.Ordinal));
+        var candidate = DefinitionsByCardNo[cardNo].FirstOrDefault(candidate =>
+            string.Equals(NormalizeMode(candidate.Mode), normalizedMode, StringComparison.Ordinal));
         if (candidate is null)
         {
             definition = default!;
@@ -10348,10 +10347,7 @@ public static class CardBehaviorRegistry
 
     public static bool TryGetByEffectKind(string effectKind, out CardBehaviorDefinition definition)
     {
-        var candidate = Definitions.FirstOrDefault(candidate => string.Equals(
-            candidate.EffectKind,
-            effectKind,
-            StringComparison.Ordinal));
+        var candidate = DefinitionsByEffectKind[effectKind].FirstOrDefault();
         if (candidate is null)
         {
             definition = default!;

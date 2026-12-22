@@ -106,7 +106,7 @@ export function ScoreSpine({
 export function OpponentHand({ player }: { player: SnapshotPlayer }) {
   const n = player.zones.handHidden + player.zones.hand.length;
   return (
-    <div className="opp-hand" aria-label={`对手手牌 ${n} 张`}>
+    <div className="opp-hand" aria-label={`对手手牌 ${n} 张`} data-hand={player.id}>
       {Array.from({ length: n }, (_, i) => (
         <span key={i} className="opp-hand__card" style={{ transform: `rotate(${(i - (n - 1) / 2) * -3}deg)` }} />
       ))}
@@ -194,8 +194,8 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
       </div>
 
       <div className="piles">
-        <Pile label="牌库" count={z.mainDeckCount} onOpen={onOpenDeck} />
-        <Pile label="符文库" count={z.runeDeckCount} rune />
+        <Pile id={`deck:${player.id}`} label="牌库" count={z.mainDeckCount} onOpen={onOpenDeck} />
+        <Pile id={`runes:${player.id}`} label="符文库" count={z.runeDeckCount} rune />
         <div className="piles__meta">
           <button
             className={`piles__link${liveIn(z.graveyard) ? " piles__link--live" : ""}`}
@@ -233,7 +233,7 @@ export function Side({ player, side, render, onZone, legal, onOpenZone, heroActi
   );
 }
 
-function Pile({ label, count, rune, onOpen }: { label: string; count: number; rune?: boolean; onOpen?: () => void }) {
+function Pile({ id, label, count, rune, onOpen }: { id: string; label: string; count: number; rune?: boolean; onOpen?: () => void }) {
   const className = `pile${rune ? " pile--rune" : ""}${count === 0 ? " pile--empty" : ""}${onOpen ? " pile--open" : ""}`;
   const body = (
     <>
@@ -246,6 +246,7 @@ function Pile({ label, count, rune, onOpen }: { label: string; count: number; ru
   return onOpen ? (
     <button
       className={className}
+      data-pile={id}
       title={`${label} ${count} 张 · 查看卡组`}
       onClick={(e) => {
         e.stopPropagation();
@@ -255,7 +256,7 @@ function Pile({ label, count, rune, onOpen }: { label: string; count: number; ru
       {body}
     </button>
   ) : (
-    <div className={className} title={`${label} ${count} 张`}>
+    <div className={className} data-pile={id} title={`${label} ${count} 张`}>
       {body}
     </div>
   );

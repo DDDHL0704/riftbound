@@ -16,16 +16,30 @@ export function ActionMenu({
 }) {
   // A card at the edge of the window would push half its centred menu off screen: slide it back in. It is measured for
   // the actions it shows, never for having moved: with the animations off a style set just now still reads as before, so
-  // a menu that measured until it fitted never came to an end, and took the page down with it.
+  // a menu that measured until it fitted never came to an end, and took the page down with it. A window of another size
+  // has it measured once more, when the cards have come to rest.
   const ref = useRef<HTMLDivElement>(null);
   const [nudge, setNudge] = useState(0);
   useLayoutEffect(() => {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r) return;
-    const left = r.left - nudge;
-    const right = r.right - nudge;
-    setNudge(left < 8 ? 8 - left : Math.min(0, window.innerWidth - 8 - right));
-  }, [actions]); // eslint-disable-line react-hooks/exhaustive-deps
+    const fit = () => {
+      const menu = ref.current;
+      if (!menu) return;
+      const slid = parseFloat(menu.style.marginLeft) || 0;
+      const { left, right } = menu.getBoundingClientRect();
+      setNudge(left - slid < 8 ? 8 - left + slid : Math.min(0, window.innerWidth - 8 - right + slid));
+    };
+    fit();
+    let timer = 0;
+    const later = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(fit, 300);
+    };
+    window.addEventListener("resize", later);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", later);
+    };
+  }, [actions]);
   return (
     <motion.div
       ref={ref}

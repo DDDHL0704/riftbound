@@ -7,6 +7,7 @@ export type MotionSpeed = "normal" | "fast" | "off";
 // server drives the match, nothing waits for an animation to end), so changing their pace never changes play.
 const speed = choicePreference<MotionSpeed>("riftbound.web.motion", "normal", ["normal", "fast", "off"]);
 export const useMotionSpeed = speed.use;
+export const motionSpeed = speed.get;
 export const MOTION_SPEEDS: readonly (readonly [MotionSpeed, string])[] = [
   ["normal", "标准"],
   ["fast", "快"],
