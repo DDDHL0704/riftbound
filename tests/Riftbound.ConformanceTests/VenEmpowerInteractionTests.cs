@@ -186,7 +186,7 @@ public sealed class VenEmpowerInteractionTests
     }
 
     [Theory]
-    [InlineData(0, false)] [InlineData(2, false)] [InlineData(3, false)] [InlineData(3, true)]
+    [InlineData(0, false)] [InlineData(3, false)] [InlineData(3, true)]
     public async Task KarloxBurnThenPlayHasIndependentTargetConfirmationAndResponses(int deckSize, bool decline)
     {
         var state = KarloxPosition("OGN·219/298", deckSize);
@@ -194,6 +194,8 @@ public sealed class VenEmpowerInteractionTests
         var choice = game.State.PendingCardChoice!;
         Assert.Equal("TRIGGER_CONFIRMATION", choice.ChoiceWindow);
         Assert.Contains("OLD", choice.LegalObjectIds); Assert.Equal(deckSize + 1, choice.LegalObjectIds.Count);
+        // With an empty deck each of the three burns recycles OLD, scores for the opponent and burns it again.
+        Assert.Equal(deckSize == 0 ? 3 : 0, game.State.PlayerScores.GetValueOrDefault("P1"));
         Assert.Null(game.State.PendingEffectPlay);
         await Reject(game.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, decline ? [] : ["OLD"]));
@@ -211,6 +213,21 @@ public sealed class VenEmpowerInteractionTests
             Assert.Equal(0, game.State.RunePools["P1"].Mana); Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
         }
         Assert.Empty(game.State.StackItems); await game.Replay();
+    }
+
+    // CN 432.3.a, 441.4: a burn that runs out of cards burns out, then goes on with the recycled deck.
+    [Fact]
+    public async Task KarloxGoesOnBurningAfterTheDeckRunsOut()
+    {
+        var game = new Driver(KarloxPosition("OGN·219/298", 2));
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", "EMPOWER:0:0", [])); await game.Top();
+        var opponent = game.State.PendingCardChoice!;
+        await game.Act("P1", new ChooseCardsCommand(opponent.ChoiceId, opponent.ChoiceWindow, ["P2"])); await game.Top();
+        Assert.Equal(1, game.State.PlayerScores.GetValueOrDefault("P1"));
+        Assert.Single(game.Events(), e => e.Event.Kind == "BURNOUT_APPLIED");
+        Assert.Equal(2, game.State.PlayerZones["P2"].MainDeck.Count);
+        Assert.Equal(new[] { Assert.Single(game.State.PlayerZones["P2"].Graveyard) }, game.State.PendingCardChoice!.LegalObjectIds);
+        await game.Replay();
     }
 
     [Fact]

@@ -2059,7 +2059,7 @@ public static class TriggerParser
                 TriggerKinds.UnitAttackPayPowerModifier,
                 TriggerTimings.UnitAttack,
                 segment,
-                "Unit attack pay-power-modifier trigger parsed for trigger-payment routing; execution is available through shared unit trigger-payment TriggerSpec resolution.",
+                "Pay when the skill is confirmed; the chosen unit here loses might on resolution.",
                 TargetScope: TriggerTargetScopes.UnitAtThisBattlefield,
                 PowerDelta: -ParseChineseNumber(unitAttackPayPowerModifierMatch.Groups[2].Value),
                 Duration: TriggerDurations.UntilEndOfTurn,

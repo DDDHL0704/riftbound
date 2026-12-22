@@ -31,32 +31,6 @@ internal static class UnitTriggerPaymentSpecRules
         return true;
     }
 
-    public static bool TryGetTriggerByEffectKind(
-        string? effectKind,
-        Func<TriggerSpec, bool> predicate,
-        out TriggerSpec trigger)
-    {
-        trigger = default!;
-        if (string.IsNullOrWhiteSpace(effectKind))
-        {
-            return false;
-        }
-
-        var normalized = effectKind.Trim();
-        var match = TriggersByCardNo.Value
-            .SelectMany(entry => entry.Value)
-            .FirstOrDefault(candidate =>
-                predicate(candidate)
-                && string.Equals(RuntimeEffectKind(candidate), normalized, StringComparison.Ordinal));
-        if (match is null)
-        {
-            return false;
-        }
-
-        trigger = match;
-        return true;
-    }
-
     public static bool IsUnitArmamentAttachedPayDrawTrigger(TriggerSpec trigger)
     {
         return string.Equals(trigger.Kind, TriggerKinds.UnitArmamentAttachedPayDraw, StringComparison.Ordinal)
@@ -77,25 +51,6 @@ internal static class UnitTriggerPaymentSpecRules
             && !string.IsNullOrWhiteSpace(trigger.PowerCostTrait)
             && trigger.RequiredPowerThreshold is > 0
             && trigger.UnitReadyCount is > 0;
-    }
-
-    public static bool IsUnitAttackPayPowerModifierTrigger(TriggerSpec trigger)
-    {
-        return string.Equals(trigger.Kind, TriggerKinds.UnitAttackPayPowerModifier, StringComparison.Ordinal)
-            && string.Equals(trigger.Timing, TriggerTimings.UnitAttack, StringComparison.Ordinal)
-            && string.Equals(trigger.TargetScope, TriggerTargetScopes.UnitAtThisBattlefield, StringComparison.Ordinal)
-            && trigger.Optional == true
-            && trigger.ManaCost is > 0
-            && trigger.PowerDelta is < 0
-            && string.Equals(trigger.Duration, TriggerDurations.UntilEndOfTurn, StringComparison.Ordinal)
-            && !string.IsNullOrWhiteSpace(trigger.EffectKind);
-    }
-
-    private static string RuntimeEffectKind(TriggerSpec trigger)
-    {
-        return string.IsNullOrWhiteSpace(trigger.EffectKind)
-            ? trigger.Kind
-            : trigger.EffectKind!;
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<TriggerSpec>> BuildTriggerMap()

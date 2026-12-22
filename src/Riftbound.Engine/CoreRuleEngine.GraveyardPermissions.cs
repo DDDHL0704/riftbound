@@ -94,19 +94,20 @@ public sealed partial class CoreRuleEngine
     }
 
     private static IReadOnlyList<string> RecordActualHandDiscards(IReadOnlyDictionary<string, PlayerZones> zones,
-        string player, string eventKind, IReadOnlyList<string> attempted, List<GameEvent> events)
+        IReadOnlyDictionary<string, CardObjectState> cards, string player, string eventKind, IReadOnlyList<string> attempted,
+        List<GameEvent> events)
     {
         var banished = attempted.Where(id => zones[player].Banished.Contains(id)).ToHashSet(StringComparer.Ordinal);
         if (banished.Count > 0) for (var index = 0; index < events.Count; index++) {
             var ev = events[index];
             if (ev.Kind != eventKind) continue;
             var ids = ev.Payload.GetValueOrDefault("targetObjectId") is string id ? new[] { id }
-                : ev.Payload.GetValueOrDefault("cardIds") as IReadOnlyList<string>
-                    ?? ev.Payload.GetValueOrDefault("discardedObjectIds") as IReadOnlyList<string> ?? [];
+                : ev.Payload.GetValueOrDefault("objectIds") as IReadOnlyList<string> ?? [];
             if (ids.Count == 0 || !ids.All(banished.Contains)) continue;
-            events[index] = ev with { Kind = ids.Count == 1 ? "CARD_BANISHED" : "CARDS_BANISHED",
+            // CN 370.1.a.1, 412.1: the replaced discard was performed by the player whose hand it was, so that player banishes.
+            events[index] = CaptureOwnedBanishObservers(ev with { Kind = ids.Count == 1 ? "CARD_BANISHED" : "CARDS_BANISHED",
                 Description = "弃置被替换为放逐", Payload = new Dictionary<string, object?>(ev.Payload) {
-                    ["destinationZone"] = "BANISHED", ["replacedAction"] = "DISCARD" } };
+                    ["destinationZone"] = "BANISHED", ["replacedAction"] = "DISCARD" } }, zones, cards, player, ids);
         }
         return attempted.Where(id => zones[player].Graveyard.Contains(id)).ToArray();
     }

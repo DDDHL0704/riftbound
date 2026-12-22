@@ -73,8 +73,8 @@ public sealed partial class CoreRuleEngine
         if (spec.Kind == TriggerKinds.UnitConquestCreateUnitToken)
         {
             var factory = ConquestUnitTokenFactory(spec)!;
-            var result = CreateUnitTokenBatch(state, item, factory.CardNo, spec.CreatedTokenCount!.Value,
-                entersReady: spec.CreatedTokenExhausted != true);
+            var result = CreateUnitTokenBatch(state, item, factory.CardNo,
+                spec.CreatedTokenCount!.Value + AdditionalUnitTokens(item), entersReady: spec.CreatedTokenExhausted != true);
             return result with { Events = events.Concat(result.Events).ToArray() };
         }
         var name = spec.CreatedTokenName ?? "金币";

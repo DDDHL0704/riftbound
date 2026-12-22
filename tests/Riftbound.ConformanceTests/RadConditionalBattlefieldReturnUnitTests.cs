@@ -149,6 +149,17 @@ public sealed class RadConditionalBattlefieldReturnUnitTests
         Assert.Empty(game.State.StackItems); await game.Replay();
     }
 
+    [Fact]
+    public async Task AnEmpoweredGangplankIsStrengthenedInsteadOfReturned()
+    {
+        var state = Position(4);
+        var game = new Driver(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["ENEMY"] = OfficialGarenConquestBattlefieldCountTests.Printed("ENEMY", "VEN·086", "P2") with { IsEmpowered = true } } });
+        await game.Act("P1", new PlayCardCommand("UNIT", Stranger, [])); await Choose(game, "BF", "ENEMY"); await game.Top();
+        Assert.Equal("BF", game.State.ObjectLocations["ENEMY"].BattlefieldObjectId);
+        Assert.Equal(9, CurrentPowerTargetTests.DisplayPower(game.State, "ENEMY")); await game.Replay();
+    }
+
     [Theory]
     [InlineData("UNIT", true)] [InlineData("OTHER-ENEMY-1", false)]
     public async Task ResponsesRecheckTheThresholdWhileTheSkillSurvivesSourceDeparture(string returned, bool bounces)
