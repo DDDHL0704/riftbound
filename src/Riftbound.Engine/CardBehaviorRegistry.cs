@@ -598,6 +598,7 @@ public static class CardDynamicDrawCountKinds
 {
     public const string None = "NONE";
     public const string ControllerPowerfulUnits = "CONTROLLER_POWERFUL_UNITS";
+    public const string FriendlyBattlefields = "FRIENDLY_BATTLEFIELDS";
 }
 
 public static class CardDrawRecipientKinds
@@ -1788,11 +1789,9 @@ public static class CardBehaviorRegistry
             "OGN·237/298",
             "国王诏令",
             6,
-            "KINGS_EDICT_DESTROY_OTHER_PLAYER_CHOSEN_ENEMY_UNIT",
+            CoreRuleEngine.KingsEdictEffect,
             0,
-            1,
-            DestroysTarget: true,
-            TargetScope: CardTargetScopes.EnemyUnit),
+            0),
         new(
             "OGN·256/298",
             "妖异狐火",
@@ -8477,10 +8476,11 @@ public static class CardBehaviorRegistry
             "UNL-015/219",
             "占山为王",
             3,
-            "KING_OF_THE_HILL_DRAW_1_NO_CONTROLLED_BATTLEFIELDS",
+            "KING_OF_THE_HILL_DRAW_ONE_THEN_PER_FRIENDLY_BATTLEFIELD",
             0,
             0,
-            DrawCount: 1),
+            DrawCount: 1,
+            DynamicDrawCountKind: CardDynamicDrawCountKinds.FriendlyBattlefields),
         new(
             "UNL-125/219",
             "月神恩赐",
@@ -8915,12 +8915,9 @@ public static class CardBehaviorRegistry
             "OGN·187/298",
             "飓风席卷",
             4,
-            "HURRICANE_SWEEP_EACH_PLAYER_MAY_RETURN_UNIT",
+            CoreRuleEngine.HurricaneSweepEffect,
             0,
-            2,
-            TargetScope: CardTargetScopes.AnyUnit,
-            MinTargetCount: 0,
-            ReturnsTargetToHand: true),
+            0),
         new(
             "UNL-204/219",
             "持卫的裁决",
