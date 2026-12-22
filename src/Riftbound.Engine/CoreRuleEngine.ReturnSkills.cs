@@ -29,7 +29,7 @@ public sealed partial class CoreRuleEngine
             }
             var originZone = zones.Values.Any(zone => zone.ChampionZone.Contains(id)) ? "CHAMPION"
                 : FindFieldObjectLocation(zones, id)?.Zone ?? string.Empty;
-            if (!TryReturnTargetToHand(state.ObjectLocations, zones, cards, id, out var owner, out var equipment,
+            if (!TryReturnTargetToHand(state, zones, cards, id, out var owner, out var equipment,
                     includeChampionZone: includeChampionZone)) continue;
             GameEvent returned = target.IsFaceDown
                 ? new("CARD_RETURNED_TO_HAND", "正面朝下的卡牌返回手牌", new Dictionary<string, object?> {

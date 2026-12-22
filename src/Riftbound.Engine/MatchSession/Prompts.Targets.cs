@@ -420,7 +420,7 @@ internal static partial class ActionPromptBuilder
         LegendActionAbilityDefinition ability,
         string? selectedUnitObjectId)
     {
-        return ControlledLegendActionObjects(state, playerId)
+        return PublicBoardObjects(state)
             .Where(objectId => LegendActionIsValidArmamentSecondTarget(state, playerId, selectedUnitObjectId, objectId, ability))
             .Select(objectId => ObjectChoice(state, objectId, "受控武装目标"));
     }
@@ -480,29 +480,10 @@ internal static partial class ActionPromptBuilder
         string equipmentObjectId,
         LegendActionAbilityDefinition ability)
     {
-        if (string.IsNullOrWhiteSpace(unitObjectId)
-            || string.Equals(unitObjectId, equipmentObjectId, StringComparison.Ordinal)
-            || !LegendActionIsControlledFieldObjectWithTag(state, playerId, equipmentObjectId, CardObjectTags.EquipmentCard)
-            || !state.CardObjects.TryGetValue(equipmentObjectId, out var equipmentState)
-            || string.IsNullOrWhiteSpace(equipmentState.CardNo)
-            || equipmentState.IsFaceDown
-            || !equipmentState.Tags.Contains("武装", StringComparer.Ordinal))
-        {
-            return false;
-        }
-
-        var isAttached = !string.IsNullOrWhiteSpace(equipmentState.AttachedToObjectId);
-        if (ability.RequiresUnattachedArmamentSecondTarget && isAttached)
-        {
-            return false;
-        }
-
-        if (ability.RequiresAttachedArmamentSecondTarget && !isAttached)
-        {
-            return false;
-        }
-
-        return true;
+        return !string.IsNullOrWhiteSpace(unitObjectId)
+            && !string.Equals(unitObjectId, equipmentObjectId, StringComparison.Ordinal)
+            && CoreRuleEngine.IsControlledArmamentTarget(state, playerId, equipmentObjectId,
+                ability.RequiresUnattachedArmamentSecondTarget, ability.RequiresAttachedArmamentSecondTarget);
     }
 
     private static bool LegendActionIsValidOwnedTeemoUnitTarget(MatchState state, string playerId, string targetObjectId)
@@ -867,7 +848,7 @@ internal static partial class ActionPromptBuilder
                 ? zones.Base
                     .Concat(zones.Battlefields)
                     .Distinct(StringComparer.Ordinal)
-                    .Where(objectId => IsPromptDestroyFriendlyUnitActivatedAbilityTarget(
+                    .Where(objectId => CoreRuleEngine.IsLegalDestroyFriendlyUnitLookTopPlayPowerPlusOneRecycleRestTarget(
                         state,
                         playerId,
                         sourceObjectId,
@@ -883,14 +864,11 @@ internal static partial class ActionPromptBuilder
 
         if (string.Equals(ability.AbilityId, P4ActivatedAbilityCatalog.MalzaharResourceAbilityId, StringComparison.Ordinal))
         {
-            var choices = state.PlayerZones.TryGetValue(playerId, out var zones)
-                ? zones.Base
-                    .Concat(zones.Battlefields)
-                    .Distinct(StringComparer.Ordinal)
-                    .Where(objectId => IsPromptMalzaharDestroyCostTarget(state, playerId, sourceObjectId, objectId))
-                    .Select(objectId => ObjectChoice(state, objectId, "resource skill cost: destroy friendly unit or equipment"))
-                    .ToArray()
-                : [];
+            var choices = CoreRuleEngine.FriendlyDestructionChoices(state, playerId)
+                .Where(card => !string.IsNullOrWhiteSpace(card.CardNo)
+                    && CoreRuleEngine.CanStartMalzaharResourceCost(state, playerId, sourceObjectId, card.ObjectId))
+                .Select(card => ObjectChoice(state, card.ObjectId, "resource skill cost: destroy friendly unit or equipment"))
+                .ToArray();
             return new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal)
             {
                 ["0"] = choices
@@ -951,18 +929,8 @@ internal static partial class ActionPromptBuilder
         string sourceObjectId,
         string targetObjectId)
     {
-        return !string.Equals(sourceObjectId, targetObjectId, StringComparison.Ordinal)
-            && state.CardObjects.TryGetValue(targetObjectId, out var targetState)
-            && string.Equals(targetState.ControllerId, playerId, StringComparison.Ordinal)
-            && !targetState.IsFaceDown
-            && !string.IsNullOrWhiteSpace(targetState.CardNo)
-            && targetState.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            && !targetState.IsFaceDown
-            && !targetState.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
-            && !targetState.Tags.Contains(CardObjectTags.RuneCard, StringComparer.Ordinal)
-            && state.PlayerZones.TryGetValue(playerId, out var zones)
-            && (zones.Base.Contains(targetObjectId, StringComparer.Ordinal)
-                || zones.Battlefields.Contains(targetObjectId, StringComparer.Ordinal));
+        return IsPromptKnownCardObject(state, targetObjectId)
+            && CoreRuleEngine.IsLegalAzirSwiftSwapTarget(state, playerId, sourceObjectId, targetObjectId);
     }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>> AzirArmamentReattachChoicesByTargetObjectId(
@@ -1022,43 +990,6 @@ internal static partial class ActionPromptBuilder
             && string.Equals(secondLocation.Zone, "BATTLEFIELD", StringComparison.Ordinal)
             && !string.IsNullOrWhiteSpace(firstLocation.BattlefieldObjectId)
             && string.Equals(firstLocation.BattlefieldObjectId, secondLocation.BattlefieldObjectId, StringComparison.Ordinal);
-    }
-
-    private static bool IsPromptMalzaharDestroyCostTarget(
-        MatchState state,
-        string playerId,
-        string sourceObjectId,
-        string objectId)
-    {
-        return state.CardObjects.TryGetValue(objectId, out var cardObject)
-            && cardObject.ControllerId == playerId
-            && !cardObject.IsFaceDown
-            && !string.IsNullOrWhiteSpace(cardObject.CardNo)
-            && !cardObject.IsFaceDown
-            && (cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                || cardObject.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal))
-            && CoreRuleEngine.CanStartMalzaharResourceCost(state, playerId, sourceObjectId, objectId);
-    }
-
-    private static bool IsPromptDestroyFriendlyUnitActivatedAbilityTarget(
-        MatchState state,
-        string playerId,
-        string sourceObjectId,
-        string objectId)
-    {
-        return !string.Equals(objectId, sourceObjectId, StringComparison.Ordinal)
-            && state.CardObjects.TryGetValue(objectId, out var cardObject)
-            && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, playerId)
-            && !cardObject.IsFaceDown
-            && !string.IsNullOrWhiteSpace(cardObject.CardNo)
-            && cardObject.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-            && !cardObject.IsFaceDown
-            && !cardObject.Tags.Contains(CardObjectTags.EquipmentCard, StringComparer.Ordinal)
-            && !cardObject.Tags.Contains(CardObjectTags.SpellCard, StringComparer.Ordinal)
-            && !cardObject.Tags.Contains(CardObjectTags.RuneCard, StringComparer.Ordinal)
-            && state.PlayerZones.TryGetValue(playerId, out var zones)
-            && (zones.Base.Contains(objectId, StringComparer.Ordinal)
-                || zones.Battlefields.Contains(objectId, StringComparer.Ordinal));
     }
 
     private static bool CanPayXerathTargetCost(

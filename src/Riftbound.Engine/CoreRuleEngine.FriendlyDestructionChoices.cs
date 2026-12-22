@@ -15,7 +15,7 @@ public sealed partial class CoreRuleEngine
             && (card.Tags.Contains(CardObjectTags.UnitCard) || card.Tags.Contains(CardObjectTags.EquipmentCard))
             && (requiredTag is null || card.Tags.Contains(requiredTag));
 
-    private static CardObjectState[] FriendlyDestructionChoices(MatchState state, string player,
+    internal static CardObjectState[] FriendlyDestructionChoices(MatchState state, string player,
         string? requiredTag = null, string? excludedObjectId = null)
         => state.CardObjects.Values.Where(card => IsFriendlyDestructionChoice(state, player,
                 card.ObjectId, requiredTag, excludedObjectId))

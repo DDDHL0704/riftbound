@@ -43,26 +43,32 @@ public static partial class MatchRecoveryValidator
             errors.Add("captured conquest return discard receipt is not bound to accepted payment history");
     }
 
-    // The card was selected by CHOOSE_CARDS and the suspended cost completed
-    // under the accepted PAY_COST answer. Keep both journal bindings.
+    // The card was selected by CHOOSE_CARDS and the suspended cost completed under accepted PAY_COST answers:
+    // one pays for the unit, the next says where it is played. Follow each question to its answer.
     private static bool ValidConquestDiscardReplacementHistory(string player, string card, RecoveredCommand selection,
         RecoveredEvent receipt, RecoveredEvent confirmed, IReadOnlyList<RecoveredCommand> commands, IReadOnlyList<RecoveredEvent> events)
     {
-        var prompt = events.FirstOrDefault(e => e.Sequence == selection.CompletedEventSequence
-            && e.Event.Kind == "RULE_CHOICE_REQUESTED"
-            && TryReadObjectString(e.Event.Payload, "playerId", out var payer) && payer == player);
-        return prompt is not null && TryReadObjectString(prompt.Event.Payload, "choiceId", out var choiceId)
-            && commands.Any(command => command.Accepted && command.PlayerId == player
-                && command.CommandType == CommandTypes.PayCost && command.CompletedTick == receipt.Tick
-                && command.StartedEventSequence >= prompt.Sequence && command.StartedEventSequence < receipt.Sequence
-                && command.CompletedEventSequence >= confirmed.Sequence
-                && (command.RawCommand ?? command.TypedCommand?.Value) is { } input
-                && TryReadObjectString(input, "paymentId", out var id) && id == choiceId
-                && TryReadObjectString(input, "paymentWindow", out var window) && window == CoreRuleEngine.RuleChoiceWindow
-                && events.Any(e => e.Sequence > command.StartedEventSequence && e.Sequence < receipt.Sequence
-                    && e.Event.Kind == "CARD_PLAYED"
-                    && TryReadObjectString(e.Event.Payload, "mode", out var mode) && mode == CoreRuleEngine.DiscardReplacementPlayMode
-                    && TryReadObjectString(e.Event.Payload, "playerId", out var controller) && controller == player
-                    && TryReadObjectString(e.Event.Payload, "sourceObjectId", out var source) && source == card));
+        var last = selection;
+        do
+        {
+            if (events.FirstOrDefault(e => e.Sequence == last.CompletedEventSequence && e.Event.Kind == "RULE_CHOICE_REQUESTED"
+                    && TryReadObjectString(e.Event.Payload, "playerId", out var payer) && payer == player) is not { } question
+                || !TryReadObjectString(question.Event.Payload, "choiceId", out var choiceId)
+                || commands.FirstOrDefault(command => command.Accepted && command.PlayerId == player
+                    && command.CommandType == CommandTypes.PayCost && command.StartedEventSequence >= question.Sequence
+                    && command.CompletedEventSequence > question.Sequence
+                    && (command.RawCommand ?? command.TypedCommand?.Value) is { } input
+                    && TryReadObjectString(input, "paymentId", out var id) && id == choiceId
+                    && TryReadObjectString(input, "paymentWindow", out var window) && window == CoreRuleEngine.RuleChoiceWindow) is not { } answer)
+                return false;
+            last = answer;
+        } while (last.CompletedEventSequence < confirmed.Sequence);
+
+        return last.CompletedTick == receipt.Tick && last.StartedEventSequence < receipt.Sequence
+            && events.Any(e => e.Sequence > last.StartedEventSequence && e.Sequence < receipt.Sequence
+                && e.Event.Kind == "CARD_PLAYED"
+                && TryReadObjectString(e.Event.Payload, "mode", out var mode) && mode == CoreRuleEngine.DiscardReplacementPlayMode
+                && TryReadObjectString(e.Event.Payload, "playerId", out var controller) && controller == player
+                && TryReadObjectString(e.Event.Payload, "sourceObjectId", out var source) && source == card);
     }
 }

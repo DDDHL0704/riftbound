@@ -28,15 +28,17 @@ public sealed partial class CoreRuleEngine
                     && EmpowerRules.ControlledRunes(state, source.ControllerId!) >= spec.MinimumRunes)
                 .Select(i => new EmpowerInteractionObservation(EffectiveFieldControllerId(state.PlayerZones, source.ObjectId, source),
                     new(i.CardNo, new(source.ObjectId, source.ObjectGeneration), 0, source.CopyFaceTransitions?.Count ?? 0,
-                        timing == "STANDBY_PLAY" ? state.ObjectLocations.GetValueOrDefault(source.ObjectId)
-                            ?? new(source.ControllerId!, "BATTLEFIELD", source.LastStandbyPlay!.Battlefield.ObjectId) : null,
+                        timing == "STANDBY_PLAY" ? state.ObjectLocations.GetValueOrDefault(source.ObjectId) : null,
                         i.Origin, source.TokenFactoryCardNo))).ToArray();
 
     private static GameEvent CaptureEmpowerInteractionPlay(GameEvent ev, IReadOnlyDictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, CardObjectState entered)
     {
         if (ev.Kind is not ("UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD" or "UNIT_TOKEN_CREATED")) return ev;
-        var state = MatchState.Create("capture") with { PlayerZones = zones, CardObjects = cards };
+        // CN 811.1.d.3: "here" is the battlefield the unit entered, which may not be the one it was hidden at.
+        var locations = new Dictionary<string, ObjectLocationState>();
+        if (TryBattlefieldPermanentPlay(ev, out var player, out var field)) locations[entered.ObjectId] = new(player, "BATTLEFIELD", field);
+        var state = MatchState.Create("capture") with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations };
         var observations = CaptureEmpowerInteractions(state, cards, entered, "PLAY")
             .Concat(entered.LastStandbyPlay is null ? [] : CaptureEmpowerInteractions(state, cards, entered, "STANDBY_PLAY")).ToArray();
         return observations.Length == 0 ? ev : ev with { Payload = new Dictionary<string, object?>(ev.Payload) {
@@ -109,7 +111,8 @@ public sealed partial class CoreRuleEngine
     private static string[] EmpowerInteractionTargets(MatchState state, StackItemState item)
     {
         var c = item.EmpowerInteraction!; var spec = EmpowerInteractionDefinition(c.CardNo)!;
-        var here = CombatMightSourceLocation(state, item.SourceObjectId, c.Source.Generation) ?? c.Here;
+        // CN 359.3.f.2, 811.1.d.3.a: "here" is read from the source while the skill resolves, so a source that has left names no place.
+        var here = CombatMightSourceLocation(state, item.SourceObjectId, c.Source.Generation);
         return state.CardObjects.Values.Where(card => !card.IsFaceDown && (spec.Effect switch {
             "DISENCHANT_OR_DESTROY_EQUIPMENT" => card.Tags.Contains(CardObjectTags.EquipmentCard)
                 && IsObjectOnField(state.PlayerZones, card.ObjectId) && card.ControllerId != item.ControllerId,

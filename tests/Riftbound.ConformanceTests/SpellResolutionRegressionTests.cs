@@ -226,6 +226,7 @@ public sealed class SpellResolutionRegressionTests
         await ChooseDiscard(game, "GRENADE");
         var choice = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
         await game.Act("P1", new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", ["PAY_RED"]));
+        await game.PlaceTokensInBase();
         Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "CARD_DISCARDED" or "DAMAGE_APPLIED");
         Assert.Contains("GRENADE", game.State.PlayerZones["P1"].Base);
