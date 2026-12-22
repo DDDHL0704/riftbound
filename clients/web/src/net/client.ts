@@ -335,6 +335,20 @@ const ERROR_TEXT: Record<string, string> = {
   DRAFT_POOL_UNPLAYABLE: "这桌牌无法让双方都组出合法主牌，请重新建房。",
 };
 
+/**
+ * Why a page that was in a room is back in the lobby: its room, or its way back in, went while it was away. The lobby
+ * reads the unfinished games as it opens.
+ */
+const ROOM_LOST: Record<string, string> = {
+  // The seat is still there: another page of this account took it over, or the answer with the new token got lost.
+  INVALID_RECONNECT_TOKEN: "没能自动接回这局，可以在大厅的未完成对局里回去。",
+  PLAYER_NOT_IN_ROOM: "你已经不在这个房间里了。",
+  // An admin ended the match, or the other player went on with it in a new room (续开 deletes the old one, ADR 0008).
+  MATCH_NOT_FOUND: "这局已经不在了，可以在大厅的未完成对局里找。",
+  // A match saved by another build cannot be replayed; the lobby lists it with 续开 (ADR 0008).
+  RECOVERY_INCONSISTENT: "这局是旧版本的存档，接不上了，可以在大厅续开。",
+};
+
 const STALE_TEXT = "行动窗口已更新：局面刚刚变化，请按最新提示重新操作。";
 
 /**
@@ -649,17 +663,15 @@ export class GameClient {
         this.passwordRefusal = m.payload.code as PasswordRefusal;
         return;
       }
+      const code = m.payload?.code || "ERROR";
       const text = readableError(m.payload?.code, m.payload?.message);
-      this.pushLog([{ tick: m.serverTick, kind: m.payload?.code || "ERROR", text, tone: "error" }]);
+      this.pushLog([{ tick: m.serverTick, kind: code, text, tone: "error" }]);
+      const inRoom = this.state.phase === "room";
       // The lobby has no log to read, so a refused room request has to say so here.
-      if (this.state.phase !== "room") this.toast(text);
-      if (m.payload?.code === "INVALID_RECONNECT_TOKEN" || m.payload?.code === "PLAYER_NOT_IN_ROOM") {
-        this.leaveRoom();
-      } else if (m.payload?.code === "RECOVERY_INCONSISTENT" && this.state.phase === "room") {
-        // A match saved by another build cannot be replayed; the lobby lists it with 续开 (ADR 0008).
-        this.leaveRoom();
-        this.toast("这局是旧版本的存档，接不上了，可以在大厅续开。", "info");
-      }
+      if (!inRoom) this.toast(text);
+      const lost = inRoom && sameRoom(m.roomId, this.state.roomId) ? ROOM_LOST[code] : undefined;
+      if (lost || code === "INVALID_RECONNECT_TOKEN" || code === "PLAYER_NOT_IN_ROOM") this.leaveRoom();
+      if (lost) this.toast(lost, "info");
     });
     connection.on("Rating", (change: RatingChange) => this.set({ rating: change }));
     connection.on("Matchmaking", (m: ServerMessage<{ state: string; roomId?: string; message?: string }>) => {
