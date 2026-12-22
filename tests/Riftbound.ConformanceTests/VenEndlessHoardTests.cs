@@ -24,6 +24,22 @@ public sealed class VenEndlessHoardTests
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Base); await game.Replay();
     }
 
+    [Fact]
+    public async Task EachOwnedCardHoardBanishesIsSeenByTheZedLegend()
+    {
+        var initial = Put(VenUnitEntryBasicTests.Position("VEN·022"), "HAND", "VEN·049", "P1", "HAND");
+        for (var n = 4; n <= 8; n++) initial = Put(initial, "DECK-" + n, "OGN·219/298", "P1", "MAIN_DECK");
+        var game = new Driver(ZedLegendBanishTests.Legend(initial));
+        await game.Act("P1", new PlayCardCommand("UNIT", "VEN·022", [])); await game.Top();
+        Assert.All(new[] { "HAND", "GRAVE" }, id => Assert.Contains(id, game.State.PlayerZones["P1"].Banished));
+        Assert.Equal(2, game.Events().Count(entry => entry.Event.Kind == "TRIGGER_QUEUED"
+            && Equals(entry.Event.Payload.GetValueOrDefault("sourceObjectId"), "LEGEND")));
+        if (game.State.TriggerQueue.Count > 0)
+            await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
+        while (game.State.StackItems.Count > 0) await game.Top();
+        Assert.True(game.State.CardObjects["LEGEND"].IsEmpowered); await game.Replay();
+    }
+
     [Theory]
     [InlineData("OGN·219/298", "BASE")]
     [InlineData("UNL-085/219", "BASE")]

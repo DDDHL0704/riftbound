@@ -13,6 +13,15 @@ public sealed partial class CoreRuleEngine
         string AppliedEntryStaticAbilitySourceObjectId,
         string? AppliedEntryStaticAbilitySourceCardNo);
 
+    // “其他单位以活跃状态进场”: cards and unit tokens of either player alike.
+    private static bool EntersReadyFromAnotherUnit(IReadOnlyDictionary<string, PlayerZones> zones,
+        IReadOnlyDictionary<string, CardObjectState> cards, string enteringObjectId)
+        => cards.Values.Any(candidate => candidate.ObjectId != enteringObjectId && !candidate.IsFaceDown
+            && candidate.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
+            && IsObjectOnField(zones, candidate.ObjectId)
+            && CardBehaviorRegistry.TryGetByCardNo(candidate.CardNo ?? string.Empty, out var behavior)
+            && behavior.OtherUnitsEnterReady);
+
     // Normal plays and effect-driven plays share printed keywords, current
     // level/aura conditions, power and the CN 143.4 exhausted-entry default.
     private static UnitEntry PrepareUnitEntry(
@@ -76,12 +85,7 @@ public sealed partial class CoreRuleEngine
                 out var entryStaticAbilitySourceObjectId,
                 out var entryStaticAbilitySourceState,
                 out var entryStaticAbility);
-        var entersReadyFromGlobalUnitAbility = cardObjects.Values.Any(candidate => candidate.ObjectId != stackItem.SourceObjectId
-                && !candidate.IsFaceDown
-                && candidate.Tags.Contains(CardObjectTags.UnitCard, StringComparer.Ordinal)
-                && IsObjectOnField(playerZones, candidate.ObjectId)
-                && CardBehaviorRegistry.TryGetByCardNo(candidate.CardNo ?? string.Empty, out var candidateBehavior)
-                && candidateBehavior.OtherUnitsEnterReady);
+        var entersReadyFromGlobalUnitAbility = EntersReadyFromAnotherUnit(playerZones, cardObjects, stackItem.SourceObjectId);
         var appliedEntryStaticAbility = entersReadyFromSourceUnitStaticAbility
             ? sourceUnitEntryStaticAbility
             : entersReadyFromOtherFriendlyStaticAbility

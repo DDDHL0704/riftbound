@@ -553,7 +553,6 @@ public sealed partial class CoreRuleEngine
             item, events, item.SourceObjectId, sourceCardNo);
         return NoopStackResolutionResult(state) with {
             PlayerExperience = experience,
-            UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(state.UntilEndOfTurnEffects, events),
             Events = events
         };
     }

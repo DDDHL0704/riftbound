@@ -381,8 +381,7 @@ public sealed partial class CoreRuleEngine
             TryRemoveFieldTargetCore(zones, cards, option.Target, true, out var removal);
             var removalEvents = BuildFieldRemovalEvents("替换为放逐", cause ?? stack, option.Target, removal, destructionReason);
             events.AddRange(option.ResponsiblePlayerId is { } actor
-                ? removalEvents.Select(ev => ev.Kind == "UNIT_BANISHED"
-                    ? CaptureOwnedBanishObservers(ev, zones, cards, actor, [option.Target]) : ev)
+                ? CaptureOwnedFieldBanish(removalEvents, zones, cards, actor, option.Target)
                 : removalEvents);
             return;
         }

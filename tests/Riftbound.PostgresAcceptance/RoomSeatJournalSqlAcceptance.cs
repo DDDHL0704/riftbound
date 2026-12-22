@@ -25,7 +25,7 @@ internal static class RoomSeatJournalSqlAcceptance
         {
             var folder = Path.Combine(output, $"atomic-first-{atomicFirst}"); Directory.CreateDirectory(folder);
             var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
-            var room = "room-seat-atomic-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("room-seat-atomic-" + Guid.NewGuid().ToString("N"));
             var constraint = "qa_room_seat_" + Guid.NewGuid().ToString("N");
             var engine = new CoreRuleEngine(); var journal = new CapturingJournal(new PostgresMatchJournal(source), folder);
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
@@ -138,7 +138,7 @@ internal static class RoomSeatJournalSqlAcceptance
 
         async Task RejectNonAtomicDurableJournal()
         {
-            var room = "room-seat-nonatomic-rejected-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("room-seat-nonatomic-rejected-" + Guid.NewGuid().ToString("N"));
             var journal = new NonAtomicJournalMustNotRun();
             var session = new MatchSession(room, new CoreRuleEngine(), journal, new PostgresMatchPlayerStore(source));
             var rejected = false;
@@ -161,7 +161,7 @@ internal static class RoomSeatJournalSqlAcceptance
 
         async Task RejectMetadataOnlyCurrentRoom()
         {
-            var room = "room-seat-metadata-only-rejected-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("room-seat-metadata-only-rejected-" + Guid.NewGuid().ToString("N"));
             const long seed = 424242;
             var players = new PostgresMatchPlayerStore(source);
             await players.SavePlayerSessionAsync(room, "seat-a", "P1",
@@ -204,7 +204,7 @@ internal static class RoomSeatJournalSqlAcceptance
         {
             var folder = Path.Combine(output, $"reverse-{reverse}-late-{late}"); Directory.CreateDirectory(folder);
             var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
-            var room = "room-seat-journal-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("room-seat-journal-" + Guid.NewGuid().ToString("N"));
             var first = reverse ? "seat-b" : "seat-a"; var second = reverse ? "seat-a" : "seat-b";
             var engine = new CoreRuleEngine(); var journal = new CapturingJournal(new PostgresMatchJournal(source), folder);
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);

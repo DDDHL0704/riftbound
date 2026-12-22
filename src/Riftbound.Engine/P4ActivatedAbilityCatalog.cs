@@ -845,12 +845,10 @@ public static class P4ActivatedAbilityCatalog
     private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyList<string>>> SourceCardNosByRepresentativeCardNo =
         new(BuildSourceCardNosByRepresentativeCardNo, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    public static IReadOnlyList<P4ActivatedAbilityDefinition> GetAll()
-    {
-        return Definitions
-            .Concat(BehaviorSpecActivatedAbilityDefinitions.Value)
-            .ToArray();
-    }
+    private static readonly Lazy<IReadOnlyList<P4ActivatedAbilityDefinition>> AllDefinitions =
+        new(() => [.. Definitions, .. BehaviorSpecActivatedAbilityDefinitions.Value], LazyThreadSafetyMode.ExecutionAndPublication);
+
+    public static IReadOnlyList<P4ActivatedAbilityDefinition> GetAll() => AllDefinitions.Value;
 
     public static bool TryGetByAbilityId(
         string abilityId,

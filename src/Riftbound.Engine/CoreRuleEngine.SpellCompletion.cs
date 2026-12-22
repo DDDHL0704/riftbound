@@ -32,6 +32,8 @@ public sealed partial class CoreRuleEngine
         frame.ResolutionState = state; frame.ResolutionItem = item;
         try {
         var result = ResolveStackItemEffectCore(state, item, confirmPermanent, deferCompletion, repeatDamageDestroyTargets, skipInsight);
+        // Every resolution that grants experience passes here, before cleanup reads “本回合内获得了经验值”.
+        result = result with { UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(result.UntilEndOfTurnEffects, result.Events) };
         result = CaptureLinkedGraveyardExile(state, item, result);
         result = FinishRecycledPlays(state, item, result, deferCompletion);
         if (result.CompletedCardPlayIds?.Contains(item.StackItemId) == true || deferCompletion || item.PlayCost is null

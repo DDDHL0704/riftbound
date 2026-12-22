@@ -16,7 +16,7 @@ public sealed partial class PostgresMatchRecoveryStoreSmokeTests
 
         await using var source = NpgsqlDataSource.Create(connection);
         await ApplySchemaAsync(source);
-        var roomId = $"window-smoke-{Guid.NewGuid():N}";
+        var roomId = RoomIdentifiers.Canonicalize($"window-smoke-{Guid.NewGuid():N}");
         try
         {
             var journal = new PostgresMatchJournal(source);
@@ -53,7 +53,7 @@ public sealed partial class PostgresMatchRecoveryStoreSmokeTests
 
         await using var source = NpgsqlDataSource.Create(connection);
         await ApplySchemaAsync(source);
-        var roomId = $"rewind-smoke-{Guid.NewGuid():N}";
+        var roomId = RoomIdentifiers.Canonicalize($"rewind-smoke-{Guid.NewGuid():N}");
         try
         {
             var engine = new PlaceholderRuleEngine();

@@ -27,7 +27,7 @@ internal static class DeckPendingParentSqlAcceptance
         {
             var branch = scenarioBranch + (observed ? playObserved ? "-paid" : "-declined" : "") + (attack is null ? "" : "-reject-" + attack);
             var folder = Path.Combine(output, branch); Directory.CreateDirectory(folder);
-            var room = "deck-pending-parent-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("deck-pending-parent-" + Guid.NewGuid().ToString("N"));
             var journal = new OriginalJournal(new PostgresMatchJournal(source), folder);
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
             IMatchSession session = new MatchSession(room, new CoreRuleEngine(), journal, players);

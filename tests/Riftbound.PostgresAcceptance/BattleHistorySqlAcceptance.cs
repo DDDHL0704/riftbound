@@ -16,7 +16,7 @@ internal static class BattleHistorySqlAcceptance
             ("battle-history-deck", false, false), ("battle-history-burnout", false, true),
             ("battle-history-attacker-deck", true, false), ("battle-history-attacker-burnout", true, true) })
         {
-            var room = "postgres-battle-history-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-battle-history-" + Guid.NewGuid().ToString("N"));
             var dir = Path.Combine(output, scenario); Directory.CreateDirectory(dir);
             var initial = MatchReplayInitialStateBuilder.FromSeats(room, new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" });
             var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(source);

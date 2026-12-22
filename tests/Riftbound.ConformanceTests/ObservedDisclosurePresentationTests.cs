@@ -21,13 +21,19 @@ public sealed class ObservedDisclosurePresentationTests
         Assert.Contains(reveal ? "展示" : "查看", prompts["P1"].Reason);
         Assert.Contains(reveal ? "展示" : "查看", Assert.Single(candidate.SelectionSteps!).Label);
         Assert.DoesNotContain(prompts["P2"].Candidates!, c => c.Action == CommandTypes.PayCost && c.Enabled);
-        foreach (var snapshot in ResolutionResult.BuildSnapshots(driver.State).Values.Append(
-                     ResolutionResult.BuildSpectatorSnapshot(driver.State)))
+        var snapshots = ResolutionResult.BuildSnapshots(driver.State);
+        foreach (var snapshot in snapshots.Values.Append(ResolutionResult.BuildSpectatorSnapshot(driver.State)))
         {
             var payment = JsonSerializer.SerializeToElement(snapshot.Timing).GetProperty("pendingPayment");
             Assert.True(payment.TryGetProperty("deckObservationKind", out var mode), "Observed choice snapshot has no explicit LOOK or REVEAL disclosure mode.");
             Assert.Equal(reveal ? "REVEAL" : "LOOK", mode.GetString());
+            Assert.Equal(ReferenceEquals(snapshot, snapshots["P1"]) ? "DECK_OBSERVATION_BANISH" : null,
+                payment.GetProperty("choiceKind").GetString());
         }
+        // A card found by a private look stays unknown to the opponent, also in the log.
+        var latest = driver.Events().Where(e => e.Tick == driver.State.Tick).Select(e => e.Event).ToArray();
+        var asked = Assert.Single(GameEventObjectRefProjector.ProjectEvents(latest, driver.State, "P2"), e => e.Kind == "RULE_CHOICE_REQUESTED");
+        Assert.Equal(reveal, asked.Description.Contains("放逐", StringComparison.Ordinal));
         ArmamentMightTests.PublicRecovery(driver.State);
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }

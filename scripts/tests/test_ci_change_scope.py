@@ -68,6 +68,34 @@ class ScopeTests(unittest.TestCase):
                 self.assertNotEqual('DOCS', self.decision()['tier'])
                 self.git('reset', '--hard', self.base)
 
+    def test_a_change_inside_the_web_client_runs_its_checks_instead_of_the_rule_suite(self):
+        for paths, tier, web in [
+                (['clients/web/src/App.tsx'], 'WEB', True),
+                (['clients/web/package-lock.json', 'docs/BACKLOG.md'], 'WEB', True),
+                (['docs/BACKLOG.md'], 'DOCS', False),
+                (['src/Riftbound.Engine/Rule.cs'], 'L2', False),
+                (['clients/web/src/App.tsx', 'src/Riftbound.Engine/Rule.cs'], 'L3', True),
+                (['clients/web/src/App.tsx', 'clients/web-old/App.tsx'], 'L3', True),
+                # What the web build reads outside its folder.
+                (['data/official/card-catalog.zh-CN.json'], 'L3', True),
+                (['src/Riftbound.CardCatalog/ReviewedCardErrata.cs'], 'L3', True)]:
+            with self.subTest(paths=paths):
+                for path in paths:
+                    self.write(path, 'changed\n')
+                self.commit()
+                result = self.decision()
+                self.assertEqual((tier, web), (result['tier'], result['web']))
+                self.git('reset', '--hard', self.base)
+        # Nobody can say what changed: everything runs.
+        self.assertTrue(scope.require_full(scope.decide('push', {'before': '1'*40}, self.base, self.repo), 'unknown')['web'])
+
+    def test_nothing_the_rule_suite_runs_reads_the_web_client(self):
+        root = Path(__file__).parents[2]
+        # Written as one path, or as two folders joined by Path.Combine or in Python.
+        named = subprocess.run(['git', 'grep', '-lE', 'clients.{1,5}web', '--', 'src', 'tests', 'scripts', '*.props',
+                                '*.targets', '*.slnx'], cwd=root, capture_output=True, text=True).stdout.split()
+        self.assertEqual(['scripts/ci-change-scope.py', 'scripts/tests/test_ci_change_scope.py'], named)
+
     def test_require_docs_cli_rechecks_git_and_rejects_new_tests_even_when_full_is_false(self):
         script = self.repo / 'scripts/ci-change-scope.py'
         self.write(str(script.relative_to(self.repo)), Path(scope.__file__).read_text())
@@ -133,7 +161,7 @@ class ScopeTests(unittest.TestCase):
     def test_unknown_inputs_never_inherit_a_markdown_or_directory_exemption(self):
         paths = ['src/Rule.cs', 'docs/DEPLOYMENT.md', 'docs/NewPolicy.md',
                  'docs/legacy/evidence/ledger.json', 'data/official/card-catalog.json',
-                 'tests/Fixtures/example.json', 'clients/godot/README.md',
+                 'tests/Fixtures/example.json', 'clients/godot/README.md', 'clients/website/index.html',
                  'scripts/test-rules.py', '.github/workflows/native-desktop.yml']
         for path in paths:
             with self.subTest(path=path):
@@ -240,17 +268,17 @@ class ScopeTests(unittest.TestCase):
                        check=True, capture_output=True)
         decision = json.loads(output.read_text())
         self.assertEqual(('L3', True, 'full'), (decision['tier'], decision['full'], decision['profile']))
-        self.assertIn('tier=L3', github_output.read_text())
-        self.assertIn('full=true', github_output.read_text())
+        for flag in ['tier=L3', 'full=true', 'web=true', 'rules=true']:
+            self.assertIn(flag, github_output.read_text())
 
-    def docs_receipt(self):
-        self.write('docs/BACKLOG.md', 'completed a task\n')
+    def exemption_receipt(self, path='docs/BACKLOG.md'):
+        self.write(path, 'completed a task\n')
         head = self.commit()
         event = {'before': self.base}
         decision = self.decision()
         decision.update(scope.scope_context('push', event, head),
-                        ruleAndPackagingExecution='NOT_RUN_DOCUMENTATION_ONLY')
-        directory = self.repo / '.git/docs-artifact'
+                        ruleAndPackagingExecution=scope.EXEMPT[decision['tier']])
+        directory = self.repo / '.git/exemption-artifact'
         directory.mkdir()
         previous = directory / 'scope-candidate.json'
         previous.write_text(json.dumps(decision))
@@ -267,7 +295,7 @@ class ScopeTests(unittest.TestCase):
 
     @patch.dict(os.environ, {'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '2'})
     def test_recheck_preserves_docs_but_defaults_to_full_for_missing_stale_or_invalid_input(self):
-        directory, _, _, _ = self.docs_receipt()
+        directory, _, _, _ = self.exemption_receipt()
         path = directory / 'scope-candidate.json'
         original = path.read_bytes()
         current = json.loads(original)
@@ -284,14 +312,27 @@ class ScopeTests(unittest.TestCase):
 
     @patch.dict(os.environ, {'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '2'})
     def test_docs_gate_checks_fixed_receipts_without_a_second_git_scope_classification(self):
-        directory, gate, event, head = self.docs_receipt()
+        directory, gate, event, head = self.exemption_receipt()
         with patch.object(scope, 'git', side_effect=AssertionError('No late Git scope selection')):
-            result = scope.verify_docs_receipt(directory, gate, 'push', event, head)
-        self.assertEqual('DOCUMENTATION_EXEMPTION_VERIFIED', result['status'])
+            result = scope.verify_exemption(directory, gate, 'push', event, head)
+        self.assertEqual(('EXEMPTION_VERIFIED', 'DOCS', 'NOT_RUN_DOCUMENTATION_ONLY'),
+                         (result['status'], result['tier'], result['ruleAndPackagingExecution']))
+
+    @patch.dict(os.environ, {'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '2'})
+    def test_the_gate_accepts_a_web_only_receipt_and_no_other_reason_for_it(self):
+        directory, gate, event, head = self.exemption_receipt('clients/web/src/App.tsx')
+        result = scope.verify_exemption(directory, gate, 'push', event, head)
+        self.assertEqual(('WEB', 'NOT_RUN_WEB_ONLY'), (result['tier'], result['ruleAndPackagingExecution']))
+        path = directory / 'scope.json'
+        original = json.loads(path.read_text())
+        for change in [dict(ruleAndPackagingExecution='NOT_RUN_DOCUMENTATION_ONLY'), dict(web=False), dict(tier='DOCS')]:
+            path.write_text(json.dumps(dict(original, **change)))
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                scope.verify_exemption(directory, gate, 'push', event, head)
 
     @patch.dict(os.environ, {'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '2'})
     def test_docs_gate_rejects_tampered_cross_input_and_missing_receipts(self):
-        directory, gate, event, head = self.docs_receipt()
+        directory, gate, event, head = self.exemption_receipt()
         paths = [directory / name for name in ['scope-candidate.json', 'scope.json', 'checkout.json']] + [gate]
         originals = {path: path.read_bytes() for path in paths}
         mutations = [
@@ -309,18 +350,18 @@ class ScopeTests(unittest.TestCase):
                 data = json.loads(originals[path]); data[key] = value
                 path.write_text(json.dumps(data))
                 with self.assertRaises(ValueError):
-                    scope.verify_docs_receipt(directory, gate, 'push', event, head)
+                    scope.verify_exemption(directory, gate, 'push', event, head)
                 path.write_bytes(originals[path])
         for path in paths:
             with self.subTest(missing=path):
                 path.unlink()
                 with self.assertRaises(OSError):
-                    scope.verify_docs_receipt(directory, gate, 'push', event, head)
+                    scope.verify_exemption(directory, gate, 'push', event, head)
                 path.write_bytes(originals[path])
         with self.assertRaises(ValueError):
-            scope.verify_docs_receipt(directory, gate, 'push', {'before': '3'*40}, head)
+            scope.verify_exemption(directory, gate, 'push', {'before': '3'*40}, head)
         with self.assertRaises(ValueError):
-            scope.verify_docs_receipt(directory, gate, 'workflow_dispatch', event, head)
+            scope.verify_exemption(directory, gate, 'workflow_dispatch', event, head)
 
     def test_malformed_events_and_raw_diff_fail_closed(self):
         head = self.git('rev-parse', 'HEAD')
@@ -368,7 +409,7 @@ class ScopeTests(unittest.TestCase):
         flags = dict(line.split('=', 1) for line in github_output.read_text().splitlines())
         self.assertEqual('true', flags['full'])
         self.assertEqual('L3', flags['tier'])
-        self.assertTrue(all(flags[k] == 'true' for k in ['sql', 'network', 'packaging']))
+        self.assertTrue(all(flags[k] == 'true' for k in ['sql', 'network', 'packaging', 'web', 'rules']))
 
 
 if __name__ == '__main__':

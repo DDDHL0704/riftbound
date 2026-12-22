@@ -94,6 +94,22 @@ public sealed class VenCardObserverTests
         await game.Replay();
     }
 
+    // CN 420.4.a / 426.1.b: a countered card was never played.
+    [Fact]
+    public async Task AfterACounteredCardTheNextOneToResolveIsTheFirstCardOfTheTurn()
+    {
+        var game = new Driver(AttackDamageDistributionTests.Spell(
+            Put(Heron(true), "SECOND", "OGN·048/298"), "COUNTER", "OGN·064/298", "P2"));
+        await game.Act("P1", new PlayCardCommand("FIRST", "OGN·048/298", []));
+        var first = Assert.Single(game.State.StackItems).StackItemId;
+        await game.Act("P1", new PassPriorityCommand());
+        await game.Act("P2", new PlayCardCommand("COUNTER", "OGN·064/298", [first])); await game.Top();
+        await game.Act("P1", new PlayCardCommand("SECOND", "OGN·048/298", [])); await game.Top();
+        Assert.Equal("FIRST_CARD_PLAYED", Assert.Single(game.State.StackItems).UnitEvent!.Timing);
+        await game.Top(); Assert.Single(game.State.UntilEndOfTurnEffects, IsDiscount);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task ReturningTheHeronInResponseRemovesItBeforeFirstCardCompletion()
     {

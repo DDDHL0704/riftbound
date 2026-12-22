@@ -62,10 +62,13 @@ internal static class OfficialCardSourceIdentityGroups
         return sourceCardNosByRepresentative;
     }
 
+    // Asked for many times per prompt, always about the same printed numbers.
+    private static readonly Lazy<IReadOnlyDictionary<string, string>> NormalizedCardNos = new(() =>
+        OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult().Cards.Select(card => card.CardNo)
+            .Distinct(StringComparer.Ordinal).ToDictionary(cardNo => cardNo, NormalizeSourceIdentityValue, StringComparer.Ordinal));
+
     public static string NormalizeCardNo(string? value)
-    {
-        return NormalizeSourceIdentityValue(value);
-    }
+        => value is not null && NormalizedCardNos.Value.TryGetValue(value, out var known) ? known : NormalizeSourceIdentityValue(value);
 
     private static string SourceCardIdentitySignature(OfficialCard card)
     {

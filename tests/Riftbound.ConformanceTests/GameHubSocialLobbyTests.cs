@@ -14,6 +14,9 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class GameHubJoinTests
 {
+    // Only ends a hang: the first match of a cold test process can take many seconds on a busy machine.
+    private static readonly TimeSpan HangLimit = TimeSpan.FromSeconds(60);
+
     [Fact]
     public async Task SocialLobbyListsShowCurrentNamesWithoutChangingHandlesOrPublicVisibility()
     {
@@ -443,14 +446,14 @@ public sealed partial class GameHubJoinTests
         var enqueue = ranked ? otherTab.EnqueueRankedMatchmaking("alice", await QueueDeckAsync()) : otherTab.EnqueueMatchmaking("alice", await QueueDeckAsync());
         try
         {
-            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await pause.Started.Task.WaitAsync(HangLimit);
             Assert.Equal("BUSY", (await bob.ListOnlinePlayers()).Players.Single(player => player.Handle == "alice").Status);
             var cancel = ranked ? alice.CancelRankedMatchmaking("alice") : alice.CancelMatchmaking("alice");
-            Assert.Equal(MatchmakingStates.Cancelled, (await cancel.WaitAsync(TimeSpan.FromSeconds(5))).State);
+            Assert.Equal(MatchmakingStates.Cancelled, (await cancel.WaitAsync(HangLimit)).State);
         }
         finally { pause.Continue.TrySetResult(); }
 
-        Assert.Equal(MatchmakingStates.Cancelled, (await enqueue.WaitAsync(TimeSpan.FromSeconds(5))).State);
+        Assert.Equal(MatchmakingStates.Cancelled, (await enqueue.WaitAsync(HangLimit)).State);
         Assert.Equal("LOBBY", (await bob.ListOnlinePlayers()).Players.Single(player => player.Handle == "alice").Status);
     }
 
@@ -471,11 +474,11 @@ public sealed partial class GameHubJoinTests
         MatchmakingQueueResult match;
         try
         {
-            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await pause.Started.Task.WaitAsync(HangLimit);
             using (await fixture.Sessions.AccountOperations.BeginAsync(default, "alice"))
             {
                 var bobReceipt = await (ranked ? bob.EnqueueRankedMatchmaking("bob", await QueueDeckAsync()) : bob.EnqueueMatchmaking("bob", await QueueDeckAsync()))
-                    .WaitAsync(TimeSpan.FromSeconds(5));
+                    .WaitAsync(HangLimit);
                 Assert.Equal(MatchmakingStates.Queued, bobReceipt.State);
             }
             match = Assert.IsType<MatchmakingQueueResult>(await fixture.MatchWaitingAsync(ranked));
@@ -483,7 +486,7 @@ public sealed partial class GameHubJoinTests
         }
         finally { pause.Continue.TrySetResult(); }
 
-        var receipt = await enqueue.WaitAsync(TimeSpan.FromSeconds(5));
+        var receipt = await enqueue.WaitAsync(HangLimit);
         Assert.Equal(MatchmakingStates.Matched, receipt.State);
         Assert.Equal(match.RoomId, receipt.RoomId);
         Assert.Equal("bob", receipt.OpponentPlayerId);
@@ -750,13 +753,13 @@ public sealed partial class GameHubJoinTests
         Task<AuthResultDto> signIn;
         try
         {
-            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await pause.Started.Task.WaitAsync(HangLimit);
             signIn = resumed.Hub.SignIn("alice", SocialLobbyFixture.Key);
         }
         finally { pause.Continue.TrySetResult(); }
 
-        Assert.Equal(DevelopmentMatchRemoval.Removed, await close.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.True((await signIn.WaitAsync(TimeSpan.FromSeconds(5))).Authenticated);
+        Assert.Equal(DevelopmentMatchRemoval.Removed, await close.WaitAsync(HangLimit));
+        Assert.True((await signIn.WaitAsync(HangLimit)).Authenticated);
         Assert.Empty(resumed.Clients.CallerClient.MatchmakingMessages);
     }
 
@@ -850,15 +853,15 @@ public sealed partial class GameHubJoinTests
         var joining = reconnect ? alice.Reconnect("rb-quick", "alice", token) : alice.JoinRoom("rb-quick", "alice");
         try
         {
-            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await pause.Started.Task.WaitAsync(HangLimit);
             Assert.Contains(connectionId, fixture.Connections.ConnectionIdsInRoom("RB-QUICK"));
-            var ban = await admin.AdminBan("alice", "test reason").WaitAsync(TimeSpan.FromSeconds(5));
+            var ban = await admin.AdminBan("alice", "test reason").WaitAsync(HangLimit);
             Assert.True(ban.Accepted, ban.Status);
             Assert.True(Assert.IsType<TestHubCallerContext>(alice.Context).Aborted);
         }
         finally { pause.Continue.TrySetResult(); }
 
-        await joining.WaitAsync(TimeSpan.FromSeconds(5));
+        await joining.WaitAsync(HangLimit);
         Assert.False(fixture.Connections.IsRegisteredConnection(connectionId));
         Assert.False(fixture.Connections.IsConnected("alice"));
         Assert.DoesNotContain(connectionId, fixture.Connections.ConnectionIdsInRoom("RB-QUICK"));
@@ -894,15 +897,15 @@ public sealed partial class GameHubJoinTests
         MatchmakingStatusDto cancelled;
         try
         {
-            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await pause.Started.Task.WaitAsync(HangLimit);
             var cancel = ranked ? waiting.Hub.CancelRankedMatchmaking("alice") : waiting.Hub.CancelMatchmaking("alice");
-            cancelled = await cancel.WaitAsync(TimeSpan.FromSeconds(5));
+            cancelled = await cancel.WaitAsync(HangLimit);
             Assert.Equal(MatchmakingStates.Matched, cancelled.State);
             Assert.Empty(waiting.Groups.Removed);
         }
         finally { pause.Continue.TrySetResult(); }
 
-        var matched = await enqueue.WaitAsync(TimeSpan.FromSeconds(5));
+        var matched = await enqueue.WaitAsync(HangLimit);
         Assert.Equal(matched.RoomId, cancelled.RoomId);
         Assert.Equal(cancelled, Assert.IsType<MatchmakingStatusDto>(
             Assert.Single(waiting.Clients.CallerClient.MatchmakingMessages).Payload));
@@ -919,7 +922,7 @@ public sealed partial class GameHubJoinTests
         var pause = new PausedStoreOperation();
         var fixture = new SocialLobbyFixture(canCreateSession: () =>
         {
-            pause.WaitAsync(default).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            pause.WaitAsync(default).AsTask().WaitAsync(HangLimit).GetAwaiter().GetResult();
             return true;
         });
         await fixture.CompleteRecordedMatchesAsync("alice");
@@ -934,7 +937,7 @@ public sealed partial class GameHubJoinTests
         Task<MatchmakingStatusDto> cancel;
         try
         {
-            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await pause.Started.Task.WaitAsync(HangLimit);
             cancel = ranked
                 ? otherTab.Hub.CancelRankedMatchmaking("alice")
                 : otherTab.Hub.CancelMatchmaking("alice");
@@ -942,8 +945,8 @@ public sealed partial class GameHubJoinTests
         }
         finally { pause.Continue.TrySetResult(); }
 
-        Assert.Equal(MatchmakingStates.Cancelled, (await cancel.WaitAsync(TimeSpan.FromSeconds(5))).State);
-        await enqueue.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(MatchmakingStates.Cancelled, (await cancel.WaitAsync(HangLimit)).State);
+        await enqueue.WaitAsync(HangLimit);
         Assert.Equal("LOBBY", Assert.Single((await otherTab.Hub.ListOnlinePlayers()).Players).Status);
         Assert.Equal(MatchmakingStates.Idle, (await (ranked
             ? otherTab.Hub.CancelRankedMatchmaking("alice")
@@ -964,7 +967,7 @@ public sealed partial class GameHubJoinTests
         {
             // Pause Alice after admission and before trying to pair. Bob can now finish the match.
             if (Interlocked.Increment(ref capacityChecks) == 2)
-                pause.WaitAsync(default).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                pause.WaitAsync(default).AsTask().WaitAsync(HangLimit).GetAwaiter().GetResult();
             return true;
         });
         await fixture.CompleteRecordedMatchesAsync("alice", "bob");
@@ -977,14 +980,14 @@ public sealed partial class GameHubJoinTests
         MatchmakingStatusDto matched;
         try
         {
-            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await pause.Started.Task.WaitAsync(HangLimit);
             var second = ranked ? bob.EnqueueRankedMatchmaking("bob", deck) : bob.EnqueueMatchmaking("bob", deck);
-            matched = await second.WaitAsync(TimeSpan.FromSeconds(5));
+            matched = await second.WaitAsync(HangLimit);
             Assert.Equal(MatchmakingStates.Matched, matched.State);
         }
         finally { pause.Continue.TrySetResult(); }
 
-        var receipt = await first.WaitAsync(TimeSpan.FromSeconds(5));
+        var receipt = await first.WaitAsync(HangLimit);
         Assert.Equal(MatchmakingStates.Matched, receipt.State);
         Assert.Equal(matched.RoomId, receipt.RoomId);
         Assert.Equal(receipt, Assert.IsType<MatchmakingStatusDto>(
@@ -1345,8 +1348,8 @@ public sealed partial class GameHubJoinTests
         await service.StartAsync(default);
         try
         {
-            await pause.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            var receipt = await alice.SendLobbyChat("during-matching", "still here").WaitAsync(TimeSpan.FromSeconds(5));
+            await pause.Started.Task.WaitAsync(HangLimit);
+            var receipt = await alice.SendLobbyChat("during-matching", "still here").WaitAsync(HangLimit);
             Assert.True(receipt.Accepted);
         }
         finally

@@ -185,7 +185,7 @@ public sealed class OptionalSacrificeOpeningTests
                 {
                     if (state.PendingRuleChoice is { } rule)
                     {
-                        var option = rule.Request.Options.FirstOrDefault(o => o.Id == "REVEAL") ?? rule.Request.Options.First(o => o.Id == "SKIP");
+                        var option = rule.Request.Options.First(o => o.Id == "SKIP");
                         await Act(rule.Request.PlayerId, new PayCostCommand(rule.Request.Id, "RULE_REPLACEMENT", [option.Id]));
                     }
                     else if (state.PendingCardChoice is { } choice)
@@ -193,6 +193,8 @@ public sealed class OptionalSacrificeOpeningTests
                         var found = choice.LegalObjectIds.FirstOrDefault(id => state.CardObjects.TryGetValue(id, out var card) && card.CardNo == Atakhan);
                         if (found is not null)
                         { await Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [found])); source = found; }
+                        else if (choice.ChoiceWindow == "TRIGGER_OPTIONAL_CONFIRMATION")
+                            await Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [choice.SourceObjectId!]));
                         else if (choice.ChoiceWindow == "TRIGGER_COST_CONFIRMATION" && choice.LegalObjectIds.Contains(state.PlayerZones["P1"].LegendZone.Single()))
                             await Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [state.PlayerZones["P1"].LegendZone.Single()]));
                         else if (choice.LegalObjectIds.Contains("PAY")) await Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["PAY"]));
