@@ -177,8 +177,12 @@ public sealed partial class GameHubJoinTests
         Assert.True(room.SnapshotFor("alice").TwoPlayerDraft);
     }
 
-    [Fact]
-    public async Task RecoveredSeatAllowsAuthenticatedJoinWithoutTokenAndKeepsOtherPlayersReconnect()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RecoveredSeatAllowsAuthenticatedJoinWithoutTokenAndKeepsOtherPlayersReconnect(
+        bool preload, bool withOptions)
     {
         var fixture = new SocialLobbyFixture(recoveryEnabled: true);
         var (alice, _) = await fixture.Register("alice");
@@ -202,6 +206,8 @@ public sealed partial class GameHubJoinTests
         await bob.OnDisconnectedAsync(null);
         await fixture.RestartFromRecovery(id);
 
+        // The unfinished list restores a directly recoverable room before the player clicks Join.
+        var preloaded = preload ? await fixture.Sessions.RequirePlayerRoomAsync(id, "alice", default) : null;
         var unverified = await Assert.ThrowsAsync<MatchSessionException>(() =>
             fixture.Sessions.JoinPlayerRoomAsync(id, "alice", default).AsTask());
         Assert.Equal(ErrorCodes.InvalidReconnectToken, unverified.Code);
@@ -214,11 +220,14 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(other.Clients.CallerClient.JoinedMessages);
         Assert.Empty(other.Clients.CallerClient.Snapshots);
         Assert.Empty(other.Clients.CallerClient.Prompts);
-        Assert.Null(await fixture.Sessions.FindAsync(id, default));
+        Assert.Same(preloaded, await fixture.Sessions.FindAsync(id, default));
 
         var back = fixture.Connect("back");
         Assert.True((await back.Hub.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
-        await back.Hub.JoinRoom(id, "alice");
+        if (withOptions)
+            await back.Hub.JoinRoomWithOptions(id, "alice", new());
+        else
+            await back.Hub.JoinRoom(id, "alice");
         var caller = back.Clients.CallerClient;
         Assert.Empty(caller.Errors);
         var seat = Assert.IsType<PlayerSessionDto>(Assert.Single(caller.JoinedMessages).Payload);

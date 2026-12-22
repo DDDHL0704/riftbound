@@ -18,6 +18,34 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class GameHubJoinTests
 {
     [Fact]
+    public async Task UnfinishedListReturnsOnlyTheOrdinaryRoomWithoutRestoringTheTournament()
+    {
+        var journal = new TournamentRoomJournal();
+        var tournament = await CreateTournamentRoom(false, journal);
+        var table = journal.Entries[^1].AuthoritativeState;
+        var registry = await RecoverTournamentRegistry(journal.Entries, journal);
+        var player = tournament.Session.Players[0];
+        await tournament.Registry.CreatePlayerRoomAsync("ORDINARY", player, null, default);
+        var ordinary = journal.Entries[^1].AuthoritativeState;
+        await registry.CreateDevelopmentResumeAsync(ordinary.RoomId, ordinary, default);
+
+        var setup = new CleanupFixture();
+        await setup.Identity.RegisterAsync(player, CleanupFixture.AliceKey, default);
+        foreach (var state in new[] { table, ordinary })
+            setup.Store.Matches.Add(state.RoomId, new(state.RoomId, state.Status, DateTimeOffset.UtcNow, state,
+                state.Seats.Select(seat => new DevelopmentMatchPlayer(seat.Key, seat.Value)).ToArray(), null)
+                { UsesCurrentRuleInputs = true });
+        using var services = setup.Services();
+        var result = await DevelopmentMatchEndpoints.ListAsync(player, Request(CleanupFixture.AliceKey),
+            new CleanupEnvironment(Environments.Production), ResumeConfiguration(), setup.Identity, services, registry, default);
+        var listed = Assert.Single(Assert.IsType<List<DevelopmentMatchListItem>>(
+            Assert.IsAssignableFrom<IValueHttpResult>(result).Value));
+        Assert.Equal(ordinary.RoomId, listed.RoomId);
+        Assert.True(listed.CanRecoverDirectly);
+        Assert.Null(await registry.FindAsync(table.RoomId, default));
+    }
+
+    [Fact]
     public async Task AdminCloseLeavesLobbyAvailableWhileDeletionWaitsForStorage()
     {
         const string key = "admin-close-account-key";

@@ -31,6 +31,9 @@ public static class DevelopmentMatchEndpoints
         var entries = new List<DevelopmentMatchListItem>(matches.Count);
         foreach (var match in matches)
         {
+            // Tournament seats are claimed from the tournament page, never from the lobby's unfinished list.
+            if (match.IsTournament) continue;
+
             var canRecoverDirectly = await CanRecoverDirectlyAsync(match, normalizedPlayerId, sessions, cancellationToken)
                 .ConfigureAwait(false);
             entries.Add(new DevelopmentMatchListItem(match.RoomId, match.Status, match.UpdatedAt, match.Players,
