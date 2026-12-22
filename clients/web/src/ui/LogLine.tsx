@@ -96,7 +96,7 @@ function Runes({ runes, objects }: { runes: PaidRune[]; objects: Record<string, 
   return (
     <span className="log__runes">
       {runes.map((r, i) => {
-        const no = r.cardNo ?? objects[r.objectId]?.cardNo ?? undefined;
+        const no = r.cardNo ?? (r.objectId ? objects[r.objectId]?.cardNo : undefined) ?? undefined;
         const info = cardInfo(no);
         return <RuneGlyph key={i} color={info?.colors[0]} title={info?.name} />;
       })}

@@ -130,3 +130,33 @@ test("a surrendered game keeps the server's three lines and adds none", () => {
   ];
   assert.deepEqual(linesOf(frameOf(events)).map((l) => l.text), ["b 认输", "a 赢得本局", "单局结果已记入比赛"]);
 });
+
+test("a viewer's payment draws its runes from the two lists of card numbers, not from ids", () => {
+  const [line] = linesOf(frameOf([
+    {
+      kind: "COST_PAID",
+      description: "a 支付出牌费用（2 点法力）",
+      // One of the two reds was exhausted, then recycled: it is in both lists, and only the other still has an id.
+      payload: { playerId: "a", totalManaCost: 2, totalPowerCost: 2, experienceCost: 0, powerByTrait: { red: 1 }, tappedRuneCardNos: ["OGN·007/298", "OGN·007/298"], recycledRuneCardNos: ["OGN·007/298"], tappedRuneObjectIds: ["r2"] },
+      objectRefs: [{ objectId: "r2", role: "符文", cardNo: "OGN·007/298", controllerId: "a" }],
+    },
+  ]));
+  assert.deepEqual(line.pay, {
+    mana: 2,
+    power: { red: 1, "": 1 },
+    experience: 0,
+    tapped: [{ cardNo: "OGN·007/298" }, { cardNo: "OGN·007/298" }],
+    recycled: [{ cardNo: "OGN·007/298" }],
+  });
+});
+
+test("an empty list means no runes; a seat's own event still names them by id", () => {
+  const pay = (payload, objectRefs) => linesOf(frameOf([{ kind: "COST_PAID", description: "a 支付出牌费用", payload: { playerId: "a", totalManaCost: 1, ...payload }, objectRefs }]))[0].pay;
+  const none = pay({ tappedRuneCardNos: [], recycledRuneCardNos: [], tappedRuneObjectIds: [] });
+  assert.deepEqual([none.tapped, none.recycled], [[], []]);
+  const seat = pay(
+    { tappedRuneObjectIds: ["r1"], recycledRuneObjectIds: ["r2"] },
+    [{ objectId: "r1", role: "符文", cardNo: "OGN·007/298" }, { objectId: "r2", role: "回收", cardNo: "OGN·089/298" }],
+  );
+  assert.deepEqual([seat.tapped, seat.recycled], [[{ objectId: "r1", cardNo: "OGN·007/298" }], [{ objectId: "r2", cardNo: "OGN·089/298" }]]);
+});

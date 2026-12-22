@@ -6,8 +6,11 @@ import type { GameEvent } from "./types";
  */
 export type LogRef = { objectId: string; cardNo: string | null; hidden?: true };
 
-/** One rune a payment used, by its card number when the event carries it (the domain colour comes from the card). */
-export type PaidRune = { objectId: string; cardNo?: string };
+/**
+ * One rune a payment used, by its card number when the event carries it (the domain colour comes from the card). A
+ * replay or a watch names its runes by number alone: a recycled one is back in the rune deck, so its id stays private.
+ */
+export type PaidRune = { objectId?: string; cardNo?: string };
 
 /**
  * What a payment spent and how (COST_PAID). Runes are exhausted for mana and recycled for power; one rune can be
@@ -80,7 +83,10 @@ export function logFacts(events: GameEvent[]): LogFacts[] {
     }
     if (e.kind === "COST_PAID") {
       const own = spent.get(str(p.paymentId) ?? "");
-      const rune = (objectId: string): PaidRune => (runeCards.has(objectId) ? { objectId, cardNo: runeCards.get(objectId) } : { objectId });
+      const byId = (objectId: string): PaidRune => (runeCards.has(objectId) ? { objectId, cardNo: runeCards.get(objectId) } : { objectId });
+      // A viewer's payment lists its runes by card number (#1282), each group complete; ids then add nothing.
+      const runes = (cardNos: unknown, ids: unknown, inBatch?: string[]): PaidRune[] =>
+        strings(cardNos)?.map((cardNo) => ({ cardNo })) ?? (strings(ids) ?? inBatch ?? []).map(byId);
       const byTrait = p.powerByTrait && typeof p.powerByTrait === "object" ? (p.powerByTrait as Record<string, unknown>) : {};
       const power: Record<string, number> = {};
       for (const [trait, n] of Object.entries(byTrait)) if (num(n) > 0) power[trait] = num(n);
@@ -91,8 +97,8 @@ export function logFacts(events: GameEvent[]): LogFacts[] {
         mana: num(p.totalManaCost ?? p.mana),
         power,
         experience: num(p.experienceCost ?? p.experience),
-        tapped: (strings(p.tappedRuneObjectIds) ?? own?.tapped ?? []).map(rune),
-        recycled: (strings(p.recycledRuneObjectIds) ?? own?.recycled ?? []).map(rune),
+        tapped: runes(p.tappedRuneCardNos, p.tappedRuneObjectIds, own?.tapped),
+        recycled: runes(p.recycledRuneCardNos, p.recycledRuneObjectIds, own?.recycled),
       };
     }
     return facts;
