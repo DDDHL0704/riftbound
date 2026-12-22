@@ -5,9 +5,6 @@ namespace Riftbound.Engine;
 
 internal static class UnitDestroyedTriggerSpecRules
 {
-    private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyList<TriggerSpec>>> TriggersByCardNo =
-        new(BuildTriggerMap, LazyThreadSafetyMode.ExecutionAndPublication);
-
     private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyList<TriggerSpec>>> TriggersByKind =
         new(BuildTriggerKindMap, LazyThreadSafetyMode.ExecutionAndPublication);
 
@@ -19,7 +16,7 @@ internal static class UnitDestroyedTriggerSpecRules
             return false;
         }
 
-        if (!TriggersByCardNo.Value.TryGetValue(cardNo.Trim(), out var triggers))
+        if (!RuntimeCardBehaviorSpecs.TriggersByCardNo.TryGetValue(cardNo.Trim(), out var triggers))
         {
             return false;
         }
@@ -223,20 +220,20 @@ internal static class UnitDestroyedTriggerSpecRules
     }
 
     internal static IReadOnlyList<TriggerSpec> BaseUnitCreationTriggers(string? cardNo)
-        => !string.IsNullOrWhiteSpace(cardNo) && TriggersByCardNo.Value.TryGetValue(cardNo, out var triggers)
+        => !string.IsNullOrWhiteSpace(cardNo) && RuntimeCardBehaviorSpecs.TriggersByCardNo.TryGetValue(cardNo, out var triggers)
             ? triggers.Where(IsLastBreathCreateBaseUnitTrigger).ToArray() : [];
 
     internal static IReadOnlyList<TriggerSpec> BaseTokenCreationTriggers(string? cardNo)
-        => !string.IsNullOrWhiteSpace(cardNo) && TriggersByCardNo.Value.TryGetValue(cardNo, out var triggers)
+        => !string.IsNullOrWhiteSpace(cardNo) && RuntimeCardBehaviorSpecs.TriggersByCardNo.TryGetValue(cardNo, out var triggers)
             ? triggers.Where(t => IsLastBreathCreateBaseUnitTrigger(t) || IsLastBreathCreateDormantGoldTrigger(t)).ToArray() : [];
 
     internal static IReadOnlyList<TriggerSpec> LastBreathRuneCallTriggers(string? cardNo)
-        => !string.IsNullOrWhiteSpace(cardNo) && TriggersByCardNo.Value.TryGetValue(cardNo, out var triggers)
+        => !string.IsNullOrWhiteSpace(cardNo) && RuntimeCardBehaviorSpecs.TriggersByCardNo.TryGetValue(cardNo, out var triggers)
             ? triggers.Where(t => IsLastBreathCallRuneOneTrigger(t) || IsLastBreathCallRunesThenDrawTrigger(t)
                 || IsLastBreathRecycleSelfReadyAllRunesTrigger(t)).ToArray() : [];
 
     internal static IReadOnlyList<TriggerSpec> LastBreathBattlefieldDamageTriggers(string? cardNo)
-        => !string.IsNullOrWhiteSpace(cardNo) && TriggersByCardNo.Value.TryGetValue(cardNo, out var triggers)
+        => !string.IsNullOrWhiteSpace(cardNo) && RuntimeCardBehaviorSpecs.TriggersByCardNo.TryGetValue(cardNo, out var triggers)
             ? triggers.Where(t => IsLastBreathSourceBattlefieldAoeDamageTrigger(t)
                 || t.Kind == TriggerKinds.UnitLastBreathBanishDeckTopPlay && t.Timing == TriggerTimings.UnitDestroyed
                     && t.BanishCount == 1 && t.PlayCount == 1 && t.IgnorePlayManaCost == true && t.PayPlayPowerCosts == true
@@ -264,34 +261,12 @@ internal static class UnitDestroyedTriggerSpecRules
             || IsLastBreathDrawIfNotAloneTrigger(trigger) || IsLastBreathDiscardDrawTrigger(trigger);
 
     public static IReadOnlyList<TriggerSpec> SelfDrawTriggers(string? cardNo)
-        => cardNo is not null && TriggersByCardNo.Value.TryGetValue(cardNo, out var triggers)
+        => cardNo is not null && RuntimeCardBehaviorSpecs.TriggersByCardNo.TryGetValue(cardNo, out var triggers)
             ? triggers.Where(IsSelfDrawTrigger).ToArray() : [];
-
-    private static IReadOnlyDictionary<string, IReadOnlyList<TriggerSpec>> BuildTriggerMap()
-    {
-        var catalog = OfficialCardCatalog.LoadRuntimeAsync().GetAwaiter().GetResult();
-        var units = FunctionalUnitBuilder.Build(catalog.Cards);
-        var playCardBehaviors = CardBehaviorRegistry.GetAll()
-            .Select(behavior => new ImplementedCardBehavior(
-                behavior.CardNo,
-                behavior.EffectKind,
-                behavior.DisplayName))
-            .ToArray();
-        var implementedBehaviors = OfficialRuleDomainBehaviorCatalog.MergeWithNonPlayCardDomains(
-            catalog.Cards,
-            playCardBehaviors);
-
-        return BehaviorSpecCatalogBuilder.Build(catalog.Cards, units, implementedBehaviors)
-            .Where(spec => spec.Triggers.Count > 0)
-            .ToDictionary(
-                spec => spec.CardNo,
-                spec => (IReadOnlyList<TriggerSpec>)spec.Triggers,
-                StringComparer.Ordinal);
-    }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<TriggerSpec>> BuildTriggerKindMap()
     {
-        return TriggersByCardNo.Value
+        return RuntimeCardBehaviorSpecs.TriggersByCardNo
             .Values
             .SelectMany(triggers => triggers)
             .GroupBy(trigger => trigger.Kind, StringComparer.Ordinal)
