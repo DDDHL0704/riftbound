@@ -108,8 +108,9 @@ public sealed partial class MatchSession
     internal async ValueTask<PlayerSessionDto> SeatHostAsync(string playerId, RoomPassword? password, CancellationToken token) =>
         (await RegisterPlayerAsync(playerId, token, hostPassword: password).ConfigureAwait(false)).Player;
 
-    internal async ValueTask<PlayerSessionDto> JoinSeatAsync(string playerId, RoomJoinApproval? approval, CancellationToken token) =>
-        (await RegisterPlayerAsync(playerId, token, approval).ConfigureAwait(false)).Player;
+    internal async ValueTask<PlayerSessionDto> JoinSeatAsync(
+        string playerId, RoomJoinApproval? approval, bool identityVerified, CancellationToken token) =>
+        (await RegisterPlayerAsync(playerId, token, approval, identityVerified: identityVerified).ConfigureAwait(false)).Player;
 
     internal RoomPassword? PasswordForNewSeat(string playerId)
     {
@@ -132,7 +133,8 @@ public sealed partial class MatchSession
     }
 
     private async ValueTask<(PlayerSessionDto Player, ResolutionResult? Transition)> RegisterPlayerAsync(
-        string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null, RoomPassword? hostPassword = null)
+        string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null,
+        RoomPassword? hostPassword = null, bool identityVerified = false)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         if (options.RankedPlayerIds is { } roster && !roster.Contains(normalizedPlayerId, StringComparer.Ordinal))
@@ -143,22 +145,14 @@ public sealed partial class MatchSession
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            PlayerSessionDto player;
+            PlayerSessionDto? player;
             MatchState? nextState = null;
             lock (seatGate)
             {
                 if (seats.ContainsKey(normalizedPlayerId))
                 {
-                    if (allowFreshReconnectTokens && (!reconnectTokens.TryGetValue(normalizedPlayerId, out var freshToken)
-                        || string.IsNullOrWhiteSpace(freshToken)))
-                    {
-                        player = new PlayerSessionDto(normalizedPlayerId, seats[normalizedPlayerId], NewReconnectToken());
-                        reconnectTokens[normalizedPlayerId] = player.ReconnectToken;
-                    }
-                    else if (!reconnectTokens.TryGetValue(normalizedPlayerId, out var token) || string.IsNullOrWhiteSpace(token))
-                        throw new MatchSessionException(ErrorCodes.InvalidReconnectToken, "已有玩家重连需要提供重连令牌。");
-                    else
-                        player = PlayerSessionFor(normalizedPlayerId);
+                    player = string.IsNullOrWhiteSpace(reconnectTokens.GetValueOrDefault(normalizedPlayerId))
+                        ? null : PlayerSessionFor(normalizedPlayerId);
                 }
                 else
                 {
@@ -171,6 +165,14 @@ public sealed partial class MatchSession
                     var nextSeats = new Dictionary<string, string>(seats, StringComparer.Ordinal) { [normalizedPlayerId] = seat };
                     nextState = StateWithRoomSeats(state, nextSeats, normalizedPlayerId) with { Tick = state.Tick + 1 };
                 }
+            }
+
+            if (player is null)
+            {
+                // Recovery keeps only the hash. A player name alone cannot authorize a replacement.
+                if (!identityVerified && !allowFreshReconnectTokens)
+                    throw new MatchSessionException(ErrorCodes.InvalidReconnectToken, "已有玩家重连需要提供重连令牌。");
+                return (await RotateVerifiedReconnectTokenAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false), null);
             }
 
             if (nextState is null)
