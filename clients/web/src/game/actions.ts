@@ -279,7 +279,7 @@ function targetSteps(req: Record<string, any>, label: string): ActionStep[] {
       ...(own ? { skipLabel: `不选${own[i]}` } : {}),
     });
     if (moves?.[String(i)]?.length) {
-      steps.push({ key: `move-${i}`, role: "move", label: `选择第 ${i + 1} 个目标移动到哪里`, required: true, choices: moves[String(i)] });
+      steps.push({ key: `move-${i}`, role: "move", label: "移到哪里", required: true, choices: moves[String(i)] });
     }
   }
   return steps;

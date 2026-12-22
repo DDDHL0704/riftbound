@@ -1,0 +1,137 @@
+// Run from clients/web with node --test scripts/linkedPicks.test.mjs. Vite resolves the app's TypeScript imports.
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { runnerImport } from "vite";
+
+const load = async (file) => (await runnerImport(file, { configFile: false })).module;
+const { buildCommand, initialSelection, objectActions } = await load("./src/game/actions.ts");
+const { aheadStep, applyChoice, carryPick, placeFiltered, rewind, targetOptions } = await load("./src/ui/table/pick.ts");
+const { decide } = await load("./src/ai/policy.ts");
+
+const list = (...ids) => ids.map((id) => ({ id, label: id }));
+const bindings = [["sourceObjectId", "selectedSource"], ["targetObjectIds", "selectedTargets"], ["optionalCosts", "selectedOptionalCosts"]].map(([field, source]) => ({ field, source }));
+const prompt = (requirement, promptId = "p") => ({
+  promptId,
+  actionable: true,
+  view: { type: "MAIN_ACTION" },
+  candidates: [{ action: "PLAY_CARD", enabled: true, label: "打出", commandTemplate: { cmdType: "PLAY_CARD", bindings }, metadata: { sourceRequirements: [{ sourceObjectId: "SPELL", ...requirement }] } }],
+});
+
+function play(requirement) {
+  const [action] = objectActions(prompt(requirement)).get("SPELL");
+  return { action, sel: initialSelection(action), step: 0, group: [] };
+}
+const now = (pick) => pick.action.steps[pick.step];
+const labels = (pick) => pick.action.steps.map((s) => s.label);
+/** What the table offers at a step, the current one unless named. */
+const offered = (pick, step = now(pick)) => placeFiltered(pick, step, targetOptions(pick, step)?.choices ?? step.choices).map((c) => c.id);
+const answer = (pick, id) => applyChoice(pick, now(pick), id);
+const sent = (pick) => buildCommand(pick.action, pick.sel);
+
+/* 残酷复活: SMALL can be brought back for either unit, BIG only for LARGE. */
+const destroy = (id) => `DESTROY_FRIENDLY_UNIT:${id}`;
+const sacrifices = [["ALLY", "SMALL"], ["LARGE", "BIG", "SMALL"]];
+const revival = (...units) => {
+  const costs = units.map(([unit]) => ({ id: destroy(unit), label: `摧毁友方单位：${unit}` }));
+  return {
+    minTargetCount: 1,
+    maxTargetCount: 1,
+    targetScopeLabel: "己方废牌堆牌",
+    targetChoicesByIndex: { 0: list("BIG", "SMALL").filter((c) => units.some(([, ...back]) => back.includes(c.id))) },
+    optionalCostChoices: costs,
+    additionalCostChoices: costs,
+    requiredAdditionalCostChoiceCount: 1,
+    targetObjectIdsByAdditionalCost: Object.fromEntries(units.map(([unit, ...back]) => [destroy(unit), back])),
+  };
+};
+
+test("残酷复活: the unit brought back leaves only those that pay for it", () => {
+  const pick = play(revival(...sacrifices));
+  assert.deepEqual(offered(pick), ["BIG", "SMALL"]);
+  assert.deepEqual(offered(answer(pick, "BIG")), [destroy("LARGE")]);
+  assert.deepEqual(offered(answer(pick, "SMALL")), [destroy("ALLY"), destroy("LARGE")]);
+});
+
+test("残酷复活: the unit destroyed may be chosen first and leaves only what it pays for", () => {
+  const pick = play(revival(...sacrifices));
+  const ahead = aheadStep(pick);
+  assert.deepEqual(offered(pick, ahead), [destroy("ALLY"), destroy("LARGE")]);
+  const paid = applyChoice(pick, ahead, destroy("ALLY"));
+  assert.deepEqual([now(paid).role, offered(paid), aheadStep(paid)], ["target", ["SMALL"], undefined]);
+  assert.deepEqual(offered(applyChoice(pick, ahead, destroy("LARGE"))), ["BIG", "SMALL"]);
+  // Either order makes the same play.
+  const other = answer(answer(pick, "SMALL"), destroy("ALLY"));
+  assert.deepEqual(sent(answer(paid, "SMALL")), sent(other));
+  assert.deepEqual(sent(other), { cmdType: "PLAY_CARD", sourceObjectId: "SPELL", targetObjectIds: ["SMALL"], optionalCosts: [destroy("ALLY")] });
+});
+
+test("残酷复活: taking back the first answer clears the second, and either may come first again", () => {
+  const pick = play(revival(...sacrifices));
+  const paidFirst = answer(applyChoice(pick, aheadStep(pick), destroy("LARGE")), "BIG");
+  const last = rewind(paidFirst, 1);
+  assert.deepEqual([last.sel.optionalCosts, last.sel.targets, offered(last)], [[destroy("LARGE")], [], ["BIG", "SMALL"]]);
+  const both = rewind(paidFirst, 0);
+  assert.deepEqual([both.sel.optionalCosts, both.sel.targets, labels(both)], [[], [], labels(pick)]);
+  assert.deepEqual([offered(both), offered(both, aheadStep(both))], [["BIG", "SMALL"], [destroy("ALLY"), destroy("LARGE")]]);
+});
+
+test("残酷复活: the same play offered again keeps what was chosen, whichever came first", () => {
+  const pick = play(revival(...sacrifices));
+  const paid = applyChoice(pick, aheadStep(pick), destroy("ALLY"));
+  const again = carryPick(paid, objectActions(prompt(revival(...sacrifices), "q")));
+  assert.deepEqual([again.action.promptId, now(again).role, offered(again)], ["q", "target", ["SMALL"]]);
+  assert.equal(carryPick(paid, objectActions(prompt(revival(sacrifices[1]), "q"))), null);
+});
+
+test("残酷复活: the only unit there is to destroy is taken without asking", () => {
+  const pick = play(revival(sacrifices[0]));
+  assert.deepEqual([pick.action.requiredCosts, labels(pick), offered(pick)], [[destroy("ALLY")], ["选择己方废牌堆牌"], ["SMALL"]]);
+});
+
+test("残酷复活: a server that lists no pairs is asked as before, the target first", () => {
+  const { targetObjectIdsByAdditionalCost: _pairs, ...old } = revival(...sacrifices);
+  const pick = play(old);
+  assert.equal(aheadStep(pick), undefined);
+  assert.deepEqual(offered(answer(pick, "BIG")), [destroy("ALLY"), destroy("LARGE")]);
+});
+
+/* 虚空来袭: U1 is in 甲's base and U2 at F1; V is at F1 and W in 乙's base. */
+const [HOME, AWAY, F1, F2] = ["BASE:甲", "BASE:乙", "BATTLEFIELD:F1", "BATTLEFIELD:F2"];
+const assault = {
+  minTargetCount: 2,
+  maxTargetCount: 2,
+  targetScopeLabel: "友方单位，然后敌方单位",
+  targetChoicesByIndex: { 0: list("U1", "U2"), 1: list("V", "W") },
+  movementDestinationChoicesByIndex: { 0: list(HOME, F1, F2), 1: list(AWAY, F1, F2) },
+  movementDestinationChoicesByTargetObjectId: { U1: list(F1, F2), U2: list(HOME, F2), V: list(AWAY, F2), W: list(F1, F2) },
+};
+
+test("虚空来袭: each unit is offered the places it can go to, on its own", () => {
+  let pick = answer(play(assault), "U1");
+  assert.deepEqual([now(pick).role, offered(pick)], ["move", [F1, F2]]);
+  assert.deepEqual(offered(answer(play(assault), "U2")), [HOME, F2]);
+  pick = answer(answer(pick, F1), "V");
+  // V need not go where U1 went, and U1's places say nothing about V's.
+  assert.deepEqual(offered(pick), [AWAY, F2]);
+  const command = sent(answer(pick, AWAY));
+  assert.deepEqual([command.targetObjectIds, command.movementDestinations], [["U1", "V"], [F1, AWAY]]);
+});
+
+test("虚空来袭: a server that lists the places by step only offers them all, as before", () => {
+  const { movementDestinationChoicesByTargetObjectId: _places, ...old } = assault;
+  assert.deepEqual(offered(answer(play(old), "U1")), [HOME, F1, F2]);
+});
+
+test("the computer opponent only makes plays that go together", () => {
+  const seat = (controllerId, ...ids) => ({ objects: Object.fromEntries(ids.map((objectId) => [objectId, { objectId, controllerId }])), runePool: { mana: 0, power: 0 } });
+  const snapshot = { players: { 甲: seat("甲", "U1", "U2", "ALLY", "LARGE", "BIG", "SMALL"), 乙: seat("乙", "V", "W") }, timing: { turnPlayerId: "甲" } };
+  // The easy level picks at random, so many plays show every pair it makes.
+  const plays = (requirement, of) => new Set(Array.from({ length: 80 }, () => decide(prompt(requirement), snapshot, "甲", "easy").map((o) => of(o.cmd).join())).flat());
+  assert.deepEqual([...plays(revival(...sacrifices), (cmd) => [...cmd.targetObjectIds, ...cmd.optionalCosts])].sort(), [`BIG,${destroy("LARGE")}`, `SMALL,${destroy("ALLY")}`]);
+  const places = Object.entries(assault.movementDestinationChoicesByTargetObjectId).map(([id, choices]) => [id, choices.map((c) => c.id)]);
+  const goes = Object.fromEntries(places);
+  for (const made of plays(assault, (cmd) => [...cmd.targetObjectIds, ...cmd.movementDestinations])) {
+    const [mine, theirs, to, toTheirs] = made.split(",");
+    assert.ok(goes[mine].includes(to) && goes[theirs].includes(toTheirs), made);
+  }
+});
