@@ -17,7 +17,7 @@ public sealed class LightningRushOtherPermissionTests
             ObjectLocations = new Dictionary<string, ObjectLocationState>(initial.ObjectLocations) { ["F"] = new("P1", "HAND") },
             PlayerZones = new Dictionary<string, PlayerZones>(initial.PlayerZones) { ["P1"] = initial.PlayerZones["P1"] with { Hand = ["F"] } } };
         var driver = new StandbyDefendObserverTests.Driver(initial);
-        await driver.Act("P1", new PlayCardCommand("F", "SFD·140/221", [])); await driver.Top();
+        await driver.Act("P1", new PlayCardCommand("F", "SFD·140/221", ["RUSH"])); await driver.Top();
         Assert.NotNull(driver.State.PendingEffectPlay);
         var pool = driver.State.RunePools["P1"];
         await driver.Act("P1", new PlayCardCommand("RUSH", LightningRushDeckDrawFlowTests.LightningRush, []));

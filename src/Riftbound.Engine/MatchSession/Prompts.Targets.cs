@@ -427,16 +427,18 @@ internal static partial class ActionPromptBuilder
 
     private static IEnumerable<ActionPromptChoiceDto> LegendActionOwnedTeemoTargetChoices(
         MatchState state,
-        string playerId)
+        string playerId,
+        LegendActionAbilityDefinition ability)
     {
         if (!state.PlayerZones.ContainsKey(playerId))
         {
             return [];
         }
 
-        return state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields).Concat(z.ChampionZone))
+        var units = state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields).Concat(z.ChampionZone))
             .Distinct(StringComparer.Ordinal)
-            .Where(objectId => LegendActionIsValidOwnedTeemoUnitTarget(state, playerId, objectId))
+            .Where(objectId => LegendActionIsValidOwnedTeemoUnitTarget(state, playerId, objectId)).ToArray();
+        return PayableLegendTargets(state, playerId, ability, units)
             .Select(objectId => ObjectChoice(state, objectId, "己方提莫单位"));
     }
 
@@ -453,7 +455,7 @@ internal static partial class ActionPromptBuilder
 
         if (!state.CardObjects.TryGetValue(targetObjectId, out var targetState)
             || string.IsNullOrWhiteSpace(targetState.CardNo)
-            || (ability.RequiresArmamentSecondTarget || CoreRuleEngine.IsLegendUnitKeywordEffect(ability.EffectKind)) && targetState.IsFaceDown)
+            || !CoreRuleEngine.IsFaceUpNonStandbyUnit(targetState))
         {
             return false;
         }
@@ -729,10 +731,13 @@ internal static partial class ActionPromptBuilder
         }
 
         if (ability.SimpleEffect is not null)
+        {
+            var exhaustCosts = ability.SimpleEffect.MovesToExhaustedCostUnit
+                ? CoreRuleEngine.SimpleActivationAdditionalCostChoices(state, playerId, sourceObjectId, ability) : null;
             return new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal) {
                 ["0"] = CoreRuleEngine.SimpleActivationTargetsPlayer(ability)
                     ? state.Seats.Keys
-                        .Where(id => !string.Equals(id, playerId, StringComparison.Ordinal))
+                        .Where(id => CoreRuleEngine.IsSimpleAbilityTarget(state, playerId, sourceObjectId, id, ability))
                         .Order(StringComparer.Ordinal)
                         .Select(id => new ActionPromptChoiceDto(
                             id,
@@ -744,11 +749,17 @@ internal static partial class ActionPromptBuilder
                         .ToArray()
                     : PublicBoardObjects(state)
                     .Where(id => CoreRuleEngine.IsSimpleAbilityTarget(state, playerId, sourceObjectId, id, ability))
+                    .Where(id => exhaustCosts is null || exhaustCosts.Any(cost =>
+                        CoreRuleEngine.CanMoveWithExhaustCost(id, cost)))
                     .Where(id => CanPayXerathTargetCost(state, playerId, ability, id))
                     .Select(id => ObjectChoice(state, id,
                         ability.SimpleEffect.TargetsDeclaredAttribute ? "具有已宣告属性的单位"
                             : ability.SimpleEffect.ReturnsFriendlyUnitThenFreePlayUpToPower ? "友方单位目标"
+                            : ability.SimpleEffect.GrantsBoonOrPower ? $"给予单位增益，已有增益则本回合战力+{ability.SimpleEffect.ExistingBoonPowerBonus}"
+                            : ability.SimpleEffect.StunsTarget ? "眩晕单位"
+                            : ability.SimpleEffect.MovesToExhaustedCostUnit ? "移动另一名友方单位"
                             : ability.SimpleEffect.BattlefieldUnitDamage > 0 ? "战场单位目标" : "装备目标")).ToArray() };
+        }
 
         if (P4ActivatedAbilityCatalog.IsOrdinaryTargetedExhaustAbility(ability))
             return new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal) {
@@ -1065,6 +1076,24 @@ internal static partial class ActionPromptBuilder
                 P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability));
     }
 
+    // 809.1.c：法盾费用和技能自身的符能一起付，付不起的目标不能提示。
+    private static IEnumerable<string> PayableLegendTargets(
+        MatchState state, string playerId, LegendActionAbilityDefinition ability, IReadOnlyList<string> targetObjectIds)
+    {
+        var taxes = CoreRuleEngine.SpellshieldByTarget(state, playerId, targetObjectIds);
+        if (taxes.Values.All(target => target.Tax == 0)) return targetObjectIds;
+        var powerPool = PaymentCostRules.PowerPoolForPurpose(
+            state.RunePools.GetValueOrDefault(playerId, RunePool.Empty), PowerPaymentPurpose.Other);
+        var reachability = new RunePaymentReachability(powerPool, ActivateAbilityPaymentResourcePowerByTrait(state, playerId,
+            RecycleRunePaymentResourceChoices(state, playerId, "支付传奇技能费用")));
+        return targetObjectIds.Where(id => WithCheapestCompanions(id) is var tax && (tax == 0
+            || reachability.CanPay(ability.PowerCost + tax, new Dictionary<string, int>())));
+
+        // 要选两个目标时费用合在一起付，另一个按最便宜的算。
+        int WithCheapestCompanions(string id) => taxes[id].Tax + taxes.Where(other => other.Key != id)
+            .Select(other => other.Value.Tax).Order().Take(ability.RequiredTargetCount - 1).Sum();
+    }
+
     private static IReadOnlyList<ActionPromptChoiceDto> ActivateAbilityPaymentResourceChoices(
         MatchState state,
         string playerId,
@@ -1302,6 +1331,7 @@ internal static partial class ActionPromptBuilder
         if (ability.Kind == ActivatedAbilityKinds.DestroySourceRecycleGraveyard) return $"任意废牌堆中最多 {ability.MaximumTargetCount} 张卡牌";
         if (ability.Kind == ActivatedAbilityKinds.UnitPowerModifierUntilEndOfTurn) return "任意公开单位";
         if (CoreRuleEngine.SimpleActivationTargetsOpponent(ability)) return "一名对手";
+        if (CoreRuleEngine.SimpleActivationTargetsPlayer(ability)) return "一名玩家";
         if (ability.SimpleEffect?.ReturnsFriendlyUnitThenFreePlayUpToPower == true) return "一名友方单位";
         if (ability.SimpleEffect?.StunsTarget == true) return "一名敌方单位";
         if (ability.SimpleEffect?.GrantsBoonOrPower == true) return "一名单位";
@@ -1332,13 +1362,6 @@ internal static partial class ActionPromptBuilder
 
     private static int SpellshieldTaxPowerForTarget(MatchState state, string playerId, string targetObjectId)
         => CoreRuleEngine.SpellshieldPowerCostForTarget(state, playerId, targetObjectId);
-
-    private static string? BattlefieldGrantUnitExperienceObjectId(MatchState state, string playerId, string sourceObjectId)
-    {
-        var battlefield = BattlefieldLocalRules.AtUnit(state, sourceObjectId);
-        return BattlefieldLocalRules.HasAbility(battlefield, BattlefieldStaticAbilitySpecRules.IsBattlefieldGrantUnitExperienceAbility)
-            ? battlefield!.ObjectId : null;
-    }
 
     private static IReadOnlyList<AssembleEquipmentPromptRequirement> AssembleEquipmentSourceRequirements(
         MatchState state,

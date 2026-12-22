@@ -120,6 +120,24 @@ public sealed class VenBattlefieldCostTests
         Assert.NotNull(Assert.Single(game.State.StackItems).PlayedFromStandby); await game.Top(); await game.Replay();
     }
 
+    [Fact]
+    public async Task AStandbyCardIsOfferedWhenOnlyARuneCanPayTheVortexIncrease()
+    {
+        var initial = Put(Field("VEN·160", "OGN·083/298"), "RUNE", "UNL-R01", "P1");
+        initial = LocalDestructionRecallTests.At(initial, "ALLY", "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(initial); await game.Act("P1", new HideCardCommand("UNIT", "OGN·083/298", "BATTLEFIELD:BF", ["STANDBY_A"]));
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P2", new PassFocusCommand());
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        var row = Assert.Single(CommonCostTests.Requirements(game, CommandTypes.PlayCard), r => Equals(r["sourceObjectId"], "UNIT"));
+        Assert.Contains(Assert.IsAssignableFrom<IReadOnlyList<ActionPromptChoiceDto>>(row["paymentResourceChoices"]), c => c.Id == "RECYCLE_RUNE:RUNE");
+        await game.Act("P1", new PlayCardCommand("UNIT", "OGN·083/298", [], OptionalCosts: ["RECYCLE_RUNE:RUNE"]));
+        Assert.Contains("RUNE", game.State.PlayerZones["P1"].RuneDeck); Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Top(); Assert.Equal(hand + 2, game.State.PlayerZones["P1"].Hand.Count); await game.Replay();
+    }
+
     [Theory]
     [InlineData("friendly-here", 2)] [InlineData("friendly-away", 3)] [InlineData("enemy-here", 3)]
     public async Task SandsweptTombReducesTheWholeSpellOnceForAFriendlyTargetHere(string branch, int power)

@@ -381,22 +381,21 @@ public sealed partial class CoreRuleEngine
             TryRemoveFieldTargetCore(zones, cards, option.Target, true, out var removal);
             var removalEvents = BuildFieldRemovalEvents("替换为放逐", cause ?? stack, option.Target, removal, destructionReason);
             events.AddRange(option.ResponsiblePlayerId is { } actor
-                ? removalEvents.Select(ev => ev.Kind == "UNIT_BANISHED"
-                    ? CaptureOwnedBanishObservers(ev, zones, cards, actor, [option.Target]) : ev)
+                ? CaptureOwnedFieldBanish(removalEvents, zones, cards, actor, option.Target)
                 : removalEvents);
             return;
         }
         RecallAttachedGroupToBase(zones, cards, option.Target, player);
-        cards[option.Target] = ExhaustForInstruction(zones, cards, current) with { Damage = paidRecall ? current.Damage : 0,
-            DamageMarkedByPlayerIds = paidRecall ? current.DamageMarkedByPlayerIds : null, IsExhausted = true, IsAttacking = false, IsDefending = false, ControllerId = player,
+        cards[option.Target] = ExhaustForInstruction(zones, cards, current) with { Damage = 0,
+            DamageMarkedByPlayerIds = null, IsExhausted = true, IsAttacking = false, IsDefending = false, ControllerId = player,
             UntilEndOfTurnEffects = option.Kind == "RECALL" ? current.UntilEndOfTurnEffects.Where(e => e != RecallToBaseExhaustedIfDestroyedThisTurnEffectId).ToArray()
                 : current.UntilEndOfTurnEffects };
-        events.Add(new("UNIT_RECALLED_TO_BASE", paidRecall ? "保留伤害并休眠召回" : "移除伤害并休眠召回", new Dictionary<string, object?> {
+        events.Add(new("UNIT_RECALLED_TO_BASE", "移除伤害并休眠召回", new Dictionary<string, object?> {
             ["sourceObjectId"] = paidRecall ? ResolutionResult.VisibleObjectIdForViewer(
                 state with { PlayerZones = zones, CardObjects = cards }, effectSource, ProjectionViewers.Spectator)
                 : option.Kind == "RECALL" ? cause?.SourceObjectId ?? option.Source : effectSource,
             ["targetObjectId"] = option.Target, ["ownerPlayerId"] = current.OwnerId ?? player,
-            ["controllerId"] = player, ["destinationZone"] = "BASE", ["isExhausted"] = true, ["damage"] = paidRecall ? current.Damage : 0,
+            ["controllerId"] = player, ["destinationZone"] = "BASE", ["isExhausted"] = true, ["damage"] = 0,
             ["destroyReason"] = destructionReason,
             ["replacementEffectId"] = paidRecall ? PaidRecallKind
                 : option.Kind is "GEAR" or "ATTACHED_GEAR" ? gearReplacementEffect

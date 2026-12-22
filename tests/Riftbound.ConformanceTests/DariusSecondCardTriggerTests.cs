@@ -39,15 +39,18 @@ public sealed class DariusSecondCardTriggerTests
     [Theory]
     [InlineData("OGN·027/298")]
     [InlineData("OGN·027a/298")]
-    public async Task AThirdCardResolvingFirstDoesNotChangeWhichCardWasSecond(string dariusCardNo)
+    public async Task AReactionThatFinishesFirstIsTheSecondPlayedCard(string dariusCardNo)
     {
+        // CN 420.4.a: a card is played when it resolves, whatever the order of confirmation.
         var game = new Driver(Position(dariusCardNo, "OGN·048/298", "VEN·126"));
         await game.Act("P1", new PlayCardCommand("UNIT", dariusCardNo, [], Destination: "BASE"));
         await game.Act("P1", new PlayCardCommand("SPELL", "OGN·048/298", []));
         await game.Act("P1", new PlayCardCommand("SPELL2", "VEN·126", ["ALLY"]));
         Assert.Equal(3, game.State.PlayerCardsPlayedThisTurn["P1"]);
         await game.Top();
-        Assert.Equal("SPELL", Assert.Single(game.State.StackItems).SourceObjectId);
+        Assert.Contains(game.State.StackItems, item => item.SourceObjectId == "SPELL");
+        Assert.Equal("SECOND_CARD_PLAYED",
+            Assert.Single(game.State.StackItems, item => item.SourceObjectId == "UNIT").UnitEvent!.Timing);
         Assert.Equal(5, game.State.CardObjects["UNIT"].Power);
         Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
 
@@ -62,8 +65,34 @@ public sealed class DariusSecondCardTriggerTests
     [Theory]
     [InlineData("OGN·027/298")]
     [InlineData("OGN·027a/298")]
-    public async Task ACounteredSecondCardDoesNotTriggerOrMakeTheThirdCardSecond(string dariusCardNo)
+    public async Task ASpellTakenOverFromTheOpponentCanBeTheSecondCard(string dariusCardNo)
     {
+        // CN 420.4.a: the player who controls a card when it resolves has played it.
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "UNIT", dariusCardNo, "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "SPELL", "OGN·048/298", "P2", "HAND");
+        state = RadGearTestPosition.Put(state, "TAKE", "OGN·080/298", "P1", "HAND");
+        var game = new Driver(state with { TurnPlayerId = "P2", ActivePlayerId = "P2", TurnNumber = 2, CardPlays = new(2, [], []) });
+        await game.Act("P2", new PlayCardCommand("SPELL", "OGN·048/298", []));
+        await game.Act("P2", new PassPriorityCommand());
+        await game.Act("P1", new PlayCardCommand("TAKE", "OGN·080/298", [Assert.Single(game.State.StackItems).StackItemId]));
+        await game.Top();
+        Assert.Equal("P1", Assert.Single(game.State.StackItems).ControllerId);
+        Assert.Equal(5, game.State.CardObjects["UNIT"].Power);
+        await game.Top();
+        Assert.Equal(1, game.State.PlayerCardsPlayedThisTurn["P1"]);
+        Assert.Equal(2, game.State.CardPlays.Resolved.Count(play => play.PlayerId == "P1"));
+        Assert.Equal("SECOND_CARD_PLAYED", Assert.Single(game.State.StackItems).UnitEvent!.Timing);
+        await ResolveTopAndQueuedTriggers(game);
+        Assert.Equal(7, game.State.CardObjects["UNIT"].Power);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData("OGN·027/298")]
+    [InlineData("OGN·027a/298")]
+    public async Task ACounteredCardWasNotPlayedSoTheFollowingCardIsTheSecond(string dariusCardNo)
+    {
+        // CN 426.1.b
         var initial = AttackDamageDistributionTests.Spell(
             Position(dariusCardNo, "OGN·048/298", "OGN·048/298"), "COUNTER", "OGN·045/298", "P2");
         var game = new Driver(initial);
@@ -76,9 +105,9 @@ public sealed class DariusSecondCardTriggerTests
         await game.Act("P1", new PlayCardCommand("SPELL2", "OGN·048/298", []));
         Assert.Equal(3, game.State.PlayerCardsPlayedThisTurn["P1"]);
         await ResolveTopAndQueuedTriggers(game);
-        Assert.Equal(5, game.State.CardObjects["UNIT"].Power);
-        Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
-        Assert.DoesNotContain(game.Events(), entry => entry.Event.Kind == "TRIGGER_QUEUED"
+        Assert.Equal(7, game.State.CardObjects["UNIT"].Power);
+        Assert.False(game.State.CardObjects["UNIT"].IsExhausted);
+        Assert.Single(game.Events(), entry => entry.Event.Kind == "TRIGGER_QUEUED"
             && Equals(entry.Event.Payload.GetValueOrDefault("sourceObjectId"), "UNIT"));
         await game.Replay();
     }
@@ -87,7 +116,7 @@ public sealed class DariusSecondCardTriggerTests
     [InlineData("OGN·027/298", false)]
     [InlineData("OGN·027a/298", false)]
     [InlineData("OGN·027/298", true)]
-    public async Task OgnDariusItselfIsTheSecondCardWhenPlayedAfterTheSpell(string dariusCardNo, bool counterFirst)
+    public async Task OgnDariusItselfIsTheSecondCardOnlyAfterACardThatResolved(string dariusCardNo, bool counterFirst)
     {
         var initial = Position(dariusCardNo, "OGN·048/298");
         if (counterFirst)
@@ -102,6 +131,13 @@ public sealed class DariusSecondCardTriggerTests
 
         await game.Act("P1", new PlayCardCommand("UNIT", dariusCardNo, [], Destination: "BASE"));
         Assert.Equal(2, game.State.PlayerCardsPlayedThisTurn["P1"]);
+        if (counterFirst)
+        {
+            Assert.Empty(game.State.StackItems);
+            Assert.Equal(5, game.State.CardObjects["UNIT"].Power);
+            Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
+            await game.Replay(); return;
+        }
         Assert.Equal("SECOND_CARD_PLAYED", Assert.Single(game.State.StackItems).UnitEvent!.Timing);
         await ResolveTopAndQueuedTriggers(game);
         Assert.Equal(7, game.State.CardObjects["UNIT"].Power);

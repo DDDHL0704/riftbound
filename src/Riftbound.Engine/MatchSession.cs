@@ -1273,6 +1273,8 @@ public sealed partial record MatchState
             || effectId.StartsWith(CoreRuleEngine.TurnUnitPlayGrantUsePrefix, StringComparison.Ordinal)
             || effectId.StartsWith(CoreRuleEngine.TurnFlowGrantPrefix, StringComparison.Ordinal)
             || effectId.StartsWith(CoreRuleEngine.BoonAmplifierPrefix, StringComparison.Ordinal)
+            // 妮蔻让探险家入场前就开始计数，公开会泄露登记了哪张传奇。
+            || effectId.StartsWith(CoreRuleEngine.EzrealEnemyTargetsThisTurnPrefix, StringComparison.Ordinal)
             || effectId.StartsWith(BattleResponseDeclarationContextPrefix, StringComparison.Ordinal)
             || effectId.StartsWith(BattleDamageAssignmentLedgerPrefix, StringComparison.Ordinal)
             || effectId.StartsWith(CoreRuleEngine.CombatDamageOrderPrefix, StringComparison.Ordinal)
@@ -1924,7 +1926,7 @@ public sealed partial record ResolutionResult(
         var sourceId = item.UnitConquestReturn is not null || item.FieldContext?.Kind == "RECYCLE_BOON"
             ? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)
             : hiddenSource ? "HIDDEN" : item.TimingAlias is not null || item.UnitEvent is not null || item.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) || item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null || item.BombRebuild is not null || item.EndAbility is not null || item.InsightContext is { Kind: "EXHAUSTED" } || item.UnitConquestReturn is not null || item.UnitBattleWinDraw is not null || item.LegendBattleWinDraw is not null || item.KhazixBattleWin is not null || item.DravenBattleWinScore is not null || item.DravenBattleDeathScore is not null || item.DrawHandThreshold is not null || item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null || item.Tempered is not null
-            || item.ConquestToken is not null || item.SourceUnitTokens is not null || item.NamedUnitSwap is not null || item.ReadyObjectTrigger is not null || item.SourceReadied is not null || item.BeginningRune is not null || item.LastBreathUnitCreation is not null || item.LastBreathRuneCall is not null || item.LastBreathDraw is not null || item.LastBreathBattlefieldDamage is not null || item.DelayedControlLoss is not null || item.DelayedEmpower is not null || item.EmpowerOtherObserver is not null || item.OutsideHandPlayObserver is not null || item.HighCostPlayObserver is not null || item.SourceBoonMight is not null || item.ConquestSource is not null || item.TemporaryActivation is not null || item.BorrowedExhaust is not null || item.SelfMovement is not null || item.EmpowerActivation is not null || item.SelfMightActivation is not null || item.RecycleMightActivation is not null || item.MightySkill is not null || item.HandDiscardObserver is not null || item.DeathObserver is not null || item.MovementObserver is not null || item.FieldContext?.Kind is CoreRuleEngine.BombDestructionKind or CoreRuleEngine.EmpoweredBanishKind or CoreRuleEngine.AttackAreaDamageKind or CoreRuleEngine.AttackMightDamageKind or CoreRuleEngine.CombatMightDamageKind or CoreRuleEngine.CombatKeywordDoubleKind or CoreRuleEngine.SelfActionPowerKind or CoreRuleEngine.EmpoweredAttackDestroyKind or CoreRuleEngine.AttackWeaponDamageKind or CoreRuleEngine.AttackRallyKind or CoreRuleEngine.DisarmKind or CoreRuleEngine.PaidUnitStunKind or CoreRuleEngine.PaidUnitDestroyKind or CoreRuleEngine.StunReadyPowerKind or CoreRuleEngine.StunMoveSourceKind or CoreRuleEngine.StunBoonKind or CoreRuleEngine.EquipmentDeathReturnKind or "RECYCLE_BOON"
+            || item.ConquestToken is not null || item.RecastContext is not null || item.SourceUnitTokens is not null || item.NamedUnitSwap is not null || item.ReadyObjectTrigger is not null || item.SourceReadied is not null || item.BeginningRune is not null || item.LastBreathUnitCreation is not null || item.LastBreathRuneCall is not null || item.LastBreathDraw is not null || item.LastBreathBattlefieldDamage is not null || item.DelayedControlLoss is not null || item.DelayedEmpower is not null || item.EmpowerOtherObserver is not null || item.OutsideHandPlayObserver is not null || item.HighCostPlayObserver is not null || item.SourceBoonMight is not null || item.ConquestSource is not null || item.TemporaryActivation is not null || item.BorrowedExhaust is not null || item.SelfMovement is not null || item.EmpowerActivation is not null || item.SelfMightActivation is not null || item.RecycleMightActivation is not null || item.MightySkill is not null || item.HandDiscardObserver is not null || item.DeathObserver is not null || item.MovementObserver is not null || item.FieldContext?.Kind is CoreRuleEngine.BombDestructionKind or CoreRuleEngine.EmpoweredBanishKind or CoreRuleEngine.AttackAreaDamageKind or CoreRuleEngine.AttackMightDamageKind or CoreRuleEngine.CombatMightDamageKind or CoreRuleEngine.CombatKeywordDoubleKind or CoreRuleEngine.SelfActionPowerKind or CoreRuleEngine.EmpoweredAttackDestroyKind or CoreRuleEngine.AttackWeaponDamageKind or CoreRuleEngine.AttackRallyKind or CoreRuleEngine.DisarmKind or CoreRuleEngine.PaidUnitStunKind or CoreRuleEngine.PaidUnitDestroyKind or CoreRuleEngine.StunReadyPowerKind or CoreRuleEngine.StunMoveSourceKind or CoreRuleEngine.StunBoonKind or CoreRuleEngine.EquipmentDeathReturnKind or "RECYCLE_BOON"
             || item.SourceConfirmed && (item.PermanentPlaySource is null || CoreRuleEngine.IsEquipmentTheftPlaySkill(item)) && !CoreRuleEngine.HasHistoricalPublicDamageSource(state, item)
             ? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;
         var view = new Dictionary<string, object?>
@@ -2702,7 +2704,6 @@ internal static partial class ActionPromptBuilder
         bool BanishesGraveyardPermanentAsCost = false,
         string CreatedBattlefieldEquipmentTokenCardNo = "");
     private const string BattlefieldHeldUnitCostIncreaseEffectPrefix = "BATTLEFIELD_HELD_NON_TOKEN_UNIT_COST_INCREASE:";
-    private const string BattlefieldUnitGainExperienceAbilityId = "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
     private const string BattlefieldGrantedLegendAttachArmamentAbilityId = "LEGEND_EXHAUST_ATTACH_CONTROLLED_ARMAMENT_FROM_BATTLEFIELD";
     private const string YasuoLegendAbilityId = LegendActionAbilityCatalog.YasuoLegendAbilityId;
     private const string LeeSinLegendAbilityId = LegendActionAbilityCatalog.LeeSinLegendAbilityId;
@@ -2861,7 +2862,7 @@ internal static partial class ActionPromptBuilder
             }
             else for (var index = 0; index < cardChoice.MaxCount; index++)
             {
-                AddSelectionStep(steps, "target", cardChoice.ChoiceWindow == CoreRuleEngine.AzirAttachmentWindow ? "选择已确认的武装；不选则跳过改贴" : cardChoice.ChoiceWindow == CoreRuleEngine.TemperedConfirmationWindow ? "选择你的武装；不选则放弃百炼" : cardChoice.ChoiceWindow == CoreRuleEngine.TemperedCostWindow ? "选择支付装配费用的卡牌" : cardChoice.ChoiceWindow == CoreRuleEngine.TriggerHandDiscardWindow ? "选择弃置一张手牌作为费用；不选则放弃技能" : cardChoice.ChoiceWindow == CoreRuleEngine.TokenReplacementWindow ? "选择替换来源；不选则保留次数" : cardChoice.ChoiceWindow == "INSIGHT" ? $"第 {index + 1} 张回收牌；不选则保留" : cardChoice.ChoiceWindow == "INSIGHT_ORDER" ? $"牌库顶第 {index + 1} 张" : cardChoice.ChoiceWindow == CoreRuleEngine.TriggerCostWindow ? cardChoice.EffectKind == TriggerKinds.BattlefieldConquerConsumeBoonDraw ? "选择消耗你控制的单位或装备上的增益；不选则放弃" : cardChoice.EffectKind == CoreRuleEngine.BattlefieldStartDrawEffect ? "选择支付摧毁费用的单位；不选则放弃" : cardChoice.EffectKind == TriggerKinds.ConquestDiscardReturnSelfFromGraveyard ? "弃置一张手牌；不选则放弃" : cardChoice.EffectKind == "HOLD_LEBLANC_DISCARD" ? "弃置所选手牌并横置传奇；不选则放弃" : "横置所选传奇；不选则放弃" : cardChoice.ChoiceWindow == CoreRuleEngine.OptionalTriggerWindow ? cardChoice.EffectKind == TriggerKinds.BattlefieldConquerDiscardCallRune ? cardChoice.Reason : cardChoice.EffectKind == "HOLD_CHANNEL_OPTIONAL" ? "确认召出符文；不选则放弃" : "选择换回原战场；不选则保留草丛" : cardChoice.EffectKind == CoreRuleEngine.ReflexiveCopyEffect ? "选择此战场的复制对象" : cardChoice.EffectKind == CoreRuleEngine.CreatedTokenReadyEffect ? "选择本次打出的至多两名士兵" : triggerConfirmation ? targetBehavior?.KeepPlayAbilityWithNoTargets == true ? "可选择目标或直接继续结算" : cardChoice.RequiredCount == 0 ? "选择目标；不选则放弃技能" : "选择技能目标" : $"第 {index + 1} 张卡牌", index < cardChoice.RequiredCount, cards);
+                AddSelectionStep(steps, "target", cardChoice.ChoiceWindow == CoreRuleEngine.AzirAttachmentWindow ? "选择已确认的武装；不选则跳过改贴" : cardChoice.ChoiceWindow == CoreRuleEngine.TemperedConfirmationWindow ? "选择你的武装；不选则放弃百炼" : cardChoice.ChoiceWindow == CoreRuleEngine.TemperedCostWindow ? "选择支付装配费用的卡牌" : cardChoice.ChoiceWindow == CoreRuleEngine.TriggerHandDiscardWindow ? "选择弃置一张手牌作为费用；不选则放弃技能" : cardChoice.ChoiceWindow == CoreRuleEngine.TokenReplacementWindow ? "选择替换来源；不选则保留次数" : cardChoice.ChoiceWindow == "INSIGHT" ? $"第 {index + 1} 张回收牌；不选则保留" : cardChoice.ChoiceWindow == "INSIGHT_ORDER" ? $"牌库顶第 {index + 1} 张" : cardChoice.ChoiceWindow == CoreRuleEngine.TriggerCostWindow ? cardChoice.EffectKind == TriggerKinds.BattlefieldConquerConsumeBoonDraw ? "选择消耗你控制的单位或装备上的增益；不选则放弃" : cardChoice.EffectKind == CoreRuleEngine.BattlefieldStartDrawEffect ? "选择支付摧毁费用的单位；不选则放弃" : cardChoice.EffectKind == TriggerKinds.ConquestDiscardReturnSelfFromGraveyard ? "弃置一张手牌；不选则放弃" : cardChoice.EffectKind == "HOLD_LEBLANC_DISCARD" ? "弃置所选手牌并横置传奇；不选则放弃" : cardChoice.EffectKind is "HOLD_VEX" or "HOLD_RENATA" or "HOLD_IVERN" or CoreRuleEngine.LegendConquestEffect ? "横置所选传奇；不选则放弃" : cardChoice.Reason : cardChoice.ChoiceWindow == CoreRuleEngine.OptionalTriggerWindow ? cardChoice.EffectKind == "HOLD_CHANNEL_OPTIONAL" ? "确认召出符文；不选则放弃" : cardChoice.EffectKind == "HOLD_BRUSH_RETURN" ? "选择换回原战场；不选则保留草丛" : cardChoice.Reason : cardChoice.EffectKind == CoreRuleEngine.ReflexiveCopyEffect ? "选择此战场的复制对象" : cardChoice.EffectKind == CoreRuleEngine.CreatedTokenReadyEffect ? "选择本次打出的至多两名士兵" : triggerConfirmation ? targetBehavior?.KeepPlayAbilityWithNoTargets == true ? "可选择目标或直接继续结算" : cardChoice.RequiredCount == 0 ? "选择目标；不选则放弃技能" : "选择技能目标" : $"第 {index + 1} 张卡牌", index < cardChoice.RequiredCount, cards);
             }
             selectionSteps = steps;
         }
@@ -3386,45 +3387,6 @@ internal static partial class ActionPromptBuilder
             }
         }
 
-        if (zones.Battlefields.Contains(sourceObjectId, StringComparer.Ordinal)
-            && !string.IsNullOrWhiteSpace(cardObject.CardNo)
-            && !cardObject.IsExhausted
-            && BattlefieldGrantUnitExperienceObjectId(state, playerId, sourceObjectId) is not null)
-        {
-            var battlefieldAbilityPool = state.RunePools.TryGetValue(playerId, out var currentPool)
-                ? currentPool
-                : RunePool.Empty;
-            var battlefieldAbilityPowerByTrait = PlayCardAvailablePowerByTrait(
-                battlefieldAbilityPool,
-                new Dictionary<string, int>(StringComparer.Ordinal));
-            requirements.Add(new ActivateAbilityPromptRequirement(
-                sourceObjectId,
-                cardObject.CardNo ?? string.Empty,
-                BattlefieldUnitGainExperienceAbilityId,
-                "蜕变花园授予能力",
-                "横置：获得 1 经验",
-                0,
-                0,
-                0,
-                new Dictionary<string, int>(StringComparer.Ordinal),
-                0,
-                0,
-                "无目标",
-                new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>>(StringComparer.Ordinal),
-                [],
-                [],
-                new Dictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.Ordinal),
-                battlefieldAbilityPool.TotalPower,
-                battlefieldAbilityPowerByTrait,
-                battlefieldAbilityPool.TotalPower,
-                battlefieldAbilityPowerByTrait,
-                [],
-                true,
-                true,
-                true,
-                null));
-        }
-
         return requirements
             .Select(requirement => WithAbilityRunePaymentResources(state, playerId, requirement))
             .OfType<ActivateAbilityPromptRequirement>()
@@ -3634,8 +3596,8 @@ internal static partial class ActionPromptBuilder
                 1,
                 "SPEND_EXPERIENCE:1",
                 1,
-                true,
-                "GRANT_BOON"),
+                false,
+                "GRANT_BOON", RequiresAnyUnitTarget: true),
             new(
                 KhazixLegendMoveAbilityId,
                 LegendActionAbilityCatalog.SourceCardNosForAbility(KhazixLegendMoveAbilityId),
@@ -3825,9 +3787,10 @@ internal static partial class ActionPromptBuilder
         }
         if (ability.RequiresAnyEquipmentTarget)
         {
-            var choices = state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields))
+            var equipment = state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields))
                 .Distinct(StringComparer.Ordinal)
-                .Where(id => CoreRuleEngine.IsLegendEquipmentReadyTarget(state, playerId, id))
+                .Where(id => CoreRuleEngine.IsLegendEquipmentReadyTarget(state, playerId, id)).ToArray();
+            var choices = PayableLegendTargets(state, playerId, ability, equipment)
                 .Select(id => ObjectChoice(state, id, "场上的装备")).ToArray();
             for (var index = 0; index < ability.RequiredTargetCount; index++)
                 result[index.ToString(System.Globalization.CultureInfo.InvariantCulture)] = choices;
@@ -3835,9 +3798,10 @@ internal static partial class ActionPromptBuilder
         }
         if (ability.RequiresAnyUnitTarget)
         {
-            result["0"] = state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields))
+            var units = state.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields))
                 .Distinct(StringComparer.Ordinal)
-                .Where(id => CoreRuleEngine.IsLegendUnitEffectTarget(state, playerId, id, ability.RequiresBattlefieldTarget))
+                .Where(id => CoreRuleEngine.IsLegendUnitEffectTarget(state, playerId, id, ability.RequiresBattlefieldTarget)).ToArray();
+            result["0"] = PayableLegendTargets(state, playerId, ability, units)
                 .Select(id => ObjectChoice(state, id, LegendActionTargetScopeLabel(ability))).ToArray();
             return result;
         }
@@ -3851,7 +3815,7 @@ internal static partial class ActionPromptBuilder
 
         if (ability.RequiresOwnedTeemoUnitTarget)
         {
-            result["0"] = LegendActionOwnedTeemoTargetChoices(state, playerId).ToArray();
+            result["0"] = LegendActionOwnedTeemoTargetChoices(state, playerId, ability).ToArray();
             return result;
         }
 
@@ -3898,8 +3862,8 @@ internal static partial class ActionPromptBuilder
             LeeSinLegendAbilityId => "支付 1 并横置：给予友方单位增益",
             PoppyLegendAbilityId => "花费 3 经验并横置：抽 1 张",
             ViktorLegendAbilityId => "支付 1 并横置：打出 1 战力随从",
-            MissFortuneLegendAbilityId => "横置：给予友方单位游走",
-            KhazixLegendBoonAbilityId => "花费 1 经验并横置：给予友方单位增益",
+            MissFortuneLegendAbilityId => "横置：给予一名单位游走",
+            KhazixLegendBoonAbilityId => "花费 1 经验并横置：给予一名单位增益",
             KhazixLegendMoveAbilityId => "花费 2 经验并横置：移动休眠友方单位回基地",
             PykeLegendAbilityId => "支付 1 并横置：召回战场友方单位并打出金币",
             JaxLegendAttachAbilityId => "支付 1 并横置：贴附未贴附武装",
@@ -5381,6 +5345,11 @@ internal static partial class ActionPromptBuilder
         }
         if (requirement.PaymentResourceChoices.Count > 0)
             view["paymentResourceOrderMatters"] = true;
+        if (requirement.SpellshieldTaxPowerByTargetObjectId is { Count: > 0 } taxes)
+        {
+            view["appliesSpellshieldTargetTax"] = true;
+            view["spellshieldTaxPowerByTargetObjectId"] = taxes;
+        }
         if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var sharedPaymentAbility)
             && sharedPaymentAbility.UsesSharedPayment
             && (requirement.PowerCost > 0 || requirement.PowerCostByTrait.Count > 0
@@ -5541,8 +5510,6 @@ internal static partial class ActionPromptBuilder
             view["timingPolicy"] = "swift-open-focus-before-combat-assignment";
             view["stackPolicy"] = "ordinary-stack-item-before-stun";
             view["paymentPolicy"] = "payment-plan-mana-generic-power-spellshield-tax-exhaust-as-cost";
-            view["spellshieldTaxPowerByTargetObjectId"] = requirement.SpellshieldTaxPowerByTargetObjectId
-                ?? new Dictionary<string, int>(StringComparer.Ordinal);
         }
 
         var typedTotal = requirement.AvailablePowerByTrait.Values.Sum(v => (long)v);
@@ -5767,6 +5734,10 @@ internal static partial class ActionPromptBuilder
         };
         if (manaCostByDestination is not null)
             requirement["manaCostByDestination"] = manaCostByDestination;
+        // 820.2.a：额外执行的那次可以另选，网页按选中的费用逐次再问。
+        var repeatCosts = CoreRuleEngine.SeparateRepeatCosts(behavior, optionalCostChoices.Select(choice => choice.Id));
+        if (repeatCosts.Count > 0) requirement["repeatCostChoiceIds"] = repeatCosts;
+        if (behavior.RequiresDistinctRepeatModes) requirement["requiresDistinctRepeatModes"] = true;
         if (behavior.AnyNumberOfTargets && CoreRuleEngine.HasTargetGroupConstraint(behavior))
         {
             // The client can filter a prefix without enumerating all valid target sets.
@@ -6031,7 +6002,6 @@ public sealed partial class MatchSession : IMatchSession
     private const string BattlefieldWinningScoreSeedCardNo = "OGN·276/298";
     private const string BattlefieldHeldUnitCostIncreaseEffectPrefix = "BATTLEFIELD_HELD_NON_TOKEN_UNIT_COST_INCREASE:";
     private const string RagingDrakeNextSpellCostReductionEffectPrefix = "RAGING_DRAKE_NEXT_SPELL_COST_REDUCTION:";
-    private const string BattlefieldUnitGainExperienceAbilityId = "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
 
     private static readonly SemaphoreSlim OfficialCatalogGate = new(1, 1);
     private static OfficialCardCatalog? officialCatalog;

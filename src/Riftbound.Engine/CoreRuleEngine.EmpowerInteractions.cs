@@ -7,7 +7,8 @@ namespace Riftbound.Engine;
 public sealed record EmpowerInteractionContext(string CardNo, ObjectBinding Source, long CapturedTick, long FaceRevision,
     ObjectLocationState? Here = null, RuleTextInstanceBinding? Origin = null, string? TokenFactoryCardNo = null,
     ObjectBinding? RemovedEmpower = null, string? Opponent = null, bool OpponentConfirmed = false,
-    long? ReflexiveTick = null, string? RemovedEmpowerTokenFactory = null);
+    long? ReflexiveTick = null, string? RemovedEmpowerTokenFactory = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool EmpowerRemovalPending = false);
 
 public sealed partial class CoreRuleEngine
 {
@@ -94,7 +95,7 @@ public sealed partial class CoreRuleEngine
                     || here.Zone == "BATTLEFIELD" && BattlefieldLocalRules.Battlefield(state, here.BattlefieldObjectId) is not null)
                 || CombatMightSourceLocation(state, source, c.Source.Generation) is { } current && current != here : c.Here is not null)
             || spec.Effect != "TRANSFER_EMPOWER" && c.RemovedEmpower is not null
-            || c.RemovedEmpower is null && c.RemovedEmpowerTokenFactory is not null
+            || c.RemovedEmpower is null && (c.RemovedEmpowerTokenFactory is not null || c.EmpowerRemovalPending)
             || c.RemovedEmpower is { } paid && (paid.Generation < 0 || string.IsNullOrWhiteSpace(paid.ObjectId)
                 || (state.CardObjects.TryGetValue(paid.ObjectId, out var removed) ? removed.ObjectGeneration < paid.Generation
                     : c.RemovedEmpowerTokenFactory is null || !P6TokenFactoryCatalog.TryGetByCardNo(c.RemovedEmpowerTokenFactory, out _)))
@@ -190,9 +191,9 @@ public sealed partial class CoreRuleEngine
             next = RestoreAfterTriggerConfirmation(next with { StackItems = next.StackItems.Select(i => i.StackItemId == item.StackItemId ? item : i).ToArray() }, item);
         } else {
             var card = state.CardObjects[selected.Single()];
-            var changed = ApplyEmpowerStatusAction(next, new(card.ObjectId, card.ObjectGeneration), false, item.ControllerId);
-            next = next with { CardObjects = changed.CardObjects }; events.AddRange(changed.Events);
-            item = item with { EmpowerInteraction = c with { RemovedEmpower = new(card.ObjectId, card.ObjectGeneration),
+            // 先选费用来源，等目标和法盾费用一起确认。旧存档在这一步已扣过强化。
+            item = item with { EmpowerInteraction = c with { EmpowerRemovalPending = true,
+                RemovedEmpower = new(card.ObjectId, card.ObjectGeneration),
                 RemovedEmpowerTokenFactory = IsTokenObject(card) ? card.TokenFactoryCardNo ?? card.CardNo : null } };
             next = next with { StackItems = next.StackItems.Select(i => i.StackItemId == item.StackItemId ? item : i).ToArray() };
         }

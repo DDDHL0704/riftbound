@@ -174,7 +174,7 @@ public sealed class NamedConquestActivationTests
         // Closed beginning-step chains permit reactions, not an ordinary Swift
         // response. Kai'Sa's actual effect-play permission casts the movement
         // between the two Arena skills earned through Blue Sentinel.
-        await game.Top(); await game.Top();
+        await game.Top(); await Name(game, "PURSUIT"); await game.Top();
         Assert.Equal(["PURSUIT"], game.State.PendingEffectPlay!.Sources.Keys);
         await game.Act("P1", new RecycleRuneCommand("RUNE"));
         await game.Act("P1", new PlayCardCommand("PURSUIT", RuthlessPursuitTests.Card, ["HOST"], Destination: "BATTLEFIELD:F"));
@@ -211,6 +211,13 @@ public sealed class NamedConquestActivationTests
         await game.Replay();
     }
 
+    private static async Task Name(Driver game, string card)
+    {
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(("TRIGGER_CONFIRMATION", "KAISA"), (choice.ChoiceWindow, choice.SourceObjectId));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [card]));
+    }
+
     private static MatchState KaisaPosition(int score = 2)
     {
         var initial = RadGearTestPosition.Put(OfficialHoldSequenceTests.State("OGN·286/298"),
@@ -224,12 +231,12 @@ public sealed class NamedConquestActivationTests
     public async Task NamedRecastChecksTheCurrentScoreAfterHoldingAndRecyclesTheRealSpell(int score, bool eligible)
     {
         var game = new Driver(KaisaPosition(score)); await OpenArena(game); await game.Top();
-        var skill = Assert.Single(game.State.StackItems, item => item.RecastContext is not null);
-        Assert.NotNull(skill.RecastContext!.Activation);
         Assert.Equal(score + 1, game.State.PlayerScores["P1"]);
-        await game.Top();
         if (eligible)
         {
+            var skill = Assert.Single(game.State.StackItems, item => item.RecastContext is not null);
+            Assert.NotNull(skill.RecastContext!.Activation);
+            await Name(game, "SPELL"); await game.Top();
             var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
             Assert.Equal(["SPELL"], pending.Sources.Keys);
             await game.Act("P1", new PlayCardCommand("SPELL", "OGN·048/298", []));
@@ -240,7 +247,9 @@ public sealed class NamedConquestActivationTests
         }
         else
         {
-            Assert.Null(game.State.PendingEffectPlay);
+            // No spell costs less than the score, so there is nothing to confirm.
+            Assert.DoesNotContain(game.State.StackItems, item => item.RecastContext is not null);
+            Assert.Null(game.State.PendingCardChoice); Assert.Null(game.State.PendingEffectPlay);
             Assert.Contains("SPELL", game.State.PlayerZones["P1"].Graveyard);
         }
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "BATTLEFIELD_CONQUERED");
@@ -287,7 +296,8 @@ public sealed class NamedConquestActivationTests
     [Fact]
     public async Task PendingRecastCannotDropItsNamedParentWhenItLeavesTheStack()
     {
-        var initial = KaisaPosition(); var game = new Driver(initial); await OpenArena(game); await game.Top(); await game.Top();
+        var initial = KaisaPosition(); var game = new Driver(initial); await OpenArena(game); await game.Top();
+        await Name(game, "SPELL"); await game.Top();
         var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
         var forged = game.State with { PendingEffectPlay = pending with {
             Parent = pending.Parent with { RecastContext = pending.Parent.RecastContext! with { Activation = null } } } };

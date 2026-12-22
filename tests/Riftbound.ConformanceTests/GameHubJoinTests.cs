@@ -11577,14 +11577,14 @@ public sealed partial class GameHubJoinTests
         var abilityCandidate = Assert.Single(p1Prompt.Candidates ?? [], candidate => string.Equals(candidate.Action, "ACTIVATE_ABILITY", StringComparison.Ordinal));
         Assert.True(abilityCandidate.Enabled);
         Assert.Contains(abilityCandidate.Sources ?? [], choice => string.Equals(choice.Id, "P1-BATTLEFIELD-EXPERIENCE-UNIT", StringComparison.Ordinal));
-        Assert.Contains(abilityCandidate.Modes ?? [], choice => string.Equals(choice.Id, "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", StringComparison.Ordinal));
+        Assert.Contains(abilityCandidate.Modes ?? [], choice => string.Equals(choice.Id, "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", StringComparison.Ordinal));
 
         var activateClients = new RecordingHubClients();
         var command = JsonDocument.Parse("""
             {
               "cmdType": "ACTIVATE_ABILITY",
               "sourceObjectId": "P1-BATTLEFIELD-EXPERIENCE-UNIT",
-              "abilityId": "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
+              "abilityId": "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
               "targetObjectIds": []
             }
             """).RootElement.Clone();
@@ -11592,13 +11592,21 @@ public sealed partial class GameHubJoinTests
             .SubmitIntent(roomId, "P1", "intent-p7-9-battlefield-unit-experience-ability", command);
 
         Assert.Empty(activateClients.CallerClient.Errors);
-        var events = EventsFor(activateClients);
-        Assert.Contains(events, gameEvent => string.Equals(gameEvent.Kind, "ABILITY_ACTIVATED", StringComparison.Ordinal));
+        Assert.Contains(EventsFor(activateClients), gameEvent => string.Equals(gameEvent.Kind, "ABILITY_ACTIVATED", StringComparison.Ordinal));
+        Assert.DoesNotContain(EventsFor(activateClients), gameEvent => string.Equals(gameEvent.Kind, "EXPERIENCE_GAINED", StringComparison.Ordinal));
+        var pass = JsonSerializer.SerializeToElement(new { cmdType = "PASS_PRIORITY" });
+        await CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "connection-1", registry, authenticatedHandle: "P1")
+            .SubmitIntent(roomId, "P1", "garden-pass-1", pass);
+        var resolvedClients = new RecordingHubClients();
+        await CreateHub(resolvedClients, new RecordingGroupManager(), "connection-2", registry, authenticatedHandle: "P2")
+            .SubmitIntent(roomId, "P2", "garden-pass-2", pass);
+        Assert.Empty(resolvedClients.CallerClient.Errors);
+        var events = EventsFor(resolvedClients);
         Assert.Contains(events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", StringComparison.Ordinal));
         Assert.Contains(events, gameEvent => string.Equals(gameEvent.Kind, "EXPERIENCE_GAINED", StringComparison.Ordinal));
-        var snapshot = SnapshotFor(activateClients, "P1");
+        var snapshot = SnapshotFor(resolvedClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(snapshot.Players["P1"]);
         Assert.Equal(1, Assert.IsType<int>(p1["experience"]));
         var objects = Assert.IsType<Dictionary<string, object?>>(p1["objects"]);
@@ -11634,13 +11642,13 @@ public sealed partial class GameHubJoinTests
             candidate => string.Equals(candidate.Action, "ACTIVATE_ABILITY", StringComparison.Ordinal));
         Assert.True(abilityCandidate.Enabled);
         Assert.Contains(abilityCandidate.Sources ?? [], choice => string.Equals(choice.Id, "P1-BATTLEFIELD-EXPERIENCE-UNIT", StringComparison.Ordinal));
-        Assert.Contains(abilityCandidate.Modes ?? [], choice => string.Equals(choice.Id, "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", StringComparison.Ordinal));
+        Assert.Contains(abilityCandidate.Modes ?? [], choice => string.Equals(choice.Id, "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", StringComparison.Ordinal));
         var seededJournalCount = journal.Entries.Count;
         var activateAbility = JsonDocument.Parse("""
             {
               "cmdType": "ACTIVATE_ABILITY",
               "sourceObjectId": "P1-BATTLEFIELD-EXPERIENCE-UNIT",
-              "abilityId": "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
+              "abilityId": "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
               "targetObjectIds": []
             }
             """).RootElement.Clone();
@@ -11656,19 +11664,13 @@ public sealed partial class GameHubJoinTests
         var acceptedAbilityEvent = Assert.Single(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "ABILITY_ACTIVATED", StringComparison.Ordinal));
         Assert.Equal("P1", acceptedAbilityEvent.Payload["playerId"]);
         Assert.Equal("P1-BATTLEFIELD-EXPERIENCE-UNIT", acceptedAbilityEvent.Payload["sourceObjectId"]);
-        Assert.Equal("BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", acceptedAbilityEvent.Payload["abilityId"]);
-        var acceptedTriggerEvent = Assert.Single(acceptedEvents, gameEvent =>
-            string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", StringComparison.Ordinal));
-        Assert.Equal("P1-BATTLEFIELD-EXPERIENCE-UNIT", acceptedTriggerEvent.Payload["sourceObjectId"]);
-        var acceptedExperienceEvent = Assert.Single(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "EXPERIENCE_GAINED", StringComparison.Ordinal));
-        Assert.Equal(1, acceptedExperienceEvent.Payload["amount"]);
-        Assert.Equal(1, acceptedExperienceEvent.Payload["totalExperience"]);
+        Assert.Equal("BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", acceptedAbilityEvent.Payload["abilityId"]);
+        var acceptedStackEvent = Assert.Single(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "STACK_ITEM_ADDED", StringComparison.Ordinal));
+        Assert.Equal("P1-BATTLEFIELD-EXPERIENCE-UNIT", acceptedStackEvent.Payload["sourceObjectId"]);
         Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
         Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
         var acceptedSnapshot = SnapshotFor(acceptedClients, "P1");
         var acceptedP1 = PlayerView(acceptedSnapshot, "P1");
-        Assert.Equal(1, Assert.IsType<int>(acceptedP1["experience"]));
         var acceptedObjects = Assert.IsType<Dictionary<string, object?>>(acceptedP1["objects"]);
         var acceptedUnit = Assert.IsType<Dictionary<string, object?>>(acceptedObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"]);
         Assert.True(Assert.IsType<bool>(acceptedUnit["isExhausted"]));
@@ -11696,7 +11698,7 @@ public sealed partial class GameHubJoinTests
         var rawCommand = activateEntry.RawCommand.Value;
         Assert.Equal("ACTIVATE_ABILITY", rawCommand.GetProperty("cmdType").GetString());
         Assert.Equal("P1-BATTLEFIELD-EXPERIENCE-UNIT", rawCommand.GetProperty("sourceObjectId").GetString());
-        Assert.Equal("BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", rawCommand.GetProperty("abilityId").GetString());
+        Assert.Equal("BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", rawCommand.GetProperty("abilityId").GetString());
         Assert.Empty(rawCommand.GetProperty("targetObjectIds").EnumerateArray());
         Assert.False(rawCommand.TryGetProperty("clientNote", out _));
 
@@ -11717,9 +11719,8 @@ public sealed partial class GameHubJoinTests
         var replayAbilityEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "ABILITY_ACTIVATED", StringComparison.Ordinal));
         Assert.Equal(acceptedAbilityEvent.Payload["sourceObjectId"], replayAbilityEvent.Payload["sourceObjectId"]);
         Assert.Equal(acceptedAbilityEvent.Payload["abilityId"], replayAbilityEvent.Payload["abilityId"]);
-        var replayExperienceEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "EXPERIENCE_GAINED", StringComparison.Ordinal));
-        Assert.Equal(acceptedExperienceEvent.Payload["amount"], replayExperienceEvent.Payload["amount"]);
-        Assert.Equal(acceptedExperienceEvent.Payload["totalExperience"], replayExperienceEvent.Payload["totalExperience"]);
+        var replayStackEvent = Assert.Single(replayEvents, gameEvent => string.Equals(gameEvent.Kind, "STACK_ITEM_ADDED", StringComparison.Ordinal));
+        Assert.Equal(acceptedStackEvent.Payload["stackItemId"], replayStackEvent.Payload["stackItemId"]);
         Assert.Equal(acceptedClients.GroupClient.Snapshots.Count, replayClients.GroupClient.Snapshots.Count);
         Assert.Equal(acceptedClients.GroupClient.Prompts.Count, replayClients.GroupClient.Prompts.Count);
         Assert.Equal(
@@ -11756,7 +11757,6 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(acceptedSnapshot.Tick, replaySnapshot.Tick);
         Assert.Equal(acceptedSnapshot.ActivePlayerId, replaySnapshot.ActivePlayerId);
         var replayP1 = PlayerView(replaySnapshot, "P1");
-        Assert.Equal(acceptedP1["experience"], replayP1["experience"]);
         var replayObjects = Assert.IsType<Dictionary<string, object?>>(replayP1["objects"]);
         var replayUnit = Assert.IsType<Dictionary<string, object?>>(replayObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"]);
         Assert.Equal(acceptedUnit["isExhausted"], replayUnit["isExhausted"]);
@@ -11767,7 +11767,7 @@ public sealed partial class GameHubJoinTests
             {
               "cmdType": "ACTIVATE_ABILITY",
               "sourceObjectId": "P1-BATTLEFIELD-EXPERIENCE-UNIT",
-              "abilityId": "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
+              "abilityId": "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE",
               "targetObjectIds": [],
               "clientNote": "changed"
             }
@@ -11802,7 +11802,6 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(acceptedSnapshot.Tick, currentSnapshot.Tick);
         Assert.Equal(acceptedSnapshot.ActivePlayerId, currentSnapshot.ActivePlayerId);
         var currentP1 = PlayerView(currentSnapshot, "P1");
-        Assert.Equal(1, Assert.IsType<int>(currentP1["experience"]));
         var currentObjects = Assert.IsType<Dictionary<string, object?>>(currentP1["objects"]);
         var currentUnit = Assert.IsType<Dictionary<string, object?>>(currentObjects["P1-BATTLEFIELD-EXPERIENCE-UNIT"]);
         Assert.True(Assert.IsType<bool>(currentUnit["isExhausted"]));
