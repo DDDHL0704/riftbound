@@ -225,13 +225,12 @@ public sealed partial class CoreRuleEngine
     private static bool HasNoLegalSingleTargetRemake(MatchState state, StackItemState spell, string resolvingItemId,
         IReadOnlyList<SpellExecutionState> executions, bool targetsOnly)
     {
-        // A friendly unit declaration uses card objects. With one target slot
-        // and other declarations fixed, zero and each unit exhaust its choices.
+        // With one target slot and the other declarations fixed, no target and each object or chain item in turn
+        // are all the choices there are. A shown card can add slots.
         if (executions.Count != 1 || spell.EffectRepeatCount != 1 || spell.PlayedFromStandby is not null
-            || spell.OptionalCosts.Count != 0) return false;
+            || spell.Showcase is not null) return false;
         var execution = executions[0];
         if (!CardBehaviorRegistry.TryGetByEffectKind(execution.EffectKind, out var behavior)
-            || behavior.TargetScope != CardTargetScopes.FriendlyUnit
             || behavior.RequiredTargetCount != 1 || behavior.AnyNumberOfTargets
             || behavior.UsesFriendlyBattlefieldUnitCountAsMaxTargetCount
             || behavior.CommandedMovement is not null || behavior.MovesTargetsToChosenLocation || behavior.MovesTargetsSequentially

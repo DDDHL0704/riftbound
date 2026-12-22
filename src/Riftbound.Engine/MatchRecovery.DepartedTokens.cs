@@ -22,6 +22,5 @@ public static partial class MatchRecoveryValidator
     // Nothing there shows whether one of these tokens left the field first. A printed card never ceases to exist.
     private static IReadOnlySet<string> WaitingTokens(MatchState state)
         => state.StackItems.Select(item => item.SourceObjectId).Concat(state.TriggerQueue.Select(trigger => trigger.SourceObjectId))
-            .Append(state.PendingEffectPlay?.Parent.SourceObjectId)
-            .OfType<string>().Where(CoreRuleEngine.IsTokenObjectId).ToHashSet(StringComparer.Ordinal);
+            .Where(CoreRuleEngine.IsTokenObjectId).ToHashSet(StringComparer.Ordinal);
 }

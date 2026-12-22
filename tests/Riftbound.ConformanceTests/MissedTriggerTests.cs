@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -87,6 +88,37 @@ public sealed class MissedTriggerTests
         Assert.Equal(2, game.State.RunePools["P1"].Mana); await game.Replay();
     }
 
+    // The mark on the turn names the holder, and one player's name can begin the other's.
+    [Fact]
+    public async Task TheVaultsRaiseNothingForAnOpponentWhoseNameBeginsTheHolders()
+    {
+        const string weaver = "VEN·123"; // printed cost 3
+        var state = OfficialHoldSequenceTests.AddUnit(OfficialHoldSequenceTests.State("UNL-219/219"), "HOLDER", Vanilla, "F", "P1");
+        state = OfficialHoldSequenceTests.AddUnit(state, "GUARD", Vanilla, "OTHER", "P2");
+        string[] mine = ["A1", "A2", "A3", "A4", "A5"], theirs = ["B1", "B2", "B3", "B4"];
+        foreach (var id in mine) state = Put(state, id, "UNL-R01", "P1", "BASE");
+        foreach (var id in theirs) state = Put(state, id, "UNL-R01", "P2", "BASE");
+        state = Put(Put(state, "OPENER", Meditate, "P1", "HAND"), "PLAY", Vanilla, "P1", "HAND"); // printed costs 2 and 4
+        var game = new Driver(Renamed(Put(state, "WEAVER", weaver, "P2", "HAND"), "anna", "ann"));
+        await game.Act("anna", new PassPriorityCommand()); await game.Top();
+        await game.TapRunes("anna", [..mine, "R1", "R2"]);
+        await game.Act("anna", new PlayCardCommand("OPENER", Meditate, []));
+        await game.Act("anna", new PassPriorityCommand()); await game.TapRunes("ann", theirs);
+        await game.Act("ann", new PlayCardCommand("WEAVER", weaver, [], Destination: "BATTLEFIELD:OTHER"));
+        Assert.Equal(1, game.State.RunePools["ann"].Mana);
+        while (game.State.StackItems.Count > 0) await game.Top();
+        await game.Act("anna", new PlayCardCommand("PLAY", Vanilla, []));
+        Assert.Equal(0, game.State.RunePools["anna"].Mana); await game.Replay();
+    }
+
+    private static MatchState Renamed(MatchState state, string first, string second)
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var json = JsonSerializer.Serialize(state, options).Replace("\"P1\"", $"\"{first}\"").Replace("\"P2\"", $"\"{second}\"");
+        return JsonSerializer.Deserialize<MatchState>(json, options)! with {
+            Seats = new Dictionary<string, string> { [first] = "P1", [second] = "P2" } };
+    }
+
     [Theory]
     [InlineData(Zilean, "VEN·T05", 2)] [InlineData(Heimerdinger, "SFD·T01", 1)]
     public async Task TheUnitZedPlaysForAConquestCanBeReplaced(string replacer, string token, int count)
@@ -111,6 +143,77 @@ public sealed class MissedTriggerTests
         await Respond(game, "P1", new PlayCardCommand("MINE", Meditate, [])); await game.Top();
         Assert.NotNull(game.State.StackItems[^1].OutsideHandPlayObserver); await game.Top(); await Replace(game);
         Assert.Equal(2, game.State.CardObjects.Values.Count(c => c.Tags.Contains(CardObjectTags.MinionTokenFamily)));
+        await game.Replay();
+    }
+
+    // CN 371.1, 479.3.c: “每回合限一次” limits one skill, and a song gives its unit a second one.
+    private const string Song = "SFD·059/221";
+
+    private static int Minions(Driver game)
+        => game.State.CardObjects.Values.Count(c => c.Tags.Contains(CardObjectTags.MinionTokenFamily));
+
+    private static async Task Sing(Driver game, string song, string unit)
+    {
+        await game.Act("P1", new AssembleEquipmentCommand(song, unit, ["ASSEMBLE_GREEN"])); await game.Top();
+        Assert.Equal(unit, game.State.CardObjects[song].AttachedToObjectId);
+    }
+
+    private static async Task<Driver> SungZilean()
+    {
+        var state = Put(Put(Create(), "REPLACER", Zilean, "P1", "BATTLEFIELD", "BF"), "SONG", Song, "P1", "BASE");
+        foreach (var id in new[] { "FIRST", "SECOND", "THIRD" }) state = Put(state, id, "OGN·211/298", "P1", "HAND");
+        var game = new Driver(Put(state, "BREAK", "VEN·003", "P1", "HAND"));
+        await Sing(game, "SONG", "REPLACER"); return game;
+    }
+
+    private static async Task PlayWithMinion(Driver game, string id)
+    {
+        await game.Act("P1", new PlayCardCommand(id, "OGN·211/298", [])); await game.Top();
+    }
+
+    private static async Task Keep(Driver game)
+    {
+        while (game.State.PendingCardChoice is { ChoiceWindow: "TOKEN_ENTRY_REPLACEMENT" } choice)
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+    }
+
+    [Fact]
+    public async Task ZileanAndTheSongOnHimEachCopyOneTokenATurn()
+    {
+        var game = await SungZilean();
+        await PlayWithMinion(game, "FIRST"); await Replace(game); await Replace(game); Assert.Equal(3, Minions(game));
+        await PlayWithMinion(game, "SECOND"); Assert.Equal(4, Minions(game)); await game.Replay();
+    }
+
+    [Fact]
+    public async Task ZileansOwnCopyIsStillUnusedWhenTheSongThatCopiedOneBreaks()
+    {
+        var game = await SungZilean();
+        await PlayWithMinion(game, "FIRST"); await Replace(game); await Keep(game); Assert.Equal(2, Minions(game));
+        await game.Act("P1", new PlayCardCommand("BREAK", "VEN·003", ["SONG"])); await game.Top();
+        await PlayWithMinion(game, "SECOND"); await Replace(game); Assert.Equal(4, Minions(game));
+        await PlayWithMinion(game, "THIRD"); Assert.Equal(5, Minions(game)); await game.Replay();
+    }
+
+    [Fact]
+    public async Task SongsOnViktorAndZileanMakeFourMinionsOfOneCardOnAnOpponentsTurn()
+    {
+        var state = Put(Put(Create(), "VIKTOR", "OGN·117/298", "P1", "BASE"), "REPLACER", Zilean, "P1", "BATTLEFIELD", "BF");
+        state = Put(Put(state, "SONG1", Song, "P1", "BASE"), "SONG2", Song, "P1", "BASE");
+        state = Put(Put(state, "MINE", Meditate, "P1", "HAND"), "THEIRS", Meditate, "P2", "HAND");
+        foreach (var id in new[] { "A1", "A2" }) state = Put(state, id, "UNL-R01", "P1", "BASE");
+        foreach (var id in new[] { "B1", "B2" }) state = Put(state, id, "UNL-R01", "P2", "BASE");
+        var game = new Driver(state);
+        await Sing(game, "SONG1", "VIKTOR"); await Sing(game, "SONG2", "REPLACER");
+        await game.Act("P1", new EndTurnCommand());
+        await game.TapRunes("P2", ["B1", "B2"]); await game.Act("P2", new PlayCardCommand("THEIRS", Meditate, []));
+        await game.Act("P2", new PassPriorityCommand()); await game.TapRunes("P1", ["A1", "A2"]);
+        await game.Act("P1", new PlayCardCommand("MINE", Meditate, [])); await game.Top();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
+        for (var copies = 1; copies <= 2; copies++)
+        {
+            await game.Top(); await Replace(game); await Keep(game); Assert.Equal(2 * copies, Minions(game));
+        }
         await game.Replay();
     }
 

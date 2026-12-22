@@ -21,8 +21,8 @@ internal static class InstructionPowerPaymentSqlAcceptance
             Directory.CreateDirectory(folder);
             var suffix = Guid.NewGuid().ToString("N");
             var room = ("instruction-payment-" + suffix).ToUpperInvariant();
-            var actor = "instruction-" + kind + "-a-" + suffix[..12];
-            var peer = "instruction-" + kind + "-b-" + suffix[..12];
+            var actor = "pay-" + kind + "-a-" + suffix[..12];
+            var peer = "pay-" + kind + "-b-" + suffix[..12];
             var players = new PostgresMatchPlayerStore(source);
             var session = new MatchSession(room, new CoreRuleEngine(), new PostgresMatchJournal(source), players);
             var tokens = new Dictionary<string, string> {
