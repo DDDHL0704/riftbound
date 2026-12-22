@@ -115,10 +115,9 @@
         "payload": {
           "playerId": "P1",
           "sourceObjectId": "P1-UNIT-WINDRUNNER-FOX",
-          "power": 4,
+          "power": 3,
           "tags": [
             "CARD_TYPE:UNIT",
-            "游走",
             "犬形",
             "狩猎2"
           ]
@@ -149,8 +148,8 @@
       "stackItems": [],
       "cardObjects": {
         "P1-UNIT-WINDRUNNER-FOX": {
-          "power": 4,
-          "tags": ["CARD_TYPE:UNIT", "游走", "犬形", "狩猎2"],
+          "power": 3,
+          "tags": ["CARD_TYPE:UNIT", "犬形", "狩猎2"],
           "isExhausted": true
         }
       }
