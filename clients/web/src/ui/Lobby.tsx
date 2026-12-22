@@ -693,34 +693,41 @@ const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用�
  * still loads is joined again; one saved by another build can be continued in a new room from its last
  * snapshot (续开). A sealed room this browser played can also open a new room with the same pools, carrying
  * the deck built there (ADR 0009). Any entry can be removed for both players; the server cleans up the obviously
- * dead ones by itself. The list is absent when there is nothing unfinished.
+ * dead ones by itself. The list is absent when there is nothing unfinished. The first read after a server restart
+ * can take many seconds, so a read that lasts over a second says so instead of looking like an empty list.
  */
 function Unfinished({ handle, disabled, onCount }: { handle: string; disabled: boolean; onCount: (n: number) => void }) {
   const nameOf = useNameOf();
   const [list, setList] = useState<UnfinishedMatch[]>([]);
   useEffect(() => onCount(list.length), [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [failed, setFailed] = useState(false);
+  const [read, setRead] = useState<"slow" | "failed" | null>(null);
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   // Removal deletes the match for the other player too: the row says so and asks again (P1-08).
   const [confirming, setConfirming] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
+    const timer = window.setTimeout(() => setRead("slow"), 1000);
     void client.listUnfinished().then((l) => {
       if (!alive) return;
-      setFailed(!l);
+      window.clearTimeout(timer);
+      setRead(l ? null : "failed");
       setList(l ?? []);
     });
     return () => {
       alive = false;
+      window.clearTimeout(timer);
     };
   }, [handle, tries]);
-  if (failed)
+  // A retry says it is reading at once: its row is already there, so nothing flashes in.
+  const retry = () => {
+    setRead("slow");
+    setTries((n) => n + 1);
+  };
+  if (read)
     return (
       <ul className="rooms rooms--mine" aria-label="未完成的对局">
-        <li>
-          <LoadFailed text="未完成的对局没有读到。" onRetry={() => setTries((n) => n + 1)} />
-        </li>
+        <li>{read === "slow" ? <span className="muted">正在读取未完成的对局…</span> : <LoadFailed text="未完成的对局没有读到。" onRetry={retry} />}</li>
       </ul>
     );
   if (!list.length) return null;
