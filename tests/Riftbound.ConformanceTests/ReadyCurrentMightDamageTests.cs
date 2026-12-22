@@ -10,7 +10,7 @@ public sealed class ReadyCurrentMightDamageTests
     [Theory]
     [InlineData(false, false, false)] [InlineData(true, false, false)] [InlineData(true, true, false)]
     [InlineData(true, false, true)] [InlineData(true, true, true)]
-    public async Task LastBreathReadiesThenUsesCurrentMightAndTheSpellRemainsTheDamageSource(bool sword, bool runeImmunity, bool battlefieldBonus)
+    public async Task LastBreathReadiesThenTheUnitDealsItsCurrentMightWithoutSpellModifiers(bool sword, bool runeImmunity, bool battlefieldBonus)
     {
         var state = RadGearTestPosition.Create("OGN·278/298");
         state = RadGearTestPosition.Put(state, "OTHER", battlefieldBonus ? "OGN·296/298" : "OGN·278/298", "P2", "BATTLEFIELD", "OTHER");
@@ -31,19 +31,13 @@ public sealed class ReadyCurrentMightDamageTests
         }
         await game.Act("P1", new PlayCardCommand("CAST", "OGN·260/298", ["ALLY", "TARGET"]));
         Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
-        var expectedDamage = expectedMight + (battlefieldBonus ? 1 : 0);
         var before = game.Events().Length; await game.Top();
         Assert.False(game.State.CardObjects["ALLY"].IsExhausted);
         var damage = Assert.Single(game.Events().Skip(before), e => e.Event.Kind == "DAMAGE_APPLIED").Event.Payload;
         Assert.Equal("CAST", damage["sourceObjectId"]);
-        Assert.False(damage.ContainsKey("damageSourceObjectId"));
-        Assert.Equal(runeImmunity ? 0 : expectedDamage, Convert.ToInt32(damage["damage"]));
-        if (runeImmunity)
-        {
-            Assert.Equal(expectedDamage, Convert.ToInt32(damage["preventedDamage"]));
-            Assert.Equal("RUNE_ENEMY_SPELL_SKILL_DAMAGE_IMMUNITY", damage["preventionEffectId"]);
-            Assert.Equal(0, game.State.CardObjects["TARGET"].Damage);
-        }
+        Assert.Equal("ALLY", damage["damageSourceObjectId"]);
+        Assert.Equal(expectedMight, Convert.ToInt32(damage["damage"]));
+        Assert.False(damage.ContainsKey("preventedDamage"));
         await game.Replay();
     }
 }

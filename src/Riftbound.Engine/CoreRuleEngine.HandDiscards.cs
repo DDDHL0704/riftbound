@@ -23,15 +23,8 @@ public sealed partial class CoreRuleEngine
             ? zones.Hand.Count(id => id != source && IsPrivateZoneObjectControlledByPlayerOrLegacyOwned(state, player, id)
                 && PlayCardTargetExposesKnownCardNumber(state, id))
             : 0;
-        return Math.Min(minimum, available + NonDiscardTargetCount(behavior));
+        return Math.Min(minimum, available);
     }
-
-    private static int NonDiscardTargetCount(CardBehaviorDefinition behavior)
-        => behavior.TargetScope == CardTargetScopes.FriendlyHandCardThenBattlefieldUnit ? 1 : 0;
-
-    // With no hand card, the single declared target is the unit, never a damage reference.
-    private static bool HasOnlyBattlefieldUnitTarget(string scope, int count)
-        => scope == CardTargetScopes.FriendlyHandCardThenBattlefieldUnit && count == 1;
 
     private static HandDiscardOutcome ResolveSingleHandDiscard(MatchState state, Dictionary<string, PlayerZones> zones,
         Dictionary<string, CardObjectState> cards, Dictionary<string, RunePool> pools, string player, string id, List<GameEvent> events)
