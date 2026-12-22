@@ -163,7 +163,7 @@ const WATCH_ENDED: Record<string, string> = {
   revoked: "已不能观看这局，观战结束。",
   slowClient: "网络太慢跟不上，观战已停止，可以重新进入。",
 };
-const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {}, tournamentMatch: null };
+const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {}, tournamentMatch: null, watching: null };
 
 // The tournament each account last joined on this device, by account and server, so the lobby can find the room
 // it has to enter after a reload: the server sends TournamentMatchReady only once (GetTournament has it again).
@@ -368,6 +368,9 @@ export function rateLimitWait(error: unknown): number | null {
 }
 
 const tooFast = (seconds: number) => `操作太频繁，请 ${seconds} 秒后再试。`;
+
+/** A call failed without the server: the connection is gone, or going while SignalR still calls it connected. */
+const cutOff = (failure: unknown) => failure !== undefined && !String(failure).includes("on the server");
 
 export function readableError(code: string | undefined, message: string | undefined) {
   if (message && /[\u4e00-\u9fff]/.test(message)) return message;
@@ -616,6 +619,7 @@ export class GameClient {
     const normalized = handle.trim().toLowerCase();
     this.key = key;
     this.method = method;
+    this.watchPassword = undefined;
     this.set({ phase: "connecting", server, handle: normalized, connectionNote: "", ...NO_LOBBY });
 
     await this.connection?.stop().catch(() => undefined);
@@ -628,7 +632,10 @@ export class GameClient {
 
     connection.on("Joined", (m: ServerMessage<PlayerSession>) => {
       const session = m.payload;
-      for (const seat of this.asked) if (sameRoom(seat.roomId, m.roomId)) seat.given = true;
+      const seat = this.askedFor(m.roomId);
+      if (seat) seat.given = true;
+      // The player left while it was on its way, and the server has the leaving right behind it.
+      if (seat?.withdrawn) return;
       // Taking a seat (an accepted invitation) ends a watch.
       if (this.state.watching) this.endWatch(false);
       this.set({ ...enterRoom(m.roomId, this.state), session, phase: "room", queue: null, queued: false });
@@ -683,9 +690,8 @@ export class GameClient {
     connection.on("Error", (m: ServerMessage<{ code: string; message: string }>) => {
       const code = m.payload?.code || "ERROR";
       const text = readableError(m.payload?.code, m.payload?.message);
-      // About a seat being asked for, it goes to whoever asked (askSeat). Some, a tournament's among them, carry no room
-      // number; the server takes the calls in order, so they are about the seat asked for first.
-      const seat = this.asked.find((s) => !m.roomId || sameRoom(s.roomId, m.roomId));
+      // About a seat being asked for, it goes to whoever asked (askSeat).
+      const seat = this.askedFor(m.roomId);
       if (seat) {
         Object.assign(seat, { code, text });
         return;
@@ -777,7 +783,7 @@ export class GameClient {
       }
       void checkForUpdate();
       // A registered account is signed in to again, not registered twice.
-      if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method))) return;
+      if (!(await this.authenticate(this.method === "Register" ? "SignIn" : this.method, true))) return;
       void this.checkAdmin();
       // Presence and chat sent while the connection was down are gone; read both again.
       void this.refreshLobby();
@@ -821,7 +827,8 @@ export class GameClient {
       await this.takeSeatBack(saved.roomId, saved.reconnectToken);
     } else {
       save(this.ns, { server, handle: normalized, key: this.key });
-      this.set({ phase: "lobby" });
+      // Turned down as it signed in again after a drop, the page still holds its room: another account's by now.
+      this.set({ phase: "lobby", roomId: "", session: null, ...EMPTY_ROOM });
     }
     return true;
   }
@@ -832,7 +839,7 @@ export class GameClient {
     return this.connect(saved.server, saved.handle);
   }
 
-  private async authenticate(method: SignInMethod) {
+  private async authenticate(method: SignInMethod, reconnecting = false) {
     let status: string;
     try {
       const result = await this.connection!.invoke<{ authenticated: boolean; status: string; banReason?: string | null; retryAfterSeconds?: number | null }>(
@@ -845,7 +852,9 @@ export class GameClient {
       if (status === "Banned") status = `Banned:${result.banReason ?? ""}`;
       if (status === "RATE_LIMITED") status = `RATE_LIMITED:${result.retryAfterSeconds ?? 60}`;
     } catch (error) {
-      status = error instanceof Error ? error.message : "";
+      // Dropped once more: SignalR reconnects again, and that signs in.
+      if (reconnecting && cutOff(error)) return false;
+      status = cutOff(error) ? "CutOff" : error instanceof Error ? error.message : "";
     }
     // Too many sign-in failures or registrations from here, or too many calls on this connection (#1101).
     const wait = rateLimitWait(status);
@@ -867,6 +876,7 @@ export class GameClient {
       UnknownHandle: "没有这个账号，先注册一个吧。",
       WrongKey: "密码不对。",
       InvalidHandle: "请填写玩家名。",
+      CutOff: "登录时连接断了，请再试一次。",
     };
     const banned = status.startsWith("Banned:") ? `这个账号已被封禁${status.slice(7) ? `：${status.slice(7)}` : "。"}` : null;
     this.set({ phase: "offline", connectionNote: banned ?? why[status] ?? `登录没有成功（${status || "未知原因"}）` });
@@ -890,26 +900,43 @@ export class GameClient {
   }
 
   /** The seats being asked for: whether the server has given one, or else what it said against it. */
-  private asked: { roomId: string; given: boolean; code: string; text: string }[] = [];
+  private asked: { roomId: string; method: SeatMethod; given: boolean; withdrawn: boolean; code: string; text: string }[] = [];
 
   /**
-   * Asks for a seat in a room; null once this page has it. The server gives one with `Joined` before the call ends, so
-   * a call that ends without it gave none: the page has not moved, and whoever asked says why and what comes of it.
+   * The ask that an answer about this room belongs to: the server answers one after another, and says once for each
+   * whether there is a seat. A tournament's refusal carries no room number.
    */
-  private async askSeat(roomId: string, method: SeatMethod, ...args: unknown[]): Promise<SeatRefusal | null> {
+  private askedFor(roomId: string) {
+    return this.asked.find((s) => !s.given && !s.code && (roomId ? sameRoom(s.roomId, roomId) : s.method === "JoinTournamentMatch"));
+  }
+
+  /** The last seat asked for: done once its answer is in. */
+  private seatAsked: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Asks for a seat in a room; null once this page has it, or when the player left meanwhile. The server gives one with
+   * `Joined` before the call ends, so a call that ends without it gave none: the page has not moved, and whoever asked
+   * says why and what comes of it.
+   */
+  private askSeat(roomId: string, method: SeatMethod, ...args: unknown[]): Promise<SeatRefusal | null> {
+    const asked = this.callForSeat(roomId, method, args);
+    this.seatAsked = asked;
+    return asked;
+  }
+
+  private async callForSeat(roomId: string, method: SeatMethod, args: unknown[]): Promise<SeatRefusal | null> {
     // Nobody who is watching gets a seat, so the watch ends on the server first, one still being asked for too. Its
     // board stays on this page until the seat is given; without one the watch goes on.
     await this.watchAsked;
     const watched = this.state.watching;
     this.leaveWatch();
-    const seat = { roomId, given: false, code: "", text: "" };
+    const seat = { roomId, method, given: false, withdrawn: false, code: "", text: "" };
     this.asked.push(seat);
     let failure: unknown;
     await this.connection?.invoke(method, ...args).catch((error) => (failure = error));
     this.asked = this.asked.filter((s) => s !== seat);
-    if (seat.given) return null;
-    // A failure the server had no part in: the connection is gone, or going while SignalR still calls it connected.
-    const dropped = failure !== undefined && !String(failure).includes("on the server");
+    if (seat.given || seat.withdrawn) return null;
+    const dropped = cutOff(failure);
     if (watched && !watched.ended && !dropped && this.state.watching?.roomId === watched.roomId) void this.rewatch(watched);
     const wait = rateLimitWait(failure);
     return { code: seat.code, text: seat.text || (wait !== null ? tooFast(wait) : "没能进入房间，请稍后再试。"), dropped };
@@ -948,10 +975,17 @@ export class GameClient {
 
   /** Takes this page's seat back after a reload or a drop. Without it the page leaves the room and says why. */
   private async takeSeatBack(roomId: string, token: string) {
+    const here = () => this.state.phase === "room" && sameRoom(this.state.roomId, roomId);
+    // A rematch accepted just now, or a pairing sent again at sign-in, has asked for its seat already: this one is
+    // taken back only where that comes to nothing.
+    await this.seatAsked;
+    if (!here()) return;
     const refusal = await this.askSeat(roomId, "Reconnect", roomId, this.state.handle, token);
+    // A player who left meanwhile knows.
+    if (!here()) return;
     if (!refusal) return void this.fillHistory();
-    // Dropped once more, it is asked for again as soon as the connection is back. A player who left meanwhile knows.
-    if (refusal.dropped || this.state.phase !== "room" || !sameRoom(this.state.roomId, roomId)) return;
+    // Dropped once more, it is asked for again as soon as the connection is back.
+    if (refusal.dropped) return;
     this.backToTournament();
     this.toast(ROOM_LOST[refusal.code] ?? refusal.text, "info");
   }
@@ -1625,7 +1659,8 @@ export class GameClient {
     if (!this.connection) return;
     const rematch = this.state.invites.find((i) => i.inviteId === inviteId)?.rematch;
     this.set({ invites: this.state.invites.filter((i) => i.inviteId !== inviteId) });
-    const result = await this.connection.invoke<InviteResult>("RespondInvite", inviteId, accept).catch(() => null);
+    // Cut off before the answer, the result sent to both players may have come first.
+    const result = (await this.connection.invoke<InviteResult>("RespondInvite", inviteId, accept).catch(() => null)) ?? this.endedInvites.get(inviteId);
     if (!result || result.errorCode) {
       if (accept) this.toast(INVITE_ERRORS[result?.errorCode ?? ""] ?? readableError(result?.errorCode ?? undefined, result?.errorMessage ?? undefined));
       return;
@@ -1646,6 +1681,8 @@ export class GameClient {
     const mine = outgoing?.inviteId === result.inviteId;
     const incoming = this.state.invites.find((i) => i.inviteId === result.inviteId);
     this.set({ invites: this.state.invites.filter((i) => i.inviteId !== result.inviteId), ...(mine ? { outgoing: null } : {}) });
+    // Both asked for the rematch: should this page's own receipt be cut off, 再来一场 still leads to its table.
+    if (incoming?.rematch && result.outcome === "ACCEPTED" && result.roomId) this.agreed = { from: incoming.rematch.roomId, to: result.roomId };
     if (mine) {
       if (result.outcome === "ACCEPTED" && result.roomId) void (outgoing.rematch ? this.enterRematch(result.roomId) : this.joinRoom(result.roomId));
       else if (outgoing.rematch && result.outcome === "CANCELLED") this.toast(`${this.nameOf(outgoing.to)} 离开了，再来一场作废。`, "info");
@@ -1742,10 +1779,16 @@ export class GameClient {
     // Joining again (after a drop) keeps the board on screen until the answer replaces it.
     const shown = this.state.watching?.watch.frame ?? null;
     this.set({ watching: { roomId, watch: { ...startWatch<ReplayFrame, LogEntry>(), frame: shown }, ...(table ? { table } : {}) } });
+    let failure: unknown;
     const result = await connection
       .invoke<SpectatorResult<WatchMessage<ReplayFrame>>>("JoinSpectator", roomId, password ? { password } : {})
-      .catch(() => null);
+      .catch((error) => {
+        failure = error;
+        return null;
+      });
     if (!result?.data) {
+      // Cut off with the board on screen: it is asked for again once the connection is back.
+      if (shown && cutOff(failure) && connection === this.connection) return null;
       if (this.state.watching?.roomId === roomId && !this.state.watching.watch.watchId) this.endWatch();
       return result?.error?.code ?? "SERVER_BUSY";
     }
@@ -1824,6 +1867,7 @@ export class GameClient {
     // Leaving the result screen ends a rematch either way asked; the player knows why, so it closes quietly.
     const old = this.state.roomId;
     this.left = old;
+    for (const seat of this.asked) seat.withdrawn = true;
     this.set({
       phase: "lobby",
       roomId: "",

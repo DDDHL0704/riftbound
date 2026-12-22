@@ -75,10 +75,10 @@ class PracticeBot {
 
   /**
    * A reload brings the seat back with the connection; otherwise the server knows the computer by its name and key.
-   * Only the board says that it is seated: the page has the room's number before the server has answered.
+   * A seat whose connection dropped before the board came is taken back like any other (see `schedule`).
    */
   private async sit() {
-    const seated = () => this.client.state.roomId === this.meta.roomId && this.client.state.snapshot !== null;
+    const seated = () => this.client.state.phase === "room" && this.client.state.roomId === this.meta.roomId;
     if (!seated()) await this.client.joinRoom(this.meta.roomId);
     return seated();
   }
@@ -139,7 +139,9 @@ class PracticeBot {
           battlefields: this.deck.battlefields,
           ...(this.deck.additionalLegendCardNos?.length ? { additionalLegendCardNos: this.deck.additionalLegendCardNos } : {}),
         });
-        if (receipt && !receipt.accepted) {
+        // The player's own step can come first and leave this prompt behind: the next one asks for the deck again.
+        if (receipt?.errorCode === "PROMPT_EXPIRED") this.exhausted = promptId;
+        else if (receipt && !receipt.accepted) {
           // The same deck would be refused again.
           this.deck = null;
           client.toast(`电脑的卡组没有通过，请换一套重新开房。${readableError(receipt.errorCode, receipt.message)}`);
