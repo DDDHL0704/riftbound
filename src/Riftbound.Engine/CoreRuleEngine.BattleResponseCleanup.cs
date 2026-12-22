@@ -50,8 +50,7 @@ public sealed partial class CoreRuleEngine
         settled = settled with {
             BattleResolutions = AppendBattleResolutionEvents(state.BattleResolutions, events, settled.Tick, battlefield,
                 attackingPlayer, defendingPlayer, winner, originalAttackers, originalDefenders, zones, cards, settled.ObjectLocations,
-                TryReadBattleResponseDeclarationContext(state, battlefield, out var publicBattle) ? publicBattle.PublicObjectBindings : null),
-            UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(settled.UntilEndOfTurnEffects, events) };
+                TryReadBattleResponseDeclarationContext(state, battlefield, out var publicBattle) ? publicBattle.PublicObjectBindings : null) };
         var advance = AdvancePendingBattlefieldTasksAfterStateChange(settled, attackingPlayer, state);
         events.AddRange(advance.Events);
         return new(true, null, advance.State, events, ResolutionResult.BuildSnapshots(advance.State), BuildCorePrompts(advance.State));
