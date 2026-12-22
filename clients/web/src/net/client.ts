@@ -2,6 +2,7 @@ import * as signalR from "@microsoft/signalr";
 import { MessagePackHubProtocol } from "@microsoft/signalr-protocol-msgpack";
 import { accountKey } from "./accountKey";
 import { privacyArrived, type Privacy } from "./privacy";
+import { isCurrent, sameRoom } from "./views";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { playsFromHistory, recordPlays, settlePlays, type Plays } from "../game/plays";
@@ -161,7 +162,6 @@ const WATCH_ENDED: Record<string, string> = {
   revoked: "已不能观看这局，观战结束。",
   slowClient: "网络太慢跟不上，观战已停止，可以重新进入。",
 };
-const sameRoom = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {}, tournamentMatch: null };
 
 // The tournament each account last joined on this device, by account and server, so the lobby can find the room
@@ -616,15 +616,14 @@ export class GameClient {
       this.set({ spectators: m });
     });
     connection.on("Snapshot", (m: ServerMessage<Snapshot>) => {
-      if (m.playerId !== this.state.handle) return;
-      const current = this.state.snapshot;
-      if (current && m.payload.tick < current.tick) return;
+      const { handle, roomId, snapshot } = this.state;
+      if (m.playerId !== handle || !isCurrent(m.roomId, m.payload.tick, { roomId, snapshot })) return;
       const own = m.payload.openingSetup?.ownDeck;
       if (own && m.roomId) saveRegisteredDeck(m.roomId, this.state.handle, own, m.payload.series?.gameNumber);
       this.set({ snapshot: m.payload, plays: settlePlays(this.state.plays, m.payload) });
     });
     connection.on("Prompt", (m: ServerMessage<Prompt>) => {
-      if (m.playerId !== this.state.handle) return;
+      if (m.playerId !== this.state.handle || !isCurrent(m.roomId, m.payload.snapshotTick, this.state)) return;
       this.set({ prompt: m.payload });
     });
     connection.on("Events", (m: ServerMessage<GameEvent[]>) => {

@@ -363,7 +363,8 @@ export type Prompt = {
   reason: string;
   actions: string[];
   promptId?: string;
-  snapshotTick?: number;
+  /** The tick of the board it belongs to; every prompt the server pushes carries it. */
+  snapshotTick: number;
   candidates?: Candidate[];
   view?: PromptView;
   /** Rewind actions, offered in any window alongside (not inside) the rule candidates. */
