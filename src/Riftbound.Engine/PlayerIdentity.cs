@@ -278,6 +278,12 @@ public static class PlayerKeyHasher
 public sealed class PlayerIdentityService(IPlayerIdentityStore store)
 {
     public const int MinimumKeyLength = 16;
+    public const int MaximumHandleLength = 24;
+
+    // Handles become parts of the engine's own markers and ids, which these characters separate.
+    public static bool IsAllowedNewHandle(string normalizedHandle) =>
+        normalizedHandle.Length is > 0 and <= MaximumHandleLength
+        && !normalizedHandle.Any(character => char.IsControl(character) || ":|#,/".Contains(character));
 
     public ValueTask<bool> IsRegisteredAsync(string normalizedHandle, CancellationToken cancellationToken) =>
         store.IsRegisteredAsync(normalizedHandle, cancellationToken);
@@ -290,11 +296,15 @@ public sealed class PlayerIdentityService(IPlayerIdentityStore store)
 
     public ValueTask<PlayerIdentityResult> AuthenticateAsync(
         string? handle, string? playerKey, CancellationToken cancellationToken) =>
-        ValidateAndAuthenticateAsync(handle, playerKey, store.ClaimOrVerifyAsync, cancellationToken);
+        // Somebody who already has another kind of name keeps it.
+        ValidateAndAuthenticateAsync(handle, playerKey, async (name, keyHash, token) =>
+            IsAllowedNewHandle(name) || await store.FindAsync(name, token) is not null
+                ? await store.ClaimOrVerifyAsync(name, keyHash, token) : PlayerIdentityStatus.InvalidHandle, cancellationToken);
 
     public ValueTask<PlayerIdentityResult> RegisterAsync(
         string? handle, string? accountKey, CancellationToken cancellationToken) =>
-        ValidateAndAuthenticateAsync(handle, accountKey, store.RegisterAsync, cancellationToken);
+        ValidateAndAuthenticateAsync(handle, accountKey, (name, keyHash, token) => IsAllowedNewHandle(name)
+            ? store.RegisterAsync(name, keyHash, token) : ValueTask.FromResult(PlayerIdentityStatus.InvalidHandle), cancellationToken);
 
     public ValueTask<PlayerIdentityResult> SignInAsync(
         string? handle, string? accountKey, CancellationToken cancellationToken) =>

@@ -95,7 +95,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     env = dict(os.environ, SourceRevisionId=a.expected, ASPNETCORE_ENVIRONMENT='Production',
                ASPNETCORE_URLS='http://127.0.0.1:15090', RIFTBOUND_SERVER_URL='http://127.0.0.1:15090')
-    env['Riftbound__Admin__Handles__0'] = 'restart-announcement-admin'
+    env['Riftbound__Admin__Handles__0'] = 'announcement-admin'
     # This smoke creates fresh accounts for the restart, quick, and ranked cases.
     # Keep the production registration limit unchanged while allowing the fixture
     # to prepare all of its independent players from one loopback address.

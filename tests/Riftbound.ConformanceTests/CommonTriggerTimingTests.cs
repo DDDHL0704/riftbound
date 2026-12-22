@@ -84,7 +84,7 @@ public sealed class CommonTriggerTimingTests
     }
 
     // The same position without its journal, as a match to be continued loads it.
-    private static IReadOnlyList<string> Continue(MatchState state)
+    internal static IReadOnlyList<string> Continue(MatchState state)
     {
         var (snapshots, prompts) = (ResolutionResult.BuildSnapshots(state), ResolutionResult.BuildPrompts(state));
         return MatchRecoveryValidator.ValidateComponentStateAndViews(state, state.Seats.Keys.ToDictionary(p => p,
@@ -211,6 +211,26 @@ public sealed class CommonTriggerTimingTests
         Assert.Equal(answer is null ? 1 : 0, game.State.PlayerExperience.GetValueOrDefault("P1"));
         await game.Replay();
         await SurrenderAndKeep((await Asked()).Game); await SurrenderAndKeep(await Answered());
+    }
+
+    // The mage's skill returns a unit and lets its player play a weaker one. Here it returns the copy that uses it or lends it.
+    [Theory]
+    [InlineData("RAD·115/167", null, Copy)]
+    [InlineData("OGN·111/298", "RAD·115/167", Copy)] [InlineData("RAD·115/167", "OGN·111/298", "HOST")]
+    public async Task ACardPlayedForASkillThatReturnsItsOwnTokenOutlivesTheToken(string copied, string? other, string user)
+    {
+        const string poro = "OGN·210/298";
+        var state = Put(Put(Create(), "ORIGINAL", copied, "P2", "BASE"), "COPY", "UNL-200/219", "P1", "HAND");
+        if (other is not null) state = Put(state, "HOST", other, "P1", "BASE");
+        var game = new Driver(Put(state, "PLAY", poro, "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["ORIGINAL"])); await Settle(game, "DECLINE");
+        await game.Act("P1", new ActivateAbilityCommand(user, other is null ? P4ActivatedAbilityCatalog.TranspositionMageAbilityId
+            : VenBorrowedDependentAbilityFaqTests.TemplateId(game.State, "免费打出战力更低", user), [Copy]));
+        await game.Top();
+        Assert.DoesNotContain(Copy, game.State.CardObjects.Keys); Assert.NotNull(game.State.PendingEffectPlay);
+        await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
+        await game.Act("P1", new PlayCardCommand("PLAY", poro, [], Destination: "BASE"));
+        Assert.Contains("PLAY", game.State.PlayerZones["P1"].Base); Assert.Empty(game.State.StackItems); await game.Replay();
     }
 
     // The question which opponent gains the point also names the copy that died in battle.
