@@ -90,10 +90,10 @@ public sealed partial class CoreRuleEngine
             .Where(choice => choice.Id.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
                 && IsOpenBattlefield(state, choice.Id[12..])).ToArray();
 
-    private static bool OpenBattlefieldModeAllowed(MatchState state, string player,
-        CardBehaviorDefinition behavior, string destination)
+    internal static bool OpenBattlefieldModeAllowed(MatchState state, string player,
+        CardBehaviorDefinition behavior, string? destination = null)
         => (!behavior.MovesTargetToOpenBattlefield
-                || OpenBattlefieldDestinations(state, player).Any(choice => choice.Id == destination))
+                || OpenBattlefieldDestinations(state, player).Any(choice => destination is null || choice.Id == destination))
             && (!behavior.GrantsRoamIfNoOpenBattlefield || OpenBattlefieldDestinations(state, player).Count == 0);
 
     internal static bool IsEquipmentMovementDestination(MatchState state, string equipmentObjectId, string destination)
@@ -169,7 +169,7 @@ public sealed partial class CoreRuleEngine
                 && ChosenMovementDestinationHasRequiredUnits(state, behavior, id, destination));
     }
 
-    private static bool IsUnitMovementDestination(MatchState state, string id, string destination)
+    internal static bool IsUnitMovementDestination(MatchState state, string id, string destination)
     {
         var location = FindFieldObjectLocation(state.PlayerZones, id);
         if (location is null) return false;

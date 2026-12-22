@@ -127,7 +127,7 @@ public sealed partial record CardBehaviorDefinition(
     bool PreventsTargetSpellControllerPlayingSpellsThisTurn = false,
     bool CanPlayDuringPriority = false,
     int CreatedBaseUnitTokenCount = 0,
-    bool CreatedBaseUnitTokenPerEquipment = false,
+    bool CreatedBaseUnitTokenPerArmament = false,
     int CreatedTokenReadyCount = 0,
     string CreatedTokenReadyPowerTrait = "",
     bool CreatedBaseUnitTokenEntersReady = false,
@@ -216,6 +216,7 @@ public sealed partial record CardBehaviorDefinition(
     int CreatedBaseEquipmentTokenCountIfDestroyedFriendlyUnit = 0,
     int CreatedBaseEquipmentTokenCountIfDestroyedEnemyUnit = 0,
     bool DamageAmountFromFirstTargetManaCost = false,
+    bool DamageAmountFromDiscardedCardManaCost = false,
     bool DamageAmountFromTargetMarkedDamage = false,
     string DamageAmountFromFirstTargetCombatKeyword = "",
     string TargetTokenFactoryCardNo = "",
@@ -513,6 +514,7 @@ public static class CardTargetScopes
     public const string FriendlyEquipment = "FRIENDLY_EQUIPMENT";
     public const string Battlefield = "BATTLEFIELD";
     public const string BattlefieldUnit = "BATTLEFIELD_UNIT";
+    public const string BattlefieldUnitThenAnyUnit = "BATTLEFIELD_UNIT_THEN_ANY_UNIT";
     public const string BattlefieldUnitOrEquipment = "BATTLEFIELD_UNIT_OR_EQUIPMENT";
     public const string BaseUnit = "BASE_UNIT";
     public const string AnyUnit = "ANY_UNIT";
@@ -541,7 +543,6 @@ public static class CardTargetScopes
     public const string FriendlyUnitThenStackSpell = "FRIENDLY_UNIT_THEN_STACK_SPELL";
     public const string FriendlyBattlefieldUnit = "FRIENDLY_BATTLEFIELD_UNIT";
     public const string FriendlyHandCard = "FRIENDLY_HAND_CARD";
-    public const string FriendlyHandCardThenBattlefieldUnit = "FRIENDLY_HAND_CARD_THEN_BATTLEFIELD_UNIT";
     public const string FriendlyMainDeckCard = "FRIENDLY_MAIN_DECK_CARD";
     public const string FriendlyGraveyardCard = "FRIENDLY_GRAVEYARD_CARD";
     public const string AnyGraveyardCard = "ANY_GRAVEYARD_CARD";
@@ -592,7 +593,6 @@ public static class CardObjectTags
 public static class CardDrawConditionKinds
 {
     public const string None = "NONE";
-    public const string TargetDestroyedByThisEffect = "TARGET_DESTROYED_BY_THIS_EFFECT";
     public const string PlayedAfterAnotherCardThisTurn = "PLAYED_AFTER_ANOTHER_CARD_THIS_TURN";
     public const string PlayedFromHand = "PLAYED_FROM_HAND";
 }
@@ -1586,7 +1586,7 @@ public static class CardBehaviorRegistry
             "PIERCING_LIGHT_DAMAGE_2_UP_TO_2_BATTLEFIELD_UNITS",
             2,
             2,
-            TargetScope: CardTargetScopes.BattlefieldUnit, TargetScopeIsExplicit: true,
+            TargetScope: CardTargetScopes.BattlefieldUnitThenAnyUnit, TargetScopeIsExplicit: true,
             MinTargetCount: 1),
         new(
             "OGN·009/298",
@@ -1612,18 +1612,16 @@ public static class CardBehaviorRegistry
             "SHATTERED_FIRE_DAMAGE_3_DRAW_IF_DESTROYED",
             3,
             1,
-            DrawCount: 1,
-            DrawConditionKind: CardDrawConditionKinds.TargetDestroyedByThisEffect),
+            UnitEventAbility: new(CoreRuleEngine.SpellInstructionReflexiveTiming, "DRAW", 1)),
         new(
             "OGN·008/298",
             "罪恶快感",
             2,
             "SINFUL_PLEASURE_DISCARD_HAND_CARD_DAMAGE_MANA_COST",
             0,
-            2,
-            TargetScope: CardTargetScopes.FriendlyHandCardThenBattlefieldUnit,
-            DiscardsTargetFromHand: true,
-            DamageAmountFromFirstTargetManaCost: true),
+            1,
+            TargetScope: CardTargetScopes.BattlefieldUnit,
+            DamageAmountFromDiscardedCardManaCost: true),
         new(
             "OGN·029/298",
             "星落",
@@ -8503,6 +8501,7 @@ public static class CardBehaviorRegistry
             0,
             1,
             TargetScope: CardTargetScopes.FriendlyGraveyardCard,
+            TargetRequiredTag: CardObjectTags.UnitCard,
             ReturnsGraveyardTargetToHand: true),
         new(
             "OGN·198/298",
@@ -9575,7 +9574,7 @@ public static class CardBehaviorRegistry
             0,
             0,
             CreatedBaseUnitTokenCount: 1,
-            CreatedBaseUnitTokenPerEquipment: true,
+            CreatedBaseUnitTokenPerArmament: true,
             CreatedTokenReadyCount: 2,
             CreatedBaseUnitTokenPower: 2,
             CreatedBaseUnitTokenName: "黄沙士兵"),

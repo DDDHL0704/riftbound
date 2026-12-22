@@ -88,7 +88,7 @@
         "cmdType": "PLAY_CARD",
         "sourceObjectId": "P1-SPELL-SINFUL-PLEASURE",
         "cardNo": "OGN·008/298",
-        "targetObjectIds": ["P1-DISCARD-SINFUL-001", "P2-BATTLEFIELD-SINFUL-001"],
+        "targetObjectIds": ["P2-BATTLEFIELD-SINFUL-001"],
         "optionalCosts": []
       }
     },
@@ -105,15 +105,26 @@
       "cmd": {
         "cmdType": "PASS_PRIORITY"
       }
+    },
+    {
+      "playerId": "P1",
+      "clientIntentId": "intent-p2-preflight-sinful-pleasure-discard",
+      "cmd": {
+        "cmdType": "PAY_COST",
+        "paymentId": "REPLACEMENT:2:0",
+        "paymentWindow": "RULE_REPLACEMENT",
+        "paymentChoiceIds": ["HAND:0"]
+      }
     }
   ],
   "expected": {
-    "finalTick": 3,
+    "finalTick": 4,
     "eventKinds": [
       "CARD_PLAYED",
       "COST_PAID",
       "STACK_ITEM_ADDED",
       "PRIORITY_PASSED",
+      "RULE_CHOICE_REQUESTED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
       "CARD_DISCARDED",
@@ -140,17 +151,18 @@
           "controllerId": "P1",
           "sourceObjectId": "P1-SPELL-SINFUL-PLEASURE",
           "cardNo": "OGN·008/298",
-          "targetObjectIds": ["P1-DISCARD-SINFUL-001", "P2-BATTLEFIELD-SINFUL-001"],
+          "targetObjectIds": ["P2-BATTLEFIELD-SINFUL-001"],
           "effectKind": "SINFUL_PLEASURE_DISCARD_HAND_CARD_DAMAGE_MANA_COST"
         }
       },
       { "kind": "PRIORITY_PASSED" },
+      { "kind": "RULE_CHOICE_REQUESTED", "payload": { "playerId": "P1", "choiceId": "REPLACEMENT:2:0" } },
       { "kind": "PRIORITY_PASSED" },
       { "kind": "STACK_ITEM_RESOLVED" },
       {
         "kind": "CARD_DISCARDED",
-        "tick": 3,
-        "sequence": 7,
+        "tick": 4,
+        "sequence": 8,
         "payload": {
           "playerId": "P1",
           "sourceObjectId": "P1-SPELL-SINFUL-PLEASURE",
@@ -161,8 +173,8 @@
       },
       {
         "kind": "DAMAGE_APPLIED",
-        "tick": 3,
-        "sequence": 8,
+        "tick": 4,
+        "sequence": 9,
         "payload": {
           "sourceObjectId": "P1-SPELL-SINFUL-PLEASURE",
           "targetObjectId": "P2-BATTLEFIELD-SINFUL-001",

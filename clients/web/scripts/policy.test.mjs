@@ -53,6 +53,24 @@ test("the place chosen is one every target can move to", () => {
   assert.deepEqual(plays({ ...move, minTargetCount: 2, maxTargetCount: 2, targetChoicesByIndex: { 0: list("U2"), 1: list("U3", "U1") } }), [["U2", "U1", near]]);
 });
 
+test("asked for a unit, the computer loses its weakest and sends the other player's strongest back to hand", () => {
+  const units = (power) => {
+    const at = (controllerId) => ({ ...seat(controllerId), objects: Object.fromEntries(Object.entries(power).filter(([id]) => (id === "V" || id === "W") === (controllerId === "乙")).map(([objectId, effectivePower]) => [objectId, { objectId, controllerId, effectivePower }])) });
+    return { 甲: at("甲"), 乙: at("乙") };
+  };
+  const answers = (choiceKind, power, ...more) => {
+    const pay = { action: "PAY_COST", enabled: true, metadata: { paymentWindow: "RULE_REPLACEMENT" }, selectionSteps: [{ role: "target", choices: [...list(...Object.keys(power)), ...more] }] };
+    const asked = { ...snapshot, players: units(power), timing: { ...snapshot.timing, pendingPayment: { playerId: "甲", choiceKind } } };
+    return decide({ promptId: "p", actionable: true, candidates: [pay] }, asked, "甲", "normal").map((o) => o.cmd.paymentChoiceIds[0]);
+  };
+  const SKIP = { id: "SKIP", label: "不返手" };
+  assert.deepEqual(answers("KINGS_EDICT_CHOOSE_UNIT", { U1: 4, U2: 1, U3: 2 }), ["U2"]);
+  assert.deepEqual(answers("EACH_PLAYER_DESTROY_OWN_UNIT", { U1: 4, U2: 1, U3: 2 }), ["U2"]);
+  assert.deepEqual(answers("HURRICANE_SWEEP_RETURN_UNIT", { U1: 9, V: 2, W: 5 }, SKIP), ["W", "SKIP"]);
+  // Only its own units are out: none goes back.
+  assert.deepEqual(answers("HURRICANE_SWEEP_RETURN_UNIT", { U1: 9, U2: 1 }, SKIP), ["SKIP"]);
+});
+
 test("a rule choice is answered with one option, and only an ordinary payment recycles a rune for what the pool lacks", () => {
   const answers = (ids, paymentWindow, resources) => {
     const steps = [{ role: "target", choices: list(...ids) }, ...(resources ? [{ role: "resource", choices: list(...resources) }] : [])];
