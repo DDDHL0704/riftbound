@@ -1,4 +1,4 @@
-import { anyPowerFrom, detailAt, initialSelection, isRecycle, isTap, legendRunes, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, traitColor, withLegend, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
+import { anyPowerFrom, choiceObjectIds, detailAt, initialSelection, isRecycle, isTap, legendRunes, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, traitColor, withLegend, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
 import type { Choice, PlayCostQuote } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
@@ -214,7 +214,23 @@ export function offeredSelection(pick: Pick): Selection {
   return kept.length === pick.sel.optionalCosts.length ? pick.sel : { ...pick.sel, optionalCosts: kept };
 }
 
-/** Applies one choice to a pick, returning the next pick (pure, so drops and clicks share it). */
+/**
+ * A step the player may answer ahead of the current one. 残酷复活 takes the unit to destroy first just as well as the
+ * one to bring back, by a click on it or by dropping the card there: either then narrows the other.
+ */
+export function aheadStep(pick: Pick): ActionStep | undefined {
+  const { steps, requirement } = pick.action;
+  if (steps[pick.step]?.role !== "target" || !requirement?.targetObjectIdsByAdditionalCost) return undefined;
+  return steps.slice(pick.step + 1).find((s) => s.role === "cost");
+}
+
+/** Steps in the order an action asks for them: what it costs comes last. */
+const inTurn = (steps: ActionStep[]) => [...steps].sort((a, b) => Number(a.role === "cost") - Number(b.role === "cost"));
+
+/**
+ * Applies one choice to a pick, returning the next pick (pure, so drops and clicks share it). A step answered ahead
+ * of its turn moves up, so the trail keeps the order the answers came in.
+ */
 export function applyChoice(pick: Pick, step: ActionStep, choiceId: string): Pick {
   const sel: Selection = { ...pick.sel, targets: [...pick.sel.targets], movements: [...(pick.sel.movements ?? [])] };
   if (step.role === "destination") sel.destination = choiceId;
@@ -224,7 +240,9 @@ export function applyChoice(pick: Pick, step: ActionStep, choiceId: string): Pic
     sel.optionalCosts = [...sel.optionalCosts.filter((c) => !isTap(c) && !isRecycle(c)), choiceId, ...sel.optionalCosts.filter((c) => isTap(c) || isRecycle(c))];
   else if (step.mode) sel.modeTargets = { ...sel.modeTargets, [step.mode]: [...(sel.modeTargets?.[step.mode] ?? []), choiceId] };
   else sel.targets.push(choiceId);
-  return { ...pick, sel, step: pick.step + 1, trail: [...(pick.trail ?? []), choiceId] };
+  const { steps } = pick.action;
+  const action = steps[pick.step] === step ? pick.action : { ...pick.action, steps: [...steps.slice(0, pick.step), step, ...steps.slice(pick.step).filter((s) => s !== step)] };
+  return { ...pick, action, sel, step: pick.step + 1, trail: [...(pick.trail ?? []), choiceId] };
 }
 
 /** Leaves the current optional step empty; `auto` when no choice could be made there. */
@@ -233,14 +251,29 @@ export function skipped(pick: Pick, auto = false): Pick {
 }
 
 /**
+ * What still goes with the answers so far where the unit destroyed to pay decides which targets the play can take
+ * (残酷复活 brings back one that costs no more): the server lists the targets of each. Null when it lists none.
+ */
+function paidOptions(pick: Chosen, step: ActionStep | undefined): Choice[] | null {
+  const byCost: Record<string, string[]> | undefined = pick.action.requirement?.targetObjectIdsByAdditionalCost;
+  if (!byCost || (step?.role !== "target" && step?.role !== "cost")) return null;
+  if (step.role === "cost") return step.choices.filter((c) => pick.sel.targets.every((id) => byCost[c.id]?.includes(id)));
+  const paid = [...pick.action.requiredCosts, ...pick.sel.optionalCosts].find((id) => byCost[id]);
+  return paid ? step.choices.filter((c) => byCost[paid].includes(c.id)) : step.choices;
+}
+
+/**
  * What a target step may take, from the server's list of every legal target combination (#734): the cards that
  * extend the targets chosen so far into one of them, and whether the chosen ones already form one, so the step
  * may stay empty. Targets go to the server as one ordered list, so the next one lands at `targets.length`
  * whatever earlier steps were left out. Null when the step is no plain target step or the server lists nothing:
  * an empty list means the targets constrain nothing between them (星落 may hit any unit twice); a play is
- * only offered when it has a legal target, so empty never means "none".
+ * only offered when it has a legal target, so empty never means "none". A target tied to the cost that pays for it,
+ * and that cost, go by the server's list of those pairs instead.
  */
 export function targetOptions(pick: Chosen, step: ActionStep | undefined): { choices: Choice[]; canSkip: boolean } | null {
+  const paid = paidOptions(pick, step);
+  if (paid) return { choices: paid, canSkip: !step?.required };
   const listed: string[][] | undefined = pick.action.requirement?.legalTargetSelections;
   if (step?.role !== "target" || step.mode || !Array.isArray(listed) || !listed.length) return null;
   const chosen = pick.sel.targets;
@@ -260,9 +293,14 @@ function sharedPlaces(perTarget: Record<string, Choice[]>, ids: string[]) {
 /**
  * A step's choices that go with the places of the targets chosen so far, where the server lists each target's
  * places: where moving targets can all go (#478), or the battlefield all targets must share (灼热焦土). A target
- * must still share a place with the earlier ones, and the place chosen must suit them all.
+ * must still share a place with the earlier ones, and the place chosen must suit them all. Targets that each go their
+ * own way (虚空来袭) share nothing: a move takes the places of the unit chosen right before it.
  */
 export function placeFiltered(pick: Chosen, step: ActionStep | undefined, choices: Choice[]): Choice[] {
+  if (step?.role === "move") {
+    const own: Choice[] | undefined = pick.action.requirement?.movementDestinationChoicesByTargetObjectId?.[pick.sel.targets.at(-1) ?? ""];
+    return own ? choices.filter((c) => own.some((d) => d.id === c.id)) : choices;
+  }
   const perTarget: Record<string, Choice[]> | null = pick.action.requirement?.destinationChoicesByTargetObjectId ?? null;
   if (!perTarget || (step?.role !== "target" && step?.role !== "destination")) return choices;
   const placed = pick.sel.targets.filter((id) => perTarget[id]);
@@ -271,6 +309,21 @@ export function placeFiltered(pick: Chosen, step: ActionStep | undefined, choice
     return shared ? choices.filter((c) => shared.has(c.id)) : choices;
   }
   return choices.filter((c) => !perTarget[c.id] || (sharedPlaces(perTarget, [...placed, c.id])?.size ?? 0) > 0);
+}
+
+/**
+ * What a card dropped on the table answers right away: the first step, or the one that may come before it. `ids` run
+ * from the top down, so of units lying over each other the uppermost that can be chosen is taken.
+ */
+export function droppedChoice(pick: Pick, ids: string[]): { step: ActionStep; choice: Choice } | undefined {
+  const open = [pick.action.steps[pick.step], aheadStep(pick)].flatMap((step) =>
+    step ? placeFiltered(pick, step, targetOptions(pick, step)?.choices ?? step.choices).map((choice) => ({ step, choice })) : [],
+  );
+  for (const id of ids) {
+    const hit = open.find(({ choice }) => choiceObjectIds(choice).includes(id));
+    if (hit) return hit;
+  }
+  return undefined;
 }
 
 /**
@@ -295,10 +348,13 @@ export function skipDeadTargets(pick: Pick): Pick {
 
 /**
  * The pick as it stood before step `k` was answered: that answer and every later one are taken back. The
- * selection is rebuilt from the start, so costs and quotes that depended on the old targets go too.
+ * selection is rebuilt from the start, so costs and quotes that depended on the old targets go too, and what was
+ * answered ahead of its turn waits for it again.
  */
 export function rewind(pick: Pick, k: number): Pick {
-  let p: Pick = { action: pick.action, sel: initialSelection(pick.action), step: 0, group: pick.group, trail: [] };
+  const { steps } = pick.action;
+  const action = { ...pick.action, steps: [...steps.slice(0, k), ...inTurn(steps.slice(k))] };
+  let p: Pick = { action, sel: initialSelection(action), step: 0, group: pick.group, trail: [] };
   for (const id of (pick.trail ?? []).slice(0, k)) p = typeof id === "string" ? applyChoice(p, p.action.steps[p.step], id) : skipped(p, id === false);
   return p;
 }
@@ -500,9 +556,9 @@ export function pickDetail(pick: Pick) {
  */
 export function carryPick(pick: Pick | null, actions: Map<string, ObjectAction[]>): Pick | null {
   if (!pick) return null;
-  const offer = ({ promptId: _p, ...a }: ObjectAction) => JSON.stringify(a);
+  const offer = ({ promptId: _p, ...a }: ObjectAction) => JSON.stringify({ ...a, steps: inTurn(a.steps) });
   const same = (actions.get(pick.action.sourceObjectId) ?? []).find((a) => a.key === pick.action.key && offer(a) === offer(pick.action));
-  return same ? { ...pick, action: same, quotedCosts: pick.powerNeed != null ? undefined : pick.quotedCosts } : null;
+  return same ? { ...pick, action: { ...same, steps: pick.action.steps }, quotedCosts: pick.powerNeed != null ? undefined : pick.quotedCosts } : null;
 }
 
 export function providedPower(pick: Pick, chosen: string[]) {

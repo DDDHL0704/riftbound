@@ -3,9 +3,11 @@ import { motion, useIsPresent } from "motion/react";
 import { choiceObjectIds, manaCostAt, type ActionStep, type ObjectAction } from "../../game/actions";
 import { cardInfo, cardName, paymentChoiceLabel } from "../../game/cards";
 import type { Choice, GameObject } from "../../game/types";
+import { client } from "../../net/client";
 import type { PointedLink } from "./hooks";
 import { Coach, useFirstTip } from "../Guide";
 import {
+  aheadStep,
   boonSteppers,
   chosenLegend,
   isReductionChoice,
@@ -57,8 +59,10 @@ function cardRefAttrs(id: string, objects: Record<string, GameObject>) {
   return o?.cardNo ? { "data-card-no": o.cardNo, "data-object-id": o.objectId } : {};
 }
 
+/** A choice by what it stands for: a card's name, or a base from the player's side (the server says "P1 的基地"). */
 function choiceName(id: string, label: string, objects: Record<string, GameObject>) {
-  if (id === "BASE" || id.startsWith("BASE:")) return id === "BASE" ? "基地" : label;
+  if (id === "BASE" || id === `BASE:${client.state.handle}`) return "基地";
+  if (id.startsWith("BASE:")) return "对方基地";
   const tail = id.split(":").pop() ?? id;
   const o = objects[id] ?? objects[tail];
   return o ? cardName(o.cardNo) : label;
@@ -162,18 +166,20 @@ function LegendPayment({
 
 /**
  * Every step of the action in a row: answered steps show their answer and take it back on click, the current one
- * says what to pick, later ones what is still to come. A later step that says the same as the one before it is
- * left out (阿尔法突袭's second and third enemy). A single-step action shows just its step.
+ * says what to pick, and so does one that may be answered first; later ones say what is still to come. A later step
+ * that says the same as the one before it is left out (阿尔法突袭's second and third enemy). A single-step action shows
+ * just its step.
  */
 function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, GameObject>; onBack: (k: number) => void }) {
   const steps = pick.action.steps;
   const trail = pick.trail ?? [];
+  const ahead = aheadStep(pick);
   return (
     <ol className="pickbar__trail">
       {steps.map((s, i) => {
         if (i > pick.step)
           return s.label === steps[i - 1].label ? null : (
-            <li key={s.key} className="pickbar__later">
+            <li key={s.key} className={s === ahead ? "pickbar__now" : "pickbar__later"}>
               {s.label}
             </li>
           );
@@ -188,10 +194,12 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
         if (id === false) return null;
         const c = id ? s.choices.find((x) => x.id === id) : undefined;
         const oid = c ? choiceObjectIds(c).find((x) => objects[x]) : undefined;
+        // What was paid says what happens to it (摧毁友方单位：X), so it does not read as one more target.
+        const name = s.role === "cost" ? paymentChoiceLabel : choiceName;
         return (
           <li key={s.key}>
             <button className="pickbar__done" onClick={() => onBack(i)} title="撤回这一步" data-back data-link-id={oid} {...(id ? cardRefAttrs(id, objects) : {})}>
-              {id ? choiceName(id, c?.label ?? id, objects) : s.skipLabel ?? "不选"}
+              {id ? name(id, c?.label ?? id, objects) : s.skipLabel ?? "不选"}
               <span aria-hidden>✕</span>
             </button>
           </li>

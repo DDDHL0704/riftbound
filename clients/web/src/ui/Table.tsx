@@ -54,11 +54,13 @@ import { duplicateBadges, useCardChoice } from "./table/cardChoice";
 import { MulliganPanel } from "./table/MulliganPanel";
 import { OpeningReveal, useOpening } from "./table/OpeningReveal";
 import {
+  aheadStep,
   applyChoice,
   boonSteppers,
   carryPick,
   chooseLegend,
   chosenLegend,
+  droppedChoice,
   GROUP,
   legendReady,
   legendRuneChoices,
@@ -352,10 +354,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // A target step offers only cards that keep the targets on the way to a legal combination (#734).
   const targets = pick ? targetOptions(pick, currentStep) : null;
   const skipAllowed = !targets || targets.canSkip;
+  // The unit to destroy lights up along with the choice of what it brings back, so either can come first (残酷复活).
+  const ahead = pick ? aheadStep(pick) : undefined;
   const stepChoices = useMemo(() => {
     let choices = targets?.choices ?? currentStep?.choices ?? [];
-    // Spells that move their targets to one chosen place list each target's legal destinations (#478).
-    if (pick?.action.requirement?.destinationChoicesByTargetObjectId) return placeFiltered(pick, currentStep, choices);
+    // Spells that move their targets to one chosen place, or each to its own, list each target's legal destinations (#478).
+    if (pick && (currentStep?.role === "move" || pick.action.requirement?.destinationChoicesByTargetObjectId)) return placeFiltered(pick, currentStep, choices);
     // Older prompts without per-target data: a target's own location is never a legal destination (CN 355.4).
     if (currentStep?.role === "destination" && pick?.action.requirement?.destinationLabel === "移动目的地" && pick.sel.targets.length) {
       const at = pick.sel.targets.map((id) => objects[id]?.location).filter(Boolean);
@@ -394,13 +398,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       for (const c of cardChoice.choices) if (objects[c.id]) map.set(c.id, c.id);
       return map;
     }
-    for (const choice of stepChoices) {
+    for (const choice of [...stepChoices, ...(ahead?.choices ?? [])]) {
       if (pick && (targetTaken(pick, choice.id) || pick.sel.optionalCosts.includes(choice.id))) continue;
       for (const id of choiceObjectIds(choice)) map.set(id, choice.id);
     }
     for (const id of peers) map.set(id, GROUP + id);
     return map;
-  }, [stepChoices, peers, pick, ruleChoice, costUnits, cardChoice, objects]);
+  }, [stepChoices, ahead, peers, pick, ruleChoice, costUnits, cardChoice, objects]);
   // A hand card the prompt offers nothing for says why it cannot be played: under its preview while hovered,
   // and in a toast when clicked. Not while an action or a choice is being made, which is what the player is doing.
   const playBlock = usePlayBlock(prompt, snapshot, meId);
@@ -432,6 +436,13 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const asked = pay?.metadata?.paymentWindow === "RULE_REPLACEMENT" ? pay.selectionSteps?.[0]?.choices : undefined;
     return duplicateBadges(asked ? namedCards(asked, objects) : [...legal.keys()], objects);
   }, [prompt, legal, objects]);
+
+  // With two steps open at once each numbers its own cards: a unit that is alone of its kind on the table is not a
+  // second one because the list of what it can bring back shows another.
+  const pickBadges = useMemo(
+    () => (ahead ? new Map([stepChoices, ahead.choices].flatMap((choices) => [...duplicateBadges(choices.flatMap(choiceObjectIds), objects)])) : badges),
+    [ahead, stepChoices, badges, objects],
+  );
 
   const submitPick = (picked: Pick) => {
     setPick(null);
@@ -526,7 +537,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       setPick({ ...pick, group: pick.group.includes(id) ? pick.group.filter((x) => x !== id) : [...pick.group, id] });
       return;
     }
-    advance(applyChoice(pick, currentStep, choiceId));
+    advance(applyChoice(pick, ahead?.choices.some((c) => c.id === choiceId) ? ahead : currentStep, choiceId));
   };
 
   const skipStep = () => {
@@ -534,17 +545,14 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     advance(skipped(pick));
   };
 
-  /** Starts an action; a drop location that answers the first step is applied right away. */
+  /** Starts an action; a drop location that answers the first step, or one that may come first, is applied right away. */
   const start = (action: ObjectAction, dropIds: string[] = []) => {
     starts.current++;
     setMenuFor(null);
     setRuneSel([]);
     let p: Pick = { action, sel: initialSelection(action), step: 0, group: [] };
-    const first = action.steps[0];
-    if (first && dropIds.length) {
-      const hit = first.choices.find((c) => choiceObjectIds(c).some((id) => dropIds.includes(id)));
-      if (hit) p = applyChoice(p, first, hit.id);
-    }
+    const dropped = droppedChoice(p, dropIds);
+    if (dropped) p = applyChoice(p, dropped.step, dropped.choice.id);
     advance(p);
   };
 
@@ -737,7 +745,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           peek={opts?.peek}
           animate={!opts?.still}
           marks={marksFor(id)}
-          badge={badges.get(id)}
+          badge={pickBadges.get(id)}
           onClick={clickable ? onObject(id) : undefined}
           onPointerDown={draggable ? beginDrag(id, inHand ? "hand" : "unit") : undefined}
           onHover={hoverCard}
@@ -750,7 +758,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 <GearTag
                   object={a}
                   marks={marksFor(a.objectId)}
-                  badge={badges.get(a.objectId)}
+                  badge={pickBadges.get(a.objectId)}
                   onClick={isClickable(a.objectId) ? onObject(a.objectId) : undefined}
                   onHover={hoverCard}
                 />
@@ -1043,7 +1051,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                 onOtherAction={(a) => start(a)}
                 extraPower={(dest) => Number(pick.action.candidate.metadata?.powerPerExtraUnitByDestination?.[dest] ?? 0) * pick.group.length}
                 objects={objects}
-                badges={badges}
+                badges={pickBadges}
                 link={link}
                 onChoose={choose}
                 onSkip={skipAllowed ? skipStep : undefined}
