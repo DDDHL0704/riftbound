@@ -519,11 +519,11 @@ export class GameClient {
   }
 
   /**
-   * What came back for a command sent from `roomId`, said only while the page is still there: a room that is gone has
-   * just given its reason (ROOM_LOST), and the receipt that follows would cover it.
+   * What came back for something sent from `roomId`, said only while the page is still there: a room that is gone has
+   * just given its reason (ROOM_LOST), and the answer that follows would cover it.
    */
-  private toastIn(roomId: string, text: string) {
-    if (this.state.roomId === roomId) this.toast(text);
+  private toastIn(roomId: string, text: string, tone?: "error" | "info") {
+    if (this.state.roomId === roomId) this.toast(text, tone);
   }
 
   dismissToast() {
@@ -678,6 +678,7 @@ export class GameClient {
       const text = readableError(m.payload?.code, m.payload?.message);
       this.pushLog([{ tick: m.serverTick, kind: code, text, tone: "error" }]);
       const inRoom = this.state.phase === "room";
+      this.refused = m.roomId;
       // The lobby has no log to read, so a refused room request has to say so here. One still on its way from the room
       // just left would only cover the reason for leaving it.
       if (!inRoom && !(m.roomId && sameRoom(m.roomId, this.left))) this.toast(text);
@@ -907,15 +908,21 @@ export class GameClient {
   /** The room last left. What is still refused about it is kept quiet until the player asks for it by its number again. */
   private left = "";
 
+  /** The room the last refusal was about. */
+  private refused = "";
+
   /**
-   * Takes the seat a search has found; either way that search is over. When it fails the server still holds the seat and
-   * sends the pairing again at the next sign-in: a dropped connection makes one by itself, otherwise the player has to.
+   * Takes the seat a search has found; either way that search is over. While the match is on and this seat has not been
+   * taken yet, the server sends the pairing again at the next sign-in: a dropped connection makes one by itself,
+   * otherwise the player has to. When the server has said why there is no seat, that stays on screen instead.
    */
   private async joinMatched(roomId: string) {
+    this.refused = "";
     await this.joinRoom(roomId).catch(() => null);
     if (this.state.phase === "room") return;
     if (this.state.phase === "matchmaking") this.set({ phase: "lobby", queue: null, queued: false });
-    if (this.connection?.state === signalR.HubConnectionState.Connected) this.toast("已经配到对手，但没能进去。请刷新页面重试。");
+    if (sameRoom(roomId, this.refused) || this.connection?.state !== signalR.HubConnectionState.Connected) return;
+    this.toast("已经配到对手，但没能进去。请刷新页面重试。");
   }
 
   /**
@@ -1791,13 +1798,14 @@ export class GameClient {
    * The server refuses empty or over-long lines and more than a few in quick succession, with a reason to show.
    */
   async sendChat(text: string): Promise<boolean> {
-    if (!this.connection || !this.state.roomId) return false;
+    const { roomId } = this.state;
+    if (!this.connection || !roomId) return false;
     try {
-      const receipt = await this.connection.invoke<ChatReceipt>("SendChat", this.state.roomId, this.state.handle, `chat-${Date.now().toString(36)}-${++seq}`, text);
-      if (!receipt.accepted) this.toast(receipt.errorMessage || "消息没有发出去");
+      const receipt = await this.connection.invoke<ChatReceipt>("SendChat", roomId, this.state.handle, `chat-${Date.now().toString(36)}-${++seq}`, text);
+      if (!receipt.accepted) this.toastIn(roomId, receipt.errorMessage || "消息没有发出去");
       return receipt.accepted;
     } catch (error) {
-      this.toast(error instanceof Error ? error.message : "消息没有发出去");
+      this.toastIn(roomId, error instanceof Error ? error.message : "消息没有发出去");
       return false;
     }
   }
@@ -1807,12 +1815,13 @@ export class GameClient {
    * opponent's. A refusal (too many in a row, a target that is not public) is only a quiet note.
    */
   async sendPing(targetId: string) {
-    if (!this.connection || !this.state.roomId) return;
+    const { roomId } = this.state;
+    if (!this.connection || !roomId) return;
     try {
-      const receipt = await this.connection.invoke<PingReceipt>("SendPing", this.state.roomId, this.state.handle, `ping-${Date.now().toString(36)}-${++seq}`, targetId);
-      if (!receipt.accepted) this.toast(receipt.errorMessage || "没有标记成功", "info");
+      const receipt = await this.connection.invoke<PingReceipt>("SendPing", roomId, this.state.handle, `ping-${Date.now().toString(36)}-${++seq}`, targetId);
+      if (!receipt.accepted) this.toastIn(roomId, receipt.errorMessage || "没有标记成功", "info");
     } catch {
-      this.toast("没有标记成功", "info");
+      this.toastIn(roomId, "没有标记成功", "info");
     }
   }
 
