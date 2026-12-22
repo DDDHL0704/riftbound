@@ -277,7 +277,7 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
         CloseResolvedBattle(zones, cards, state.ObjectLocations, continuation.BattlefieldId, continuation.AttackerObjectIds,
-            continuation.DefenderObjectIds, events, forceClosureEvent: true);
+            continuation.DefenderObjectIds, events, forceClosureEvent: true, participants: continuation.PublicObjectBindings);
         var resultKind = continuation.WinnerPlayerId is null ? "NO_RESULT" : "CLOSED";
         var resultReason = BattleResultReason(continuation);
         var history = new BattleResolutionState(

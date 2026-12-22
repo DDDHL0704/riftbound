@@ -92,6 +92,29 @@ public sealed class LanternDragonActivatedAbilityTests
         await game.Replay();
     }
 
+    // Official FAQ: a unit that cannot be moved cannot satisfy the instruction.
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task OnlyAUnitThatCanBeMovedSatisfiesTheInstruction(bool another)
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "UNIT", CardNo, "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "GEAR", "VEN·073", "P2", "BASE");
+        if (another) state = RadGearTestPosition.Put(state, "FREE", "OGN·219/298", "P2", "BASE");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["GEAR"] = state.CardObjects["GEAR"] with { AttachedToObjectId = "ENEMY" } } };
+        var game = new Driver(CoreRuleEngine.RecomputeRuleDerivedKeywords(state));
+        await game.Act("P1", new ActivateAbilityCommand("UNIT", AbilityId, ["P2"])); await ResolveToChoice(game);
+        if (another)
+        {
+            var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+            Assert.Equal(new[] { "MOVE:FREE" }, request.Options.Select(option => option.Id));
+            await game.Act("P2", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["MOVE:FREE"]));
+            Assert.Equal("BF", game.State.ObjectLocations["FREE"].BattlefieldObjectId);
+        }
+        else Assert.Contains(game.Events(), item => item.Event.Kind == "ABILITY_NO_EFFECT");
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Equal("BASE", game.State.ObjectLocations["ENEMY"].Zone); await game.Replay();
+    }
+
     [Fact]
     public async Task NonOpponentTargetIsRejectedWithoutExhaustingTheSource()
     {

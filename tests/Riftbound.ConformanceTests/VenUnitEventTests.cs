@@ -131,6 +131,24 @@ public sealed class VenUnitEventTests
         await game.Replay();
     }
 
+    // CN 468.1.a.2, 468.7.b: the cleanup sends a surviving attacker home before its battle ends.
+    [Theory]
+    [InlineData("VEN·024")] [InlineData("VEN·028")]
+    public async Task AnAttackerSentHomeByTheCleanupStillEarnsItsBattleEndAbility(string no)
+    {
+        var state = BattlePosition(no, true);
+        var game = new Driver(state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["ENEMY"] = state.CardObjects["ENEMY"] with { Power = 10 } } });
+        await Fight(game);
+        for (var i = 0; i < 20 && (game.State.BattleState.IsActive || game.State.PendingBattleResult is not null); i++)
+            await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        Assert.Contains("UNIT", game.State.PlayerZones["P1"].Base);
+        Assert.Equal("BATTLE_END", Assert.Single(game.State.StackItems).UnitEvent!.Timing); await game.Top();
+        if (no == "VEN·024") Assert.Contains("P1-DRAW-1", game.State.PlayerZones["P1"].Hand);
+        else Assert.Equal(4, Might(game.State));
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData("VEN·024")] [InlineData("VEN·028")]
     public async Task AUnitThatDiesBeforeBattleEndsDoesNotEarnItsBattleEndAbility(string no)

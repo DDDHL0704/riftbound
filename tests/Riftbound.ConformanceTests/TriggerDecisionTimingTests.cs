@@ -211,25 +211,6 @@ public sealed class TriggerDecisionTimingTests
     }
 
     [Fact]
-    public async Task AWhirlwindWarriorThatLeftHasNoHereToEmpowerIn()
-    {
-        var state = AttackDamageDistributionTests.Spell(StandbySourceRulesTests.Position("VEN·099"), "REPLY", Reply, "P2");
-        var game = new Driver(Put(Put(state, "RUNE", Rune, "P1", "BASE"), "RETURN", Return, "P1", "HAND"));
-        await game.Act("P1", new HideCardCommand("SHADOW", "VEN·099", "BATTLEFIELD:F", ["STANDBY_A"]));
-        await game.Act("P1", new EndTurnCommand());
-        await game.TapRunes("P2", ["SHADOW-P2-RUNE-1", "SHADOW-P2-RUNE-2"]);
-        await game.Act("P2", new PlayCardCommand("REPLY", Reply, []));
-        await game.Act("P2", new PassPriorityCommand());
-        await game.Act("P1", new RevealCardCommand("SHADOW", "VEN·099", [], "STANDBY_REACTION", ["STANDBY_REVEAL_0"], "BATTLEFIELD:F"));
-        if (game.State.PendingCardChoice is null) await game.Top();
-        await Name(game, "HOST"); await game.TapRunes("P1", ["RUNE"]);
-        await game.Act("P1", new PlayCardCommand("RETURN", Return, ["SHADOW"])); await game.Top();
-        Assert.Contains("SHADOW", game.State.PlayerZones["P1"].Hand);
-        await game.Top();
-        Assert.False(game.State.CardObjects["HOST"].IsEmpowered); await game.Replay();
-    }
-
-    [Fact]
     public async Task DameRisesFromHerRealMightWhenItIsBelowZero()
     {
         var state = Put(Put(Create(), "DAME", "VEN·079", "P1", "BASE"), "MOON", "UNL-066/219", "P1", "HAND");

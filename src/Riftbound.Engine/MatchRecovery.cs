@@ -4655,10 +4655,12 @@ public static partial class MatchRecoveryValidator
             || state.FaceDownLookPermissions.Distinct().Count() != state.FaceDownLookPermissions.Count)
             errors.Add("invalid face-down look permission");
         foreach (var trigger in state.TriggerQueue)
-            if (trigger.DeathRevealContext is not null ? !CoreRuleEngine.ValidDeathReveal(trigger.DeathRevealContext, trigger.EffectKind, trigger.ControllerId)
+            if (trigger.DeathRevealContext is { } reveal ? !CoreRuleEngine.ValidDeathReveal(reveal, trigger.EffectKind, trigger.ControllerId)
+                    || !CoreRuleEngine.ValidDeathRevealOccurrence(state, reveal, trigger.SourceObjectId, trigger.TriggerId)
                 : trigger.EffectKind == CoreRuleEngine.DeathRevealEffect) errors.Add("invalid death reveal trigger context");
         foreach (var item in state.StackItems)
-            if (item.DeathRevealContext is not null ? !CoreRuleEngine.ValidDeathReveal(item.DeathRevealContext, item.EffectKind, item.ControllerId, item.CardNo)
+            if (item.DeathRevealContext is { } reveal ? !CoreRuleEngine.ValidDeathReveal(reveal, item.EffectKind, item.ControllerId, item.CardNo)
+                    || !CoreRuleEngine.ValidDeathRevealOccurrence(state, reveal, item.SourceObjectId, item.StackItemId)
                 : item.EffectKind == CoreRuleEngine.DeathRevealEffect) errors.Add("invalid death reveal stack context");
         if (state.PendingCardChoice is { } handChoice && (handChoice.HandContext is not null || handChoice.ChoiceWindow == "REVEALED_HAND_EFFECT")
             && !CoreRuleEngine.ValidRevealedHandChoice(state, handChoice))

@@ -45,7 +45,19 @@ public sealed class VenMovementUnitTests
         await game.Act("P1", new PlayCardCommand("MOVE", "SFD·043/221", ["UNIT"])); await game.Top();
         Assert.Empty(game.State.StackItems); Assert.Null(game.State.PendingRuleChoice);
         Assert.Equal(2, game.State.CardObjects["UNIT"].MovementCountThisTurn);
-        Assert.Single(game.Events(), e => e.Event.Kind == "CARDS_MILLED"); await game.Replay();
+        Assert.Single(game.Events(), e => e.Event.Kind == "CARDS_BURNED"); await game.Replay();
+    }
+
+    // CN 441.4: burning from an empty deck burns out first.
+    [Fact]
+    public async Task SwiftbladeBurnsOutAPlayerWithoutADeck()
+    {
+        var state = Position("VEN·002");
+        foreach (var id in state.PlayerZones["P2"].MainDeck) state = RadUnitEffectTestFixture.Place(state, id, "P2", "GRAVEYARD");
+        var game = new Driver(state); await Move(game); await Choose(game, "P2"); await game.Top();
+        Assert.Equal(1, game.State.PlayerScores.GetValueOrDefault("P1"));
+        Assert.Single(game.State.PlayerZones["P2"].Graveyard); Assert.Equal(2, game.State.PlayerZones["P2"].MainDeck.Count);
+        await game.Replay();
     }
 
     [Fact]
@@ -57,7 +69,7 @@ public sealed class VenMovementUnitTests
         await Move(game); Assert.Empty(game.State.StackItems);
         await game.Act("P1", new EndTurnCommand()); await game.Act("P2", new EndTurnCommand());
         await game.Act("P1", new MoveUnitCommand("UNIT", "BATTLEFIELD", "BASE"));
-        await Choose(game, "P2"); await game.Top(); Assert.Single(game.Events(), e => e.Event.Kind == "CARDS_MILLED"); await game.Replay();
+        await Choose(game, "P2"); await game.Top(); Assert.Single(game.Events(), e => e.Event.Kind == "CARDS_BURNED"); await game.Replay();
     }
 
     [Theory]
