@@ -198,14 +198,16 @@ internal static class OptionalAdditionalCostReductionSqlAcceptance
             var goalTick = fixture.GetProperty("beforeTick").GetInt64() + 1;
             var goalEvents = frame.Events.Where(item => item.Tick == goalTick).Select(item => item.Event).ToArray();
             var paid = JsonSerializer.SerializeToElement(goalEvents.Single(item => item.Kind == "COST_PAID").Payload, Json);
+            // The unit has entered; its skill waits for both players (CN 359.2), so nothing is drawn yet.
+            var skill = current.StackItems.Single();
             Check(current.PlayerZones[actor].Base.Contains(playedSource)
                 && paid.GetProperty("sourceObjectId").GetString() == playedSource
                 && paid.GetProperty("optionalCosts").EnumerateArray().Select(item => item.GetString()!).SequenceEqual(new[] { "SPEND_POWER:green:1" })
                 && paid.GetProperty("optionalAdditionalPowerReduction").GetInt32() == 1
-                && goalEvents.Where(item => item.Kind == "CARD_DRAWN").Any(item => {
-                    var draw = JsonSerializer.SerializeToElement(item.Payload, Json);
-                    return draw.GetProperty("playerId").GetString() == actor && draw.GetProperty("count").GetInt32() == 1; }),
-                "The copied source must retain the declared zero-power fee and produce the actual entered unit's draw effect.");
+                && skill.SourceObjectId == playedSource && skill.EffectKind == "TINY_GUARDIAN_PLAY_UNIT_OPTIONAL_DRAW"
+                && skill.OptionalCosts.SequenceEqual(new[] { "SPEND_POWER:green:1" })
+                && goalEvents.All(item => item.Kind != "CARD_DRAWN"),
+                "The copied source must retain the declared zero-power fee and leave the actual entered unit's draw skill waiting.");
         }
         else Check(current.StackItems.Single().EffectRepeatCount == 2, "The mana reduction must retain the declared Echo repeat.");
         var opening = fixture.GetProperty("openingCommands").GetInt32();
