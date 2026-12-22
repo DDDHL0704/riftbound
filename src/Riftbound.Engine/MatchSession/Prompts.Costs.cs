@@ -27,6 +27,7 @@ internal static partial class ActionPromptBuilder
         internal readonly Dictionary<string, IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice>> LegendPayments = new(StringComparer.Ordinal);
         internal readonly Dictionary<PromptPlayCostKey, IReadOnlyList<CoreRuleEngine.RenektonPaymentChoice>> PlayLegendPayments = [];
         internal readonly Dictionary<PromptPlayCostKey, bool> PlayCosts = [];
+        internal readonly Dictionary<string, bool> SpellPowerIncreased = new(StringComparer.Ordinal);
         internal readonly Dictionary<PromptPlayCostKey, PlayTargetOptions> PlayTargets = [];
         internal readonly Dictionary<PromptSourceKey, IReadOnlyList<CardBehaviorDefinition>> PlayBehaviors = [];
         internal readonly Dictionary<string, IReadOnlyList<ActivateAbilityPromptRequirement>> ActivateAbilitySources = new(StringComparer.Ordinal);
@@ -89,7 +90,7 @@ internal static partial class ActionPromptBuilder
         if (checkPayment && !CoreRuleEngine.HasMandatoryPlayAdditionalCostChoices(state, playerId, behavior))
             return false;
         var condition = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        if (PromptMinTargetCount(state, playerId, behavior, condition, sourceObjectId) == 0
+        if (PromptMinTargetCount(state, playerId, behavior, condition) == 0
             && (!checkPayment || behavior.AnyNumberOfTargets || behavior.RequiredTargetCount < 3))
             return true;
 
@@ -112,9 +113,9 @@ internal static partial class ActionPromptBuilder
     }
 
     private static int PromptMinTargetCount(MatchState state, string playerId, CardBehaviorDefinition behavior,
-        bool targetCountConditionApplies, string? sourceObjectId)
+        bool targetCountConditionApplies)
         => CoreRuleEngine.HasIndependentPermanentTargets(behavior) ? 0
-            : CoreRuleEngine.MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies, sourceObjectId);
+            : CoreRuleEngine.MinPlayTargetCount(state, playerId, behavior, targetCountConditionApplies);
 
     private static int PromptMaxTargetCount(
         MatchState state,
@@ -270,7 +271,7 @@ internal static partial class ActionPromptBuilder
         Func<IReadOnlyList<string>, int, bool>? quote, bool firstOnly)
     {
         var condition = PromptTargetCountConditionApplies(state, playerId, behavior, sourceObjectId);
-        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, condition, sourceObjectId);
+        var minTargetCount = PromptMinTargetCount(state, playerId, behavior, condition);
         var maxTargetCount = PromptMaxTargetCount(state, playerId, behavior, condition, checkPayment: quote is not null);
         var count = firstOnly && behavior.AnyNumberOfTargets ? minTargetCount : maxTargetCount;
         var choices = PromptTargetChoicesByIndex(state, playerId, behavior, count, sourceObjectId);
@@ -430,11 +431,6 @@ internal static partial class ActionPromptBuilder
                 && targetIndex > 0))
         {
             return state.StackItems.Select(item => item.StackItemId);
-        }
-
-        if (string.Equals(targetScope, CardTargetScopes.FriendlyHandCard, StringComparison.Ordinal))
-        {
-            return state.PlayerZones.TryGetValue(playerId, out var zones) ? zones.Hand : [];
         }
 
         if (string.Equals(targetScope, CardTargetScopes.FriendlyGraveyardCard, StringComparison.Ordinal))
@@ -654,13 +650,6 @@ internal static partial class ActionPromptBuilder
             && !string.Equals(location.PlayerId, playerId, StringComparison.Ordinal)
             && state.CardObjects.TryGetValue(objectId, out var cardObject)
             && SourceObjectControlledByPlayerOrLegacyOwned(cardObject, location.PlayerId);
-    }
-
-    private static bool IsPromptFriendlyHandCard(MatchState state, string playerId, string objectId)
-    {
-        return state.PlayerZones.TryGetValue(playerId, out var zones)
-            && zones.Hand.Contains(objectId, StringComparer.Ordinal)
-            && IsPromptKnownCardObjectControlledByPlayerOrLegacyOwned(state, playerId, objectId);
     }
 
     private static bool IsPromptHandCardControlledByPlayerOrLegacyOwned(
@@ -1567,7 +1556,7 @@ internal static partial class ActionPromptBuilder
         // A validated legend route may have made room for another recycle.
         if (PlayLegendPayments(state, playerId, behavior, sourceObjectId).Count > 0) return true;
         var cost = PrintedPowerCostRules.ForPlay(behavior);
-        if (cost.Amount == 0 || cost.Traits.Count == 0)
+        if ((cost.Amount == 0 || cost.Traits.Count == 0) && !PromptPlayPowerIncreased(state, playerId, behavior))
             return true;
 
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
@@ -1575,6 +1564,18 @@ internal static partial class ActionPromptBuilder
         // The source prompt precedes target selection. Keep plays whose legal targets can reduce the cost.
         return CanPayPlayPowerCosts(state, playerId, pool, resources, behavior, 0, "", targets: [])
             || CanPayPlayPowerCosts(state, playerId, pool, resources, behavior, 0, "");
+    }
+
+    private static bool PromptPlayPowerIncreased(MatchState state, string playerId, CardBehaviorDefinition behavior)
+    {
+        if (CoreRuleEngine.BattlefieldReactionPowerIncrease(state, playerId, behavior) > 0) return true;
+        if (!CoreRuleEngine.IsSpellPlayBehavior(behavior)) return false;
+        // 对手加在法术上的符能对每张法术都一样，一次提示只数一遍场上的来源。
+        var cache = BuildCacheFor(state)?.SpellPowerIncreased;
+        if (cache is not null && cache.TryGetValue(playerId, out var cached)) return cached;
+        var increased = CoreRuleEngine.OpponentSpellCostIncreases(state, playerId, behavior).Power > 0;
+        cache?.Add(playerId, increased);
+        return increased;
     }
 
     private static bool CanPayPlayPowerCosts(MatchState state, string playerId, RunePool pool, IReadOnlyDictionary<string, int> resources,
@@ -1767,6 +1768,8 @@ internal static partial class ActionPromptBuilder
         string? sourceObjectId = null)
     {
         return CoreRuleEngine.SourceReplayPowerCost(state, playerId) > 0
+            // 从背面打出时牌面费用已经免掉，也可能只剩战场或对手加的符能要付。
+            || PromptPlayPowerIncreased(state, playerId, behavior)
             || PromptManaWithoutOptionalUnitPayment(state, playerId, behavior, sourceObjectId) > 0
             || PromptMaximumWardPower(state, playerId, behavior) > 0
             || PrintedPowerCostRules.ForPlay(behavior).Amount > 0
@@ -1863,7 +1866,9 @@ internal static partial class ActionPromptBuilder
         };
     }
 
-    private static string PlayCardModeLabel(string mode)
+    // What the player reads where a card offers a choice of effects. Effects of one card stand side by side, so they
+    // are worded alike.
+    internal static string PlayCardModeLabel(string mode)
     {
         return mode switch
         {
@@ -1878,6 +1883,25 @@ internal static partial class ActionPromptBuilder
             "BASE_UNIT_DAMAGE_4" => "对基地单位造成 4 点伤害",
             "BATTLEFIELD_UNIT_DAMAGE_4" => "对战场单位造成 4 点伤害",
             "DESTROY_EQUIPMENT" => "摧毁一件装备",
+            "BATTLEFIELD_UNIT_DAMAGE_2" => "战场单位 2 点伤害",
+            "BASE_UNIT_DAMAGE_3" => "基地单位 3 点伤害",
+            "RETURN_FRIENDLY" => "友方单位返回手牌",
+            "REDUCE_ENEMY" => "敌方单位战力 -2",
+            "EMPOWER_THEN_REMOVE" => "强化一名单位，回合结束时解除",
+            "REMOVE_THEN_EMPOWER" => "解除一名单位的强化，回合结束时再强化",
+            "RECYCLE_OPPONENT_GRAVEYARD_UP_TO_3" => "回收对手废牌堆最多 3 张",
+            "COUNTER_SPELL" => "无效化一个法术",
+            "CREATE_WARHAWKS" => "打出四名战鹰",
+            "MOVE_DEPLOYED_EQUIPMENT" => "移动一件拥有部署的装备",
+            "LOOK_EQUIPMENT" => "看牌堆顶五张，可抽其中一件装备",
+            "MOVE_TO_OPEN_BATTLEFIELD" => "移动到一处开放战场",
+            "GRANT_ROAM" => "本回合获得游走",
+            "CHOOSE_BIRD" => "鸟类",
+            "CHOOSE_CAT" => "猫科",
+            "CHOOSE_DOG" => "犬形",
+            "CHOOSE_PORO" => "魄罗",
+            // The only effect of its card: there is nothing to tell apart.
+            "BASE" => "默认",
             _ => string.IsNullOrWhiteSpace(mode) ? "默认" : mode
         };
     }

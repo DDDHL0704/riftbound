@@ -11,17 +11,15 @@ public sealed class AttackDeckPlayTests
     [Theory]
     [InlineData(Queen)]
     [InlineData("SFD·170a/221")]
-    public async Task ActualAttackCapturesTheAbilityAndWaitsUntilResolutionBeforeTheOptionalReveal(string card)
+    public async Task ActualAttackDecidesTheOptionalRevealAtConfirmationAndRevealsOnlyAtResolution(string card)
     {
         var initial=Position(card);var driver=Driver(initial,"attack-"+card.Replace('·','-').Replace('/','-'));
         await Attack(driver);
         Assert.True(driver.State.CardObjects["HOST"].IsAttacking);
         Assert.Single(driver.State.StackItems);
         Assert.DoesNotContain(driver.Events(),e=>e.Event.Kind=="CARDS_REVEALED");
+        Assert.NotNull(driver.State.StackItems.Single().TriggerCost);Assert.NotNull(driver.State.PriorityPlayerId);
         await driver.Top();
-        var choice=Assert.IsType<RuleChoiceContinuation>(driver.State.PendingRuleChoice);
-        Assert.Equal("P1",choice.Request.PlayerId);Assert.Equal("DECK_REVEAL",choice.Request.Kind);
-        await driver.Act("P1",new PayCostCommand(choice.Request.Id,"RULE_REPLACEMENT",["REVEAL"]));
         Assert.Equal(["ATK_TOP","ATK_OTHER"],driver.State.PendingCardChoice!.ContextObjectIds);
         await DeckPlaySequenceTests.Select(driver,"ATK_TOP");
         Assert.Equal("STACK",driver.State.ObjectLocations["ATK_TOP"].Zone);
@@ -37,9 +35,14 @@ public sealed class AttackDeckPlayTests
     [InlineData(true)]
     public async Task TheControllerMaySkipRevealOrDeclineBanishmentWithoutInventingAPlay(bool reveal)
     {
-        var initial=Position();var driver=Driver(initial,reveal?"reveal-decline-banish":"skip-reveal");await Attack(driver);await driver.Top();
-        var choice=driver.State.PendingRuleChoice!;await driver.Act("P1",new PayCostCommand(choice.Request.Id,"RULE_REPLACEMENT",[reveal?"REVEAL":"SKIP"]));
-        if(reveal){var cardChoice=driver.State.PendingCardChoice!;await driver.Act("P1",new ChooseCardsCommand(cardChoice.ChoiceId,cardChoice.ChoiceWindow,[]));}
+        var initial=Position();var driver=Driver(initial,reveal?"reveal-decline-banish":"skip-reveal");await Attack(driver,reveal:reveal);
+        if(!reveal)
+        {
+            // Declining leaves no skill for the opponent to respond to; the same spell duel continues.
+            Assert.Empty(driver.State.StackItems);Assert.Null(driver.State.PriorityPlayerId);
+            Assert.True(driver.State.BattleState.IsActive);Assert.Equal("P1",driver.State.FocusPlayerId);
+        }
+        else{await driver.Top();var cardChoice=driver.State.PendingCardChoice!;await driver.Act("P1",new ChooseCardsCommand(cardChoice.ChoiceId,cardChoice.ChoiceWindow,[]));}
         Assert.Empty(driver.State.PlayerZones["P1"].Banished);Assert.Null(driver.State.PendingEffectPlay);
         Assert.Equal(reveal,driver.Events().Any(e=>e.Event.Kind=="CARDS_REVEALED"));
         Assert.DoesNotContain(driver.Events(),e=>e.Event.Kind is "CARD_BANISHED" or "UNIT_PLAYED_TO_BASE");
@@ -53,7 +56,7 @@ public sealed class AttackDeckPlayTests
     public async Task AttackCanChooseEquipmentOrANormalSpellAndStillPaysTheirPrintedCosts(string card,bool spell)
     {
         var initial=DeckPlaySequenceTests.TopCard(Position(),"ATK_TOP",card);var driver=Driver(initial,"attack-"+card.Replace('·','-').Replace('/','-'));
-        await Attack(driver);await driver.Top();await Reveal(driver);await DeckPlaySequenceTests.Select(driver,"ATK_TOP");
+        await Attack(driver);await driver.Top();await DeckPlaySequenceTests.Select(driver,"ATK_TOP");
         var mana=driver.State.RunePools["P1"].Mana;
         var forbidden=await new CoreRuleEngine().ResolveAsync(driver.State,new("no-gear-here","P1",CommandTypes.PlayCard),
             new PlayCardCommand("ATK_TOP",card,[],Destination:"BATTLEFIELD:F"),default);
@@ -70,7 +73,7 @@ public sealed class AttackDeckPlayTests
         var initial=AttackDamageDistributionTests.Spell(Position(),"RETURN","UNL-128/219","P2");var driver=Driver(initial,"source-returned");
         await Attack(driver);await driver.Act("P1",new PassPriorityCommand());await driver.Act("P2",new PlayCardCommand("RETURN","UNL-128/219",["ENEMY1","HOST"]));await driver.Top();
         Assert.Contains("HOST",driver.State.PlayerZones["P1"].Hand);Assert.Single(driver.State.StackItems);
-        await driver.Top();await Reveal(driver);AssertPrivateDepartedSource(driver.State);await DeckPlaySequenceTests.Select(driver,"ATK_TOP");AssertPrivateDepartedSource(driver.State);
+        await driver.Top();AssertPrivateDepartedSource(driver.State);await DeckPlaySequenceTests.Select(driver,"ATK_TOP");AssertPrivateDepartedSource(driver.State);
         var bad=await new CoreRuleEngine().ResolveAsync(driver.State,new("lost-here","P1",CommandTypes.PlayCard),
             new PlayCardCommand("ATK_TOP","OGN·096/298",[],Destination:"BATTLEFIELD:F"),default);
         Assert.False(bad.Accepted);Assert.Equal(MatchStateHasher.Hash(driver.State),MatchStateHasher.Hash(bad.State));
@@ -96,7 +99,7 @@ public sealed class AttackDeckPlayTests
         await driver.Act("P1",new PlayCardCommand("DETACH","SFD·011/221",["HOST","GEAR"]));await driver.Top();
         Assert.Equal("OGN·096/298",driver.State.CardObjects["HOST"].CardNo);
         Assert.Contains("ATK_TOP",driver.State.PlayerZones["P1"].Hand);
-        await driver.Top();await Reveal(driver);await DeckPlaySequenceTests.Select(driver,"ATK_OTHER");
+        await driver.Top();await DeckPlaySequenceTests.Select(driver,"ATK_OTHER");
         await driver.Act("P1",new PlayCardCommand("ATK_OTHER","OGN·096/298",[],Destination:"BATTLEFIELD:F"));
         Assert.Equal("F",driver.State.ObjectLocations["ATK_OTHER"].BattlefieldObjectId);
         await RideTheWindCurrentMovementTests.Replay(initial,driver);
@@ -109,7 +112,7 @@ public sealed class AttackDeckPlayTests
         initial=initial with { CardObjects=initial.CardObjects.Where(p=>!deck.Contains(p.Key)).ToDictionary(),
             ObjectLocations=initial.ObjectLocations.Where(p=>!deck.Contains(p.Key)).ToDictionary(),
             PlayerZones=new Dictionary<string,PlayerZones>(initial.PlayerZones) { ["P1"]=initial.PlayerZones["P1"] with {MainDeck=[]} } };
-        var driver=Driver(initial,"empty-deck");await Attack(driver);await driver.Top();await Reveal(driver);
+        var driver=Driver(initial,"empty-deck");await Attack(driver);await driver.Top();
         Assert.Null(driver.State.PendingCardChoice);Assert.Null(driver.State.PendingEffectPlay);
         Assert.DoesNotContain(driver.Events(),e=>e.Event.Kind.Contains("BURNOUT")||e.Event.Kind=="CARD_DRAWN");
         await RideTheWindCurrentMovementTests.Replay(initial,driver);
@@ -120,7 +123,7 @@ public sealed class AttackDeckPlayTests
     {
         var initial=DeckPlaySequenceTests.TopCard(Position(),"ATK_TOP","UNL-137/219");
         initial=initial with {RunePools=new Dictionary<string,RunePool>(initial.RunePools){["P1"]=new(20,0)}};
-        var driver=Driver(initial,"unpayable-power");await Attack(driver);await driver.Top();await Reveal(driver);await DeckPlaySequenceTests.Select(driver,"ATK_TOP");
+        var driver=Driver(initial,"unpayable-power");await Attack(driver);await driver.Top();await DeckPlaySequenceTests.Select(driver,"ATK_TOP");
         var before=MatchStateHasher.Hash(driver.State);
         var bad=await new CoreRuleEngine().ResolveAsync(driver.State,new("reject-power","P1",CommandTypes.PlayCard),new PlayCardCommand("ATK_TOP","UNL-137/219",[]),default);
         Assert.False(bad.Accepted);Assert.Equal(before,MatchStateHasher.Hash(bad.State));
@@ -171,7 +174,7 @@ public sealed class AttackDeckPlayTests
         Assert.False(driver.State.CardObjects.ContainsKey(host));var captured=Assert.Single(driver.State.StackItems);Assert.True(captured.FieldContext!.SourceCeasedToExist);
         foreach(var corrupt in new[]{captured.FieldContext with {SourceCeasedToExist=false},captured.FieldContext with {SourceGeneration=999},captured.FieldContext with {SourceTokenFactoryCardNo="FORGED-TOKEN"}})
             Assert.Contains(OfficialInsightAndSpellLockTests.Errors(driver.State with {StackItems=[captured with {FieldContext=corrupt}]}),e=>e.Contains("field trigger"));
-        await driver.Top();await Reveal(driver);var choice=Assert.IsType<PendingCardChoiceState>(driver.State.PendingCardChoice);
+        await driver.Top();var choice=Assert.IsType<PendingCardChoiceState>(driver.State.PendingCardChoice);
         var selected=choice.LegalObjectIds.First(id=>driver.State.CardObjects[id].CardNo=="OGN·096/298");await DeckPlaySequenceTests.Select(driver,selected);
         var bad=await new CoreRuleEngine().ResolveAsync(driver.State,new("ceased-no-here","P1",CommandTypes.PlayCard),new PlayCardCommand(selected,"OGN·096/298",[],Destination:"BATTLEFIELD:F"),default);
         Assert.False(bad.Accepted);Assert.Equal(MatchStateHasher.Hash(driver.State),MatchStateHasher.Hash(bad.State));
@@ -184,16 +187,18 @@ public sealed class AttackDeckPlayTests
     [Theory]
     [InlineData("actor")]
     [InlineData("options")]
-    [InlineData("transcript")]
-    [InlineData("preview")]
+    [InlineData("window")]
+    [InlineData("undecided")]
     public async Task RecoveryRejectsForgedOptionalRevealBeforeAnyDeckInformationIsExposed(string mutation)
     {
-        var driver=new StandbyDefendObserverTests.Driver(Position());await Attack(driver);await driver.Top();var p=driver.State.PendingRuleChoice!;
-        var bad=mutation switch {"actor"=>p with {Request=p.Request with {PlayerId="P2"}},
-            "options"=>p with {Request=p.Request with {Options=[new("SKIP","forged")] }},
-            "transcript"=>p with {Answers=[new("forged","REVEAL")]},
-            _=>p with {Request=p.Request with {Preview=p.Origin with {Tick=p.Origin.Tick+1}}}};
-        Assert.Contains(OfficialInsightAndSpellLockTests.Errors(driver.State with {PendingRuleChoice=bad}),e=>e.Contains("replacement choice",StringComparison.OrdinalIgnoreCase));
+        var driver=new StandbyDefendObserverTests.Driver(Position());await Attack(driver,reveal:null);
+        var state=driver.State;var p=state.PendingCardChoice!;var item=Assert.Single(state.StackItems);
+        var bad=mutation switch {"actor"=>state with {PendingCardChoice=p with {PlayerId="P2"}},
+            "options"=>state with {PendingCardChoice=p with {LegalObjectIds=["ENEMY1"]}},
+            "window"=>state with {PendingCardChoice=p with {ChoiceWindow="TRIGGER_COST_CONFIRMATION"}},
+            // Neither player may respond to a skill whose optional reveal was never decided.
+            _=>state with {PendingCardChoice=null,PriorityPlayerId="P1"}};
+        Assert.NotEmpty(OfficialInsightAndSpellLockTests.Errors(bad));Assert.Null(item.TriggerCost);
         Assert.DoesNotContain(driver.Events(),e=>e.Event.Kind=="CARDS_REVEALED");
     }
 
@@ -205,7 +210,7 @@ public sealed class AttackDeckPlayTests
         await driver.Act("P1",new PlayCardCommand("FLASH","OGS·011/024",["HOST"]));await driver.Top();
         Assert.Equal("BASE",driver.State.ObjectLocations["HOST"].Zone);Assert.Equal(generation,driver.State.CardObjects["HOST"].ObjectGeneration);
         Assert.Equal(new ObjectLocationState("P1","BASE"),Assert.Single(driver.State.StackItems).FieldContext!.SourceLocation);
-        await driver.Top();await Reveal(driver);await DeckPlaySequenceTests.Select(driver,"ATK_TOP");
+        await driver.Top();await DeckPlaySequenceTests.Select(driver,"ATK_TOP");
         var bad=await new CoreRuleEngine().ResolveAsync(driver.State,new("old-here","P1",CommandTypes.PlayCard),new PlayCardCommand("ATK_TOP","OGN·096/298",[],Destination:"BATTLEFIELD:F"),default);
         Assert.False(bad.Accepted);Assert.Equal(MatchStateHasher.Hash(driver.State),MatchStateHasher.Hash(bad.State));
         await driver.Act("P1",new PlayCardCommand("ATK_TOP","OGN·096/298",[]));Assert.Contains("ATK_TOP",driver.State.PlayerZones["P1"].Base);
@@ -220,7 +225,7 @@ public sealed class AttackDeckPlayTests
     [InlineData("ignore-power")]
     public async Task RecoveryRejectsForgedCapturedAttackAndPendingPlayPermissions(string mutation)
     {
-        var driver=new StandbyDefendObserverTests.Driver(Position());await Attack(driver);await driver.Top();await Reveal(driver);await DeckPlaySequenceTests.Select(driver,"ATK_TOP");
+        var driver=new StandbyDefendObserverTests.Driver(Position());await Attack(driver);await driver.Top();await DeckPlaySequenceTests.Select(driver,"ATK_TOP");
         var pending=driver.State.PendingEffectPlay!;var field=pending.Parent.FieldContext!;
         var bad=mutation switch {
             "source-generation"=>pending with {Parent=pending.Parent with {FieldContext=field with {SourceGeneration=999}}},
@@ -247,19 +252,19 @@ public sealed class AttackDeckPlayTests
         Assert.ThrowsAny<Xunit.Sdk.XunitException>(()=>FullGameEndToEndTests.AssertNoHiddenZoneLeak(privacy with {Snapshots=forged}));
     }
 
-    internal static async Task Reveal(StandbyDefendObserverTests.Driver driver)
-    {
-        var choice=driver.State.PendingRuleChoice!;
-        await driver.Act(choice.Request.PlayerId,new PayCostCommand(choice.Request.Id,"RULE_REPLACEMENT",["REVEAL"]));
-    }
-
-    internal static async Task Attack(StandbyDefendObserverTests.Driver driver,string host="HOST")
+    // CN 383.3.a: the reveal is accepted or declined while the attack skill is being confirmed; null leaves it undecided.
+    internal static async Task Attack(StandbyDefendObserverTests.Driver driver,string host="HOST",bool? reveal=true)
     {
         await driver.Act("P1",new MoveUnitCommand(host,"BASE","BATTLEFIELD:F",[]));
         for(var i=0;i<4&&driver.State.FocusPlayerId is not null&&driver.State.StackItems.Count==0;i++)
             await driver.Act(driver.State.FocusPlayerId!,new PassFocusCommand());
         if(ResolutionResult.BuildPrompts(driver.State)["P1"].EnabledActions().Contains(CommandTypes.DeclareBattle))
             await driver.Act("P1",new DeclareBattleCommand("F",["HOST"],["ENEMY1","ENEMY2","ENEMY3"],["COMBAT_ASSIGNMENT"]));
+        var choice=Assert.IsType<PendingCardChoiceState>(driver.State.PendingCardChoice);
+        Assert.Equal(("P1","TRIGGER_OPTIONAL_CONFIRMATION",host),(choice.PlayerId,choice.ChoiceWindow,choice.SourceObjectId));
+        Assert.Null(driver.State.PriorityPlayerId);
+        if(reveal is { } accepted)
+            await driver.Act("P1",new ChooseCardsCommand(choice.ChoiceId,choice.ChoiceWindow,accepted?[host]:[]));
     }
 
     internal static MatchState Position(string card=Queen)

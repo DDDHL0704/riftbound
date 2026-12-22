@@ -87,9 +87,9 @@ public sealed partial class BattleDamageAssignmentLifecycleTests
     public async Task PrintedChempunkToughHasFourAttackDamageFromItsTwoBaseAndAssaultTwo()
     {
         var game = new Driver(PrintedKeywordBattlePosition(AttackerObjectId, "OGN·003/298"));
-        await game.Act("P1", new PlayCardCommand(AttackerObjectId, "OGN·003/298", ["DISCARD"],
-            Destination: "BASE"));
+        await game.Act("P1", new PlayCardCommand(AttackerObjectId, "OGN·003/298", [], Destination: "BASE"));
         await game.Top();
+        await PlayDiscardEffectTests.ChooseDiscards(game);
         await BeginPrintedKeywordBattle(game, AttackerObjectId);
         var candidate = Assert.Single(ResolutionResult.BuildPrompts(game.State)["P1"].Candidates!,
             c => c.Action == CommandTypes.AssignCombatDamage);

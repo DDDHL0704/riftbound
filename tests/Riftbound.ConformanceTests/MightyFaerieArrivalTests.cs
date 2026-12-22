@@ -48,6 +48,23 @@ public sealed class MightyFaerieArrivalTests
     }
 
     [Fact]
+    public async Task AProhibitedAllyCanBeSelectedAndPaidForButDoesNotMove()
+    {
+        var state = RadGearTestPosition.Put(Position(), "LOCK", "RAD·034/167", "P1", "HAND");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("LOCK", "RAD·034/167", ["ALLY"]));
+        await game.Top();
+        Assert.False(MovementRestrictionRules.CanMove(game.State.CardObjects["ALLY"], "P1"));
+        await Move(game);
+        await Confirm(game);
+        Assert.NotNull(Assert.Single(game.State.StackItems).TriggerCost);
+        await game.Top();
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Base);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task ActualArrivalOffersOnePurplePaymentBeforeMovingAnotherExhaustedFriendlyUnit()
     {
         var game = new Driver(Position()); await Move(game);

@@ -24,7 +24,6 @@ public sealed class MechanicalRecastContinuationTests
         }
         var result=await Submit("P1",new MoveUnitCommand("UNIT","BASE","BATTLEFIELD:BF",[]));
         result=await Submit("P1",new PassFocusCommand());result=await Submit("P2",new PassFocusCommand());
-        for(var i=0;i<2;i++)result=await Submit(result.State.PriorityPlayerId!,new PassPriorityCommand());
         var usedNative=new List<bool>();
         async Task<ResolutionResult> Native(string stage,GameCommand fallback)
         {
@@ -41,8 +40,11 @@ public sealed class MechanicalRecastContinuationTests
                 Assert.Equal(prompt.PromptId,raw.Value.GetProperty("promptId").GetString());Assert.Equal(result.State.Tick,raw.Value.GetProperty("snapshotTick").GetInt64());}
             usedNative.Add(raw.HasValue);return await Submit("P1",fallback,raw);
         }
+        var mech=result.State.PendingCardChoice!;
+        result=await Native("choose-mech",new ChooseCardsCommand(mech.ChoiceId,mech.ChoiceWindow,["MECH2"]));
         var choice=result.State.PendingCardChoice!;
         result=await Native(decline?"decline":"choose-unit",new ChooseCardsCommand(choice.ChoiceId,choice.ChoiceWindow,decline?[]:["B"]));
+        if(!decline)for(var i=0;i<2;i++)result=await Submit(result.State.PriorityPlayerId!,new PassPriorityCommand());
         if(!decline)result=await Native("play-mech",new PlayCardCommand("MECH2","SFD·075/221",[]));
         Assert.Empty(result.State.StackItems);Assert.Null(result.State.PendingEffectPlay);
         Assert.Contains(decline?"B":"MECH2",result.State.PlayerZones["P1"].Base);

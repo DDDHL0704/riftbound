@@ -155,7 +155,7 @@ public sealed partial class FullGameEndToEndTests
     private const string SandSoldierTokenCardNo = "SFD·T02";
     private const string TrifarianTrainingGroundsBattlefieldAllUnitsStaticAuraCardNo = "OGN·294/298";
     private const string ForbiddenWastelandBattlefieldIsolatedDefenderKeywordModifierCardNo = "UNL-210/219";
-    private const string BattlefieldUnitGainExperienceAbilityId = "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
+    private const string BattlefieldUnitGainExperienceAbilityId = "BORROWED:BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE";
     private const string BattlefieldGrantedLegendAttachArmamentAbilityId = "LEGEND_EXHAUST_ATTACH_CONTROLLED_ARMAMENT_FROM_BATTLEFIELD";
     private const string HasteReadyOptionalCost = "HASTE_READY";
     private const string TeemoSelfPowerCardNo = "OGN·197/298";
@@ -1931,15 +1931,15 @@ public sealed partial class FullGameEndToEndTests
         var current = AcceptedCurrentResult(initialState);
         Assert.Contains(CommandTypes.ActivateAbility, current.Prompts["P1"].EnabledActions());
 
-        var activated = await SubmitBattlefieldGrantUnitExperienceAbilityAsync(
+        var (activated, resolved) = await SubmitBattlefieldGrantUnitExperienceAbilityAsync(
             session,
             current,
             "P1",
             "b0-mutation-garden-grant-experience");
-        AssertBattlefieldGrantUnitExperienceResolved(current, activated);
+        AssertBattlefieldGrantUnitExperienceResolved(current, activated, resolved);
         var result = await DriveBattleCloseToScoreVictoryAsync(
             session,
-            activated,
+            resolved,
             "b0-mutation-garden-score");
 
         await AssertActionLogReplaysToFinalStateHashOnlyAsync(initialState, journal, result);
@@ -7925,7 +7925,8 @@ public sealed partial class FullGameEndToEndTests
 
     private static void AssertBattlefieldGrantUnitExperienceResolved(
         ResolutionResult beforeActivation,
-        ResolutionResult result)
+        ResolutionResult activated,
+        ResolutionResult resolved)
     {
         var battlefieldObjectId = BattlefieldObjectIdForCardNo(
             beforeActivation.State,
@@ -7939,43 +7940,40 @@ public sealed partial class FullGameEndToEndTests
             readyOnly: true)
             ?? throw new InvalidOperationException("B0 Mutation Garden assertion could not locate ready Wildclaw Beastmaster at Mutation Garden.");
 
-        Assert.Equal(0, beforeActivation.State.PlayerExperience.GetValueOrDefault("P1"));
-        Assert.Equal(1, result.State.PlayerExperience["P1"]);
-        Assert.True(result.State.CardObjects[sourceObjectId].IsExhausted);
-        Assert.Empty(result.State.StackItems);
+        // Exhausting is the cost; the experience waits for the stack item.
+        Assert.Equal(0, activated.State.PlayerExperience.GetValueOrDefault("P1"));
+        Assert.True(activated.State.CardObjects[sourceObjectId].IsExhausted);
+        Assert.Equal(sourceObjectId, Assert.Single(activated.State.StackItems).SourceObjectId);
+        Assert.Equal(1, resolved.State.PlayerExperience["P1"]);
+        Assert.True(resolved.State.CardObjects[sourceObjectId].IsExhausted);
+        Assert.Empty(resolved.State.StackItems);
 
-        var abilityEvent = Assert.Single(result.Events, gameEvent =>
+        var abilityEvent = Assert.Single(activated.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "ABILITY_ACTIVATED", StringComparison.Ordinal));
         Assert.Equal("P1", abilityEvent.Payload["playerId"]);
         Assert.Equal(sourceObjectId, abilityEvent.Payload["sourceObjectId"]);
         Assert.Equal(BattlefieldUnitGainExperienceAbilityId, abilityEvent.Payload["abilityId"]);
-        Assert.Equal(battlefieldObjectId, abilityEvent.Payload["battlefieldObjectId"]);
-        Assert.Equal(MutationGardenBattlefieldGrantUnitExperienceCardNo, abilityEvent.Payload["battlefieldCardNo"]);
 
-        var exhaustedEvent = Assert.Single(result.Events, gameEvent =>
+        var exhaustedEvent = Assert.Single(activated.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "UNIT_EXHAUSTED", StringComparison.Ordinal));
         Assert.Equal(sourceObjectId, exhaustedEvent.Payload["sourceObjectId"]);
-        Assert.Equal(battlefieldObjectId, exhaustedEvent.Payload["battlefieldObjectId"]);
 
-        var triggerEvent = Assert.Single(result.Events, gameEvent =>
+        var triggerEvent = Assert.Single(resolved.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["trigger"] as string, BattlefieldUnitGainExperienceAbilityId, StringComparison.Ordinal));
+            && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_UNIT_EXHAUST_GAIN_EXPERIENCE", StringComparison.Ordinal));
         Assert.Equal("P1", triggerEvent.Payload["playerId"]);
         Assert.Equal(sourceObjectId, triggerEvent.Payload["sourceObjectId"]);
         Assert.Equal(battlefieldObjectId, triggerEvent.Payload["battlefieldObjectId"]);
         Assert.Equal(MutationGardenBattlefieldGrantUnitExperienceCardNo, triggerEvent.Payload["battlefieldCardNo"]);
         Assert.Equal(1, triggerEvent.Payload["amount"]);
 
-        var experienceEvent = Assert.Single(result.Events, gameEvent =>
+        var experienceEvent = Assert.Single(resolved.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "EXPERIENCE_GAINED", StringComparison.Ordinal));
         Assert.Equal("P1", experienceEvent.Payload["playerId"]);
         Assert.Equal(sourceObjectId, experienceEvent.Payload["sourceObjectId"]);
         Assert.Equal(WildclawBeastmasterCardNo, experienceEvent.Payload["cardNo"]);
         Assert.Equal(1, experienceEvent.Payload["amount"]);
         Assert.Equal(1, experienceEvent.Payload["totalExperience"]);
-        Assert.Equal(BattlefieldUnitGainExperienceAbilityId, experienceEvent.Payload["abilityId"]);
-        Assert.Equal(battlefieldObjectId, experienceEvent.Payload["battlefieldObjectId"]);
-        AssertNoHiddenZoneLeak(result);
     }
 
     private static void AssertSeaMonsterHookActivatedAbilityResolved(
@@ -16473,6 +16471,16 @@ public sealed partial class FullGameEndToEndTests
     {
         current = await ResolveDriverPendingEffectsAsync(session, current, intent + "-trigger", declineEffectPlay: false);
         var events = current.Events.ToList();
+        if (current.State.PendingCardChoice is { } named)
+        {
+            // A conquest skill names its graveyard card before either player may respond.
+            var select = new ChooseCardsCommand(named.ChoiceId, named.ChoiceWindow,
+                [Assert.Single(named.LegalObjectIds, id => current.State.CardObjects[id].CardNo == cardNo)]);
+            current = await session.SubmitAsync(named.PlayerId, intent + "-name", select, RawCommand(select), default);
+            AssertAccepted(current); AssertNoHiddenZoneLeak(current);
+            current = await ResolveDriverPendingEffectsAsync(session, current, intent + "-responses", declineEffectPlay: false);
+            events.AddRange(current.Events);
+        }
         var pending = Assert.IsType<PendingEffectPlayState>(current.State.PendingEffectPlay);
         var source = Assert.Single(pending.Sources.Keys, id => current.State.CardObjects[id].CardNo == cardNo);
         var command = new PlayCardCommand(source, cardNo, targets);
@@ -16598,7 +16606,8 @@ public sealed partial class FullGameEndToEndTests
             fizzPlayerId,
             FizzSourceUnitPlayedCardNo)
             ?? throw new InvalidOperationException("B0 Fizz source-unit-played driver could not find Fizz in P1 hand.");
-        Assert.NotNull(FindGraveyardCardObjectByCardNo(current.State, fizzPlayerId, MobilizeSpellCardNo));
+        var graveyardSpellId = FindGraveyardCardObjectByCardNo(current.State, fizzPlayerId, MobilizeSpellCardNo)!;
+        Assert.NotNull(graveyardSpellId);
         Assert.NotEmpty(current.State.PlayerZones[fizzPlayerId].RuneDeck);
 
         var legalSourceIds = candidate.Sources?.Select(choice => choice.Id).ToHashSet(StringComparer.Ordinal)
@@ -16608,7 +16617,7 @@ public sealed partial class FullGameEndToEndTests
         var command = new PlayCardCommand(
             fizzObjectId,
             FizzSourceUnitPlayedCardNo,
-            [],
+            [graveyardSpellId],
             Destination: "BASE");
         var played = await session.SubmitAsync(
             fizzPlayerId,
@@ -16696,14 +16705,19 @@ public sealed partial class FullGameEndToEndTests
 
         result = await PassOpenBattleResponseAsync(session, result, $"{intentId}-battle-response-after-assignment");
         result=await ResolveDriverPendingEffectsAsync(session,result,intentId+"-triggers",declineEffectPlay:false);
-        var choice=Assert.IsType<PendingCardChoiceState>(result.State.PendingCardChoice);
-        Assert.Equal("RECYCLE_FOR_EFFECT_PLAY",choice.ChoiceWindow);
-        var recycled=FindBaseUnitByCardNo(result.State,rumblePlayerId,CrystalInhibitorMechanicalUnitCardNo)!;
-        var select=new ChooseCardsCommand(choice.ChoiceId,choice.ChoiceWindow,[recycled]);
-        result=await session.SubmitAsync(rumblePlayerId,intentId+"-recycle",select,RawCommand(select),default);
-        AssertAccepted(result);
-        AssertNoHiddenZoneLeak(result);
-        return result;
+        // The mech is named first, then the other unit is recycled to pay for it; both happen before responses.
+        foreach(var (window,chosen) in new[]{
+            ("TRIGGER_CONFIRMATION",FindGraveyardCardObjectByCardNo(result.State,rumblePlayerId,ProgressGloryMechanicalUnitCardNo)!),
+            ("TRIGGER_COST_CONFIRMATION",FindBaseUnitByCardNo(result.State,rumblePlayerId,CrystalInhibitorMechanicalUnitCardNo)!)})
+        {
+            var choice=Assert.IsType<PendingCardChoiceState>(result.State.PendingCardChoice);
+            Assert.Equal(window,choice.ChoiceWindow);
+            var select=new ChooseCardsCommand(choice.ChoiceId,choice.ChoiceWindow,[chosen]);
+            result=await session.SubmitAsync(rumblePlayerId,intentId+"-"+window,select,RawCommand(select),default);
+            AssertAccepted(result);
+            AssertNoHiddenZoneLeak(result);
+        }
+        return await ResolveDriverPendingEffectsAsync(session,result,intentId+"-responses",declineEffectPlay:false);
     }
 
     private static async ValueTask<ResolutionResult> PayRumbleConquestGraveyardMechanicalPaymentAsync(
@@ -17939,7 +17953,7 @@ public sealed partial class FullGameEndToEndTests
         return result;
     }
 
-    private static async ValueTask<ResolutionResult> SubmitBattlefieldGrantUnitExperienceAbilityAsync(
+    private static async ValueTask<(ResolutionResult Activated, ResolutionResult Resolved)> SubmitBattlefieldGrantUnitExperienceAbilityAsync(
         MatchSession session,
         ResolutionResult current,
         string playerId,
@@ -17971,15 +17985,17 @@ public sealed partial class FullGameEndToEndTests
             sourceObjectId,
             BattlefieldUnitGainExperienceAbilityId,
             []);
-        var result = await session.SubmitAsync(
+        var activated = await session.SubmitAsync(
             playerId,
             intentId,
             command,
             RawCommand(command),
             CancellationToken.None);
-        AssertAccepted(result);
-        AssertNoHiddenZoneLeak(result);
-        return result;
+        AssertAccepted(activated);
+        AssertNoHiddenZoneLeak(activated);
+        var resolved = await ResolveStackPassPassAsync(session, activated, $"{intentId}-resolve");
+        AssertNoHiddenZoneLeak(resolved);
+        return (activated, resolved);
     }
 
     private static async ValueTask<(ResolutionResult Activated, ResolutionResult Resolved)> SubmitSeaMonsterHookActivatedAbilityAsync(
@@ -22310,6 +22326,15 @@ public sealed partial class FullGameEndToEndTests
                 events.AddRange(result.Events); includesCompletionTriggers = true;
                 continue;
             }
+            if (result.State.PendingRuleChoice?.Request is { Kind: "PRIVATE_HAND_DISCARD" } discard)
+            {
+                var choose = new PayCostCommand(discard.Id, "RULE_REPLACEMENT", [discard.Options[0].Id]);
+                result = await session.SubmitAsync(discard.PlayerId, $"{intentPrefix}-discard-{index}",
+                    choose, RawCommand(choose), CancellationToken.None);
+                AssertAccepted(result); AssertNoHiddenZoneLeak(result);
+                events.AddRange(result.Events); includesCompletionTriggers = true;
+                continue;
+            }
             // A conquest skill can open a real payment window while remaining
             // on the stack. Leave that decision to the scenario's payment step.
             if (result.State.PendingPayment is not null) return result with { Events = events };
@@ -22578,10 +22603,10 @@ public sealed partial class FullGameEndToEndTests
             if (result.State.Status == MatchStatuses.Finished) return result;
             GameCommand command;
             string playerId;
-            if (result.State.PendingRuleChoice?.Request is { Kind: "RUNE_RECYCLE_SELECTION" } runeSelection)
+            if (result.State.PendingRuleChoice?.Request is { Kind: "RUNE_RECYCLE_SELECTION" or "PRIVATE_HAND_DISCARD" } selection)
             {
-                playerId = runeSelection.PlayerId;
-                command = new PayCostCommand(runeSelection.Id, "RULE_REPLACEMENT", [runeSelection.Options[0].Id]);
+                playerId = selection.PlayerId;
+                command = new PayCostCommand(selection.Id, "RULE_REPLACEMENT", [selection.Options[0].Id]);
             }
             else if (result.State.PendingEffectPlay is { Optional: true } replay)
             {
@@ -22597,7 +22622,7 @@ public sealed partial class FullGameEndToEndTests
             }
             else if (result.State.PendingCardChoice is { } cardChoice)
             {
-                if (!declineEffectPlay && cardChoice.ChoiceWindow == "RECYCLE_FOR_EFFECT_PLAY") return result;
+                if (!declineEffectPlay && cardChoice.ChoiceId.StartsWith("RECAST-TARGET:", StringComparison.Ordinal)) return result;
                 playerId = cardChoice.PlayerId;
                 if (cardChoice.ChoiceWindow == "EFFECT_DAMAGE_DISTRIBUTION")
                 {
@@ -23065,6 +23090,7 @@ public sealed partial class FullGameEndToEndTests
             .Where(behavior => behavior.RequiredTargetCount == 0 && behavior.MinTargetCount <= 0
                 || cardsByNo.TryGetValue(behavior.CardNo, out var printed)
                     && printed.CardEffect.Contains("当你将我打出到一处战场时", StringComparison.Ordinal))
+            .Where(behavior => behavior.UnitEventAbility?.Effect != "DISCARD_DRAW")
             .Where(behavior => string.IsNullOrWhiteSpace(behavior.Mode))
             .Where(behavior => behavior.ManaCost <= 2)
             .Select(behavior => behavior.CardNo)

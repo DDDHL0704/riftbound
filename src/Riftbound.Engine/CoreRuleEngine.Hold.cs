@@ -300,7 +300,6 @@ public sealed partial class CoreRuleEngine
                 break;
             case "EXPERIENCE":
                 experience = GainExperience(experience, player, context.Amount, item, events, item.SourceObjectId, context.CardNo);
-                effects = MarkPlayersWhoGainedExperienceThisTurn(effects, events);
                 break;
             case "BOON": case "BOON_ALL":
                 foreach (var id in context.Kind == "BOON" ? new[] { resolvedTarget! } : HeldUnitsAt(state, field))

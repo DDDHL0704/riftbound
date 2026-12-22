@@ -98,7 +98,8 @@ public sealed partial class CoreRuleEngine
     internal static IReadOnlyList<ActionPromptChoiceDto> OptionalPlayCostReductionChoices(MatchState state, string player,
         CardBehaviorDefinition behavior)
         => OptionalPlayCostReducers(state, player, behavior).SelectMany(source => new[] { new ActionPromptChoiceDto(source.ChoiceId,
-            $"{source.Name}：费用减少 {source.Spec.Mana} 法力和 {source.Spec.Power} 符能",
+            $"{source.Name}：费用减少 " + string.Join("和 ", new[] { (source.Spec.Mana, "法力"), (source.Spec.Power, "符能") }
+                .Where(part => part.Item1 > 0).Select(part => $"{part.Item1} {part.Item2}")),
             source.Spec.ExhaustSource ? $"同时让来源及另外 {source.Spec.SupportingUnitCount} 名友方单位休眠，作为额外费用。"
                 : "每个技能文本实例每回合可选择使用一次；同时减免两项费用，最低为零。", [source.Use.Source.ObjectId]) }
             .Concat(source.SupportingUnits.Select(unit => new ActionPromptChoiceDto(PlayCostReductionUnitChoice(source, unit),
@@ -112,7 +113,8 @@ public sealed partial class CoreRuleEngine
                 unitChoiceIds = source.SupportingUnits.Select(unit => PlayCostReductionUnitChoice(source, unit)).ToArray() }).ToArray();
 
     private static bool TrySelectOptionalPlayCostReducers(MatchState state, string player, CardBehaviorDefinition behavior,
-        IReadOnlyList<string> costs, out IReadOnlyList<OptionalPlayCostReducer> selected, out IReadOnlyList<string> exhausted)
+        IReadOnlyList<string> costs, out IReadOnlyList<OptionalPlayCostReducer> selected,
+        out IReadOnlyList<IReadOnlyList<string>> exhausted)
     {
         exhausted = [];
         var choices = costs.Where(choice => choice.StartsWith(OptionalPlayCostReductionChoicePrefix, StringComparison.Ordinal)).ToArray();
@@ -123,15 +125,15 @@ public sealed partial class CoreRuleEngine
             (Id: PlayCostReductionUnitChoice(source, unit), Source: source.ChoiceId, Unit: unit))).ToDictionary(row => row.Id, StringComparer.Ordinal);
         var selectedSupport = costs.Where(cost => cost.StartsWith(PlayCostReductionUnitPrefix, StringComparison.Ordinal)).ToArray();
         if (selectedSupport.Any(id => !support.ContainsKey(id))) return false;
-        var paid = new List<string>();
+        var paid = new List<IReadOnlyList<string>>();
         foreach (var source in selected)
         {
             var units = selectedSupport.Where(id => support[id].Source == source.ChoiceId).Select(id => support[id].Unit).ToArray();
             if (units.Length != source.Spec.SupportingUnitCount) return false;
-            if (source.Spec.ExhaustSource) paid.Add(source.Use.Source.ObjectId);
-            paid.AddRange(units);
+            paid.Add(source.Spec.ExhaustSource ? [source.Use.Source.ObjectId, .. units] : units);
         }
-        if (paid.Distinct(StringComparer.Ordinal).Count() != paid.Count) return false;
+        var objects = paid.SelectMany(group => group).ToArray();
+        if (objects.Distinct(StringComparer.Ordinal).Count() != objects.Length) return false;
         exhausted = paid; return true;
     }
 

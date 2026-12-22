@@ -70,8 +70,7 @@ public sealed partial class CoreRuleEngine
         var experience = GainExperience(state.PlayerExperience, context.ControllerId, 1, item, events);
         return NoopStackResolutionResult(state) with
         {
-            PlayerExperience = experience, Events = events,
-            UntilEndOfTurnEffects = MarkPlayersWhoGainedExperienceThisTurn(state.UntilEndOfTurnEffects, events)
+            PlayerExperience = experience, Events = events
         };
     }
 }

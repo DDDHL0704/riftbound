@@ -126,13 +126,14 @@ public sealed class OfficialCopyIdentityTests
     {
         var copied = await Copy(Position("OGN·096/298"));
         var state = OfficialMechanicalRecastTests.Position();
-        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+        state = state with { Tick = copied.State.Tick, CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
             ["B"] = copied.State.CardObjects["C-TOKEN-001"] with { ObjectId = "B", Power = 6 } } };
         var opened = await OfficialMechanicalRecastTests.Open(state); var choice = opened.State.PendingCardChoice!;
         var paid = await Act(opened.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["B"]));
         Assert.False(paid.State.CardObjects.ContainsKey("B")); Assert.DoesNotContain("B", paid.State.PlayerZones["P1"].MainDeck);
-        Assert.Equal(6, paid.State.PendingEffectPlay!.ManaReduction); Assert.Empty(paid.State.StackItems);
-        Assert.DoesNotContain(paid.Events, e => e.Kind == "UNIT_DESTROYED"); Restore(paid.State);
+        Assert.DoesNotContain(paid.Events, e => e.Kind == "UNIT_DESTROYED"); Assert.Single(paid.State.StackItems); Restore(paid.State);
+        var played = await Top(paid.State);
+        Assert.Equal(6, played.State.PendingEffectPlay!.ManaReduction); Assert.Empty(played.State.StackItems); Restore(played.State);
     }
 
     [Fact]

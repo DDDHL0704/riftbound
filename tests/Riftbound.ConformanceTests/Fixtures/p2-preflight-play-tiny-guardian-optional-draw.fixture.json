@@ -83,15 +83,33 @@
           "SPEND_POWER:green:1"
         ]
       }
+    },
+    {
+      "playerId": "P1",
+      "clientIntentId": "pass-P1",
+      "cmd": {
+        "cmdType": "PASS_PRIORITY"
+      }
+    },
+    {
+      "playerId": "P2",
+      "clientIntentId": "pass-P2",
+      "cmd": {
+        "cmdType": "PASS_PRIORITY"
+      }
     }
   ],
   "expected": {
-    "finalTick": 1,
+    "finalTick": 3,
     "eventKinds": [
       "CARD_PLAYED",
       "COST_PAID",
       "PERMANENT_CONFIRMED",
       "UNIT_PLAYED_TO_BASE",
+      "TRIGGER_QUEUED",
+      "PRIORITY_PASSED",
+      "PRIORITY_PASSED",
+      "STACK_ITEM_RESOLVED",
       "CARD_DRAWN"
     ],
     "events": [
@@ -134,6 +152,18 @@
             "CARD_TYPE:UNIT"
           ]
         }
+      },
+      {
+        "kind": "TRIGGER_QUEUED"
+      },
+      {
+        "kind": "PRIORITY_PASSED"
+      },
+      {
+        "kind": "PRIORITY_PASSED"
+      },
+      {
+        "kind": "STACK_ITEM_RESOLVED"
       },
       {
         "kind": "CARD_DRAWN",

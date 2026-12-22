@@ -62,7 +62,8 @@ public sealed partial class CoreRuleEngine
             : context.Timing == "FRIENDLY_UNITS_EXHAUSTED_TOGETHER"
                 && context.ExhaustedUnits is { } units && units.Count >= spec.MinimumExhaustedUnits
                 && units.Select(u => u?.Binding.ObjectId).Distinct(StringComparer.Ordinal).Count() == units.Count
+                // Equipment can be a unit for a while, so the printed card type is not checked.
                 && units.All(u => u is { Binding.Generation: >= 0, FaceRevision: >= 0 }
-                    && TryPredictEnteredFace(u.CardNo, out var face) && face.Tags.Contains(CardObjectTags.UnitCard)
+                    && TryPredictEnteredFace(u.CardNo, out _)
                     && PredictBindingMatches(state, u.Binding, u.CardNo, u.FaceRevision, context.CapturedTick, u.TokenFactoryCardNo));
 }
