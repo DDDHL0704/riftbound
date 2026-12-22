@@ -42,7 +42,7 @@ internal static class SeriesHistoryBoundarySqlAcceptance
         {
             var folder = Path.Combine(output, label);
             Directory.CreateDirectory(folder);
-            var room = $"aud025-{label}-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize($"aud025-{label}-" + Guid.NewGuid().ToString("N"));
             var options = MatchSessionOptions.ForConstructedSeries();
             var journal = new PostgresMatchJournal(source);
             var recovery = new PostgresMatchRecoveryStore(source);

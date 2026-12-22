@@ -21,7 +21,7 @@ internal static class BurnoutActionCompletionSqlAcceptance
         async Task Run(string branch)
         {
             var folder = Path.Combine(output, branch); Directory.CreateDirectory(folder);
-            var room = "burnout-action-completion-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("burnout-action-completion-" + Guid.NewGuid().ToString("N"));
             var journal = new OriginalJournal(new PostgresMatchJournal(source), folder);
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
             IMatchSession session = new MatchSession(room, new CoreRuleEngine(), journal, players);

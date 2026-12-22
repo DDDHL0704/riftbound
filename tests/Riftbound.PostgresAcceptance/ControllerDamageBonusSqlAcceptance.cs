@@ -48,7 +48,7 @@ internal static class ControllerDamageBonusSqlAcceptance
             var folder = Path.Combine(output, printing.Replace('·', '-').Replace('/', '-').Replace('*', 's'), "count-" + printedCount);
             Directory.CreateDirectory(folder);
             var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
-            var room = "controller-counted-defense-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("controller-counted-defense-" + Guid.NewGuid().ToString("N"));
             var initial = CreateInitialState(room, printing, printedCount);
             var deck = initial.PlayerZones["P2"].MainDeck;
             await File.WriteAllTextAsync(Path.Combine(folder, "explicit-original-controlled-initial.json"), JsonSerializer.Serialize(initial, json));

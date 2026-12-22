@@ -17,7 +17,7 @@ internal static class RevealedHandPromptOrderSqlAcceptance
         async Task Run(string branch)
         {
             var folder=Path.Combine(output,branch);Directory.CreateDirectory(folder);
-            var json=new JsonSerializerOptions(JsonSerializerDefaults.Web){WriteIndented=true};var room="revealed-hand-order-"+Guid.NewGuid().ToString("N");
+            var json=new JsonSerializerOptions(JsonSerializerDefaults.Web){WriteIndented=true};var room=RoomIdentifiers.Canonicalize("revealed-hand-order-"+Guid.NewGuid().ToString("N"));
             var initial=new MatchState(room,0,5,"P1",new Dictionary<string,string>{{"P1","P1"},{"P2","P2"}},status:MatchStatuses.InProgress,readyPlayerIds:["P1","P2"],turnPlayerId:"P1",phase:MatchPhases.Main,timingState:TimingStates.NeutralOpen,
                 playerZones:new Dictionary<string,PlayerZones>{{"P1",PlayerZones.Empty with {Hand=["C"],Battlefields=["BF"]}},{"P2",PlayerZones.Empty with {Hand=["U","ALTERNATE_UNIT","SPELL"],MainDeck=["HIDDEN_DECK"],Base=["ALLY"]}}},
                 cardObjects:new Dictionary<string,CardObjectState>{

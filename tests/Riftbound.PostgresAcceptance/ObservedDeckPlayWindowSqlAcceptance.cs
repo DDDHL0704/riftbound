@@ -24,7 +24,7 @@ internal static class ObservedDeckPlayWindowSqlAcceptance
             var firstIds = data.GetProperty("expectedFirstView").Deserialize<string[]>()!;
             var secondIds = data.GetProperty("expectedSecondView").Deserialize<string[]>()!;
             var sourceId = data.GetProperty("spellSource").GetString()!;
-            var room = "postgres-observed-play-window-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("postgres-observed-play-window-" + Guid.NewGuid().ToString("N"));
             var initial = MatchReplayInitialStateBuilder.FromSeats(room, new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" });
             Check(initial.Tick == 0 && initial.Seed == 0 && initial.CardObjects.Count == 0, "Start from the original ordinary blank state and seed0.");
             var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(source);

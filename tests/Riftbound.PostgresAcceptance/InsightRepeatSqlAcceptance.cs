@@ -15,7 +15,7 @@ internal static class InsightRepeatSqlAcceptance
     private static async Task RunBranch(NpgsqlDataSource source, string output, string branch)
     {
         Directory.CreateDirectory(output);
-        var room = "insight-repeat-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("insight-repeat-" + Guid.NewGuid().ToString("N"));
         var echoes = branch is "twice" or "abandon" ? 2 : 1;
         var cardNo = branch == "eclipse" ? "UNL-063/219" : branch == "abandon" ? "UNL-131/219" : "VEN·056";
         var mana = branch == "eclipse" ? 3 : branch == "abandon" ? 2 : 7;

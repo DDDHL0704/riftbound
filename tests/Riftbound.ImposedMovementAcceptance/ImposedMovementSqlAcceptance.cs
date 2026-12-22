@@ -16,7 +16,7 @@ internal static partial class ImposedMovementSqlAcceptance
     private static async Task<(string Room, string Actor, string Peer)> Create(NpgsqlDataSource source, string folder, string kind)
     {
         Check(!Directory.Exists(folder), "Use a new imposed-movement fixture directory."); Directory.CreateDirectory(folder);
-        var suffix = Guid.NewGuid().ToString("N"); var room = "imposed-movement-" + suffix;
+        var suffix = Guid.NewGuid().ToString("N"); var room = RoomIdentifiers.Canonicalize("imposed-movement-" + suffix);
         var actor = "imposed-a-" + suffix[..12]; var peer = "imposed-b-" + suffix[..12];
         var session = new MatchSession(room, new CoreRuleEngine(), new PostgresMatchJournal(source), new PostgresMatchPlayerStore(source));
         var tokens = new Dictionary<string, string> { [actor] = (await session.EnsurePlayerAsync(actor, default)).ReconnectToken,

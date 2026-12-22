@@ -23,7 +23,7 @@ internal static class SpellRemakeDeclarationSqlAcceptance
     {
         Directory.CreateDirectory(output);
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
-        var room = "declaration-scope-" + Guid.NewGuid().ToString("N");
+        var room = RoomIdentifiers.Canonicalize("declaration-scope-" + Guid.NewGuid().ToString("N"));
         var noComplete = branch == "no-complete";
         var card = noComplete ? "OGN·046/298" : branch == "draw" ? "OGN·083/298" : branch == "mode" ? "UNL-182/219" : "SFD·080/221";
         var initial = Initial(room, card, mirror, noComplete);

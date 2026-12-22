@@ -26,7 +26,7 @@ internal static class LightningRushFlowSqlAcceptance
         async Task Run(Case branch)
         {
             var folder = Path.Combine(output, branch.Name); Directory.CreateDirectory(folder);
-            var room = "lightning-rush-flow-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("lightning-rush-flow-" + Guid.NewGuid().ToString("N"));
             var journal = new OriginalJournal(new PostgresMatchJournal(source), folder);
             var players = new PostgresMatchPlayerStore(source); var store = new PostgresMatchRecoveryStore(source);
             IMatchSession session = new MatchSession(room, new CoreRuleEngine(), journal, players);

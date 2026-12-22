@@ -29,8 +29,8 @@ internal static class SealedSeriesSqlAcceptance
         {
             var folder = Path.Combine(output, "pool-reuse");
             Directory.CreateDirectory(folder);
-            var sourceRoom = "sealed-pool-source-" + Guid.NewGuid().ToString("N");
-            var newRoom = "sealed-pool-reuse-" + Guid.NewGuid().ToString("N");
+            var sourceRoom = RoomIdentifiers.Canonicalize("sealed-pool-source-" + Guid.NewGuid().ToString("N"));
+            var newRoom = RoomIdentifiers.Canonicalize("sealed-pool-reuse-" + Guid.NewGuid().ToString("N"));
             var engine = new CoreRuleEngine();
             var players = new PostgresMatchPlayerStore(source);
             var sourceJournal = new CapturingJournal(new PostgresMatchJournal(source));
@@ -170,7 +170,7 @@ internal static class SealedSeriesSqlAcceptance
                 : packs.SelectMany(choice => Enumerable.Repeat(choice.SetCode, choice.Count)).ToArray();
             var folder = Path.Combine(output, $"{name}-best-of-{bestOf}");
             Directory.CreateDirectory(folder);
-            var room = "sealed-series-sql-" + Guid.NewGuid().ToString("N");
+            var room = RoomIdentifiers.Canonicalize("sealed-series-sql-" + Guid.NewGuid().ToString("N"));
             var engine = new CoreRuleEngine();
             var journal = new CapturingJournal(new PostgresMatchJournal(source));
             var players = new PostgresMatchPlayerStore(source);
