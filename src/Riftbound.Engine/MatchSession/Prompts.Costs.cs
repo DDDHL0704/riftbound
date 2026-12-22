@@ -76,13 +76,20 @@ internal static partial class ActionPromptBuilder
             return true;
         }
 
+        // Two nonempty lists can still offer only the same unit twice. Independent
+        // targets need no Cartesian product just to check that enough objects exist.
+        var distinctTargets = minTargetCount > 1 && !behavior.AllowsRepeatedTargets
+            ? new HashSet<string>(StringComparer.Ordinal) : null;
         for (var targetIndex = 0; targetIndex < minTargetCount; targetIndex++)
         {
-            if (PromptTargetChoicesForIndex(state, playerId, behavior, targetIndex, sourceObjectId).Count == 0)
+            var choices = PromptTargetChoicesForIndex(state, playerId, behavior, targetIndex, sourceObjectId);
+            if (choices.Count == 0)
             {
                 return false;
             }
+            distinctTargets?.UnionWith(choices.Select(choice => choice.Id));
         }
+        if (distinctTargets is not null && distinctTargets.Count < minTargetCount) return false;
 
         return !PlayCardRequiresServerTargetSelection(state, playerId, behavior, sourceObjectId, checkPayment)
             || (checkPayment
