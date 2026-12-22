@@ -5596,8 +5596,7 @@ public static partial class MatchRecoveryValidator
 
         if (authoritativeState.PendingHandChoice is not null)
         {
-            if (!departedTokens.Contains(authoritativeState.PendingHandChoice.SourceObjectId ?? "")
-                && !(authoritativeState.PendingHandChoice.MovementObserver is not null && CoreRuleEngine.ValidMovementDiscardChoice(authoritativeState))
+            if (!(authoritativeState.PendingHandChoice.MovementObserver is not null && CoreRuleEngine.ValidMovementDiscardChoice(authoritativeState))
                 && !CoreRuleEngine.ValidLastBreathDiscardChoice(authoritativeState)
                 && !(authoritativeState.PendingHandChoice.LegendDiscardDraw is not null && CoreRuleEngine.ValidLegendDiscardDrawChoice(authoritativeState)))
                 ValidateAuthoritativeStateOptionalObjectReferenceWithExpectedDetails(
@@ -5665,7 +5664,7 @@ public static partial class MatchRecoveryValidator
             ValidateAuthoritativeStateObjectReferenceListWithExpectedDetails(
                 $"pending card choice {authoritativeState.PendingCardChoice.ChoiceId} context object",
                 authoritativeState.PendingCardChoice.ContextObjectIds,
-                knownObjectIds,
+                knownObjectIds.Union(departedTokens).ToHashSet(StringComparer.Ordinal),
                 errors);
         }
 

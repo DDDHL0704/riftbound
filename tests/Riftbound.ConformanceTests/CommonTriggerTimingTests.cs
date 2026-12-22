@@ -171,6 +171,13 @@ public sealed class CommonTriggerTimingTests
         Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
     }
 
+    // The room of a best-of-three keeps each finished game as it ended, but not its journal.
+    private static async Task SurrenderAndKeep(Driver game)
+    {
+        await game.Act("P1", new SurrenderCommand());
+        Assert.Empty(MatchRecoveryValidator.ValidateCompletedCoreGame(game.State, OpeningRules.Standard));
+    }
+
     // The last breath of the copy asks P1 for a unit in play, for a card in the graveyard, or shows a hand.
     [Theory]
     [InlineData("UNL-067/219", "ENEMY")] [InlineData("SFD·165/221", "BURIED")] [InlineData("UNL-053/219", null)]
@@ -185,36 +192,53 @@ public sealed class CommonTriggerTimingTests
             Assert.Equal(Copy, game.State.PendingCardChoice.SourceObjectId);
             return (game, game.State.PendingCardChoice);
         }
-        var (game, choice) = await Asked();
-        await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
-        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, answer is null ? [] : [answer]));
-        if (answer == "BURIED")
+        async Task<Driver> Answered()
         {
-            await game.Top();
-            await game.Act("P1", new PlayCardCommand("BURIED", "OGN·061/298", [], Destination: "BASE"));
+            var (game, choice) = await Asked();
+            await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, answer is null ? [] : [answer]));
+            if (answer != "BURIED") return game;
+            // The skill has left the chain and waits for its player to play the unit.
+            await game.Top(); Assert.NotNull(game.State.PendingEffectPlay); Assert.Empty(game.State.StackItems);
+            await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
+            return game;
         }
+        var game = await Answered();
+        if (answer == "BURIED") await game.Act("P1", new PlayCardCommand("BURIED", "OGN·061/298", [], Destination: "BASE"));
         await Settle(game, "DECLINE");
-        Assert.Equal(answer == "ENEMY" ? 4 : 0, game.State.CardObjects["ENEMY"].Damage);
+        Assert.Equal(answer == "ENEMY", game.State.PlayerZones["P2"].Graveyard.Contains("ENEMY"));
         Assert.Equal(answer == "BURIED", game.State.PlayerZones["P1"].Base.Contains("BURIED"));
         Assert.Equal(answer is null ? 1 : 0, game.State.PlayerExperience.GetValueOrDefault("P1"));
         await game.Replay();
-
-        // A finished game of a series is kept as it ended, with the question still open.
-        (game, _) = await Asked();
-        await game.Act("P1", new SurrenderCommand());
-        Assert.NotNull(game.State.PendingCardChoice);
-        Assert.Empty(MatchRecoveryValidator.ValidateCompletedCoreGame(game.State, OpeningRules.Standard));
+        await SurrenderAndKeep((await Asked()).Game); await SurrenderAndKeep(await Answered());
     }
 
-    // The room of a best-of-three keeps each finished game, but not its journal.
+    // The question which opponent gains the point also names the copy that died in battle.
+    [Fact]
+    public async Task TheScoreOfACopyThatDiedInBattleOutlivesTheToken()
+    {
+        const string draven = "SFD·148/221";
+        var state = Put(Put(Create(), "ORIGINAL", draven, "P1", "BASE"), "COPY", "UNL-200/219", "P1", "HAND");
+        var game = new Driver(Put(state, "DRAGON", "OGN·142/298", "P2", "BATTLEFIELD", "OTHER"));
+        await game.Act("P1", new PlayCardCommand("COPY", "UNL-200/219", ["ORIGINAL"])); await Settle(game, "DECLINE");
+        await game.Act("P1", new MoveUnitCommand(Copy, "BASE", "BATTLEFIELD:OTHER", []));
+        while (game.State.FocusPlayerId is { } player) await game.Act(player, new PassFocusCommand());
+        await game.Act("P1", new DeclareBattleCommand("OTHER", [Copy], ["DRAGON"], ["COMBAT_ASSIGNMENT"]));
+        Assert.DoesNotContain(Copy, game.State.CardObjects.Keys);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal([Copy], choice.ContextObjectIds);
+        await game.ColdCheckpoint(); Assert.Empty(Continue(game.State));
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["P2"])); await game.Top();
+        Assert.Equal(1, game.State.PlayerScores["P2"]); await game.Replay();
+    }
+
     [Fact]
     public async Task AGameThatEndedWhileTheSkillOfADepartedTokenWaitedStaysValidInItsSeries()
     {
         var game = await CopiedObserverSkill(Guide);
         await Respond(game, "P1", new PlayCardCommand("RETURN", Return, [Copy])); await game.Top();
-        await game.Act("P1", new SurrenderCommand());
+        await SurrenderAndKeep(game);
         Assert.Equal(Copy, Assert.Single(game.State.StackItems).SourceObjectId);
-        Assert.Empty(MatchRecoveryValidator.ValidateCompletedCoreGame(game.State, OpeningRules.Standard));
     }
 
     // Spending its own boon kills the damaged copy at once. Its skill then waits next to the original's until P1 orders them.

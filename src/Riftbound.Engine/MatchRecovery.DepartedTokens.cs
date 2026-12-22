@@ -14,15 +14,14 @@ public static partial class MatchRecoveryValidator
         // A choice within a resolution shows the board so far, whose departures are recorded only when the command
         // completes. Until then the state that the command started from still holds those tokens.
         if (state?.PendingRuleChoice is not null) departed.UnionWith(state.CardObjects.Keys);
-        if (state is not null && !hasJournal) departed.UnionWith(WaitingSources(state));
+        if (state is not null && !hasJournal) departed.UnionWith(WaitingTokens(state));
         return departed;
     }
 
     // What a position kept without its journal (a match to be continued, a finished game of a series) still waits for.
-    // Nothing there can show whether one of these sources left the field first.
-    private static IReadOnlySet<string> WaitingSources(MatchState state)
+    // Nothing there shows whether one of these tokens left the field first. A printed card never ceases to exist.
+    private static IReadOnlySet<string> WaitingTokens(MatchState state)
         => state.StackItems.Select(item => item.SourceObjectId).Concat(state.TriggerQueue.Select(trigger => trigger.SourceObjectId))
             .Append(state.PendingEffectPlay?.Parent.SourceObjectId)
-            .Append(state.PendingCardChoice?.SourceObjectId).Append(state.PendingHandChoice?.SourceObjectId)
-            .OfType<string>().ToHashSet(StringComparer.Ordinal);
+            .OfType<string>().Where(CoreRuleEngine.IsTokenObjectId).ToHashSet(StringComparer.Ordinal);
 }
