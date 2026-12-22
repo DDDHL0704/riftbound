@@ -127,7 +127,8 @@ class DailyWorkflowTests(unittest.TestCase):
             for values in itertools.product(outcomes, repeat=4):
                 env = dict(zip(['RIFTBOUND_PREPARE', 'RIFTBOUND_QUALITY', 'RIFTBOUND_RULE_SUITE', 'RIFTBOUND_WEB_CLIENT'], values),
                            RIFTBOUND_TIER=tier, RIFTBOUND_REUSED=reused, RIFTBOUND_WEB_CHANGED=web)
-                with patch.dict(os.environ, env):
+                # The gate reads these seven names only. Merging them into the whole environment 46,656 times took 15 s.
+                with patch.object(os, 'environ', env):
                     try:
                         exec(code, {})
                         accepted = True
