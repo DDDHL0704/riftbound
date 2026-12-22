@@ -23,6 +23,39 @@ public sealed partial record UnitEventContext
 
 public sealed partial class CoreRuleEngine
 {
+    internal const string UnitEventPlayerWindow = "UNIT_EVENT_CHOSEN_PLAYER";
+
+    // CN 355.5.b, 355.10.a, 383.4.a.2: the trigger targets a player after entry.
+    // A hand can change during responses, so only the seat is chosen here.
+    internal static bool NeedsUnitEventPlayer(StackItemState item) =>
+        item.UnitEvent is { SelectedPlayerId: null } context && SelectedUnitEventSpec(context)?.Effect == "CHOSEN_PLAYER_DISCARD";
+
+    internal static bool ValidUnitEventPlayerChoice(MatchState state, PendingCardChoiceState choice)
+    {
+        var item = state.StackItems.FirstOrDefault(i => i.StackItemId == choice.ResolvingStackItemId);
+        return item is not null && NeedsUnitEventPlayer(item)
+            && choice.ChoiceWindow == UnitEventPlayerWindow && choice.ChoiceId == "UNIT-PLAYER:" + item.StackItemId
+            && choice.PlayerId == item.ControllerId && choice.SourceObjectId == item.SourceObjectId
+            && choice.EffectKind == item.EffectKind && choice.RequiredCount == 1 && choice.MaxCount == 1
+            && choice.LegalObjectIds.SequenceEqual(SeatPlayerIds(state)) && choice.ContextObjectIds.SequenceEqual([item.SourceObjectId])
+            && state.PriorityPlayerId is null && state.ActivePlayerId == item.ControllerId;
+    }
+
+    private static ResolutionResult ResolveUnitEventPlayerChoice(MatchState state, PendingCardChoiceState choice, string player)
+    {
+        if (!ValidUnitEventPlayerChoice(state, choice))
+            return RejectWithCorePrompts(state, "技能玩家选择已失效。", ErrorCodes.InvalidTarget);
+        var item = state.StackItems.Single(i => i.StackItemId == choice.ResolvingStackItemId);
+        var confirmed = item with { UnitEvent = item.UnitEvent! with { SelectedPlayerId = player } };
+        var next = RestoreAfterTriggerConfirmation(state with { Tick = state.Tick + 1, PendingCardChoice = null,
+            StackItems = state.StackItems.Select(i => i.StackItemId == item.StackItemId ? confirmed : i).ToArray() }, item);
+        var chosen = new GameEvent("TRIGGER_PLAYER_CHOSEN", $"{item.ControllerId} 选择了 {player} 弃置手牌",
+            new Dictionary<string, object?> { ["controllerId"] = item.ControllerId, ["selectedPlayerId"] = player,
+                ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(next, item.SourceObjectId, ProjectionViewers.Spectator),
+                ["stackItemId"] = item.StackItemId });
+        return PrepareTriggerConfirmation(new(true, null, next, [chosen], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)));
+    }
+
     internal const string UnitEventOpponentWindow = "UNIT_EVENT_CHOSEN_OPPONENT";
     internal const string ReturnLowMightUnitsEffect = "RETURN_ALL_LOW_MIGHT_UNITS";
 
