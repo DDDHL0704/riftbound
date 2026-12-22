@@ -270,6 +270,24 @@ public sealed class MatchViewingTests
         }
     }
 
+    // The engine keeps a stun as a turn effect of the unit, which viewers are not sent: they get the mark.
+    [Fact]
+    public async Task WatchersAndReplaysSeeWhichUnitIsStunned()
+    {
+        var game = new VenBasicFlowSpellTests.Driver(RadGearTestPosition.Put(RadGearTestPosition.Create(),
+            "STUN", "OGN·050/298", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("STUN", "OGN·050/298", ["ENEMY"]));
+        await game.Top();
+        foreach (string? viewer in new string?[] { null, "P1", "P2" })
+        {
+            var players = ResolutionResult.BuildViewingFrame(game.State, [], 1, game.State.Tick, selfPlayerId: viewer).Snapshot!.Players;
+            string[] Tags(string player, string id) => JsonSerializer.SerializeToElement(players[player], Json)
+                .GetProperty("objects").GetProperty(id).GetProperty("tags").Deserialize<string[]>()!;
+            Assert.Contains("眩晕", Tags("P2", "ENEMY"));
+            Assert.DoesNotContain("眩晕", Tags("P1", "ALLY"));
+        }
+    }
+
     internal static void AssertStandbyViews(ResolutionResult result, string face)
     {
         var hash = MatchStateHasher.Hash(result.State);
