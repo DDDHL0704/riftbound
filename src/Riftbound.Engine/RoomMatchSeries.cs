@@ -157,7 +157,7 @@ public static partial class MatchRecoveryValidator
         if (openingRule != OpeningRules.Standard)
             state = state with { SessionOptions = MatchSessionOptions.ForOpeningRule(openingRule) };
         ValidateAuthoritativeState(state.RoomId, state.Tick, state, new Dictionary<string, RecoveredPlayerView>(StringComparer.Ordinal),
-            errors, WaitingSources(state), completedSeriesGame: true);
+            errors, WaitingTokens(state), completedSeriesGame: true);
         return errors;
     }
 }
