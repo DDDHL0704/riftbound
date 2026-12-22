@@ -1,4 +1,4 @@
-import { anyPowerFrom, detailAt, initialSelection, isRecycle, isTap, legendRunes, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, traitColor, withLegend, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
+import { anyPowerFrom, choiceObjectIds, detailAt, initialSelection, isRecycle, isTap, legendRunes, powerFrom, powerTraitLabel, printedTraits, recyclesByLoss, traitColor, withLegend, type ActionStep, type ObjectAction, type Selection } from "../../game/actions";
 import type { Choice, PlayCostQuote } from "../../game/types";
 
 /** `group` holds extra units moving together with the source (one destination, CN 144.3). */
@@ -292,6 +292,21 @@ export function placeFiltered(pick: Chosen, step: ActionStep | undefined, choice
     return shared ? choices.filter((c) => shared.has(c.id)) : choices;
   }
   return choices.filter((c) => !perTarget[c.id] || (sharedPlaces(perTarget, [...placed, c.id])?.size ?? 0) > 0);
+}
+
+/**
+ * What a card dropped on the table answers right away: the first step, or the one that may come before it. `ids` run
+ * from the top down, so of units lying over each other the uppermost that can be chosen is taken.
+ */
+export function droppedChoice(pick: Pick, ids: string[]): { step: ActionStep; choice: Choice } | undefined {
+  const open = [pick.action.steps[pick.step], aheadStep(pick)].flatMap((step) =>
+    step ? placeFiltered(pick, step, targetOptions(pick, step)?.choices ?? step.choices).map((choice) => ({ step, choice })) : [],
+  );
+  for (const id of ids) {
+    const hit = open.find(({ choice }) => choiceObjectIds(choice).includes(id));
+    if (hit) return hit;
+  }
+  return undefined;
 }
 
 /**

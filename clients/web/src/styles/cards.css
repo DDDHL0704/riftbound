@@ -538,3 +538,7 @@
 .crowd > .obj:hover {
   z-index: 3;
 }
+/* A card dragged over the row hides which unit rose; none does, so a drop takes the one the player saw there. */
+.is-dragging .crowd > .obj:hover {
+  z-index: auto;
+}
