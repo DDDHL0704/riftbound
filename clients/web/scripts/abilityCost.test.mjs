@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
-const { assemblyPayment, initialSelection, objectActions } = await load("./src/game/actions.ts");
+const { initialSelection, objectActions } = await load("./src/game/actions.ts");
 const { applyChoice, chooseLegend, legendReady, neededPower, payingRecycles, paymentLine, pickDetail, priced, rewind, toggleCost } = await load("./src/ui/table/pick.ts");
 
 const [UNIT, PLAIN, WARDED] = ["U", "V1", "V2"];
@@ -139,24 +139,4 @@ test("a legend short of runes takes those the player added, and holds the abilit
   assert.deepEqual([paid.sel.legend, recycled(paid)], [[recycle("R1"), recycle("R2"), RENEKTON], [recycle("R3")]]);
   assert.deepEqual([legendReady(paid), paymentLine(paid)], [true, { text: "需回收符文支付 1 红色符能 · 已选 1", short: false }]);
   assert.equal(legendReady(chooseLegend(demon({ R1: "red", P1: "purple" }), RENEKTON)), false);
-});
-
-test("an assembly takes the runes of its color, then any", () => {
-  const runes = { P1: "purple", B1: "blue", P2: "purple" };
-  const sword = (req) => assemblyPayment(ability({ command: "ACTIVATE_ABILITY", runes, ...req }).action, { targets: ["U1"], optionalCosts: ["ASSEMBLE"] }).optionalCosts;
-  assert.deepEqual(sword({ powerCost: 2, powerCostByTrait: { blue: 1 }, availableRainbowPower: 0 }), ["ASSEMBLE", recycle("B1"), recycle("P1")]);
-  assert.deepEqual(sword({ powerCost: 2, powerCostByTrait: { blue: 1 }, pool: { purple: 1 }, availableRainbowPower: 0 }), ["ASSEMBLE", recycle("B1")]);
-  assert.deepEqual(sword({ powerCost: 1, powerCostByTrait: { blue: 1 }, rainbow: 1, availableRainbowPower: 1 }), ["ASSEMBLE"]);
-});
-
-test("an assembly recycles the runes picked for it, and others only for what they leave open", () => {
-  const runes = { R1: "red", R2: "red", B1: "blue" };
-  const paid = (req, ...picked) => assemblyPayment(ability({ command: "ACTIVATE_ABILITY", runes, availableRainbowPower: 0, ...req }).action, { targets: ["U1"], optionalCosts: picked.map(recycle) }).optionalCosts;
-  const red = { powerCost: 1, powerCostByTrait: { red: 1 } };
-  assert.deepEqual(paid(red), [recycle("R1")]);
-  assert.deepEqual(paid(red, "R2"), [recycle("R2")]);
-  // Two picked for a cost of one: both are the player's wish, as with a play.
-  assert.deepEqual(paid(red, "R2", "R1"), [recycle("R2"), recycle("R1")]);
-  assert.deepEqual(paid({ powerCost: 2, powerCostByTrait: { red: 1 } }, "R2"), [recycle("R2"), recycle("R1")]);
-  assert.deepEqual(paid(red, "B1"), [recycle("B1"), recycle("R1")]);
 });

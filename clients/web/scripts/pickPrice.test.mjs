@@ -61,9 +61,10 @@ test("a price that hangs on the targets is asked for once they are chosen, befor
   assert.equal(quoteStale(aimed), true);
   assert.equal(paymentLine(aimed)?.short ?? false, false);
   assert.equal(quoteStale(withQuote(aimed, lacksGreen)), false);
-  // Any other play keeps to its printed figure until it is confirmed, or paid in another way.
+  // Any target may ask for more by 法盾. A play with none keeps to its printed figure until it is confirmed, or paid in another way.
   const requirement = { targetDependentCosts: undefined, minimumManaCost: 3, optionalCostChoices: [{ id: "ECHO", label: "回响" }] };
-  const plain = aim(play({ runes: withGreen, requirement }), PORO);
+  assert.deepEqual([play({ runes: withGreen, requirement }), aim(play({ runes: withGreen, requirement }), PORO)].map(quoteStale), [false, true]);
+  const plain = play({ runes: withGreen, requirement: { ...requirement, minTargetCount: 0, maxTargetCount: 0, targetChoicesByIndex: {} } });
   assert.equal(quoteStale(plain), false);
   assert.equal(quoteStale(toggled(plain, "ECHO")), true);
   assert.equal(quoteStale(toggled(plain, "ECHO", "ECHO")), false);
@@ -358,6 +359,54 @@ test("a rune added on top is still the player's after the cost took another colo
   pick = withQuote(toggled(pick, recycle("P1")), quote(true, { mana: 2, powerByTrait: { blue: 1 }, genericPower: 1, availablePowerByTrait: { blue: 1, purple: 1 } }));
   pick = withQuote(toggled(pick, recycle("R1")), quote(true, { mana: 2, powerByTrait: { red: 1 }, genericPower: 1, availablePowerByTrait: { blue: 1, purple: 1, red: 1 } }));
   assert.deepEqual(recycled(withQuote(toggled(pick, ECHO), plain)), [recycle("B1"), recycle("R1")]);
+});
+
+test("a rune for power that has a color of its own goes with the cost that asked for it", () => {
+  // 距破之舞 for 1 green or purple with two green in the pool. 辛德拉's echo takes purple by its own words, whatever pays the card.
+  const [GREEN, SYNDRA] = [{ id: "PRINTED_POWER:green:1", label: "卡面费用：1 绿色符能" }, { id: "ECHO:SOURCE:S", label: "辛德拉回响：2 法力 + 1 紫色符能" }];
+  const requirement = { targetDependentCosts: undefined, printedPowerTraits: ["green", "purple"], minimumPrintedPowerShortfall: 0, optionalCostChoices: [GREEN, SYNDRA] };
+  const card = aim(play({ runes: { P1: "purple", P2: "purple" }, requirement }), PORO);
+  const [mana, pool] = [2, (n) => ({ availablePowerByTrait: { green: 2, purple: n } })];
+  for (const named of [[GREEN.id], []]) {
+    let pick = withQuote(toggled(card, ...named, SYNDRA.id), quote(false, { mana, powerByTrait: { green: 1, purple: 1 }, missingPower: 1, ...pool(0) }));
+    assert.equal(paymentLine(pick).text, "还差 1 点紫色符能，勾选要回收的符文");
+    pick = withQuote(toggled(pick, recycle("P1")), quote(true, { mana, powerByTrait: { green: 1, purple: 1 }, ...pool(1) }));
+    const without = withQuote(toggled(pick, SYNDRA.id), quote(true, { mana, powerByTrait: { green: 1 }, ...pool(1) }));
+    // A second one is the player's own and stays.
+    pick = withQuote(toggled(pick, recycle("P2")), quote(true, { mana, powerByTrait: { green: 1, purple: 1 }, ...pool(2) }));
+    const own = withQuote(toggled(pick, SYNDRA.id), quote(true, { mana, powerByTrait: { green: 1 }, ...pool(2) }));
+    assert.deepEqual([recycled(without), recycled(own)], [[], [recycle("P2")]]);
+  }
+  // So does the color the player named: green for the card, with an echo in either color on top that the blue in the pool pays.
+  const GATE = { id: "ECHO", label: "授予回响：2 法力 + 1 蓝色/绿色符能" };
+  const names = ["green", "blue"].map((t) => ({ id: `PRINTED_POWER:${t}:1`, label: t }));
+  const blue = (n) => ({ availablePowerByTrait: { blue: 2, green: n } });
+  let pick = aim(play({ runes: { G1: "green" }, requirement: { ...requirement, printedPowerTraits: ["blue", "green"], optionalCostChoices: [...names, GATE] } }), PORO);
+  pick = withQuote(toggled(pick, names[0].id, GATE.id), quote(false, { mana, powerByTrait: { green: 1, blue: 1 }, missingPower: 1, ...blue(0) }));
+  assert.equal(paymentLine(pick).text, "还差 1 点绿色符能，勾选要回收的符文");
+  pick = withQuote(toggled(pick, recycle("G1")), quote(true, { mana, powerByTrait: { green: 1, blue: 1 }, ...blue(1) }));
+  assert.deepEqual(recycled(withQuote(toggled(pick, names[1].id), quote(true, { mana, powerByTrait: { blue: 2 }, ...blue(1) }))), []);
+});
+
+test("a rune taken by itself never becomes the player's, however fast the next one is picked", () => {
+  // 危险温度 with one blue rune taken by itself and a second added. Then red is named, and a red rune picked before the new price is there.
+  const [BLUE, RED, ECHO] = ["PRINTED_POWER:blue:1", "PRINTED_POWER:red:1", "ECHO"];
+  const requirement = { targetDependentCosts: undefined, printedPowerTraits: ["blue", "red"], optionalCostChoices: [BLUE, RED, ECHO].map((id) => ({ id, label: id })) };
+  const paid = (pick, trait, pool, more = {}) => withQuote(pick, quote(true, { mana: 1, powerByTrait: { [trait]: 1 }, availablePowerByTrait: pool, ...more }));
+  let pick = aim(play({ runes: { B1: "blue", B2: "blue", R1: "red" }, requirement }), PORO);
+  pick = paid(toggled(pick, recycle("B2")), "blue", { blue: 2 });
+  pick = paid(toggled(pick, RED, recycle("R1")), "red", { blue: 2, red: 1 });
+  assert.deepEqual([recycled(pick), quoteStale(pick)], [[recycle("B2"), recycle("R1")], true]);
+  const both = { blue: 1, red: 1 };
+  pick = paid(pick, "red", both);
+  const echoed = paid(toggled(pick, ECHO), "red", both, { genericPower: 1 });
+  assert.deepEqual([pick, echoed, paid(toggled(echoed, ECHO), "red", both)].map(recycled), [1, 2, 3].map(() => [recycle("B2"), recycle("R1")]));
+  // Picked while the runes of an echo just given up are still there: only the picked one stays.
+  const free = { targetDependentCosts: undefined, printedPowerCost: 0, minimumPrintedPowerShortfall: 0, printedPowerTraits: [], optionalCostChoices: [{ id: ECHO, label: ECHO }] };
+  let spell = withQuote(toggled(aim(play({ runes: { P1: "purple", R1: "red" }, requirement: free }), PORO), ECHO), quote(false, { mana: 2, genericPower: 1, missingPower: 1 }));
+  spell = withQuote(toggled(spell, recycle("P1")), quote(true, { mana: 2, genericPower: 1, availablePowerByTrait: { purple: 1 } }));
+  spell = withQuote(toggled(spell, ECHO, recycle("R1")), quote(true, { mana: 1, availablePowerByTrait: { purple: 1, red: 1 } }));
+  assert.deepEqual(recycled(spell), [recycle("R1")]);
 });
 
 test("a card of two colors with a reduction on it offers both, unless the reduction leaves the named one", () => {

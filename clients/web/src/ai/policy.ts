@@ -157,8 +157,10 @@ function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
     case "LEGEND_ACT":
       return 4;
     case "REVEAL_CARD":
-    case "ASSEMBLE_EQUIPMENT":
       return 3;
+    case "ASSEMBLE_EQUIPMENT":
+      // It keeps its units rather than destroy one for 破败王者之刃.
+      return sel.optionalCosts.some((c) => c.startsWith("DESTROY_FRIENDLY_UNIT:")) ? 0 : 3;
     case "HIDE_CARD":
       return 1;
     default:
@@ -171,7 +173,7 @@ type Ranked = { value: number; option: Option };
 /** The given actions with their choices filled in, best first; those that cannot be made are left out. */
 function ranked(ctx: Ctx, wanted: (cmdType: string) => boolean): Ranked[] {
   const out: Ranked[] = [];
-  for (const list of objectActions(ctx.prompt).values()) {
+  for (const list of objectActions(ctx.prompt, ctx.objects).values()) {
     for (const action of list) {
       if (!wanted(action.cmdType)) continue;
       const chosen = select(ctx, action);
