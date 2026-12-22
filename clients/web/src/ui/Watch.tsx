@@ -6,6 +6,7 @@ import { Name, useDisplayName } from "./Name";
 import { Log } from "./Rail";
 import { TournamentCall } from "./Tournament";
 import { ReplayBoard, useCardPreview, useStageScale } from "./Replay";
+import { Flights } from "./Stage";
 
 /*
  * Watching a room live (#1272): the board as anyone watching sees it, both hands face down, with the record beside
@@ -112,6 +113,7 @@ export function Watch({ state }: { state: ClientState }) {
           {frame && low && <Log entries={watch.events} objects={objects} meId={low} oppId={high} full={false} watching />}
         </div>
       </aside>
+      {frame?.snapshot && low && <Flights key={watch.watchId} snapshot={frame.snapshot} meId={low} batches={[{ seq: watch.seq, events: frame.events }]} frames />}
       {preview}
     </div>
   );
