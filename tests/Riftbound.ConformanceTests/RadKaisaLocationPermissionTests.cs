@@ -12,7 +12,7 @@ public sealed class RadKaisaLocationPermissionTests
     private const string Draw = "VEN·049";
     private const string Meditation = "OGN·048/298";
 
-    private static CardObjectState PrintedKaisa(string id)
+    internal static CardObjectState PrintedKaisa(string id)
     {
         Assert.True(CardBehaviorRegistry.TryGetByCardNo(Kaisa, out var behavior));
         var card = OfficialGarenConquestBattlefieldCountTests.Printed(id, Kaisa, "P1");

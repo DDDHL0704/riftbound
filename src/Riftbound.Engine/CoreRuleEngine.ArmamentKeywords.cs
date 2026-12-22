@@ -21,6 +21,9 @@ public sealed partial class CoreRuleEngine
             .GroupBy(gear => gear.AttachedToObjectId!, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.OrderBy(gear => gear.ObjectId, StringComparer.Ordinal)
                 .SelectMany(gear => (OfficialArmamentCatalog.Find(AttachedRuleTextRules.Face(gear))?.GrantedKeywords ?? [])
+                    .Concat(gear.AttachedRuleText is { } copy && AttachedRuleTextRules.Bound(state, gear)
+                        ? AttachedRuleTextRules.PrintedKeywords(copy.CardNo).Where(k => k.StartsWith(CardResourceKeywordNames.Hunt, StringComparison.Ordinal))
+                        : [])
                     .Concat(provided.GetValueOrDefault(EffectiveFieldControllerId(state.PlayerZones, gear.ObjectId, gear)) ?? []))
                 .ToArray(), StringComparer.Ordinal);
     }

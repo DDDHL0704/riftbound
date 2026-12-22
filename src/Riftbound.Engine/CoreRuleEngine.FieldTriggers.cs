@@ -444,6 +444,16 @@ public sealed partial class CoreRuleEngine
 
     private static ResolutionResult CompleteTriggerTargetConfirmation(MatchState next, StackItemState item, List<GameEvent> events)
     {
+        if (item.EmpowerInteraction is { EmpowerRemovalPending: true, RemovedEmpower: { } donor } transfer)
+        {
+            if (!EmpowerRemovalChoices(next, item).Contains(donor.ObjectId)
+                || next.CardObjects[donor.ObjectId].ObjectGeneration != donor.Generation)
+                return RejectWithCorePrompts(next, "所选物体已无法支付解除强化费用。", ErrorCodes.InvalidTarget);
+            var changed = ApplyEmpowerStatusAction(next, donor, false, item.ControllerId);
+            next = next with { CardObjects = changed.CardObjects };
+            events.AddRange(changed.Events);
+            item = item with { EmpowerInteraction = transfer with { EmpowerRemovalPending = false } };
+        }
         if (item.FieldContext?.Kind == PaidUnitDestroyKind
             && !TryPayTriggerHandDiscard(next, item, events, out next, out item))
             return RejectWithCorePrompts(next, "无法支付触发技能的弃牌费用。", ErrorCodes.InvalidTarget);
