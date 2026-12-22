@@ -19369,7 +19369,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && IsCardObjectControlledByPlayerOrLegacyOwned(state.CardObjects, location.Value.PlayerId, objectId);
     }
 
-    private static bool IsTargetObjectInScope(
+    internal static bool IsTargetObjectInScope(
         MatchState state,
         string playerId,
         string objectId,
@@ -19379,6 +19379,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     {
         return targetScope switch
         {
+            CardTargetScopes.BattlefieldUnitThenAnyUnit => targetIndex == 0
+                ? IsBattlefieldUnitObjectControlledByZonePlayer(state.PlayerZones, state.CardObjects, objectId)
+                : IsFieldUnitObjectControlledByZonePlayer(state.PlayerZones, state.CardObjects, objectId),
             CardTargetScopes.BattlefieldUnit => IsBattlefieldUnitObjectControlledByZonePlayer(
                 state.PlayerZones, state.CardObjects, objectId),
             CardTargetScopes.BattlefieldUnitOrEquipment => IsBattlefieldUnitOrEquipment(state, objectId),
@@ -19413,7 +19416,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 : IsEnemyBattlefieldUnitObject(state, playerId, objectId),
             CardTargetScopes.FriendlyOccupiedBattlefieldThenEnemyUnit => targetIndex == 0
                 ? HasFriendlyUnitAtSelectedBattlefield(state, playerId, objectId)
-                : IsEnemyFieldObject(state, playerId, objectId),
+                : IsEnemyFieldObject(state, playerId, objectId) && IsFieldUnitObject(state, objectId),
             CardTargetScopes.FriendlyUnitThenFriendlyUnit => IsPlayerControlledFieldUnitObject(state, playerId, objectId),
             CardTargetScopes.FriendlyThenEnemyUnits => targetIndex == 0
                 ? IsPlayerControlledFieldUnitObject(state, playerId, objectId)
@@ -19456,10 +19459,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && !string.IsNullOrWhiteSpace(graveyardCard.OwnerId)
                 && state.Seats.ContainsKey(graveyardCard.OwnerId)
                 && IsFriendlyGraveyardCard(state, graveyardCard.OwnerId, objectId),
-            CardTargetScopes.FriendlyBaseUnit => IsPlayerControlledBaseObject(state, playerId, objectId),
+            CardTargetScopes.FriendlyBaseUnit => IsPlayerControlledBaseObject(state, playerId, objectId)
+                && IsFieldUnitObject(state, objectId),
             CardTargetScopes.AttackingUnit => IsAttackingBattlefieldObject(state, objectId),
             CardTargetScopes.EnemyAttackingUnit => IsEnemyFieldObject(state, playerId, objectId)
-                && IsAttackingBattlefieldObject(state, objectId),
+                && IsFieldUnitObject(state, objectId) && IsAttackingBattlefieldObject(state, objectId),
             CardTargetScopes.EnemyBattlefieldUnit => IsEnemyBattlefieldUnitObject(state, playerId, objectId),
             CardTargetScopes.FriendlyUnitThenFriendlyEquipment => targetIndex == 0
                 ? IsPlayerControlledFieldUnitObject(state, playerId, objectId)
@@ -19475,7 +19479,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 && !enemyPermanent.IsFaceDown
                 && (FieldObjectTypeRules.IsVisibleUnit(enemyPermanent) && IsEnemyFieldObject(state, playerId, objectId)
                     || IsEnemyEquipmentObject(state, playerId, objectId)),
-            CardTargetScopes.EnemyUnitThenEnemyUnit => IsEnemyFieldObject(state, playerId, objectId),
+            CardTargetScopes.EnemyUnitThenEnemyUnit => IsEnemyFieldObject(state, playerId, objectId)
+                && IsFieldUnitObject(state, objectId),
             CardTargetScopes.Battlefield => BattlefieldLocalRules.Battlefield(state, objectId) is not null,
             CardTargetScopes.OpponentHandCard => IsOpponentHandCard(state, playerId, objectId),
             CardTargetScopes.OpponentGraveyardCard => IsOpponentGraveyardCard(state, playerId, objectId),
@@ -19897,14 +19902,17 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             || !CardObjectHasTag(state.CardObjects, objectId, behavior.TargetForbiddenTag);
     }
 
-    private static bool IsTargetRequiredTagAllowed(
+    internal static bool IsTargetRequiredTagAllowed(
         MatchState state,
         string objectId,
         CardBehaviorDefinition behavior)
     {
-        return (string.IsNullOrWhiteSpace(behavior.TargetRequiredTag)
-                || CardObjectHasTag(state.CardObjects, objectId, behavior.TargetRequiredTag))
-            && (string.IsNullOrEmpty(behavior.TargetTokenFactoryCardNo)
+        // The face-down marker is removed on leaving play. A standby card
+        // in the graveyard is identified by its printed keyword.
+        var matches = behavior.TargetRequiredTag == CardObjectTags.Standby
+            ? StandbyRules.HasPrintedKeyword(state.CardObjects.GetValueOrDefault(objectId)?.CardNo)
+            : CardObjectHasTag(state.CardObjects, objectId, behavior.TargetRequiredTag);
+        return matches && (string.IsNullOrEmpty(behavior.TargetTokenFactoryCardNo)
                 || state.CardObjects.GetValueOrDefault(objectId)?.TokenFactoryCardNo == behavior.TargetTokenFactoryCardNo);
     }
 
@@ -19991,7 +19999,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return number is not null;
     }
 
-    private static bool AreTargetCostsAtMostDestroyedAdditionalCostUnit(MatchState state, CardBehaviorDefinition behavior,
+    internal static bool AreTargetCostsAtMostDestroyedAdditionalCostUnit(MatchState state, CardBehaviorDefinition behavior,
         IReadOnlyList<string> targets, IReadOnlyList<string> destroyed)
     {
         if (!behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit) return true;
@@ -21892,6 +21900,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardTargetScopes.FriendlyEquipment => "件友方装备作为目标",
         CardTargetScopes.Battlefield => "处战场作为目标",
         CardTargetScopes.BattlefieldUnit => "个战场上的单位作为目标",
+        CardTargetScopes.BattlefieldUnitThenAnyUnit => "个目标（先选战场上的单位，然后可选另一名单位）",
         CardTargetScopes.BattlefieldUnitOrEquipment => "个战场上的单位或装备作为目标",
         CardTargetScopes.BaseUnit => "个基地里的单位作为目标",
         CardTargetScopes.AnyUnit => "个单位作为目标",
