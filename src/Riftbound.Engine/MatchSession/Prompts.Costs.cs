@@ -248,7 +248,8 @@ internal static partial class ActionPromptBuilder
 
         // Unbounded groups are quoted on submission, never expanded into permutations.
         if (behavior.AnyNumberOfTargets || maxTargetCount == 0) return new(choices, [], true);
-        if (behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit)
+        // The sacrifice is a payment: without one the card is unaffordable, not short of a target.
+        if (quote is not null && behavior.RequiresTargetCostsAtMostDestroyedAdditionalCostUnit)
             return TargetsBySacrifice(state, playerId, behavior, choices, firstOnly);
         var choicesByIndex = choices.Select(row => row.Select(choice => choice.Id)
             .Distinct(StringComparer.Ordinal).ToArray()).ToArray();
