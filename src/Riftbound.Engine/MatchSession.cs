@@ -2875,6 +2875,7 @@ internal static partial class ActionPromptBuilder
         }
         return new ActionPromptCandidateDto(
             action,
+            action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.UnitEventPlayerWindow ? "选择一名玩家弃置手牌" :
             action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.AzirAttachmentWindow ? "决定是否改贴武装" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.AttachmentModeWindow ? "确认技能模式" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.AttachmentModeTargetWindow ? "确认技能目标" : action == CommandTypes.PayCost && state.PendingRuleChoice is not null ? (state.PendingRuleChoice.Request.Kind switch { CoreRuleEngine.RuneRecycleSelectionKind => "选择一枚符文回收", CoreRuleEngine.HandToDeckCardChoiceKind => "选择放入主牌堆的手牌", CoreRuleEngine.HandToDeckPositionChoiceKind => "选择放入主牌堆的位置", CoreRuleEngine.ControlledLegendChoiceKind => "选择变为活跃的传奇", CoreRuleEngine.RegisteredLegendChoiceKind => "选择登记的传奇", "DECK_REFLEXIVE_CREATE" => "决定是否创建强化技能", "DECK_OBSERVATION_BANISH" => "选择是否放逐", "ATTACHMENT_COPY_SELECTION" => "选择复制单位", "MOVEMENT_SELECTION" => "选择移动单位", "MOVEMENT_DESTINATION" => "选择移动目的地", "TARGET_GROUP" => "重选合法目标", "FIRST_DEATH_OCCURRENCE" => "选择首次死亡事件", "TOKEN_HASTE_PAYMENT" => "指示物急速支付", "FLAME_CHOMPERS_DISCARD_REPLACEMENT" when state.PendingRuleChoice.Request.PlayerId == playerId => "支付红色符能打出嚼火者手雷", "HAND_DISCARD_REPLACEMENT_ORDER" => "选择弃置替换顺序", CoreRuleEngine.UnitTokenDestinationChoiceKind => "选择指示物打出位置", CoreRuleEngine.StandbyCapacityChoiceKind => "选择超出容量的待命牌", "COUNTER_TARGET_MANA_PAYMENT" => "决定是否支付法力", "OPTIONAL_SPELL_CONTROL_PAYMENT" => "支付符能或无效化", CoreRuleEngine.ResourceConversionAmountKind => "选择资源转换数量", CoreRuleEngine.ImposedMovementPaymentKind => "支付此次移动费用", CoreRuleEngine.InstructionPowerPaymentKind or CoreRuleEngine.ModeInstructionPaymentKind => "支付结算指令费用", "SPELL_CHOICE_REMAKE" => "为法术做出新的选择", _ => "选择摧毁替换" }) : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.TokenReplacementWindow ? "确认指示物替换" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.TriggerHandDiscardWindow ? "确认触发技能的弃牌费用" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow == CoreRuleEngine.TriggerCostWindow ? "确认触发费用" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow is "INSIGHT" or "INSIGHT_ORDER" ? "完成洞察" : action == CommandTypes.ChooseCards && state.PendingCardChoice?.ChoiceWindow is "TRIGGER_CONFIRMATION" or CoreRuleEngine.OptionalTriggerWindow or CoreRuleEngine.TemperedConfirmationWindow ? "确认触发技能" : LabelFor(action),
             enabled,
             enabled ? promptReason : DisabledReasonFor(action, promptReason, hasRequiredChoices),
@@ -4276,7 +4277,6 @@ internal static partial class ActionPromptBuilder
                 : StackObjectRules.CanChoose(state, objectId, allowAbilities),
             CardTargetScopes.FriendlyBattlefieldUnit => IsPromptControlledBattlefieldObject(state, playerId, objectId),
             CardTargetScopes.FriendlyHandCard => IsPromptFriendlyHandCard(state, playerId, objectId),
-            CardTargetScopes.AnyHandCard => IsPromptFriendlyHandCard(state, playerId, objectId),
             CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => targetIndex == 0
                 ? IsPromptFriendlyHandCard(state, playerId, objectId)
                 : IsPromptBattlefieldObject(state, objectId) && IsPromptFieldUnitObject(state, objectId),
@@ -5021,6 +5021,8 @@ internal static partial class ActionPromptBuilder
                 ? new ActionPromptChoiceDto(objectId, CoreRuleEngine.ReadiedModeLabel(objectId), choice.Reason)
                 : choice.ChoiceWindow == CoreRuleEngine.BombRebuildChoiceWindow
                 ? new ActionPromptChoiceDto(objectId, "公开战场 " + objectId, choice.Reason)
+                : choice.ChoiceWindow == CoreRuleEngine.UnitEventPlayerWindow
+                ? new ActionPromptChoiceDto(objectId, objectId == choice.PlayerId ? $"自己（{state.Seats[objectId]}）" : $"对手（{state.Seats[objectId]}）", choice.Reason)
                 : choice.ChoiceWindow == CoreRuleEngine.UnitEventModeWindow
                 ? new ActionPromptChoiceDto(objectId, CoreRuleEngine.UnitEventModeLabel(state, choice, objectId), choice.Reason)
                 : choice.ChoiceWindow == CoreRuleEngine.AttachmentModeWindow
@@ -5974,7 +5976,6 @@ internal static partial class ActionPromptBuilder
             CardTargetScopes.FriendlyUnitThenStackSpell => "友方单位，然后结算链法术",
             CardTargetScopes.FriendlyBattlefieldUnit => "友方战场单位",
             CardTargetScopes.FriendlyHandCard => "己方手牌",
-            CardTargetScopes.AnyHandCard => "手牌",
             CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => "己方手牌，然后战场单位",
             CardTargetScopes.FriendlyMainDeckCard => "己方主牌堆牌",
             CardTargetScopes.FriendlyGraveyardCard => "己方废牌堆牌",

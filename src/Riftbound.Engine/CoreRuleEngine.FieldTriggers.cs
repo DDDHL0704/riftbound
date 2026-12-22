@@ -204,6 +204,7 @@ public sealed partial class CoreRuleEngine
         => i.EffectKind == StandbyPlayedEnemyDamageEffect && i.StandbyObserver?.Unit is not null && i.TargetGenerations is null ||
             NeedsLastBreathHereTarget(i) && i.TargetGenerations is null || NeedsDeathObserverTarget(i) && i.TargetGenerations is null || HasTargetedMovementSkill(i) && i.TargetGenerations is null ||
             NeedsUnitEventMode(i) || NeedsUnitEventTarget(i) && i.TargetGenerations is null || NeedsUnitEventOpponent(i) ||
+            NeedsUnitEventPlayer(i) ||
             i.DravenBattleDeathScore is { OpponentId: null } || i.DrawHandThreshold is { OpponentId: null } ||
             i.EffectKind == EndAbilityEffect && i.EndAbility is { Kind: TriggerKinds.TurnEndReadyRunes or "DELAYED_READY_RUNES" } && i.TargetGenerations is null || i.BombRebuild is not null && i.TargetGenerations is null || i.MightySkill is { Confirmed: false } || NeedsAttachmentModeConfirmation(i) || i.Tempered is { Equipment: null } || i.DamageDistribution is not null && i.TargetGenerations is null || i.LocationDamage is not null && i.TargetGenerations is null || i.ReflexiveDuel is not null && i.TargetGenerations is null || NeedsTriggerCostConfirmation(i) || NeedsHeldTargetConfirmation(i) || i.UnitConquest is not null && i.TargetGenerations is null || i.ConquestFlow is not null && i.TargetGenerations is null
             || NeedsEmpowerInteractionChoice(i)
@@ -248,6 +249,8 @@ public sealed partial class CoreRuleEngine
         if (item.EmpowerInteraction is not null) return PrepareEmpowerInteraction(result, item);
         if (item.PermanentPlayTargetsPending) return PreparePermanentPlayTargets(result, item);
         if (NeedsUnitEventMode(item)) return PrepareUnitEventMode(result, item);
+        if (NeedsUnitEventPlayer(item)) return PrepareCapturedPlayerChoice(result, item, UnitEventPlayerWindow,
+            "UNIT-PLAYER:", "选择一名玩家，结算时由其弃置手牌。确认后双方可以响应。", SeatPlayerIds(state));
         if (NeedsUnitEventTarget(item) && item.TargetGenerations is null) return PrepareUnitEventTarget(result, item);
         if (item.ReadyObjectTrigger is not null) return PrepareReadyOtherObject(result, item);
         if (item.SourceReadied is not null) return PrepareReadiedMode(result, item);

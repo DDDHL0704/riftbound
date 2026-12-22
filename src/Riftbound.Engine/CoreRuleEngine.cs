@@ -2810,6 +2810,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (pendingChoice.ChoiceWindow is EmpowerRemovalCostWindow or EmpowerOpponentWindow) return ResolveEmpowerInteractionChoice(state, pendingChoice, submittedObjectIds);
         if (pendingChoice.ChoiceWindow == UnitEventModeWindow) return ResolveUnitEventMode(state, pendingChoice, submittedObjectIds);
         if (pendingChoice.ChoiceWindow == ReadiedModeWindow) return ResolveReadiedMode(state, pendingChoice, submittedObjectIds);
+        if (pendingChoice.ChoiceWindow == UnitEventPlayerWindow) return ResolveUnitEventPlayerChoice(state, pendingChoice, submittedObjectIds.Single());
         if (pendingChoice.ChoiceWindow == UnitEventOpponentWindow) return ResolveUnitEventOpponentChoice(state, pendingChoice, submittedObjectIds);
         if (pendingChoice.ChoiceWindow == DrawHandThresholdOpponentWindow) return ResolveDrawHandThresholdOpponentChoice(state, pendingChoice, submittedObjectIds);
         if (pendingChoice.ChoiceWindow == DravenDeathOpponentWindow) return ResolveDravenDeathOpponentChoice(state, pendingChoice, submittedObjectIds);
@@ -19482,7 +19483,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 : StackObjectRules.CanChoose(state, objectId, allowAbilities),
             CardTargetScopes.FriendlyBattlefieldUnit => IsPlayerControlledBattlefieldObject(state, playerId, objectId),
             CardTargetScopes.FriendlyHandCard => IsFriendlyHandCard(state, playerId, objectId),
-            CardTargetScopes.AnyHandCard => IsAnyHandCard(state, objectId),
             CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => targetIndex == 0
                 ? IsFriendlyHandCard(state, playerId, objectId)
                 : IsBattlefieldUnitObjectControlledByZonePlayer(state.PlayerZones, state.CardObjects, objectId),
@@ -19794,14 +19794,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             && state.PlayerZones.Any(entry =>
                 !string.Equals(entry.Key, playerId, StringComparison.Ordinal)
                 && entry.Value.Hand.Contains(objectId, StringComparer.Ordinal)
-                && IsPrivateZoneObjectControlledByPlayerOrLegacyOwned(state, entry.Key, objectId));
-    }
-
-    private static bool IsAnyHandCard(MatchState state, string objectId)
-    {
-        return !string.IsNullOrWhiteSpace(objectId)
-            && state.PlayerZones.Any(entry =>
-                entry.Value.Hand.Contains(objectId, StringComparer.Ordinal)
                 && IsPrivateZoneObjectControlledByPlayerOrLegacyOwned(state, entry.Key, objectId));
     }
 
@@ -21957,7 +21949,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         CardTargetScopes.FriendlyUnitThenStackSpell => "个目标（先选友方单位，再选结算链中的法术）",
         CardTargetScopes.FriendlyBattlefieldUnit => "个战场上的友方单位作为目标",
         CardTargetScopes.FriendlyHandCard => "张己方手牌作为目标",
-        CardTargetScopes.AnyHandCard => "张手牌作为目标",
         CardTargetScopes.FriendlyHandCardThenBattlefieldUnit => "个目标（先选己方手牌，再选战场上的单位）",
         CardTargetScopes.FriendlyMainDeckCard => "张己方主牌堆中的牌作为目标",
         CardTargetScopes.FriendlyGraveyardCard => "张己方废牌堆中的牌作为目标",
@@ -22788,55 +22779,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 untilEndOfTurnEffects,
                 stackItem.ControllerId,
                 discardedTargetObjectIds, playerZones).ToList();
-        }
-
-        if (behavior.DiscardsTargetFromOwnerHand)
-        {
-            var discardedTargetObjectIdsByPlayer = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-            foreach (var targetObjectId in stackItem.TargetObjectIds)
-            {
-                var ownerPlayerId = HandDiscardPlayer(state, playerZones, targetObjectId);
-                if (ownerPlayerId is null || ResolveSingleHandDiscard(state, playerZones, cardObjects, runePools,
-                    ownerPlayerId, targetObjectId, events) != HandDiscardOutcome.Discarded)
-                {
-                    continue;
-                }
-
-                events.Add(new GameEvent(
-                    "CARD_DISCARDED",
-                    $"{behavior.DisplayName}弃置目标手牌",
-                    new Dictionary<string, object?>
-                    {
-                        ["playerId"] = ownerPlayerId,
-                        ["sourceObjectId"] = stackItem.SourceObjectId,
-                        ["targetObjectId"] = targetObjectId,
-                        ["discardedByPlayerId"] = stackItem.ControllerId,
-                        ["destinationZone"] = "GRAVEYARD"
-                    }));
-                if (!discardedTargetObjectIdsByPlayer.TryGetValue(ownerPlayerId, out var discardedTargetObjectIds))
-                {
-                    discardedTargetObjectIds = [];
-                    discardedTargetObjectIdsByPlayer[ownerPlayerId] = discardedTargetObjectIds;
-                }
-
-                discardedTargetObjectIds.Add(targetObjectId);
-            }
-
-            foreach (var (discardPlayerId, discardedTargetObjectIds) in discardedTargetObjectIdsByPlayer)
-            {
-                ResolveHandCardsDiscardedReadyPowerTriggers(
-                    playerZones,
-                    cardObjects,
-                    discardPlayerId,
-                    "CARD_DISCARDED",
-                    stackItem.SourceObjectId,
-                    discardedTargetObjectIds,
-                    events);
-                untilEndOfTurnEffects = MarkPlayerDiscardedHandCardsThisTurn(
-                    untilEndOfTurnEffects,
-                    discardPlayerId,
-                    discardedTargetObjectIds, playerZones).ToList();
-            }
         }
 
         if (behavior.BurnCount > 0)

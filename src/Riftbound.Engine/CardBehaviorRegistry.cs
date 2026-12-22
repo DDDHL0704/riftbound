@@ -117,7 +117,6 @@ public sealed partial record CardBehaviorDefinition(
     bool DestroysTargetIfAlreadyHasStatusEffect = false,
     int EffectRepeatCountIfExhaustFriendlyUnitOptionalCost = 0,
     bool DiscardsTargetFromHand = false,
-    bool DiscardsTargetFromOwnerHand = false,
     bool ReturnsGraveyardTargetToHand = false,
     bool DealsMutualTargetPowerDamage = false,
     bool DealsSourceAndTargetPowerDamage = false,
@@ -542,7 +541,6 @@ public static class CardTargetScopes
     public const string FriendlyUnitThenStackSpell = "FRIENDLY_UNIT_THEN_STACK_SPELL";
     public const string FriendlyBattlefieldUnit = "FRIENDLY_BATTLEFIELD_UNIT";
     public const string FriendlyHandCard = "FRIENDLY_HAND_CARD";
-    public const string AnyHandCard = "ANY_HAND_CARD";
     public const string FriendlyHandCardThenBattlefieldUnit = "FRIENDLY_HAND_CARD_THEN_BATTLEFIELD_UNIT";
     public const string FriendlyMainDeckCard = "FRIENDLY_MAIN_DECK_CARD";
     public const string FriendlyGraveyardCard = "FRIENDLY_GRAVEYARD_CARD";
@@ -7640,9 +7638,8 @@ public static class CardBehaviorRegistry
             3,
             "CHARMING_SPIRIT_PLAY_UNIT_DISCARD_CHOSEN_PLAYER_HAND",
             0,
-            1,
-            TargetScope: CardTargetScopes.AnyHandCard,
-            DiscardsTargetFromOwnerHand: true,
+            0,
+            UnitEventAbility: new("PLAY", "CHOSEN_PLAYER_DISCARD", DiscardCount: 1),
             PlaysSourceToBaseAsUnit: true,
             SourceUnitPower: 2,
             SourceUnitTags: "灵体"),
