@@ -3,7 +3,7 @@ import { Avatar, MODE_NAME, tierClass } from "../Profile";
 import { Name, useDisplayName } from "../Name";
 import { Seg } from "../Pickers";
 import type { RoomRow } from "../../game/types";
-import { bestOfText, kindQuery, roomKind, sortRooms, useRoomList, waited, type HallPlayer, type HallRoom, type RoomKind } from "./hall";
+import { bestOfText, kindQuery, roomKind, sortRooms, useRoomList, waited, watchableRoom, type HallPlayer, type HallRoom, type RoomKind } from "./hall";
 import { LockIcon } from "./RoomLock";
 
 /*
@@ -42,6 +42,7 @@ export function RoomWall({
   active,
   canJoin,
   onJoin,
+  onWatch,
   failed,
   retry,
   onRetry,
@@ -59,6 +60,8 @@ export function RoomWall({
   /** The player can take this seat now (a deck is ready when it needs one, no search runs). */
   canJoin: (room: HallRoom) => boolean;
   onJoin: (room: HallRoom) => void;
+  /** Watches a match being played; offered where the room allows it. */
+  onWatch: (room: HallRoom) => void;
   /** The last read of the rooms failed: the list says so instead of claiming nobody opened one. */
   failed: boolean;
   retry: number;
@@ -118,7 +121,7 @@ export function RoomWall({
           <ul className="wall__grid">
             {shown.map((r) => (
               <li key={r.id}>
-                <RoomCard room={r} canJoin={canJoin(r)} onJoin={onJoin} lead={lead && r === first} />
+                <RoomCard room={r} canJoin={canJoin(r)} onJoin={onJoin} onWatch={onWatch} lead={lead && r === first} />
               </li>
             ))}
           </ul>
@@ -195,9 +198,22 @@ function Seat({ player, end }: { player?: HallPlayer; end?: boolean }) {
   );
 }
 
-function RoomCard({ room, canJoin, onJoin, lead }: { room: HallRoom; canJoin: boolean; onJoin: (room: HallRoom) => void; lead: boolean }) {
+function RoomCard({
+  room,
+  canJoin,
+  onJoin,
+  onWatch,
+  lead,
+}: {
+  room: HallRoom;
+  canJoin: boolean;
+  onJoin: (room: HallRoom) => void;
+  onWatch: (room: HallRoom) => void;
+  lead: boolean;
+}) {
   if (room.state === "playing") {
     const line = progress(room);
+    const watchable = watchableRoom(room);
     return (
       <article className="rcard rcard--playing">
         <header className="rcard__head">
@@ -206,7 +222,7 @@ function RoomCard({ room, canJoin, onJoin, lead }: { room: HallRoom; canJoin: bo
           <Seat player={room.guest} end />
         </header>
         <Terms room={room} />
-        {(line || room.mine) && (
+        {(line || room.mine || watchable) && (
           <footer className="rcard__foot">
             <span className="rcard__live">
               {room.phase === "playing" && <span className="live" aria-hidden />}
@@ -215,6 +231,11 @@ function RoomCard({ room, canJoin, onJoin, lead }: { room: HallRoom; canJoin: bo
             {room.mine && (
               <button className="btn btn--small btn--primary" disabled={!canJoin} onClick={() => onJoin(room)}>
                 返回
+              </button>
+            )}
+            {watchable && (
+              <button className="btn btn--small" onClick={() => onWatch(room)}>
+                观战
               </button>
             )}
           </footer>

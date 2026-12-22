@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { client, type PasswordRefusal } from "../../net/client";
+import { client, watchRefusal, type PasswordRefusal } from "../../net/client";
 import { Seg, Switch } from "../Pickers";
 import { useShortcutLayer } from "../table/shortcuts";
 import { useDialogFocus } from "../useDialogFocus";
@@ -80,7 +80,8 @@ export function RoomLockPicker({
 }
 
 /** Asks for a locked room's password and joins with it; a wrong one is said here and the box stays. */
-export function PasswordBox({ roomId, note, onClose }: { roomId: string; note?: string; onClose: () => void }) {
+/** Asks a locked room's password to sit down, or with `watch` to watch the match (#1272). */
+export function PasswordBox({ roomId, note, watch, onClose }: { roomId: string; note?: string; watch?: boolean; onClose: () => void }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(note ?? "");
@@ -90,6 +91,16 @@ export function PasswordBox({ roomId, note, onClose }: { roomId: string; note?: 
   const join = async () => {
     setBusy(true);
     setError("");
+    if (watch) {
+      // Once the watch starts the lobby, and this box with it, gives way to the board.
+      const code = await client.watchRoom(roomId, password);
+      setBusy(false);
+      if (code) {
+        setError(code in REFUSED ? refusalText(code as PasswordRefusal) : watchRefusal(code));
+        setPassword("");
+      }
+      return;
+    }
     const refused = await client.joinRoom(roomId, password);
     setBusy(false);
     if (refused) {
@@ -131,7 +142,7 @@ export function PasswordBox({ roomId, note, onClose }: { roomId: string; note?: 
             取消
           </button>
           <button type="submit" className="btn btn--primary btn--small" disabled={busy || !password}>
-            加入
+            {watch ? "观战" : "加入"}
           </button>
         </div>
       </form>

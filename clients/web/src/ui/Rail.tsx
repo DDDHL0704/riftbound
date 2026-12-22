@@ -1354,14 +1354,30 @@ function Chat({ lines, snapshot, meId, draft, focus }: { lines: ClientState["cha
 }
 
 /** The game record: the table rail shows it live, and a replay shows the frames up to the one on screen. */
-export function Log({ entries, objects, meId, oppId, full }: { entries: ClientState["log"]; objects: Record<string, GameObject>; meId: string; oppId?: string; full: boolean }) {
+export function Log({
+  entries,
+  objects,
+  meId,
+  oppId,
+  full,
+  watching,
+}: {
+  entries: ClientState["log"];
+  objects: Record<string, GameObject>;
+  meId: string;
+  oppId?: string;
+  full: boolean;
+  /** Read by someone watching: the lower seat (`meId`) goes by its nickname too, not as "你". */
+  watching?: boolean;
+}) {
   const pattern = useMemo(() => {
     const ids = Object.keys(objects).filter((id) => objects[id]?.cardNo).sort((a, b) => b.length - a.length);
     if (!ids.length) return null;
     return new RegExp(ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
   }, [objects]);
   // Player handles read as "你" for this player and as the nickname for the opponent.
-  const me = useMemo(() => handleIn(meId, true), [meId]);
+  const me = useMemo(() => handleIn(meId, !watching), [meId, watching]);
+  const meName = useDisplayName(watching ? meId : null);
   // In practice the computer's generated handle reads as "电脑".
   const practice = usePractice();
   const bot = useMemo(() => {
@@ -1404,7 +1420,7 @@ export function Log({ entries, objects, meId, oppId, full }: { entries: ClientSt
       <div className="log__scroll" ref={box} onScroll={onScroll}>
       <ol>
         {rows.map(({ entry, count, first, more }) => {
-          const named = renameIn(readable(entry.text, objects, pattern), me, "你");
+          const named = renameIn(readable(entry.text, objects, pattern), me, watching ? meName : "你");
           const text = bot ? renameIn(named, bot, "电脑") : opp ? renameIn(named, opp, oppNick) : named;
           // Each side's lines carry its colour down their left edge (yours brass, the opponent's glacier).
           const side = entry.actor ? (entry.actor === meId ? " is-me" : " is-opp") : "";
